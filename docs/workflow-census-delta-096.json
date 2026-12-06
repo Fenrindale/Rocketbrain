@@ -1,0 +1,2573 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "sourceHead": "5984b9d3f0b146468e45bafc3f06bd6c27c95d30",
+  "method": "Frozen requirement ledgers, public JetBrains Help, prior Craft Anything CLI captures, and current Rocketbrain source; no new original or installed GUI input.",
+  "reference": {
+    "workflowTraceability": "docs/workflow-screen-traceability-050.json",
+    "importCensus": "docs/idea-import-flow-census-092.json",
+    "p0SourceAudit": "docs/p0-source-gap-audit-20261202.json",
+    "providerAudit": "docs/datagrip-data-source-seven-gate-audit-094.md",
+    "latestSourceStatus": "docs/desktop-0950-source-status-20261205.md"
+  },
+  "counts": {
+    "baselineFeatures": 216,
+    "workflowGroups": 184,
+    "screenCovered": 22,
+    "sourceOnly": 24,
+    "missingOrUncertain": 138,
+    "missingP1": 50,
+    "missingP2": 85,
+    "missingP3": 3,
+    "selectedP0Screens": 46,
+    "p0SourcePresentBounded": 13,
+    "p0SourcePartial": 33,
+    "importFlows": 26,
+    "importSourceImplemented": 4,
+    "importSourcePartial": 22,
+    "pairedScreenGatesAccepted": 0,
+    "pairedProviderGatesAccepted": 0,
+    "pairedSelectedKeyGatesAccepted": 0
+  },
+  "gateDenominators": {
+    "screen": 322,
+    "provider": 357,
+    "selectedKey": 400
+  },
+  "priorityPairedScreens": [
+    {
+      "id": "P0-SCREEN-011",
+      "sourceStatus": "partial",
+      "largestGap": "The inherited Code OSS completion and action widgets differ from IntelliJ's popup flow; second and third completion use separate Quick Picks, project-wide library candidates and automatic imports are absent, and Quick Documentation tool window and automatic intention preview are missing. Installed behavior is unverified.",
+      "pairedInstalled": null
+    },
+    {
+      "id": "P0-SCREEN-026",
+      "sourceStatus": "partial",
+      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are explicitly selected and JDT resolves one cross-module declaration. The private Enterprise Gradle fixture still yields zero roots and members in the root model review; separate source-only JDT found a same-module declaration without completing Gradle import. Clone continuation now preserves that source-indexed state and holds incomplete JDT source-root results for review. The original wizard sequence and installed error, cancellation and navigation outcomes remain unpaired.",
+      "pairedInstalled": null
+    },
+    {
+      "id": "P0-SCREEN-029",
+      "sourceStatus": "partial",
+      "largestGap": "Settings > Version Control > GitHub and same-server multi-account Clone have bounded source tests. Clone now preserves a source-indexed result across the same-window response and pending import continuation, and the UI labels it as source navigation rather than a completed Gradle model. Original account and direct URL branches, Enterprise remote clone, cancellation, error recovery and large-project model synchronization have not been paired under the same input.",
+      "pairedInstalled": null
+    },
+    {
+      "id": "P0-SCREEN-035",
+      "sourceStatus": "partial",
+      "largestGap": "Run Anything is a Code OSS Quick Pick with a bounded target set, without the reference popup placement, arbitrary command/history and context controls.",
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-046",
+      "sourceStatus": "partial",
+      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. Candidate source retries automatic Java admission after incomplete engine setup and isolates inherited credential variables in its navigation probe. A cache-only JDT index returned a synthetic cross-module and private Enterprise same-module definition; Windows path aliases now route through canonical physical Java URIs. Actual Enterprise cross-module navigation and installed Ctrl+click remain unverified. Multiple targets, library sources, popup placement and restart are unpaired.",
+      "pairedInstalled": "not-observed"
+    }
+  ],
+  "sourceReviewedDeltas": [
+    {
+      "id": "DG-WF-CLOUD-DISCOVERY-001",
+      "sourceDelta": "explicitly-disabled-entry",
+      "scope": "desktop/workbench/rocketbrainTitlebar.ts and src/db/database-explorer-tree.js",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts:10044-10047",
+        "src/db/database-explorer-tree.js:76-78"
+      ],
+      "remaining": "Provider account discovery and data source creation route"
+    },
+    {
+      "id": "DG-WF-DDL-MAPPING-001",
+      "sourceDelta": "no-dedicated-route-in-scoped-search",
+      "scope": "src, desktop/workbench, package.json",
+      "evidence": [],
+      "remaining": "Persistent regular/DDL mapping, scope and update direction"
+    },
+    {
+      "id": "DG-NEW-PROJECT-ANALYSIS",
+      "sourceDelta": "java-only-related-dialog",
+      "scope": "desktop/workbench/rocketbrainTitlebar.ts, src/db, src/database-workbench.js",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts:11281-11343"
+      ],
+      "remaining": "DataGrip analysis state, pause/resume and exclusions"
+    },
+    {
+      "id": "DG-NEW-QUICK-LISTS",
+      "sourceDelta": "category-label-only-in-scoped-search",
+      "scope": "src, desktop/workbench, package.json",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts:11762-11772"
+      ],
+      "remaining": "Create/edit/launch/shortcut/persistence"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-124",
+      "sourceDelta": "bounded-source-entry-after-frozen-traceability",
+      "scope": "desktop/workbench/rocketbrainTitlebar.ts, src/java/build-import-settings.js",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts:1004-1006",
+        "desktop/workbench/rocketbrainTitlebar.ts:1851-1852",
+        "test/desktop-workbench.test.js:7343"
+      ],
+      "remaining": "New-project defaults versus open-project settings scope and persistence"
+    }
+  ],
+  "missingWorkflowInventory": [
+    {
+      "id": "DG-CAND-CODE-STYLE-SCHEMES",
+      "priority": "P1",
+      "title": "Code style schemes for SQL and other file types",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-HELP-DIAGNOSTICS",
+      "priority": "P1",
+      "title": "Help diagnostics and support material collection",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-LANGUAGE-REGION",
+      "priority": "P1",
+      "title": "IDE display language and region",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-NOTIFICATIONS",
+      "priority": "P1",
+      "title": "Notification display, history and routing",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-PROJECT-ANALYSIS",
+      "priority": "P1",
+      "title": "Project analysis readiness, progress, pause, and exclusions",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-QUICK-LISTS",
+      "priority": "P1",
+      "title": "User-defined action popup lists and shortcuts",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-SMART-KEYS",
+      "priority": "P1",
+      "title": "Editor Smart Keys behavior and settings",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-WF-CLOUD-DISCOVERY-001",
+      "priority": "P1",
+      "title": "클라우드 계정의 데이터베이스 검색과 데이터 소스 생성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "docs/reference-requirements-20261201.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-WF-DDL-MAPPING-001",
+      "priority": "P1",
+      "title": "일반·DDL 데이터 소스의 범위별 지속 매핑과 양방향 갱신",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "docs/reference-requirements-20261201.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-004",
+      "priority": "P1",
+      "title": "Java Type Migration",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/type-migration.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-005",
+      "priority": "P1",
+      "title": "필드 캡슐화 리팩터링",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-007",
+      "priority": "P1",
+      "title": "구조 검색 템플릿을 사용자 정의 검사로 등록",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-custom-inspections.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-008",
+      "priority": "P1",
+      "title": "외부 스택 트레이스·스레드 덤프 붙여넣기 분석",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/analyzing-external-stacktraces.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-009",
+      "priority": "P1",
+      "title": "Flyway 마이그레이션 작성·탐색·실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/flyway.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-010",
+      "priority": "P1",
+      "title": "Liquibase changelog 작성·미리보기·실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/liquibase.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-011",
+      "priority": "P1",
+      "title": "Spring Modulith 구조 탐색·경계 검사",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-012",
+      "priority": "P1",
+      "title": "JMS·Spring 메시지 목적지 참조 탐색과 리팩터링",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/message-queues.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-014",
+      "priority": "P1",
+      "title": "GitHub Actions와 GitLab CI 구성 작성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/github-actions.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-022",
+      "priority": "P1",
+      "title": "Git 변경을 patch 파일·클립보드로 내보내고 적용",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-patches.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-043",
+      "priority": "P1",
+      "title": "정적 메서드를 인스턴스 메서드로 변환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/convert-to-instance-method.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-044",
+      "priority": "P1",
+      "title": "필드·메서드·매개변수를 새 클래스로 추출",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/extract-into-class-refactorings.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-045",
+      "priority": "P1",
+      "title": "Superclass 추출",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-047",
+      "priority": "P1",
+      "title": "내부 클래스·인스턴스 메서드를 static으로 변환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-052",
+      "priority": "P1",
+      "title": "기존 모듈에 프레임워크 Facet 추가",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/adding-support-for-frameworks-and-technologies.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-055",
+      "priority": "P1",
+      "title": "접근성·스크린리더 설정",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/accessibility.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-057",
+      "priority": "P1",
+      "title": "알림 표시·기록·설정",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/notifications.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-064",
+      "priority": "P1",
+      "title": "Spring 예약 작업·cron 지원",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-065",
+      "priority": "P1",
+      "title": "Thymeleaf 템플릿 편집·미리보기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-077",
+      "priority": "P1",
+      "title": "Java 문자열 국제화와 Resource Bundle 편집",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/internationalization-and-localization.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/properties-files.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-079",
+      "priority": "P1",
+      "title": "파일 유형·확장자 연결과 파일별 재정의",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-080",
+      "priority": "P1",
+      "title": "사용자 파일 범위와 색상",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-082",
+      "priority": "P1",
+      "title": "도구창 트리 Speed Search",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-086",
+      "priority": "P1",
+      "title": "GPG 커밋 서명",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-087",
+      "priority": "P1",
+      "title": "Git 태그 생성·조회·전송·삭제",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-090",
+      "priority": "P1",
+      "title": "JSON·JSON5·JSON Schema 편집",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/json.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-092",
+      "priority": "P1",
+      "title": "XML 편집과 XSD·DTD 참조 연결",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/referencing-xml-schemas-and-dtds.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-095",
+      "priority": "P1",
+      "title": "YAML 스키마 기반 편집",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/yaml.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-096",
+      "priority": "P1",
+      "title": "컴파일된 클래스 Bytecode Viewer",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-097",
+      "priority": "P1",
+      "title": "디버거 Memory 탭의 실시간 객체 분석",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/analyze-objects-in-the-jvm-heap.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-100",
+      "priority": "P1",
+      "title": "Maven POM Extract Managed Dependency·Property",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/maven-refactorings.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-108",
+      "priority": "P1",
+      "title": "편집기 Sticky Lines 표시·이동",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/sticky-lines.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-109",
+      "priority": "P1",
+      "title": "자동 저장 트리거와 파일 되돌리기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/saving-and-reverting-changes.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-110",
+      "priority": "P1",
+      "title": "파일 인코딩·줄 끝 형식 관리",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/encoding.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-112",
+      "priority": "P1",
+      "title": "상속 메서드 Implement·Override 생성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-120",
+      "priority": "P1",
+      "title": "IDE 전역 기본 설정 백업·복원",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-121",
+      "priority": "P1",
+      "title": "IDE 로컬 서버 인증서 신뢰 관리",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-124",
+      "priority": "P1",
+      "title": "새 프로젝트 기본 설정과 프로젝트별 설정 범위",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-129",
+      "priority": "P1",
+      "title": "클래스·파일·패키지·디렉터리 Copy 리팩터링",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-131",
+      "priority": "P1",
+      "title": "IDE HTTP/SOCKS 프록시 설정과 연결 검사",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-134",
+      "priority": "P1",
+      "title": "프로젝트 열기 때 Run/Debug 구성 자동 시작",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-EMMET",
+      "priority": "P2",
+      "title": "Emmet expansion for supported file types",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-zen-coding-support.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "priority": "P2",
+      "title": "Editor regular-expression check, explanation and fragment editing",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-SPELLCHECKING",
+      "priority": "P2",
+      "title": "Built-in spelling inspection and dictionaries",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-XSLT-RUN",
+      "priority": "P2",
+      "title": "XSLT run configuration and result routing",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-CAND-YAML-EDITOR",
+      "priority": "P2",
+      "title": "YAML schema navigation and structural editing",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-ACCESSIBILITY",
+      "priority": "P2",
+      "title": "Accessibility setup, navigation and feedback",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-CLI-DATA-SOURCE",
+      "priority": "P2",
+      "title": "Data source list/manage CLI action protocol",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-CLI-FILE-TOOLS",
+      "priority": "P2",
+      "title": "CLI diff, format, and merge tools",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-CLI-INSPECTION",
+      "priority": "P2",
+      "title": "CLI code inspection execution",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-CODE-FOLDING",
+      "priority": "P2",
+      "title": "Code folding and default fold behavior",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-COMPOUND-RUN",
+      "priority": "P2",
+      "title": "Run several configurations as a compound target",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-CUSTOM-INSPECTIONS",
+      "priority": "P2",
+      "title": "User-created code inspections",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-DOCUMENTATION-WINDOW",
+      "priority": "P2",
+      "title": "Documentation tool window",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-EDITOR-MACROS",
+      "priority": "P2",
+      "title": "Record and replay editor macros",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-FILE-SAVE-ACTIONS",
+      "priority": "P2",
+      "title": "File autosave and Actions on Save",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-FILE-SCOPES-COLORS",
+      "priority": "P2",
+      "title": "Project file scopes and colors",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-FOLDER-DIFF-SYNC",
+      "priority": "P2",
+      "title": "Compare and synchronize folders",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-GENERAL-CLI",
+      "priority": "P2",
+      "title": "General command-line entry points",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-INLAY-HINTS",
+      "priority": "P2",
+      "title": "Editor inlay hints",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-INSPECTION-PROFILES",
+      "priority": "P2",
+      "title": "Inspection profile create, scope, import/export, and sharing",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-LIGHTEDIT",
+      "priority": "P2",
+      "title": "LightEdit mode",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-MULTICURSOR",
+      "priority": "P2",
+      "title": "Multiple cursors and selection ranges",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-PRINT-FILES",
+      "priority": "P2",
+      "title": "File print workflow",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/print.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-REPAIR-IDE",
+      "priority": "P2",
+      "title": "Stepwise project and file cache repair",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-STICKY-LINES",
+      "priority": "P2",
+      "title": "Sticky editor lines",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-STRUCTURAL-SEARCH",
+      "priority": "P2",
+      "title": "Structural search and replace",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-NEW-TODO",
+      "priority": "P2",
+      "title": "TODO comment indexing and tool window",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/datagrip-p0-topic-triage-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-006",
+      "priority": "P2",
+      "title": "생성자 호출을 Builder로 치환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-builder.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-013",
+      "priority": "P2",
+      "title": "Jakarta Data 저장소·JDQL 개발",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-015",
+      "priority": "P2",
+      "title": "Bazel 프로젝트 가져오기·동기화·대상 실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bazel.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-016",
+      "priority": "P2",
+      "title": "여러 프로젝트를 하나의 Workspace로 결합",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/workspaces.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-017",
+      "priority": "P2",
+      "title": "웹 UI 테스트 자동화 프로젝트·실행 흐름",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/playwright.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/selenium.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/ui-test-automation.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-018",
+      "priority": "P2",
+      "title": "외부 테스트 관리 시스템 연결",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-019",
+      "priority": "P2",
+      "title": "테스트 데이터 생성기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-023",
+      "priority": "P2",
+      "title": "Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-mercurial-integration.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-perforce-integration.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-034",
+      "priority": "P2",
+      "title": "GraalVM Native Image 소스 디버깅",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-035",
+      "priority": "P2",
+      "title": "MCP 에이전트의 JVM 디버거 제어",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-036",
+      "priority": "P2",
+      "title": "디버거 오버헤드 계측·기능별 비활성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/monitor-debugger-overhead.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-037",
+      "priority": "P2",
+      "title": "자연어 맞춤법·문법 검사와 사용자 사전",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/grammar.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/proofreading.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/spellchecking.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-038",
+      "priority": "P2",
+      "title": "Ktor 프로젝트 생성·라우트 개발·실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ktor.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-039",
+      "priority": "P2",
+      "title": "Kotlin Exposed SQL DSL·DAO와 DB 스키마 연결",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exposed.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-040",
+      "priority": "P2",
+      "title": "Terraform·OpenTofu·Terragrunt IaC 편집·실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/opentofu.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/terraform.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/terragrunt.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-041",
+      "priority": "P2",
+      "title": "IDE Scripting Console 자동화",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ide-scripting-console.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-042",
+      "priority": "P2",
+      "title": "Gant 스크립트·타깃 실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/adding-gant-scripts.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/gant.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-gant-targets.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-046",
+      "priority": "P2",
+      "title": "Boolean 의미 반전 리팩터링",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/invert-boolean-refactoring.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-048",
+      "priority": "P2",
+      "title": "클래스·패키지 마이그레이션 규칙 적용",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-049",
+      "priority": "P2",
+      "title": "생성자를 팩터리 메서드로 치환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-050",
+      "priority": "P2",
+      "title": "상속을 위임으로 치환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-051",
+      "priority": "P2",
+      "title": "가능한 참조를 인터페이스 타입으로 치환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/use-interface-where-possible.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-053",
+      "priority": "P2",
+      "title": "소스 파일·선택 영역을 HTML로 내보내기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-054",
+      "priority": "P2",
+      "title": "파일·선택 영역 인쇄 및 PDF 저장",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/print.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-056",
+      "priority": "P2",
+      "title": "UI 언어·지역 변경",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/language-and-region.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-058",
+      "priority": "P2",
+      "title": "프로젝트 경로 변수 관리",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-060",
+      "priority": "P2",
+      "title": "IntelliJ 프로젝트를 Eclipse 형식으로 내보내기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-061",
+      "priority": "P2",
+      "title": "IDE 명령행 진입점",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-merge-tool.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-062",
+      "priority": "P2",
+      "title": "외부 Language Server 연결·파일 매핑",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/language-servers.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-063",
+      "priority": "P2",
+      "title": "TextMate 문법 번들 가져오기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/textmate.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-066",
+      "priority": "P2",
+      "title": "XML에서 DTD 생성·XSD 변환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generating-dtd.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-067",
+      "priority": "P2",
+      "title": "HTML·XML 전체 구조 검증",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/validating-web-content-files.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-068",
+      "priority": "P2",
+      "title": "Java shebang 스크립트 실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/shebang-scripts.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-069",
+      "priority": "P2",
+      "title": "웹 패키지·작업 러너 통합",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-bower-package-manager.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-grunt-task-runner.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-gulp-task-runner.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-webpack.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/vite.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-070",
+      "priority": "P2",
+      "title": "웹 린터·포맷터 통합",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/closure-linter.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/eslint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/jshint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/jslint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/linters.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/prettier.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-stylelint-code-quality-tool.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-071",
+      "priority": "P2",
+      "title": "JavaScript 테스트 프레임워크 실행·디버깅",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/protractor.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-tests-on-jstestdriver.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-jest.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-karma.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-mocha.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/vitest.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-073",
+      "priority": "P2",
+      "title": "Next.js 프로젝트·라우트 개발",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/next.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-074",
+      "priority": "P2",
+      "title": "Nuxt 프로젝트·라우트 개발",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/nuxt.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-075",
+      "priority": "P2",
+      "title": "Tailwind CSS 클래스 지원",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/tailwind-css.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-081",
+      "priority": "P2",
+      "title": "Presentation Assistant 명령·단축키 팝업",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-083",
+      "priority": "P2",
+      "title": "GitHub fork 생성·upstream 동기화",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/fork-github-projects.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-084",
+      "priority": "P2",
+      "title": "커밋 이슈 링크 규칙",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/handling-issues.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-085",
+      "priority": "P2",
+      "title": "GitHub Gist·GitLab Snippet 공유",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gists.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gitlab-snippets.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-089",
+      "priority": "P2",
+      "title": "XML 인스턴스·XSD 상호 생성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generating-instance-document-from-xml-schema.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/generating-xml-schema-from-instance-document.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-091",
+      "priority": "P2",
+      "title": "Markdown 편집·미리보기",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/markdown.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-093",
+      "priority": "P2",
+      "title": "Shell 스크립트 편집·검사·실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/shell-scripts.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-094",
+      "priority": "P2",
+      "title": "XML 전용 리팩터링",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-104",
+      "priority": "P2",
+      "title": "편집기 Command Completion",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/command-completion.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-106",
+      "priority": "P2",
+      "title": "편집기 매크로 기록·편집·재생",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-107",
+      "priority": "P2",
+      "title": "RegExp Search Inspection 사용자 정의",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/regex-search-and-replace-inspections.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-111",
+      "priority": "P2",
+      "title": "Smart Keys의 괄호·인용부호 자동 짝",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-114",
+      "priority": "P2",
+      "title": "Kubernetes Pod 원격 디버깅",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-116",
+      "priority": "P2",
+      "title": "브라우저·Node Live Edit와 실제 DOM 검사",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/live-editing-in-node-js-applications.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/live-editing.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-117",
+      "priority": "P2",
+      "title": "CSS 전처리 컴파일과 File Watcher",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-123",
+      "priority": "P2",
+      "title": "프로젝트 이미지 미리보기·외부 편집",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-125",
+      "priority": "P2",
+      "title": "Learn 도구창의 IDE 기능 교육",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-128",
+      "priority": "P2",
+      "title": "HTTP Client CLI로 .http 요청·테스트 실행",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-132",
+      "priority": "P2",
+      "title": "Swing GUI Designer 폼 설정과 생성 산출물",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/gui-designer.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-072",
+      "priority": "P3",
+      "title": "CSS·JavaScript 압축 산출물 생성",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/compressing-css.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/minifying-javascript.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-078",
+      "priority": "P3",
+      "title": "텍스트 기본 방향 설정",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/text-direction.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-126",
+      "priority": "P3",
+      "title": "레거시 프로젝트 형식을 디렉터리 기반으로 변환",
+      "referenceClassification": "missing-or-uncertain",
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-b-20261202.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    }
+  ],
+  "importInventory": [
+    {
+      "id": "IMP-001",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Only explicit exported style and bounded settings; full IDE/profile/component migration is absent",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-002",
+      "priority": "P0",
+      "sourceStatus": "source-implemented",
+      "sourceFinding": "Entry surfaces exist; detailed visual parity remains unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-import-home-open-direct-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-003",
+      "priority": "P1",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Ordinary files now bypass Java import; file-specific trust popup and restart behavior remain unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-004",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Home and File Open now offer Open as Project, Open as File, or Cancel before pom.xml import. Source tests cover all three branches; the original popup layout, Maven pre-import settings, error recovery, and reopen behavior remain unverified.",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-005",
+      "priority": "P0",
+      "sourceStatus": "source-implemented",
+      "sourceFinding": "Central model dialog exists; original observation only covers opening state",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-import-model-choice-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-006",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Bounded model detection is implemented; same-input installed result is absent",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-007",
+      "priority": "P1",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Search/list routes exist; project grouping and missing-location behavior are not matched",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-008",
+      "priority": "P0",
+      "sourceStatus": "source-implemented",
+      "sourceFinding": "Java policy wired in this change; installed-screen acceptance remains pending",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js",
+        "package.json"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-009",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Trust and Safe Mode routes exist; full Safe Mode command coverage is unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-import-trust-dialog-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-010",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "JDT import and progress exist; Maven settings dialog and importer JDK selection differ",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js",
+        "src/java/build-tool-windows-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-011",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "JDT sync and bounded module review exist; Gradle JVM and distribution UI are incomplete",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js",
+        "src/java/build-tool-windows-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-012",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Workspace subset and classpath review exist; installed multiselect results not compared",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-013",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Method choice UI exists; external-model wizard page sequence remains unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-014",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Wizard exists but library merge/split, framework setup and arbitrary location remain limited",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-015",
+      "priority": "P1",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Creation validates conflicts and rollback, but .idea/.iml conflict choice is not equivalent",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-016",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Java/Kotlin/Empty and core build variants exist; plugin languages and JDK download flow are partial",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/java/new-project-vscode.js",
+        "src/java/new-project-core.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-017",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Core and central dialog exist; installed same-input clone is unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-vscode.js",
+        "src/git/clone-core.js"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-018",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "GitHub provider flow exists; official login and repository list UI need paired result",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-019",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Enterprise token/account/CLI paths exist; installed login outcome is not paired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-vscode.js"
+      ],
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-020",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "HTTPS and SSH direct routes exist; actual private Enterprise repository success unknown",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-vscode.js",
+        "src/git/clone-core.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-021",
+      "priority": "P0",
+      "sourceStatus": "source-implemented",
+      "sourceFinding": "Checkbox now reaches core; server-specific submodule permissions remain unpaired",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-core.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-022",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Source continuation exists; uninterrupted Enterprise-to-Java installed journey unknown",
+      "sourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/git/clone-vscode.js",
+        "src/java/project-import-vscode.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-023",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Nested scan limits and JDT observed components exist; production-size parity absent",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/project-import.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-024",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Pending/indeterminate handling implemented; UI location and installed recovery not compared",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/workbench.js"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-025",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Optional first-import Maven settings dialog and user settings.xml projection to JDT are source-tested. Maven distribution or wrapper, local repository and separate importer JDK remain absent; installed dialog parity is unobserved",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/build-import-settings.js",
+        "src/java/runtime.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "package.json"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-026",
+      "priority": "P0",
+      "sourceStatus": "source-partial",
+      "sourceFinding": "Gradle first-import dialog reviews wrapper or physical local distribution and Gradle JVM, then projects choices to JDT. Wrapper task distribution, reload policies and installed dialog parity remain unverified or absent",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js",
+        "src/java/build-import-settings.js",
+        "src/java/runtime.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "package.json"
+      ],
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    }
+  ]
+}

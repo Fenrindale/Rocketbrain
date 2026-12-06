@@ -110,7 +110,8 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
           child.kill();
         }
         await waitForExit(exitPromise, 8000);
-        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 3000); }
+        // Windows can deliver the child exit event several seconds after termination.
+        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 20000); }
         if (child.exitCode === null) throw new Error('Disposable server did not exit; preserving files for inspection.');
       }
       if (logFd !== undefined) { fs.closeSync(logFd); logFd = undefined; }
@@ -120,7 +121,7 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
   }
   try {
     // Omitting --service ensures no Windows service is installed.
-    await runProcess(runtime.initializer, [`--datadir=${datadir}`, `--password=${rootPassword}`, `--port=${port}`, '--silent'], { cwd: runtime.home });
+    await runProcess(runtime.initializer, [`--datadir=${datadir}`, `--password=${rootPassword}`, `--port=${port}`, '--silent'], { cwd: runtime.home, timeoutMs: 180000 });
     logFd = fs.openSync(path.join(folder, 'server-console.log'), 'a');
     child = spawn(runtime.server, ['--no-defaults', `--basedir=${runtime.home}`, `--datadir=${datadir}`, `--tmpdir=${tmpdir}`, `--secure-file-priv=${filesdir}`,
       ...(tls?[`--ssl-ca=${tlsPaths.ca}`,`--ssl-cert=${tlsPaths.cert}`,`--ssl-key=${tlsPaths.key}`]:[]),

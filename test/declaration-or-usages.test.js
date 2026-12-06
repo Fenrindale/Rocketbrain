@@ -46,6 +46,17 @@ test('Ctrl+B follows a usage to the exact definition selection and preserves the
   ]);
 });
 
+test('Ctrl+B retains every distinct provider target for the native candidate view', async () => {
+  const first = new Location(target, range(8, 19, 24));
+  const second = new Location('file:///fixture/Alternate.java', range(13, 7, 12));
+  const { navigate, commands } = host([first, second]);
+  await navigate();
+  assert.deepEqual(commands, [
+    ['vscode.executeDefinitionProvider', source, at],
+    ['editor.action.goToLocations', source, at, [first, second], 'peek']
+  ]);
+});
+
 test('Ctrl+B at a declaration opens matching references and filters the declaration out', async () => {
   const declaration = new Location(source, range(4, 5, 12));
   const usage = new Location(target, range(9, 30, 36));

@@ -1,0 +1,1000 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 505,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 545,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 730,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 3
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "DG-CAND-112-001",
+      "title": "사용자 정의 파일 데이터 로더",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/data-loaders.html",
+      "relatedRequirementIds": [
+        "DG-072"
+      ]
+    },
+    {
+      "id": "DG-CAND-112-002",
+      "title": "SQL 편집기의 사용자 정의 테스트 데이터 생성기",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html",
+      "relatedRequirementIds": [
+        "DG-041"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-112-003",
+      "title": "디버거 스레드·변수 뷰와 사용자 렌더러 설정",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/customizing-views.html",
+      "relatedRequirementIds": [
+        "IDEA-080",
+        "IDEA-089"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "jdbc-drivers.html",
+      "officialTitle": "JDBC drivers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jdbc-drivers.html",
+      "markdownBodySha256": "b35262ca8f37b87085cbbfe1a96d321ef4372e7896f6c31a994e041774d4c454",
+      "markdownBodyBytes": 5915,
+      "relatedRequirementIds": [
+        "DG-004",
+        "DG-005"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open Data Sources and Drivers and select the Drivers tab or a source's Driver link.",
+        "interaction": "Change a bundled driver version or add custom JARs, class name and advanced driver properties.",
+        "result": "The selected data source uses the saved driver files and class on its next connection."
+      },
+      "nextSameInputCheck": "Compare driver link, version menu, Custom JAR picker, Class/Advanced fields, Apply and Test Connection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "managing-connection-sessions.html",
+      "officialTitle": "Sessions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-connection-sessions.html",
+      "markdownBodySha256": "f32e6075e6f5fdb2a6b99a32be79cdaa5e2895c1cf30409903a99f313f2cc0d8",
+      "markdownBodyBytes": 9418,
+      "relatedRequirementIds": [
+        "DG-046",
+        "DG-047",
+        "DG-048"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open a query console, SQL file or table and inspect sessions in Services.",
+        "interaction": "Switch session mode, move a session into a separate tab, select a client and observe connection/transaction state.",
+        "result": "The Services tree shows data source, session and client nodes with connected status."
+      },
+      "nextSameInputCheck": "Compare lazy console versus eager table connection, session-mode selector, switching, tab move and reconnect.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "schemas.html",
+      "officialTitle": "Schemas",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/schemas.html",
+      "markdownBodySha256": "d66370e9cedfa96659e15c1d99ae4e85c45edbc7827439022bf5b0ad5837f7b0",
+      "markdownBodyBytes": 16051,
+      "relatedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-022"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Expand a data source in Database or open Data Sources and Drivers > Schemas.",
+        "interaction": "Create a schema, choose default/search path, show or filter schemas, force refresh, compare two schemas or generate a diagram.",
+        "result": "The Database tree and SQL resolution use the selected schema visibility and default."
+      },
+      "nextSameInputCheck": "Compare New Schema, Schemas selector, default schema, object filter, refresh, compare and diagram.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "query-consoles.html",
+      "officialTitle": "Query consoles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/query-consoles.html",
+      "markdownBodySha256": "b68c45b79ec02a07a18b679eab92c8ce563c4df093870bd950df05c7b4efa802",
+      "markdownBodyBytes": 13987,
+      "relatedRequirementIds": [
+        "DG-044",
+        "DG-047",
+        "DG-053"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-execution",
+      "documented": {
+        "entry": "Right-click a data source and choose New > Query Console or use the console shortcut.",
+        "interaction": "Write and execute SQL in a data-source-bound console; open, duplicate, rename, group or delete consoles.",
+        "result": "SELECT opens a Result tab while non-row statements appear in Output, using the console session."
+      },
+      "nextSameInputCheck": "Compare New and Jump to Console, Scratches and Consoles path, session, rename/duplicate and Result/Output tabs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "query-files.html",
+      "officialTitle": "Query files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/query-files.html",
+      "markdownBodySha256": "9a8c98c86c25366afaa152d32c5e65a5f919685c79c4cbe3d11f11657c9ae72f",
+      "markdownBodyBytes": 9329,
+      "relatedRequirementIds": [
+        "DG-053",
+        "DG-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-execution",
+      "documented": {
+        "entry": "Choose File > New > Query File for a selected data source.",
+        "interaction": "Store the file in the project, attach or change its source, edit SQL, then rename, move or delete it.",
+        "result": "The query file remains a reusable project artifact and executes against its attached source."
+      },
+      "nextSameInputCheck": "Compare New Query File, Project/Database trees, source attachment, run output and file persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-a-query.html",
+      "officialTitle": "Run queries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-a-query.html",
+      "markdownBodySha256": "256b1c813d1611f448e889bc39e0dc26148fe4e1d477d28d44307ca60ec559fe",
+      "markdownBodyBytes": 23272,
+      "relatedRequirementIds": [
+        "DG-043",
+        "DG-044",
+        "DG-045",
+        "DG-050"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-execution",
+      "documented": {
+        "entry": "In a query console or SQL file place the caret in a statement and invoke Run.",
+        "interaction": "Run a statement, selection or script, supply parameter values, inspect execution settings and cancel a running statement.",
+        "result": "Result/Output displays returned rows or messages for the chosen session."
+      },
+      "nextSameInputCheck": "Compare caret versus selection, parameter dialog, procedure run, cancel control, output and error handling.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "query-execution-plan.html",
+      "officialTitle": "Query execution plan",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/query-execution-plan.html",
+      "markdownBodySha256": "281910bbe0cd2c0bc67cf45d905bf30c1e273caec5dae54643e6be0e75050bdf",
+      "markdownBodyBytes": 7052,
+      "relatedRequirementIds": [
+        "DG-055",
+        "DG-056",
+        "DG-057"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-execution",
+      "documented": {
+        "entry": "Use Explain Plan dropdown on the SQL editor toolbar or the statement context menu.",
+        "interaction": "Choose planned or executed analysis where supported, inspect Query Plan tree/table, copy native plan, show diagram/raw plan or flame graph.",
+        "result": "The plan tab shows optimizer operators, estimates and available runtime statistics."
+      },
+      "nextSameInputCheck": "Compare dropdown choices, Analyse support, Query Plan tabs, Copy Original, diagram and flame graph.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-query-results.html",
+      "officialTitle": "Query results",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-query-results.html",
+      "markdownBodySha256": "2f4f2bddd1e49b84579e9fad4d46fbf611acecb73a64d728cc3461580cf58754",
+      "markdownBodyBytes": 14179,
+      "relatedRequirementIds": [
+        "DG-054",
+        "DG-058",
+        "DG-062"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-execution",
+      "documented": {
+        "entry": "Execute SQL and open its result in Services or an in-editor result tab.",
+        "interaction": "Choose result placement, pin or rename result tabs, open multiple sets, view source SQL and edit supported values.",
+        "result": "The selected result remains visible and can be explored or edited according to source query."
+      },
+      "nextSameInputCheck": "Compare Services/in-editor modes, tab creation/pin/title, result SQL, JOIN editability and submit.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tables-view-data.html",
+      "officialTitle": "View data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tables-view-data.html",
+      "markdownBodySha256": "cacbde5a62b47df2fcd65797916d65a9203af332665d3848f736b2ab7e7363c2",
+      "markdownBodyBytes": 25667,
+      "relatedRequirementIds": [
+        "DG-059",
+        "DG-067",
+        "DG-068",
+        "DG-076"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Double-click a table or view in Database to open its data editor.",
+        "interaction": "Switch table/transpose/record views, reload, pin/fit columns, inspect value editor, aggregate view, DML preview and heatmap.",
+        "result": "The grid presents current rows in the selected view and display settings."
+      },
+      "nextSameInputCheck": "Compare mode buttons, column pin/fit, reload, value editor, aggregate, heatmap and DML preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tables-filter.html",
+      "officialTitle": "Filter data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tables-filter.html",
+      "markdownBodySha256": "f1442a64945852e2db104bf8e100d199d5f3c970f5cdc93026cb29afc640431d",
+      "markdownBodyBytes": 5070,
+      "relatedRequirementIds": [
+        "DG-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Open a table data editor and use its filter controls.",
+        "interaction": "Apply local filtering, quick values, search-based filtering or SQL WHERE filtering.",
+        "result": "Only matching rows remain visible, with local versus server filtering distinguished."
+      },
+      "nextSameInputCheck": "Compare local and server filter fields, quick popup, search result, clear action and row count.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tables-sort.html",
+      "officialTitle": "Sort data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tables-sort.html",
+      "markdownBodySha256": "0b82b9c5a1026c2cd22452f3bd48ac254a946f6e61646fb9402bb8b773548257",
+      "markdownBodyBytes": 4576,
+      "relatedRequirementIds": [
+        "DG-060"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Open table data and invoke a column sort or enter an ORDER BY expression.",
+        "interaction": "Sort one or more columns, clear sort and set default primary-key ordering.",
+        "result": "The visible rows reorder according to selected server-side sort criteria."
+      },
+      "nextSameInputCheck": "Compare header menu, multi-column priority, ORDER BY field, primary-key default and clear.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-the-data-editor.html",
+      "officialTitle": "Tables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-the-data-editor.html",
+      "markdownBodySha256": "ef2287aab44b6a1cb10ee4493bb78d60a2457c0b7478fb5e6345662e16bd8097",
+      "markdownBodyBytes": 11144,
+      "relatedRequirementIds": [
+        "DG-062",
+        "DG-078",
+        "DG-079"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Double-click a table in Database or right-click a schema and choose New > Table.",
+        "interaction": "Create, modify, copy or drop tables; set columns, keys and grants in designer and inspect generated SQL preview.",
+        "result": "Accepted DDL changes the target table while its data editor displays records."
+      },
+      "nextSameInputCheck": "Compare table double-click, Create/Modify dialogs, SQL preview, read-only mode, Drop confirmation and refreshed tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "compare-data.html",
+      "officialTitle": "Compare the data of database objects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compare-data.html",
+      "markdownBodySha256": "dcf4c7958f41c7a400ef9b8d96792ce0e2df26efe143b314770175c7fc4df7b6",
+      "markdownBodyBytes": 5574,
+      "relatedRequirementIds": [
+        "DG-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Select two tables in Database and choose Tools > Compare Data, or use Compare Data in a table editor.",
+        "interaction": "Choose the second table and inspect the data Diff Viewer, column insertion detection and tolerances.",
+        "result": "The viewer marks row and cell differences between the two data sets."
+      },
+      "nextSameInputCheck": "Compare both entry points, mapping/keys, diff controls, tolerance and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "export-data.html",
+      "officialTitle": "Export",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/export-data.html",
+      "markdownBodySha256": "2229902c20bc4efaaf573fd601eb2bb99300e5fbf8dce6f9468c726325bcc238",
+      "markdownBodyBytes": 22399,
+      "relatedRequirementIds": [
+        "DG-069",
+        "DG-070",
+        "DG-074",
+        "DG-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-transfer",
+      "documented": {
+        "entry": "Select a database object or result and choose Export Data or SQL Generator.",
+        "interaction": "Choose extractor/format and destination, copy results, generate DDL, or invoke mysqldump/pg_dump for full dumps.",
+        "result": "The selected data or DDL is written to a file, clipboard or query console."
+      },
+      "nextSameInputCheck": "Compare export dialog, format preview, clipboard, SQL Generator settings, native tool path and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exporting-and-importing-data.html",
+      "officialTitle": "Export and import",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exporting-and-importing-data.html",
+      "markdownBodySha256": "c37342908f3f897653bdf252ed16bf46dc93401c7af147475c8b675fcdee4bb0",
+      "markdownBodyBytes": 1341,
+      "relatedRequirementIds": [
+        "DG-069",
+        "DG-072",
+        "DG-074"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-transfer",
+      "documented": {
+        "entry": "Open the Export and import documentation flow from a database object or result.",
+        "interaction": "Choose between object structure, row data and full dump paths, then use the corresponding export/import dialog.",
+        "result": "The chosen format and destination determine the produced file or imported rows."
+      },
+      "nextSameInputCheck": "Compare Export/Import menu grouping, file-format choices, native dump entry and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-extractors.html",
+      "officialTitle": "Data extractors",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-extractors.html",
+      "markdownBodySha256": "5fe221496180668e1438bdb858ac6fa6e3f4cd7e6682ca34e83be7cc3f72cce9",
+      "markdownBodyBytes": 12458,
+      "relatedRequirementIds": [
+        "DG-069",
+        "DG-070",
+        "DG-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-transfer",
+      "documented": {
+        "entry": "Open data export settings and select or configure a data extractor.",
+        "interaction": "Edit delimiter-separated format or add a custom script-based extractor and inspect its preview.",
+        "result": "Exported rows use the selected CSV/TSV/JSON/SQL or custom format."
+      },
+      "nextSameInputCheck": "Compare extractor dropdown, CSV Formats dialog, custom script registration, preview and exported bytes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-loaders.html",
+      "officialTitle": "Data loaders",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-loaders.html",
+      "markdownBodySha256": "e90e94c0aaf4ec49b721fcce33462713df5c226e4257c014581dd1a89f75e55c",
+      "markdownBodyBytes": 5168,
+      "relatedRequirementIds": [
+        "DG-072"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-112-001",
+        "title": "사용자 정의 파일 데이터 로더"
+      },
+      "workGroup": "data-transfer",
+      "documented": {
+        "entry": "Open a supported tabular file in data editor or Import Data from File(s).",
+        "interaction": "Select a built-in loader or register a custom loader with extensions and row/column consume logic.",
+        "result": "The loader presents file rows as a table and supplies them to the import mapping dialog."
+      },
+      "nextSameInputCheck": "Compare file open, loader choice, custom registration, table preview, import mapping and errors.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-persistence.html",
+      "officialTitle": "Data persistence",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-persistence.html",
+      "markdownBodySha256": "d843dadb97d1c96960d8ab4cfafe564c6bc7b50a9967d8324a45333ed3bd3e0e",
+      "markdownBodyBytes": 1729,
+      "relatedRequirementIds": [
+        "IDEA-060",
+        "IDEA-061",
+        "IDEA-062"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Open Persistence tooling for a project with JPA or another supported persistence technology.",
+        "interaction": "Manage entities and persistence units, inspect schema migration guidance and technology-specific integration.",
+        "result": "The persistence model becomes available for navigation and schema synchronization workflows."
+      },
+      "nextSameInputCheck": "Compare Persistence rail, entity tree, technology prerequisites and migration entry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-users-and-roles.html",
+      "officialTitle": "Users and roles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-users-and-roles.html",
+      "markdownBodySha256": "df6892b3f6f5c5c7e598429a99960885df2b0015d807d2083c7ac62700ee56fa",
+      "markdownBodyBytes": 4325,
+      "relatedRequirementIds": [
+        "DG-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Right-click a data source in Database and choose New > User or Role.",
+        "interaction": "Set user/role properties and grants in Create or Modify dialog, inspecting generated SQL preview.",
+        "result": "The server creates the user/role or changes its privileges after confirmation."
+      },
+      "nextSameInputCheck": "Compare New/Modify dialogs, grant dropdown, SQL preview, apply and refreshed permissions tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-versioning.html",
+      "officialTitle": "Database versioning",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-versioning.html",
+      "markdownBodySha256": "802186c700cc33e2acec9e4eb52019528aa3d6930405f2e8acf9360e20c66ae0",
+      "markdownBodyBytes": 26871,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "DG-083"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Right-click a database source and choose Create Liquibase Changelog or Create Flyway Versioned Migration when dependencies/plugins are present.",
+        "interaction": "Choose desired source model/database and old target database/snapshot; inspect and merge differential SQL preview.",
+        "result": "A migration script represents the selected model-to-target schema difference."
+      },
+      "nextSameInputCheck": "Compare plugin/dependency condition, source/target chooser, snapshot creation, preview merge and saved migration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-diagrams.html",
+      "officialTitle": "Database diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-diagrams.html",
+      "markdownBodySha256": "12d503d951751b485cd5e9ed2ef1dceb6e44a93a909f92931a8fdccb1ec21202",
+      "markdownBodyBytes": 41897,
+      "relatedRequirementIds": [
+        "DG-086",
+        "DG-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Select a schema or table in Database and choose Diagrams > Show Diagram.",
+        "interaction": "Add tables, pan/zoom, color nodes, find elements, enable comments and export or copy the diagram.",
+        "result": "An ERD presents objects and relationships and can be saved for review."
+      },
+      "nextSameInputCheck": "Compare Diagrams menu, add-table dialog, graph actions, source jump, layout and export output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "schema-comparison-and-migration.html",
+      "officialTitle": "Schema comparison and migration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/schema-comparison-and-migration.html",
+      "markdownBodySha256": "fe167c4ee338c8b4e2460a8e4e6264ec83c797cea8a0de192ec24b75140c88f4",
+      "markdownBodyBytes": 12974,
+      "relatedRequirementIds": [
+        "DG-082",
+        "DG-083"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Select two database objects of the same type and choose Compare Structure With or Ctrl+D.",
+        "interaction": "Inspect Origin/Target changes, object-property and DDL diff, choose migrations and edit Script Preview.",
+        "result": "The Migration dialog builds a script to bring Target toward Origin when reviewed and executed."
+      },
+      "nextSameInputCheck": "Compare two-object selection, colors, diff tabs, change checkboxes, preview edit and apply outcome.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "indexes.html",
+      "officialTitle": "Indexes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/indexes.html",
+      "markdownBodySha256": "9f959afc80606c384f66be8e72c696fc9e2647dae5513bd94291ae8546f1d3d5",
+      "markdownBodyBytes": 5180,
+      "relatedRequirementIds": [
+        "DG-079"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Right-click a table in Database and choose New > Index.",
+        "interaction": "Set indexed columns, uniqueness and generated name in the Create dialog, then inspect SQL preview.",
+        "result": "The index is created in the selected table after confirmation."
+      },
+      "nextSameInputCheck": "Compare New Index, column picker, naming template, SQL preview and refreshed table tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connect-to-a-database-with-ssh.html",
+      "officialTitle": "Connect to a database with SSH",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connect-to-a-database-with-ssh.html",
+      "markdownBodySha256": "65d6c279221a5f84301e7fd3087f076674786960d96b10db4d9046bcf510219d",
+      "markdownBodyBytes": 6990,
+      "relatedRequirementIds": [
+        "DG-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Create a MySQL or PostgreSQL data source and open its SSH/SSL tab.",
+        "interaction": "Enable SSH tunnel, add an SSH configuration, enter DB connection details and Test Connection.",
+        "result": "The source connects through the configured tunnel when both SSH and DB authentication succeed."
+      },
+      "nextSameInputCheck": "Compare SSH configuration dialog, auth methods, General tab, tunnel state, test and failure messages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cannot-connect-to-a-database-because-of-sslhandshakeexception.html",
+      "officialTitle": "Cannot connect to a database because of SSLHandshakeException",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cannot-connect-to-a-database-because-of-sslhandshakeexception.html",
+      "markdownBodySha256": "3f8e52b6b0efcb43ff6cca94c785491433e64a8a5b6da808865a569540b5da72",
+      "markdownBodyBytes": 4760,
+      "relatedRequirementIds": [
+        "DG-008",
+        "DG-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Test a MySQL or SQL Server source that reports SSLHandshakeException.",
+        "interaction": "Inspect the connection notification and advanced VM/security options offered for the detected protocol issue, then retest.",
+        "result": "The test reports whether the selected driver/protocol settings connect successfully."
+      },
+      "nextSameInputCheck": "Compare error notification choices, Advanced field changes, protocol warning and repeated test on a disposable source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cannot-find-a-database-object-in-the-database-tree-view.html",
+      "officialTitle": "Cannot find a database object in Database tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cannot-find-a-database-object-in-the-database-tree-view.html",
+      "markdownBodySha256": "c7906bf884f829d8c743fa6c7aa6251e21a02e9ad5277c1aa34bb57e38458895",
+      "markdownBodyBytes": 11028,
+      "relatedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-020"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open Database when an expected object is absent from the tree.",
+        "interaction": "Refresh state, check selected schemas, introspection level and tree filter, then force refresh or clear/synchronize cache.",
+        "result": "An accessible object appears after its schema and metadata are included, or diagnostics identify the remaining gap."
+      },
+      "nextSameInputCheck": "Compare refresh, Schemas picker, introspection setting, filter indicator, force refresh and cache sync.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configure-the-sql-code-style.html",
+      "officialTitle": "Configure the SQL code style",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-the-sql-code-style.html",
+      "markdownBodySha256": "30064f2f5150a52f453997b86a8214b3e3f2b1e5d221bc808023dceba2450e14",
+      "markdownBodyBytes": 7407,
+      "relatedRequirementIds": [
+        "DG-040"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-editor",
+      "documented": {
+        "entry": "Open Settings > Editor > Code Style > SQL for a dialect or data source.",
+        "interaction": "Change style rules, create/import a dialect scheme, set per-source formatting or disable SQL formatting.",
+        "result": "Formatting follows the selected dialect/source scheme and case preferences."
+      },
+      "nextSameInputCheck": "Compare dialect tree, import/clone, data-source override, SQL format preview and disabled state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bigquery.html",
+      "officialTitle": "Google BigQuery",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bigquery.html",
+      "markdownBodySha256": "fdba91b3306eeab8dd6534093f39358e7fc5cf9f89b4df75d4d54133b2194f64",
+      "markdownBodyBytes": 19894,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > Google BigQuery.",
+        "interaction": "Download its driver if prompted, enter project and authentication details, Test Connection and select visible datasets.",
+        "result": "The BigQuery source appears in Database with accessible datasets after successful authentication."
+      },
+      "nextSameInputCheck": "Compare BigQuery form, auth choices, driver state, test feedback, dataset selection and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "full-text-search-for-databases.html",
+      "officialTitle": "Full-text search in databases",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/full-text-search-for-databases.html",
+      "markdownBodySha256": "0a14cdb942d80b7911ea951d74ffa3251e7eea34c1f7cae9ab65c9d8f5af15d2",
+      "markdownBodyBytes": 4495,
+      "relatedRequirementIds": [
+        "DG-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-grid",
+      "documented": {
+        "entry": "Select one or more databases, schemas or tables in Database and choose Tools > Full-Text Search or Ctrl+Alt+Shift+F.",
+        "interaction": "Enter a search term and options in the dialog, then inspect hits in Find.",
+        "result": "Matching row values appear with links back to their database objects."
+      },
+      "nextSameInputCheck": "Compare selection scope, search dialog options, Find tree, double-click target and no-result feedback.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-test-data.html",
+      "officialTitle": "Generate test data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html",
+      "markdownBodySha256": "2dc859d56099fd2431dcd89cc6955348996828f60157381334816aa676898aaa",
+      "markdownBodyBytes": 5516,
+      "relatedRequirementIds": [
+        "DG-041"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-112-002",
+        "title": "SQL 편집기의 사용자 정의 테스트 데이터 생성기"
+      },
+      "workGroup": "sql-editor",
+      "documented": {
+        "entry": "Place the caret in an editor and invoke Generate.",
+        "interaction": "Choose built-in literal type or configure custom dictionary, regex and bulk generators with preview.",
+        "result": "Generated test values or multiple entries are inserted at the caret."
+      },
+      "nextSameInputCheck": "Compare Generate popup, custom generator dialog, preview, bulk count and inserted text.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "how-to-connect-to-mysql-with-named-pipes.html",
+      "officialTitle": "Create a MySQL data source using named pipes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/how-to-connect-to-mysql-with-named-pipes.html",
+      "markdownBodySha256": "540610a488f31c567a9229b8c0341c4490bb597f0dfe0a4f99df27713587894e",
+      "markdownBodyBytes": 6805,
+      "relatedRequirementIds": [
+        "DG-011"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "On Windows, enable MySQL named pipes and create a MySQL data source.",
+        "interaction": "Set the pipe connection properties in the driver/source dialog and test the local connection.",
+        "result": "The source connects through the named pipe when server and driver settings match."
+      },
+      "nextSameInputCheck": "Compare prerequisite detection, JDBC/socket settings, Test Connection and pipe-specific failure.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "how-to-connect-to-mysql-with-unix-sockets.html",
+      "officialTitle": "Create a MySQL data source using unix sockets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/how-to-connect-to-mysql-with-unix-sockets.html",
+      "markdownBodySha256": "1a3f660e16bb4cc0a4fd90c2646133960e13fa9e399f2f997ae01fd0740fd1ca",
+      "markdownBodyBytes": 9102,
+      "relatedRequirementIds": [
+        "DG-011",
+        "DG-004"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "On a Unix-like host, locate a MySQL socket and create a MySQL data source.",
+        "interaction": "Verify socket access, add required third-party driver libraries and configure the socket path.",
+        "result": "The source connects through the local Unix socket when permissions and driver options are valid."
+      },
+      "nextSameInputCheck": "Compare socket path, custom JAR registration, URL/Advanced settings, test and permission failure.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "microsoft-sql-server.html",
+      "officialTitle": "Microsoft SQL Server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/microsoft-sql-server.html",
+      "markdownBodySha256": "9dfe1f42dbce766e89af2d7c6cebaec5b946400498514e1c887a0dbec7d962ac",
+      "markdownBodyBytes": 17526,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > Microsoft SQL Server.",
+        "interaction": "Enable TCP/IP as needed, download driver, enter host/instance/authentication, Test Connection and select schemas.",
+        "result": "The SQL Server source connects and exposes selected objects."
+      },
+      "nextSameInputCheck": "Compare TCP prerequisite, source form, auth modes, driver download, Test Connection and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sqlite.html",
+      "officialTitle": "SQLite",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sqlite.html",
+      "markdownBodySha256": "e5e98c3fb22396ff1a6ee2b32b94dec5c02cda499df584ce1196d7f3e832e187",
+      "markdownBodyBytes": 14179,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > SQLite.",
+        "interaction": "Select a database file or create one, download driver if needed, then test and save the source.",
+        "result": "SQLite objects from the selected file appear in Database."
+      },
+      "nextSameInputCheck": "Compare file picker, create-new path, driver state, test feedback and opened table.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "azure-sql-database.html",
+      "officialTitle": "Azure SQL Database",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/azure-sql-database.html",
+      "markdownBodySha256": "d2f546758419449e3695a20ba585b80a13666e6fc742caf8d60de7fe86d32605",
+      "markdownBodyBytes": 16721,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > Azure SQL Database.",
+        "interaction": "Enter server/database and supported authentication settings, download driver, Test Connection and choose schemas.",
+        "result": "The Azure SQL source connects and exposes permitted objects."
+      },
+      "nextSameInputCheck": "Compare cloud auth selectors, General/SSH/SSL fields, driver state, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "hsqldb.html",
+      "officialTitle": "HSQLDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/hsqldb.html",
+      "markdownBodySha256": "6768a3d709a0455267c37735b24fb447e6950ef1e56f3c33a1f3a323f06c48fb",
+      "markdownBodyBytes": 20526,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > HSQLDB.",
+        "interaction": "Select its connection type, enter file/server details, download driver and test the source.",
+        "result": "The HSQLDB source exposes the selected database after connection."
+      },
+      "nextSameInputCheck": "Compare connection-type options, path/host fields, driver version, test and object tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "views.html",
+      "officialTitle": "Views",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/views.html",
+      "markdownBodySha256": "66dbc28510f07ceca2cb49a18ddf0edfd281d58fa8d1f51b430865efdf36d670",
+      "markdownBodyBytes": 4328,
+      "relatedRequirementIds": [
+        "DG-078",
+        "DG-081"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Right-click a schema in Database and choose New > View, or open an existing view source.",
+        "interaction": "Write or modify the SELECT definition and inspect generated SQL before applying.",
+        "result": "The view appears or its stored source updates after confirmation."
+      },
+      "nextSameInputCheck": "Compare New/Modify dialogs, SQL editor, preview, submit and refreshed view tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "virtual-views.html",
+      "officialTitle": "Virtual views",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/virtual-views.html",
+      "markdownBodySha256": "db7145964345ee4ad9e0ad8da70c4af77cc68ec939f63f25a48d4e905a2ec6b3",
+      "markdownBodyBytes": 3210,
+      "relatedRequirementIds": [
+        "DG-026"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Right-click a schema in Database and choose New > Virtual View.",
+        "interaction": "Enter a name and SQL query; save the external-data XML file if prompted.",
+        "result": "The virtual view appears in the Database tree without creating a server-side view."
+      },
+      "nextSameInputCheck": "Compare New popup, Create fields, external-data save prompt, tree node and query behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customizing-views.html",
+      "officialTitle": "Customize views",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-views.html",
+      "markdownBodySha256": "06b3309179097b5004ed5a9f304e968fd235a84c29aefe7128cd62c43e82fead",
+      "markdownBodyBytes": 18032,
+      "relatedRequirementIds": [
+        "IDEA-080",
+        "IDEA-089"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-112-003",
+        "title": "디버거 스레드·변수 뷰와 사용자 렌더러 설정"
+      },
+      "workGroup": "java-debugging",
+      "documented": {
+        "entry": "During a debug session right-click Frames, Threads or Variables, or open Debugger > Data Views settings.",
+        "interaction": "Choose thread grouping and frame labels, sort variables, toggle auto expressions/types or add a custom renderer.",
+        "result": "Debug views present selected runtime details and object representations."
+      },
+      "nextSameInputCheck": "Compare context menus, settings dialog, grouped threads, inline/Variables values and renderer output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "databases.html",
+      "officialTitle": "Databases",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/databases.html",
+      "markdownBodySha256": "d77d45f75918f58e7af167a77f460dc1e5477121e0cb6516756cada707f4941c",
+      "markdownBodyBytes": 12046,
+      "relatedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-078"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-schema",
+      "documented": {
+        "entry": "Expand a source in Database or right-click it and choose New > Database.",
+        "interaction": "Create a database, show/hide or pattern-filter databases, force refresh and generate its diagram.",
+        "result": "The tree and selected source expose the created or filtered database objects."
+      },
+      "nextSameInputCheck": "Compare New Database, visibility selector, regex filter, force refresh, diagram and tree persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

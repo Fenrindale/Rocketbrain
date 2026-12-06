@@ -1,9 +1,29 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { createManagedConsoleFiles, validateName } = require('./managed-console-files');
+const { copyProjectFile, validateCopyName } = require('./project-file-copy');
 const {localGlobalStorageUri} = require('./local-storage-uri');
+
+async function relativeToTreeRoot(rootPath, targetPath) {
+  const rootReal = await fs.realpath(rootPath);
+  const rootStat = await fs.stat(rootPath, { bigint: true });
+  let cursor = await fs.realpath(targetPath);
+  const parts = [];
+  for (;;) {
+    const stat = await fs.stat(cursor, { bigint: true });
+    if (path.relative(rootReal, cursor) === '' ||
+        rootStat.ino > 0n && stat.dev === rootStat.dev && stat.ino === rootStat.ino) {
+      return parts.join(path.sep);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return null;
+    parts.unshift(path.basename(cursor));
+    cursor = parent;
+  }
+}
 
 const viewId = 'rocketbrain.dbFiles';
 const commands = {
@@ -14,6 +34,7 @@ const commands = {
   pickSourceConsole: 'rocketbrain.db.files.pickSourceConsole',
   newDirectory: 'rocketbrain.db.files.newDirectory',
   renameConsole: 'rocketbrain.db.files.renameConsole',
+  copyItem: 'rocketbrain.db.files.copyItem',
   duplicateConsole: 'rocketbrain.db.files.duplicateConsole',
   moveConsole: 'rocketbrain.db.files.moveConsole',
   deleteConsole: 'rocketbrain.db.files.deleteConsole'
@@ -24,7 +45,7 @@ const scratchLanguages = [
   { label: 'Plain Text', extension: 'txt' }
 ];
 
-function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject,
+function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject, projectAnalysis,
   isDataGripMode = () => true } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
   const storageUri = localGlobalStorageUri(context, vscode);
@@ -46,6 +67,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const item = node(label, isDirectory ? 'directory' : 'file', parent, isDirectory);
     item.resourceUri = uri;
     item.id = uri.toString();
+    const exclusion = projectAnalysis?.exclusionState?.(uri.fsPath);
+    if (exclusion) {
+      item.contextValue = `rocketbrain.dbFiles.excluded${isDirectory ? 'Directory' : 'File'}`;
+      item.description = 'Excluded from project analysis';
+      item.iconPath = new vscode.ThemeIcon('circle-slash');
+    } else if (projectAnalysis?.isExcluded?.(uri.fsPath, isDirectory ? 'directory' : 'file')) {
+      item.description = 'Inside excluded folder';
+    }
     if (!isDirectory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
     return item;
   };
@@ -60,6 +89,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   defaultNode.contextValue = 'rocketbrain.dbFiles.defaultProject';
   defaultNode.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
   if (defaultProject) subscriptions.push(defaultProject.onDidChange(refresh));
+  if (projectAnalysis?.onDidChangeExclusions) subscriptions.push(projectAnalysis.onDidChangeExclusions(refresh));
 
   function sourceNode(profileId, name, saved) {
     const item = node(name, saved ? 'consoleSource' : 'consoleSourceOrphan', consoles, true);
@@ -273,6 +303,112 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     refresh();
     return vscode.Uri.file(directory);
   }
+  async function projectRoots() {
+    const folders = (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
+    if (!folders.length && defaultProject && isDataGripMode()) {
+      const project = await defaultProject.read();
+      folders.push(...project.attachedDirectories);
+    }
+    return [...new Set(folders)];
+  }
+  async function copyDestinations(sourceDirectory, roots) {
+    const choices = [], seen = new Set(), queue = [sourceDirectory, ...roots];
+    while (queue.length && choices.length < 100) {
+      const directory = queue.shift();
+      if (seen.has(directory)) continue;
+      seen.add(directory);
+      const root = roots.find(candidate => directory === candidate || directory.startsWith(candidate + path.sep));
+      if (!root) continue;
+      choices.push({ label: path.relative(root, directory) || path.basename(root), path: directory });
+      let entries;
+      try { entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(directory)); }
+      catch { continue; }
+      for (const [name, type] of entries) if (type === vscode.FileType.Directory) {
+        queue.push(path.join(directory, name));
+      }
+    }
+    return choices;
+  }
+  async function copyItem(target) {
+    trusted();
+    if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
+    const active = vscode.window.activeTextEditor?.document.uri;
+    const explicit = target?.scheme === 'file' && typeof target.fsPath === 'string' ?
+      { kind: 'file', resourceUri: target } : target;
+    const item = explicit || (active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
+    if (!item || !['file', 'directory'].includes(item.kind) || item.resourceUri?.scheme !== 'file') {
+      throw Error('Choose a project file or directory in Files.');
+    }
+    const source = item.resourceUri.fsPath, roots = await projectRoots();
+    const sourceDirectory = path.dirname(source);
+    const destinations = await copyDestinations(sourceDirectory, roots);
+    if (!destinations.length) throw Error('The selected file is outside the open or attached project directories.');
+    const offeredDestinations = new Set(destinations.map(choice => choice.path));
+    let name = path.basename(source), directory = sourceDirectory;
+    for (;;) {
+      const response = await vscode.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog',
+        { name, directory, destinations });
+      if (!response || response.action !== 'copy') return;
+      name = response.values?.newName;
+      directory = response.values?.directory;
+      let copied;
+      try {
+        trusted();
+        validateCopyName(name);
+        const openSource = (vscode.workspace.textDocuments || []).find(document =>
+          !document.isClosed && document.uri?.toString() === item.resourceUri.toString());
+        if (openSource?.isDirty && !await openSource.save()) {
+          throw Error('Save the source file before copying it.');
+        }
+        copied = await copyProjectFile({ source, directory, name, roots,
+          allowExternalDirectory: !offeredDestinations.has(directory) });
+      } catch (error) {
+        const retry = await vscode.window.showErrorMessage('DataGrip Files: ' + error.message, 'Reopen Copy');
+        if (retry !== 'Reopen Copy') return;
+        if (!destinations.some(choice => choice.path === directory)) {
+          destinations.unshift({ label: directory, path: directory });
+          if (destinations.length > 100) destinations.pop();
+        }
+        continue;
+      }
+      const copiedUri = vscode.Uri.file(copied);
+      refresh();
+      try {
+        if (response.values?.openInEditor === true && item.kind === 'file') {
+          const document = await vscode.workspace.openTextDocument(copiedUri);
+          await vscode.window.showTextDocument(document, { preview: false });
+        } else if (response.values?.openInEditor === true && item.kind === 'directory') {
+          // The Copy help does not identify a directory editor surface. Keep this Files reveal
+          // bounded until the original and installed results can be observed side by side.
+          const rootsInTree = await provider.getChildren();
+          if (rootsInTree[0]?.kind === 'defaultProject') {
+            rootsInTree.push(...await provider.getChildren(rootsInTree[0]));
+          }
+          let owner, ownerRelative;
+          for (const root of rootsInTree) {
+            if (!root.resourceUri) continue;
+            let relative;
+            try { relative = await relativeToTreeRoot(root.resourceUri.fsPath, copied); }
+            catch { continue; }
+            if (relative !== null && (!owner || relative.split(path.sep).length < ownerRelative.split(path.sep).length)) {
+              owner = root;
+              ownerRelative = relative;
+            }
+          }
+          if (owner && view?.reveal) {
+            let parent = owner;
+            for (const segment of ownerRelative.split(path.sep).filter(Boolean)) {
+              parent = fileNode(vscode.Uri.joinPath(parent.resourceUri, segment), segment, true, parent);
+            }
+            await view.reveal(parent, { expand: true, select: true, focus: true });
+          }
+        }
+      } catch (error) {
+        await vscode.window.showErrorMessage('DataGrip Files: Copied the item, but could not open it: ' + error.message);
+      }
+      return copiedUri;
+    }
+  }
   async function checkedConsole(target) {
     trusted();
     const item = selected(target);
@@ -379,6 +515,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
+    copyItem,
     duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try {
@@ -397,7 +534,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   publishSelection(); publishActiveEditor();
   return { provider, managed, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
-    renameConsole, duplicateConsole, moveConsole, deleteConsole,
+    renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }
 

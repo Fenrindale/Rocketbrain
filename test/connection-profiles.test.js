@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createConnectionProfiles,normalizeProfile}=require('../src/db/connection-profiles');
 const base=()=>({name:'Local dev',host:'127.0.0.1',port:3306,user:'dev',database:'app',group:'Development',color:'blue',tls:{mode:'disabled'}});
-function setup(){const values=new Map(),secretValues=new Map();let connected,closed=0,secretReads=0,failVerify=false,failUpdate=false,trusted=true;const state={get:(k,d)=>values.get(k)??d,async update(k,v){if(failUpdate&&k.endsWith('profiles.v1'))throw Error('disk');values.set(k,structuredClone(v));}},secrets={get:async k=>{secretReads++;return secretValues.get(k);},store:async(k,v)=>secretValues.set(k,v),delete:async k=>secretValues.delete(k)};const api=createConnectionProfiles({state,secrets,isTrusted:()=>trusted,getActiveProfile:()=>connected?{id:connected.id}:null,connect:async config=>{connected={...config};},disconnect:async()=>{connected=undefined;},createService:config=>({async metadata(){if(failVerify)throw Error('password='+config.password);return{database:config.database,tables:[],views:[]};},async _metadataQuery(sql){return{rows:sql.startsWith('SELECT VERSION')?[['8.4','app','dev@localhost']]:sql.startsWith('SHOW')?[['Ssl_cipher','']]:[['app']]};},async dispose(){closed++;}})});return{api,values,secretValues,get closed(){return closed;},get secretReads(){return secretReads;},get connected(){return connected;},set failVerify(v){failVerify=v;},set failUpdate(v){failUpdate=v;},set trusted(v){trusted=v;}};}
+function setup(existing){const values=existing?.values||new Map(),secretValues=existing?.secretValues||new Map(),sessionId=existing?.sessionId;let connected,closed=0,secretReads=0,failVerify=false,failUpdate=false,trusted=true;const state={get:(k,d)=>values.get(k)??d,async update(k,v){if(failUpdate&&k.endsWith('profiles.v1'))throw Error('disk');values.set(k,structuredClone(v));}},secrets={get:async k=>{secretReads++;return secretValues.get(k);},store:async(k,v)=>secretValues.set(k,v),delete:async k=>secretValues.delete(k)};const api=createConnectionProfiles({state,secrets,isTrusted:()=>trusted,getActiveProfile:()=>connected?{id:connected.id}:null,connect:async config=>{connected={...config};},disconnect:async()=>{connected=undefined;},createService:config=>({async metadata(){if(failVerify)throw Error('password='+config.password);return{database:config.database,tables:[],views:[]};},async _metadataQuery(sql){return{rows:sql.startsWith('SELECT VERSION')?[['8.4','app','dev@localhost']]:sql.startsWith('SHOW')?[['Ssl_cipher','']]:[['app']]};},async dispose(){closed++;}}),sessionId});return{api,values,secretValues,sessionId,get closed(){return closed;},get secretReads(){return secretReads;},get connected(){return connected;},set failVerify(v){failVerify=v;},set failUpdate(v){failUpdate=v;},set trusted(v){trusted=v;}};}
 test('verified profiles persist metadata separately from credentials and connect without another save',async()=>{const s=setup();try{const r=await s.api.save({profile:base(),password:'private-value',rememberPassword:true});assert.equal(r.hasSavedPassword,true);assert.equal(s.secretValues.size,1);assert.ok(!JSON.stringify([...s.values]).includes('private-value'));assert.equal(s.closed,1);await s.api.connect({id:r.id});assert.equal(s.connected.password,'private-value');const exported=s.api.exportProfiles();assert.equal(exported.credentialsIncluded,false);assert.ok(!JSON.stringify(exported).includes('private-value'));assert.equal(exported.profiles[0].id,undefined);}finally{await s.api.dispose();}});
 test('failed verification never stores secrets and sanitized errors do not echo them',async()=>{const s=setup();s.failVerify=true;try{await assert.rejects(s.api.save({profile:base(),password:'secret-not-in-error',rememberPassword:true}),e=>!e.message.includes('secret-not-in-error'));assert.equal(s.secretValues.size,0);assert.equal(s.api.list().length,0);assert.equal(s.closed,1);}finally{await s.api.dispose();}});
 test('metadata save failure restores the previous Secret Storage value',async()=>{const s=setup();try{const r=await s.api.save({profile:base(),password:'old',rememberPassword:true});s.failUpdate=true;await assert.rejects(s.api.save({profile:r.profile,expectedRevision:r.revision,password:'new',rememberPassword:true}),/could not be saved/);assert.deepEqual([...s.secretValues.values()],['old']);assert.equal(s.api.list()[0].revision,r.revision);}finally{await s.api.dispose();}});
@@ -20,6 +20,34 @@ test('provider and connection type metadata survive normalization without URL cr
  assert.throws(()=>normalizeProfile({...profile,jdbcUrl:'jdbc:mysql://127.0.0.1:3306'}),/jdbc:mysql/);
  assert.throws(()=>normalizeProfile({...profile,jdbcUrl:'jdbc:mariadb://127.0.0.1:3306?password=private'}),/without credentials/);
  assert.throws(()=>normalizeProfile({...profile,connectionType:'unix-socket'}),/do not match/);
+});
+test('bounded comments persist in project profiles, copy without credentials, and disappear on removal',async t=>{
+ const original=setup(),instances=[original];
+ t.after(()=>Promise.all(instances.map(item=>item.api.dispose())));
+ const saved=await original.api.save({profile:{...base(),provider:'mariadb',comment:'  Reporting source  '},verify:false});
+ assert.equal(saved.profile.comment,'Reporting source');
+ assert.equal(original.api.exportProfiles().profiles[0].comment,'Reporting source');
+ const copy=await original.api.duplicate({id:saved.id,revision:saved.revision});
+ assert.equal(copy.profile.comment,'Reporting source');
+ assert.equal(copy.hasSavedPassword,false);
+ const reopened=setup(original);instances.push(reopened);
+ assert.deepEqual(reopened.api.list().map(row=>row.profile.comment),['Reporting source','Reporting source']);
+ await reopened.api.connect({id:saved.id});
+ assert.equal(JSON.stringify(reopened.connected).includes('Reporting source'),false);
+ await reopened.api.remove({id:copy.id,expectedRevision:copy.revision});
+ const afterRemoval=setup(original);instances.push(afterRemoval);
+ assert.deepEqual(afterRemoval.api.list().map(row=>row.id),[saved.id]);
+ assert.equal(afterRemoval.api.list()[0].profile.comment,'Reporting source');
+});
+test('comments reject credential shapes and the entered database password before profile storage',async t=>{
+ const state=setup();t.after(()=>state.api.dispose());
+ for(const comment of ['password=private','mysql://user:private@localhost/db',
+  ['-----BEGIN','PRIVATE KEY-----'].join(' '),'x'.repeat(1025),'first\nsecond'])
+  assert.throws(()=>normalizeProfile({...base(),comment}),/comment|credentials/i);
+ await assert.rejects(state.api.save({profile:{...base(),comment:'Use private-value today'},
+  password:'private-value',verify:false}),/credentials in a data source comment/);
+ assert.equal(state.api.list().length,0);
+ assert.equal(state.secretValues.size,0);
 });
 test('trust loss and disposal stop profile operations',async()=>{const s=setup();s.trusted=false;await assert.rejects(s.api.save({profile:base(),verify:false}),/Trust/);s.trusted=true;await s.api.dispose();await assert.rejects(s.api.test({profile:base()}),/closed/);});
 test('save and connect uses the verified private credential even when remembering is disabled',async()=>{const s=setup();try{const first=await s.api.save({profile:base(),password:'private-reused',rememberPassword:true});const result=await s.api.save({profile:first.profile,expectedRevision:first.revision,rememberPassword:false,connectAfterSave:true});assert.equal(result.connected,true);assert.equal(result.hasSavedPassword,false);assert.equal(s.connected.password,'private-reused');assert.equal(s.secretValues.size,0);assert.ok(!JSON.stringify(result).includes('private-reused'));}finally{await s.api.dispose();}});
@@ -79,7 +107,7 @@ test('changing a local endpoint never reuses the saved password for another rout
   }
 });
 
-test('duplicate allocates independent identities and never reads or copies saved credentials', async t => {
+test('duplicate retains a verified password in independent secret keys within one project', async t => {
   const state = setup();
   t.after(() => state.api.dispose());
   const source = await state.api.save({ profile: base(), password: 'kept-at-source', rememberPassword: true });
@@ -90,12 +118,73 @@ test('duplicate allocates independent identities and never reads or copies saved
   assert.equal(first.profile.name, 'Local dev (copy)');
   assert.equal(second.profile.name, 'Local dev (copy 2)');
   assert.equal(first.verifiedAt, null);
-  assert.equal(first.hasSavedPassword, false);
-  assert.deepEqual([...state.secretValues.values()], ['kept-at-source']);
+  assert.equal(first.hasSavedPassword, true);
+  assert.equal(second.hasSavedPassword, true);
+  assert.equal(state.secretValues.size, 3);
+  assert.deepEqual([...state.secretValues.values()],
+    ['kept-at-source', 'kept-at-source', 'kept-at-source']);
+  assert.ok(!JSON.stringify([...state.values]).includes('kept-at-source'));
   assert.equal(state.closed, 1);
   await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision - 1 }), /profile changed/);
   await state.api.connect({ id: first.id });
-  assert.equal(state.connected.password, '');
+  assert.equal(state.connected.password, 'kept-at-source');
+});
+
+test('duplicate preserves session and until-restart passwords only for their current lifetime', async t => {
+  const session = setup(), run = setup({ sessionId: 'same-editor-run' });
+  t.after(() => Promise.all([session.api.dispose(), run.api.dispose()]));
+  const sessionSource = await session.api.save({ profile: base(), password: 'session-private',
+    passwordPolicy: 'forSession', rememberPassword: false });
+  const sessionCopy = await session.api.duplicate({ id: sessionSource.id, revision: sessionSource.revision });
+  assert.equal(sessionCopy.passwordPolicy, 'forSession');
+  assert.equal(sessionCopy.hasAvailablePassword, true);
+  await session.api.connect({ id: sessionCopy.id });
+  assert.equal(session.connected.password, 'session-private');
+  assert.equal(session.secretValues.size, 0);
+  const runSource = await run.api.save({ profile: { ...base(), name: 'Run copy' },
+    password: 'run-private', passwordPolicy: 'untilRestart', rememberPassword: false });
+  const runCopy = await run.api.duplicate({ id: runSource.id, revision: runSource.revision });
+  assert.equal(runCopy.passwordPolicy, 'untilRestart');
+  assert.equal(runCopy.hasAvailablePassword, true);
+  const reopened = setup(run);
+  t.after(() => reopened.api.dispose());
+  await reopened.api.connect({ id: runCopy.id });
+  assert.equal(reopened.connected.password, 'run-private');
+  const restarted = setup({ values: run.values, secretValues: run.secretValues,
+    sessionId: 'next-editor-run' });
+  t.after(() => restarted.api.dispose());
+  assert.equal(await restarted.api.availablePassword(runCopy.id), false);
+  await assert.rejects(restarted.api.connect({ id: runCopy.id }), /Enter the database password/);
+});
+
+test('duplicate leaves the original and target unchanged when a saved password is missing or metadata write fails', async t => {
+  const state = setup();
+  t.after(() => state.api.dispose());
+  const source = await state.api.save({ profile: base(), password: 'private-value', rememberPassword: true });
+  const sourceSecretKey = [...state.secretValues.keys()][0];
+  state.secretValues.delete(sourceSecretKey);
+  await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision }), /unavailable/);
+  assert.equal(state.api.list().length, 1);
+  state.secretValues.set(sourceSecretKey, 'private-value');
+  state.failUpdate = true;
+  await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision }), /could not be saved/);
+  assert.equal(state.api.list().length, 1);
+  assert.equal(state.secretValues.size, 1);
+});
+
+test('an edited duplicate never copies a password to a changed server or into a comment', async t => {
+  const state = setup();
+  t.after(() => state.api.dispose());
+  const source = await state.api.save({ profile: base(), password: 'private-value', rememberPassword: true });
+  const target = { ...source.profile, id: '22222222-2222-4222-8222-222222222222', name: 'Edited copy' };
+  await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision,
+    profile: { ...target, host: 'different.example.com' } }), /target changed/);
+  await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision,
+    profile: { ...target, comment: 'private-value' } }), /Do not put credentials/);
+  await assert.rejects(state.api.duplicate({ id: source.id, revision: source.revision,
+    profile: { ...target, name: source.profile.name } }), /unique profile name/);
+  assert.equal(state.api.list().length, 1);
+  assert.equal(state.secretValues.size, 1);
 });
 
 test('reviewed imports reserve original labels, support skip, and reject stale collision plans', async t => {

@@ -9,6 +9,8 @@ const { makeUpdater, parseVersion, compareVersions, verifyFile } = require('./de
 const runFile = promisify(execFile);
 const checkCommand = 'rocketbrain.desktop.checkForUpdates';
 const nextCheckKey = 'rocketbrain.desktop.nextUpdateCheckAt.v1';
+const autoCheckSetting = 'rocketbrain.desktop.autoCheckUpdates';
+const channelSetting = 'rocketbrain.desktop.updateChannel';
 const normalCheckInterval = 24 * 60 * 60 * 1000;
 const failedCheckInterval = 6 * 60 * 60 * 1000;
 const startupCheckDelay = 15 * 1000;
@@ -119,12 +121,20 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
   const now = options.now || Date.now;
   const setTimer = options.setTimer || setTimeout;
   const clearTimer = options.clearTimer || clearTimeout;
+  const readPolicy = () => {
+    const configuration = vscode.workspace?.getConfiguration?.('rocketbrain.desktop');
+    const selected = configuration?.get?.('updateChannel', 'installed');
+    return {
+      automatic: configuration?.get?.('autoCheckUpdates', true) !== false,
+      channel: selected === 'stable' || selected === 'development' ? selected : installed.updateChannel,
+    };
+  };
   const directory = path.join(installed.storage, 'desktop-updates');
   const savedNext = context.globalState?.get?.(nextCheckKey, 0);
   let nextCheck = Number.isSafeInteger(savedNext) && savedNext > now() &&
     savedNext <= now() + normalCheckInterval ? savedNext : 0;
   let manualRunning = false, disposed = false, timer, backgroundController;
-  let activeBackgroundCheck, activeOffer;
+  let activeBackgroundCheck, activeBackgroundChannel, activeOffer, policyRevision = 0;
   const lifetime = new AbortController();
   async function recordNextCheck(delay) {
     nextCheck = now() + delay;
@@ -138,7 +148,8 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
       if (disposed || !isCurrent()) return;
       const size = Math.ceil(candidate.installer.bytes / (1024 * 1024));
       const details = `Rocketbrain Desktop ${candidate.version} is available on GitHub. Installed version ${version}. Download size ${size} MB.`;
-      const answer = await vscode.window.showInformationMessage(details, 'Download Update', 'View Release');
+      const answer = await vscode.window.showInformationMessage(details,
+        'Download Update', 'View Release', 'Remind Me Tomorrow');
       if (disposed) return;
       if (!isCurrent()) {
         if (answer) void vscode.window.showInformationMessage(
@@ -147,6 +158,10 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
       }
       if (answer === 'View Release') {
         await vscode.env.openExternal(vscode.Uri.parse(candidate.releaseUrl));
+        return;
+      }
+      if (answer === 'Remind Me Tomorrow') {
+        await recordNextCheck(normalCheckInterval);
         return;
       }
       if (answer !== 'Download Update') return;
@@ -221,19 +236,26 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
       return;
     }
     manualRunning = true;
-    let finished = false, candidate;
+    let finished = false, policyChanged = false, candidate;
+    const policy = readPolicy();
+    const revision = policyRevision;
     try {
       candidate = await progress(vscode, 'Checking GitHub for Rocketbrain Desktop updates', async signal => {
-        const update = activeBackgroundCheck
+        const update = activeBackgroundCheck && activeBackgroundChannel === policy.channel
           ? await awaitCheck(activeBackgroundCheck, signal)
-          : await updater.check(version, signal, installed.updateChannel);
+          : await updater.check(version, signal, policy.channel);
         signal.throwIfAborted();
+        if (revision !== policyRevision) { policyChanged = true; return; }
         finished = true;
         return update;
       }, lifetime.signal);
       if (finished && !disposed) await recordNextCheck(normalCheckInterval);
     } catch (error) { if (!disposed) reportError(error); }
     finally { manualRunning = false; }
+    if (policyChanged && !disposed) {
+      void vscode.window.showInformationMessage('Update settings changed. Check for updates again.');
+      return;
+    }
     if (!finished || disposed) return;
     if (!candidate) {
       void vscode.window.showInformationMessage(`Rocketbrain Desktop ${version} is up to date on its release channel.`);
@@ -251,14 +273,16 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
   } });
   if (context.globalState?.get && context.globalState?.update) {
     const backgroundCheck = async () => {
-      if (disposed || manualRunning || activeBackgroundCheck || now() < nextCheck) return;
+      const policy = readPolicy();
+      if (disposed || !policy.automatic || manualRunning || activeBackgroundCheck || now() < nextCheck) return;
       backgroundController = new AbortController();
-      const pending = updater.check(version, backgroundController.signal, installed.updateChannel);
-      activeBackgroundCheck = pending;
+      const pending = updater.check(version, backgroundController.signal, policy.channel);
+      activeBackgroundCheck = pending; activeBackgroundChannel = policy.channel;
       let checked = false;
       try {
         const candidate = await pending;
-        if (disposed || backgroundController.signal.aborted) return;
+        if (disposed || backgroundController.signal.aborted || !readPolicy().automatic ||
+            readPolicy().channel !== policy.channel) return;
         checked = true;
         await recordNextCheck(normalCheckInterval);
         if (candidate) void showOffer(candidate).catch(error => {
@@ -270,16 +294,30 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
           else await recordNextCheck(failedCheckInterval);
         }
       } finally {
-        if (activeBackgroundCheck === pending) activeBackgroundCheck = undefined;
+        if (activeBackgroundCheck === pending) {
+          activeBackgroundCheck = undefined; activeBackgroundChannel = undefined;
+        }
         backgroundController = undefined;
       }
     };
     const schedule = () => {
-      if (disposed) return;
+      if (timer) clearTimer(timer);
+      timer = undefined;
+      if (disposed || !readPolicy().automatic) return;
       const delay = Math.min(normalCheckInterval, Math.max(startupCheckDelay, nextCheck - now()));
       timer = setTimer(() => backgroundCheck().finally(schedule), delay);
       timer?.unref?.();
     };
+    const onConfigurationChanged = vscode.workspace?.onDidChangeConfiguration?.(event => {
+      if (!event.affectsConfiguration?.(autoCheckSetting) && !event.affectsConfiguration?.(channelSetting)) return;
+      policyRevision++;
+      backgroundController?.abort();
+      activeOffer = undefined;
+      nextCheck = 0;
+      void context.globalState.update(nextCheckKey, 0).catch(() => {});
+      schedule();
+    });
+    if (onConfigurationChanged) context.subscriptions.push(onConfigurationChanged);
     schedule();
   }
 }

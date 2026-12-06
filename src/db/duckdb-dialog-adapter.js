@@ -10,15 +10,34 @@ const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(va
 const validPath = value => typeof value === 'string' && path.isAbsolute(value) &&
   (process.platform !== 'win32' || /^[a-z]:[\\/]/i.test(value)) && value.length <= 4096 &&
   !/[\x00-\x1f\x7f]/u.test(value);
+const memory = ':memory:';
+
+function urlTarget(value) {
+  if (typeof value !== 'string' || !value.startsWith('jdbc:duckdb:') || value.length > 4096 ||
+      /[\x00-\x1f\x7f?#;]/u.test(value)) {
+    throw fail('Use a DuckDB JDBC URL for one local file or an in-memory database without URL options.');
+  }
+  const file = value.slice('jdbc:duckdb:'.length);
+  if (!file) return memory;
+  if (!validPath(file)) throw fail('The DuckDB URL must name an absolute local database file.');
+  return path.normalize(file);
+}
 
 function normalize(profile) {
   if (!validId(profile?.id) || typeof profile.name !== 'string' || !profile.name.trim() ||
       profile.name.length > 120 || /[\x00-\x1f\x7f]/u.test(profile.name) ||
-      profile.connectionType !== 'default' || !validPath(profile.client) || !validPath(profile.file)) {
-    throw fail('Choose a name, an absolute local DuckDB CLI executable, and an existing absolute local DuckDB file.');
+      !['default', 'in-memory', 'url-only'].includes(profile.connectionType) || !validPath(profile.client)) {
+    throw fail('Choose a name, an absolute local DuckDB CLI executable, and a supported connection type.');
   }
+  const type = profile.connectionType;
+  if (type === 'default' && !validPath(profile.file))
+    throw fail('Choose an existing absolute local DuckDB file.');
+  if (type === 'in-memory' && !['', undefined, memory].includes(profile.file))
+    throw fail('In-memory DuckDB does not use a database file.');
+  const file = type === 'url-only' ? urlTarget(profile.jdbcUrl) :
+    type === 'in-memory' ? memory : path.normalize(profile.file);
   return { id: profile.id, name: profile.name.trim(), client: path.normalize(profile.client),
-    file: path.normalize(profile.file), connectionType: 'default' };
+    file, connectionType: type, ...(type === 'url-only' ? { jdbcUrl: profile.jdbcUrl } : {}) };
 }
 
 function createDuckDbDialogAdapter({ state, isTrusted = () => true, changed = () => {},
@@ -83,4 +102,4 @@ function createDuckDbDialogAdapter({ state, isTrusted = () => true, changed = ()
   return { list, normalize, test, save, remove, dispose() { disposed = true; } };
 }
 
-module.exports = { createDuckDbDialogAdapter, normalize, storageKey };
+module.exports = { createDuckDbDialogAdapter, normalize, urlTarget, storageKey };

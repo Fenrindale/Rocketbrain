@@ -34,7 +34,7 @@ test('Services reflects distinct real MySQL and MariaDB console, default, and in
       assert.equal(consoleSession.connected, true, engine);
       assert.equal(introspection.connected, true, engine);
       assert.notEqual(consoleSession.connectionId, introspection.connectionId, engine);
-      const common = { trusted: true,
+      const common = { trusted: true, showInternalSessions: true,
         activeProfile: { id: engine, name: engine, database: fixture.config.database },
         activeCatalog: { connection: engine, epoch: 1, database: fixture.config.database },
         profiles: [{ id: engine, revision: 1, profile: { id: engine, name: engine,
@@ -59,6 +59,22 @@ test('Services reflects distinct real MySQL and MariaDB console, default, and in
       await service.rollback({ sessionId: 'console-1', expectedConnectionId: currentId });
 
       const shell = workstation(folder, new Map());
+      // The table editor now opens a central webview. Give this headless host
+      // the panel surface so the real server session can be checked.
+      shell.context.extensionUri = shell.vscode.Uri.file(folder);
+      shell.vscode.Uri.joinPath = (base, ...parts) => shell.vscode.Uri.file(path.join(base.fsPath, ...parts));
+      shell.vscode.window.createWebviewPanel = () => ({
+        visible: true,
+        webview: {
+          cspSource: 'vscode-resource:',
+          asWebviewUri: uri => uri,
+          postMessage: async () => true,
+          onDidReceiveMessage: () => ({ dispose() {} })
+        },
+        onDidDispose: () => ({ dispose() {} }),
+        reveal() {},
+        dispose() {}
+      });
       const openDocument = shell.vscode.workspace.openTextDocument.bind(shell.vscode.workspace);
       let draftNumber = 0;
       shell.vscode.workspace.openTextDocument = async address => {

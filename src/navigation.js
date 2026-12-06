@@ -15,10 +15,24 @@ const MAX_TEXT_FILES = 600;
 const MAX_TEXT_FILE_BYTES = 256 * 1024;
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const EXCLUDED_FILES = '**/{node_modules,.git}/**';
+const DATABASE_KINDS = new Set(['schema', 'table', 'view', 'procedure', 'function', 'trigger',
+  'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
+const DATABASE_KIND_COMMANDS = Object.freeze({ databases: 'schema', schemas: 'schema', tables: 'table',
+  views: 'view', procedures: 'procedure', functions: 'function', triggers: 'trigger', events: 'event',
+  sequences: 'sequence', packages: 'package', 'package-bodies': 'package-body', columns: 'column',
+  indexes: 'index', constraints: 'constraint' });
+
+function databaseKindCommand(value) {
+  const match = /^\/([a-z][a-z-]*)(?:[ \t]+(.+))?$/i.exec(value);
+  const token = match?.[1].toLowerCase();
+  const kind = token && Object.hasOwn(DATABASE_KIND_COMMANDS, token) && DATABASE_KIND_COMMANDS[token];
+  return kind ? { kind, ...(match[2] && { term: match[2].trim() }) } : null;
+}
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
-function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, desktop = false } = {}) {
+function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false,
+  getMode = () => undefined, desktop = false } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
   let historyTask = Promise.resolve();
@@ -226,12 +240,28 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return [];
       }
 
-      if (mode === '$') {
-        if (term.length < 2 || term.length > 128 || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
-        const report = await databaseSearch.search({ term, roots: [], includeDdl: false }, token);
-        return report.results.slice(0, MAX_RESULTS).map((item, index) => ({ type: 'database', label: item.object.name,
-          description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '), report: report.id, index }));
+      async function databaseItems() {
+        // The explicit `$` route predates desktop modes and also serves VSIX callers.
+        // All-tab callers are separately limited to DataGrip below.
+        if (term.length < 2 || term.length > 128 || !databaseSearch ||
+            !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
+        const command = databaseKindCommand(term);
+        if (command && !databaseSearch.searchKind) return [];
+        const selected = filters.databaseSchemas && { schemas: filters.databaseSchemas,
+          expectedScopeRevision: filters.databaseScopeRevision };
+        const scoped = filters.requireAllDatabaseSchemas
+          ? { requireAllSchemas: true, ...selected } : {};
+        const report = command
+          ? await databaseSearch.searchKind({ ...command, ...scoped }, token)
+          : await databaseSearch.search({ term, roots: [], includeDdl: false, ...scoped }, token);
+        return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
+          description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
+          objectKind: item.object.kind, objectSchema: item.object.schema, report: report.id, index }))
+          .filter(item => (!filters.databaseKinds || filters.databaseKinds.has(item.objectKind)) &&
+            (!filters.databaseSchemas || filters.databaseSchemas.includes(item.objectSchema)))
+          .slice(0, MAX_RESULTS);
       }
+      if (mode === '$') return databaseItems();
 
       const sources = [];
       if (!mode || mode === 'files') sources.push(files ??= vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
@@ -240,6 +270,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
       if (mode === '%' || !mode && term.length >= 2) sources.push(git ??= gitIndex(vscode));
       if (mode === '#' || mode === 'class' || !mode && term.length >= 2) sources.push(symbols());
+      if (!mode && term.length >= 2 && getMode() === 'datagrip') sources.push(databaseItems());
       const resolved = await Promise.allSettled(sources);
       if (token?.isCancellationRequested) return [];
       const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : [])
@@ -300,9 +331,22 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const filterSymbols = Array.isArray(request?.symbolKinds);
     const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
       ['class', 'method', 'field', 'other'].includes(type)) : []);
+    const filterDatabase = tab === 'database' && Array.isArray(request?.databaseKinds);
+    const acceptedDatabaseKinds = new Set(filterDatabase ? request.databaseKinds.filter(type =>
+      DATABASE_KINDS.has(type)) : []);
+    const hasSchemaScope = tab === 'database' && request?.databaseSchemas !== undefined;
+    const databaseSchemas = hasSchemaScope ? request.databaseSchemas : undefined;
+    const databaseScopeRevision = request?.databaseScopeRevision;
+    if (hasSchemaScope && (!Array.isArray(databaseSchemas) || !databaseSchemas.length ||
+        databaseSchemas.length > 8 || new Set(databaseSchemas).size !== databaseSchemas.length ||
+        databaseSchemas.some(schema => typeof schema !== 'string' || !schema.length || schema.length > 64 ||
+          /[\x00-\x1f\x7f]/u.test(schema)) || !Number.isSafeInteger(databaseScopeRevision) ||
+        databaseScopeRevision < 0)) throw Error('Choose one to eight current connection schemas.');
     const filters = { scope, textOptions,
       fileTypes: filterFiles ? acceptedFileTypes : undefined,
-      symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined };
+      symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined,
+      databaseKinds: filterDatabase ? acceptedDatabaseKinds : undefined,
+      requireAllDatabaseSchemas: tab === 'database', databaseSchemas, databaseScopeRevision };
     const session = popupSession(sessionId);
     if (revision <= session.revision) return { revision, stale: true, items: [] };
     session.revision = revision;
@@ -343,7 +387,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return { id, type: item.type, label: item.label, description: item.description || '',
           preview: item.preview || '', external: Boolean(item.external) };
       });
-      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows };
+      const liveScope = tab === 'database' && vscode.workspace.isTrusted && hasLiveDatabase()
+        ? databaseSearch?.currentScope?.() : null;
+      const databaseScope = typeof liveScope?.database === 'string' && liveScope.database.length <= 128
+        ? liveScope.database : undefined;
+      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope,
+        ...(tab === 'database' && databaseSchemas && { databaseSchemas }) };
     } finally {
       active.dispose();
       if (session.active === active) session.active = undefined;
@@ -446,6 +495,13 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       ? vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all' })
       : showSearch('Rocketbrain · Search Everywhere', searchHint)),
     vscode.commands.registerCommand('rocketbrain.searchEverywhere.collect', collectPopupResults),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere.databaseSchemas', () => {
+      if (disposed || !desktop || getMode() !== 'datagrip' || !vscode.workspace.isTrusted ||
+          !hasLiveDatabase() || !databaseSearch?.listVisibleSchemas) {
+        throw Error('Connect a trusted MySQL/MariaDB source before choosing search schemas.');
+      }
+      return databaseSearch.listVisibleSchemas();
+    }),
     vscode.commands.registerCommand('rocketbrain.searchEverywhere.openResult', openPopupResult),
     vscode.commands.registerCommand('rocketbrain.searchEverywhere.closeSession', closePopupSession),
     vscode.commands.registerCommand('rocketbrain.recentFiles', showRecentFiles),

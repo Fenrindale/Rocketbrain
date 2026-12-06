@@ -134,8 +134,9 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
   if (path.basename(clientPath).toLowerCase() !== (process.platform === 'win32' ? 'duckdb.exe' : 'duckdb')) {
     throw fail('VERSION', 'Choose the official DuckDB command line executable.');
   }
-  const database = await localFile(databasePath, 'DuckDB database');
-  const openingDatabaseStamp = await fileStamp(database);
+  const inMemory = databasePath === ':memory:';
+  const database = inMemory ? ':memory:' : await localFile(databasePath, 'DuckDB database');
+  const openingDatabaseStamp = inMemory ? null : await fileStamp(database);
   const executableStamp = await fileStamp(client);
   const version = versionOf(await run(client, ['-version'], undefined, { ...options, limit: 5000 }));
   const checkClient = async () => {
@@ -147,15 +148,15 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
   } });
   const engine = async (sql, opts) => {
     await checkClient();
-    const before = await fileStamp(database);
-    if (before !== openingDatabaseStamp) throw fail('CHANGED', 'The DuckDB database changed after opening. Reopen this data source.');
+    const before = inMemory ? null : await fileStamp(database);
+    if (!inMemory && before !== openingDatabaseStamp) throw fail('CHANGED', 'The DuckDB database changed after opening. Reopen this data source.');
     const rows = await extensions.withLoad(load => {
-      const args = ['-batch', '-bail', '-no-init', '-readonly'];
+      const args = ['-batch', '-bail', '-no-init', ...(inMemory ? [] : ['-readonly'])];
       if (!load) args.push('-safe');
       const statement = load ? load + ' SET enable_external_access=false; SET lock_configuration=true;\n' + sql : sql;
       return readRows(client, [...args, '-json', database], statement, opts);
     });
-    if (before !== await fileStamp(database)) throw fail('CHANGED', 'The DuckDB database changed during this inspection. Refresh the query or catalog.');
+    if (!inMemory && before !== await fileStamp(database)) throw fail('CHANGED', 'The DuckDB database changed during this inspection. Refresh the query or catalog.');
     return rows;
   };
   const [observed] = await engine("SELECT current_database() AS database, version() AS version, current_setting('enable_external_access') AS external", options);
@@ -202,10 +203,10 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
     if (typeof sql !== 'string' || !sql.trim() || sql.includes('\0') || Buffer.byteLength(sql) > maxQueryBytes) {
       throw fail('INPUT', 'Enter a single DuckDB query up to 64 KiB.');
     }
-    const before = await fileStamp(database);
+    const before = inMemory ? null : await fileStamp(database);
     const expression = `SELECT * FROM query(${sqlText(sql)})`;
     const result = await sampleRelation(engine, expression, opts);
-    if (before !== await fileStamp(database)) throw fail('CHANGED', 'The DuckDB schema changed during the query. Run it again.');
+    if (!inMemory && before !== await fileStamp(database)) throw fail('CHANGED', 'The DuckDB schema changed during the query. Run it again.');
     return result;
   }
 

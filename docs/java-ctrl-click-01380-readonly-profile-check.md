@@ -1,0 +1,14 @@
+# Java Ctrl+click: read-only profile check at 0.138
+
+2026-12-06. Windows unlock confirmation is pending. No input was sent to IntelliJ IDEA or Rocketbrain. This check supplements the [0.136 source diagnosis](java-ctrl-click-source-diagnosis-136.md); it does not accept the user's reported all-click failure as fixed.
+
+| Gate | Read-only result | What remains unknown |
+| --- | --- | --- |
+| Installed code | The isolated 0.137.0 Workbench bundle has four occurrences of the Windows Java link-gesture condition. The historical registered 0.59.0 candidate bundle has zero. Both include the Java no-definition message branch. | Which executable and window the user clicked, and whether that window received a Ctrl+left click over code text. |
+| Embedded extension | The 0.59.0 installation contains extension 0.210.0; the isolated 0.137.0 installation contains 0.288.0. Both declare `onStartupFinished` and `onLanguage:java`, and their main extension files exist. | Whether activation succeeded in the user's exact session and the definition provider was registered for the active editor. |
+| Current global profile | `rocketbrain.java.enabled` is `true`; `editor.multiCursorModifier` is absent from the global settings file. The saved managed JDK `java.exe`, JDT server directory, and Windows server configuration directory exist. Only presence was checked; no path was printed. | Workspace or language-specific effective settings, selected mode, trust, engine startup, project import, and JDT's answer for the clicked method. |
+| Historical logs | Eleven Rocketbrain Java log files under the current profile are dated no later than 2026-12-02. The bounded phase extractor returned zero definition events. No Rocketbrain process was running at this check. | The old logs cannot establish what happened in the reported click session; zero logged events cannot distinguish missing input, provider, or instrumentation. |
+
+The installed-code difference is a real version difference, but it is not a demonstrated cause of every failed click. The current global setting does not itself select the Code OSS modifier condition associated with the old version's conditional gesture failure. No source or packaging defect was reproduced in this check, so this pass changes no navigation code.
+
+After unlock confirmation, use the [same-window input sequence](java-ctrl-click-source-diagnosis-136.md#잠금-해제-통지-뒤-같은-창에서-확인할-순서) on the reported executable and the isolated candidate. Record the exact PID/HWND and active Java file, then separately compare Ctrl+hover, Ctrl+click, Ctrl+B, direct definition result, Java state, and the active tab after the click. A no-result provider or unavailable status points toward engine/import gates; a direct result with failed mouse navigation points toward the gesture or hit target. Do not count this read-only check as installed-screen acceptance.

@@ -1,0 +1,535 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "sourceCapture": "docs/datagrip-ui-reference-controls-20261203.json",
+  "sourceRouteScope": "desktop/workbench/rocketbrainTitlebar.ts",
+  "interpretation": "Each row is an official reference table label, not proof of an actionable control, complete behavior, or installed parity.",
+  "countedInCanonicalP0ScreenGates": false,
+  "rowCount": 19,
+  "candidateGateCells": 133,
+  "pairedAcceptedGateCells": 0,
+  "pages": [
+    {
+      "slug": "settings-keymap",
+      "title": "Keymap",
+      "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "referenceHtmlSha256": "f9bda0354ea09de09418b425c8d85148b09a065c17630587bce8c7319fcbbe32",
+      "currentSettingsPath": [
+        "Keymap"
+      ],
+      "sourceScopeSha256": "d233b404fcbe2ad4aec4ce07d1f13096061e69ea5c65b52434f064ff6869898f",
+      "rowCount": 13,
+      "rows": [
+        {
+          "id": "DG-KM-001",
+          "referenceTable": 1,
+          "referenceRow": 1,
+          "referenceSection": "Keymap scheme actions",
+          "referenceLabel": "Duplicate",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page displays one fixed Windows scheme and no scheme Duplicate action."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-002",
+          "referenceTable": 1,
+          "referenceRow": 2,
+          "referenceSection": "Keymap scheme actions",
+          "referenceLabel": "Rename",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page displays one fixed Windows scheme and no scheme Rename action."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-003",
+          "referenceTable": 1,
+          "referenceRow": 3,
+          "referenceSection": "Keymap scheme actions",
+          "referenceLabel": "Restore Defaults",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page has per-action Reset, not a scheme Restore Defaults control."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-004",
+          "referenceTable": 1,
+          "referenceRow": 4,
+          "referenceSection": "Keymap scheme actions",
+          "referenceLabel": "Delete",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page displays one fixed Windows scheme and no scheme Delete action."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-005",
+          "referenceTable": 2,
+          "referenceRow": 1,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "the Expand All button",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page groups actions but has no Expand All control."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-006",
+          "referenceTable": 2,
+          "referenceRow": 2,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "the Collapse All button",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current page groups actions but has no Collapse All control."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-007",
+          "referenceTable": 2,
+          "referenceRow": 3,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "the Edit Shortcut icon",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "partial-source-route",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Per-action Add Shortcut and Change buttons stage a shortcut edit; the original icon and its popup flow have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-008",
+          "referenceTable": 2,
+          "referenceRow": 4,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "The Show conflicts with system shortcuts button",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "partial-source-route",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "A staged shortcut can show a conflicting action warning; there is no separate system-shortcut conflict control in this page."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-009",
+          "referenceTable": 2,
+          "referenceRow": 5,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "Search field",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "The current Keymap page has a Search actions and shortcuts field; search scope and result behavior have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-010",
+          "referenceTable": 2,
+          "referenceRow": 6,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "the Find Action by Shortcut button",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "No Find Action by Shortcut control is wired in this page."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-011",
+          "referenceTable": 2,
+          "referenceRow": 7,
+          "referenceSection": "Keymap toolbar",
+          "referenceLabel": "the Clear Filtering button",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "No explicit Clear Filtering control is wired in this page; the native search input may have a browser clear affordance."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-012",
+          "referenceTable": 3,
+          "referenceRow": 1,
+          "referenceSection": "Other options",
+          "referenceLabel": "Use national layout for shortcuts",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "No national-layout shortcut option is wired in this page."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-KM-013",
+          "referenceTable": 3,
+          "referenceRow": 2,
+          "referenceSection": "Other options",
+          "referenceLabel": "Use US non-alphanumeric keys for shortcuts",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "No US non-alphanumeric shortcut option is wired in this page."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "menus-and-toolbars-appearance-settings",
+      "title": "Menus and Toolbars",
+      "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+      "referenceHtmlSha256": "0d31e2623207aea597f9e5a153bc4048d4a49b6fa7bbeb0a4b55e8536591c1f6",
+      "currentSettingsPath": [
+        "Appearance & Behavior",
+        "Menus and Toolbars"
+      ],
+      "sourceScopeSha256": "38f0870852daa4d32c5b146e0d50e48e72d0b8526095896362ee7df66aacd581",
+      "rowCount": 6,
+      "rows": [
+        {
+          "id": "DG-MT-001",
+          "referenceTable": 1,
+          "referenceRow": 1,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Add",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Add Action popup exists for registered Main Menu and Main Toolbar actions; catalog and resulting placement have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-MT-002",
+          "referenceTable": 1,
+          "referenceRow": 2,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "the Remove button Remove",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Remove exists for a selected current action; exact original conditions and result have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-MT-003",
+          "referenceTable": 1,
+          "referenceRow": 3,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "the Edit Icon button Edit Icon…",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Choose Action Icon popup exists for a selected eligible action; icon choices and original flow have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-MT-004",
+          "referenceTable": 1,
+          "referenceRow": 4,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "the Move up button Move Up",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Move Up exists for a selected non-first action; original ordering result has not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-MT-005",
+          "referenceTable": 1,
+          "referenceRow": 5,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "the Move down button Move Down",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Move Down exists for a selected non-last action; original ordering result has not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-MT-006",
+          "referenceTable": 1,
+          "referenceRow": 6,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "the Restore icon Restore Actions…",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "note": "Restore Actions popup offers selected or all menu/toolbar restore; original confirmation and persistence have not been paired."
+          },
+          "originalInstalledObservation": "not-observed",
+          "rocketbrainInstalledObservation": "not-observed",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        }
+      ]
+    }
+  ]
+}

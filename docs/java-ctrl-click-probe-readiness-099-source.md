@@ -1,0 +1,7 @@
+# Ctrl+click installed probe readiness correction
+
+Source audit of the 0.98 candidate followed the pinned Code OSS Java link gesture, extension activation, the cold-start Java definition provider, and the JDT definition middleware. The existing focused tests cover the modifier mapping, provider registration, and cold request forwarding. This audit did not reproduce a defect in those application paths and did not send input to an installed program.
+
+The installed probe had a narrower deterministic error. `src/java/index.js` reports `ready: false` when a Gradle import issue is present even after JDT reaches `running` and a specific declaration resolves. `test/java-ctrl-click-installed.cjs` required `state.ready` before it would press Ctrl+click. On such a project, the probe would time out before exercising the actual mouse path despite `vscode.executeDefinitionProvider` returning the requested target.
+
+The probe now proceeds when the expected source file is active, the Java engine is running, and the direct definition request returns the expected declaration. A focused test covers the Gradle-warning case and rejects stopped engines, unrelated files, and empty results. This changes the test gate, not Rocketbrain's navigation implementation. It does not establish success of the user's clicks: the original and Rocketbrain installed UI still need the same input after Windows unlock, using the guarded Craft Anything CLI observation route.

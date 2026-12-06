@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "asOf": "2026-12-04",
-  "scope": "Native IntelliJ IDEA 2026.3 and DataGrip 2026.3 observations linked to the 45 canonical P0 screen contracts",
+  "scope": "Native IntelliJ IDEA 2026.3 and DataGrip 2026.3 observations linked to the 46 canonical P0 screen contracts",
   "observationMeaning": "A linked document records only the stated native screen or input subset. It does not complete any seven-gate screen contract or establish same-condition Rocketbrain parity.",
   "rawCaptureVerification": "A read-only sample found 17 representative local artifacts for 16 linked documents; 13 quoted full SHA-256 values matched, four artifacts had no full hash in their linked document. This is not an exhaustive raw-artifact audit. The DataGrip first-run Import Settings image named by its document was not independently located or hash-verified; the located datagrip-welcome.png shows the later Home screen.",
   "screens": [
@@ -201,6 +201,14 @@
       ],
       "pairedInstalled": false
     },
-    { "id": "P0-SCREEN-045", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false }
+    { "id": "P0-SCREEN-045", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-046",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-ctrl-click-observation-20261202.md", "scope": "A single owned Maven method call showed the Ctrl-hover link, declaration preview, Ctrl-click move and Ctrl+Alt+Left return; multiple targets and failure states were not observed." }
+      ],
+      "pairedInstalled": false
+    }
   ]
 }

@@ -30,6 +30,7 @@ function publicPath(name) {
   if (name === 'media/jdbc.tmLanguage.json' || name === 'media/scala.tmLanguage.json' || name === 'media/jpql.tmLanguage.json' ||
       name === 'media/java-regex.tmLanguage.json') return true;
   if (name === 'test/fixtures/java/scala-sbt/build.sbt') return true;
+  if (name === 'test/fixtures/code-oss-click-link-gesture.ts') return true;
   if (reviewedGradleJars.has(name) ||
       /^test\/fixtures\/gradle-offline-mirror\/(?:junit\/junit\/4\.13\.2\/junit-4\.13\.2\.pom|org\/hamcrest\/hamcrest-core\/1\.3\/hamcrest-core-1\.3\.pom|org\/hamcrest\/hamcrest-parent\/1\.3\/hamcrest-parent-1\.3\.pom)$/u.test(name)) return true;
   if (name === 'test/fixtures/android-debug/build-apk.sh') return true;
@@ -43,6 +44,11 @@ function publicPath(name) {
   if (name === 'runtime/python/source_inspector.py') return true;
   if (name === 'runtime/ios-debug/simulator_lldb.py') return true;
   if (name === 'test/fixtures/acp-peer.mjs') return true;
+  if (name === 'test/capture-exact-observation-state.test.mjs' ||
+      name === 'test/control-hover-watchdog.test.mjs' ||
+      name === 'test/invoke-exact-window-input.test.mjs' ||
+      name === 'test/list-exact-app-windows.test.mjs' ||
+      name === 'test/pair-installed-observations.test.mjs') return true;
   if (name === 'test/helpers/desktop-java-import-uia.ps1') return true;
   if (name === 'test/helpers/desktop-native-key.ps1' || name === 'test/helpers/desktop-native-windows.ps1' ||
     name === 'test/helpers/desktop-profile-processes.ps1') return true;
@@ -60,11 +66,87 @@ function publicPath(name) {
   if (/^test\/.+\.(?:js|cjs|java|kt|json|xml|properties|sql|gradle|txt|css|ya?ml)$/.test(name)) return true;
   if (/^test\/fixtures\/[^\0]+\/src\/(?:main|test)\/resources\/META-INF\/services\/[A-Za-z_$][\w.$]*$/.test(name)) return true;
   if (name === 'scripts/verify-oracle-probe.sh') return true;
-  if (name === 'scripts/build-requirements-coverage-ledger.mjs' ||
+  if (name === 'scripts/build-datagrip-provider-depth-recheck-135.mjs' ||
+      name === 'scripts/build-datagrip-orphan-control-ledger-131.mjs' ||
+      name === 'scripts/build-idea-priority-control-acceptance-132.mjs' ||
+      name === 'scripts/build-idea-p1-traceability-gaps-131.mjs' ||
+      name === 'scripts/reconcile-p0-source-130.mjs' ||
+      name === 'scripts/check-datagrip-popup-screen-candidates-111.mjs' ||
+      name === 'scripts/audit-desktop-feature-status-099.mjs' ||
+      name === 'scripts/build-datagrip-official-topic-overlay-105.mjs' ||
+      name === 'scripts/build-datagrip-screen-flow-dedupe-105.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-106.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-107.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-108.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-109.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-110.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-111.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-112.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-113.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-114.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-115.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-116.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-117.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-118.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-119.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-111.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-112.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-113.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-114.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-115.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-116.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-117.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-118.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-119.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-106.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-107.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-108.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-109.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-110.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-111.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-112.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-113.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-114.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-115.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-116.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-117.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-118.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-119.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-120.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-121.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-122.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-123.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-124.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-125.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-126.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-127.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-128.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-129.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-130.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-131.mjs' ||
+      name === 'scripts/build-idea-official-body-digest-backfill-133.mjs' ||
+      name === 'scripts/build-datagrip-official-body-addendum-126.mjs' ||
+      name === 'scripts/build-datagrip-official-body-addendum-127.mjs' ||
+      name === 'scripts/reconcile-datagrip-official-body-128.mjs' ||
+      name === 'scripts/reconcile-official-candidates-132.mjs' ||
+      name === 'scripts/build-idea-official-topic-census-103.mjs' ||
+      name === 'scripts/build-datagrip-screen-candidates-104.mjs' ||
+      name === 'scripts/check-appearance-tabs-control-ledger-099.mjs' ||
+      name === 'scripts/check-data-editor-viewer-control-ledger-099.mjs' ||
+      name === 'scripts/check-datagrip-ui-reference-index-099.mjs' ||
+      name === 'scripts/check-idea-provisional-depth-triage-099.mjs' ||
+      name === 'scripts/check-keymap-menu-control-ledger-099.mjs' ||
+      name === 'scripts/audit-feature-evidence-092.mjs' ||
+      name === 'scripts/build-requirements-coverage-ledger.mjs' ||
+      name === 'scripts/build-requirements-successor-121.mjs' ||
       name === 'scripts/check-requirements-coverage-census.mjs' ||
       name === 'scripts/build-idea-ui-settings-controls.mjs' ||
       name === 'scripts/build-datagrip-ui-reference-controls.mjs' ||
       name === 'scripts/build-keymap-context-gap-20261203.mjs' ||
+      name === 'scripts/audit-current-keymap-086.mjs' ||
+      name === 'scripts/audit-installed-keymap-124.mjs' ||
+      name === 'scripts/audit-data-editor-viewer-repo-124.mjs' ||
+      name === 'scripts/audit-pinned-native-keybindings-121.mjs' ||
       name === 'scripts/link-ui-control-requirements.mjs' ||
       name === 'scripts/check-datagrip-provider-menu-overlay.mjs' ||
       name === 'scripts/provider-source-matrix-049.mjs' ||
@@ -73,6 +155,7 @@ function publicPath(name) {
       name === 'scripts/provider-source-matrix-057.mjs' ||
       name === 'scripts/provider-source-matrix-062.mjs' ||
       name === 'scripts/provider-source-matrix-063.mjs' ||
+      name === 'scripts/provider-source-matrix-082.mjs' ||
       name === 'scripts/reviewed-gradle-fixture-artifacts.mjs' ||
       name === 'scripts/generate-provider-connection-source.mjs' ||
       name === 'scripts/scan-datagrip-provider-stages.mjs' ||
@@ -89,6 +172,7 @@ function publicPath(name) {
       name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
       name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||
       name === 'scripts/write-idea-official-audit-summary-20261202.mjs') return true;
+  if (name === 'scripts/pair-installed-observations.mjs') return true;
   if (/^scripts\/[^/]+\.(?:js|ps1)$/.test(name) && !/^scripts\/(?:record-v|observe-reference\.)/.test(name)) return true;
   if (/^docs\/.+\.(?:md|json)$/.test(name)) return true;
   if (/^desktop\/(?:[^/]+|workbench\/[^/]+)\.(?:cjs|js|ts|json|css|patch|iss|md)$/.test(name)) return true;

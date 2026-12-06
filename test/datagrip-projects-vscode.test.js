@@ -15,7 +15,7 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
   let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], trust: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
+  const calls = { opened: [], trust: [], attached: [], created: [], removed: [], initialized: [], pickTitles: [], dialogOptions: [],
     errors: [], information: [], gitOpened: [], detachWarnings: [] };
   const defaultDirectories = [];
   const defaultProject = withDefaultProject ? {
@@ -108,6 +108,14 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       calls.created.push(value);
       if (files.has(value)) throw Object.assign(Error('exists'), { code: 'EEXIST' });
       files.add(value);
+    },
+    async rmdir(value) {
+      calls.removed.push(value);
+      if (!files.has(value)) throw Object.assign(Error('missing'), { code: 'ENOENT' });
+      if ([...files].some(file => file.startsWith(value + path.sep))) {
+        throw Object.assign(Error('not empty'), { code: 'ENOTEMPTY' });
+      }
+      files.delete(value);
     }
   };
   const api = registerDataGripProjects(context, vscode, { fileSystem, defaultProject,
@@ -231,6 +239,36 @@ test('New Project creates one empty directory only after a valid location, name 
   assert.deepEqual(ui.api.recentUris(), [path.join(root, 'fresh')]);
 });
 
+test('New Project trust and window cancellation remove only the new empty folder', async () => {
+  const destination = path.join(root, 'fresh');
+  const declined = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['thisWindow'], trustResults: ['cancelled'] });
+  assert.equal((await declined.api.newProject()).state, 'cancelled');
+  assert.deepEqual(declined.calls.created, [destination]);
+  assert.deepEqual(declined.calls.removed, [destination]);
+  assert.equal(declined.files.has(destination), false);
+  assert.deepEqual(declined.calls.opened, []);
+  assert.deepEqual(declined.api.recentUris(), []);
+  assert.equal(declined.context.globalState.get('rocketbrain.desktop.lastMode'), undefined);
+  assert.deepEqual(declined.vscode.workspace.workspaceFolders.map(folder => folder.uri.fsPath), [root]);
+
+  const windowCancelled = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['newWindow'], openFolderResult: false });
+  assert.equal((await windowCancelled.api.newProject()).state, 'cancelled');
+  assert.deepEqual(windowCancelled.calls.removed, [destination]);
+  assert.equal(windowCancelled.files.has(destination), false);
+  assert.deepEqual(windowCancelled.api.recentUris(), []);
+  assert.equal(windowCancelled.context.globalState.get('rocketbrain.desktop.lastMode'), undefined);
+
+  const withContent = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['newWindow'], openFolderResult: false,
+    onOpenFolder() { withContent.files.add(path.join(destination, 'note.sql')); } });
+  assert.equal((await withContent.api.newProject()).state, 'cancelled');
+  assert.deepEqual(withContent.calls.removed, [destination]);
+  assert.equal(withContent.files.has(destination), true, 'a directory containing new user content is retained');
+  assert.equal(withContent.files.has(path.join(destination, 'note.sql')), true);
+});
+
 test('Recent Projects reuses the same placement flow and missing folders never open', async () => {
   const ui = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: project, toString: () => project }]],
     picks: ['thisWindow', project, 'newWindow'] });
@@ -275,6 +313,47 @@ test('a cloned directory stays outside the current DataGrip project until Files 
   assert.equal(ui.calls.attached.length, 1);
   assert.equal(ui.calls.gitOpened.length, 0, 'Attach does not explicitly map Git');
   assert.equal(ui.calls.dialogOptions[1].defaultUri.fsPath, attached);
+});
+
+test('Clone placement Attach adds the verified clone to the current DataGrip project without another chooser', async () => {
+  const ui = host({ folders: [root] });
+  assert.deepEqual(await ui.api.noteClonedDirectory({ path: attached }), { status: 'noted' });
+  assert.deepEqual(await ui.api.openClonedDirectory({ path: attached, placement: 'attach' }),
+    { status: 'attached', path: attached, model: 'datagrip' });
+  assert.equal(ui.calls.attached.length, 1);
+  assert.equal(ui.calls.dialogOptions.length, 0);
+  assert.equal(ui.calls.trust.length, 0);
+  assert.equal(ui.calls.opened.length, 0);
+  await assert.rejects(ui.api.openClonedDirectory({ path: attached, placement: 'unknown' }),
+    /supported cloned project placement/);
+});
+
+test('the current project kind identifies a virtual default project without opening or attaching a folder', async () => {
+  for (const [options, expected] of [
+    [{ withDefaultProject: true }, 'default'],
+    [{ folders: [root] }, 'folder'],
+    [{}, 'none'],
+  ]) {
+    const ui = host(options);
+    assert.deepEqual(ui.api.currentProjectKind(), { status: 'listed', projectKind: expected });
+    assert.deepEqual(await ui.commandsRegistered.get(commands.currentKind)(),
+      { status: 'listed', projectKind: expected });
+    assert.deepEqual(ui.calls.attached, []);
+    assert.deepEqual(ui.calls.opened, []);
+    assert.deepEqual(ui.defaultDirectories, []);
+  }
+});
+
+test('Clone Attach in a zero-folder default project changes only its Files attachment', async () => {
+  const ui = host({ withDefaultProject: true });
+  assert.equal((await ui.api.noteClonedDirectory({ path: attached })).status, 'noted');
+  assert.deepEqual(await ui.api.openClonedDirectory({ path: attached, placement: 'attach' }),
+    { status: 'attached', path: attached, model: 'datagrip' });
+  assert.deepEqual(ui.defaultDirectories, [attached]);
+  assert.deepEqual(ui.vscode.workspace.workspaceFolders, []);
+  assert.deepEqual(ui.calls.attached, []);
+  assert.deepEqual(ui.calls.opened, []);
+  assert.deepEqual(ui.calls.dialogOptions, []);
 });
 
 test('Directory Mappings maps a selected attached Git root only after the explicit Add action', async () => {

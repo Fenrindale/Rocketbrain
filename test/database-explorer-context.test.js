@@ -1,8 +1,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { createProfileTree } = require('../src/db/profile-session-view');
+const { activeDatabaseTreeSchema } = require('../src/database-workbench');
 const { commands, createDatabaseExplorerActions, registerDatabaseExplorerActions } =
   require('../src/db/database-explorer-actions-vscode');
 const manifest = require('../package.json');
@@ -15,7 +20,8 @@ class EventEmitter {
 class TreeItem {
   constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; }
 }
-class ThemeIcon { constructor(id) { this.id = id; } }
+class ThemeIcon { constructor(id, color) { this.id = id; this.color = color; } }
+class ThemeColor { constructor(id) { this.id = id; } }
 const profile = { id: 'saved', name: 'Saved source', database: 'app', writeProtection: { connectionReadOnly: false } };
 const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }],
   indexes: [{ name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }] };
@@ -30,7 +36,7 @@ function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
     state.schema[0].indexes = [];
     state.schema[0].columns[0].primaryKey = false;
   }
-  const vscode = { EventEmitter, TreeItem, ThemeIcon,
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, ThemeColor,
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     workspace: { isTrusted: true },
     env: { clipboard: { async writeText(text) { calls.push(['clipboard', text]); } } },
@@ -62,6 +68,158 @@ function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
     database, dbConnections, actions };
 }
 
+test('Explorer Tools > Scripted Extensions creates one reviewed POJO and preserves cancel and stale metadata', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-explorer-pojo-'));
+  const f = fixture({ desktop: true });
+  let choice = undefined;
+  let selectedDirectory = [{ scheme: 'file', authority: '', fsPath: directory }];
+  const shown = [];
+  f.vscode.Uri = { file: file => ({ scheme: 'file', fsPath: file }) };
+  f.vscode.window.showOpenDialog = async options => {
+    assert.equal(options.title, 'Choose Java output directory');
+    assert.equal(options.canSelectFolders, true);
+    return selectedDirectory;
+  };
+  f.vscode.window.showInformationMessage = async (message, options) => {
+    assert.match(message, /Create Orders(?:View)?\.java/u);
+    assert.equal(options.modal, true);
+    return choice;
+  };
+  f.vscode.window.showTextDocument = async (document, options) => { shown.push({ document, options }); };
+  f.vscode.workspace.openTextDocument = async value => value.scheme === 'file'
+    ? { path: value.fsPath, content: await fs.readFile(value.fsPath, 'utf8') }
+    : { content: value.content, language: value.language };
+  try {
+    assert.ok(manifest.contributes.commands.some(item => item.command === commands.generatePojos &&
+      item.title === 'Generate POJOs.groovy'));
+    const menus = manifest.contributes.menus;
+    assert.ok(menus['view/item/context'].some(item => item.submenu === 'rocketbrain.db.explorer.toolsMenu'));
+    assert.ok(menus['rocketbrain.db.explorer.toolsMenu'].some(item =>
+      item.submenu === 'rocketbrain.db.explorer.scriptedExtensionsMenu'));
+    assert.ok(menus['rocketbrain.db.explorer.scriptedExtensionsMenu'].some(item =>
+      item.command === commands.generatePojos));
+
+    selectedDirectory = undefined;
+    assert.equal((await f.actions.generatePojos(f.tableNode)).state, 'cancelled');
+    assert.deepEqual(await fs.readdir(directory), []);
+    selectedDirectory = [{ scheme: 'file', authority: '', fsPath: directory }];
+    assert.equal((await f.actions.generatePojos(f.tableNode)).state, 'cancelled');
+    assert.deepEqual(await fs.readdir(directory), []);
+    assert.match(shown[0].document.content, /^public class Orders \{/u);
+    choice = 'Create';
+    const created = await f.actions.generatePojos(f.tableNode);
+    assert.equal(created.state, 'created');
+    assert.equal(created.file, path.join(await fs.realpath(directory), 'Orders.java'));
+    assert.match(await fs.readFile(created.file, 'utf8'), /private java\.lang\.Integer id;/u);
+    await assert.rejects(f.actions.generatePojos(f.tableNode), /already exists/u);
+    assert.equal((await fs.readdir(directory)).length, 1);
+
+    f.state.schema.push({ name: 'orders_view', kind: 'view',
+      columns: [{ name: 'view_total', type: 'DECIMAL(12,2)' }], indexes: [] });
+    const viewGroup = f.tree.getChildren(f.schema).find(item => item.objectKind === 'view');
+    const viewNode = f.tree.getChildren(viewGroup)[0];
+    const viewResult = await f.actions.generatePojos(viewNode);
+    assert.equal(viewResult.state, 'created');
+    assert.match(await fs.readFile(viewResult.file, 'utf8'), /private java\.math\.BigDecimal viewTotal;/u);
+
+    const other = fixture({ desktop: true });
+    other.vscode.Uri = f.vscode.Uri;
+    other.vscode.window.showOpenDialog = f.vscode.window.showOpenDialog;
+    other.vscode.window.showTextDocument = f.vscode.window.showTextDocument;
+    other.vscode.workspace.openTextDocument = f.vscode.workspace.openTextDocument;
+    other.vscode.window.showInformationMessage = async () => { other.state.epoch++; return 'Create'; };
+    await assert.rejects(other.actions.generatePojos(other.tableNode), /changed/u);
+    assert.equal((await fs.readdir(directory)).length, 2);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Explorer scripted-extension context command generates two selected table/view classes with one review', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-explorer-pojo-batch-'));
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view',
+    columns: [{ name: 'total', type: 'DECIMAL(10,2)' }], indexes: [] });
+  const viewGroup = f.tree.getChildren(f.schema).find(item => item.objectKind === 'view');
+  const viewNode = f.tree.getChildren(viewGroup)[0];
+  let directoryChoices = 0, confirmations = 0;
+  const previews = [];
+  f.vscode.Uri = { file: file => ({ scheme: 'file', fsPath: file }) };
+  f.vscode.window.showOpenDialog = async () => {
+    directoryChoices++;
+    return [{ scheme: 'file', authority: '', fsPath: directory }];
+  };
+  f.vscode.window.showInformationMessage = async (message, options) => {
+    confirmations++;
+    assert.equal(options.modal, true);
+    assert.match(message, /Create 2 Java files/u);
+    assert.match(message, /Orders\.java/u);
+    assert.match(message, /OrdersView\.java/u);
+    return 'Create';
+  };
+  f.vscode.window.showTextDocument = async (document, options) => {
+    if (options.preview) previews.push(document);
+  };
+  f.vscode.workspace.openTextDocument = async value => value.scheme === 'file'
+    ? { path: value.fsPath, content: await fs.readFile(value.fsPath, 'utf8') }
+    : value;
+  const context = { subscriptions: [] };
+  const registration = registerDatabaseExplorerActions(context, f.vscode, {
+    database: f.database, dbConnections: f.dbConnections
+  });
+  try {
+    const run = f.registered.get(commands.generatePojos);
+    assert.equal(typeof run, 'function');
+    const result = await run(f.tableNode, [f.tableNode, viewNode]);
+    assert.equal(result.state, 'created');
+    assert.equal(directoryChoices, 1);
+    assert.equal(confirmations, 1);
+    assert.equal(previews.length, 1);
+    assert.equal(previews[0].language, 'plaintext');
+    assert.match(previews[0].content, /Orders\.java[\s\S]*OrdersView\.java/u);
+    assert.deepEqual(result.files.map(file => path.basename(file)), ['Orders.java', 'OrdersView.java']);
+    assert.deepEqual((await fs.readdir(directory)).sort(), ['Orders.java', 'OrdersView.java']);
+    assert.match(await fs.readFile(path.join(directory, 'OrdersView.java'), 'utf8'),
+      /private java\.math\.BigDecimal total;/u);
+  } finally {
+    registration.dispose();
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Explorer multi-selection rejects mixed nodes and changing metadata before any Java file', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-explorer-pojo-batch-'));
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view',
+    columns: [{ name: 'total', type: 'INT' }], indexes: [] });
+  const viewNode = f.tree.getChildren(f.tree.getChildren(f.schema)
+    .find(item => item.objectKind === 'view'))[0];
+  let choices = 0;
+  f.vscode.window.showOpenDialog = async () => {
+    choices++;
+    return [{ scheme: 'file', authority: '', fsPath: directory }];
+  };
+  f.vscode.workspace.openTextDocument = async value => value;
+  f.vscode.window.showTextDocument = async () => {};
+  f.vscode.window.showInformationMessage = async () => { f.state.epoch++; return 'Create'; };
+  try {
+    await assert.rejects(f.actions.generatePojos(f.tableNode, [f.tableNode, f.schema]),
+      /only current tables or views/u);
+    assert.equal(choices, 0);
+    await assert.rejects(f.actions.generatePojos(f.tableNode, [f.tableNode, viewNode]), /changed/u);
+    assert.equal(choices, 1);
+    assert.deepEqual(await fs.readdir(directory), []);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('Desktop Explorer shows schema count on the source and groups active tables, views and routines', async () => {
   const f = fixture({ desktop: true });
   f.state.schema.push({ name: 'orders_view', kind: 'view', columns: [{ name: 'id', type: 'INT' }], indexes: [] });
@@ -78,7 +236,8 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   const source = f.tree.getChildren({ kind: 'group', group: '' })[0];
   assert.equal(source.kind, 'profile');
   assert.equal(source.description, '1 of ?');
-  assert.equal(source.command.command, 'rocketbrain.schemaCatalog.select');
+  assert.equal(source.contextValue, 'rocketbrain.connectionProfileActive');
+  assert.equal(source.command, undefined);
   assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
@@ -101,6 +260,268 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   assert.deepEqual(f.tree.getChildren(groups[0]), []);
   assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }), undefined);
   f.tree.dispose();
+});
+
+test('Database Explorer View Options change object visibility, grouping, empty folders, and node details', async () => {
+  const f = fixture({ desktop: true });
+  const options = { hiddenKinds: [], groupSchemaObjects: true, showEmptyGroups: true,
+    commentsInsteadOfDetails: false, schemaRefreshTime: false };
+  f.state.schema[0].comment = 'Order records';
+  f.state.schema[0].columns[0].comment = 'Order key';
+  f.state.metadata.loadedAt = '2026-12-06T09:00:00Z';
+  const catalog = { treeViewOptions: () => options, selection: () => ({ schemas: ['app'] }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app'], kinds: [{ kind: 'table' }, { kind: 'view' }] }; },
+    async list() { return { items: [], next: '' }; } };
+  f.tree.attachSchemaCatalog(catalog);
+  const groups = () => f.tree.getChildren(f.schema);
+  assert.deepEqual(groups().map(item => item.label), ['tables', 'views']);
+  options.showEmptyGroups = false;
+  assert.deepEqual(groups().map(item => item.label), ['tables']);
+  options.hiddenKinds = ['table'];
+  assert.deepEqual(groups(), []);
+  options.hiddenKinds = [];
+  options.groupSchemaObjects = false;
+  const direct = await groups();
+  assert.deepEqual(direct.map(item => item.label), ['orders']);
+  assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }).label, 'orders');
+  assert.equal(f.tree.getChildren(direct[0])[0].description, 'INT · PK');
+  options.commentsInsteadOfDetails = true;
+  const withComments = await groups();
+  assert.equal(withComments[0].description, 'Order records');
+  assert.equal(f.tree.getChildren(withComments[0])[0].description, 'Order key');
+  options.schemaRefreshTime = true;
+  assert.equal(f.tree.schemaItem(f.saved).description,
+    `Refreshed ${new Date('2026-12-06T09:00:00Z').toLocaleString()}`);
+  f.state.metadata.loadedAt = 'invalid timestamp';
+  assert.equal(f.tree.schemaItem(f.saved).description, undefined);
+  delete f.state.metadata.loadedAt;
+  assert.equal(f.tree.schemaItem(f.saved).description, undefined);
+  f.tree.dispose();
+});
+
+test('Explorer shows Run Function and Run Procedure only on current routine rows', async () => {
+  const f = fixture({ desktop: true });
+  const catalog = { selection: () => ({ schemas: ['app'] }), onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app'], kinds: [{ kind: 'function' }, { kind: 'procedure' }] }; },
+    async list(schema, kind) {
+      assert.equal(schema, 'app');
+      return { items: [{ schema, kind, name: kind === 'function' ? 'calculate_total' : 'rebuild_totals' }], next: '' };
+    } };
+  f.tree.attachSchemaCatalog(catalog);
+  f.tree.getChildren(f.schema);
+  await new Promise(resolve => setImmediate(resolve));
+  const routineGroup = f.tree.getChildren(f.schema).find(item => item.objectKind === 'routine');
+  const rows = await f.tree.getChildren(routineGroup);
+  const functionRow = rows.find(item => item.object?.kind === 'function');
+  const procedureRow = rows.find(item => item.object?.kind === 'procedure');
+  assert.ok(functionRow && procedureRow, JSON.stringify(rows.map(item => item.label)));
+  assert.equal(functionRow.contextValue, 'rocketbrain.catalogFunction');
+  assert.equal(procedureRow.contextValue, 'rocketbrain.catalogProcedure');
+  const actions = createDatabaseExplorerActions(f.vscode, {
+    database: f.database, dbConnections: f.dbConnections, schemaCatalog: catalog
+  });
+  await actions.runFunction(functionRow);
+  await actions.runProcedure(procedureRow);
+  assert.deepEqual(f.calls.map(call => call[0]),
+    ['rocketbrain.db.executeRoutineFromExplorer', 'rocketbrain.db.executeRoutineFromExplorer']);
+  assert.equal(f.calls[0][1].name, 'calculate_total');
+  await assert.rejects(actions.runFunction(procedureRow), /current function/);
+  f.state.epoch++;
+  await assert.rejects(actions.runFunction(functionRow), /no longer shown|changed/);
+  const menus = manifest.contributes.menus['view/item/context'];
+  assert.ok(menus.some(item => item.command === commands.runFunction &&
+    item.when.includes('viewItem == rocketbrain.catalogFunction')));
+  assert.ok(menus.some(item => item.command === commands.runProcedure &&
+    item.when.includes('viewItem == rocketbrain.catalogProcedure')));
+});
+
+test('All Namespaces shows gray uninspected schemas below the source and Refresh targets the focused node', async () => {
+  const f = fixture({ desktop: true });
+  let enabled = false, changed, truncated = false;
+  const introspected = [];
+  const catalog = {
+    selection: () => ({ schemas: ['app'] }),
+    onDidChange(handler) { changed = handler; return { dispose() {} }; },
+    allNamespacesEnabled: () => enabled,
+    currentOffer: () => ({ connection: f.state.tableLayoutConnection, epoch: f.state.epoch,
+      database: f.state.metadata.database, generation: 1 }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'], kinds: [], truncated }; },
+    async introspectSchema(item) { introspected.push(item.schemaName); }
+  };
+  f.tree.attachSchemaCatalog(catalog);
+  const source = f.tree.getChildren({ kind: 'group', group: '' })[0];
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
+  enabled = true;
+  truncated = true;
+  changed();
+  f.tree.getChildren(source);
+  await new Promise(resolve => setImmediate(resolve));
+  const children = f.tree.getChildren(source);
+  assert.deepEqual(children.map(item => item.kind),
+    ['schema', 'uninspectedSchema', 'uninspectedSchema', 'moreNamespaces']);
+  const gray = children[1];
+  assert.equal(gray.label, 'audit');
+  assert.equal(gray.contextValue, 'rocketbrain.uninspectedSchema');
+  assert.equal(gray.iconPath.color.id, 'disabledForeground');
+  assert.equal(gray.collapsibleState, f.vscode.TreeItemCollapsibleState.None);
+  assert.equal(f.tree.getParent(gray), source);
+  assert.equal(children[3].command.command, 'rocketbrain.schemaCatalog.loadMoreNamespaces');
+  f.database.selectedDatabaseExplorerItem = () => gray;
+  const actions = createDatabaseExplorerActions(f.vscode,
+    { database: f.database, dbConnections: f.dbConnections, schemaCatalog: catalog });
+  await actions.refresh();
+  assert.deepEqual(introspected, ['audit']);
+  assert.deepEqual(f.calls, []);
+  await actions.refresh(f.schema);
+  await actions.refresh(f.tableNode);
+  assert.deepEqual(f.calls.map(call => call[0]),
+    ['rocketbrain.db.refreshIncrementalMetadata', 'rocketbrain.db.refreshObjectMetadata']);
+  f.row.revision++;
+  await assert.rejects(actions.refresh(gray), /data source changed/);
+  f.row.revision--;
+  f.state.epoch++;
+  await assert.rejects(actions.refresh(gray), /no longer shown/);
+  f.state.epoch--;
+  enabled = false;
+  changed();
+  f.tree.getChildren(source);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  enabled = true;
+  changed();
+  f.state.offlineMetadata = { catalog: {} };
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  await assert.rejects(actions.refresh(gray), /no longer shown/);
+  assert.ok(manifest.contributes.menus['view/title'].some(item =>
+    item.command === commands.refresh && item.when.includes('view == rocketbrain.databases') &&
+    item.when.includes('rocketbrain.mysqlConnected')));
+  assert.ok(manifest.contributes.menus['view/title'].some(item =>
+    item.command === 'rocketbrain.schemaCatalog.viewOptions' && item.when === 'view == rocketbrain.databases'));
+  f.tree.dispose();
+});
+
+test('Desktop Explorer keeps ungrouped sources at root while preserving grouped sources and session actions', async () => {
+  const source = (id, name, group = '') => ({ id, revision: 4, profile: {
+    id, name, group, color: 'none', host: '127.0.0.1', port: 3306, user: 'dev',
+    database: 'app', tls: { mode: 'disabled' }
+  } });
+  const profiles = [source('alpha', 'Alpha'), source('beta', 'Beta'), source('team', 'Team source', 'Team')];
+  const sessions = [{ id: 'console-beta-1', profileId: 'beta', connected: false, needsReconnect: true,
+    openEditors: 0, linkedEditors: 0 }];
+  let active = profiles[1].profile;
+  const state = { desktop: true, mysql: true, sampleData: false, profile: active, label: 'Live source',
+    tableLayoutConnection: 'connection-1', epoch: 7, metadata: { database: 'app' }, schema: [] };
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, TreeItemCollapsibleState: {
+    None: 0, Collapsed: 1, Expanded: 2
+  } };
+  const connectionTree = createProfileTree(vscode, {
+    changes: () => ({ dispose() {} }), listProfiles: () => profiles,
+    activeProfile: () => active, listSessions: () => sessions
+  });
+  const tree = new SchemaTree(state, vscode);
+  tree.attachConnectionTree(connectionTree);
+  tree.attachSchemaCatalog({ selection: () => ({ schemas: ['app'] }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'], kinds: [] }; } });
+  const root = tree.getChildren();
+  assert.deepEqual(root.map(item => [item.kind, item.label]),
+    [['profile', 'Alpha'], ['profile', 'Beta'], ['group', 'Team']]);
+  assert.deepEqual(root.slice(0, 2).map(item => item.id), ['profile:alpha', 'profile:beta']);
+  assert.equal(root[1].contextValue, 'rocketbrain.connectionProfileActive');
+  assert.equal(tree.getParent(root[1]), undefined);
+  assert.equal(root[1].description, '1 of ?');
+  assert.equal(root[1].command, undefined);
+  assert.equal(root[0].contextValue, 'rocketbrain.connectionProfile');
+  assert.equal(root[0].command.command, 'rocketbrain.connections.connect');
+  await new Promise(resolve => setImmediate(resolve));
+  const current = tree.getChildren();
+  assert.equal(current[1].id, root[1].id);
+  assert.equal(current[1].description, '1 of 3');
+  const children = tree.getChildren(current[1]);
+  assert.deepEqual(children.map(item => item.kind), ['schema', 'session']);
+  assert.equal(tree.getParent(children[0]), current[1]);
+  assert.equal(tree.getParent(children[1]), current[1]);
+  assert.match(children[1].description, /Reconnect required/);
+  assert.equal(children[1].command.command, 'rocketbrain.connections.revealSession');
+  assert.deepEqual(children[1].command.arguments, [{ profileId: 'beta', sessionId: 'console-beta-1' }]);
+  const grouped = tree.getChildren(current[2]);
+  assert.deepEqual(grouped.map(item => item.id), ['profile:team']);
+  assert.equal(tree.getParent(grouped[0]), current[2]);
+  sessions.length = 0;
+  const activeWithoutSession = tree.getChildren()[1];
+  assert.equal(activeWithoutSession.contextValue, 'rocketbrain.connectionProfileActive');
+  assert.equal(activeWithoutSession.command, undefined);
+  active = null;
+  state.mysql = false;
+  state.profile = null;
+  const disconnected = tree.getChildren();
+  assert.deepEqual(disconnected.map(item => item.label), ['Alpha', 'Beta', 'Team']);
+  assert.deepEqual(disconnected[1].command, { command: 'rocketbrain.connections.connect', title: 'Connect',
+    arguments: [{ profileId: 'beta' }] });
+  assert.equal(disconnected[1].id, current[1].id);
+  const extensionTree = new SchemaTree({ ...state, desktop: false }, vscode);
+  extensionTree.attachConnectionTree(connectionTree);
+  assert.deepEqual(extensionTree.getChildren().map(item => item.label), ['Connections', 'Team']);
+  extensionTree.dispose();
+  tree.dispose();
+});
+
+test('database object navigation finds the active schema after a source moves to the Explorer root', () => {
+  const desktop = fixture({ desktop: true });
+  const root = activeDatabaseTreeSchema(desktop.tree, desktop.state);
+  assert.equal(root.source.id, 'profile:saved');
+  assert.equal(desktop.tree.getParent(root.source), undefined);
+  assert.equal(root.schema.schemaName, 'app');
+  assert.equal(desktop.tree.getParent(root.schema), root.source);
+  desktop.tree.dispose();
+  const extension = fixture();
+  const grouped = activeDatabaseTreeSchema(extension.tree, extension.state);
+  assert.equal(grouped.source.id, 'profile:saved');
+  assert.equal(grouped.schema.schemaName, 'app');
+  extension.tree.dispose();
+});
+
+test('Confirm Drop is reached from Object Actions or Delete and never executes on Cancel or Open in console', async () => {
+  const f = fixture({ desktop: true });
+  const submenu = manifest.contributes.menus['view/item/context'].find(item =>
+    item.submenu === 'rocketbrain.db.explorer.objectActionsMenu');
+  assert.ok(submenu.when.includes('viewItem == rocketbrain.table'));
+  assert.ok(submenu.when.includes('viewItem == rocketbrain.view'));
+  assert.equal(manifest.contributes.menus['rocketbrain.db.explorer.objectActionsMenu'][0].command, commands.drop);
+  assert.ok(manifest.contributes.keybindings.some(binding => binding.command === commands.drop &&
+    binding.key === 'delete' && binding.when.includes('rocketbrain.databaseDroppableSelected')));
+  let response = { action: 'cancel' }, applied = 0, edits = [];
+  const uri = { toString: () => 'file:///console.sql' };
+  f.vscode.Position = class { constructor(line, column) { this.line = line; this.column = column; } };
+  f.vscode.workspace.openTextDocument = async () => ({ getText: () => '' });
+  f.vscode.window.showTextDocument = async () => ({ async edit(action) {
+    action({ insert(_position, sql) { edits.push(sql); } }); return true;
+  } });
+  f.vscode.commands.executeCommand = async (command, ...args) => {
+    f.calls.push([command, ...args]);
+    if (command === 'rocketbrain.desktop.confirmDropDialog') return response;
+    if (command === 'rocketbrain.db.files.newConsole') return uri;
+  };
+  f.database.applyCatalogDrop = async request => { applied++; request.assertSource(); return { state: 'applied' }; };
+  assert.deepEqual(await f.actions.drop(f.tableNode), { state: 'cancelled' });
+  assert.equal(applied, 0);
+  const request = f.calls.find(call => call[0] === 'rocketbrain.desktop.confirmDropDialog')[1];
+  assert.deepEqual({ schema: request.schema, name: request.name, kind: request.kind, sql: request.sql },
+    { schema: 'app', name: 'orders', kind: 'table', sql: 'DROP TABLE `orders`;' });
+  response = { action: 'console', sql: 'DROP TABLE IF EXISTS `app`.`orders`;' };
+  assert.equal((await f.actions.drop(f.tableNode)).executedSql, false);
+  assert.deepEqual(edits, ['DROP TABLE IF EXISTS `app`.`orders`;\n']);
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: 'DROP TABLE `other`;' };
+  await assert.rejects(() => f.actions.drop(f.tableNode), /only the selected/);
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: 'DROP TABLE `orders`;' };
+  f.state.epoch++;
+  await assert.rejects(() => f.actions.drop(f.tableNode), /changed/);
+  assert.equal(applied, 0);
 });
 
 function menuMatchesNode(item, contextValue) {
@@ -161,6 +582,14 @@ test('empty desktop Database Explorer groups observed quick entries without inve
       arguments: [{ engine: 'Microsoft SQL Server' }] });
   assert.equal(quick[3].description, undefined);
   assert.equal(quick[4].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
+  assert.deepEqual(quick.at(-1).command,
+    { command: 'rocketbrain.connections.demoSqlite', title: 'Demo SQLite' });
+  for (const name of ['Demo PostgreSQL', 'Demo MySQL']) {
+    const item = quick.find(entry => entry.label === name);
+    assert.equal(item.command, undefined, name + ' must not claim one-click provisioning');
+    assert.equal(item.contextValue, 'rocketbrain.quickSourceUnavailable');
+    assert.match(item.tooltip, /not bundled/);
+  }
   for (const item of quick.filter(item => item.kind === 'quickSource' && item.description === 'Unavailable')) {
     assert.equal(item.command, undefined);
     assert.match(item.tooltip, /not implemented|not bundled|no central data source adapter/);
@@ -168,6 +597,41 @@ test('empty desktop Database Explorer groups observed quick entries without inve
   assert.equal(new Set(quick.map(item => item.id)).size, quick.length);
   tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }), getChildren: () => [{ kind: 'group' }] });
   assert.deepEqual(tree.getChildren().map(item => item.kind), ['group']);
+  tree.dispose();
+});
+
+test('desktop quick-start presentation follows the actual empty Explorer state', () => {
+  const contexts = [];
+  const vscode = { EventEmitter, TreeItem, ThemeIcon,
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    commands: { async executeCommand(...args) { contexts.push(args); } } };
+  const state = { desktop: true, mysql: false, sampleData: false, profile: null };
+  const tree = new SchemaTree(state, vscode);
+  assert.equal(tree.getChildren()[0].label, 'Create Data Source');
+  assert.deepEqual(contexts, [['setContext', 'rocketbrain.databaseQuickStart', true]]);
+  tree.getChildren();
+  assert.equal(contexts.length, 1, 'a tree refresh must not repeat the same context change');
+  tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: () => [{ kind: 'group', group: 'Saved' }] });
+  assert.equal(tree.getChildren()[0].kind, 'group');
+  assert.deepEqual(contexts.at(-1), ['setContext', 'rocketbrain.databaseQuickStart', false]);
+  tree.dispose();
+});
+
+test('a saved DuckDB source replaces empty Explorer quick actions', () => {
+  const contexts = [];
+  const vscode = { EventEmitter, TreeItem, ThemeIcon,
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    commands: { async executeCommand(...args) { contexts.push(args); } } };
+  const tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
+  assert.equal(tree.getChildren()[0].kind, 'quickSourceHeading');
+  const source = { id: 'duckdb-profile:local', kind: 'duckdb-profile', label: 'Local analytics' };
+  tree.attachDuckDbSource({ getChildren: () => [source] });
+  assert.deepEqual(tree.getChildren(), [source]);
+  assert.deepEqual(contexts.at(-1), ['setContext', 'rocketbrain.databaseQuickStart', false]);
+  tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: () => [{ ...source }] });
+  assert.deepEqual(tree.getChildren(), [source], 'a source also listed by the profile tree appears only once');
   tree.dispose();
 });
 
@@ -297,6 +761,65 @@ test('Explorer New opens node-specific reviewed designer drafts and blocks an ex
   await assert.rejects(f.actions.newIndex(f.schema), /correct Database Explorer node/);
 });
 
+test('Explorer Create entries route active MySQL source and schema through reviewed SQL and server verification', async () => {
+  const f = fixture({ desktop: true });
+  const selected = ['app', 'audit'];
+  const selection = { selection: () => ({ schemas: [...selected] }),
+    async select(schemas) { selected.splice(0, selected.length, ...schemas); return schemas; } };
+  const applied = [];
+  f.database.applyCatalogCreate = async request => { applied.push(request); return { state: 'applied' }; };
+  const execute = f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand = async (command, ...args) => {
+    if (command === 'rocketbrain.desktop.createDatabaseObjectDialog') {
+      const kind = args[0].kind;
+      const name = kind === 'view' ? 'new_view' : kind === 'schema' ? 'new_schema' : 'new_database';
+      const sql = kind === 'view' ? `CREATE VIEW \`app\`.\`${name}\` AS SELECT id FROM orders` :
+        `CREATE ${kind.toUpperCase()} \`${name}\`;`;
+      return { action: 'ok', name, sql };
+    }
+    return execute(command, ...args);
+  };
+  const actions = createDatabaseExplorerActions(f.vscode, {
+    database: f.database, dbConnections: f.dbConnections, schemaCatalog: selection
+  });
+  f.tree.attachSchemaCatalog(selection);
+  const shownSchema = f.tree.getChildren(f.saved).find(item => item.kind === 'catalogSchema');
+  assert.equal(shownSchema.schemaName, 'audit');
+  await actions.newDatabase(f.saved);
+  await actions.newSchema(f.saved);
+  await actions.newSchema(f.schema);
+  await actions.newSchema(shownSchema);
+  await actions.newView(f.schema);
+  assert.deepEqual(applied.map(request => request.kind), ['database', 'schema', 'schema', 'schema', 'view']);
+  assert.deepEqual(selected, ['app', 'audit', 'new_database', 'new_schema']);
+  assert.equal(applied[4].schema, 'app');
+  applied[4].assertSource();
+  f.state.epoch++;
+  assert.throws(() => applied[4].assertSource(), /changed/);
+  assert.ok(manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'].some(item =>
+    item.command === commands.newView && item.when.includes('viewItem == rocketbrain.schema')));
+  assert.ok(manifest.contributes.menus['view/item/context'].some(item =>
+    item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+});
+
+test('Explorer Create rejects read-only, stale, unsupported and mismatched SQL before applying DDL', async () => {
+  const f = fixture({ desktop: true });
+  let writes = 0;
+  f.database.applyCatalogCreate = async () => { writes++; };
+  f.state.profile.writeProtection.connectionReadOnly = true;
+  await assert.rejects(f.actions.newDatabase(f.saved), /read only/);
+  f.state.profile.writeProtection.connectionReadOnly = false;
+  f.row.profile.provider = 'postgresql';
+  await assert.rejects(f.actions.newSchema(f.saved), /MySQL or MariaDB/);
+  f.row.profile.provider = 'mysql';
+  f.vscode.commands.executeCommand = async () => ({ action: 'ok', name: 'chosen', sql: 'CREATE DATABASE `other`;' });
+  await assert.rejects(f.actions.newDatabase(f.saved), /selected name/);
+  f.state.epoch++;
+  await assert.rejects(f.actions.newView(f.schema), /changed/);
+  assert.equal(writes, 0);
+});
+
 test('Explorer New toolbar and Alt+Insert route selected node, empty Explorer, and writable choices', async () => {
   const f = fixture({ withoutPrimaryKey: true });
   f.state.pickLabel = 'Primary Key';
@@ -369,7 +892,7 @@ test('Explorer New excludes read-only and view nodes while retaining their inspe
   f.tree.dispose();
 });
 
-test('Explorer New on SQLite demo retains global Data Source and JDBC Driver choices', async () => {
+test('Explorer New on SQLite demo retains global source and driver choices', async () => {
   const f = fixture();
   f.state.mysql = false;
   f.state.sampleData = true;
@@ -378,7 +901,8 @@ test('Explorer New on SQLite demo retains global Data Source and JDBC Driver cho
   f.database.selectedDatabaseExplorerItem = () => demo;
   f.state.pickLabel = 'Data Source';
   await f.actions.newObject();
-  assert.deepEqual(f.state.picks.map(item => item.label), ['Data Source', 'JDBC Driver']);
+  assert.deepEqual(f.state.picks.map(item => item.label),
+    ['Data Source', 'Import from Clipboard', 'Workspace Data Source', 'JDBC Driver']);
   assert.equal(f.calls[0][0], 'rocketbrain.connections.add');
   f.state.pickLabel = 'JDBC Driver';
   await f.actions.newObject();
@@ -485,8 +1009,13 @@ test('Explorer manifest contributes each command at its supported node and remov
     item.when?.includes('view == rocketbrain.databases'));
   for (const command of Object.values(commands)) assert.ok(contributed.has(command), command);
   const placed = (command, node) => menus.some(item => item.command === command &&
-    item.when.includes('viewItem == ' + node));
+    (item.when.includes('viewItem == ' + node) ||
+      (node === 'rocketbrain.connectionProfile' && item.when.includes('connectionProfile(?:Active)?'))));
   assert.ok(placed(commands.newConsole, 'rocketbrain.connectionProfile'));
+  assert.ok(menus.some(item => item.command === commands.selectSchema && item.group === 'inline@3' &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+  assert.ok(!menus.some(item => item.command === commands.connectSource &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
   const newMenu = manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'];
   assert.ok(menus.some(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
     item.when.includes('viewItem == rocketbrain.schema') && item.when.includes('viewItem == rocketbrain.table')));
@@ -494,8 +1023,9 @@ test('Explorer manifest contributes each command at its supported node and remov
     commands.newPrimaryKey, commands.newForeignKey]) assert.ok(newMenu.some(item => item.command === command));
   assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === commands.newObject &&
     item.when.includes('view == rocketbrain.databases')));
-  assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === 'rocketbrain.connections.add' &&
-    item.when.includes('view == rocketbrain.databases')));
+  assert.ok(!manifest.contributes.menus['view/title'].some(item => item.command === 'rocketbrain.connections.add' &&
+    item.when.includes('view == rocketbrain.databases')),
+    'the Explorer header has one New button; its empty-tree menu still offers Data Source');
   assert.ok(placed(commands.editData, 'rocketbrain.table'));
   assert.ok(placed(commands.goToDdl, 'rocketbrain.tableColumn'));
   assert.ok(placed(commands.rename, 'rocketbrain.tableColumn'));

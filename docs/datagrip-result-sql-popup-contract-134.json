@@ -1,0 +1,42 @@
+{
+  "id": "DG-GRID-SQL-POPUP-134",
+  "sourceRound": 134,
+  "reference": {
+    "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+    "section": "Reference > Toolbar controls > SQL",
+    "scope": "Query result sets in Database Output and in-editor results"
+  },
+  "observation": {
+    "method": "Official documentation and Rocketbrain source; Craft Anything CLI 0.6.1 version checked",
+    "originalProductInput": "pending-windows-unlock",
+    "rocketbrainInstalledInput": "pending-windows-unlock",
+    "pairedAcceptedGates": 0
+  },
+  "sourceEvidence": [
+    "src/results.js",
+    "src/ui/results.js",
+    "src/ui/results.css",
+    "test/results.test.js",
+    "test/table-compact-toolbar.test.js"
+  ],
+  "sourceStatus": "implemented-bounded-source",
+  "acceptance": {
+    "entryPoint": "Complete a SQL statement in a console; press SQL on the result grid toolbar in Database Output, an in-editor result, or a detached result tab.",
+    "enabledConditions": "SQL is available for a completed query result with captured text; it is absent while running or after an error. Run and Locate require a retained source editor. Run also requires a trusted workspace and a complete capture.",
+    "dialogOrPopup": "A popup anchored to the SQL toolbar action displays the captured SQL as literal text and offers Run Query Again, Copy Query, Locate in Source, and Close.",
+    "inputAndCancel": "Copy copies the complete captured SQL; Locate focuses its source editor; Escape, Close, or clicking outside dismisses the popup without running a statement.",
+    "errorOutcome": "Run refuses a closed or changed source editor, a changed session, a missing or ambiguous statement, and a shortened capture. A shortened capture is labeled and cannot be copied or rerun as though complete.",
+    "successOutcome": "Run selects the exact retained SQL in the original source console and routes it through the existing Run Query command. Switching result tabs closes the former popup.",
+    "restartOrPersistence": "The popup and captured result are session state; closing and reopening the app creates neither a saved popup nor an implicit rerun. A fresh query can open a new popup."
+  },
+  "pairedAcceptanceGates": {
+    "entryPoint": "pending",
+    "enabledConditions": "pending",
+    "dialogOrPopup": "pending",
+    "inputAndCancel": "pending",
+    "errorOutcome": "pending",
+    "successOutcome": "pending",
+    "restartOrPersistence": "pending"
+  },
+  "knownSourceLimit": "ResultsView retains at most 4,000 SQL characters; longer captures are displayed as shortened and cannot be copied or rerun from the popup. Exact popup placement and rerun focus behavior await paired product observation."
+}

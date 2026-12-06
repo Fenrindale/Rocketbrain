@@ -113,15 +113,15 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     if (job === 'download' && cancelEnabled) available.push('cancel');
     if (trusted && !job) {
       available.push('pick-jdk', 'pick-engine', 'download');
-      if (configured && enabled && canStart() && ['error', 'running'].includes(state.state)) available.push('restart');
+      if (configured && enabled && canStart() && ['error', 'running', 'eclipse-isolated'].includes(state.state)) available.push('restart');
       if (!enabled) available.push('enable-java');
       if (engine.configuredJdk && detectJdk()) available.push('use-detected');
     }
-    const active = state.state === 'running' || state.state === 'starting';
+    const active = ['running', 'starting', 'eclipse-isolated'].includes(state.state);
     const hasProject = Boolean(vscode.workspace.workspaceFolders?.length);
     const step = !hasProject ? 'project' : !engine.jdk ? 'jdk' : !engine.serverPath ? 'engine' : 'ready';
     const completedSteps = [hasProject && 'project', engine.jdk && 'jdk', engine.serverPath && 'engine',
-      state.state === 'running' && state.ready && 'ready'].filter(Boolean);
+      active && state.ready && 'ready'].filter(Boolean);
     let status, detail;
     if (job === 'download') {
       status = 'Installing Java Engine'; detail = progress;
@@ -147,7 +147,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
       type: 'setupState', available, status, detail: notice || detail, step, completedSteps,
       javaHome: engine.jdk ? `JDK ${engine.jdk.version} · ${engine.jdk.path}` : engine.configuredJdk || 'No compatible JDK 25 or newer detected',
       serverPath: engine.serverPath || engine.configuredServer || 'Eclipse JDT LS is not installed',
-      problem: lastError || (state.state === 'error' ? state.message : engine.problems.join(' ')),
+      problem: lastError || (state.state === 'error' ? state.message : engine.problems.join(' ')) || state.definitionProblem || '',
       restartLabel: active ? 'Restart Java' : state.state === 'error' ? 'Retry Java' : 'Start Java',
       downloadLabel: configured ? 'Install Managed Engine' : 'Download Java Engine',
       downloadInfo: engine.jdk ? 'Rocketbrain will reuse this JDK and install Eclipse JDT LS and the debugger in its own data folder.' :

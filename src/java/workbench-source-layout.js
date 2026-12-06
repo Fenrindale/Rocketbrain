@@ -48,7 +48,10 @@ function observedOutput(value, projectRoot) {
 
 function sourceRole(projectRoot, source, entry) {
   const relative = path.relative(projectRoot, source).split(path.sep).join('/');
-  const attributes = entry?.attributes;
+  const attributes = Array.isArray(entry?.attributes)
+    ? Object.fromEntries(entry.attributes.filter(item =>
+      typeof item?.name === 'string' && typeof item?.value === 'string')
+      .map(item => [item.name, item.value])) : entry?.attributes;
   const generated = attributes?.generated === 'true' || attributes?.['m2e.apt.configured'] === 'true' ||
     /^(?:target\/(?:generated-sources|generated-test-sources)|build\/generated)(?:\/|$)/.test(relative);
   const test = attributes?.test === 'true' || /^(?:src\/test|target\/generated-test-sources)(?:\/|$)/.test(relative);
@@ -81,9 +84,31 @@ function eclipseProjectName(root) {
   return undefined;
 }
 
+function projectEntryPath(project, value, eclipseName) {
+  const direct = localPath(value);
+  if (direct && isInside(project.root, direct)) return direct;
+  const segments = eclipseSegments(value);
+  if (segments.length && [eclipseName, project.name].includes(segments[0])) {
+    const mapped = path.resolve(project.root, ...segments.slice(1));
+    if (isInside(project.root, mapped)) return mapped;
+  }
+  if (typeof value === 'string' && value.length <= 4096 && !path.isAbsolute(value) &&
+      !value.startsWith('file:')) {
+    const relative = value.split(/[\\/]/);
+    if (relative.length && relative.every(part => part && part !== '.' && part !== '..' &&
+        !/[\x00-\x1f:]/u.test(part))) {
+      const mapped = path.resolve(project.root, ...relative);
+      if (isInside(project.root, mapped)) return mapped;
+    }
+  }
+  return direct;
+}
+
 function describeSourceLayout(project, entries, defaultLocation) {
   const byPath = new Map(), outputs = new Map();
   const required = new Set();
+  const eclipseName = eclipseProjectName(project.root);
+  const sourceKeys = new Set(project.sourceRoots.map(root => pathKey(root.path)).filter(Boolean));
   if (Array.isArray(entries)) {
     for (const entry of entries.slice(0, 2000)) {
       if (entry?.kind === CPE_PROJECT) {
@@ -91,8 +116,8 @@ function describeSourceLayout(project, entries, defaultLocation) {
         if (parts.length === 1) required.add(parts[0]);
       }
       if (entry?.kind !== CPE_SOURCE) continue;
-      const key = pathKey(entry.path);
-      if (key) byPath.set(key, entry);
+      const key = pathKey(projectEntryPath(project, entry.path, eclipseName));
+      if (key && sourceKeys.has(key)) byPath.set(key, entry);
     }
   }
   const addOutput = (location, root, usesDefault) => {
@@ -107,16 +132,17 @@ function describeSourceLayout(project, entries, defaultLocation) {
     }
     return output.path;
   };
-  addOutput(defaultLocation, null, true);
+  addOutput(projectEntryPath(project, defaultLocation, eclipseName), null, true);
   for (const root of project.sourceRoots) {
     if (root.unavailable || !isInside(project.root, root.path)) continue;
     const entry = byPath.get(pathKey(root.path));
     const role = sourceRole(project.root, root.path, entry);
     Object.assign(root, role, { layoutSource: entry ? 'jdt-classpath' : 'source-root' });
-    if (entry) root.outputPath = addOutput(entry.output || defaultLocation, root, !entry.output);
+    if (entry) root.outputPath = addOutput(projectEntryPath(project,
+      entry.output || defaultLocation, eclipseName), root, !entry.output);
   }
   project.outputRoots = [...outputs.values()];
-  project.eclipseName = eclipseProjectName(project.root);
+  project.eclipseName = eclipseName;
   project.eclipseReferences = [...required];
 }
 

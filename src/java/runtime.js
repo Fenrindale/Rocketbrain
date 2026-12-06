@@ -15,9 +15,11 @@ function absoluteDirectory(value, label) {
   return resolved;
 }
 
-function jdtLaunchArguments({ launcher, configuration, data, javaAgent }) {
+function jdtLaunchArguments({ launcher, configuration, data, javaAgent, vmOptions = [] }) {
+  if (!Array.isArray(vmOptions)) throw Error('JDT VM options must be a validated list.');
   return ['-Declipse.application=org.eclipse.jdt.ls.core.id1', '-Dosgi.bundles.defaultStartLevel=4',
-    '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING', '-Xmx1G',
+    '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING',
+    ...(!vmOptions.some(option => /^-Xmx/u.test(option)) ? ['-Xmx1G'] : []), ...vmOptions,
     '--add-modules=ALL-SYSTEM', '--add-opens', 'java.base/java.util=ALL-UNNAMED',
     '--add-opens', 'java.base/java.lang=ALL-UNNAMED', ...(javaAgent ? ['-javaagent:' + javaAgent] : []),
     '-jar', launcher, '-configuration', configuration, '-data', data];
@@ -52,6 +54,8 @@ function resolveLaunch(options) {
   const {serverPath, plugins, launcher, configName, template} = inspectServerPath(options.serverPath, platform, arch);
   if (!path.isAbsolute(options.storagePath || '')) throw new Error('Java storagePath must be absolute.');
   const gradleAnnotationProcessing = options.gradleAnnotationProcessing === true;
+  const configuredGradleUserHome = options.gradleUserHome
+    ? absoluteDirectory(options.gradleUserHome, 'rocketbrain.java.gradleUserHome') : '';
   if ((options.lombokJar || gradleAnnotationProcessing) && options.trustedWorkspace !== true) {
     throw new Error('Trust the workspace before enabling Java editor annotation processing.');
   }
@@ -69,7 +73,8 @@ function resolveLaunch(options) {
     launcher: { name: launcher, sha256: fileHash(path.join(plugins, launcher)) },
     core: core.map(name => ({ name, sha256: fileHash(path.join(plugins, name)) })),
     bundles: debugBundle ? [{ path: debugBundle.path, sha256: debugBundle.sha256 }] : [],
-    gradleUserHome: process.env.GRADLE_USER_HOME || '', importRuntime: options.cacheContext || null,
+    gradleUserHome: configuredGradleUserHome || process.env.GRADLE_USER_HOME || '',
+    importRuntime: options.cacheContext || null,
     processors: {gradle:gradleAnnotationProcessing,lombok:lombok?.sha256 || null}
   })).digest('hex').slice(0, 20);
   const configuration = path.join(options.storagePath, 'configuration', identity);
@@ -78,11 +83,13 @@ function resolveLaunch(options) {
   fs.cpSync(template, configuration, { recursive: true, force: false, errorOnExist: false });
   fs.mkdirSync(data, { recursive: true });
   const env = { ...process.env, JAVA_HOME: javaHome };
+  if (configuredGradleUserHome) env.GRADLE_USER_HOME = configuredGradleUserHome;
   // JDT LS interprets these variables as requests to use a socket or named pipe.
   for (const key of ['CLIENT_PORT', 'CLIENT_HOST', 'CLIENT_PIPE', 'SERVER_PORT', 'SERVER_HOST']) delete env[key];
   return {
     command,
-    args: jdtLaunchArguments({ launcher: path.join(plugins, launcher), configuration, data, javaAgent: lombok?.file }),
+    args: jdtLaunchArguments({ launcher: path.join(plugins, launcher), configuration, data,
+      javaAgent: lombok?.file, vmOptions: options.vmOptions }),
     options: { cwd: serverPath, env, windowsHide: true },
     javaHome, serverPath, configuration, data, identity, bundles, debugBuild: debugBundle?.build,
     annotationProcessing: {gradle:gradleAnnotationProcessing,maven:'project',lombok:lombok && {version:lombok.version,sha256:lombok.sha256}}
@@ -97,10 +104,25 @@ function serverSettings(projectJdks = [], options = {}) {
     return { name, path: absoluteDirectory(runtime.path, 'Project JDK'), default: Boolean(runtime.default) };
   });
   if (runtimes.filter(runtime => runtime.default).length > 1) throw new Error('Only one project JDK can be the default.');
-  const gradle = { enabled: true, wrapper: { enabled: true },
+  const distribution = options.gradleDistribution || 'wrapper';
+  if (!['wrapper', 'local'].includes(distribution)) throw Error('Choose a supported Gradle distribution.');
+  const gradleHome = distribution === 'local' ? options.gradleImportHome || options.gradleHome : options.gradleHome;
+  if (distribution === 'local' && !gradleHome) throw Error('A local Gradle distribution needs a Gradle home.');
+  const gradle = { enabled: true, wrapper: { enabled: distribution === 'wrapper' },
     annotationProcessing: {enabled:options.gradleAnnotationProcessing === true} };
-  if (options.gradleHome) gradle.home = absoluteDirectory(options.gradleHome, 'rocketbrain.java.gradleHome');
+  if (gradleHome) gradle.home = absoluteDirectory(gradleHome, 'rocketbrain.java.gradleImportHome');
   if (options.gradleJavaHome) gradle.java = { home: absoluteDirectory(options.gradleJavaHome, 'rocketbrain.java.gradleJavaHome') };
+  if (options.gradleUserHome) gradle.user = { home: absoluteDirectory(options.gradleUserHome,
+    'rocketbrain.java.gradleUserHome') };
+  let mavenUserSettings;
+  if (options.mavenUserSettings) {
+    if (typeof options.mavenUserSettings !== 'string' || !path.isAbsolute(options.mavenUserSettings)) {
+      throw Error('Maven user settings need an absolute local file.');
+    }
+    const stat = fs.lstatSync(options.mavenUserSettings);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Maven user settings need a physical XML file.');
+    mavenUserSettings = fs.realpathSync.native(options.mavenUserSettings);
+  }
   const {profile,...nullAnalysis}=resolveNullChecks(options.nullChecks);
   const favorites=options.favoriteStaticMembers;
   const qualifiedMember=/^(?:[\p{L}_$][\p{L}\p{N}_$]*\.){2,}(?:[\p{L}_$][\p{L}\p{N}_$]*|\*)$/u;
@@ -110,7 +132,8 @@ function serverSettings(projectJdks = [], options = {}) {
     java: {
       // Initial trusted import remains enabled; later build-file changes require
       // the explicit Java Projects resync action instead of executing automatically.
-      configuration: { updateBuildConfiguration: 'disabled', runtimes },
+      configuration: { updateBuildConfiguration: 'disabled', runtimes,
+        ...(mavenUserSettings && { maven: { userSettings: mavenUserSettings } }) },
       import: { maven: { enabled: true }, gradle },
       autobuild: { enabled: true },
       completion: { enabled: true, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },

@@ -27,7 +27,7 @@ const textSql = (source, metadata) => {
 
 function registerSqliteFile(context, vscode, database) {
   let selected, attempt, generation = 0, disposed = false;
-  const notes = new Map(), reviewed = new Map();
+  const notes = new Map(), reviewed = new Map(), queryBindings = new Map();
   const trusted = () => { if (disposed || !vscode.workspace.isTrusted) throw closed(); };
   const connected = () => {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.sqliteConnected', Boolean(selected?.source));
@@ -186,16 +186,22 @@ function registerSqliteFile(context, vscode, database) {
     return document;
   }
   async function newQuery(name) {
-    active();
+    const session = active();
     const content = (name ? 'SELECT * FROM main.' + identifier(name) + ' LIMIT 100;' : 'SELECT sqlite_version() AS sqlite_version;') + '\n';
     const document = await vscode.workspace.openTextDocument({ language, content });
+    ensure(session);
     await vscode.window.showTextDocument(document, { preview: false });
+    ensure(session);
+    queryBindings.set(document.uri.toString(), session);
     return document.uri.toString();
   }
 
+  const closeQueryBinding = vscode.workspace.onDidCloseTextDocument?.(document =>
+    queryBindings.delete(document.uri.toString()));
+  if (closeQueryBinding) context.subscriptions.push(closeQueryBinding);
   context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(scheme, {
     provideTextDocumentContent(uri) { trusted(); return notes.get(uri.toString()) ?? '-- This SQLite snapshot review expired.'; }
-  }), { dispose() { disposed = true; void close(); } });
+  }), { dispose() { disposed = true; queryBindings.clear(); void close(); } });
   command('open', async () => {
     trusted();
     const [file] = await vscode.window.showOpenDialog({ title: 'Open a Local SQLite Snapshot', openLabel: 'Open Read-Only',
@@ -212,7 +218,7 @@ function registerSqliteFile(context, vscode, database) {
     return result;
   });
   command('close', close);
-  command('newQuery', () => newQuery());
+  command('newQuery', name => newQuery(name));
   command('browse', async () => {
     const session = active();
     const { objects, truncated } = await progress('Reading SQLite Catalog', api.catalog);
@@ -235,6 +241,11 @@ function registerSqliteFile(context, vscode, database) {
     const editor = vscode.window.activeTextEditor;
     if (editor?.document.languageId !== language || [scheme, 'rocketbrain-sqlite-edit'].includes(editor.document.uri.scheme)) throw Error('Open a SQLite SQL editor first.');
     const { document } = editor, version = document.version;
+    trusted();
+    const binding = queryBindings.get(document.uri.toString());
+    if (!binding) throw Error('Open a SQLite query console from the selected data source.');
+    if (binding !== selected || !binding.source)
+      throw Error('This SQLite query console belongs to another SQLite snapshot. Open a new console from the selected data source.');
     const sql = editor.selection.isEmpty ? statementAt(document.getText(), document.offsetAt(editor.selection.active), { dialect: 'sqlite' }) :
       document.getText(editor.selection);
     const preview = await progress('Reviewing SQLite Query', options => prepare(sql, options));

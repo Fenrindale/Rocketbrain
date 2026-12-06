@@ -1,0 +1,457 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposal": "docs/datagrip-requirement-link-proposals-106.json",
+  "sourceMethod": "A second bounded review of 20 remaining official help topics without an exact canonical requirement URL. Official page bodies were reopened; recorded HTML hashes are from the prior census. Original and Rocketbrain installed behavior was not observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 20,
+    "remainingBeforeThisBatch": 454,
+    "selectedTopics": 20,
+    "remainingAfterThisBatch": 434,
+    "existingRequirementGapOrCandidateLinksProposed": 41,
+    "newRequirementCandidates": 3,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "how-to-connect-to-mysql-with-named-pipes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html",
+      "title": "Create a MySQL data source using named pipes | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-011",
+      "recordedOfficialHtmlSha256": "63b4145ea9a72753f6816786d521abeb422b52982862a7a34bc89f25eb711f61",
+      "proposedRequirementIds": [
+        "DG-001",
+        "DG-011"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > MySQL, or Database Explorer > New > Data Source > MySQL",
+      "documentedInput": "On Windows with a local pipe-enabled server, enter pipe protocol/path (or choose Unix Socket), Test Connection, select schemas, then OK.",
+      "documentedResult": "The MySQL source appears in Database Explorer with selected schemas.",
+      "reviewFinding": "DG-011 already covers named-pipe transport; the article also shows source creation and test checkpoints.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "how-to-connect-to-mysql-with-unix-sockets.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-unix-sockets.html",
+      "title": "Create a MySQL data source using unix sockets | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-011",
+      "recordedOfficialHtmlSha256": "d66e56d8db4059fa9cf1a36057fd0861044341c04a9ff897a2f2ffc8b047b03c",
+      "proposedRequirementIds": [
+        "DG-004",
+        "DG-005",
+        "DG-011"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Data Sources and Drivers > Drivers > duplicate MySQL driver, then File > New > Data Source > MySQL",
+      "documentedInput": "On Linux with a local server, add junixsocket JARs, set socketFactory and junixsocket.file, select the custom driver, then Test Connection.",
+      "documentedResult": "The socket-backed source appears in Database Explorer after OK.",
+      "reviewFinding": "DG-011 covers transport, while DG-004/DG-005 cover custom JARs and driver duplication. The earlier single DG-011 triage obscured those prerequisites.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "cannot-connect-to-mysql-5-1.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/cannot-connect-to-mysql-5-1.html",
+      "title": "Cannot connect to MySQL 5.1 | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-005",
+      "recordedOfficialHtmlSha256": "ba8532244017b1bb5fd20f767427a250e01213b83fa77331900aa944da56ff25",
+      "proposedRequirementIds": [
+        "DG-001",
+        "DG-005"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > MySQL > Driver link",
+      "documentedInput": "Select MySQL for 5.1, download or choose a compatible JDBC version, enter connection settings, then Test Connection and OK.",
+      "documentedResult": "The compatible source is listed in Database Explorer; the cloud SSL section likewise changes driver version before testing.",
+      "reviewFinding": "Existing DG-005 is the version choice; DG-001 records the connection/test result. No new workflow is needed.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "connect-to-oracle-cloud-by-using-wallet-and-thin-driver.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/connect-to-oracle-cloud-by-using-wallet-and-thin-driver.html",
+      "title": "Create an Oracle Cloud data source using Wallet and Thin driver | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "9181b20ce10a4ce0d5511188766f3fbba7bf7a3cfa674f7a9d052906bb8b5632",
+      "proposedRequirementIds": [
+        "DG-009",
+        "DG-012",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Oracle",
+      "documentedInput": "Select TNS and Thin, choose the extracted wallet directory in TNSADMIN, complete TNS alias and credentials, then test.",
+      "documentedResult": "An Oracle Cloud source uses the wallet-backed TNS connection.",
+      "reviewFinding": "The per-vendor gap covers Oracle Cloud capability; DG-009 covers wallet material and DG-012 cloud connection. This is not evidence that Oracle support works in Rocketbrain.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "azure-sql-database.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+      "title": "Azure SQL Database | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "59b5aa8d4db4458c8d5e87cd333d599b51ca39a7a3dfd244d81d6de01d94f4c0",
+      "proposedRequirementIds": [
+        "DG-006",
+        "DG-012",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Azure SQL Database",
+      "documentedInput": "Set host/database and choose password, Kerberos or Microsoft Entra authentication (password, interactive or integrated); test the source.",
+      "documentedResult": "A vendor-specific Azure SQL source is created after a successful connection test.",
+      "reviewFinding": "Existing cloud/auth rows cover the class of action; the vendor gap must retain each Entra branch and its driver prerequisites.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "cli-commands-for-data-sources.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+      "title": "CLI commands for data sources | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-NEW-CLI-DATA-SOURCE",
+      "recordedOfficialHtmlSha256": "1a326d5d9543cf7523413ca0edad96c9eff47d48b6f3fcd849d1e578fb4acec1",
+      "proposedRequirementIds": [
+        "DG-NEW-CLI-DATA-SOURCE"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "DataGrip launcher > dataSources list or manage",
+      "documentedInput": "Provide project path and structured list/manage action input on the command line.",
+      "documentedResult": "The launcher prints the data-source list or a per-action result/error.",
+      "reviewFinding": "DG-NEW-CLI-DATA-SOURCE already exists in the 2026-12-02 triage candidate list; creating a second candidate would duplicate it.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "create-ddl-data-source-using-sql-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/create-ddl-data-source-using-sql-files.html",
+      "title": "Create a DDL data source using SQL files | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-084",
+      "recordedOfficialHtmlSha256": "cbc050765cbbeba36124f06db3e5ed941b7d11787b688f7abce351f1451b7b4b",
+      "proposedRequirementIds": [
+        "DG-041",
+        "DG-084",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > directory > New > SQL File, then drag the file to Database Explorer",
+      "documentedInput": "Write CREATE TABLE DDL, optionally use Ctrl+J live templates, and drop the SQL file on the Explorer.",
+      "documentedResult": "A virtual DDL source resolves table and column names in a later SQL file.",
+      "reviewFinding": "DG-084 covers the virtual model; DG-041 and the project-files gap cover the documented template and file entry.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "editor-gutter.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/editor-gutter.html",
+      "title": "Editor gutter | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "40a4d7318fb9ce2891447d88f30a3ff65354925f7c3d8e3f55450576fc87e282",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001",
+        "DG-NEW-CODE-FOLDING"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-107-EDITOR-GUTTER-CONTROLS"
+      ],
+      "documentedEntry": "Editor gutter > context menu > Appearance, Code Folding or Gutter Icons",
+      "documentedInput": "Choose line-number mode, folding/gutter icon visibility or bookmark actions.",
+      "documentedResult": "The gutter changes presentation and offers bookmark marks beside editor lines.",
+      "reviewFinding": "The cross-IDE gap specifies bookmarks and DG-NEW-CODE-FOLDING specifies folding. The remaining line-number and gutter-icon presentation controls need their own checkpoint. This is not SQL-only behavior despite its topic group.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "file-cache-conflict.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/file-cache-conflict.html",
+      "title": "File cache conflict | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "5cb62c8a178d85cd4dd9ee4b0a82ab97e1a329bb564388d475a6d6f575359865",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-107-FILE-CACHE-CONFLICT"
+      ],
+      "documentedEntry": "Open and modify a file in DataGrip while another process changes the same disk file",
+      "documentedInput": "Choose Load FS Changes, Keep Memory Changes or Show Difference and merge.",
+      "documentedResult": "The chosen disk/editor version or merged content becomes the editor state.",
+      "reviewFinding": "The project-files gap owns the file context, but its documented acceptance has no external modification conflict resolution; DG-088 covers VCS diff rather than this cache conflict.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "finding-and-replacing-text-in-file.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-file.html",
+      "title": "Search for a target within a file | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-GAP-CROSS-IDE-001",
+      "recordedOfficialHtmlSha256": "e6fb5501b99435c22f24b28b871bd4010398b805b4df26db188c9d8ebf9f8bc9",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Open file > Ctrl+F or Ctrl+R",
+      "documentedInput": "Enter find/replace text; adjust regex, selection, case or word scope and choose Replace or Replace All.",
+      "documentedResult": "Matches are highlighted and chosen replacements update the current file.",
+      "reviewFinding": "Existing cross-IDE find/replace gap covers the action; this article adds in-file controls and key entry.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "language-injection-settings-dialog-sql-type-injection.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-injection-settings-dialog-sql-type-injection.html",
+      "title": "Language Injection Settings dialog: SQL Type Injection | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-042",
+      "recordedOfficialHtmlSha256": "afde2cda1a07487923c1c2e60d42bd69ed9a72dfa6dc2df3bb2c3784884e7cfe",
+      "proposedRequirementIds": [
+        "DG-042"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor > Language Injections > SQL Type Injection settings",
+      "documentedInput": "Enter a data-type regular expression, choose language ID and optional prefix/suffix; check the pattern.",
+      "documentedResult": "String values of matching SQL types receive the configured injected language.",
+      "reviewFinding": "DG-042 already covers language-injection rules; this page supplies its type-pattern dialog fields.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reformat-file-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reformat-file-dialog.html",
+      "title": "Reformat File dialog | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "813edd7cc9b4a5e84c54597e97f54ebd61f5ef667b1115281dc3162f41e1dd68",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor > Ctrl+Alt+Shift+L",
+      "documentedInput": "Choose selected text, whole file or VCS-only changes and cleanup/line-break options; press Run.",
+      "documentedResult": "Only the specified scope is reformatted using the selected SQL style.",
+      "reviewFinding": "DG-040 sqlStyleAcceptance already names this exact options dialog and Ctrl+Alt+L immediate path.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-database-query-files-and-consoles.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-database-query-files-and-consoles.html",
+      "title": "Query Files and Consoles | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-044,DG-047",
+      "recordedOfficialHtmlSha256": "83b3c76638c86f08d8937b516480a470e9436ff525405b17fdaf1d68b2d1a337",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-107-QUERY-FILE-PRESENTATION"
+      ],
+      "documentedEntry": "Settings > Database > Query Files and Consoles",
+      "documentedInput": "Set file-tree source labels/colors/icons, default console basename, and tab-title template/variables.",
+      "documentedResult": "New consoles receive the configured filenames and file-tree/editor tabs display the selected source and title cues.",
+      "reviewFinding": "DG-044/DG-047 concern execution and sessions, not this settings page. The project-files gap provides context but does not specify configurable naming/presentation behavior.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "editing-csv-and-tsv-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/editing-csv-and-tsv-files.html",
+      "title": "Edit DSV files as tables | DataGrip Documentation",
+      "priorWorkGroup": "results-grid",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "702c1db55c43040f628d486b1c50379b914d9f84b8d36608b1e9a86b45dc74da",
+      "proposedRequirementIds": [
+        "DG-069",
+        "DG-072",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > open DSV file > Edit as Table, or editor Text/Data tab",
+      "documentedInput": "Choose a CSV/TSV/custom format with separators, quoting and header options; edit, sort or export in the Data tab.",
+      "documentedResult": "The file is presented as an editable table, and Import to Database opens target mapping when requested.",
+      "reviewFinding": "The existing additional-UI gap explicitly names file table editing; DG-069/DG-072 cover its export/import branches, not the text/table switch itself.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "import-sql-dump-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/import-sql-dump-files.html",
+      "title": "Import SQL dump files | DataGrip Documentation",
+      "priorWorkGroup": "results-grid",
+      "priorTriageTarget": "DG-074",
+      "recordedOfficialHtmlSha256": "17e7f784bae6bee62aa772f9067fdea0187b5146653c9de32163e89c4ea895f8",
+      "proposedRequirementIds": [
+        "DG-045",
+        "DG-GAP-ADDITIONAL-UI-001",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > source/schema > SQL Scripts > Run SQL Script, or Files > attached .sql > Run",
+      "documentedInput": "Choose schema/data dump SQL files and target schema in the run configuration, then Run.",
+      "documentedResult": "The SQL scripts execute and output appears in the Run tool window.",
+      "reviewFinding": "The prior DG-074 target is misleading: the demonstrated flow runs SQL files, whereas DG-074 is native dump/restore tool integration.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "virtual-columns.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-columns.html",
+      "title": "Virtual columns | DataGrip Documentation",
+      "priorWorkGroup": "results-grid",
+      "priorTriageTarget": "DG-026",
+      "recordedOfficialHtmlSha256": "a5a843f67bb2d0dc938536326a99a9d359181cf5c264ef277cf1d4c319249ec3",
+      "proposedRequirementIds": [
+        "DG-026"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > table > New > Virtual Column",
+      "documentedInput": "Enter a name and expression in Modify, click OK, and save the external data XML if prompted.",
+      "documentedResult": "A client-side calculated column appears in table data and Explorer without server DDL or stored database values.",
+      "reviewFinding": "DG-026 is the exact virtual-column row; the file persistence prompt refines its acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "working-with-the-data-editor.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-data-editor.html",
+      "title": "Tables | DataGrip Documentation",
+      "priorWorkGroup": "results-grid",
+      "priorTriageTarget": "DG-059,DG-062,DG-067",
+      "recordedOfficialHtmlSha256": "60810d583d9e42c19fda3735926207656df64f7bf40120cecdd9646290ce4f0f",
+      "proposedRequirementIds": [
+        "DG-016",
+        "DG-073",
+        "DG-078",
+        "DG-079"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > table double-click or context > New, Modify Table, Object Actions > Drop, Copy Table to",
+      "documentedInput": "Choose table/constraint properties, preview SQL, toggle grid read-only, or map copy target and start Import.",
+      "documentedResult": "The table opens, changes structure, is protected from grid edits, or copies data to the selected destination.",
+      "reviewFinding": "Despite the slug and prior DG-059/DG-062/DG-067 triage, this article is titled Tables and centers table lifecycle, constraints, read-only and copy operations.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "show-all-databases-or-schemas.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/show-all-databases-or-schemas.html",
+      "title": "Show all databases or schemas | DataGrip Documentation",
+      "priorWorkGroup": "schema-objects",
+      "priorTriageTarget": "DG-017",
+      "recordedOfficialHtmlSha256": "f44b6126382d6d6d26cf090efe5c46a1d38600f1eb2c688eb9773020f7176650",
+      "proposedRequirementIds": [
+        "DG-017",
+        "DG-019"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > N of M selector, Data Sources and Drivers > Schemas, or View Options > All Namespaces",
+      "documentedInput": "Select introspected schemas, or show all names without introspection and Refresh a grey name when needed.",
+      "documentedResult": "Selected namespaces load metadata; unselected names can remain visible in grey until refreshed.",
+      "reviewFinding": "DG-017 covers schema selection; DG-019 covers refresh. The All Namespaces visible-but-not-introspected state should be added to acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reporting-loading-of-database-objects-takes-too-much-time.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+      "title": "Loading of database objects takes too much time | DataGrip Documentation",
+      "priorWorkGroup": "schema-objects",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "40c59042e07f18969fe518d9bb359f26f8690ef3f54c18883aa1fb077f9d6a9e",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > data source > Diagnostics > Diagnostic Mode",
+      "documentedInput": "Enable mode, run introspection, disable mode, and open the generated log from the notification.",
+      "documentedResult": "A detailed data-source introspection log is available for diagnostic review or support.",
+      "reviewFinding": "The existing Help Diagnostics candidate already includes this official URL and diagnostic collection; no new candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "cannot-find-a-database-object-in-the-database-tree-view.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/cannot-find-a-database-object-in-the-database-tree-view.html",
+      "title": "Cannot find a database object in Database Explorer | DataGrip Documentation",
+      "priorWorkGroup": "schema-objects",
+      "priorTriageTarget": "object lookup troubleshooting",
+      "recordedOfficialHtmlSha256": "eb4d0a45d315c99fef36e634d96139fa0a43e656763e20596e3d5ea2721ecbd8",
+      "proposedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > missing object, or source context > Diagnostics",
+      "documentedInput": "Generate introspector files, check schema selection/level and tree filter, refresh or clear cache.",
+      "documentedResult": "Visible metadata is restored when configuration/cache caused the problem, or diagnostic files are available for investigation.",
+      "reviewFinding": "The old free-text object lookup triage should resolve to schema selection/refresh and the existing diagnostics candidate; it does not define a new feature.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-107-EDITOR-GUTTER-CONTROLS",
+      "sourceSlug": "editor-gutter.html",
+      "entry": "Editor gutter > context menu > Appearance, Code Folding or Gutter Icons.",
+      "input": "Choose absolute, relative or hybrid line numbers and toggle gutter icon visibility.",
+      "result": "The gutter presents the selected numbering and visible action icons beside the edited file.",
+      "boundary": "DG-GAP-CROSS-IDE-001 specifies bookmarks and DG-NEW-CODE-FOLDING specifies folding; neither specifies these numbering and icon presentation choices.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/editor-gutter.html"
+    },
+    {
+      "id": "DG-REQ-CAND-107-FILE-CACHE-CONFLICT",
+      "sourceSlug": "file-cache-conflict.html",
+      "entry": "An externally modified file conflicts with unsaved editor content.",
+      "input": "Select Load FS Changes, Keep Memory Changes, or Show Difference and merge.",
+      "result": "The editor retains the selected/merged version; choosing the disk version overwrites unsaved local content.",
+      "boundary": "DG-GAP-PROJECT-FILES-001 covers file kinds and lifecycle; DG-088 covers Git comparison. Neither specifies an external-file cache conflict choice.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/file-cache-conflict.html"
+    },
+    {
+      "id": "DG-REQ-CAND-107-QUERY-FILE-PRESENTATION",
+      "sourceSlug": "settings-database-query-files-and-consoles.html",
+      "entry": "Settings > Database > Query Files and Consoles.",
+      "input": "Change file-tree source indicators, console default filename, or variable-based editor tab title template.",
+      "result": "The Files tree and editor tabs reflect chosen display settings; newly created consoles use the configured basename.",
+      "boundary": "DG-044/DG-047 cover execution/session behavior and DG-GAP-PROJECT-FILES-001 covers file lifecycles, not these user-configurable labels.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-database-query-files-and-consoles.html"
+    }
+  ]
+}

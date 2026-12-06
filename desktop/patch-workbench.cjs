@@ -5,18 +5,40 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { transformSync } = require('esbuild');
 const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchKeyboardDefaults } = require('./keyboard-defaults.cjs');
+const { sourcePath: suggestControllerPath, sourceSha256: suggestControllerSha256,
+  patchJavaCompletionAcceptance } = require('./java-completion-acceptance.cjs');
 const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
   mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
+const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
+  patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
+const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacementSource,
+  patchCompiled: patchEditorTabPlacementCompiled } = require('./editor-tab-placement.cjs');
+const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
+  patchSchemaCountAction } = require('./schema-count-action.cjs');
+const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
+  sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
 const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
+const javaLinkGesturePath = 'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts';
+const javaLinkGestureSha256 = '382393020ac114bd001cb47b356751074a9ea3e19661d43ab2e237e15b2ca55a';
+const javaNavigationActionPath = 'src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts';
+const javaNavigationActionSha256 = '32a083116edb1d9bc5f9e14659847df72b7f2d5a645b91e85901ac75aeaac8f0';
 
 const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
 const titlebarModule = 'browser/rocketbrainTitlebar.ts';
 const moduleSource = path.join(__dirname, 'workbench', 'rocketbrainTitlebar.ts');
+const fileConflictModule = 'browser/rocketbrainFileConflict.ts';
+const fileConflictSource = path.join(__dirname, 'workbench', 'rocketbrainFileConflict.ts');
+const fileTypesModule = 'browser/rocketbrainFileTypes.ts';
+const fileTypesSource = path.join(__dirname, 'workbench', 'rocketbrainFileTypes.ts');
+const settingsCatalogModule = 'browser/rocketbrainSettingsCatalog.ts';
+const settingsCatalogSource = path.join(__dirname, 'workbench', 'rocketbrainSettingsCatalog.ts');
+const artifactsModule = 'browser/rocketbrainArtifacts.ts';
+const artifactsSource = path.join(__dirname, 'workbench', 'rocketbrainArtifacts.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
@@ -26,6 +48,7 @@ const actionList = 'src/vs/platform/actionWidget/browser/actionList.ts';
 const actionListSha256 = 'd81669a0c31ba2961019db56209388e6eadd97cde50752ad762512da06a0c4d0';
 const titlebarHeight = 42;
 const titlebarAboveHeight = 84;
+const navigationBarTopHeight = 26;
 const windowControlsHeight = 42;
 
 const base = Object.freeze({
@@ -138,6 +161,105 @@ function patchJavaDefinitionFailureMessage(source, compiled = false) {
     "new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: this.editor.getModel()?.getLanguageId() !== 'java' }");
 }
 
+function patchJavaDefinitionGesture(source, compiled = false) {
+  // The Code OSS link gesture swaps Ctrl+click and Alt+click when the user sets
+  // editor.multiCursorModifier to ctrlCmd. Java navigation keeps the IDEA
+  // gesture on Windows; SQL and every other editor retain their own setting.
+  if (compiled) {
+    const modifier = 'this._editor.getModel()?.getLanguageId()==="java"&&!vt?"altKey":this._editor.getOption(86)';
+    source = replaceOriginal(source,
+      'this._opts=CJo(this._editor.getOption(86),this._editor.getOption(87))',
+      `this._opts=CJo(${modifier},this._editor.getOption(87))`);
+    source = replaceOriginal(source,
+      'let n=CJo(this._editor.getOption(86),this._editor.getOption(87))',
+      `let n=CJo(${modifier},this._editor.getOption(87))`);
+    return replaceOriginal(source,
+      'this._register(this._editor.onDidChangeModel(i=>this._resetHandler()))',
+      `this._register(this._editor.onDidChangeModel(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()})),` +
+      `this._register(this._editor.onDidChangeModelLanguage(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()}))`);
+  }
+  const modifier = "!platform.isMacintosh && this._editor.getModel()?.getLanguageId() === 'java' ? 'altKey' : this._editor.getOption(EditorOption.multiCursorModifier)";
+  source = replaceOriginal(source,
+    'this._opts = createOptions(this._editor.getOption(EditorOption.multiCursorModifier), this._editor.getOption(EditorOption.mouseMiddleClickAction));',
+    `this._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));`);
+  source = replaceOriginal(source,
+    'const newOpts = createOptions(this._editor.getOption(EditorOption.multiCursorModifier), this._editor.getOption(EditorOption.mouseMiddleClickAction));',
+    `const newOpts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));`);
+  return replaceOriginal(source,
+    'this._register(this._editor.onDidChangeModel((e) => this._resetHandler()));',
+    `this._register(this._editor.onDidChangeModel((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));\n\t\tthis._register(this._editor.onDidChangeModelLanguage((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));`);
+}
+
+function patchJavaNavigationGestureTrace(source, compiled = false) {
+  // Fixed phase strings only. The renderer owns a bounded in-memory recorder;
+  // no document, position, identifier or event object leaves this code.
+  if (compiled) {
+    const isJava = 'this._editor.getModel()?.getLanguageId()==="java"';
+    source = replaceOriginal(source,
+      'this._register(this._editor.onMouseMove(i=>this._onEditorMouseMove(new Jbt(i,this._opts))))',
+      `this._register(this._editor.onMouseMove(i=>{!vt&&${isJava}&&i.event.ctrlKey&&globalThis.__rocketbrainRecordJavaNavigation?.("ctrl-hover");this._onEditorMouseMove(new Jbt(i,this._opts))}))`);
+    source = replaceOriginal(source,
+      'this._register(this._editor.onMouseDown(i=>this._onEditorMouseDown(new Jbt(i,this._opts))))',
+      `this._register(this._editor.onMouseDown(i=>{!vt&&${isJava}&&i.event.ctrlKey&&i.event.leftButton&&globalThis.__rocketbrainRecordJavaNavigation?.("ctrl-down");this._onEditorMouseDown(new Jbt(i,this._opts))}))`);
+    source = replaceOriginal(source,
+      'this._register(this._editor.onMouseUp(i=>this._onEditorMouseUp(new Jbt(i,this._opts))))',
+      `this._register(this._editor.onMouseUp(i=>{!vt&&${isJava}&&i.event.ctrlKey&&globalThis.__rocketbrainRecordJavaNavigation?.("ctrl-up");this._onEditorMouseUp(new Jbt(i,this._opts))}))`);
+    return replaceOriginal(source, 'this._onExecute.fire(e)',
+      `!vt&&${isJava}&&e.isLeftClick&&e.hasTriggerModifier&&globalThis.__rocketbrainRecordJavaNavigation?.("gesture-execute"),this._onExecute.fire(e)`);
+  }
+  const record = phase => `(globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.('${phase}')`;
+  const isJava = "!platform.isMacintosh && this._editor.getModel()?.getLanguageId() === 'java'";
+  source = replaceOriginal(source,
+    'this._register(this._editor.onMouseMove((e: IEditorMouseEvent) => this._onEditorMouseMove(new ClickLinkMouseEvent(e, this._opts))));',
+    `this._register(this._editor.onMouseMove((e: IEditorMouseEvent) => {\n\t\t\tif (${isJava} && e.event.ctrlKey) { ${record('ctrl-hover')}; }\n\t\t\tthis._onEditorMouseMove(new ClickLinkMouseEvent(e, this._opts));\n\t\t}));`);
+  source = replaceOriginal(source,
+    'this._register(this._editor.onMouseDown((e: IEditorMouseEvent) => this._onEditorMouseDown(new ClickLinkMouseEvent(e, this._opts))));',
+    `this._register(this._editor.onMouseDown((e: IEditorMouseEvent) => {\n\t\t\tif (${isJava} && e.event.ctrlKey && e.event.leftButton) { ${record('ctrl-down')}; }\n\t\t\tthis._onEditorMouseDown(new ClickLinkMouseEvent(e, this._opts));\n\t\t}));`);
+  source = replaceOriginal(source,
+    'this._register(this._editor.onMouseUp((e: IEditorMouseEvent) => this._onEditorMouseUp(new ClickLinkMouseEvent(e, this._opts))));',
+    `this._register(this._editor.onMouseUp((e: IEditorMouseEvent) => {\n\t\t\tif (${isJava} && e.event.ctrlKey) { ${record('ctrl-up')}; }\n\t\t\tthis._onEditorMouseUp(new ClickLinkMouseEvent(e, this._opts));\n\t\t}));`);
+  return replaceOriginal(source, 'this._onExecute.fire(mouseEvent);',
+    `if (${isJava} && mouseEvent.isLeftClick && mouseEvent.hasTriggerModifier) { ${record('gesture-execute')}; }\n\t\tthis._onExecute.fire(mouseEvent);`);
+}
+
+function patchJavaNavigationActionTrace(source, compiled = false, kind = 'definition') {
+  if (compiled) {
+    const record = phase => `globalThis.__rocketbrainRecordJavaNavigation?.("${phase}")`;
+    source = replaceOriginal(source,
+      'this.toUnhook.add(n.onExecute(r=>{this.isEnabled(r)&&this.gotoDefinition',
+      `this.toUnhook.add(n.onExecute(r=>{let rbEnabled=this.isEnabled(r),rbModel=this.editor.getModel();rbModel?.getLanguageId()==="java"&&!rbEnabled&&globalThis.__rocketbrainRecordJavaNavigation?.(this.languageFeaturesService.definitionProvider.has(rbModel)?"gesture-rejected":"provider-unregistered");rbEnabled&&this.gotoDefinition`);
+    source = replaceOriginal(source,
+      'Or(this._getLocationModel(l,g.model,g.position,f.token),f.token)',
+      `Or((p.getLanguageId()==="java"&&${record('definition-command')},this._getLocationModel(l,g.model,g.position,f.token)),f.token)`);
+    source = replaceOriginal(source, 'if(!b||f.token.isCancellationRequested)return;Nn(b.ariaMessage)',
+      `if(!b||f.token.isCancellationRequested){p.getLanguageId()==="java"&&${record('definition-cancelled')};return}Nn(b.ariaMessage)`);
+    source = replaceOriginal(source, 'let y=b.references.length;if(y===0)',
+      `let y=b.references.length;p.getLanguageId()==="java"&&globalThis.__rocketbrainRecordJavaNavigation?.(y===0?"definition-empty":"definition-results");if(y===0)`);
+    source = replaceOriginal(source, '},b=>{n.error(b)}).finally(',
+      `},b=>{p.getLanguageId()==="java"&&${record('definition-error')};n.error(b)}).finally(`);
+    return replaceOriginal(source,
+      'let a=await e.openCodeEditor({resource:t.uri,options:{selection:J.collapseToStart(r),selectionRevealType:3,selectionSource:"code.jump"}},o,i);if(a){',
+      `let rbJava=o.getModel()?.getLanguageId()==="java";rbJava&&${record('editor-open-attempt')};let a=await e.openCodeEditor({resource:t.uri,options:{selection:J.collapseToStart(r),selectionRevealType:3,selectionSource:"code.jump"}},o,i);rbJava&&globalThis.__rocketbrainRecordJavaNavigation?.(a?"editor-opened":"editor-open-missing");if(a){`);
+  }
+  const record = phase => `(globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.('${phase}')`;
+  if (kind === 'definition') return replaceOriginal(source, 'if (this.isEnabled(mouseEvent)) {',
+    `const rbEnabled = this.isEnabled(mouseEvent);\n\t\t\tconst rbModel = this.editor.getModel();\n\t\t\tif (rbModel?.getLanguageId() === 'java' && !rbEnabled) {\n\t\t\t\t(globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(this.languageFeaturesService.definitionProvider.has(rbModel) ? 'gesture-rejected' : 'provider-unregistered');\n\t\t\t}\n\t\t\tif (rbEnabled) {`);
+  if (kind !== 'command') throw Error('Unknown Java navigation source patch kind.');
+  source = replaceOriginal(source,
+    'const promise = raceCancellation(this._getLocationModel(languageFeaturesService, anchor.model, anchor.position, cts.token), cts.token)',
+    `if (model.getLanguageId() === 'java') { ${record('definition-command')}; }\n\t\tconst promise = raceCancellation(this._getLocationModel(languageFeaturesService, anchor.model, anchor.position, cts.token), cts.token)`);
+  source = replaceOriginal(source, 'if (!references || cts.token.isCancellationRequested) {\n\t\t\t\treturn;',
+    `if (!references || cts.token.isCancellationRequested) {\n\t\t\t\tif (model.getLanguageId() === 'java') { ${record('definition-cancelled')}; }\n\t\t\t\treturn;`);
+  source = replaceOriginal(source, 'const referenceCount = references.references.length;',
+    `const referenceCount = references.references.length;\n\t\t\tif (model.getLanguageId() === 'java') { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(referenceCount === 0 ? 'definition-empty' : 'definition-results'); }`);
+  source = replaceOriginal(source, 'notificationService.error(err);',
+    `if (model.getLanguageId() === 'java') { ${record('definition-error')}; }\n\t\tnotificationService.error(err);`);
+  source = replaceOriginal(source, 'const targetEditor = await editorService.openCodeEditor({',
+    `const rbJava = editor.getModel()?.getLanguageId() === 'java';\n\t\tif (rbJava) { ${record('editor-open-attempt')}; }\n\t\tconst targetEditor = await editorService.openCodeEditor({`);
+  return replaceOriginal(source, 'if (!targetEditor) {',
+    `if (rbJava) { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(targetEditor ? 'editor-opened' : 'editor-open-missing'); }\n\t\tif (!targetEditor) {`);
+}
+
 function installSourcePatch(checkout) {
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
@@ -147,37 +269,65 @@ function installSourcePatch(checkout) {
   const nativeFile = path.join(checkout, nativeTitlebar);
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
+  const suggestControllerFile = path.join(checkout, suggestControllerPath);
   const listFile = path.join(checkout, listWidget);
   const actionListFile = path.join(checkout, actionList);
   const viewControllerFile = path.join(checkout, viewControllerPath);
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
   const breakpointGutterFile = path.join(checkout, breakpointGutterPath);
+  const editorTabCloseFile = path.join(checkout, editorTabClosePath);
+  const editorTabPlacementFile = path.join(checkout, editorTabPlacementPath);
+  const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
+  const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
+  const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
+  const nativeMenubarFile = path.join(checkout, nativeMenubarPath);
+  const nativeMenuFile = path.join(checkout, nativeMenuPath);
+  const nativeMenuActionsFile = path.join(checkout, nativeMenuActionsPath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
+  const suggestController = fs.readFileSync(suggestControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
   const actions = fs.readFileSync(actionListFile, 'utf8').replaceAll('\r\n', '\n');
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
   const breakpointGutter = fs.readFileSync(breakpointGutterFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorTabClose = fs.readFileSync(editorTabCloseFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorTabPlacement = fs.readFileSync(editorTabPlacementFile, 'utf8').replaceAll('\r\n', '\n');
+  const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
+  const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
+  const javaNavigationAction = fs.readFileSync(javaNavigationActionFile, 'utf8').replaceAll('\r\n', '\n');
+  const nativeToggleSources = {
+    menubar: fs.readFileSync(nativeMenubarFile, 'utf8').replaceAll('\r\n', '\n'),
+    menu: fs.readFileSync(nativeMenuFile, 'utf8').replaceAll('\r\n', '\n'),
+    actions: fs.readFileSync(nativeMenuActionsFile, 'utf8').replaceAll('\r\n', '\n'),
+  };
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
+  verify(suggestControllerPath, digest(suggestController), suggestControllerSha256);
   verify(listWidget, digest(list), base.listWidgetSha256);
   verify(actionList, digest(actions), actionListSha256);
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
   verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
+  verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
+  verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
+  verify(javaNavigationActionPath, digest(javaNavigationAction), javaNavigationActionSha256);
+  verify(nativeMenubarPath, digest(nativeToggleSources.menubar), nativeToggleSourceSha256[nativeMenubarPath]);
+  verify(nativeMenuPath, digest(nativeToggleSources.menu), nativeToggleSourceSha256[nativeMenuPath]);
+  verify(nativeMenuActionsPath, digest(nativeToggleSources.actions), nativeToggleSourceSha256[nativeMenuActionsPath]);
+  const nativeTogglePatched = patchNativeToggleSources(nativeToggleSources);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom',
-    `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}; }\n`);
+    `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = (this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}) + (this.element?.closest('.rb-navigation-top') ? ${navigationBarTopHeight} : 0); }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchCaretKeys(patchKeyboardDefaults(keyboard));
@@ -185,12 +335,19 @@ function installSourcePatch(checkout) {
   const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
   const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
+  const editorTabClosePatched = patchEditorTabCloseSource(editorTabClose);
+  const editorTabPlacementPatched = patchEditorTabPlacementSource(editorTabPlacement);
   const welcomePatched = removeWelcomeRegistration(welcome);
   const { listPatched, actionListPatched } = patchSourceLists(list, actions);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), fileTypesModule), fs.readFileSync(fileTypesSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), settingsCatalogModule), fs.readFileSync(settingsCatalogSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), artifactsModule), fs.readFileSync(artifactsSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
+  fs.writeFileSync(suggestControllerFile, patchJavaCompletionAcceptance(suggestController));
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, listPatched);
   fs.writeFileSync(actionListFile, actionListPatched);
@@ -198,7 +355,16 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
   fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
-  fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition)));
+  fs.writeFileSync(editorTabCloseFile, editorTabClosePatched);
+  fs.writeFileSync(editorTabPlacementFile, editorTabPlacementPatched);
+  fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
+  fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
+    patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
+  fs.writeFileSync(javaLinkGestureFile, patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(javaLinkGesture)));
+  fs.writeFileSync(javaNavigationActionFile, patchJavaNavigationActionTrace(javaNavigationAction, false, 'command'));
+  fs.writeFileSync(nativeMenubarFile, nativeTogglePatched.menubar);
+  fs.writeFileSync(nativeMenuFile, nativeTogglePatched.menu);
+  fs.writeFileSync(nativeMenuActionsFile, nativeTogglePatched.actions);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -206,13 +372,34 @@ function installSourcePatch(checkout) {
 function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   const body = /^\/\/ BEGIN ROCKETBRAIN WORKBENCH\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN WORKBENCH\r?$/m.exec(source)?.[1];
   if (!body) throw new Error('The workbench titlebar module body was not found.');
+  const conflictSource = fs.readFileSync(fileConflictSource, 'utf8');
+  const conflictBody = /^\/\/ BEGIN ROCKETBRAIN FILE CONFLICT\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN FILE CONFLICT\r?$/m.exec(conflictSource)?.[1];
+  if (!conflictBody) throw new Error('The file cache conflict module body was not found.');
+  const conflictRegistration = transformSync(conflictBody.replaceAll('\r\n', '\n').replace(/^export class /m, 'class '), {
+    loader: 'ts', target: 'es2022', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
+  }).code;
+  const fileTypesBody = /^\/\/ BEGIN ROCKETBRAIN FILE TYPES UI\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN FILE TYPES UI\r?$/m.exec(
+    fs.readFileSync(fileTypesSource, 'utf8'))?.[1];
+  if (!fileTypesBody) throw new Error('The File Types Settings module body was not found.');
+  const fileTypesRegistration = transformSync(fileTypesBody.replaceAll('\r\n', '\n')
+    .replace(/^export function /m, 'function '), { loader: 'ts', target: 'es2022' }).code;
+  const settingsCatalogBody = /^\/\/ BEGIN ROCKETBRAIN SETTINGS CATALOG\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN SETTINGS CATALOG\r?$/m.exec(
+    fs.readFileSync(settingsCatalogSource, 'utf8'))?.[1];
+  if (!settingsCatalogBody) throw new Error('The Workbench settings catalog body was not found.');
+  const settingsCatalogRegistration = transformSync(settingsCatalogBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  const artifactsBody = /^\/\/ BEGIN ROCKETBRAIN ARTIFACTS UI\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN ARTIFACTS UI\r?$/m.exec(
+    fs.readFileSync(artifactsSource, 'utf8'))?.[1];
+  if (!artifactsBody) throw new Error('The Artifacts panel module body was not found.');
+  const artifactsRegistration = transformSync(artifactsBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,ConfigurationTarget,EnablementState)=>{\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${artifactsRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {
@@ -225,9 +412,24 @@ function patchCompiledWorkbench(appRoot) {
   if (!original.includes('YR=pe("auxiliaryWindowService")')) {
     throw new Error('The pinned Code OSS auxiliary window service binding changed.');
   }
+  if (!original.includes('gh=pe("webviewService")')) {
+    throw new Error('The pinned Code OSS webview service binding changed.');
+  }
+  if (!original.includes('zf=pe("searchService")')) {
+    throw new Error('The pinned Code OSS search service binding changed.');
+  }
+  if (!original.includes('mi=pe("hostService")')) {
+    throw new Error('The pinned Code OSS host service binding changed.');
+  }
+  if (!original.includes('Es=pe("statusbarService")')) {
+    throw new Error('The pinned Code OSS status bar service binding changed.');
+  }
+  if (!original.includes('_n=pe("textFileService")') || !original.includes('Ce=pe("fileService")')) {
+    throw new Error('The pinned Code OSS text and file service bindings changed.');
+  }
   const registration = insertBefore(original, 'var MDo="0_leading",jL=class extends j{', compiledRegistration());
   const browserPatched = replaceOriginal(registration, 'return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),t/(this.preventZoom',
-    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight}),t/(this.preventZoom`);
+    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=(this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight})+(this.element?.closest(".rb-navigation-top")?${navigationBarTopHeight}:0)),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
   const listPatched = patchInitialPersistentHover(patchListContextMenu(titlebarPatched, true), true);
@@ -235,17 +437,24 @@ function patchCompiledWorkbench(appRoot) {
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
   const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patched, true), true), true);
-  fs.writeFileSync(entry, javaHoverPatched);
+  const javaGesturePatched = patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(javaHoverPatched, true), true);
+  const javaNavigationPatched = patchJavaNavigationActionTrace(javaGesturePatched, true);
+  const schemaCountPatched = patchSchemaCountAction(javaNavigationPatched, true);
+  const javaCompletionPatched = patchJavaCompletionAcceptance(schemaCountPatched, true);
+  const nativeTogglePatched = patchNativeToggleCompiled(javaCompletionPatched);
+  const editorTabClosePatched = patchEditorTabCloseCompiled(nativeTogglePatched);
+  const editorTabPlacementPatched = patchEditorTabPlacementCompiled(editorTabClosePatched);
+  fs.writeFileSync(entry, editorTabPlacementPatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(javaHoverPatched),
-    productChecksum: digest(javaHoverPatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(editorTabPlacementPatched),
+    productChecksum: digest(editorTabPlacementPatched, 'base64').replace(/=+$/, ''),
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

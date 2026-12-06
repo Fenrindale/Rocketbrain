@@ -1,22 +1,23 @@
 {
   "schemaVersion": 1,
   "asOf": "2026-12-04",
-  "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
+  "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is bounded or partial workflow-level static evidence without a selected screen, not full behavior or installed parity. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
   "sourceSha256": {
-    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "acb8b5c0b7bcc278980fdefb3354aaa31b5f1fe7aa9d7fa3780b1dd06445d205",
-    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "0a90097eeaf2b00c786491e8303e843004fb2b7335bbbb78c4cd74a21618df2c",
+    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "d35900617d14fc30e9e9b950b0529136d92d11a71e44d6c653e453749fdd933f",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "5590cb51e6757d0b62da40ce2dac8f3fbaac2e96c6070168ab17fe3a223755d6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json": "e95f76cc4990d01fd06d2d71f2a1896885016999bcce1d348727930421a956e6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
-    "docs/workflow-screen-candidates-068.json": "421fae944d915fab75e60a87c7baa1cf605aa341ec2cde47f924b606a7c108d0"
+    "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546",
+    "docs/workflow-static-source-evidence-078.json": "05a7fea106cc8a47c915bbb8b28afcad0875267772aa19f82b6449d0b3c21238"
   },
   "counts": {
-    "workflowGroups": 183,
-    "selectedScreenContracts": 45,
-    "screenCovered": 21,
-    "sourceOnly": 2,
-    "missingOrUncertain": 160,
-    "p0ScreenCovered": 20,
+    "workflowGroups": 184,
+    "selectedScreenContracts": 46,
+    "screenCovered": 22,
+    "sourceOnly": 24,
+    "missingOrUncertain": 138,
+    "p0ScreenCovered": 21,
     "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
     "pairedInstalledAcceptedSelectedScreenGates": 0
@@ -974,7 +975,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "디버그 중 실행 흐름 변경",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -983,7 +984,12 @@
         "IDEA-080"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/debug-frames.js",
+        "test/java-debug-frames.test.js"
+      ],
+      "boundedSourceClaim": "The Java debugger can request a DAP frame restart for a reviewed active frame; arbitrary execution flow changes and original debugger controls remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-a-20261202.json"
@@ -2058,7 +2064,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P2",
       "title": "저작권 프로필과 파일 헤더 적용",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2066,7 +2072,13 @@
         "IDEA-038"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/file-templates.js",
+        "src/java/utilities-vscode.js",
+        "test/template-profiles.test.js"
+      ],
+      "boundedSourceClaim": "A selected copyright profile can prepend a reviewed header to a newly generated Java file; applying a profile to existing files remains absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p2-acceptance-b-20261202.json"
@@ -2575,7 +2587,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Extract Parameter·Functional Parameter",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2583,7 +2595,12 @@
         "IDEA-033"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/introduce-parameter.js",
+        "test/java-introduce-parameter.test.js"
+      ],
+      "boundedSourceClaim": "A guarded Java Introduce Parameter command reviews selected callers and source edits; Functional Parameter extraction and complete overload behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2598,7 +2615,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "중복 코드 검색 후 호출부 치환",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2606,7 +2623,12 @@
         "IDEA-039"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/inspections-vscode.js",
+        "test/java-inspections-host.js"
+      ],
+      "boundedSourceClaim": "The Java inspection scan finds duplicate method bodies and reveals a selected occurrence; replacing duplicate call sites remains absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2670,7 +2692,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "코드·프로젝트 항목 북마크",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2678,7 +2700,12 @@
         "IDEA-004"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/bookmarks-vscode.js",
+        "test/desktop-bookmarks.test.js"
+      ],
+      "boundedSourceClaim": "The bookmark provider stores line, file and folder bookmarks, shows list entries and opens selected resources; original tool-window and installed input behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2693,7 +2720,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Javadoc 작성·렌더링·API 문서 생성",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2701,7 +2728,12 @@
         "IDEA-035"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/code-information-vscode.js",
+        "test/code-information-host.js"
+      ],
+      "boundedSourceClaim": "Quick Documentation reads JDT Javadoc for a Java symbol and opens a read-only panel; Javadoc authoring and API document generation remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2739,7 +2771,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P2",
       "title": "로컬 모델 Full Line Completion",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2747,7 +2779,13 @@
         "IDEA-115"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/ai/editor-inline-vscode.js",
+        "src/ai/editor-model.js",
+        "test/editor-inline-model.test.js"
+      ],
+      "boundedSourceClaim": "A consented local loopback model can return guarded inline editor insertions; IntelliJ Full Line model setup, automatic use and original suggestion behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p2-acceptance-b-20261202.json"
@@ -2927,7 +2965,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "선택 코드 Surround With",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2935,7 +2973,12 @@
         "IDEA-037"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/desktop-surround-selection.js",
+        "test/desktop-surround-selection.test.js"
+      ],
+      "boundedSourceClaim": "A guarded Surround With picker and editor action wrap selected Java source in supported forms; the full IntelliJ action set and original popup remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2973,7 +3016,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Docker·Compose의 Java/Spring 실행·디버깅",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2982,7 +3025,12 @@
         "IDEA-099"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/devcontainer/vscode.js",
+        "test/devcontainer-attach.test.js"
+      ],
+      "boundedSourceClaim": "Managed Compose Dev Containers and a reviewed Java attach route exist; general Docker or Compose Spring run/debug configurations remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3047,7 +3095,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "메인 메뉴·툴바 액션 구성",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3055,7 +3103,12 @@
         "IDEA-113"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Menus and Toolbars page stages header action edits, applies them and persists them across windows; the complete IntelliJ action customization surface remains unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3144,7 +3197,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "프로젝트 없이 Home에서 파일 열기·편집",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [
         "P1-SCREEN-CAND-IDEA-HOME-FILE-050"
@@ -3155,7 +3208,12 @@
       "relatedOtherRequirementIds": [
         "IDEA-OFFICIAL-GAP-032"
       ],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The empty Java Home exposes an Open File action routed to the host file opener; projectless editing behavior and the original Home flow remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3262,7 +3320,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "JAR·WAR 등 Artifact 구성과 빌드",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3271,7 +3329,12 @@
         "IDEA-073"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/jakarta-vscode.js",
+        "test/jakarta-host.js"
+      ],
+      "boundedSourceClaim": "A Maven WAR module can be built through the Jakarta workbench; the general JAR/WAR artifact editor and other artifact targets remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3413,7 +3476,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "버전 관리·DB 인증 정보 저장 방식 선택",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3422,7 +3485,12 @@
         "IDEA-112"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/data-source-dialog-session.js",
+        "test/data-source-dialog-session.test.js"
+      ],
+      "boundedSourceClaim": "Database profiles offer bounded password retention policies during Test and Apply; VCS credential storage choices are not supplied by this route.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3559,12 +3627,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Menu and toolbar layout customization and restore",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Settings page stages Main Menu and Main Toolbar edits and applies them to the desktop header; complete original layout choices remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3753,12 +3826,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Standalone update notification, policy, and outcome",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/desktop-updater-vscode.js",
+        "test/desktop-updater.test.js"
+      ],
+      "boundedSourceClaim": "The desktop checks GitHub releases and offers a guarded update notification and manual check action; DataGrip update policy settings and original popup outcomes remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3854,12 +3933,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Grid cell SQL expression mode and quick action popup",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/grid.js",
+        "src/ui/results.js",
+        "test/table-direct-cell-ui.test.js"
+      ],
+      "boundedSourceClaim": "MySQL and MariaDB grid cells support a reviewed SQL expression edit and context entry; the reference action popup and other providers remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3911,12 +3996,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Structure tool window and popup",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/sql-structure-vscode.js",
+        "test/sql-structure.test.js"
+      ],
+      "boundedSourceClaim": "A SQL document symbol provider and file structure picker supply a bounded Structure path; DataGrip-specific popup and tool-window controls remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3930,12 +4020,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Object Drop confirmation and generated SQL",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/confirm-drop.js",
+        "test/confirm-drop.test.js"
+      ],
+      "boundedSourceClaim": "The Explorer opens a reviewed table or view Confirm Drop dialog and guards the generated SQL; original-product dialog behavior remains unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3990,12 +4086,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Plugin install, update, repository and project requirements",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Settings Plugins page stages compatible VSIX installation and enablement; JetBrains plugin packages and complete repository or project requirements are not covered.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -4055,12 +4156,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Generate database entities and Java POJO classes",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/jpa/entity-scaffold-vscode.js",
+        "test/jpa-entity-scaffold-host.js"
+      ],
+      "boundedSourceClaim": "A MySQL table can produce a reviewed JPA entity source file; generic Java POJO generation and all DataGrip providers remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -4074,12 +4180,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Extract SQL subquery as CTE or routine",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/sql-surround-selection.js",
+        "test/desktop-surround-selection.test.js"
+      ],
+      "boundedSourceClaim": "A selected SQL query can be wrapped as a CTE through a guarded editor action; extracting a routine and the full DataGrip refactoring flow remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -4295,7 +4406,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "프로젝트 분석 단계와 스마트 기능 준비 상태",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [
         "P1-SCREEN-CAND-IDEA-PROJECT-ANALYSIS-068"
@@ -4304,12 +4415,42 @@
         "IDEA-071"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/project-analysis-core.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Java project analysis monitor exposes bounded phase and progress state through a Processes dialog; original phase controls, exclusions and installed outcomes remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/workflow-discoveries-068.json"
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/project-analysis.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-WF-DECLARATION-NAVIGATION-001",
+      "product": "IntelliJ IDEA",
+      "priority": "P0",
+      "title": "Java 사용처에서 선언으로 Ctrl+클릭·Ctrl+B 이동",
+      "classification": "screen-covered",
+      "selectedScreenIds": [
+        "P0-SCREEN-046"
+      ],
+      "proposedScreenIds": [],
+      "relatedBaselineFeatureIds": [
+        "IDEA-015",
+        "IDEA-071"
+      ],
+      "relatedOtherRequirementIds": [],
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/workflow-discoveries-068.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/mastering-keyboard-shortcuts.html",
+        "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
     },

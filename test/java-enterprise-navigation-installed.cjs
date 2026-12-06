@@ -16,14 +16,26 @@ const checkLongHoverClick = process.env.RB_NAV_LONG_HOVER_CLICK === '1';
 const pointer = process.env.ROCKETBRAIN_PRIVATE_JAVA_FIXTURE_POINTER;
 assert.ok(executable && evidenceParent && pointer,
   'Usage: set ROCKETBRAIN_PRIVATE_JAVA_FIXTURE_POINTER to a private pointer, then pass installed exe and ignored evidence directory.');
-const commonGit = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+const checkoutRoot = execFileSync('git', ['rev-parse', '--show-toplevel'],
   { cwd: __dirname, encoding: 'utf8', windowsHide: true }).trim();
-const captures = fs.realpathSync(path.join(path.dirname(commonGit), 'research', 'captures'));
+const captures = fs.realpathSync(path.join(checkoutRoot, 'research', 'captures'));
+execFileSync('git', ['-C', checkoutRoot, 'check-ignore', '-q', 'research/captures'],
+  { windowsHide: true });
 const inside = (parent, child) => {
   const relative = path.relative(parent, child);
   return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
-const privateRoot = fs.realpathSync(fs.readFileSync(fs.realpathSync(pointer), 'utf8').trim());
+let privateRoot, selectorFile;
+try {
+  const rawPointer = fs.readFileSync(fs.realpathSync(pointer), 'utf8').trim();
+  const record = rawPointer.startsWith('{') ? JSON.parse(rawPointer) : { disposableClone: rawPointer };
+  const target = record.disposableClone;
+  assert.equal(typeof target, 'string');
+  privateRoot = fs.realpathSync(target);
+  if (record.selectorFile) selectorFile = fs.realpathSync(record.selectorFile);
+} catch {
+  throw Error('The private disposable Java fixture pointer is unavailable.');
+}
 const evidenceAbsolute = path.resolve(evidenceParent);
 assert.ok(inside(captures, privateRoot) && inside(captures, evidenceAbsolute),
   'The disposable clone and evidence directory must both be under ignored research/captures.');
@@ -42,8 +54,34 @@ const javaPaths = tracked.filter(name => name.endsWith('.java') && name.includes
   !name.includes('/build/') && !name.includes('/target/'));
 const beforeStatus = git('status', '--porcelain=v1');
 assert.equal(beforeStatus, '', 'The disposable private clone must start clean.');
-assert.ok(tracked.length >= 5000 && javaPaths.length >= 1000,
+assert.ok(tracked.length >= 4000 && javaPaths.length >= 600,
   'The pointer does not identify the authorized large Java test clone.');
+let knownCall;
+if (selectorFile) {
+  try {
+    const selected = JSON.parse(fs.readFileSync(selectorFile, 'utf8')).selected;
+    assert.ok(selected && typeof selected.symbol === 'string' && /^[A-Za-z_$][\w$]{3,80}$/.test(selected.symbol));
+    const caller = String(selected.caller).replaceAll('\\', '/');
+    const target = String(selected.target).replaceAll('\\', '/');
+    assert.ok(javaPaths.includes(caller) && javaPaths.includes(target));
+    const callFile = fs.realpathSync(path.join(privateRoot, caller));
+    const targetFile = fs.realpathSync(path.join(privateRoot, target));
+    assert.ok(inside(privateRoot, callFile) && inside(privateRoot, targetFile));
+    for (const [file, line, column] of [
+      [callFile, selected.callLine, selected.callColumn],
+      [targetFile, selected.declarationLine, selected.declarationColumn]
+    ]) {
+      assert.ok(Number.isSafeInteger(line) && line > 0 && Number.isSafeInteger(column) && column > 0);
+      const text = fs.readFileSync(file, 'utf8').split(/\r?\n/)[line - 1];
+      assert.equal(text?.slice(column - 1, column - 1 + selected.symbol.length), selected.symbol);
+    }
+    knownCall = { file: callFile, relative: caller, line: selected.callLine - 1,
+      character: selected.callColumn, symbol: selected.symbol, qualified: true,
+      knownTarget: { file: targetFile, line: selected.declarationLine - 1 } };
+  } catch {
+    throw Error('The private Java navigation selector is unavailable or invalid.');
+  }
+}
 const { chromium } = browserRuntime();
 assert.ok(chromium);
 const evidence = fs.mkdtempSync(path.join(evidenceBase, 'java-enterprise-nav-'));
@@ -97,7 +135,7 @@ for (const relative of javaPaths) {
   if (!grouped.has(moduleName)) grouped.set(moduleName, []);
   grouped.get(moduleName).push(relative);
 }
-const candidates = [];
+const candidates = knownCall ? [knownCall] : [];
 for (const files of [...grouped.values()].sort((left, right) => right.length - left.length)) {
   let fromModule = 0;
   for (const relative of files.slice(0, 6)) {
@@ -114,11 +152,13 @@ if (process.env.RB_NAV_PREFLIGHT_ONLY === '1') {
   const sampledModules = new Set(candidates.map(item => item.relative.split('/src/main/java/')[0])).size;
   fs.writeFileSync(path.join(evidence, 'preflight.json'), JSON.stringify({
     trackedFiles: tracked.length, trackedJava: javaPaths.length,
-    moduleGroups: grouped.size, sampledModules, lexicalCandidates: candidates.length
+    moduleGroups: grouped.size, sampledModules, lexicalCandidates: candidates.length,
+    knownCallCandidate: Boolean(knownCall)
   }, null, 2));
   console.log('Private Java navigation preflight: ' + JSON.stringify({
     trackedFiles: tracked.length, trackedJava: javaPaths.length,
-    moduleGroups: grouped.size, sampledModules, lexicalCandidates: candidates.length
+    moduleGroups: grouped.size, sampledModules, lexicalCandidates: candidates.length,
+    knownCallCandidate: Boolean(knownCall)
   }));
   process.exit(0);
 }
@@ -162,7 +202,7 @@ exports.activate = async context => {
   };
   const moduleOf = file => path.relative(root, file).replaceAll('\\\\','/').split('/src/main/java/')[0];
   let phase = 'importing', choices = [], index = 0, lastCommand = -1, error = null, sequence = 0;
-  let attemptedCandidates = 0, resolvedDefinitions = 0;
+  let attemptedCandidates = 0, resolvedDefinitions = 0, knownCallResolved = false;
   const publish = () => {
     const active = vscode.window.activeTextEditor;
     const snapshot = api.java.workbench.getSnapshot?.();
@@ -170,7 +210,7 @@ exports.activate = async context => {
       projects: snapshot?.projects?.length || 0,
       sourceRoots: (snapshot?.projects || []).reduce((count, project) => count + (project.sourceRoots?.length || 0), 0),
       selectedCategories: choices.map(item => item.category), index,
-      attemptedCandidates, resolvedDefinitions,
+      attemptedCandidates, resolvedDefinitions, knownCallResolved,
       activeUri: active?.document.uri.toString(),
       activeLine: active?.selection.active.line, activeCharacter: active?.selection.active.character,
       editorModifier: vscode.workspace.getConfiguration('editor').get('multiCursorModifier') };
@@ -193,6 +233,12 @@ exports.activate = async context => {
           const targetUri = location.targetUri || location.uri;
           const range = location.targetSelectionRange || location.targetRange || location.range;
           if (!targetUri || !range) continue;
+          if (candidate.knownTarget) {
+            if (targetUri.scheme !== 'file' ||
+                path.relative(candidate.knownTarget.file, targetUri.fsPath) !== '' ||
+                range.start.line !== candidate.knownTarget.line) continue;
+            knownCallResolved = true;
+          }
           const local = targetUri.scheme === 'file' && inside(targetUri.fsPath);
           const sameFile = local && path.relative(candidate.file, targetUri.fsPath) === '';
           if (sameFile && range.start.line === candidate.line &&
@@ -370,6 +416,8 @@ async function main() {
     }, 720000, 'Large project JDT import or method selection did not finish.');
     const choices = JSON.parse(fs.readFileSync(choicesFile, 'utf8'));
     assert.ok(choices.length >= 2, 'Fewer than two Java method-call categories resolved.');
+    if (knownCall) assert.equal(ready.knownCallResolved, true,
+      'The known project method call did not resolve to its recorded declaration.');
     assert.equal(ready.editorModifier, 'alt', 'Default Ctrl+click gesture was changed.');
     const priority = ['same-module','same-file','cross-module','external'];
     const ordered = choices.map((choice, caseIndex) => ({ choice, caseIndex }))

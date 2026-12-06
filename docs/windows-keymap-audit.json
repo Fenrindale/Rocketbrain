@@ -42,6 +42,19 @@
     "audit": "docs/keymap-current-audit-20261202.json",
     "interpretation": "The 100 percent linked figure below is historical connection tracking, not a current installed-build or original-product parity result."
   },
+  "currentPairedAcceptance": {
+    "asOf": "2026-12-05",
+    "selectedOfficialSummaryPairsAccepted": 0,
+    "selectedOfficialSummaryPairs": 400,
+    "audit": "docs/keymap-parity-census-053.md",
+    "meaning": "Same-context input, screen, and outcome compared in the original product and current installed candidate."
+  },
+  "fieldSemantics": {
+    "windowsVerified": "Legacy per-row flag and summary count for cumulative installation records through Desktop 0.24.0. It does not establish the current installed build or original-product parity.",
+    "windowsVerificationPercent": "Historical cumulative installation-record fraction for the selected 400-row table, not current paired acceptance.",
+    "currentDesktopVerification": "A preserved Desktop 0.28.1 snapshot, not a claim about the current source candidate.",
+    "currentPairedAcceptance": "Use currentPairedAcceptance.selectedOfficialSummaryPairsAccepted / selectedOfficialSummaryPairs (0/400); the complete Settings > Keymap denominator is not established."
+  },
   "connectionStates": {
     "linked": "같은 기본 입력으로 해당 화면의 공식 작업에 접근 가능",
     "partial": "같은 입력으로 일부 동작만 가능하거나 포커스 범위가 다름",

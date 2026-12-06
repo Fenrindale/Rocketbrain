@@ -1,0 +1,1027 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 705,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 745,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 530,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 5
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-117-001",
+      "title": "UML diagram node editor for new Java fields and constructors",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/add-new-field-or-constant.html",
+      "relatedRequirementIds": [
+        "IDEA-022",
+        "IDEA-035"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-117-002",
+      "title": "Additional Java refactorings for delegate removal and return wrapping",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/remove-middleman.html",
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-117-003",
+      "title": "Replace class inheritance with delegation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html",
+      "relatedRequirementIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-117-004",
+      "title": "Project-wide Java type migration with data-flow propagation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/type-migration.html",
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-117-005",
+      "title": "Resource bundle creation and locale-aware properties grouping",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html",
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-037"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "add-new-field-or-constant.html",
+      "officialTitle": "Add new field or constant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/add-new-field-or-constant.html",
+      "markdownBodySha256": "b00fdcc062b76b9018af81d0c5d8590781e0a7eba7230c9ffb90265158626c01",
+      "markdownBodyBytes": 1853,
+      "relatedRequirementIds": [
+        "IDEA-022",
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-117-001",
+        "title": "UML diagram node editor for new Java fields and constructors"
+      },
+      "workGroup": "java-diagram-edit",
+      "documented": {
+        "entry": "Right-click a class node in a UML Class Diagram and choose New > Field or Constant.",
+        "interaction": "Set visibility, type, name and initializer in the diagram dialog, using type completion.",
+        "result": "A corresponding field or constant is added to the Java class and diagram."
+      },
+      "nextSameInputCheck": "Compare diagram node context menu, field dialog completion/validation and generated source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "completing-punctuation.html",
+      "officialTitle": "Complete paired characters",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html",
+      "markdownBodySha256": "31ee2f91f19dfada187e77ca95b6bdeea16858cc3e699673ef30d083d5b3813c",
+      "markdownBodyBytes": 1199,
+      "relatedRequirementIds": [
+        "IDEA-007",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-smart-keys",
+      "documented": {
+        "entry": "Open Settings > Editor > General > Smart Keys.",
+        "interaction": "Toggle paired brackets, quotes, JSP delimiters and HTML closing-tag behavior, then type opening characters in the editor.",
+        "result": "The editor inserts the matching closing element when the configured context permits it."
+      },
+      "nextSameInputCheck": "Compare Smart Keys checkboxes and typing outcomes for braces, quotes, JSP and HTML.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "convert-anonymous-to-inner.html",
+      "officialTitle": "Convert anonymous to inner",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/convert-anonymous-to-inner.html",
+      "markdownBodySha256": "0ee3cced568da1673969e3ea6cdd602183252c5f06a7ad2ca3863c6655852869",
+      "markdownBodyBytes": 2149,
+      "relatedRequirementIds": [
+        "IDEA-034",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret in an anonymous Java class and choose Refactor > Convert Anonymous To Inner.",
+        "interaction": "Name the inner class, select captured variables as constructor parameters and choose static if applicable.",
+        "result": "A named inner class replaces the anonymous expression and callers update."
+      },
+      "nextSameInputCheck": "Compare dialog name/constructor/static controls, preview and generated inner class.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cpu-and-memory-live-charts.html",
+      "officialTitle": "CPU and memory live charts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cpu-and-memory-live-charts.html",
+      "markdownBodySha256": "095d66be71c738f92157bbd3c8708d68f31cc2352b150b585c70a95b9f2b98eb",
+      "markdownBodyBytes": 5016,
+      "relatedRequirementIds": [
+        "IDEA-087",
+        "IDEA-088"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-live",
+      "documented": {
+        "entry": "Run or debug a supported Java application or test and open its Run/Debug tool window live charts.",
+        "interaction": "Inspect CPU and heap-memory plots over time and use chart controls during execution.",
+        "result": "Live charts update for the process and show changes tied to runtime activity."
+      },
+      "nextSameInputCheck": "Compare chart presence by configuration type, CPU/memory axes, refresh and process lifetime.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "custom-profiler-configurations.html",
+      "officialTitle": "Custom profiler configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/custom-profiler-configurations.html",
+      "markdownBodySha256": "a5fdf03231dd152ab8cb2baee52b9a3ba0775437fd8b2c7fab62b0c0c7f8fb72",
+      "markdownBodyBytes": 7039,
+      "relatedRequirementIds": [
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-settings",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Java Profiler or profiling configuration actions.",
+        "interaction": "Create Async Profiler or Java Flight Recorder configuration and tune recording options.",
+        "result": "A profiling session uses the selected recorder and produces compatible snapshots."
+      },
+      "nextSameInputCheck": "Compare profiler configuration picker, Async/JFR option fields and snapshot type.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "detect-concurrency-issues.html",
+      "officialTitle": "Tutorial: Detect concurrency issues",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/detect-concurrency-issues.html",
+      "markdownBodySha256": "56cb71b76a380c86f19d6a5fd4a6c3d0a1d463c7f0e691f341b6f574e9813398",
+      "markdownBodyBytes": 6794,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080",
+        "IDEA-089"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-tutorial",
+      "documented": {
+        "entry": "Open the tutorial's multithreaded Java sample and run it under the debugger.",
+        "interaction": "Reproduce the race, suspend threads, inspect shared values/frames and apply the tutorial fix.",
+        "result": "The failing scenario becomes explainable in Debug and passes after synchronization changes."
+      },
+      "nextSameInputCheck": "Reproduce tutorial run/debug steps, thread selection, value inspection and post-fix result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dependencies-analysis.html",
+      "officialTitle": "Dependencies analysis",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dependencies-analysis.html",
+      "markdownBodySha256": "23df2d96d730aa56c370a9eaade55f254dd42fd630dba1f2125e6f6d99341528",
+      "markdownBodyBytes": 16813,
+      "relatedRequirementIds": [
+        "IDEA-023"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-analysis",
+      "documented": {
+        "entry": "Open Code > Analyze Code > Analyze Dependencies or select a module for dependency analysis.",
+        "interaction": "Choose scope, inspect dependency viewer/module tree, cycles and backward dependencies, then validate constraints.",
+        "result": "The tool window shows package/class/module dependency paths and violations."
+      },
+      "nextSameInputCheck": "Compare Analyze Dependencies scope dialog, Module Dependencies tab, cycle/backward views and source jump.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-new-constructor.html",
+      "officialTitle": "Create new constructor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-new-constructor.html",
+      "markdownBodySha256": "42ed87698ae4cb754f0a45d8e6ce9320e1cf53609c568276b181526ef4f3c5cf",
+      "markdownBodyBytes": 1826,
+      "relatedRequirementIds": [
+        "IDEA-022",
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-diagram-edit",
+      "documented": {
+        "entry": "Right-click a class node in a UML Class Diagram and choose New > Constructor.",
+        "interaction": "Set visibility, add/reorder parameters and exceptions with type completion.",
+        "result": "A constructor with the selected signature is added to the Java class."
+      },
+      "nextSameInputCheck": "Compare diagram node menu, parameter/exception controls and generated declaration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "inline.html",
+      "officialTitle": "Inline",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inline.html",
+      "markdownBodySha256": "5fe2fc995b90f106c9cb5fc809a7a75e75ed629bf8f66e2ee9ff292992ecb082",
+      "markdownBodyBytes": 7244,
+      "relatedRequirementIds": [
+        "IDEA-027",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret on a supported symbol and press Ctrl+Alt+N or choose Refactor > Inline.",
+        "interaction": "Choose scope/options for variable, method, constructor, superclass, anonymous class or parameter and preview.",
+        "result": "The declaration/usage is replaced with inlined code at the chosen occurrences."
+      },
+      "nextSameInputCheck": "Compare Ctrl+Alt+N context branch, each Inline dialog, Preview and caller edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remove-middleman.html",
+      "officialTitle": "Remove middleman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remove-middleman.html",
+      "markdownBodySha256": "d0ef68ffb2c22835660022acdf9647f15bab6648d3589fb19c08e43aa48f76ab",
+      "markdownBodyBytes": 2816,
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-117-002",
+        "title": "Additional Java refactorings for delegate removal and return wrapping"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Install Additional Java Refactorings plugin, then select a delegating class and invoke Remove Middleman.",
+        "interaction": "Choose forwarding methods to replace with direct field calls and whether to remove now-unused delegates.",
+        "result": "Call sites address the delegated object directly and redundant methods disappear if selected."
+      },
+      "nextSameInputCheck": "Compare plugin availability, Refactor entry, delegate checklist, preview and call-site rewrite.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "replace-inheritance-with-delegation.html",
+      "officialTitle": "Replace inheritance with delegation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html",
+      "markdownBodySha256": "16cc4b5a2fcc42263770b2c19f195d9042e69c04717c25a5356ec61af4300c26",
+      "markdownBodyBytes": 3005,
+      "relatedRequirementIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-117-003",
+        "title": "Replace class inheritance with delegation"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Select a Java class and choose Refactor > Replace Inheritance With Delegation.",
+        "interaction": "Choose parent object, new inner class name, delegated members and getter options.",
+        "result": "The class no longer inherits directly and forwards selected behavior through the new inner class."
+      },
+      "nextSameInputCheck": "Compare dialog parent/member choices, Preview and generated delegate/callers.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "type-migration.html",
+      "officialTitle": "Type migration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/type-migration.html",
+      "markdownBodySha256": "9a7356ad47fdb62f8bfebbc10ee4d249cdfbd7826a66daf719ccad51a302c785",
+      "markdownBodyBytes": 3514,
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-117-004",
+        "title": "Project-wide Java type migration with data-flow propagation"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret on a Java type and choose Refactor > Type Migration.",
+        "interaction": "Set target type and search scope, review conversions/conflicts and apply.",
+        "result": "Dependent variables, parameters, return types and usages migrate to compatible types."
+      },
+      "nextSameInputCheck": "Compare Type Migration dialog, scope, conflict preview and propagated type edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "wrap-return-value.html",
+      "officialTitle": "Wrap return value",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/wrap-return-value.html",
+      "markdownBodySha256": "ed9188e5efa1a64887b0e1c1a5096310766463db2a5f2ae44c3851cc232ad8d7",
+      "markdownBodyBytes": 5196,
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Install Additional Java Refactorings plugin and select a method for Wrap Return Value.",
+        "interaction": "Create a wrapper or select a compatible existing wrapper and preview the change.",
+        "result": "Returns are wrapped and call sites unwrap the returned value where required."
+      },
+      "nextSameInputCheck": "Compare plugin action, wrapper-selection dialog, preview and method/caller edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "use-interface-where-possible.html",
+      "officialTitle": "Use interface where possible",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/use-interface-where-possible.html",
+      "markdownBodySha256": "f9284fd9c4a7b6e693319ecc7cd643fb5b0290113aac0f9eabc8a355bfcbcd66",
+      "markdownBodyBytes": 3352,
+      "relatedRequirementIds": [
+        "IDEA-031",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret on a Java class and choose Refactor > Use Interface Where Possible.",
+        "interaction": "Select parent interface/superclass, choose instanceof handling and preview usage replacement.",
+        "result": "Eligible references use the selected abstraction while implementation remains."
+      },
+      "nextSameInputCheck": "Compare parent selector, instanceof checkbox, preview and updated type usages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "resource-bundle.html",
+      "officialTitle": "Resource bundles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html",
+      "markdownBodySha256": "95776143cae48d5c228a5566e4d449ebc017c242a71b799cc825afca2596f99f",
+      "markdownBodyBytes": 3247,
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-117-005",
+        "title": "Resource bundle creation and locale-aware properties grouping"
+      },
+      "workGroup": "java-i18n",
+      "documented": {
+        "entry": "Select a directory in Project and choose File > New > Resource Bundle or Alt+Insert > Resource Bundle.",
+        "interaction": "Choose base name, XML properties option and locales, then edit bundle keys/values.",
+        "result": "Locale-suffixed properties files are grouped as one bundle in Project."
+      },
+      "nextSameInputCheck": "Compare New popup, Create Resource Bundle dialog, locale list, icon/grouping and key navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "properties-files.html",
+      "officialTitle": "Properties files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/properties-files.html",
+      "markdownBodySha256": "09c5efc133e1b670096a6db7344d7b7f2f9a5ae593198ed7f4833240a6b9af02",
+      "markdownBodyBytes": 3502,
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-056"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-i18n",
+      "documented": {
+        "entry": "Right-click a directory and choose New > File with a .properties name.",
+        "interaction": "Edit key/value pairs or XML properties, set encoding and inspect bundle grouping for locale suffixes.",
+        "result": "The IDE recognizes properties syntax and combines related locale files."
+      },
+      "nextSameInputCheck": "Compare New File dialog, property editing, encoding choice and bundle grouping.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "migrating-from-eclipse-to-intellij-idea.html",
+      "officialTitle": "Migrate from Eclipse to IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/migrating-from-eclipse-to-intellij-idea.html",
+      "markdownBodySha256": "20442c444b8e69230606c9cca2d27328f204a9c739b675bc6517ede9b47e8565",
+      "markdownBodyBytes": 42296,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-071",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-import",
+      "documented": {
+        "entry": "Use Open on the Home screen or File > Open and choose an Eclipse workspace/project or Maven/Gradle build file.",
+        "interaction": "Follow import prompts, map workspace projects to modules and compare View > Tool Windows, layouts and shortcut differences.",
+        "result": "An IntelliJ project opens with imported modules and documented UI mapping."
+      },
+      "nextSameInputCheck": "Compare Eclipse Open/import choices, build-file branch, module tree, View tool windows and saved layout actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "netbeans.html",
+      "officialTitle": "Migrate from NetBeans to IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/netbeans.html",
+      "markdownBodySha256": "a9844b5b073f72b88089eb86d57d37ed5522e7daabb40a229b9f112f1764a1f2",
+      "markdownBodyBytes": 20123,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-071",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-import",
+      "documented": {
+        "entry": "Use Open on the Home screen or File > Open and choose a NetBeans project folder or pom.xml.",
+        "interaction": "Choose New Window, configure project JDK/libraries and optionally select NetBeans key bindings.",
+        "result": "The imported project appears with .idea settings, modules and runnable configuration."
+      },
+      "nextSameInputCheck": "Compare Open Project dialog, New Window choice, project SDK and keymap settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-compose-run-configuration.html",
+      "officialTitle": "Docker compose run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-compose-run-configuration.html",
+      "markdownBodySha256": "52de0925e862b18cc09aa2f0dcdea2f60e0ccedc01efda623100affb340de079",
+      "markdownBodyBytes": 12561,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "container-run",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add > Docker compose.",
+        "interaction": "Select Compose file/services, command/options and before-launch tasks, then run the configuration.",
+        "result": "The requested multi-container Compose application starts with output in Run/Services."
+      },
+      "nextSameInputCheck": "Compare configuration fields, Compose V2 handling, service picker and Run/Services output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-a-java-app-in-a-container.html",
+      "officialTitle": "Run and debug a Java application with Docker",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-a-java-app-in-a-container.html",
+      "markdownBodySha256": "26a6d6b4d57fcdd5b492604d543c972faab3cbbdf2001d9d657ccf9fbe47e679",
+      "markdownBodyBytes": 4667,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "container-run",
+      "documented": {
+        "entry": "Create/open a Java app and configure a Docker run target after connecting the Docker daemon.",
+        "interaction": "Choose container JDK/runtime, run or debug the app and inspect its output.",
+        "result": "The Java process starts inside a container while Run/Debug remains available in the IDE."
+      },
+      "nextSameInputCheck": "Compare Docker connection, target wizard, JDK mapping, Run/Debug button and container process output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cells.html",
+      "officialTitle": "Cells",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cells.html",
+      "markdownBodySha256": "22ed380df1012a775a23271e5d5f7ccbeee402c62ed053bd9bcf9cade5fedcda",
+      "markdownBodyBytes": 21695,
+      "relatedRequirementIds": [
+        "DG-062",
+        "DG-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-grid",
+      "documented": {
+        "entry": "Open a result grid cell context menu or quick actions toolbar and choose Edit as SQL Expression.",
+        "interaction": "Enter an expression, inspect the Value editor, submit changes; configure quick actions in Settings > Tools > Database and Appearance > Menus and Toolbars.",
+        "result": "The submitted UPDATE or INSERT evaluates the expression and refreshes the cell."
+      },
+      "nextSameInputCheck": "Compare context popup, expression editor, settings switches, DML preview and refreshed value.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "rows.html",
+      "officialTitle": "Rows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rows.html",
+      "markdownBodySha256": "a57c8ce257c4450238ad53b92e7270f871840178254a05c5a8b792d02d7f829e",
+      "markdownBodyBytes": 9754,
+      "relatedRequirementIds": [
+        "DG-064",
+        "DG-059",
+        "DG-066"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-grid",
+      "documented": {
+        "entry": "In the data editor toolbar or row context menu select Add Row, Clone Row or Delete Row.",
+        "interaction": "Select rows by the row number gutter, edit pending rows, then submit or revert.",
+        "result": "Selected rows are inserted, cloned or deleted and row count/navigation update."
+      },
+      "nextSameInputCheck": "Compare row gutter, toolbar actions, pending markers, submit and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "columns.html",
+      "officialTitle": "Columns",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/columns.html",
+      "markdownBodySha256": "bbc80d32a1cc1d5eaaa97f2bc98c4d1fa4a89b9f63558565776a01eaecefbac7",
+      "markdownBodyBytes": 9049,
+      "relatedRequirementIds": [
+        "DG-078",
+        "DG-079"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "In the Database tree choose table New > Column or Modify a column.",
+        "interaction": "Set name and type in the Create or Modify dialog, review Preview SQL and apply.",
+        "result": "The table column definition changes and tree refreshes."
+      },
+      "nextSameInputCheck": "Compare menu, dialog, SQL preview and add/alter/drop results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "primary-keys.html",
+      "officialTitle": "Primary keys",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/primary-keys.html",
+      "markdownBodySha256": "5504094a2ec20e6d6c35d43a2af7bf9154ed77ece785fd5b13c3015d3a6794c4",
+      "markdownBodyBytes": 5599,
+      "relatedRequirementIds": [
+        "DG-079"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "In the Database tree choose table New > Primary Key.",
+        "interaction": "Select one or more columns in the dialog Columns pane, preview SQL and apply.",
+        "result": "The simple or composite primary key appears under the table."
+      },
+      "nextSameInputCheck": "Compare composite picker, column order, generated DDL and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "foreign-keys.html",
+      "officialTitle": "Foreign keys",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/foreign-keys.html",
+      "markdownBodySha256": "002af55fb9eae6b5199ccb63c8d94fbca22685be0b102dd39602dc7406805bc4",
+      "markdownBodyBytes": 7317,
+      "relatedRequirementIds": [
+        "DG-079",
+        "DG-028",
+        "DG-066"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "In the Database tree choose table New > Foreign Key.",
+        "interaction": "Select target table, map source and target columns, preview SQL and apply.",
+        "result": "The foreign key appears and relationship navigation/JOIN completion can use it."
+      },
+      "nextSameInputCheck": "Compare target picker, composite mapping, DDL and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-and-modify-dialogs.html",
+      "officialTitle": "Create and Modify dialogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-and-modify-dialogs.html",
+      "markdownBodySha256": "f70156fdce2180e3731bf44551c9012949dd7c0af6a9871273d6ceab93a8a655",
+      "markdownBodyBytes": 33559,
+      "relatedRequirementIds": [
+        "DG-078",
+        "DG-083"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "Use Database tree New or Modify, including Ctrl+F6 for Modify.",
+        "interaction": "Edit fields in the non-modal dialog and inspect or edit Preview SQL.",
+        "result": "The selected object is created or altered after applying SQL."
+      },
+      "nextSameInputCheck": "Compare menu, non-modal layout, validation, editable preview and apply.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-edit-relationship.html",
+      "officialTitle": "Create / Edit Relationship",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-edit-relationship.html",
+      "markdownBodySha256": "ebb6ebce6a29bdb6da687f75174a820d4d82613ebd74111db6a1aa411920bab3",
+      "markdownBodyBytes": 1180,
+      "relatedRequirementIds": [
+        "IDEA-062",
+        "IDEA-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jpa-diagram",
+      "documented": {
+        "entry": "Open a JPA persistence ER diagram; draw a link or double-click an existing relationship.",
+        "interaction": "Choose Attribute, Multiplicity, Optional, Owner, Fetch and Cascade for both sides.",
+        "result": "Entity mapping and diagram relationship are added or changed."
+      },
+      "nextSameInputCheck": "Compare gesture, dialog sides, mapping source and link rendering.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "confirm-drop-dialog.html",
+      "officialTitle": "Confirm Drop dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/confirm-drop-dialog.html",
+      "markdownBodySha256": "248b4356d1bf26e574df920a80f9309aa2e3ddc924974629175042fdea45520e",
+      "markdownBodyBytes": 2026,
+      "relatedRequirementIds": [
+        "DG-078",
+        "DG-083"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "In the Database tree choose Object Actions > Drop or press Delete.",
+        "interaction": "Review SQL; choose qualified name, IF EXISTS, CASCADE or Open query in console, then confirm.",
+        "result": "The dropped object disappears from the refreshed tree."
+      },
+      "nextSameInputCheck": "Compare dialog, SQL, options, console branch and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "submitting-and-reverting-changes.html",
+      "officialTitle": "Submit changes to a database",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/submitting-and-reverting-changes.html",
+      "markdownBodySha256": "306e5b7177c5cd432de7362557b8418283efb5402eaf4a93875a676de5f3222f",
+      "markdownBodyBytes": 4510,
+      "relatedRequirementIds": [
+        "DG-048",
+        "DG-062",
+        "DG-063"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-grid",
+      "documented": {
+        "entry": "Edit grid cells and use Tx dropdown, Submit button or Ctrl+Enter.",
+        "interaction": "Review Preview Pending Changes DML popup, Revert Selected with Ctrl+Alt+Z or resolve concurrent edits in three-way merge.",
+        "result": "Edits persist, selected pending edits revert, or conflicts show resolution choices."
+      },
+      "nextSameInputCheck": "Compare transaction controls, DML preview, selection scope, key and merge dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-ddl-definitions.html",
+      "officialTitle": "Working with DDL definitions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-ddl-definitions.html",
+      "markdownBodySha256": "2f9d68c07cf9fd0fe3e292c90fb08eeeb3b1386b31c2b601ec9a6d3663b55afa",
+      "markdownBodyBytes": 2455,
+      "relatedRequirementIds": [
+        "DG-023",
+        "DG-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema",
+      "documented": {
+        "entry": "Select a Database tree object and use Source Editor or Go to Declaration (Ctrl+B), or SQL Scripts > SQL Generator.",
+        "interaction": "Inspect DDL, choose File Output Options and save ordered or per-object SQL files.",
+        "result": "Source editor or generated files show object DDL."
+      },
+      "nextSameInputCheck": "Compare Ctrl+B, source action, generator options and output order.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-ssh-and-ssl.html",
+      "officialTitle": "Configure SSH and SSL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-ssh-and-ssl.html",
+      "markdownBodySha256": "60606c714e9017d64c3382f54f73f171fe558cc857097a1e9e4779fbe9be7235",
+      "markdownBodyBytes": 16581,
+      "relatedRequirementIds": [
+        "DG-008",
+        "DG-009",
+        "DG-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-connection",
+      "documented": {
+        "entry": "Open Data Sources and Drivers, select source and SSH/SSL tab.",
+        "interaction": "Configure SSH tunnel, SSL certificates or trust, then Test Connection.",
+        "result": "Connection succeeds securely or shows a diagnostic."
+      },
+      "nextSameInputCheck": "Compare tabs, conditional fields, credentials, test and errors.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connectivity-problems.html",
+      "officialTitle": "Cannot connect to a database",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connectivity-problems.html",
+      "markdownBodySha256": "c29a8adb48b235a3034e72d174994a10a006a935c88cf283500866f605280273",
+      "markdownBodyBytes": 29450,
+      "relatedRequirementIds": [
+        "DG-001",
+        "DG-003",
+        "DG-004",
+        "DG-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-connection",
+      "documented": {
+        "entry": "Run Test Connection for a failing source in Data Sources and Drivers.",
+        "interaction": "Inspect network, driver, JDBC property, Windows path and SSH/SSL troubleshooting branches.",
+        "result": "Source connects after correction or gives a specific error."
+      },
+      "nextSameInputCheck": "Compare error popup, driver, URL, secure transport and retry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "mariadb.html",
+      "officialTitle": "MariaDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/mariadb.html",
+      "markdownBodySha256": "02c02ac8c1b22e34a8f7871d6b3b3ff2283d5cd9ef69e98cf80252aea470bb2f",
+      "markdownBodyBytes": 16440,
+      "relatedRequirementIds": [
+        "DG-002",
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > MariaDB.",
+        "interaction": "Download driver if asked; fill host, port, user, password and database or JDBC URL; Test Connection.",
+        "result": "Connected MariaDB source appears with objects in tree."
+      },
+      "nextSameInputCheck": "Compare selector, driver prompt, fields, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "oracle.html",
+      "officialTitle": "Oracle",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/oracle.html",
+      "markdownBodySha256": "c981b0e1a7b2bfa610491c5942ea3a400df92cf843803637241e29384e328133",
+      "markdownBodyBytes": 22441,
+      "relatedRequirementIds": [
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > Oracle.",
+        "interaction": "Choose SID, Service Name or TNS mode, credentials and driver; Test Connection.",
+        "result": "Connected Oracle source appears in tree."
+      },
+      "nextSameInputCheck": "Compare mode fields, driver, test and schema selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "duckdb.html",
+      "officialTitle": "DuckDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/duckdb.html",
+      "markdownBodySha256": "1ae54573b97c86cf1ae92897f7eb6c2325733450b783434adc3adc5477e98332",
+      "markdownBodyBytes": 11673,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > DuckDB.",
+        "interaction": "Choose database file/path or JDBC URL, download driver if asked, then Test Connection.",
+        "result": "Connected DuckDB source appears in tree."
+      },
+      "nextSameInputCheck": "Compare file and memory modes, URL, driver and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "clickhouse.html",
+      "officialTitle": "ClickHouse",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clickhouse.html",
+      "markdownBodySha256": "b71ae904a50e2192d2f9c9bcf998be1696e9d5f5711b6dec7096d4b22f195ca1",
+      "markdownBodyBytes": 14979,
+      "relatedRequirementIds": [
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > ClickHouse.",
+        "interaction": "Fill host, port, user, password and database, then Test Connection.",
+        "result": "Connected ClickHouse source appears in tree."
+      },
+      "nextSameInputCheck": "Compare connection fields, transport, driver and objects.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "redis.html",
+      "officialTitle": "Redis",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/redis.html",
+      "markdownBodySha256": "6101829da957bdd9ff2fb73434618848ac6e93821f3c6c940bf923c617cc5e3e",
+      "markdownBodyBytes": 17505,
+      "relatedRequirementIds": [
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > Redis.",
+        "interaction": "Fill host, port, credentials, database index, optional key filter or separator; Test Connection.",
+        "result": "Redis keys and data structures appear in tree."
+      },
+      "nextSameInputCheck": "Compare index, key filter, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "snowflake.html",
+      "officialTitle": "Snowflake",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/snowflake.html",
+      "markdownBodySha256": "ab9c4df273eb77a62517bc1b168165e1d4a2dae2503e93bcbd2e1b6a16e73ae9",
+      "markdownBodyBytes": 16591,
+      "relatedRequirementIds": [
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > Snowflake.",
+        "interaction": "Fill account/host, user, database, optional role, schema and warehouse; Test Connection.",
+        "result": "Connected Snowflake source appears in tree."
+      },
+      "nextSameInputCheck": "Compare URL, role/schema/warehouse, auth and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "mongodb.html",
+      "officialTitle": "MongoDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/mongodb.html",
+      "markdownBodySha256": "eb1ccf584bace58a915c5f41ee89554265a4f568041090344728a6232cc5229a",
+      "markdownBodyBytes": 25120,
+      "relatedRequirementIds": [
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > MongoDB.",
+        "interaction": "Enter URI or host/port/db/credentials; choose auth, replica set or direct connection; Test Connection.",
+        "result": "Databases and collections appear in tree."
+      },
+      "nextSameInputCheck": "Compare URI and field modes, auth, replica set, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "db-tutorial-connecting-to-ms-sql-server.html",
+      "officialTitle": "Create Microsoft SQL Server data sources with Kerberos and in different OSs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/db-tutorial-connecting-to-ms-sql-server.html",
+      "markdownBodySha256": "1b338da5626fc2f3c81c0a3fc33b3ce5f02fe8ebc93d7c338e067ccba01e9a82",
+      "markdownBodyBytes": 25907,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Database tree New > Data Source > Microsoft SQL Server.",
+        "interaction": "Set host, port, database and authentication, including Kerberos where configured; Test Connection.",
+        "result": "SQL Server schemas become available in tree."
+      },
+      "nextSameInputCheck": "Compare auth modes, OS Kerberos setup, driver, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

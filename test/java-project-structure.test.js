@@ -91,3 +91,44 @@ test('Project Structure rejects a live JDT source-path mismatch without mutation
   assert.deepEqual(f.requests.map(([name]) => name), ['java.project.getSettings']);
   f.registration.dispose();
 });
+
+test('Project Structure reads committed Spring support from created source-project metadata', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const metadata = path.join(f.projectRoot, '.rocketbrain', 'project.json');
+  fs.mkdirSync(path.dirname(metadata));
+  fs.writeFileSync(metadata, JSON.stringify({ name: 'Named differently', modules: [{ root: '.', name: 'project' }],
+    frameworks: ['spring'], frameworkFiles: [{ relative: 'src/Config.java', kind: 'spring-configuration-java' }],
+    frameworkScanIncomplete: false }));
+  const opened = await f.run('open');
+  assert.deepEqual(opened.projects[0].facets, [{ id: 'spring', name: 'Spring',
+    files: [{ relative: 'src/Config.java', kind: 'spring-configuration-java' }],
+    scanIncomplete: false }]);
+  fs.writeFileSync(metadata, JSON.stringify({ modules: [{ root: '.', name: 'project' }],
+    frameworks: ['spring'], frameworkFiles: [{ relative: '../outside.xml', kind: 'spring-beans-xml' }] }));
+  assert.deepEqual((await f.run('open')).projects[0].facets, []);
+  fs.unlinkSync(metadata);
+  fs.writeFileSync(path.join(f.projectRoot, 'Standalone.rbproject'), JSON.stringify({
+    modules: [{ root: '.', name: 'project' }], frameworks: ['spring'],
+    frameworkFiles: [{ relative: 'src/context.xml', kind: 'spring-beans-xml' }]
+  }));
+  assert.deepEqual((await f.run('open')).projects[0].facets[0].files,
+    [{ relative: 'src/context.xml', kind: 'spring-beans-xml' }]);
+  f.registration.dispose();
+});
+
+test('Project Structure registers artifact save, list, main-class browse and build commands', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const opened = await f.run('open');
+  assert.deepEqual(opened.projects[0].artifacts, []);
+  const created = await f.run('saveArtifact', { projectUri: f.uri,
+    modelRevision: opened.projects[0].revision, artifactRevision: opened.projects[0].artifactRevision,
+    artifact: { name: 'module', moduleUri: f.uri, mainClass: '', libraryMode: 'copy', includeTests: false,
+      manifestDirectory: f.projectRoot, outputDirectory: path.join(f.projectRoot, 'out', 'artifacts', 'module') } });
+  assert.equal(created.status, 'applied');
+  assert.equal((await f.run('open')).projects[0].artifacts[0].name, 'module');
+  assert.ok(f.commands.has('rocketbrain.java.projectStructure.mainClasses'));
+  await assert.rejects(() => f.run('buildArtifact', { projectUri: f.uri, artifactId: created.artifact.id }),
+    /compiled output directory is missing/);
+  f.registration.dispose();
+  assert.equal(f.commands.size, 0);
+});

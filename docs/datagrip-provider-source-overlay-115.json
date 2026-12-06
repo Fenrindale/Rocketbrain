@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "assessedSourceRevision": "d7fbb8e9",
+  "assessedDesktopVersion": "0.114.0",
+  "purpose": "Source-route overlay for the 51-provider connection requirements ledger; not an installed result or a parity claim.",
+  "requirementsLedger": "docs/datagrip-provider-connection-contracts-20261203.json",
+  "coverageLedger": "docs/requirements-coverage-ledger-20261202.json",
+  "officialSources": {
+    "providerFamilies": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+    "basicSupport": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+    "connectionDialog": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+    "jdbcDrivers": "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+  },
+  "sourceEvidence": [
+    "src/db/data-source-provider-catalog.js",
+    "src/db/data-source-adapter-registry.js",
+    "src/db/data-source-dialog-session.js",
+    "src/db/connection-profiles-vscode.js",
+    "src/db/database-explorer-tree.js",
+    "src/database-workbench.js",
+    "desktop/workbench/rocketbrainTitlebar.ts"
+  ],
+  "connectionAcceptance": {
+    "providerFamilies": 51,
+    "gatesPerFamily": 7,
+    "gateKeys": [
+      "entryPoint",
+      "enabledConditions",
+      "dialogOrPopup",
+      "inputAndCancel",
+      "errorOutcome",
+      "successOutcome",
+      "restartOrPersistence"
+    ],
+    "pairedOriginalAndInstalledGateCells": 0,
+    "fullySpecifiedProviderContracts": 0,
+    "totalGateCells": 357,
+    "statusSource": "docs/requirements-coverage-ledger-20261202.json"
+  },
+  "routeGroups": {
+    "boundedCentralDialog": [
+      "Apache Derby",
+      "CockroachDB",
+      "DuckDB",
+      "H2",
+      "HSQLDB",
+      "MariaDB",
+      "Microsoft SQL Server",
+      "MySQL",
+      "Oracle",
+      "PostgreSQL",
+      "SQLite"
+    ],
+    "boundedSeparateFlow": [
+      "MongoDB"
+    ],
+    "noNamedProviderRoute": [
+      "Amazon Athena",
+      "Amazon DocumentDB",
+      "Amazon DynamoDB",
+      "Amazon Redshift",
+      "Apache Cassandra",
+      "Apache Hive",
+      "Apache Ignite",
+      "Apache Phoenix",
+      "Apache Spark",
+      "Azure SQL Database",
+      "ClickHouse",
+      "Couchbase Query Service",
+      "Databricks",
+      "Denodo",
+      "Elasticsearch",
+      "Exasol",
+      "Firebird",
+      "Google BigQuery",
+      "Google Cloud Spanner",
+      "Greenplum",
+      "IBM Db2 LUW",
+      "IBM Informix",
+      "InterSystems IRIS",
+      "Microsoft SQL Server LocalDB",
+      "Mimer SQL",
+      "OpenEdge",
+      "Presto",
+      "Redis",
+      "SAP HANA",
+      "SingleStore",
+      "Snowflake",
+      "Sybase ASE",
+      "Tarantool",
+      "Teradata Vantage",
+      "TiDB",
+      "TmaxTibero",
+      "Trino",
+      "Vertica",
+      "YugabyteDB"
+    ]
+  },
+  "genericJdbc": {
+    "status": "bounded opt-in custom driver and source path; not named-provider support",
+    "driverInputs": ["user-approved local JAR files", "driver class", "credential-free JDBC URL"],
+    "sourceOutputs": ["Test and Apply", "JDBC catalog Explorer", "read-only SELECT query and result"],
+    "sourceEvidence": [
+      "src/db/custom-driver-dialog-adapter.js",
+      "src/db/custom-jdbc-source-adapter.js",
+      "src/db/jdbc-vscode.js",
+      "src/db/jdbc.js"
+    ],
+    "installedVendorAcceptance": "not assessed for the 39 providers without a named route"
+  },
+  "menuRows": {
+    "observedOriginalComplete": 31,
+    "observedOriginalOther": 23,
+    "sourceEvidence": "desktop/workbench/rocketbrainTitlebar.ts",
+    "originalEvidence": "docs/datagrip-other-submenu-cli-observation-20261203.md",
+    "caution": "Menu rows are not provider families or successful connection paths. Two Complete rows are variants; InfluxDB is an additional Other row. Unsupported rows are disabled in Rocketbrain."
+  }
+}

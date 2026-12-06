@@ -7,10 +7,40 @@ const gradle = require('./gradle-task-catalog');
 const {mavenExecutionArgument}=require('./maven-source-execution');
 function taskName(value,tool){if(typeof value!=='string'||value.length>256||!(tool==='gradle'?/^:?[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/:/^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+){0,3}$/).test(value))throw M.fail('The discovered build task has an unsupported name.');return value;}
 function mavenTasks(project){const file=path.join(project.root,'pom.xml'),st=fs.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.size>M.LIMITS.fileBytes)throw M.fail('Use a bounded regular Maven POM.');const source=fs.readFileSync(file,'utf8');if(/<!DOCTYPE|<!ENTITY/i.test(source))throw M.fail('POM entity/DTD declarations are unsupported.');const stack=[],plugins=[];let plugin,property=null;const properties={};const parser=new SaxesParser({xmlns:false});parser.on('opentag',tag=>{stack.push(tag.name);if(stack.slice(-3).join('/')==='build/plugins/plugin'){plugin={groupId:'',goals:[]};plugins.push(plugin);}if(stack.length===3&&stack[1]==='properties'){property=tag.name;properties[property]='';}});parser.on('text',text=>{if(property)properties[property]+=text;if(plugin){const name=stack.at(-1);if(['groupId','artifactId','version'].includes(name)&&stack.at(-2)==='plugin')plugin[name]=(plugin[name]||'')+text;else if(name==='goal'&&stack.slice(-3).join('/')==='execution/goals/goal')plugin.goal=(plugin.goal||'')+text;}});parser.on('closetag',()=>{if(plugin&&stack.at(-1)==='goal'&&plugin.goal!==undefined){plugin.goals.push(plugin.goal.trim());delete plugin.goal;}if(stack.at(-1)==='plugin')plugin=null;if(stack.at(-1)===property)property=null;stack.pop();});parser.write(source).close();const resolve=text=>String(text||'').trim().replace(/\$\{([^}]+)\}/g,(_all,name)=>properties[name]?.trim()??'${'+name+'}'),out=PHASES.map(name=>({name,group:'Lifecycle',description:'Standard Maven lifecycle phase',provenance:'maven-standard-phase'}));for(const p of plugins){const coordinate=[resolve(p.groupId)||'org.apache.maven.plugins',resolve(p.artifactId),resolve(p.version)];if(coordinate.some(v=>!v||v.includes('${')))continue;for(const goal of p.goals){const name=coordinate.concat(goal).join(':');try{taskName(name,'maven');}catch{continue;}out.push({name,group:'Declared plugin goals',description:'Declared in this POM; inherited profiles/plugins are not enumerated',provenance:'pom-declared-goal'});}}return out;}
-function buildSpec(project,tools,names,{discovery,output,initFile,includeJavafxImages,declaredMavenExecution=false}={}){const jdk=tools.javaHome||project.jdk;if(!jdk)throw M.fail('Configure an independent project JDK before running build tasks.');const command=independentJavaExecutable(path.join(jdk,'bin',process.platform==='win32'?'java.exe':'java')),env={...process.env,JAVA_HOME:path.dirname(path.dirname(command))};for(const k of ['JAVA_TOOL_OPTIONS','JDK_JAVA_OPTIONS','_JAVA_OPTIONS'])delete env[k];let args;
+function buildSpec(project,tools,names,{discovery,output,initFile,includeJavafxImages,declaredMavenExecution=false}={}){if(tools.mavenRunnerJavaHome!==undefined&&typeof tools.mavenRunnerJavaHome!=='string')throw M.fail('Maven runner JRE must be an absolute JDK path.');const runnerJdk=project.tool==='maven'?tools.mavenRunnerJavaHome?.trim():'';const jdk=runnerJdk||tools.javaHome||project.jdk;if(!jdk)throw M.fail('Configure an independent project JDK before running build tasks.');let command=independentJavaExecutable(path.join(jdk,'bin',process.platform==='win32'?'java.exe':'java'));const env={...process.env,JAVA_HOME:path.dirname(path.dirname(command))};for(const k of ['JAVA_TOOL_OPTIONS','JDK_JAVA_OPTIONS','_JAVA_OPTIONS'])delete env[k];let args;
  if(declaredMavenExecution&&(project.tool!=='maven'||names.length!==1||!mavenExecutionArgument(names[0])))throw M.fail('Choose one exact reviewed Maven execution goal.');
  if(project.tool==='gradle'){if(!tools.gradleHome||!path.isAbsolute(tools.gradleHome))throw M.fail('Set rocketbrain.java.gradleHome to an independent Gradle distribution.');const home=fs.realpathSync(tools.gradleHome),lib=path.join(home,'lib'),launchers=fs.readdirSync(lib).filter(n=>/^gradle-launcher-[\d.]+\.jar$/.test(n));if(launchers.length!==1)throw M.fail('The configured Gradle distribution has no unique launcher.');args=['-Dorg.gradle.java.home='+path.dirname(path.dirname(command)),...(discovery?['-D'+gradle.specification+'='+output,...(includeJavafxImages===true?['-D'+gradle.javafxImagesSpecification+'=true']:[])]:[]),'-cp',path.join(lib,launchers[0]),'org.gradle.launcher.GradleMain','--no-daemon','--console=plain','--max-workers=2',...(discovery?['--no-configuration-cache','--init-script',initFile]:[]),...names.map(n=>taskName(n,'gradle'))];}
- else if(project.tool==='maven'){if(!tools.mavenHome||!path.isAbsolute(tools.mavenHome))throw M.fail('Set rocketbrain.java.mavenHome to an independent Apache Maven distribution.');const home=fs.realpathSync(tools.mavenHome),boot=path.join(home,'boot'),launchers=fs.readdirSync(boot).filter(n=>/^plexus-classworlds-[\d.]+\.jar$/.test(n));if(launchers.length!==1||!fs.existsSync(path.join(home,'bin','m2.conf')))throw M.fail('The configured Maven distribution has no unique classworlds launcher.');args=['-Dmaven.home='+home,'-Dclassworlds.conf='+path.join(home,'bin','m2.conf'),'-Dmaven.multiModuleProjectDirectory='+project.root,'-cp',path.join(boot,launchers[0]),'org.codehaus.plexus.classworlds.launcher.Launcher','--batch-mode','--no-transfer-progress',...(declaredMavenExecution?names:names.map(n=>taskName(n,'maven')))];}
+ else if(project.tool==='maven'){
+  const distribution=tools.mavenDistribution||'local';
+  if(!['local','wrapper'].includes(distribution))throw M.fail('Choose a supported Maven build distribution.');
+  const goals=declaredMavenExecution?names:names.map(n=>taskName(n,'maven'));
+  const wrapperArgs=['--batch-mode','--no-transfer-progress',...goals];
+  if(distribution==='wrapper'){
+   const wrapper=path.join(project.root,process.platform==='win32'?'mvnw.cmd':'mvnw');
+   const properties=path.join(project.root,'.mvn','wrapper','maven-wrapper.properties');
+   for(const [file,label] of [[wrapper,'Maven wrapper script'],[properties,'Maven wrapper properties']]){
+    const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+    if(!stat?.isFile()||stat.isSymbolicLink()||stat.size>64*1024)throw M.fail(`The project needs a physical ${label} before running wrapper build tasks.`);
+   }
+   if(process.platform==='win32'){
+    command=path.win32.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+    if(!fs.statSync(command,{throwIfNoEntry:false})?.isFile())throw M.fail('Windows PowerShell is unavailable for the Maven wrapper.');
+    const payload=Buffer.from(JSON.stringify({wrapper,args:wrapperArgs}),'utf8').toString('base64');
+    const script=`$entry=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${payload}'))|ConvertFrom-Json;`+
+     '$wrapper=[string]$entry.wrapper;$arguments=[string[]]$entry.args;& $wrapper @arguments;exit $LASTEXITCODE';
+    args=['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')];
+   }else{
+    if(!(fs.statSync(wrapper).mode&0o111))throw M.fail('Make the project Maven wrapper executable before running build tasks.');
+    command=wrapper;
+    args=wrapperArgs;
+   }
+  }else{
+   if(!tools.mavenHome||!path.isAbsolute(tools.mavenHome))throw M.fail('Set rocketbrain.java.mavenHome to an independent Apache Maven distribution.');
+   const home=fs.realpathSync(tools.mavenHome),boot=path.join(home,'boot'),launchers=fs.readdirSync(boot).filter(n=>/^plexus-classworlds-[\d.]+\.jar$/.test(n));
+   if(launchers.length!==1||!fs.existsSync(path.join(home,'bin','m2.conf')))throw M.fail('The configured Maven distribution has no unique classworlds launcher.');
+   args=['-Dmaven.home='+home,'-Dclassworlds.conf='+path.join(home,'bin','m2.conf'),'-Dmaven.multiModuleProjectDirectory='+project.root,'-cp',path.join(boot,launchers[0]),'org.codehaus.plexus.classworlds.launcher.Launcher',...wrapperArgs];
+  }
+ }
  else throw M.fail('This project has no supported Maven or Gradle build file.');return{command,args,env,cwd:project.root,label:project.name+' · '+names.join(' '),tool:project.tool,projectUri:project.uri};}
 async function executeReviewedSource(spec, { active, output, cancellation, timeoutMs, backgroundTasks }) {
   const controller = new AbortController();

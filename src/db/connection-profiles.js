@@ -11,6 +11,7 @@ const { usesAzureMysqlEntra, normalizeAzureMysqlEntra, validateAzureMysqlRoute }
 const { normalizeWriteProtection } = require('./write-protection');
 const { asciiFold } = require('./schema-diff-options');
 const { sessionLifecycle } = require('./session-lifecycle');
+const { sessionControl, sessionModeChange } = require('./session-control');
 const { caFingerprint, expectReviewedTls } = require('./server-tls-trust');
 const { readClientPem, readPkcs12Identity, clientPassphrase, readJksTrustStore, jksPassphrase } = require('./client-identity');
 const { usesOpenBao, normalizeOpenBao, readOpenBaoPassword } = require('./openbao-credential');
@@ -24,6 +25,16 @@ const profileRequiresSshCredential = profile => userAuthModes.has(profile?.ssh?.
 const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_PROFILE'}),clone=structuredClone;
 function exact(value,keys){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw fail('The connection profile contains unsupported fields. Keep passwords outside the profile.');}
 function text(value,label,max,optional=false){if(optional&&(value===undefined||value===''))return'';if(typeof value!=='string'||!value.trim()||value.length>max||/[\0\r\n]/.test(value))throw fail('Enter a valid '+label+'.');return value.trim();}
+function normalizeProfileComment(value){
+ if(value===undefined||value==='')return'';
+ if(typeof value!=='string'||value.length>1024||/[\x00-\x1f\x7f]/.test(value))
+  throw fail('Enter a single-line data source comment of at most 1024 characters.');
+ const comment=value.trim();
+ if(/(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key)\s*[:=]\s*\S+/i.test(comment)||
+    /:\/\/[^\s/@:]+:[^\s/@]+@/.test(comment)||/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(comment))
+  throw fail('Do not put credentials in a data source comment.');
+ return comment;
+}
 function port(value,otherwise){value=value??otherwise;if(!Number.isInteger(value)||value<1||value>65535)throw fail('Ports must be integers from 1 to 65535.');return value;}
 function localPath(value,label,optional=true){if(optional&&!value)return'';const result=text(value,label,4096);if(!path.isAbsolute(result)||/^\\\\/.test(result))throw fail('Select a local absolute '+label+' path.');return result;}
 function normalizeProfileTls(value, host, allowUnconfigured) {
@@ -69,7 +80,7 @@ function profileUsesJksTrust(profile) {
  return profile?.tls?.mode === 'verify' && profile.tls.serverTrust === 'jks';
 }
 function normalizeProfile(value,{allowUnconfigured=false}={}){
- exact(value,['id','name','group','color','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle','provider','connectionType','jdbcUrl']);
+ exact(value,['id','name','group','color','comment','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle','sessionControl','provider','connectionType','jdbcUrl']);
  const id=value.id||crypto.randomUUID();if(!/^[a-f0-9-]{36}$/i.test(id))throw fail('The profile identity is invalid.');
  const transport=normalizeLocalTransport(value.transport,{allowUnconfigured});
  if(value.provider!==undefined&&!['mysql','mariadb'].includes(value.provider))throw fail('Choose MySQL or MariaDB for this data source.');
@@ -93,7 +104,9 @@ function normalizeProfile(value,{allowUnconfigured=false}={}){
  }
  const {host}=route;
  const color=value.color||'none';if(!['none','red','orange','yellow','green','blue','purple'].includes(color))throw fail('Choose a supported connection color.');
- const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
+ const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128,allowUnconfigured),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
+ const comment=normalizeProfileComment(value.comment);
+ if(comment)p.comment=comment;
  if(value.provider!==undefined)p.provider=value.provider;
  if(value.connectionType!==undefined)p.connectionType=connectionType;
  if(connectionType==='url-only')p.jdbcUrl=value.jdbcUrl;
@@ -139,6 +152,7 @@ function normalizeProfile(value,{allowUnconfigured=false}={}){
  if(writeProtection)p.writeProtection=writeProtection;
  const lifecycle=sessionLifecycle(value.sessionLifecycle);
  if(lifecycle)p.sessionLifecycle=lifecycle;
+ if(value.sessionControl!==undefined)p.sessionControl=sessionControl(value.sessionControl);
  return p;
 }
 function password(value){if(value===undefined)return undefined;if(typeof value!=='string'||Buffer.byteLength(value)>16384||value.includes('\0'))throw fail('Use a database password under 16 KiB.');return value;}
@@ -156,20 +170,47 @@ function availableCopyName(profile, used) {
 }
 function sanitized(error){const safe=error?.code?.startsWith('ROCKETBRAIN_')?error:fail('The database connection could not be verified. Check the address, credentials, certificates and server availability.');const persisted=savedFailures.get(error);if(persisted)savedFailures.set(safe,persisted);return safe;}
 
-function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile,isTrusted,createService,createTunnel=openTunnel,
- openProfileConsole,hasProfileConsole=()=>false,getJavaHome=()=>undefined}={}){
+function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isTrusted,createService,createTunnel=openTunnel,
+ openProfileConsole,hasProfileConsole=()=>false,applySessionMode,getJavaHome=()=>undefined,sessionId}={}){
  const events=new EventEmitter(),records=new Map(),operations=new Set(),controllers=new Set(),tlsReviews=new Map();let disposed=false,busy=false,revision=0;const secretScope=state.get(SCOPE)||crypto.randomUUID();
- for(const saved of state.get(KEY,[])){try{if(records.size>=MAX)break;const p=normalizeProfile(saved.profile,{allowUnconfigured:true});if(records.has(p.id))continue;records.set(p.id,{profile:p,revision:Number.isInteger(saved.revision)?saved.revision:1,rememberPassword:!p.auth&&saved.rememberPassword===true,verifiedAt:typeof saved.verifiedAt==='string'?saved.verifiedAt:null,observed:saved.observed||null});}catch{}}
+ // These credentials belong to the extension host process. They never enter workspace state.
+ const sessionPasswords=new Map(),runPasswords=new Map();
+ const policies=new Set(['never','forSession','untilRestart','forever']);
+ const storedPolicy=saved=>policies.has(saved.passwordPolicy)?saved.passwordPolicy:saved.rememberPassword===true?'forever':'never';
+ for(const saved of state.get(KEY,[])){try{if(records.size>=MAX)break;const p=normalizeProfile(saved.profile,{allowUnconfigured:true});if(records.has(p.id))continue;const passwordPolicy=!p.auth?storedPolicy(saved):'never';records.set(p.id,{profile:p,revision:Number.isInteger(saved.revision)?saved.revision:1,passwordPolicy,rememberPassword:passwordPolicy==='forever',verifiedAt:typeof saved.verifiedAt==='string'?saved.verifiedAt:null,observed:saved.observed||null});}catch{}}
  const trusted=()=>{if(disposed)throw fail('Database connection management is closed.');if(!isTrusted())throw fail('Trust this workspace before using saved database connections.');};
  const guard=ticket=>{trusted();if(ticket!==revision)throw fail('Connection profiles changed. Reopen the connection editor.');};
  const secretKey=id=>'rocketbrain.database.'+secretScope+'.'+id;
- const dto=record=>({id:record.profile.id,profile:clone(record.profile),revision:record.revision,hasSavedPassword:record.rememberPassword,verifiedAt:record.verifiedAt,observed:record.observed?clone(record.observed):null});
+ const runKey=id=>'rocketbrain.database.run.'+secretScope+'.'+id;
+ const appSession=typeof sessionId==='string'&&sessionId.length>0?sessionId:null;
+ async function readRunPassword(id){
+  if(runPasswords.has(id))return runPasswords.get(id);
+  if(!appSession||!secrets?.get||!secrets?.delete)return undefined;
+  const raw=await secrets.get(runKey(id));
+  if(raw===undefined)return undefined;
+  let envelope;try{envelope=JSON.parse(raw);}catch{}
+  if(envelope?.sessionId===appSession&&typeof envelope.password==='string'){
+   runPasswords.set(id,envelope.password);return envelope.password;
+  }
+  await secrets.delete(runKey(id));
+  return undefined;
+ }
+ // Opening a new editor run also removes stale run credentials that are never connected.
+ const runReady=Promise.allSettled([...records.values()].filter(record=>record.passwordPolicy==='untilRestart')
+  .map(record=>readRunPassword(record.profile.id)));
+ const dto=record=>({id:record.profile.id,profile:clone(record.profile),revision:record.revision,passwordPolicy:record.passwordPolicy||'never',hasSavedPassword:record.rememberPassword,hasAvailablePassword:record.rememberPassword||sessionPasswords.has(record.profile.id)||runPasswords.has(record.profile.id),verifiedAt:record.verifiedAt,observed:record.observed?clone(record.observed):null});
  const list=()=>[...records.values()].sort((a,b)=>a.profile.group.localeCompare(b.profile.group)||a.profile.name.localeCompare(b.profile.name)).map(dto);
  const usedNames=()=>new Set([...records.values()].map(record => profileNameKey(record.profile)));
  function requireClosedProfileConsoles(id) {
   if(hasProfileConsole(id))throw fail('Close this profile’s dedicated SQL sessions before editing or removing it.');
  }
- async function run(fn){trusted();if(busy)throw fail('Finish the current connection operation first.');busy=true;const ticket=revision,controller=new AbortController();controllers.add(controller);const operation=(async()=>{try{return await fn(ticket,controller.signal);}catch(error){throw sanitized(error);}finally{busy=false;controllers.delete(controller);events.emit('change');}})();operations.add(operation);try{return await operation;}finally{operations.delete(operation);}}
+ async function run(fn){trusted();if(busy)throw fail('Finish the current connection operation first.');busy=true;const ticket=revision,controller=new AbortController();controllers.add(controller);const operation=(async()=>{try{await runReady;return await fn(ticket,controller.signal);}catch(error){throw sanitized(error);}finally{busy=false;controllers.delete(controller);events.emit('change');}})();operations.add(operation);try{return await operation;}finally{operations.delete(operation);}}
+ const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&
+  left.host===right.host&&left.port===right.port&&
+   JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport))&&
+   JSON.stringify(left.ssh)===JSON.stringify(right.ssh)&&
+   JSON.stringify(left.tls)===JSON.stringify(right.tls)&&
+   JSON.stringify(left.auth)===JSON.stringify(right.auth);
  async function credentials(profile,value,{openBaoToken,signal}={}){
   if(usesOpenBao(profile)){
    if(!profile.auth.origin)throw fail('Configure the local OpenBao credential reference in the profile editor.');
@@ -195,13 +236,21 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const explicit=password(value);
   if(explicit!==undefined)return explicit;
   const record=records.get(profile.id),saved=record?.profile;
-  if(isPasswordFree(saved)||(profile.transport||saved?.transport)&&
-     (profile.user!==saved?.user||JSON.stringify(transportKey(profile.transport))!==JSON.stringify(transportKey(saved?.transport))))return'';
+  if(isPasswordFree(saved)||saved&&!sameCredentialTarget(profile,saved))return'';
+  if(record?.passwordPolicy==='forSession'&&sessionPasswords.has(profile.id))return sessionPasswords.get(profile.id);
+  if(record?.passwordPolicy==='untilRestart'){
+   const runPassword=await readRunPassword(profile.id);
+   if(runPassword!==undefined)return runPassword;
+  }
+  if(record?.passwordPolicy==='forSession'||record?.passwordPolicy==='untilRestart')
+   throw fail('Enter the database password for this connection.');
+  if(record?.passwordPolicy!=='forever')return'';
   const stored=await secrets.get(secretKey(profile.id));
   if(record?.rememberPassword&&stored===undefined)throw fail('The saved database password is unavailable. Enter it again or change the authentication mode.');
   return stored??'';
  }
  async function prepare(profile,pass,signal,{forceReadOnly=false,clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint}={}){
+  if(!profile.user)throw fail('Enter the database user in this imported data source before connecting.');
   const credential = credentialFor(profile.ssh?.authentication, sshCredential);
   if(profile.transport&&!profile.transport.address)throw fail('Edit this profile and enter the local socket path or pipe name before connecting.');
   if(usesRdsIam(profile)&&(!profile.auth.source||!profile.tls.caPath))throw fail('Select the local AWS credential source and RDS CA bundle before connecting.');
@@ -209,7 +258,8 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const route=profile.transport?{transport:profile.transport}:{host:profile.host,port:profile.port};
   const config={...route,user:profile.user,database:profile.database,password:pass,readOnly:true,
    ...(profile.auth&&!usesOpenBao(profile)?{auth:profile.auth}:{}),...(profile.writeProtection?{writeProtection:profile.writeProtection}:{}),
-   ...(profile.sessionLifecycle && {sessionLifecycle:profile.sessionLifecycle})};
+   ...(profile.sessionLifecycle && {sessionLifecycle:profile.sessionLifecycle}),
+   ...(profile.sessionControl && {sessionControl:profile.sessionControl})};
   if(forceReadOnly)config.writeProtection={...config.writeProtection,connectionReadOnly:true};
   if (profileUsesJksTrust(profile) && !profile.tls.trustStorePath) {
    throw fail('Select a local JKS server truststore in the profile editor before connecting.');
@@ -249,16 +299,17 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   return fingerprint;
  }
  async function verify(profile,pass,signal,{schemas=false,clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint}={}){let prepared,service;try{prepared=await prepare(profile,pass,signal,{clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint});service=createService(prepared.config);const metadata=await service.metadata();const info=await service._metadataQuery('SELECT VERSION(), DATABASE(), CURRENT_USER()');const tls=await service._metadataQuery("SHOW SESSION STATUS LIKE 'Ssl_cipher'");const cipher=String(tls.rows[0]?.[1]||'');if(profile.tls.mode==='verify'&&!cipher)throw fail('The server did not confirm an encrypted TLS session.');const tlsPeer=profile.tls.mode==='verify'?service.serverTlsEvidence?.():null;const result={connected:true,...(tlsPeer&&{tlsPeer}),database:metadata.database,serverVersion:String(info.rows[0]?.[0]||''),currentUser:String(info.rows[0]?.[2]||''),tables:metadata.tables.length,views:metadata.views.length,tls:profile.tls.mode==='verify',cipher:cipher||null,ssh:Boolean(profile.ssh),...(profileUsesJksTrust(profile)&&{serverTrust:"jks"}),...(prepared.agentFingerprint&&{sshAgentFingerprint:prepared.agentFingerprint}),...(profile.transport&&{transport:{kind:profile.transport.kind}})};if(schemas){const available=await service._metadataQuery('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT 200');result.schemas=available.rows.map(row=>String(row[0]));}return result;}finally{try{await service?.dispose();}finally{await prepared?.dispose();}}}
- async function persist(next,credentialChanges=[]){await state.update(SCOPE,secretScope);const before=[];try{for(const change of credentialChanges){const key=secretKey(change.id),old=await secrets.get(key);before.push({key,old});if(change.value===undefined)await secrets.delete(key);else await secrets.store(key,change.value);}await state.update(KEY,[...next.values()].map(value=>clone(value)));}catch(error){for(const saved of before.reverse())try{if(saved.old===undefined)await secrets.delete(saved.key);else await secrets.store(saved.key,saved.old);}catch{}throw fail('The profile or credential could not be saved. Previous profile metadata is retained.');}records.clear();for(const [id,value]of next)records.set(id,value);revision++;events.emit('change');}
+ async function persist(next,credentialChanges=[],runCredentialChanges=[]){await state.update(SCOPE,secretScope);const before=[];try{for(const change of [...credentialChanges.map(change=>({...change,key:secretKey(change.id)})),...runCredentialChanges.map(change=>({...change,key:runKey(change.id)}))]){const key=change.key,old=await secrets.get(key);before.push({key,old});if(change.value===undefined)await secrets.delete(key);else await secrets.store(key,change.value);}await state.update(KEY,[...next.values()].map(value=>clone(value)));}catch(error){for(const saved of before.reverse())try{if(saved.old===undefined)await secrets.delete(saved.key);else await secrets.store(saved.key,saved.old);}catch{}throw fail('The profile or credential could not be saved. Previous profile metadata is retained.');}records.clear();for(const [id,value]of next)records.set(id,value);revision++;events.emit('change');}
  function decodeProfiles(input) {
   exact(input,['format','version','credentialsIncluded','profiles']);
-  if(input.format!=='RocketbrainConnectionProfiles'||![1,2,3,4,5,6,7,8,9,10].includes(input.version)||input.credentialsIncluded!==false||
+  if(input.format!=='RocketbrainConnectionProfiles'||![1,2,3,4,5,6,7,8,9,10,11].includes(input.version)||input.credentialsIncluded!==false||
      !Array.isArray(input.profiles)||input.profiles.length>MAX||Buffer.byteLength(JSON.stringify(input))>256*1024) {
    throw fail('Use a credential-free profile export of at most 32 profiles and 256 KiB.');
   }
   return input.profiles.map(value=>{
    if(value?.writeProtection!==undefined&&input.version<4)throw fail('Write protection requires the current profile export format.');
    if(value?.sessionLifecycle!==undefined&&input.version<5)throw fail('Session lifecycle settings require profile format 5.');
+   if(value?.sessionControl!==undefined&&input.version<11)throw fail('Session control requires profile format 11.');
    if(value?.tls?.clientIdentity!==undefined&&(input.version<6||value.tls.caPath||value.tls.certPath||value.tls.keyPath||value.tls.pfxPath))throw fail('Client identity exports require format 6 and local paths must be selected after import.');
    if (value?.tls?.serverTrust !== undefined && (input.version < 7 ||
        ['caPath','trustStorePath','certPath','keyPath','pfxPath'].some(field => Object.hasOwn(value.tls, field)))) {
@@ -287,6 +338,14 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  const profileDigest = input => crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
  const api={
   list,
+  async availablePassword(id){
+   trusted();await runReady;
+   const record=records.get(id);if(!record)return false;
+   if(record.passwordPolicy==='forever')return record.rememberPassword;
+   if(record.passwordPolicy==='forSession')return sessionPasswords.has(id);
+   if(record.passwordPolicy==='untilRestart')return (await readRunPassword(id))!==undefined;
+   return false;
+  },
   reviewTlsTrust(request) {
    const input=clone(request);
    return run(async(ticket,signal)=>{
@@ -339,8 +398,24 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   },
   onDidChange(listener){events.on('change',listener);return{dispose(){events.off('change',listener);}};},
   test(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile),pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal}),result=await verify(p,pass,signal,{schemas:true,clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});guard(ticket);return result;});},
-  save(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile),previous=records.get(p.id);requireClosedProfileConsoles(p.id);if(previous&&input.expectedRevision!==previous.revision)throw fail('This profile edit is stale. Reopen it.');if(previous&&getActiveProfile()?.id===p.id&&(JSON.stringify(previous.profile.writeProtection)!==JSON.stringify(p.writeProtection)||JSON.stringify(previous.profile.sessionLifecycle)!==JSON.stringify(p.sessionLifecycle)))throw fail('Disconnect this profile before changing its write protection or session lifecycle.');if(!previous&&records.size>=MAX)throw fail('At most 32 connection profiles are supported.');const remember=input.rememberPassword===true;if(input.rememberPassword!==undefined&&typeof input.rememberPassword!=='boolean')throw fail('Choose whether to remember this password.');if(remember&&isPasswordFree(p))throw fail('Password-free profiles cannot save a database password.');if(remember&&usesRdsIam(p))throw fail('RDS IAM profiles use temporary tokens without saving a database password.');if(remember&&usesAzureMysqlEntra(p))throw fail('Microsoft Entra profiles use temporary tokens without saving a database password.');if(usesOpenBao(p)&&(remember||input.verify===false))throw fail('Verify the OpenBao profile without saving the resolved password.');const pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal});let observed=null;if(input.verify!==false)observed=await verify(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});else if(profileUsesJksTrust(p))throw fail('Verify the selected JKS truststore before saving.');else if(p.ssh?.agent)throw fail('Verify the selected SSH agent identity before saving.');else if(profileRequiresSshCredential(p))throw fail('Verify the selected SSH authentication and pinned host key before saving.');else if(remember)throw fail('Verify the connection before saving credentials.');guard(ticket);const next=new Map(records),record={profile:p,revision:(previous?.revision||0)+1,rememberPassword:remember,verifiedAt:observed?new Date().toISOString():null,observed};next.set(p.id,record);await persist(next,[{id:p.id,value:remember?pass:undefined}]);if(input.connectAfterSave===true){try{trusted();let prepared,transferred=false;try{prepared=await prepare(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});trusted();await connect(prepared.config);transferred=true;trusted();}finally{if(!transferred)await prepared?.dispose();}return{...dto(record),connected:true};}catch(error){const failure=error instanceof Error?error:fail('Connection setup did not finish.');savedFailures.set(failure,Object.freeze({id:p.id,revision:record.revision}));throw failure;}}return dto(record);});},
-  connect(request){const input=clone(request);return run(async(ticket,signal)=>{const record=records.get(input.id);if(!record)throw fail('Choose a saved connection.');const effective=clone(record.profile);if(input.database!==undefined)effective.database=text(input.database,'schema',64);const pass=await credentials(effective,input.password,{openBaoToken:input.openBaoToken,signal});let prepared,transferred=false;try{prepared=await prepare(effective,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});guard(ticket);await connect(prepared.config);transferred=true;guard(ticket);return{connected:true,profile:clone(effective),credentialSaved:record.rememberPassword};}finally{if(!transferred)await prepared?.dispose();}});},
+  save(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile),previous=records.get(p.id);
+  const changingMode=Boolean(previous&&previous.profile.sessionControl!==p.sessionControl);
+  const live=Boolean(previous&&(getActiveProfile()?.id===p.id||hasProfileConsole(p.id)));
+  if(changingMode&&live){
+   const before={...previous.profile},after={...p};delete before.sessionControl;delete after.sessionControl;
+   if(JSON.stringify(before)!==JSON.stringify(after))throw fail('Disconnect this profile before changing other settings with session control.');
+   if(!['keep','disconnect'].includes(input.sessionModeApply))throw fail('Choose whether to keep or disconnect the current sessions.');
+   sessionModeChange(previous.profile.sessionControl,p.sessionControl,input.sessionModeApply);
+   if(typeof applySessionMode!=='function')throw fail('Session mode changes are unavailable while this data source is connected.');
+  }else requireClosedProfileConsoles(p.id);
+  if(previous&&input.expectedRevision!==previous.revision)throw fail('This profile edit is stale. Reopen it.');if(previous&&getActiveProfile()?.id===p.id&&(JSON.stringify(previous.profile.writeProtection)!==JSON.stringify(p.writeProtection)||JSON.stringify(previous.profile.sessionLifecycle)!==JSON.stringify(p.sessionLifecycle)))throw fail('Disconnect this profile before changing its write protection or session lifecycle.');if(!previous&&records.size>=MAX)throw fail('At most 32 connection profiles are supported.');const remember=input.rememberPassword===true;if(input.rememberPassword!==undefined&&typeof input.rememberPassword!=='boolean')throw fail('Choose whether to remember this password.');const policy=input.passwordPolicy===undefined?(remember?'forever':'never'):input.passwordPolicy;if(!policies.has(policy)||input.rememberPassword!==undefined&&remember!==(policy==='forever'))throw fail('Choose a supported password storage period.');if(policy!=='never'&&isPasswordFree(p))throw fail('Password-free profiles cannot save a database password.');if(policy!=='never'&&usesRdsIam(p))throw fail('RDS IAM profiles use temporary tokens without saving a database password.');if(policy!=='never'&&usesAzureMysqlEntra(p))throw fail('Microsoft Entra profiles use temporary tokens without saving a database password.');if(usesOpenBao(p)&&(policy!=='never'||input.verify===false))throw fail('Verify the OpenBao profile without saving the resolved password.');if(policy==='untilRestart'&&(!appSession||!secrets?.get||!secrets?.store||!secrets?.delete))throw fail('Until restart password storage is unavailable in this editor session.');if(policy!=='never'&&input.password===undefined&&(!sameCredentialTarget(p,previous?.profile)||!previous?.rememberPassword&&!sessionPasswords.has(p.id)&&!runPasswords.has(p.id)))throw fail('Enter a database password for the selected storage period.');const pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal});if(p.comment&&pass&&pass.length>=6&&p.comment.includes(pass))throw fail('Do not put credentials in a data source comment.');let observed=null;if(input.verify!==false)observed=await verify(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});else if(profileUsesJksTrust(p))throw fail('Verify the selected JKS truststore before saving.');else if(p.ssh?.agent)throw fail('Verify the selected SSH agent identity before saving.');else if(profileRequiresSshCredential(p))throw fail('Verify the selected SSH authentication and pinned host key before saving.');else if(remember)throw fail('Verify the connection before saving credentials.');guard(ticket);
+  let modeApplyResult;
+  if(changingMode&&live){
+   modeApplyResult=await applySessionMode(p.id,p.sessionControl,input.sessionModeApply);
+   guard(ticket);
+  }
+  const next=new Map(records),record={profile:p,revision:(previous?.revision||0)+1,passwordPolicy:policy,rememberPassword:remember,verifiedAt:observed?new Date().toISOString():null,observed};next.set(p.id,record);try{await persist(next,[{id:p.id,value:remember?pass:undefined}],[{id:p.id,value:policy==='untilRestart'?JSON.stringify({sessionId:appSession,password:pass}):undefined}]);}catch(error){if(modeApplyResult?.state==='disconnected')error.message+=' Database sessions were disconnected before the profile save failed.';throw error;}sessionPasswords.delete(p.id);runPasswords.delete(p.id);if(policy==='forSession')sessionPasswords.set(p.id,pass);if(policy==='untilRestart')runPasswords.set(p.id,pass);if(input.connectAfterSave===true){try{trusted();const previousActiveId=getActiveProfile()?.id;let prepared,transferred=false;try{prepared=await prepare(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});trusted();await connect(prepared.config);transferred=true;trusted();if(previousActiveId&&previousActiveId!==p.id&&!hasProfileConsole(previousActiveId))sessionPasswords.delete(previousActiveId);}finally{if(!transferred)await prepared?.dispose();}return{...dto(record),connected:true};}catch(error){const failure=error instanceof Error?error:fail('Connection setup did not finish.');savedFailures.set(failure,Object.freeze({id:p.id,revision:record.revision}));throw failure;}}return dto(record);});},
+  connect(request){const input=clone(request);return run(async(ticket,signal)=>{const record=records.get(input.id);if(!record)throw fail('Choose a saved connection.');const effective=clone(record.profile);if(input.database!==undefined)effective.database=text(input.database,'schema',64);const pass=await credentials(effective,input.password,{openBaoToken:input.openBaoToken,signal});const previousActiveId=getActiveProfile()?.id;let prepared,transferred=false;try{prepared=await prepare(effective,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});guard(ticket);await connect(prepared.config);transferred=true;guard(ticket);if(previousActiveId&&previousActiveId!==record.profile.id&&!hasProfileConsole(previousActiveId))sessionPasswords.delete(previousActiveId);if(record.passwordPolicy==='forSession')sessionPasswords.set(record.profile.id,pass);if(record.passwordPolicy==='untilRestart'){await secrets.store(runKey(record.profile.id),JSON.stringify({sessionId:appSession,password:pass}));runPasswords.set(record.profile.id,pass);}return{connected:true,profile:clone(effective),credentialSaved:record.rememberPassword};}finally{if(!transferred)await prepared?.dispose();}});},
   openDedicatedConsole(request) {
    const input = clone(request);
    return run(async (ticket, signal) => {
@@ -355,6 +430,11 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
      const opened = await openProfileConsole(prepared.config, { fileUri: input.fileUri });
      transferred = true;
      guard(ticket);
+      if (record.passwordPolicy === 'forSession') sessionPasswords.set(record.profile.id, pass);
+      if (record.passwordPolicy === 'untilRestart') {
+       await secrets.store(runKey(record.profile.id), JSON.stringify({sessionId:appSession,password:pass}));
+       runPasswords.set(record.profile.id, pass);
+      }
      return opened;
     } finally { if (!transferred) await prepared.dispose(); }
    });
@@ -399,12 +479,38 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     const source=records.get(input.id);
     if(!source||input.revision!==source.revision)throw fail('The saved profile changed. Choose it again.');
     if(records.size>=MAX)throw fail('At most 32 connection profiles are supported.');
-    const profile={...clone(source.profile),id:crypto.randomUUID(),name:availableCopyName(source.profile,usedNames())};
-    const record={profile,revision:1,rememberPassword:false,verifiedAt:null,observed:null};
+    const profile=input.profile===undefined
+     ?{...clone(source.profile),id:crypto.randomUUID(),name:availableCopyName(source.profile,usedNames())}
+     :normalizeProfile(input.profile);
+    if(profile.id===source.profile.id||records.has(profile.id))
+     throw fail('Choose a new identity for the duplicated data source.');
+    if(source.passwordPolicy!=='never'&&
+     (!sameCredentialTarget(profile,source.profile)||profile.provider!==source.profile.provider))
+     throw fail('The duplicated connection target changed. Enter its password again before applying.');
+    if(usedNames().has(profileNameKey(profile)))throw fail('Choose a unique profile name.');
+    let sourcePassword;
+    if(source.passwordPolicy==='forever'){
+     sourcePassword=await secrets.get(secretKey(input.id));
+     if(sourcePassword===undefined)throw fail('The saved database password is unavailable. Enter it again before duplicating this source.');
+    }else if(source.passwordPolicy==='forSession')sourcePassword=sessionPasswords.get(input.id);
+    else if(source.passwordPolicy==='untilRestart')sourcePassword=await readRunPassword(input.id);
+    if(source.passwordPolicy!=='never'&&sourcePassword===undefined)
+     throw fail('The database password is unavailable. Enter it again before duplicating this source.');
+    if(profile.comment&&sourcePassword&&sourcePassword.length>=6&&profile.comment.includes(sourcePassword))
+     throw fail('Do not put credentials in a data source comment.');
+    const record={profile,revision:1,passwordPolicy:source.passwordPolicy,
+     rememberPassword:source.rememberPassword,verifiedAt:null,observed:null};
     const next=new Map(records);
     next.set(profile.id,record);
     guard(ticket);
-    await persist(next);
+    await persist(next,
+     source.passwordPolicy==='forever'?[{id:profile.id,value:sourcePassword}]:[],
+     source.passwordPolicy==='untilRestart'&&sourcePassword!==undefined
+      ?[{id:profile.id,value:JSON.stringify({sessionId:appSession,password:sourcePassword})}]:[]);
+    if(source.passwordPolicy==='forSession'&&sourcePassword!==undefined)
+     sessionPasswords.set(profile.id,sourcePassword);
+    if(source.passwordPolicy==='untilRestart'&&sourcePassword!==undefined)
+     runPasswords.set(profile.id,sourcePassword);
     return dto(record);
    });
   },
@@ -445,8 +551,9 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     }
    });
   },
-  disconnect(){return run(async()=>{await disconnect();return{disconnected:true};});},
-  remove(request){const input=clone(request);return run(async(ticket)=>{const record=records.get(input.id);if(!record)throw fail('The connection profile no longer exists.');if(input.expectedRevision!==record.revision)throw fail('This profile edit is stale. Reopen it.');requireClosedProfileConsoles(input.id);if(getActiveProfile()?.id===input.id){if(input.disconnect!==true)throw fail('Disconnect the active profile before removing it.');await disconnect();}guard(ticket);const next=new Map(records);next.delete(input.id);await persist(next,[{id:input.id,value:undefined}]);return{removed:true};});},
+  disconnect(){return run(async()=>{const id=getActiveProfile()?.id;await disconnect();if(id&&!hasProfileConsole(id))sessionPasswords.delete(id);return{disconnected:true};});},
+   expireSessionPassword(id){if(disposed||!records.has(id))return false;const cleared=sessionPasswords.delete(id);if(cleared)events.emit('change');return cleared;},
+  remove(request){const input=clone(request);return run(async(ticket)=>{const record=records.get(input.id);if(!record)throw fail('The connection profile no longer exists.');if(input.expectedRevision!==record.revision)throw fail('This profile edit is stale. Reopen it.');requireClosedProfileConsoles(input.id);if(getActiveProfile()?.id===input.id){if(input.disconnect!==true)throw fail('Disconnect the active profile before removing it.');await disconnect();}guard(ticket);const next=new Map(records);next.delete(input.id);await persist(next,[{id:input.id,value:undefined}],[{id:input.id,value:undefined}]);sessionPasswords.delete(input.id);runPasswords.delete(input.id);return{removed:true};});},
   exportProfiles(){
    trusted();
    const profiles=list().map(({profile})=>{
@@ -459,7 +566,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     if(usesOpenBao(p)||usesAzureMysqlEntra(p))p.auth={kind:p.auth.kind};
     return p;
    });
-   const version=profiles.some(usesAzureMysqlEntra)?10:profiles.some(usesOpenBao)?9:profiles.some(isPasswordFree)?8:profiles.some(profileUsesJksTrust)?7:profiles.some(profileRequiresClientPassphrase)?6:profiles.some(p=>p.sessionLifecycle)?5:profiles.some(p=>p.writeProtection)?4:profiles.some(p=>p.auth)?3:profiles.some(p=>p.transport)?2:1;
+   const version=profiles.some(p=>p.sessionControl)?11:profiles.some(usesAzureMysqlEntra)?10:profiles.some(usesOpenBao)?9:profiles.some(isPasswordFree)?8:profiles.some(profileUsesJksTrust)?7:profiles.some(profileRequiresClientPassphrase)?6:profiles.some(p=>p.sessionLifecycle)?5:profiles.some(p=>p.writeProtection)?4:profiles.some(p=>p.auth)?3:profiles.some(p=>p.transport)?2:1;
    return{format:'RocketbrainConnectionProfiles',version,credentialsIncluded:false,profiles};
   },
   reviewProfileImport(request) {
@@ -499,7 +606,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     return {imported,connectionsAttempted:0,...(approval&&{skipped,renamed})};
    });
   },
-  async dispose(){if(disposed)return;disposed=true;revision++;for(const controller of controllers)controller.abort();await Promise.allSettled([...operations]);tlsReviews.clear();events.removeAllListeners();}
+  async dispose(){if(disposed)return;disposed=true;revision++;for(const controller of controllers)controller.abort();await Promise.allSettled([...operations]);tlsReviews.clear();sessionPasswords.clear();runPasswords.clear();events.removeAllListeners();}
  };
  const datasetProfile = binding => {
   trusted();
@@ -541,4 +648,4 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  } });
  return api;
 }
-module.exports={normalizeProfile,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};
+module.exports={normalizeProfile,normalizeProfileComment,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};

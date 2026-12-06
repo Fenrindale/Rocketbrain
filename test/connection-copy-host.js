@@ -30,11 +30,11 @@ async function runConnectionCopyChecks(api, vscode, checks) {
     const copy = manager.list().find(item=>item.id===editor.profile.id);
     assert.notEqual(copy.id,original.id);
     assert.deepEqual(copy.profile,{...original.profile,id:copy.id,name:'Development (copy)'});
-    assert.equal(copy.hasSavedPassword,false);
+    assert.equal(copy.hasSavedPassword,true);
     assert.equal(copy.verifiedAt,null);
     assert.equal(api.activeConnectionProfile().id,original.id);
-    await assert.rejects(manager.test({profile:copy.profile}),/could not be verified/i);
-    await manager.connect({id:copy.id,password:config.password});
+    assert.equal((await manager.test({profile:copy.profile})).database,config.database);
+    await manager.connect({id:copy.id});
     assert.equal(api.activeConnectionProfile().id,copy.id);
     assert.equal((await api.databaseCatalog()).database,config.database);
 
@@ -55,11 +55,12 @@ async function runConnectionCopyChecks(api, vscode, checks) {
     const rows = manager.list().filter(item=>item.profile.group===group);
     assert.equal(rows.length,4);
     assert.equal(new Set(rows.map(item=>item.profile.name)).size,4);
-    assert.deepEqual(rows.filter(item=>item.hasSavedPassword).map(item=>item.id),[original.id]);
+    assert.deepEqual(new Set(rows.filter(item=>item.hasSavedPassword).map(item=>item.id)),
+      new Set([original.id,copy.id]));
     assert.equal(api.activeConnectionProfile().id,copy.id);
     const jdbc = await jdbcReadback();
     assert.deepEqual(jdbc,expectedJdbc);
-    checks.push('Duplicated a real saved profile with independent credentials, connected the copy, and reviewed colliding imports without altering the source account or active connection.');
+    checks.push('Duplicated a saved profile with an independent secret key, connected it without reentering the password, and reviewed credential-free colliding imports.');
     return { engine:runtime.dbEngine,nativeDuplicateEditor:true,independentCredential:true,sameEndpointVerified:true,
       credentialFreeVersionFive:true,renameAndSkip:true,staleImportRefused:true,activeProfilePreserved:true,jdbc };
   } finally {

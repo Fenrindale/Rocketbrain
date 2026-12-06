@@ -23,7 +23,8 @@ const documented = [
 ];
 
 const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
- ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],['Oracle','oracle'],['H2','h2']]);
+ ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],
+ ['Microsoft SQL Server LocalDB','localdb'],['Oracle','oracle'],['H2','h2'],['HSQLDB','hsqldb'],['Apache Derby','derby'],['CockroachDB','cockroach'],['Firebird','firebird']]);
 const delegated = new Map([
  ['PostgreSQL','rocketbrain.jdbc.addDriver'],['SQLite','rocketbrain.sqlite.open'],
  ['DuckDB','rocketbrain.duckdb.open'],['MongoDB','rocketbrain.mongodb.open']
@@ -36,7 +37,12 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
  rocketbrainDialogStatus:name==='PostgreSQL'?'jdbc-central':name==='SQLite'?'sqlite-file-central':
   name==='DuckDB'?'duckdb-file-central':
   name==='Microsoft SQL Server'?'sqlserver-default-central':
+  name==='Microsoft SQL Server LocalDB'?'localdb-setup-only':
   name==='Oracle'?'oracle-jdbc-central':name==='H2'?'h2-jdbc-central':
+  name==='HSQLDB'?'hsqldb-jdbc-central':
+  name==='Apache Derby'?'derby-embedded-central':
+  name==='CockroachDB'?'cockroach-default-central':
+  name==='Firebird'?'firebird-basic-jdbc-central':
   executable.has(name)?'mysql-family-draft':delegated.has(name)?'separate-flow':'unavailable'
 })));
 
@@ -44,4 +50,13 @@ function providerFor(value) {
  return providers.find(provider=>provider.id===value||provider.name===value||provider.dialogAdapter===value)||null;
 }
 
-module.exports={providers,providerFor};
+// DataGrip's Basic tier can start with a user-supplied JDBC driver. This is
+// only an entry into Rocketbrain's generic driver/source flow, not a named
+// adapter or a claim that the provider's connection contract is satisfied.
+const hasMethods=(adapter,names)=>Boolean(adapter&&names.every(name=>typeof adapter[name]==='function'));
+const userJdbcEntryAvailable=(provider,driverAdapter,sourceAdapter)=>Boolean(provider&&
+ provider.referenceTier==='basic'&&!provider.dialogAdapter&&
+ hasMethods(driverAdapter,['list','normalize','test','save'])&&
+ hasMethods(sourceAdapter,['list','normalize','test','save','open']));
+
+module.exports={providers,providerFor,userJdbcEntryAvailable};

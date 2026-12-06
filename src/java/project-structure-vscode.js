@@ -5,10 +5,15 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath } = require('./workbench-model');
+const { readArtifactStore, saveArtifact, buildArtifact } = require('./project-artifacts');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const PICK = 'rocketbrain.java.projectStructure.pickSourceRoot';
 const APPLY = 'rocketbrain.java.projectStructure.apply';
+const ARTIFACT_SAVE = 'rocketbrain.java.projectStructure.saveArtifact';
+const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
+const MAIN_CLASSES = 'rocketbrain.java.projectStructure.mainClasses';
+const PICK_MANIFEST = 'rocketbrain.java.projectStructure.pickManifestDirectory';
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
 const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
@@ -20,7 +25,42 @@ const revision = project => createHash('sha256').update(JSON.stringify([
   project.buildFingerprint, project.sourceRoots.map(root => [root.path, root.scope, root.generated, root.unavailable])
 ])).digest('hex');
 
-function publicProject(project) {
+function createdSourceFacets(project, workspaceRoots) {
+  if (!editable(project)) return [];
+  let root;
+  try { root = physicalWorkspacePath(project.root, workspaceRoots); }
+  catch { return []; }
+  const candidates = [path.join(root, '.rocketbrain', 'project.json')];
+  try {
+    candidates.push(...fs.readdirSync(root).filter(name => name.endsWith('.rbproject')).slice(0, 16)
+      .map(name => path.join(root, name)));
+  } catch { return []; }
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.lstatSync(candidate);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 128 * 1024 ||
+          !same(candidate, fs.realpathSync.native(candidate))) continue;
+      const data = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      if (!Array.isArray(data.modules) || data.modules.length !== 1 ||
+          data.modules[0]?.root !== '.' || data.modules[0]?.name !== project.name ||
+          !Array.isArray(data.frameworks) || data.frameworks.length !== 1 ||
+          data.frameworks[0] !== 'spring' || !Array.isArray(data.frameworkFiles) ||
+          data.frameworkFiles.length > 16) continue;
+      const files = data.frameworkFiles.filter(file => file && typeof file.relative === 'string' &&
+        file.relative.length <= 4096 && !path.isAbsolute(file.relative) &&
+        !file.relative.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..') &&
+        ['spring-configuration-java', 'spring-beans-xml'].includes(file.kind));
+      if (files.length !== data.frameworkFiles.length) continue;
+      return [{ id: 'spring', name: 'Spring',
+        files: files.map(file => ({ relative: file.relative, kind: file.kind })),
+        scanIncomplete: data.frameworkScanIncomplete === true }];
+    } catch { /* Invalid or unavailable metadata is not a project facet. */ }
+  }
+  return [];
+}
+
+function publicProject(project, workspaceRoots = []) {
+  const artifactStore = readArtifactStore(project, workspaceRoots);
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
@@ -31,13 +71,16 @@ function publicProject(project) {
       generated: Boolean(root.generated), unavailable: Boolean(root.unavailable) })),
     libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
       path: library.path || null, kind: library.kind || null })),
-    editableSources: editable(project), revision: revision(project)
+    facets: createdSourceFacets(project, workspaceRoots),
+    editableSources: editable(project), revision: revision(project),
+    artifacts: artifactStore.artifacts, artifactRevision: artifactStore.revision
   };
 }
 
-function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output }) {
+function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses }) {
   const subscriptions = [];
   let applying = false;
+  let artifactOperation = false;
   const trusted = () => {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before changing Java project structure.');
   };
@@ -54,9 +97,10 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       snapshot = getSnapshot();
       problem = error instanceof Error ? error.message : String(error);
     }
-    return { projects: snapshot.projects.map(publicProject), restricted: !vscode.workspace.isTrusted,
+    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots())), restricted: !vscode.workspace.isTrusted,
       problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
-        sourceRoots: 'general-java-only', libraries: 'observed', facets: false, artifacts: false } };
+        sourceRoots: 'general-java-only', libraries: 'observed',
+        facets: 'created-source-metadata-only', artifacts: false } };
   }
 
   async function pickSourceRoot(request) {
@@ -131,12 +175,62 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!after || confirmed !== (request.action === 'add')) {
       return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
     }
-    return { status: 'applied', model: { projects: refreshed.projects.map(publicProject), restricted: false,
+    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots())), restricted: false,
       problem: null }, projectUri: project.uri };
     } finally { applying = false; }
   }
 
-  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply]]) {
+  async function saveArtifactCommand(request) {
+    if (artifactOperation) throw Error('Finish the current artifact operation before changing another.');
+    artifactOperation = true;
+    try {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const saved = saveArtifact(project, workspaceRoots(), request, revision(project));
+    return { status: 'applied', artifact: saved.artifact,
+      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots())), restricted: false, problem: null } };
+    } finally { artifactOperation = false; }
+  }
+
+  async function buildArtifactCommand(request) {
+    if (artifactOperation) throw Error('Finish the current artifact operation before building.');
+    artifactOperation = true;
+    try {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const artifact = readArtifactStore(project, workspaceRoots()).artifacts.find(item => item.id === request?.artifactId);
+    if (!artifact) throw Error('The JAR artifact is no longer defined. Reopen Project Structure.');
+    const built = await buildArtifact(project, workspaceRoots(), artifact);
+    output?.appendLine('Built JAR artifact: ' + built.file);
+    return built;
+    } finally { artifactOperation = false; }
+  }
+
+  async function mainClassesCommand(request) {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    return mainClasses ? (await mainClasses({ projectUri: project.uri })).map(row => row.mainClass) : [];
+  }
+
+  async function pickManifestDirectory(request) {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const picked = (await vscode.window.showOpenDialog({ title: 'Directory for META-INF/MANIFEST.MF',
+      openLabel: 'Select Directory', canSelectFiles: false, canSelectFolders: true,
+      canSelectMany: false, defaultUri: vscode.Uri.file(project.root) }))?.[0];
+    if (!picked) return null;
+    const directory = physicalWorkspacePath(picked.fsPath, workspaceRoots());
+    if (!inside(project.root, directory)) throw Error('Choose a manifest directory inside this module.');
+    return { directory };
+  }
+
+  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply],
+    [ARTIFACT_SAVE, saveArtifactCommand], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+    [PICK_MANIFEST, pickManifestDirectory]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
   }
   return { dispose() { for (const item of subscriptions) item.dispose(); } };

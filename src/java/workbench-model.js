@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {lexJava}=require('../spring/java');
 const {describeSourceLayout,bindProjectOutputs}=require('./workbench-source-layout');
 const {pomFacts}=require('./dependency-builds');
-const LIMITS=Object.freeze({projects:30,sourceRoots:100,files:8192,entries:20000,directoryDepth:64,libraries:2000,fileBytes:1024*1024,sourceBytes:32*1024*1024,tasks:200,configurations:30,arguments:64,argumentBytes:8192,environment:64,environmentBytes:65536,metadataMs:30000,buildMs:600000});
+const LIMITS=Object.freeze({projects:64,sourceRoots:100,files:8192,entries:20000,directoryDepth:64,libraries:2000,fileBytes:1024*1024,sourceBytes:32*1024*1024,tasks:200,configurations:30,arguments:64,argumentBytes:8192,environment:64,environmentBytes:65536,metadataMs:30000,buildMs:600000});
 const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_JAVA_WORKBENCH'}),hash=value=>crypto.createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex'),inside=(root,file)=>{const rel=path.relative(root,file);return rel===''||rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel);};
 const id=(kind,value)=>kind+':'+hash(value).slice(0,24),cancelled=c=>c?.isCancellationRequested||c?.aborted;
 function local(value){if(typeof value!=='string'||!value||value.length>4096||value.includes('\0'))throw fail('Use a bounded local Java project path.');if(value.startsWith('file:')){const u=new URL(value);if(u.hostname&&u.hostname!=='localhost')throw fail('Network file hosts are unsupported.');return fileURLToPath(u);}if(!path.isAbsolute(value)||/^[a-z]+:/i.test(value)&&!(/^[A-Za-z]:[\\/]/.test(value)))throw fail('Use an absolute local file path or file URI.');return value;}
@@ -64,7 +64,8 @@ function mavenReactorMembers(root,roots) {
    const candidate=path.resolve(parent,...segments);
    let member;
    try { member=physicalWorkspacePath(candidate,roots); } catch { return false; }
-   if(member!==candidate||!inside(root,member)||member===root||members.has(member)||members.size>=16)return false;
+   if(member!==candidate||!inside(root,member)||member===root||members.has(member)||
+      members.size>=LIMITS.projects-1)return false;
    const child=localMavenFacts(member);
    if(!child?.parent||!child.gav.artifact||!child.gav.group||!child.gav.version||
       ['group','artifact','version'].some(key=>child.parent[key]!==gav[key]))return false;
@@ -78,13 +79,15 @@ function mavenReactorMembers(root,roots) {
  }
  return visit(root,0)?[...members]:undefined;
 }
-function gradleStaticMembers(root,roots) {
+function gradleStaticReview(root,roots) {
  const choices=['settings.gradle','settings.gradle.kts'].filter(name=>fs.existsSync(path.join(root,name)));
  if(choices.length!==1)return;
  const file=path.join(root,choices[0]),stat=fs.lstatSync(file);
  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>LIMITS.fileBytes)return;
- const members=new Set();
- for(const original of fs.readFileSync(file,'utf8').split(/\r?\n/)){
+  const contents=fs.readFileSync(file,'utf8');
+  const members=[],missing=[],declared=new Set();
+  let declaredCount=0,unsupportedCount=0;
+  for(const original of contents.split(/\r?\n/)){
   let quote=null,escaped=false,comment=original.length;
   for(let i=0;i<original.length;i++){
    const c=original[i];
@@ -94,31 +97,64 @@ function gradleStaticMembers(root,roots) {
    if(!quote&&(c==='"'||c==="'")){quote=c;continue;}
    if(!quote&&c==='/'&&original[i+1]==='/'){comment=i;break;}
   }
-  if(quote)return;
+   if(quote){unsupportedCount++;continue;}
   const line=original.slice(0,comment).trim();
   if(!line||/^rootProject\.name\s*=\s*(['"]).*\1\s*;?$/.test(line))continue;
   const declaration=/^include\s*(?:\((.*)\)|(.*))\s*;?$/.exec(line);
-  if(!declaration)return;
+   if(!declaration){unsupportedCount++;continue;}
   const args=(declaration[1]??declaration[2]).replace(/;\s*$/,'').trim();
-  if(!args)return;
+   if(!args){unsupportedCount++;continue;}
   const values=args.match(/(?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))*/)?.[0];
-  if(values!==args)return;
+   if(values!==args){unsupportedCount++;continue;}
   for(const token of args.split(/\s*,\s*/)){
+    declaredCount++;
    const name=token.slice(1,-1),segments=name.replace(/^:/,'').split(':');
    if(!segments.length||segments.length>8||segments.some(segment=>
-     !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(segment)))return;
+      !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(segment))){unsupportedCount++;continue;}
    const candidate=path.resolve(root,...segments);
+    const relative=segments.join('/');
+    if(declared.has(relative)){unsupportedCount++;continue;}
+    declared.add(relative);
+    let current=root,invalid=false;
+    for(const segment of segments){
+     current=path.join(current,segment);
+     try {
+      const stat=fs.lstatSync(current);
+      if(!stat.isDirectory()||stat.isSymbolicLink()||fs.realpathSync.native(current)!==current){
+       unsupportedCount++;invalid=true;break;
+      }
+     } catch(error){
+      if(error.code==='ENOENT')missing.push({relative,reason:'missing'});
+      else unsupportedCount++;
+      invalid=true;break;
+     }
+    }
+    if(invalid)continue;
    let member;
-   try { member=physicalWorkspacePath(candidate,roots); } catch { return; }
-   if(member!==candidate||member===root||members.has(member)||members.size>=16)return;
+    try { member=physicalWorkspacePath(candidate,roots); } catch {unsupportedCount++;continue;}
+    if(member!==candidate||member===root||members.includes(member)||members.length>=LIMITS.projects){
+     unsupportedCount++;continue;
+    }
    const builds=['build.gradle','build.gradle.kts'].filter(build=>fs.existsSync(path.join(member,build)));
-   if(builds.length!==1)return;
+    if(builds.length===0){missing.push({relative,reason:'missing-build'});continue;}
+    if(builds.length!==1){unsupportedCount++;continue;}
    const buildStat=fs.lstatSync(path.join(member,builds[0]));
-   if(!buildStat.isFile()||buildStat.isSymbolicLink()||buildStat.size>LIMITS.fileBytes)return;
-   members.add(member);
+    if(!buildStat.isFile()||buildStat.isSymbolicLink()||buildStat.size>LIMITS.fileBytes){
+     unsupportedCount++;continue;
+    }
+    members.push(member);
   }
  }
- return members.size?[...members]:undefined;
+  const complete=declaredCount>0&&missing.length===0&&unsupportedCount===0&&
+   members.length===declaredCount&&members.length<LIMITS.projects;
+  return Object.freeze({declaredCount,members:Object.freeze(members),
+   missing:Object.freeze(missing.map(item=>Object.freeze(item))),unsupportedCount,complete,
+   fingerprint:hash([root,hash(contents),members.map(member=>[member,buildFingerprint(member)]),
+    missing,unsupportedCount,declaredCount])});
+ }
+function gradleStaticMembers(root,roots) {
+ const review=gradleStaticReview(root,roots);
+ return review?.complete?[...review.members]:undefined;
 }
 function verifiedModuleGraph(root,tool,roots){
  const members=tool==='maven'?mavenReactorMembers(root,roots):
@@ -133,7 +169,7 @@ async function collectMavenBuildProjects(projects,roots,request,cancellation) {
  const seen=new Set(projects.map(project=>physicalWorkspacePath(project.root,roots)));
  const physical=observedProjectRoots(observed,roots);
  function add(root,packaging,reactorMembers){
-  if(projects.length>=LIMITS.projects)throw fail('Inspect at most 30 imported Java and Maven build projects.');
+  if(projects.length>=LIMITS.projects)throw fail(`Inspect at most ${LIMITS.projects} imported Java and Maven build projects.`);
   projects.push({id:id('project',root),uri:pathToFileURL(root).href,root,name:path.basename(root),jdk:null,
    compliance:null,natures:[],tool:'maven',buildOnly:true,packaging,buildFingerprint:buildFingerprint(root),
    ...(reactorMembers&&{reactorMembers}),sourceRoots:[],libraries:[],languages:[],outputRoots:[]});
@@ -166,7 +202,7 @@ async function collectMavenBuildProjects(projects,roots,request,cancellation) {
 }
 
 function packageName(source,language='java'){const {tokens,issues}=lexJava(source);if(issues.some(x=>/Unicode|Unterminated/.test(x)))return null;const at=tokens.findIndex(t=>t.kind==='id'&&t.text==='package');if(at<0)return'';const parts=[];for(let i=at+1;i<tokens.length;i++){const t=tokens[i];if(language!=='java'&&/\r?\n/.test(source.slice(tokens[i-1].end,t.start)))return parts.length%2===1?parts.join(''):null;if(t.text===';')return parts.length%2===1?parts.join(''):null;if(parts.length%2===0&&t.kind==='id'||parts.length%2===1&&t.text==='.')parts.push(t.text);else return null;}return language!=='java'&&parts.length%2===1?parts.join(''):null;}
-async function collectProjects({request,folders,cancellation}={}){const roots=workspaceRoots(folders||[]),raw=await request('java.project.getAll',[],cancellation);if(!Array.isArray(raw)||raw.length>LIMITS.projects)throw fail('Inspect at most 30 imported Java projects.');const projects=[];let files=0,bytes=0,entries=0;for(const value of raw){if(cancelled(cancellation))throw fail('Java project refresh cancelled.');let root;try{root=workspacePath(String(value),roots);}catch{continue;}if(projects.some(p=>p.root===root))continue;const uri=pathToFileURL(root).href,keys=['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location','org.eclipse.jdt.ls.core.outputPath','org.eclipse.jdt.ls.core.natureIds','org.eclipse.jdt.ls.core.classpathEntries','org.eclipse.jdt.core.compiler.compliance'],settings=await request('java.project.getSettings',[uri,keys],cancellation);if(!settings||typeof settings!=='object'||Array.isArray(settings))throw fail('The Java engine returned invalid project settings.');const sources=settings[keys[0]]||[];if(!Array.isArray(sources)||sources.length>LIMITS.sourceRoots)throw fail('A Java project supports at most 100 source roots.');const cp=await request('java.project.getClasspaths',[uri,{scope:'runtime'}],cancellation);if(!cp||!Array.isArray(cp.classpaths)||!Array.isArray(cp.modulepaths)||cp.classpaths.length+cp.modulepaths.length>LIMITS.libraries)throw fail('The Java engine returned an unsupported classpath.');const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:buildFingerprint(root),sourceRoots:[],libraries:[],languages:[]};
+async function collectProjects({request,folders,cancellation}={}){const roots=workspaceRoots(folders||[]),raw=await request('java.project.getAll',[],cancellation);if(!Array.isArray(raw)||raw.length>LIMITS.projects)throw fail('Inspect at most ' + LIMITS.projects + ' imported Java projects.');const projects=[];let files=0,bytes=0,entries=0;for(const value of raw){if(cancelled(cancellation))throw fail('Java project refresh cancelled.');let root;try{root=workspacePath(String(value),roots);}catch{continue;}if(projects.some(p=>p.root===root))continue;const uri=pathToFileURL(root).href,keys=['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location','org.eclipse.jdt.ls.core.outputPath','org.eclipse.jdt.ls.core.natureIds','org.eclipse.jdt.ls.core.classpathEntries','org.eclipse.jdt.core.compiler.compliance'],settings=await request('java.project.getSettings',[uri,keys],cancellation);if(!settings||typeof settings!=='object'||Array.isArray(settings))throw fail('The Java engine returned invalid project settings.');const sources=settings[keys[0]]||[];if(!Array.isArray(sources)||sources.length>LIMITS.sourceRoots)throw fail('A Java project supports at most 100 source roots.');const cp=await request('java.project.getClasspaths',[uri,{scope:'runtime'}],cancellation);if(!cp||!Array.isArray(cp.classpaths)||!Array.isArray(cp.modulepaths)||cp.classpaths.length+cp.modulepaths.length>LIMITS.libraries)throw fail('The Java engine returned an unsupported classpath.');const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:buildFingerprint(root),sourceRoots:[],libraries:[],languages:[]};
  const conventional=project.tool==='java'?[]:['src/main/kotlin','src/test/kotlin','src/main/groovy','src/test/groovy'].map(folder=>path.join(root,folder)).filter(folder=>fs.existsSync(folder)&&!fs.lstatSync(folder).isSymbolicLink()&&fs.statSync(folder).isDirectory());
  const seenRoots=new Set(),languages=new Set();
  for(const source of [...new Set([...sources,...conventional])]){let sourceRoot;try{sourceRoot=workspacePath(source,roots);}catch{project.sourceRoots.push({id:id('source-unavailable',String(source)),path:String(source),unavailable:true,packages:[]});continue;}if(seenRoots.has(sourceRoot))continue;seenRoots.add(sourceRoot);const packages=new Map(),walk=(directory,depth=0)=>{if(depth>LIMITS.directoryDepth)throw fail('Logical Java browsing exceeds 64 directory levels.');const handle=fs.opendirSync(directory);try{let entry;while((entry=handle.readSync())!==null){if(++entries>LIMITS.entries)throw fail('Logical Java browsing exceeds 20000 directory entries.');if(cancelled(cancellation))throw fail('Java project refresh cancelled.');const file=path.join(directory,entry.name);if(entry.isSymbolicLink())continue;if(entry.isDirectory()){if(!['.git','node_modules','.gradle','.metadata'].includes(entry.name))walk(file,depth+1);continue;}if(!entry.isFile()||!/\.(?:java|kt|groovy)$/.test(entry.name))continue;const language=entry.name.endsWith('.kt')?'kotlin':entry.name.endsWith('.groovy')?'groovy':'java';languages.add(language);const st=fs.statSync(file);if(++files>LIMITS.files||st.size>LIMITS.fileBytes||(bytes+=st.size)>LIMITS.sourceBytes)throw fail('Logical Java browsing exceeds 8192 files, 1 MiB/file or 32 MiB total.');const pkg=packageName(fs.readFileSync(file,'utf8'),language),label=pkg===null?'(unresolved package)':pkg||'(default package)';if(!packages.has(label))packages.set(label,{id:id('package',[sourceRoot,label]),name:label,unresolved:pkg===null,files:[]});packages.get(label).files.push({id:id('file',file),name:entry.name,path:file,uri:pathToFileURL(file).href,language});}}finally{handle.closeSync();}};walk(sourceRoot);project.sourceRoots.push({id:id('source',sourceRoot),path:sourceRoot,name:path.relative(root,sourceRoot)||'.',packages:[...packages.values()].sort((a,b)=>a.name.localeCompare(b.name))});}
@@ -179,4 +215,4 @@ async function collectProjects({request,folders,cancellation}={}){const roots=wo
 function argumentsList(value=[]){if(!Array.isArray(value)||value.length>LIMITS.arguments||value.some(v=>typeof v!=='string'||v.includes('\0'))||Buffer.byteLength(JSON.stringify(value))>LIMITS.argumentBytes)throw fail('Use at most 64 arguments totaling 8 KiB.');return [...value];}
 function environment(value={}){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>LIMITS.environment||Buffer.byteLength(JSON.stringify(value))>LIMITS.environmentBytes)throw fail('Use at most 64 environment variables totaling 64 KiB.');for(const [k,v]of Object.entries(value))if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)||typeof v!=='string'||v.includes('\0'))throw fail('Invalid environment variable.');return{...value};}
 function splitArguments(text){const result=[];let value='',quote=null,active=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='\\'&&['"',"'",'\\'].includes(text[i+1])){value+=text[++i];active=true;}else if(quote){if(c===quote)quote=null;else value+=c;}else if(c==='"'||c==="'"){quote=c;active=true;}else if(/\s/.test(c)){if(active){result.push(value);value='';active=false;}}else{value+=c;active=true;}}if(quote)throw fail('Close the quoted argument.');if(active)result.push(value);return argumentsList(result);}
-module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};
+module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};

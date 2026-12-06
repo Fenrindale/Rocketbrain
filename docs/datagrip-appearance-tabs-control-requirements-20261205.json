@@ -1,0 +1,1245 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "sourceCapture": "docs/datagrip-ui-reference-controls-20261203.json",
+  "sourceRouteScope": "desktop/workbench/rocketbrainTitlebar.ts",
+  "baselineContextIds": [
+    "DG-095"
+  ],
+  "interpretation": "Each row is an official reference table label, not proof of an actionable control or its behavior.",
+  "countedInCanonicalP0ScreenGates": false,
+  "counts": {
+    "officialReferenceTableRows": 44,
+    "exactLabelSourceCandidates": 8,
+    "notLinkedInCurrentSettingsForms": 36,
+    "candidateGateCells": 308,
+    "pairedAcceptedGateCells": 0
+  },
+  "pages": [
+    {
+      "referencePage": "Appearance",
+      "referenceSettingsPath": [
+        "Appearance & Behavior",
+        "Appearance"
+      ],
+      "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
+      "referenceHtmlSha256": "9bbee8c4a99ef46c5a6ba4f339585bf59c3c6b1fb8015ee99d1c53e656ca4242",
+      "sourceFormId": "appearance",
+      "rowCount": 27,
+      "exactLabelSourceCandidates": 3,
+      "sourceFieldsWithoutExactReferenceLabel": [],
+      "rows": [
+        {
+          "id": "DG-AP-001",
+          "referenceTable": 1,
+          "referenceRow": 1,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Theme",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-002",
+          "referenceTable": 1,
+          "referenceRow": 2,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Different tool window background (available only for Islands themes)",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-003",
+          "referenceTable": 1,
+          "referenceRow": 3,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Sync with OS",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-004",
+          "referenceTable": 1,
+          "referenceRow": 4,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Editor color scheme",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-005",
+          "referenceTable": 1,
+          "referenceRow": 5,
+          "referenceSection": "DataGrip 2026.3 Help",
+          "referenceLabel": "Use custom font",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-006",
+          "referenceTable": 2,
+          "referenceRow": 1,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Compact mode",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "rocketbrain.workbench.compactMode",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-007",
+          "referenceTable": 2,
+          "referenceRow": 2,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Always show full path in window header",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-008",
+          "referenceTable": 2,
+          "referenceRow": 3,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Use project colors in main toolbar",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-009",
+          "referenceTable": 2,
+          "referenceRow": 4,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Drag-and-drop with Alt pressed only",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-010",
+          "referenceTable": 2,
+          "referenceRow": 5,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Smooth scrolling",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-011",
+          "referenceTable": 2,
+          "referenceRow": 6,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Enable mnemonics in controls",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-012",
+          "referenceTable": 2,
+          "referenceRow": 7,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Enable mnemonics in menu",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-013",
+          "referenceTable": 2,
+          "referenceRow": 8,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Display icons in menu items",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-014",
+          "referenceTable": 2,
+          "referenceRow": 9,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Main menu",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "rocketbrain.workbench.mainMenuPlacement.v1",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-015",
+          "referenceTable": 2,
+          "referenceRow": 10,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Keep popups open for toggle items",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-016",
+          "referenceTable": 2,
+          "referenceRow": 11,
+          "referenceSection": "UI Options",
+          "referenceLabel": "Background Image…",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-017",
+          "referenceTable": 3,
+          "referenceRow": 1,
+          "referenceSection": "Tree Views",
+          "referenceLabel": "Show indent guides",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-018",
+          "referenceTable": 3,
+          "referenceRow": 2,
+          "referenceSection": "Tree Views",
+          "referenceLabel": "Use smaller indents",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-019",
+          "referenceTable": 4,
+          "referenceRow": 1,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Show tool window bars",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "rocketbrain.workbench.toolWindowBarsVisible",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-020",
+          "referenceTable": 4,
+          "referenceRow": 2,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Show tool window names",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-021",
+          "referenceTable": 4,
+          "referenceRow": 3,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Widescreen tool window layout",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-022",
+          "referenceTable": 4,
+          "referenceRow": 4,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Side-by-side layout on the left",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-023",
+          "referenceTable": 4,
+          "referenceRow": 5,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Side-by-side layout on the right",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-024",
+          "referenceTable": 4,
+          "referenceRow": 6,
+          "referenceSection": "Tool Windows",
+          "referenceLabel": "Remember size for each tool window",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-025",
+          "referenceTable": 5,
+          "referenceRow": 1,
+          "referenceSection": "Presentation Mode",
+          "referenceLabel": "Zoom",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-026",
+          "referenceTable": 6,
+          "referenceRow": 1,
+          "referenceSection": "Antialiasing",
+          "referenceLabel": "IDE",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-AP-027",
+          "referenceTable": 6,
+          "referenceRow": 2,
+          "referenceSection": "Antialiasing",
+          "referenceLabel": "Editor",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        }
+      ]
+    },
+    {
+      "referencePage": "Editor Tabs",
+      "referenceSettingsPath": [
+        "Editor",
+        "General",
+        "Editor Tabs"
+      ],
+      "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
+      "referenceHtmlSha256": "0326c826bd4ecd89b7812c41d711731b90d198b53edc4616e2f89dacaf3a5850",
+      "sourceFormId": "editor-tabs",
+      "rowCount": 17,
+      "exactLabelSourceCandidates": 5,
+      "sourceFieldsWithoutExactReferenceLabel": [
+        {
+          "label": "When one row does not fit",
+          "setting": "workbench.editor.tabSizing"
+        }
+      ],
+      "rows": [
+        {
+          "id": "DG-ET-001",
+          "referenceTable": 1,
+          "referenceRow": 1,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Tab placement",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "workbench.editor.showTabs",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-002",
+          "referenceTable": 1,
+          "referenceRow": 2,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show tabs in",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "workbench.editor.wrapTabs",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-003",
+          "referenceTable": 1,
+          "referenceRow": 3,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show pinned tabs in a separate row",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "workbench.editor.pinnedTabsOnSeparateRow",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-004",
+          "referenceTable": 1,
+          "referenceRow": 4,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show file icon",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "workbench.editor.showIcons",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-005",
+          "referenceTable": 1,
+          "referenceRow": 5,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show file extension",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-006",
+          "referenceTable": 1,
+          "referenceRow": 6,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show directory for non-unique file names",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-007",
+          "referenceTable": 1,
+          "referenceRow": 7,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Mark modified (*)",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-008",
+          "referenceTable": 1,
+          "referenceRow": 8,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Show full path on mouse hover",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-009",
+          "referenceTable": 1,
+          "referenceRow": 9,
+          "referenceSection": "Appearance",
+          "referenceLabel": "Close button position",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-010",
+          "referenceTable": 2,
+          "referenceRow": 1,
+          "referenceSection": "Tab Order",
+          "referenceLabel": "Sort tabs alphabetically",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-011",
+          "referenceTable": 2,
+          "referenceRow": 2,
+          "referenceSection": "Tab Order",
+          "referenceLabel": "Open new tabs at the end",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-012",
+          "referenceTable": 3,
+          "referenceRow": 1,
+          "referenceSection": "Opening Policy",
+          "referenceLabel": "Enable preview tab",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "possible-bounded-correspondence",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": "workbench.editor.enablePreview",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-013",
+          "referenceTable": 4,
+          "referenceRow": 1,
+          "referenceSection": "Closing Policy",
+          "referenceLabel": "Tab limit",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-014",
+          "referenceTable": 4,
+          "referenceRow": 2,
+          "referenceSection": "Closing Policy",
+          "referenceLabel": "When tabs exceed the limit:",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-015",
+          "referenceTable": 4,
+          "referenceRow": 3,
+          "referenceSection": "Closing Policy",
+          "referenceLabel": "When the current tab is closed, activate",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-016",
+          "referenceTable": 5,
+          "referenceRow": 1,
+          "referenceSection": "Database",
+          "referenceLabel": "Always show qualified names for database objects in tab titles",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        },
+        {
+          "id": "DG-ET-017",
+          "referenceTable": 5,
+          "referenceRow": 2,
+          "referenceSection": "Database",
+          "referenceLabel": "Shorten datasource and object names in tab titles",
+          "evidenceLevel": "official-reference-table-label-only",
+          "controlType": "unknown",
+          "behavior": "unknown-until-original-input",
+          "currentSourceEntry": {
+            "status": "not-linked-in-current-settings-form",
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "setting": null,
+            "note": "This scoped form check is not a whole-repository implementation verdict."
+          },
+          "originalInstalledObservation": "not-observed-for-this-row",
+          "rocketbrainInstalledObservation": "not-observed-for-this-row",
+          "pairedAcceptanceGates": {
+            "entryPoint": "pending",
+            "enabledConditions": "pending",
+            "dialogOrPopup": "pending",
+            "inputAndCancel": "pending",
+            "errorOutcome": "pending",
+            "successOutcome": "pending",
+            "restartOrPersistence": "pending"
+          }
+        }
+      ]
+    }
+  ]
+}

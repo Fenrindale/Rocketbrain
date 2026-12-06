@@ -6,28 +6,49 @@ const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
 const candidates = require(path.join(root, 'docs/workflow-screen-candidates-052.json'));
+const newCandidates = require(path.join(root, 'docs/workflow-screen-candidates-068.json'));
 const trace = require(path.join(root, 'docs/workflow-screen-traceability-050.json'));
 const previous = require(path.join(root, 'docs/workflow-screen-proposals-050.json'));
 const selected = require(path.join(root, 'docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json'));
 const seven = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 
-test('new candidates are traceable to unresolved workflow IDs without changing canonical counts', () => {
+test('earlier candidates remain traceable as the canonical workflow ledger grows', () => {
   const workflowRows = new Map(trace.rows.map(row => [row.id, row]));
   const workflowIds = [...candidates.candidateLinks.map(row => row.workflowId),
     ...candidates.proposals.flatMap(row => row.workflowIds)];
   assert.equal(new Set(workflowIds).size, workflowIds.length);
   assert.equal(workflowIds.length, 18);
   for (const id of workflowIds) {
-    assert.equal(workflowRows.get(id)?.classification, 'missing-or-uncertain', id);
+    assert.ok(['missing-or-uncertain', 'source-only'].includes(workflowRows.get(id)?.classification), id);
+    assert.deepEqual(workflowRows.get(id)?.selectedScreenIds, [], id);
     assert.equal(workflowRows.get(id)?.pairedInstalledAcceptedGateCount, 0, id);
+  }
+  assert.deepEqual(newCandidates.proposals.map(row => row.workflowId).sort(),
+    ['IDEA-WF-DECLARATION-NAVIGATION-001', 'IDEA-WF-PROJECT-ANALYSIS-001']);
+  for (const proposal of newCandidates.proposals) {
+    assert.ok(!workflowIds.includes(proposal.workflowId), proposal.workflowId);
+    const row = workflowRows.get(proposal.workflowId);
+    if (proposal.workflowId === 'IDEA-WF-DECLARATION-NAVIGATION-001') {
+      assert.equal(row?.classification, 'screen-covered', proposal.workflowId);
+      assert.deepEqual(row.selectedScreenIds, ['P0-SCREEN-046']);
+      assert.deepEqual(row.proposedScreenIds, []);
+    } else {
+      assert.equal(row?.classification, 'source-only', proposal.workflowId);
+      assert.deepEqual(row.proposedScreenIds, [proposal.id], proposal.workflowId);
+    }
+    assert.equal(row.pairedInstalledAcceptedGateCount, 0, proposal.workflowId);
   }
   assert.deepEqual(candidates.canonicalCountsUnchanged, {
     workflowGroups: 181, selectedScreenContracts: 45, selectedScreenGates: 315,
     pairedInstalledAcceptedSelectedScreenGates: 0
   });
-  assert.equal(trace.counts.screenCovered, 21);
-  assert.equal(trace.counts.missingOrUncertain, 160);
+  assert.equal(trace.counts.screenCovered, 22);
+  assert.equal(trace.rows.length, 184);
+  assert.equal(trace.counts.workflowGroups, 184);
+  assert.equal(trace.counts.sourceOnly, 24);
+  assert.equal(trace.counts.missingOrUncertain, 138);
+  assert.equal(trace.counts.proposedScreenContracts, 4);
 });
 
 test('every proposed screen has seven concrete gates and zero installed acceptance', () => {

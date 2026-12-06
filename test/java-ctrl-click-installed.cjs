@@ -8,14 +8,23 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { collectDefinitionPhases } = require('./helpers/java-navigation-log.cjs');
+const { readyForCtrlClick } = require('./helpers/java-ctrl-click-monitor.cjs');
+const { isolatedDesktopEnvironment } = require('./helpers/isolated-desktop-env.cjs');
 
 const [executable, evidenceParent] = process.argv.slice(2);
 const databaseMode = process.env.RB_CTRL_CLICK_MODE === 'datagrip';
 const expectBlocked = process.env.RB_CTRL_CLICK_EXPECT_BLOCKED === '1';
+const multiCursorModifier = process.env.RB_CTRL_CLICK_MULTI_CURSOR_MODIFIER;
+assert.ok(multiCursorModifier === undefined || ['alt', 'ctrlCmd'].includes(multiCursorModifier),
+  'RB_CTRL_CLICK_MULTI_CURSOR_MODIFIER must be alt or ctrlCmd.');
 const earlyClick = process.env.RB_CTRL_CLICK_EARLY === '1';
 const verifyBackAndShortcut = process.env.RB_CTRL_CLICK_VERIFY_BACK === '1';
 const gradle84 = process.env.RB_CTRL_CLICK_FIXTURE === 'gradle84';
 const coldGradle = gradle84 && process.env.RB_CTRL_CLICK_COLD_GRADLE === '1';
+// Diagnostic mode measures the mouse request before making a direct definition
+// probe. Ordinary readiness polling itself sends definition requests, so it
+// cannot attribute a later request in the Java log to the Ctrl+click.
+const diagnostic = process.env.RB_CTRL_CLICK_DIAGNOSTIC === '1';
 const gradleDelayMs = Number(process.env.RB_CTRL_CLICK_GRADLE_DELAY_MS || 0);
 assert.ok(Number.isInteger(gradleDelayMs) && gradleDelayMs >= 0 && gradleDelayMs <= 60000,
   'Gradle import delay must be between 0 and 60000 milliseconds.');
@@ -38,6 +47,7 @@ const definitionTrace = () => collectDefinitionPhases(path.join(profile, 'logs')
 const project = path.join(evidence, 'project');
 const driver = path.join(evidence, 'driver');
 const monitor = path.join(evidence, 'monitor.json');
+const probe = path.join(evidence, 'probe');
 const quit = path.join(evidence, 'quit');
 for (const folder of [path.join(profile, 'User'), driver]) fs.mkdirSync(folder, { recursive: true });
 if (gradle84) {
@@ -87,6 +97,7 @@ fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
   'rocketbrain.java.enabled': true,
   'rocketbrain.java.javaHome': javaHome,
   'rocketbrain.java.serverPath': serverPath,
+  ...(multiCursorModifier && { 'editor.multiCursorModifier': multiCursorModifier }),
   ...(gradle84 && { 'rocketbrain.java.gradleHome': fs.realpathSync(process.env.RB_CTRL_CLICK_GRADLE_HOME) }),
   'security.workspace.trust.enabled': false,
   'telemetry.telemetryLevel': 'off',
@@ -111,6 +122,7 @@ exports.activate = async context => {
   const document = await vscode.workspace.openTextDocument(file);
   await vscode.window.showTextDocument(document);
   let busy = false;
+  let lastProbeId, lastProbeResult;
   const timer = setInterval(async () => {
     if (fs.existsSync(process.env.RB_CTRL_CLICK_QUIT)) {
       clearInterval(timer);
@@ -132,15 +144,24 @@ exports.activate = async context => {
         activeLanguage: vscode.window.activeTextEditor?.document.languageId,
         active: vscode.window.activeTextEditor?.document.uri.toString(),
       };
-      if (report.active === file.toString() && process.env.RB_CTRL_CLICK_EARLY !== '1') {
+      const requestedProbe = process.env.RB_CTRL_CLICK_DIAGNOSTIC === '1' &&
+        fs.existsSync(process.env.RB_CTRL_CLICK_PROBE)
+          ? fs.readFileSync(process.env.RB_CTRL_CLICK_PROBE, 'utf8') : undefined;
+      if ((report.active === file.toString() && process.env.RB_CTRL_CLICK_EARLY !== '1' &&
+        process.env.RB_CTRL_CLICK_DIAGNOSTIC !== '1') || requestedProbe && requestedProbe !== lastProbeId) {
         const needle = process.env.RB_CTRL_CLICK_NEEDLE;
         const offset = document.getText().indexOf(needle) + needle.lastIndexOf('.') + 2;
         const position = document.positionAt(offset);
         const targets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', file, position);
-        report.definitionTargets = targets.map(item => ({
+        lastProbeResult = { id: requestedProbe, targets: targets.map(item => ({
           uri: (item.targetUri || item.uri).toString(),
           range: item.targetRange || item.range,
-        }));
+        })) };
+        lastProbeId = requestedProbe;
+      }
+      if (lastProbeResult) {
+        report.definitionTargets = lastProbeResult.targets;
+        if (lastProbeResult.id) report.definitionProbeId = lastProbeResult.id;
       }
       fs.writeFileSync(process.env.RB_CTRL_CLICK_MONITOR + '.tmp', JSON.stringify(report));
       fs.renameSync(process.env.RB_CTRL_CLICK_MONITOR + '.tmp', process.env.RB_CTRL_CLICK_MONITOR);
@@ -152,12 +173,12 @@ exports.activate = async context => {
 };
 `);
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-  name !== 'ELECTRON_RUN_AS_NODE' && !/^(GIT_|ROCKETBRAIN_)/i.test(name)));
-Object.assign(env, {
+const env = isolatedDesktopEnvironment(process.env, {
   RB_CTRL_CLICK_FILE: path.join(project, sourceFile),
   RB_CTRL_CLICK_NEEDLE: methodCall,
   RB_CTRL_CLICK_EARLY: earlyClick ? '1' : '0',
+  RB_CTRL_CLICK_DIAGNOSTIC: diagnostic ? '1' : '0',
+  RB_CTRL_CLICK_PROBE: probe,
   RB_CTRL_CLICK_MODE: databaseMode ? 'datagrip' : 'intellij',
   RB_CTRL_CLICK_MONITOR: monitor, RB_CTRL_CLICK_QUIT: quit,
   GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0'
@@ -238,6 +259,54 @@ async function main() {
       const overlay = page.locator('.rb-first-run-backdrop:visible');
       if (await overlay.count()) await overlay.getByRole('button', { name: /Skip Import/i }).click();
     }
+    if (diagnostic) {
+      // Keep the direct provider probe out of the mouse interval. Otherwise
+      // its definition request is indistinguishable from a Ctrl+click request.
+      const before = await waitFor(() => {
+        const report = readMonitor();
+        return report?.active?.endsWith('/' + path.basename(sourceFile)) && report;
+      }, 30000, 'The Java source did not become the active editor.');
+      const phasesBefore = definitionTrace();
+      await page.screenshot({ path: path.join(evidence, 'diagnostic-before.png') });
+      const point = await invocationPoint(page);
+      await page.keyboard.down('Control');
+      let hover, phasesAfterHover;
+      try {
+        await page.mouse.move(point.x, point.y);
+        await delay(900);
+        hover = await page.evaluate(({ x, y }) => {
+          const hit = document.elementFromPoint(x, y);
+          return { cursor: hit && getComputedStyle(hit).cursor,
+            linkCount: document.querySelectorAll('.editor-instance .view-line .goto-definition-link').length,
+            hoverCount: [...document.querySelectorAll('.monaco-hover, .content-hover')]
+              .filter(item => item.getClientRects().length).length };
+        }, point);
+        await page.screenshot({ path: path.join(evidence, 'diagnostic-hover.png') });
+        phasesAfterHover = definitionTrace();
+        await page.mouse.click(point.x, point.y);
+      } finally { await page.keyboard.up('Control'); }
+      await delay(2000);
+      const afterClick = readMonitor();
+      const phasesAfterClick = definitionTrace();
+      await page.screenshot({ path: path.join(evidence, 'diagnostic-after-click.png') });
+      const probeId = String(Date.now());
+      fs.writeFileSync(probe, probeId);
+      const afterProbe = await waitFor(() => {
+        const report = readMonitor();
+        return report?.definitionProbeId === probeId || report?.error ? report : null;
+      }, 190000, 'The direct definition provider probe did not finish.');
+      const result = { installedVersion: product.rocketbrainDesktop?.extensionVersion,
+        before, point, hover, phasesBefore, phasesAfterHover, afterClick, phasesAfterClick,
+        afterProbe, phasesAfterProbe: definitionTrace() };
+      fs.writeFileSync(path.join(evidence, 'diagnostic.json'), JSON.stringify(result, null, 2));
+      console.log('DIAGNOSTIC CAPTURED: ' + JSON.stringify({
+        activeLanguage: before.activeLanguage, modifier: before.modifier,
+        hover, activeAfterClick: afterClick?.active,
+        hoverIntervalEvents: phasesAfterHover.events.length - phasesBefore.events.length,
+        clickIntervalEvents: phasesAfterClick.events.length - phasesAfterHover.events.length,
+        directDefinitionTargets: afterProbe?.definitionTargets?.length ?? null }));
+      return;
+    }
     if (earlyClick) {
       const initial = await waitFor(() => {
         const report = readMonitor();
@@ -285,12 +354,12 @@ async function main() {
         modifier: blocked.modifier, definitions: blocked.definitionTargets }));
       return;
     }
-    const before = await waitFor(() => {
-      const report = readMonitor();
-      return report?.state?.ready && report.definitionTargets?.some(item => item.uri.includes(definitionFile)) && report;
-    }, 180000, 'Java definition provider did not resolve ' + methodCall + '.');
-    assert.equal(before.modifier, 'alt', 'The default modifier must allow Ctrl+click navigation.');
-    assert.equal(before.modifierGlobal, undefined, 'The test must use the unmodified default gesture.');
+    const before = await waitFor(() => readyForCtrlClick(readMonitor(), sourceFile, definitionFile),
+      180000, 'Java definition provider did not resolve ' + methodCall + '.');
+    assert.equal(before.modifier, multiCursorModifier || 'alt',
+      'The isolated profile must apply the requested multi-cursor modifier.');
+    assert.equal(before.modifierGlobal, multiCursorModifier,
+      'The isolated profile must expose the requested global gesture setting.');
     if (developmentExtension) assert.equal(fs.realpathSync(before.extensionPath), developmentExtension,
       'The installed test must activate the rebuilt development extension.');
     if (gradle84) {

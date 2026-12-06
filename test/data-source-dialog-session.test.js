@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {providers,providerFor}=require('../src/db/data-source-provider-catalog');
 const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
 const {registerConnectionProfiles}=require('../src/db/connection-profiles-vscode');
+const {createConnectionProfiles}=require('../src/db/connection-profiles');
 const {postgresqlRoute}=require('../src/db/postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('../src/db/mysql-jdbc-endpoint');
 
@@ -21,13 +22,26 @@ function manager(initial=[]){
    return {database:request.profile.database,serverVersion:'8.4'};
   },
   async save(request){calls.push({type:'save',profile:structuredClone(request.profile),
-   rememberPassword:request.rememberPassword,verify:request.verify,password:request.password,
-   expectedRevision:request.expectedRevision});
+   rememberPassword:request.rememberPassword,passwordPolicy:request.passwordPolicy,
+   verify:request.verify,password:request.password,
+   expectedRevision:request.expectedRevision,duplicateSourceId:request.duplicateSourceId});
    if(request.profile.name===api.failOnSaveName)throw Object.assign(Error('Could not save this data source.'),{code:'ROCKETBRAIN_PROFILE'});
    const old=rows.get(request.profile.id);
    if(old&&old.revision!==request.expectedRevision)throw Object.assign(Error('The profile edit is stale.'),{code:'ROCKETBRAIN_PROFILE'});
    const row={id:request.profile.id,profile:structuredClone(request.profile),
-    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true};
+    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true,
+    passwordPolicy:request.passwordPolicy};
+   rows.set(row.id,row);return structuredClone(row);
+  },
+  async duplicate(request){calls.push({type:'duplicate',id:request.id,revision:request.revision,
+   profile:structuredClone(request.profile)});
+   const source=rows.get(request.id);
+   if(!source||source.revision!==request.revision)
+    throw Object.assign(Error('The saved profile changed.'),{code:'ROCKETBRAIN_PROFILE'});
+   if(rows.has(request.profile.id))throw Error('The duplicate identity already exists.');
+   const row={id:request.profile.id,profile:structuredClone(request.profile),revision:1,
+    hasSavedPassword:source.hasSavedPassword===true,
+    passwordPolicy:source.passwordPolicy||(source.hasSavedPassword?'forever':'never')};
    rows.set(row.id,row);return structuredClone(row);
   },
   async remove(request){calls.push({type:'remove',...request});rows.delete(request.id);return {removed:true};}
@@ -35,7 +49,191 @@ function manager(initial=[]){
  return api;
 }
 
-test('51 official provider tiers remain separate from central dialog implementation',()=>{
+function schemaFixture(engine='mysql'){
+ const profile={...base(),provider:engine};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const active={id:profile.id};
+ const live={connection:'catalog-1',epoch:4,database:'app',generation:1};
+ const selected=['app'],commits=[];
+ const catalog={
+  currentOffer:()=>({...live}),
+  async visibleSchemas(){return {names:['app','audit','reporting'],truncated:false,kinds:[]};},
+  selection:()=>({schemas:[...selected],excluded:[]}),
+  async select(names,offer){
+   if(JSON.stringify(offer)!==JSON.stringify(live))throw Error('The schema catalog changed.');
+   commits.push([...names]);selected.splice(0,selected.length,...names);live.generation++;
+   return [...names];
+  }
+ };
+ const database={activeConnectionProfile:()=>({...active})};
+ const open=()=>createDataSourceDialogSession(profiles,{selectedId:profile.id,schemaCatalog:catalog,database});
+ return {profile,profiles,active,live,selected,commits,catalog,database,open};
+}
+
+test('central MySQL and MariaDB drafts default to one shared session without changing saved legacy sources',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine});
+  assert.equal(dialog.snapshot().selected.profile.sessionControl,'single-shared');
+  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
+  const tested=await dialog.dispatch({action:'test',password:'temporary'});
+  assert.equal(tested.selected.test.ok,true);
+  assert.equal(profiles.calls[0].profile.sessionControl,'single-shared');
+  assert.equal(profiles.list().length,0);
+  await dialog.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,0);
+
+  const legacy={...base(),provider:engine};
+  const saved=manager([{id:legacy.id,profile:legacy,revision:1,hasSavedPassword:false}]);
+  const existing=createDataSourceDialogSession(saved,{selectedId:legacy.id});
+  assert.equal(existing.snapshot().selected.profile.sessionControl,undefined);
+  assert.deepEqual(existing.snapshot().pendingSessionModeChanges,[]);
+  await existing.dispatch({action:'cancel'});
+  assert.equal(saved.list()[0].profile.sessionControl,undefined);
+ }
+});
+
+test('central Apply Changes requires No or Yes for a connected session mode edit before saving',async()=>{
+ const profile={...base(),provider:'mysql',sessionControl:'single-shared'};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const decisions=[];
+ const originalSave=profiles.save;
+ profiles.save=async request=>{decisions.push(request.sessionModeApply);return originalSave(request);};
+ const database={activeConnectionProfile:()=>({id:profile.id}),hasProfileConsole:()=>false};
+ let dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ let state=await dialog.dispatch({action:'edit',values:{sessionControl:'shared-introspection'}});
+ assert.deepEqual(state.pendingSessionModeChanges,[{id:profile.id,name:profile.name,
+  from:'single-shared',to:'shared-introspection'}]);
+ assert.equal(state.selected.profile.sessionControl,'shared-introspection');
+ state=await dialog.dispatch({action:'test',password:'temporary'});
+ assert.equal(state.selected.test.ok,true);
+ assert.equal(profiles.list()[0].profile.sessionControl,'single-shared');
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.match(state.problem.message,/Choose No or Yes/);
+ assert.deepEqual(decisions,[]);
+ state=await dialog.dispatch({action:'apply',sessionModeApplyById:{[profile.id]:'keep'}});
+ assert.equal(state.lastApply.failed,false);
+ assert.deepEqual(decisions,['keep']);
+ assert.equal(profiles.list()[0].profile.sessionControl,'shared-introspection');
+ await dialog.dispatch({action:'cancel'});
+
+ dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ await dialog.dispatch({action:'edit',values:{sessionControl:'dedicated'}});
+ await dialog.dispatch({action:'cancel'});
+ assert.equal(profiles.list()[0].profile.sessionControl,'shared-introspection');
+ dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ await dialog.dispatch({action:'edit',values:{sessionControl:'dedicated'}});
+ state=await dialog.dispatch({action:'apply',sessionModeApplyById:{[profile.id]:'disconnect'}});
+ assert.equal(state.lastApply.failed,false);
+ assert.deepEqual(decisions,['keep','disconnect']);
+ assert.equal(profiles.list()[0].profile.sessionControl,'dedicated');
+});
+
+test('MySQL and MariaDB Schemas tab stages the same catalog selection until Apply or OK',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const f=schemaFixture(engine);
+  let dialog=f.open();
+  let state=await dialog.dispatch({action:'tab',value:'Schemas'});
+  assert.deepEqual(state.schemaSelection.names,['app','audit','reporting']);
+  assert.deepEqual(state.schemaSelection.selected,['app']);
+  assert.equal(state.schemaSelection.available,true);
+  state=await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+  assert.equal(state.actions.apply,true);
+  assert.deepEqual(f.selected,['app']);
+  state=await dialog.dispatch({action:'test'});
+  assert.equal(state.selected.test.ok,true);
+  assert.deepEqual(f.selected,['app']);
+  await dialog.dispatch({action:'cancel'});
+  assert.deepEqual(f.selected,['app']);
+  assert.deepEqual(f.commits,[]);
+
+  dialog=f.open();
+  await dialog.dispatch({action:'tab',value:'Schemas'});
+  await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  state=await dialog.dispatch({action:'apply'});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(f.commits,[['app','audit']]);
+  assert.equal(state.schemaSelection.dirty,false);
+  assert.equal(state.actions.apply,false);
+  assert.deepEqual(state.lastApply,{attempted:1,applied:1,partial:false,failed:false});
+  assert.equal(f.profiles.calls.filter(call=>call.type==='save').length,0);
+  await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(await dialog.dispatch({action:'ok'}),{closed:true,applied:true});
+  assert.deepEqual(f.selected,['app','audit','reporting']);
+ }
+});
+
+test('Schemas tab rejects stale profile revision, switched connection and unsaved source edits',async()=>{
+ const f=schemaFixture(),dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await assert.rejects(dialog.dispatch({action:'edit',values:{name:'Changed'}}),
+  /Apply the schema selection/);
+ await f.profiles.save({profile:f.profile,expectedRevision:1,rememberPassword:false});
+ let state=await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+
+ const switched=f.open();
+ await switched.dispatch({action:'tab',value:'Schemas'});
+ await switched.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ f.active.id='other-source';
+ state=await switched.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+ f.active.id=f.profile.id;
+ const edited=f.open();
+ await edited.dispatch({action:'edit',values:{name:'Changed'}});
+ state=await edited.dispatch({action:'tab',value:'Schemas'});
+ assert.equal(state.schemaSelection.available,false);
+ assert.match(state.schemaSelection.note,/Apply the connection settings/);
+ await edited.dispatch({action:'cancel'});
+});
+
+test('a profile saved before a catalog change is reported as partial Apply without committing schemas',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Other source edited'}});
+ const save=f.profiles.save;
+ f.profiles.save=async request=>{const result=await save(request);f.live.generation++;return result;};
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:1,partial:true,failed:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source edited');
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+});
+
+test('failed profile Apply leaves a staged schema selection uncommitted',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Rejected source'}});
+ f.profiles.failOnSaveName='Rejected source';
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:0,partial:false,failed:true});
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source');
+});
+
+test('51 documented provider tiers remain separate from bounded and setup-only central routes',()=>{
  const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
   .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
  assert.equal(providers.length,51);
@@ -44,12 +242,18 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['DuckDB','H2','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+  ['Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server',
+   'Microsoft SQL Server LocalDB','MySQL','Oracle','PostgreSQL','SQLite','Firebird']);
+ assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
+ assert.equal(providerFor('CockroachDB').rocketbrainDialogStatus,'cockroach-default-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');
+ assert.equal(providerFor('HSQLDB').rocketbrainDialogStatus,'hsqldb-jdbc-central');
+ assert.equal(providerFor('Firebird').rocketbrainDialogStatus,'firebird-basic-jdbc-central');
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');
  assert.equal(providerFor('Microsoft SQL Server').rocketbrainDialogStatus,'sqlserver-default-central');
+ assert.equal(providerFor('Microsoft SQL Server LocalDB').rocketbrainDialogStatus,'localdb-setup-only');
  assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'oracle-jdbc-central');
 });
 
@@ -69,6 +273,60 @@ test('MySQL and MariaDB start with their observed default General values without
   assert.equal(state.selected.passwordPolicy,'forever');
   assert.equal(profiles.list().length,0);
  }
+});
+
+test('MySQL and MariaDB comments stay in drafts until Apply and survive selection, reopen, duplicate and removal',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager();
+  const cancelled=createDataSourceDialogSession(profiles,{engine});
+  await cancelled.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'Reporting source'}});
+  assert.equal(cancelled.snapshot().selected.profile.comment,'Reporting source');
+  await cancelled.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,0);
+
+  const dialog=createDataSourceDialogSession(profiles,{engine});
+  const id=dialog.snapshot().selectedId;
+  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'  Reporting source  '}});
+  await dialog.dispatch({action:'passwordPolicy',value:'never'});
+  let state=await dialog.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+  await dialog.dispatch({action:'cancel'});
+
+  const reopened=createDataSourceDialogSession(profiles,{selectedId:id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  state=await reopened.dispatch({action:'duplicate'});
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  const copyId=state.selectedId;
+  await reopened.dispatch({action:'edit',values:{comment:'Staging source'}});
+  state=await reopened.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().find(row=>row.id===copyId).profile.comment,'Staging source');
+  assert.equal(profiles.list().find(row=>row.id===id).profile.comment,'Reporting source');
+  await reopened.dispatch({action:'select',id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  await reopened.dispatch({action:'remove'});
+  await reopened.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,2);
+
+  const cleanup=createDataSourceDialogSession(profiles,{selectedId:copyId});
+  await cleanup.dispatch({action:'remove'});
+  state=await cleanup.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().some(row=>row.id===copyId),false);
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+ }
+});
+
+test('MySQL comment edit rejects credentials and oversized or multiline text before a draft changes',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mysql'});
+ for(const comment of ['password=private','jdbc:mysql://user:private@localhost:3306/app',
+  ['-----BEGIN','PRIVATE KEY-----'].join(' '),'x'.repeat(1025),'first\nsecond']){
+  await assert.rejects(dialog.dispatch({action:'edit',values:{comment}}));
+  assert.equal(dialog.snapshot().selected.profile.comment,undefined);
+ }
+ assert.equal(profiles.calls.length,0);
 });
 
 test('an explicit missing source never selects a different saved profile',async()=>{
@@ -206,12 +464,12 @@ test('new source Test does not persist; Apply stores metadata without connection
  assert.equal(state.actions.apply,false);
 });
 
-test('Cancel discards new and edited drafts without deleting a stored source or copying a password',async()=>{
+test('Cancel discards a staged duplicate without creating a credential',async()=>{
  const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:true};
  const profiles=manager([saved]),dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
  let state=await dialog.dispatch({action:'duplicate'});
  assert.equal(state.selected.profile.name,'Local dev [2]');
- assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.selected.passwordPolicy,'forever');
  assert.equal(state.selected.hasSavedPassword,false);
  await dialog.dispatch({action:'edit',values:{name:'Another'}});
  await dialog.dispatch({action:'remove'});
@@ -232,7 +490,7 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
  assert.equal(state.selected.profile.name,'Local dev [2]');
  assert.equal(state.dataSources.find(row=>row.id===state.selectedId).created,true);
  assert.equal(state.selected.hasSavedPassword,false);
- assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.selected.passwordPolicy,'forever');
  assert.equal(state.actions.apply,true);
  assert.equal(profiles.list().length,1);
  assert.deepEqual(await cancelled.dispatch({action:'cancel'}),{closed:true,applied:false});
@@ -247,7 +505,9 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
  assert.equal(profiles.list().length,2);
  const copy=profiles.list().find(row=>row.id!==saved.id);
  assert.equal(copy.profile.name,'Local dev staging');
- assert.equal(copy.hasSavedPassword,false);
+ assert.equal(copy.hasSavedPassword,true);
+ assert.equal(profiles.calls.filter(call=>call.type==='duplicate').length,1);
+ assert.equal(profiles.calls.filter(call=>call.type==='save').length,0);
  assert.deepEqual(await applied.dispatch({action:'cancel'}),{closed:true,applied:true});
  assert.equal(profiles.list().length,2);
 
@@ -258,6 +518,105 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
   {selectedId:saved.id,startDuplicate:true});
  assert.equal(sameName.snapshot().selected.profile.name,'Local dev [3]');
  await sameName.dispatch({action:'cancel'});
+});
+
+test('Data Sources Ctrl+D copies a same-project MySQL credential only after Apply',async t=>{
+ const values=new Map(),secretValues=new Map();
+ const profiles=createConnectionProfiles({
+  state:{get:(key,fallback)=>values.get(key)??fallback,
+   async update(key,value){values.set(key,structuredClone(value));}},
+  secrets:{get:async key=>secretValues.get(key),
+   store:async(key,value)=>{secretValues.set(key,value);},
+   delete:async key=>{secretValues.delete(key);}},
+  isTrusted:()=>true,connect:async()=>{},disconnect:async()=>{},
+  createService:()=>({async metadata(){return {database:'app',tables:[],views:[]};},
+   async _metadataQuery(sql){return {rows:sql.startsWith('SELECT VERSION')
+    ?[['8.4','app','dev@localhost']]:[['app']]};},async dispose(){}})
+ });
+ t.after(()=>profiles.dispose());
+ const source=await profiles.save({profile:{...base(),provider:'mysql'},
+  password:'same-project-secret',rememberPassword:true});
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:source.id,startDuplicate:true});
+ let state=dialog.snapshot();
+ assert.equal(state.selected.passwordPolicy,'forever');
+ assert.equal(state.selected.hasSavedPassword,false);
+ assert.equal(JSON.stringify(state).includes('same-project-secret'),false);
+ assert.equal(secretValues.size,1);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.list().length,2);
+ assert.equal(secretValues.size,2);
+ const copy=profiles.list().find(row=>row.id!==source.id);
+ assert.equal(copy.hasSavedPassword,true);
+ assert.equal(copy.verifiedAt,null);
+ assert.equal(await profiles.availablePassword(copy.id),true);
+ assert.equal(JSON.stringify([...values]).includes('same-project-secret'),false);
+ assert.equal(JSON.stringify(state).includes('same-project-secret'),false);
+});
+
+test('removing the original and applying its staged duplicate fails before either write',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id,startDuplicate:true});
+ await dialog.dispatch({action:'select',id:saved.id});
+ await dialog.dispatch({action:'remove'});
+ const state=await dialog.dispatch({action:'apply'});
+ assert.match(state.problem.message,/Apply the duplicate before removing/);
+ assert.equal(state.lastApply.applied,0);
+ assert.equal(profiles.list().length,1);
+ assert.equal(profiles.calls.length,0);
+});
+
+test('a duplicate of an edited saved source applies before the source revision changes',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ await dialog.dispatch({action:'edit',values:{name:'Local dev renamed'}});
+ const duplicate=await dialog.dispatch({action:'duplicate'});
+ assert.equal(duplicate.selected.profile.name,'Local dev renamed [2]');
+ const state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(state.lastApply.applied,2);
+ assert.equal(state.lastApply.partial,false);
+ assert.equal(profiles.calls[0].type,'duplicate');
+ assert.equal(profiles.calls[1].type,'save');
+ assert.equal(profiles.list().length,2);
+});
+
+test('a duplicate of a pending password edit uses that new password for both staged sources',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ await dialog.dispatch({action:'edit',values:{name:'Local dev renamed'}});
+ const copy=await dialog.dispatch({action:'duplicate'});
+ const state=await dialog.dispatch({action:'apply',credentialsById:{
+  [saved.id]:{password:'new-project-secret'}}});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.calls.filter(call=>call.type==='duplicate').length,0);
+ const saves=profiles.calls.filter(call=>call.type==='save');
+ assert.deepEqual(saves.map(call=>call.profile.id),[copy.selectedId,saved.id]);
+ assert.deepEqual(saves.map(call=>call.password),['new-project-secret','new-project-secret']);
+ assert.equal(JSON.stringify(state).includes('new-project-secret'),false);
+});
+
+test('a global source copy with changed password policy keeps its source scope on Apply',async()=>{
+ const profile=base();
+ const saved={id:profile.id,profile,revision:1,scope:'global',
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ assert.equal(dialog.snapshot().selected.scope,'global');
+ const staged=await dialog.dispatch({action:'duplicate'});
+ assert.equal(staged.selected.scope,'global');
+ assert.equal(staged.dataSources.at(-1).scope,'global');
+ await dialog.dispatch({action:'passwordPolicy',value:'never'});
+ const applied=await dialog.dispatch({action:'apply'});
+ assert.equal(applied.problem,null);
+ assert.equal(profiles.calls.at(-1).type,'save');
+ assert.equal(profiles.calls.at(-1).duplicateSourceId,saved.id);
 });
 
 test('numbered duplicate reserves suffix space within the 120-character profile name limit',async()=>{
@@ -295,22 +654,28 @@ test('removal is deferred until Apply and uses the observed revision',async()=>{
  assert.equal(profiles.list().length,0);
 });
 
-test('unimplemented password lifetimes are visible errors and cannot silently become Forever',async()=>{
+test('MySQL family forwards session and run lifetimes without silently selecting Forever',async()=>{
  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
  let state=dialog.snapshot();
  assert.equal(state.selected.engine,'mariadb');
  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
  await dialog.dispatch({action:'passwordPolicy',value:'forSession'});
- state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/not implemented/);
- assert.equal(profiles.list().length,0);
- await dialog.dispatch({action:'passwordPolicy',value:'forever'});
  state=await dialog.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'saved-secret'}}});
  assert.equal(state.problem,null);
  assert.equal(profiles.list().length,1);
- assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,true);
- assert.equal(profiles.calls.find(call=>call.type==='save').verify,true);
+ assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,false);
+ assert.equal(profiles.calls.find(call=>call.type==='save').verify,false);
  assert.equal(JSON.stringify(state).includes('saved-secret'),false);
+ assert.equal(state.selected.passwordPolicy,'forSession');
+ assert.equal(profiles.calls.find(call=>call.type==='save').passwordPolicy,'forSession');
+ const next=createDataSourceDialogSession(profiles,{selectedId:state.selectedId});
+ await next.dispatch({action:'passwordPolicy',value:'untilRestart'});
+ const run=await next.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'run-secret'}}});
+ assert.equal(run.problem,null);
+ assert.equal(run.selected.passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).rememberPassword,false);
+ assert.equal(JSON.stringify(run).includes('run-secret'),false);
 });
 
 test('provider selection never makes unsupported providers connectable',async()=>{
@@ -369,14 +734,22 @@ test('PostgreSQL stays in the central draft, tests without persistence, and surv
  assert.deepEqual(calls.map(row=>row[0]),['test','save']);
 });
 
-test('PostgreSQL central dialog refuses password persistence and unsupported driver fields',async()=>{
- const jdbc={list:()=>[],normalize:profile=>profile,async test(){throw Error('No server');},
-  async save(){throw Error('Apply must not reach storage.');},async remove(){}};
+test('PostgreSQL central dialog forwards Forever only to its credential adapter and rejects unsupported fields',async()=>{
+ const saved=[],profiles=new Map();
+ const jdbc={list:()=>[...profiles.values()],normalize:profile=>profile,async test(){throw Error('No server');},
+  async save(request){saved.push(request);const row={id:request.profile.id,profile:request.profile,revision:1,
+   engine:'postgresql',hasSavedPassword:request.rememberPassword};profiles.set(row.id,row);return row;},async remove(){}};
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  await assert.rejects(dialog.dispatch({action:'edit',values:{group:'hidden'}}),/unsupported/);
  await dialog.dispatch({action:'passwordPolicy',value:'forever'});
- const state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/never stored/);
+ let state=await dialog.dispatch({action:'apply',credentialsById:{[dialog.snapshot().selectedId]:{password:'secret-value'}}});
+ assert.equal(state.problem,null);
+ assert.equal(saved.length,1);
+ assert.equal(saved[0].rememberPassword,true);
+ assert.equal(saved[0].verify,true);
+ assert.equal(saved[0].password,'secret-value');
+ assert.equal(state.selected.passwordPolicy,'forever');
+ assert.doesNotMatch(JSON.stringify(state),/secret-value/);
 });
 
 test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, and Cancel',async()=>{
@@ -396,6 +769,8 @@ test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, 
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  let state=dialog.snapshot();
  assert.equal(state.selected.profile.connectionType,'default');
+ assert.equal(state.selected.profile.name,'postgres@localhost');
+ assert.equal(state.selected.profile.host,'127.0.0.1');
  assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
  await dialog.dispatch({action:'edit',values:{name:'Reports',user:'reader',jar:'C:\\driver.jar'}});
  state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});
@@ -473,8 +848,9 @@ test('a mid-batch failure reports the already applied count and leaves remaining
 
 test('extension command bridge opens, mutates, applies, and closes one dialog session',async()=>{
  const commands=new Map(),state=new Map();
+ let clipboardText='<not-a-data-source/>';
  const noOp=()=>({dispose(){}});
- const vscode={workspace:{isTrusted:true},
+ const vscode={workspace:{isTrusted:true},env:{clipboard:{readText:async()=>clipboardText}},
   EventEmitter:class{event=noOp;fire(){}dispose(){}},
   TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
   commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
@@ -486,8 +862,34 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   secrets:{async get(){},async store(){assert.fail('Never saved a password.');},async delete(){}}};
  const database={connectMysql(){assert.fail('Apply opened a socket.');},
   disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
- const api=registerConnectionProfiles(context,vscode,{database});
+ const jdbc={dialogDriverAdapter:{list:()=>[],normalize(){},async test(){},async save(){}},
+  dialogSourceAdapter:{list:()=>[],normalize(){},async test(){},async save(){},async open(){}}};
+ const api=registerConnectionProfiles(context,vscode,{database,jdbc});
  try{
+  const home=await vscode.commands.executeCommand('rocketbrain.connections.homeState');
+  assert.equal(home.providers.find(row=>row.name==='TiDB').available,true);
+  assert.equal(home.providers.find(row=>row.name==='TiDB').rocketbrainDialogStatus,'user-jdbc-entry');
+  assert.equal(home.providers.find(row=>row.name==='Snowflake').available,false);
+  const basic=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',{engine:'TiDB'});
+  assert.equal(basic.section,'Drivers');
+  assert.equal(basic.problem,null);
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:basic.sessionId,action:'cancel'});
+  await assert.rejects(vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',
+   {importFromClipboard:true}),/Copy a DataGrip data source XML snippet/);
+  assert.equal(api.list().length,0);
+  clipboardText='<data-source source="LOCAL" name="Imported" ' +
+   'uuid="00000000-0000-4000-8000-000000000143"><driver-ref>mysql.8</driver-ref>' +
+   '<jdbc-url>jdbc:mysql://localhost:3306/app</jdbc-url><user-name>dev</user-name></data-source>';
+  const preview=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',
+   {importFromClipboard:true});
+  assert.equal(preview.clipboardImport,true);
+  assert.equal(preview.selected.profile.name,'Imported');
+  assert.equal(preview.selected.hasSavedPassword,false);
+  assert.equal(api.list().length,0);
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:preview.sessionId,action:'cancel'});
+  assert.equal(api.list().length,0);
   const opened=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',{engine:'mysql'});
   assert.equal(typeof opened.sessionId,'string');
   const id=opened.selectedId;
@@ -503,6 +905,61 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   const closed=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:opened.sessionId,action:'cancel'});
   assert.deepEqual(closed,{closed:true,applied:true});
+ }finally{await api.dispose();}
+});
+
+test('Explorer Connect and Test wait for the DataGrip project trust decision',async()=>{
+ const commands=new Map(),state=new Map([
+  ['rocketbrain.database.profiles.v1',[{profile:base(),revision:1,rememberPassword:false}]]
+ ]);
+ const calls=[],answers=['safe-mode','trusted'];
+ const noOp=()=>({dispose(){}});
+ const folder={uri:{scheme:'file',fsPath:'C:\\owned\\project',path:'C:\\owned\\project'}};
+ const view={visible:true,activeItem:null,onDidChangeActiveItem:noOp,onDidChangeVisibility:noOp,dispose(){}};
+ const vscode={workspace:{isTrusted:false,workspaceFolders:[folder]},
+  EventEmitter:class{event=noOp;fire(){}dispose(){}},
+  TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
+  commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
+   async executeCommand(id,...args){
+    if(id==='setContext')return;
+    if(id==='rocketbrain.desktop.projectTrustDialog'){
+     assert.deepEqual(args[0],{path:folder.uri.fsPath,purpose:'database'});
+     const status=answers.shift();calls.push(['trust',status]);
+     if(status==='trusted')vscode.workspace.isTrusted=true;
+     return {status,path:folder.uri.fsPath};
+    }
+    return commands.get(id)?.(...args);
+   }},
+  window:{registerTreeDataProvider:noOp,createTreeView:()=>view,
+   async showInputBox(){calls.push(['password']);return 'temporary';},
+   async showInformationMessage(){calls.push(['verified']);},
+   showErrorMessage(message){assert.fail(message);}}
+ };
+ const context={subscriptions:[],workspaceState:{get:(key,fallback)=>state.get(key)??fallback,
+  async update(key,value){state.set(key,structuredClone(value));}},
+  secrets:{async get(){},async store(){},async delete(){}}};
+ const database={async connectMysql(config){calls.push(['connect',config.id]);},
+  disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
+ const createService=()=>({
+  async metadata(){return {database:'app',tables:[],views:[]};},
+  async _metadataQuery(sql){
+   if(sql.startsWith('SELECT VERSION()'))return {rows:[['8.4','app','dev@localhost']]};
+   if(sql.startsWith('SHOW SESSION STATUS'))return {rows:[['Ssl_cipher','']]};
+   if(sql.startsWith('SELECT SCHEMA_NAME'))return {rows:[['app']]};
+   assert.fail('Unexpected verification query: '+sql);
+  },
+  async dispose(){}
+ });
+ const api=registerConnectionProfiles(context,vscode,{database,desktop:true,createService});
+ try{
+  await vscode.commands.executeCommand('rocketbrain.connections.connect',base().id);
+  assert.deepEqual(calls,[['trust','safe-mode']]);
+  await vscode.commands.executeCommand('rocketbrain.connections.connect',base().id);
+  assert.deepEqual(calls.slice(0,3),[['trust','safe-mode'],['trust','trusted'],['password']]);
+  assert.equal(calls.filter(row=>row[0]==='connect').length,1);
+  await vscode.commands.executeCommand('rocketbrain.connections.test',base().id);
+  assert.equal(calls.filter(row=>row[0]==='trust').length,2);
+  assert.equal(calls.filter(row=>row[0]==='verified').length,1);
  }finally{await api.dispose();}
 });
 

@@ -61,4 +61,4 @@ function inspectInsertValues(tokens, end, catalog, options, split, issue) {
   }
 }
 
-module.exports = { inspectInsertValues };
+module.exports = { inspectInsertValues, valueRows };

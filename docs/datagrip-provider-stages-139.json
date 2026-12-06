@@ -1,0 +1,812 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "assessedSourceRevision": "658b9c96",
+  "interpretation": "Supplemental source-stage audit for 16 selected families, not a new provider denominator or installed parity.",
+  "officialReference": [
+    "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+    "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+  ],
+  "parentRouteCensus": "docs/datagrip-provider-depth-recheck-135.json",
+  "existingConnectionContracts": "docs/datagrip-provider-connection-contracts-20261203.json",
+  "providerFamilies": 51,
+  "sourceRouteCounts": {
+    "bounded-central": 12,
+    "generic-user-jdbc-entry": 21,
+    "named-setup-unavailable": 17,
+    "separate-only": 1
+  },
+  "existingConnectionGateCells": 357,
+  "pairedOriginalAndInstalledAccepted": 0,
+  "selectedFamilies": 16,
+  "stages": [
+    "setupEntry",
+    "driverPreparation",
+    "testAndSave",
+    "explorer",
+    "sqlExecution",
+    "gridEdit"
+  ],
+  "rows": [
+    {
+      "provider": "MySQL",
+      "connectionContractId": "DG-PROV-CONNECT-022",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Eligible MySQL tables support reviewed row edits and submit/commit.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "native-mysql2",
+          "evidence": [
+            "src/db/mysql.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/mysql.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/database-explorer-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "managed-mysql-sql",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "bounded-edit-commit",
+          "evidence": [
+            "src/db/grid.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "MariaDB",
+      "connectionContractId": "DG-PROV-CONNECT-018",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Eligible MariaDB tables support reviewed row edits and submit/commit.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "native-mysql2",
+          "evidence": [
+            "src/db/mysql.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/mysql.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/database-explorer-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "managed-mysql-sql",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "bounded-edit-commit",
+          "evidence": [
+            "src/db/grid.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "PostgreSQL",
+      "connectionContractId": "DG-PROV-CONNECT-024",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Approved pgJDBC, selected schema, read-only query and eligible one-cell review.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/jdbc-vscode.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/jdbc-vscode.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/jdbc-vscode.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/postgresql-jdbc.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "conditional-single-cell-edit",
+          "evidence": [
+            "src/db/postgresql-grid-vscode.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Microsoft SQL Server",
+      "connectionContractId": "DG-PROV-CONNECT-019",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Default JDBC route, bounded catalog and one read-only SELECT; no cell commit.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/sqlserver-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/sqlserver-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/sqlserver-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/sqlserver-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Oracle",
+      "connectionContractId": "DG-PROV-CONNECT-023",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "SID/service JDBC route; only a simple SELECT of an observed table; no cell commit.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/oracle-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/oracle-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/oracle-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/oracle-read-query.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "SQLite",
+      "connectionContractId": "DG-PROV-CONNECT-027",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Local file snapshot, read query and eligible reviewed one-cell file update.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "bundled-sqlite-wasm",
+          "evidence": [
+            "src/db/worker.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/sqlite-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/sqlite-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/sqlite-file-vscode.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "conditional-single-cell-edit",
+          "evidence": [
+            "src/db/sqlite-edit-vscode.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "DuckDB",
+      "connectionContractId": "DG-PROV-CONNECT-011",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Default file, per-query in-memory and bounded local URL modes; SELECT result is read-only.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "selected-local-cli",
+          "evidence": [
+            "src/db/duckdb-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/duckdb-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/duckdb-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/duckdb-vscode.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "H2",
+      "connectionContractId": "DG-PROV-CONNECT-015",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Restricted local or loopback JDBC modes, ordinary-table catalog and SELECT.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/h2-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/h2-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/h2-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/h2-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "HSQLDB",
+      "connectionContractId": "DG-PROV-CONNECT-016",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Existing embedded file or loopback JDBC; observed-table SELECT only.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/hsqldb-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/hsqldb-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/hsqldb-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/hsqldb-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Apache Derby",
+      "connectionContractId": "DG-PROV-CONNECT-005",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Existing embedded database and bounded read-only JDBC route.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jdbc",
+          "evidence": [
+            "src/db/derby-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/derby-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/derby-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/derby-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "CockroachDB",
+      "connectionContractId": "DG-PROV-CONNECT-009",
+      "referenceTier": "complete",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Default connection and one selected schema; URL-only, writes and grid edit unavailable.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-pgjdbc",
+          "evidence": [
+            "src/db/cockroach-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/cockroach-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/cockroach-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/cockroach-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Firebird",
+      "connectionContractId": "DG-PROV-CONNECT-037",
+      "referenceTier": "basic",
+      "sourceRoute": "bounded-central",
+      "sourceLimit": "Basic-tier host/port JDBC route; simple observed-table SELECT only.",
+      "stages": {
+        "setupEntry": {
+          "status": "bounded-central",
+          "evidence": [
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "approved-local-jaybird",
+          "evidence": [
+            "src/db/firebird-dialog-adapter.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "bounded-central-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js",
+            "src/db/firebird-dialog-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "bounded-catalog",
+          "evidence": [
+            "src/db/firebird-profile-tree.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "bounded-read-only-sql",
+          "evidence": [
+            "src/db/firebird-dialog-adapter.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "read-only-result",
+          "evidence": [
+            "src/database-workbench.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "MongoDB",
+      "connectionContractId": "DG-PROV-CONNECT-021",
+      "referenceTier": "complete",
+      "sourceRoute": "separate-only",
+      "sourceLimit": "Separate setup and JSON Find/Aggregation; no central SQL/result-grid route.",
+      "stages": {
+        "setupEntry": {
+          "status": "separate-only",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js",
+            "src/db/mongodb-vscode.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "mongodb-node-driver",
+          "evidence": [
+            "src/db/mongodb.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "separate-connect",
+          "evidence": [
+            "src/db/mongodb-vscode.js"
+          ]
+        },
+        "explorer": {
+          "status": "separate-database-collection-picks",
+          "evidence": [
+            "src/db/mongodb-vscode.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "json-find-aggregation-not-sql",
+          "evidence": [
+            "src/db/mongodb-vscode.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "document-field-action-not-grid",
+          "evidence": [
+            "src/db/mongodb-vscode.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Databricks",
+      "connectionContractId": "DG-PROV-CONNECT-034",
+      "referenceTier": "basic",
+      "sourceRoute": "generic-user-jdbc-entry",
+      "sourceLimit": "Generic local JAR/Class/URL entry only; no Databricks-specific adapter or verified server.",
+      "stages": {
+        "setupEntry": {
+          "status": "generic-user-jdbc-entry",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js",
+            "src/db/jdbc-vscode.js",
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/db/connection-profiles-vscode.js",
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "user-supplied-jdbc-only",
+          "evidence": [
+            "src/db/jdbc-vscode.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "generic-jdbc-test-apply-conditional",
+          "evidence": [
+            "src/db/jdbc-vscode.js",
+            "src/db/custom-jdbc-source-adapter.js"
+          ]
+        },
+        "explorer": {
+          "status": "generic-jdbc-catalog-conditional",
+          "evidence": [
+            "src/db/custom-jdbc-source-adapter.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "generic-read-only-jdbc-conditional",
+          "evidence": [
+            "src/db/jdbc-vscode.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "no-named-grid-edit",
+          "evidence": [
+            "src/db/custom-jdbc-source-adapter.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Microsoft SQL Server LocalDB",
+      "connectionContractId": "DG-PROV-CONNECT-020",
+      "referenceTier": "complete",
+      "sourceRoute": "named-setup-unavailable",
+      "sourceLimit": "No named LocalDB setup; the SQL Server TCP/JDBC route does not establish LocalDB parity.",
+      "stages": {
+        "setupEntry": {
+          "status": "named-setup-unavailable",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js",
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "no-named-driver",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "no-named-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "explorer": {
+          "status": "no-named-explorer",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "no-named-sql",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "no-named-grid-edit",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    },
+    {
+      "provider": "Amazon Redshift",
+      "connectionContractId": "DG-PROV-CONNECT-003",
+      "referenceTier": "complete",
+      "sourceRoute": "named-setup-unavailable",
+      "sourceLimit": "Listed Complete-tier provider, but no named setup or Redshift-specific path.",
+      "stages": {
+        "setupEntry": {
+          "status": "named-setup-unavailable",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js",
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "driverPreparation": {
+          "status": "no-named-driver",
+          "evidence": [
+            "src/db/data-source-provider-catalog.js"
+          ]
+        },
+        "testAndSave": {
+          "status": "no-named-test-apply",
+          "evidence": [
+            "src/db/data-source-dialog-session.js"
+          ]
+        },
+        "explorer": {
+          "status": "no-named-explorer",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "sqlExecution": {
+          "status": "no-named-sql",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        },
+        "gridEdit": {
+          "status": "no-named-grid-edit",
+          "evidence": [
+            "src/db/data-source-adapter-registry.js"
+          ]
+        }
+      },
+      "pairedOriginalAndInstalledAccepted": 0
+    }
+  ]
+}

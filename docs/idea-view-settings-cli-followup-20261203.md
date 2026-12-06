@@ -2,6 +2,8 @@
 
 설치된 IntelliJ IDEA 2026.3을 새 `IDEA_PROPERTIES`로 분리한 설정·캐시·플러그인·로그 경로와 `synthetic-pom`만으로 실행했다. 최초 PID `223348`, 재시작 PID `224908`의 실행 파일 경로·시작 시각·창 제목·HWND 소유자를 확인했다. Craft Anything CLI `0.6.1`의 `--clean-room --allow-run runtime-ui-read`로 각 입력 전후 창 트리를 읽고, 검증된 창에만 보조 PowerShell CLI가 키와 마우스 입력을 보냈다. JetBrains 내부 코드·바이너리·자산과 사용자 프로젝트·설정·계정은 읽거나 변경하지 않았다. PNG·UI 트리·입력 결과는 Git에서 제외한 `research/captures/idea-view-settings-20261203/evidence/`에 있다.
 
+2026-12-05 재확인: 첫 행이 가리키는 `04-main-gear-click/window.png`는 현재 `D:\Workspace\Rocketbrain`과 소스 체크아웃의 제외 캡처 폴더에서 찾지 못했다. 현재 Craft CLI의 기본 세션에서도 해당 `ev_1fab…` 기록을 다시 읽지 못했다. 따라서 상단 톱니 행은 아래의 **당시 작성된 관찰 기록**으로만 보존하고, 원시 화면 재검토나 설치본 동일 입력 수락으로 계산하지 않는다. 잠금 해제 후 새 증거를 촬영해야 한다.
+
 | 단계 | 직접 확인한 결과 | 로컬 증거 |
 | --- | --- | --- |
 | Project 화면과 상단 톱니 | 새 프로필의 메인 메뉴는 File/Edit/View가 툴바와 **같은 첫 줄**에 있었다. 톱니 팝업에는 `View Mode…`가 별도 행으로 보였고 그 행에는 하위 메뉴 화살표가 보이지 않았다. | `04-main-gear-click/window.png`; Craft `ev_1fabda2c02bb5f9c00808d9203c32dce61c4a55d296a0297ec3ca843d0d62bdf` |

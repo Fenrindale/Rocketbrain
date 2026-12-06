@@ -1,0 +1,1338 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "product": "DataGrip 2026.3",
+  "purpose": "Dedupe official user-visible UI flows and specify next original-to-Rocketbrain installed inputs.",
+  "inputs": [
+    "docs/datagrip-official-body-addendum-126.json",
+    "docs/datagrip-official-body-addendum-127.json",
+    "docs/datagrip-official-topic-overlay-20261205.json",
+    "docs/official-user-flow-priority-overlay-136.json",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json"
+  ],
+  "boundary": "Official article body notes and static Rocketbrain source only. No installed original or Rocketbrain GUI was driven; no JetBrains code/resources were inspected.",
+  "counts": {
+    "reviewedOfficialBodyArticles": 50,
+    "groupedUserFlows": 30,
+    "alreadyPrioritizedGroups136": 7,
+    "alreadyPrioritizedArticles136": 8,
+    "supportingArticlesForPriorGroups": 5,
+    "thisBatchFlows": 23,
+    "thisBatchOfficialArticles": 37,
+    "sourceAssessment": {
+      "owned-source-bounded": 9,
+      "partial-source-route": 7,
+      "no-dedicated-route-found": 7
+    },
+    "canonicalDenominatorDelta": 0,
+    "pairedInstalledAcceptedGates": 0
+  },
+  "priorGroupSupportingArticles": [
+    {
+      "existingCanonicalWorkflowGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+      "title": "Menus and Toolbars",
+      "articleBodySha256": "0d31e2623207aea597f9e5a153bc4048d4a49b6fa7bbeb0a4b55e8536591c1f6",
+      "disposition": "supports-existing-136-flow-not-a-separate-user-flow"
+    },
+    {
+      "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+      "title": "File Colors",
+      "articleBodySha256": "2a724b2029f6f51c2aadeeb8bbf0345ea48ea58cfc80147edec50bf57c5a64f8",
+      "disposition": "supports-existing-136-flow-not-a-separate-user-flow"
+    },
+    {
+      "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
+      "title": "Scopes",
+      "articleBodySha256": "34d82a9032f8637453c08d4915c58d4b5c05d80b646585c40c96a6b9d1899239",
+      "disposition": "supports-existing-136-flow-not-a-separate-user-flow"
+    },
+    {
+      "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+      "title": "Troubleshooting materials",
+      "articleBodySha256": "16b0660565744d4c5c37cbb2353de5ef0916a5b7157d108072c883fafc0897da",
+      "disposition": "supports-existing-136-flow-not-a-separate-user-flow"
+    },
+    {
+      "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+      "title": "Loading of database objects takes too much time",
+      "articleBodySha256": "40c59042e07f18969fe518d9bb359f26f8690ef3f54c18883aa1fb077f9d6a9e",
+      "disposition": "supports-existing-136-flow-not-a-separate-user-flow"
+    }
+  ],
+  "flows": [
+    {
+      "id": "DG-FLOW-137-01",
+      "product": "DataGrip",
+      "title": "Code structure",
+      "priority": 1,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURE-WINDOW",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-010"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-structure.html",
+          "title": "Code structure",
+          "articleBodySha256": "d66de46ad2784f5d7d2b0e1d54f9990cc32db9bf94a24448a7f7c8ab5828b37e",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "View > Tool Windows > Structure (Alt+7), or Navigate > File Structure (Ctrl+F12).",
+        "action": "Filter/sort and choose a structure item; the tool window can execute a SQL statement.",
+        "popupOrDialog": "Structure tool window or File Structure popup with narrowing on typing.",
+        "cancel": "Selecting an item closes the popup; Escape outcome is not specified.",
+        "error": null,
+        "success": "Enter/click navigates to the selected element; a statement context action executes it.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Structure View Options sort, DDL/DML/SELECT filters, group-by-type and dock state.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/db/sql-structure-vscode.js",
+          "desktop/keyboard-defaults.cjs"
+        ],
+        "symbols": [
+          "registerSqlStructure",
+          "ctrl+f12"
+        ],
+        "note": "SQL structure and a native Outline route exist; the original popup, statement action and View Options still need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In the same SQL console and table editor, press Alt+7 and Ctrl+F12 separately; filter a statement, use View Options, execute its context action, press Escape, and reopen the tool window."
+    },
+    {
+      "id": "DG-FLOW-137-02",
+      "product": "DataGrip",
+      "title": "Create custom inspections",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-CUSTOM-INSPECTIONS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html",
+          "title": "Create custom inspections",
+          "articleBodySha256": "e22812f655c8348e2b6a5bac667f88d730885f683b45b0ce5d80047c5794a60a",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Editor > Inspections, or Ctrl+Alt+Shift+H > Configure Inspections.",
+        "action": "Select a profile, add structural search or replace inspection, define template, name, tooltip and severity.",
+        "popupOrDialog": "Custom inspection template dialog and Structural Search Inspection details dialog.",
+        "cancel": null,
+        "error": null,
+        "success": "New inspection appears under Structural search and highlights matching code or suggests replacement.",
+        "restartOrPersistence": "Stored in the selected inspection profile; exact restart behavior is not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/db/sql-inspection-shortcut.js"
+        ],
+        "symbols": [
+          "registerSqlInspectionShortcut"
+        ],
+        "note": "A fixed SQL inspection route exists; user-authored inspection profiles and template dialogs were not found in the targeted path.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Settings > Editor > Inspections, add a structural search inspection with a public SQL sample, cancel once, then save a valid rule and inspect highlighting, invalid-template feedback and restart."
+    },
+    {
+      "id": "DG-FLOW-137-03",
+      "product": "DataGrip",
+      "title": "Repair IDE",
+      "priority": 1,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-REPAIR-IDE",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-033"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
+          "title": "Invalidate caches",
+          "articleBodySha256": "18bc9d5ad3c4e349d2425d20360281cdf31972fc1fa5538937cd4b001c8a18d6",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html",
+          "title": "Repair IDE",
+          "articleBodySha256": "586f5baa1c61690749c50768f751e721b57a8b6710f9b4b11402f8ba2bc6afb6",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Find Action (Ctrl+Shift+A) > Repair IDE, or file context menu > Repair IDE on File.",
+        "action": "Refresh file system, rescan indexes, reopen/resync, then optionally drop indexes; stop after a successful step.",
+        "popupOrDialog": "Stepwise recovery notification with Everything Works Now, next step and More actions.",
+        "cancel": "Everything Works Now ends the recovery after any step.",
+        "error": "If recovery fails, More offers Invalidate Caches and Restart.",
+        "success": "Current project or selected-file caches are repaired without a full IDE restart in earlier steps.",
+        "restartOrPersistence": "Last optional invalidation/restart affects all projects; earlier repair is current-project scoped.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/db/project-analysis-vscode.js"
+        ],
+        "symbols": [
+          "projectAnalysis.invalidateAndRestart"
+        ],
+        "note": "DataGrip Invalidate Caches is surfaced; the staged Repair IDE flow is currently routed for IntelliJ rather than Database mode.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "From Ctrl+Shift+A launch Repair IDE on a disposable project, inspect each notification step and Everything Works Now, then test Files > Repair IDE on File and the separate Invalidate Caches dialog without deleting the user profile."
+    },
+    {
+      "id": "DG-FLOW-137-04",
+      "product": "DataGrip",
+      "title": "LightEdit mode",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-LIGHTEDIT",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-033"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html",
+          "title": "LightEdit mode",
+          "articleBodySha256": "60ec09c9956a6539709220893ffbfca1f4f9d5a8d9837c5e02b0c64c38c2a19a",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Open a file through the OS association or launcher -e/--edit, optionally with --wait.",
+        "action": "Edit and save without a project; Access full IDE opens the file in a project.",
+        "popupOrDialog": "LightEdit window, autosave status popup and project chooser when the file has no project.",
+        "cancel": "--wait returns after the LightEdit file is closed; unsaved-close prompt is not specified.",
+        "error": "Code completion and code navigation are unavailable in LightEdit.",
+        "success": "Basic editing, line navigation, folding, encoding and reformatting remain available.",
+        "restartOrPersistence": "Autosave is selectable in the status bar; other persistence details are not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip LightEdit window or projectless file-open route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open an unassociated public SQL file in LightEdit, edit/save and cancel Access full IDE once; then open it in a chosen project and check tab, file bytes and subsequent reopen."
+    },
+    {
+      "id": "DG-FLOW-137-05",
+      "product": "DataGrip",
+      "title": "Plugins",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-032"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS",
+          "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+          "title": "Plugins",
+          "articleBodySha256": "8cc20a448cff6b9e6489f67a47ca73f7b286c280473b3f9ec3fdc6b4b9cd71a4",
+          "localBodyReview": "primary"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+          "title": "Plugins",
+          "articleBodySha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+          "title": "Required Plugins",
+          "articleBodySha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3",
+          "localBodyReview": "supporting"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Plugins (Ctrl+Alt+S).",
+        "action": "Search Marketplace/custom repositories, install disk archive, enable/disable/update, and configure required plugins.",
+        "popupOrDialog": "Plugins settings, plugin detail, archive picker, Custom Plugin Repositories and requirement notice.",
+        "cancel": null,
+        "error": "Missing, disabled or outdated required plugin produces a project notification; unknown update source stops auto-update.",
+        "success": "Installed/enabled plugin becomes available; an updated plugin may require IDE restart.",
+        "restartOrPersistence": "Restart when prompted; required plugin list is stored in .idea/externalDependencies.xml.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "renderPluginPage"
+        ],
+        "note": "A Plugins settings page exists; marketplace, archive and restart outcomes require installed review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Settings > Plugins, inspect Installed/Marketplace and the management gear, use a harmless local test archive or cancel its picker, then check enable/disable and required-plugin notice after restart."
+    },
+    {
+      "id": "DG-FLOW-137-06",
+      "product": "DataGrip",
+      "title": "Multiple cursors and selection ranges",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-MULTICURSOR",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html",
+          "title": "Multiple cursors and selection ranges",
+          "articleBodySha256": "eb835faf7ffe7b3f5ec9f7578c5de7f53d00777abb5d628b6043dcb93467f966",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Editor Alt+Shift+click, Alt+J, Ctrl+Alt+Shift+J or column selection Alt+Shift+Insert.",
+        "action": "Add/remove carets, select occurrences or rectangular ranges, then type/copy/paste at all carets.",
+        "popupOrDialog": "Multiple carets and selections in the editor; no dialog for the core action.",
+        "cancel": "Escape removes all but the primary caret.",
+        "error": "Default limit is 1000 carets; behavior when exceeded is not specified.",
+        "success": "Typing and compatible editor actions apply to each caret; overlapping selections merge.",
+        "restartOrPersistence": "Column selection mode is per tab and resets when the tab is reopened.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "desktop/keyboard-defaults.cjs"
+        ],
+        "symbols": [
+          "editor.action.toggleColumnSelection"
+        ],
+        "note": "Pinned native editor selection keys exist; the DataGrip caret menu and full multi-caret results were not reviewed.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In identical public SQL text, use Alt+Shift+click, Alt+J, Ctrl+Alt+Shift+J and column selection; type, undo, copy/paste, press Escape and compare caret positions and resulting bytes."
+    },
+    {
+      "id": "DG-FLOW-137-07",
+      "product": "DataGrip",
+      "title": "Run multiple targets",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-COMPOUND-RUN",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-005"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html",
+          "title": "Run multiple targets",
+          "articleBodySha256": "2b17e1d90690723cc3371bd46ba7df0d75a1d952889103249a7316cacfb63b16",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Run > Edit Configurations, or Alt+Shift+F10 then 0.",
+        "action": "Add a Compound target for parallel configurations, or add ordered Before Launch tasks for sequential prerequisites.",
+        "popupOrDialog": "Run/Debug Configurations dialog with Compound list and Before Launch task editor.",
+        "cancel": null,
+        "error": null,
+        "success": "Compound targets launch without guaranteed order; Before Launch runs another configuration and waits for it.",
+        "restartOrPersistence": "Store as project file makes a compound configuration shareable; other persistence is not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip Compound run configuration dialog route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Run > Edit Configurations, add two harmless configurations to a Compound target, cancel then save; compare the Run popup, simultaneous processes, Before Launch order and reopen."
+    },
+    {
+      "id": "DG-FLOW-137-08",
+      "product": "DataGrip",
+      "title": "Save and revert changes",
+      "priority": 1,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SAVE-ACTIONS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html",
+          "title": "Save and revert changes",
+          "articleBodySha256": "a34f2b4693ae64c64ecb8bd591624a31a017c523d997821d94b9d87ffc409f25",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "File > Save All (Ctrl+S), Settings > System Settings, or Tools > Actions on Save.",
+        "action": "Set idle/application-switch autosave triggers and reformat-on-save scope; use Undo or Local History to revert.",
+        "popupOrDialog": "Autosave/Actions on Save settings; modified-tab marker is optional.",
+        "cancel": "Undo (Ctrl+Z) reverts the most recent edit; exact canceled-save outcome is not described.",
+        "error": null,
+        "success": "Eligible modified files are saved automatically or explicitly, and selected Actions on Save run.",
+        "restartOrPersistence": "Settings are applied to current or newly created projects as configured; exact restart result is not stated.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "desktop/keyboard-defaults.cjs"
+        ],
+        "symbols": [
+          "workbench.action.files.saveAll"
+        ],
+        "note": "Native Save All is pinned; DataGrip-specific autosave, Actions on Save and Local History flow was not established.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Edit a disposable SQL file, press Ctrl+S, switch focus, then change autosave and Actions on Save settings; inspect dirty marker, disk bytes, Undo/Local History and behavior after restart."
+    },
+    {
+      "id": "DG-FLOW-137-09",
+      "product": "DataGrip",
+      "title": "Structural search and replace",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-037"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+          "title": "Search templates, modifiers, and script constraints",
+          "articleBodySha256": "59fef2ad1ee683269312ab7d523fb762fcfb783c90d68d644bf6cf2e592e4e39",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html",
+          "title": "Structural search and replace",
+          "articleBodySha256": "8a0615623613c5c44ea51ecaf2e30921e475260706e83113596d8855f66531c5",
+          "localBodyReview": "primary"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+          "title": "Structural search and replace examples",
+          "articleBodySha256": "88c2a364d69c4d29006bac70e41518f36b84ce449881629d95d1dd309564d176",
+          "localBodyReview": "supporting"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Edit > Find > Search Structurally or Replace Structurally.",
+        "action": "Choose language, pattern variables, modifiers, SQL context/scope/target; Find, preview or replace matches.",
+        "popupOrDialog": "Structural Search/Replace dialog and Find tool window with per-result/all-result replacement controls.",
+        "cancel": null,
+        "error": null,
+        "success": "Syntax-aware matches highlight in editor; selected replacements alter the matched source.",
+        "restartOrPersistence": "Templates can be saved to IDE or project and shared as XML via clipboard.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/java/source-analysis-vscode.js",
+          "package.json"
+        ],
+        "symbols": [
+          "rocketbrain.java.structuralSearch"
+        ],
+        "note": "Java structural search exists; a SQL Structural Search or Replace template dialog was not found.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In a public SQL file open Structural Search, select a template, add a variable constraint, cancel, then find and replace a matching statement; compare invalid-pattern feedback and reopened template."
+    },
+    {
+      "id": "DG-FLOW-137-10",
+      "product": "DataGrip",
+      "title": "Quick Lists",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-QUICK-LISTS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html",
+          "title": "Quick Lists",
+          "articleBodySha256": "2b61f23050657e4cb9273c83af5439519d3707a992dafea077b86990deefe096",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Appearance & Behavior > Quick Lists (Ctrl+Alt+S).",
+        "action": "Create/rename/delete a list, add and reorder actions/separators; bind a shortcut in Keymap.",
+        "popupOrDialog": "Quick Lists settings, Add Actions to Quick List dialog and resulting numbered action popup.",
+        "cancel": null,
+        "error": null,
+        "success": "Invoking the assigned shortcut opens the configured action list at current focus.",
+        "restartOrPersistence": "Settings retention after restart is not specified in this article.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "renderQuickListsPage"
+        ],
+        "note": "Quick Lists settings and a popup route exist; action placement and configured key behavior still need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Create a Quick List with two safe actions and a separator, reorder it, bind a key in Keymap, invoke from SQL editor, cancel an edit, then restart and inspect order."
+    },
+    {
+      "id": "DG-FLOW-137-11",
+      "product": "DataGrip",
+      "title": "Spellchecking",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-CAND-SPELLCHECKING",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html",
+          "title": "Spellchecking",
+          "articleBodySha256": "a4fce165bde503ef9ed4057d0e5c834f9ddec66d78f7a3b1f2455cb916546ae1",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Editor typo > Alt+Enter, Settings > Editor > Natural Languages > Spelling, or Run Inspection by Name.",
+        "action": "Correct a typo, rename an identifier, accept/suppress a word, configure dictionaries, or run a scoped inspection.",
+        "popupOrDialog": "Alt+Enter intention popup, spelling settings and Run Typo scope dialog; results open in Problems.",
+        "cancel": "Ctrl+Z removes an accidentally accepted word from the dictionary.",
+        "error": null,
+        "success": "Corrected text/identifier references change, accepted words stop highlighting, scoped findings appear in Problems.",
+        "restartOrPersistence": "Project dictionary files under .idea can be shared; restart behavior is not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip spelling intention, dictionary settings or scoped typo inspection route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Put a typo in public SQL comments, invoke Alt+Enter, accept/suppress and configure a dictionary; run the scoped typo inspection and compare Problems and restart state."
+    },
+    {
+      "id": "DG-FLOW-137-12",
+      "product": "DataGrip",
+      "title": "Sticky lines",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STICKY-LINES",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
+          "title": "Sticky lines",
+          "articleBodySha256": "a14c0abcc2ebd816450cd7a6188dd945221fea4bc43c10f52366c50c3ab660be",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Sticky-line or gutter context menu, or Settings > Editor > General > Sticky Lines.",
+        "action": "Set maximum visible parent lines, disable globally/per language, or adjust colors.",
+        "popupOrDialog": "Editor sticky lines and configuration settings; default maximum is five.",
+        "cancel": null,
+        "error": null,
+        "success": "Parent statement remains visible while scrolling; clicking the sticky line navigates to it.",
+        "restartOrPersistence": "Settings retention after restart is not specified.",
+        "viewCustomization": "Editor or gutter context toggle, global/per-language setting, maximum parent lines and color.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip Sticky Lines settings or editor/gutter toggle route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Scroll a long public SQL file with nested statements, click a sticky line, toggle it from gutter and Settings, change the maximum, then reopen the file and compare placement."
+    },
+    {
+      "id": "DG-FLOW-137-13",
+      "product": "DataGrip",
+      "title": "Macros",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-EDITOR-MACROS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html",
+          "title": "Macros",
+          "articleBodySha256": "db9072f3740dabff393fe2f15a0a102667c72d8ab8956c992bbfe70acf28cca1",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Find Action (Ctrl+Shift+A) > Start Macro Recording / Stop Macro Recording.",
+        "action": "Record editor actions, name or leave temporary, play back, edit, bind shortcut or export settings.",
+        "popupOrDialog": "Recording indicator, Enter Macro Name dialog, Macros popup and Edit Macros dialog.",
+        "cancel": "A blank name keeps a temporary macro; cancellation behavior of recording is not described.",
+        "error": "Button clicks and navigation to popups, tool windows, menus or dialogs cannot be recorded.",
+        "success": "Recorded in-file editor actions replay at current caret.",
+        "restartOrPersistence": "Named macros can be exported with IDE settings; temporary macro lifetime is not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "'Macros'"
+        ],
+        "note": "Keymap groups recognize a Macros category; recording, naming, replay and edit routes were not found.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Record two harmless SQL editor actions, stop, cancel the naming dialog once, name and replay it, bind a key, edit/delete the macro, then restart and inspect availability."
+    },
+    {
+      "id": "DG-FLOW-137-14",
+      "product": "DataGrip",
+      "title": "Print files",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PRINT-FILES",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-033"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/print.html",
+          "title": "Print files",
+          "articleBodySha256": "faa28d683a72df9784131710b4bc61d3226c396636b980cc74d68962080989c6",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "File > Print from an editor, Files selection or selected text.",
+        "action": "Choose file/selection/directory, layout/header/footer/advanced options, then Print or system PDF output.",
+        "popupOrDialog": "DataGrip Print dialog followed by system Print dialog.",
+        "cancel": null,
+        "error": null,
+        "success": "Selected code, database object source or directory files are printed or saved as PDF.",
+        "restartOrPersistence": "Output file persists; preference persistence is not specified.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip File > Print dialog route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Use File > Print on public SQL file, selected text and Files directory; inspect application and system dialogs, cancel each, then save to a disposable PDF and compare output."
+    },
+    {
+      "id": "DG-FLOW-137-15",
+      "product": "DataGrip",
+      "title": "Updates",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-UPDATE-UX",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_UPDATES"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+          "title": "Updates",
+          "articleBodySha256": "05de61c2c9bc5a62e43bf11b171c255e63aa3f14de3eae38b5b4f91f4997c332",
+          "localBodyReview": "primary"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
+          "title": "Update DataGrip",
+          "articleBodySha256": "c92f661dc8999c127ee64c487bcc94d614234c2250c61778015a2e62a1841ad8",
+          "localBodyReview": "supporting"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Appearance & Behavior > System Settings > Updates (Ctrl+Alt+S).",
+        "action": "Choose automatic check channel, Check Now, or view/edit ignored updates.",
+        "popupOrDialog": "Updates settings page with channel, Check Now and ignored-update list.",
+        "cancel": "Ignoring an update prevents it from being suggested until removed from the ignored list.",
+        "error": null,
+        "success": "Page shows current version and whether a newer version is available.",
+        "restartOrPersistence": "Ignored updates remain on the list until removed; installation/restart behavior is covered elsewhere.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/desktop-updater-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "rocketbrain.desktop.checkForUpdates"
+        ],
+        "note": "Rocketbrain update check and settings exist; JetBrains channel, ignored versions and popup flow are not established.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Settings > Appearance & Behavior > System Settings > Updates, inspect channel and Check Now, cancel a channel edit, and compare notification and restart without applying an update."
+    },
+    {
+      "id": "DG-FLOW-137-16",
+      "product": "DataGrip",
+      "title": "Accessibility",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-ACCESSIBILITY",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-032"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+          "title": "Accessibility",
+          "articleBodySha256": "ade5b33210a443b829dc6a3ce6c050bbd555d1c501369707e70f41572f3d3db0",
+          "localBodyReview": "primary"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+          "title": "Accessibility",
+          "articleBodySha256": "5353304a38a592d749503ef1d73d93bda9a5e99e11a6416d73aad4295e94b7f7",
+          "localBodyReview": "supporting"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "First launch screen-reader suggestion, Settings > Appearance & Behavior > Accessibility, or View > Appearance > Zoom IDE.",
+        "action": "Enable screen-reader support or adjust zoom, contrast, sound, fonts and keyboard focus.",
+        "popupOrDialog": "First-launch enable prompt; Accessibility settings; Zoom IDE popup.",
+        "cancel": null,
+        "error": null,
+        "success": "Selected accessibility controls change UI appearance, focus behavior or event sounds.",
+        "restartOrPersistence": "Settings are saved with OK; individual restart behavior is not specified.",
+        "viewCustomization": "View > Appearance > Zoom IDE and Accessibility settings must change actual text/focus/contrast.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "desktop/keyboard-defaults.cjs"
+        ],
+        "symbols": [
+          "editor.action.accessibilityHelp"
+        ],
+        "note": "Native accessibility help is allowed; DataGrip first-run prompt and dedicated settings are not established.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In isolated first-run profiles, inspect screen-reader prompt and Accessibility settings, adjust Zoom IDE by menu and keyboard, cancel/reset, then restart and check persisted size and focus."
+    },
+    {
+      "id": "DG-FLOW-137-17",
+      "product": "DataGrip",
+      "title": "TODO tool window",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-033"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+          "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+          "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+          "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+          "title": "Add / Edit Filter Dialog",
+          "articleBodySha256": "c9d0635dd8a170ef21e2779e1e1f57098cb2e757b0c8d0ff179f26a19d1df203",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+          "title": "Add / Edit Pattern Dialog",
+          "articleBodySha256": "f3f1857d242c097070613b3d7e11e44fce4320de504bdec1a15891e9d3180ae6",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+          "title": "TODO",
+          "articleBodySha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+          "title": "TODO tool window",
+          "articleBodySha256": "fa0573e0bc3d5e8fd2fe3d60d89c4dd585d1356bb61fee6469efde8360c811e4",
+          "localBodyReview": "primary"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+          "title": "TODO comments",
+          "articleBodySha256": "53e7123d1ce0d249061764f11d3735d9e7c514a70a853531b7b282f6a78f175f",
+          "localBodyReview": "supporting"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "View > Tool Windows > TODO.",
+        "action": "Switch Project, Current File, Scope Based or Default Changelist tabs; filter, preview, navigate and group TODO results.",
+        "popupOrDialog": "TODO tool window with tabs, toolbar, source preview and item context menu.",
+        "cancel": "Navigation with Single Click can be disabled; other cancellation is unspecified.",
+        "error": null,
+        "success": "Click/double-click/F4 opens the selected TODO comment in the editor.",
+        "restartOrPersistence": "Default Changelist tab requires VCS integration; stored toolbar state is unspecified.",
+        "viewCustomization": "TODO tabs, filter dropdown, Group by Project, Preview Source, single-click navigation and dock state.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/db/todo-vscode.js",
+          "package.json"
+        ],
+        "symbols": [
+          "registerDataGripTodo"
+        ],
+        "note": "A DataGrip TODO view and commands exist; four-tab layout, filter popup and source preview need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Add two TODO patterns in a public SQL comment file, open View > Tool Windows > TODO, switch Project/Current File/Scope tabs, edit and cancel a filter, navigate F4 and reopen."
+    },
+    {
+      "id": "DG-FLOW-137-18",
+      "product": "DataGrip",
+      "title": "Code Folding",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-CODE-FOLDING",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+          "title": "Code Folding",
+          "articleBodySha256": "0a23e066f65014097e8db8e02c8e6a068927f021ce33a76f3b3bbac45009d12f",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Editor > General > Code Folding.",
+        "action": "Choose arrow visibility and which fragments fold when a file is first opened.",
+        "popupOrDialog": "Code Folding settings page with Show code folding arrows and Fold by default.",
+        "cancel": null,
+        "error": null,
+        "success": "Newly opened editor files use the selected folding and gutter-arrow behavior.",
+        "restartOrPersistence": null,
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "editor-code-folding"
+        ],
+        "note": "Database-mode Code Folding settings are present; actual editor arrows and first-open folding need installed review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Settings > Editor > General > Code Folding, change arrows and default folding, cancel then apply, reopen a public SQL file and inspect gutter arrows and collapsed ranges."
+    },
+    {
+      "id": "DG-FLOW-137-19",
+      "product": "DataGrip",
+      "title": "Inspection profiles",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-INSPECTION-PROFILES",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html",
+          "title": "Inspection profiles",
+          "articleBodySha256": "3d23348f8a4fc4aff80f84b450be2a4b2836e569063d3f15990417694a857571",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Editor > Inspections, or Ctrl+Alt+Shift+H > Configure Inspections.",
+        "action": "Duplicate or restore a profile, copy it between IDE/project levels, or import/export it.",
+        "popupOrDialog": "Inspection profile dropdown, actions menu and import/export file picker.",
+        "cancel": null,
+        "error": null,
+        "success": "Editor analysis uses the selected profile; project profile can be shared via VCS.",
+        "restartOrPersistence": "IDE profiles live in configuration; project profiles under .idea/inspectionProfiles.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip inspection-profile copy/import/export route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In Settings > Editor > Inspections duplicate an IDE profile to project scope, cancel import/export pickers, switch profiles, reopen the project and inspect applied findings."
+    },
+    {
+      "id": "DG-FLOW-137-20",
+      "product": "DataGrip",
+      "title": "Documentation tool window",
+      "priority": 1,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
+          "title": "Documentation tool window",
+          "articleBodySha256": "038a464282ea8a7511656a30cd8110aba04e614bc3a5260a2dc7244b54ebc570",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Quick Documentation Ctrl+Q twice, popup > Open in Documentation Tool Window, or View > Tool Windows > Documentation.",
+        "action": "Browse documentation history, F4 to source, configure popup-first, mouse hover, font, view mode and docking.",
+        "popupOrDialog": "Quick Documentation popup followed by Documentation tool window and its settings menu.",
+        "cancel": "Close All closes the tool window and its tabs; other cancellation is unspecified.",
+        "error": null,
+        "success": "Documentation for code symbols, database objects or cell values appears in the tool window.",
+        "restartOrPersistence": "Popup-first and hover settings persist through IDE settings; exact restart behavior is unspecified.",
+        "viewCustomization": "Documentation popup/tool-window view mode, pin/dock state, font and history.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/db/sql-documentation-vscode.js",
+          "package.json"
+        ],
+        "symbols": [
+          "registerSqlDocumentation"
+        ],
+        "note": "SQL Documentation view and commands exist; popup-to-tool-window transition, history and docking need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "On a SQL object press Ctrl+Q twice, use popup Open in Documentation Tool Window and View > Tool Windows > Documentation; change view mode, F4 to source, close and reopen."
+    },
+    {
+      "id": "DG-FLOW-137-21",
+      "product": "DataGrip",
+      "title": "Inlay Hints",
+      "priority": 2,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-INLAY-HINTS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-009",
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-INLAY_HINTS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+          "title": "Inlay Hints",
+          "articleBodySha256": "291e9a7ef40454758e4b9841fecf5da20c0ceae7324d50d7b17f602096e16258",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Right-click a visible hint, Alt+Enter on a hint, Settings > Editor > Inlay Hints, or Find Action > Toggle Inlay Hints Globally.",
+        "action": "Show/hide hint categories and styles; SQL parameter and JOIN cardinality hints vary by context.",
+        "popupOrDialog": "Hint context menu, intention popup, Inlay Hints settings and color-scheme settings.",
+        "cancel": null,
+        "error": null,
+        "success": "Enabled hints appear inline; SQL parameter hints work in query consoles rather than injected SQL.",
+        "restartOrPersistence": "Selected settings persist; exact restart behavior is unspecified.",
+        "viewCustomization": "Hint context menu and Settings > Editor > Inlay Hints category/style toggle must affect inline positions.",
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/db/sql-inlay-hints-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "registerSqlInlayHints"
+        ],
+        "note": "SQL inlay-hint provider and settings exist; query-console eligibility and menu placement need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open a public SQL query console with parameter and JOIN hints, right-click a hint, toggle a category in Settings, cancel/apply, and reopen to compare inline placement."
+    },
+    {
+      "id": "DG-FLOW-137-22",
+      "product": "DataGrip",
+      "title": "Language and region",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-CAND-LANGUAGE-REGION",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-032"
+        ],
+        "existingSupplementalScreenCandidateIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
+          "title": "Language and region",
+          "articleBodySha256": "feb0a273dca2e4203473eb07fe670715a889b15fcc146057d6fb59b1cce5f7ec",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "First-start region prompt or Settings > Appearance & Behavior > System Settings > Language and Region.",
+        "action": "Choose UI language or region; Get More Languages opens a language-pack installation path.",
+        "popupOrDialog": "Initial region prompt and Language/Region settings lists.",
+        "cancel": null,
+        "error": null,
+        "success": "Available language packs change UI language; region changes service/proxy behavior where supported.",
+        "restartOrPersistence": "Language packs are plugins; exact restart requirement is not stated in this article.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "note": "No DataGrip first-run region prompt or Language and Region settings route was found in package.json, src or desktop.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In isolated first-run profiles inspect region prompt, change Settings > Language and Region, cancel then apply a supported region, restart and inspect visible language/region state."
+    },
+    {
+      "id": "DG-FLOW-137-23",
+      "product": "DataGrip",
+      "title": "Smart Keys",
+      "priority": 3,
+      "traceability": {
+        "existingCanonicalWorkflowGroupId": "DG-NEW-SMART-KEYS",
+        "adjacentSelectedP0ScreenIds": [
+          "P0-SCREEN-020"
+        ],
+        "existingSupplementalScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS",
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON",
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN",
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupe": "One user flow across the listed official articles; these are existing workflow candidates, not newly accepted screens."
+      },
+      "official": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+          "title": "Smart Keys settings: HTML/CSS",
+          "articleBodySha256": "2e62e826b1d0a891bafb8dda94906e3b1b71c5271d83bfb92da3534a57316b2c",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+          "title": "Smart Keys settings: JSON",
+          "articleBodySha256": "07bab50b828da3ae020358b54b156a60f926fa97e718676b4d0f484042071e93",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+          "title": "Smart Keys settings: Markdown",
+          "articleBodySha256": "6c98ce2fdfa35fd571c264bcb1d893e7de1330e8690950e65df40460e08c8af1",
+          "localBodyReview": "supporting"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+          "title": "Smart Keys",
+          "articleBodySha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312",
+          "localBodyReview": "primary"
+        }
+      ],
+      "referenceFlow": {
+        "entry": "Settings > Editor > General > Smart Keys.",
+        "action": "Set Home/End, pair insertion, CamelHumps, surround selection, multicaret, Enter, Backspace and paste/reformat behavior.",
+        "popupOrDialog": "Smart Keys settings; second reformat can show a confirmation dialog.",
+        "cancel": "The second reformat confirmation can be controlled with Do not ask again; explicit cancel outcome is unspecified.",
+        "error": null,
+        "success": "Editor input follows each selected smart-key rule.",
+        "restartOrPersistence": "Settings persistence after restart is not stated in this article.",
+        "viewCustomization": null,
+        "unknownFieldRule": "A null field is not documented in the selected primary article and requires paired installed review."
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "symbols": [
+          "editor-smart-keys"
+        ],
+        "note": "Database-mode Smart Keys settings exist with an explicit limitation note; editor effects need paired review.",
+        "evidenceKind": "static-source-review-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In Settings > Editor > General > Smart Keys change one applicable SQL/editor option, cancel then apply, type in a public SQL file and compare paired-character behavior after restart."
+    }
+  ]
+}

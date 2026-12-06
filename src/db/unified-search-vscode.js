@@ -163,25 +163,102 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     return roots;
   }
 
+  function selectedSchemas(request, live, frame) {
+    if (request.expectedScopeRevision !== undefined && request.expectedScopeRevision !== frame) {
+      throw Error('The database connection changed. Choose the search schemas again.');
+    }
+    const schemas = request.schemas ?? [live.database];
+    if (!Array.isArray(schemas) || !schemas.length || schemas.length > limits.schemas ||
+        new Set(schemas).size !== schemas.length || schemas.some(schema =>
+          typeof schema !== 'string' || !schema.length || schema.length > 64 || /[\x00-\x1f\x7f]/u.test(schema))) {
+      throw Error('Choose one to eight schemas from the current MySQL/MariaDB connection.');
+    }
+    return schemas;
+  }
+
+  function assertCompleteScope(coverage, live, schemas) {
+    if (coverage?.activeSchema !== live.database || !Array.isArray(coverage.scopes) ||
+        coverage.scopes.length !== schemas.length ||
+        schemas.some(schema => !coverage.scopes.includes(schema)) ||
+        coverage.unavailableSchemas?.length) {
+      throw Error('The selected schemas changed or are no longer visible. Choose the search scope again.');
+    }
+  }
+
+  async function listVisibleSchemas(token) {
+    const live = database.liveCatalogSnapshot();
+    if (!live) throw Error('Connect to MySQL or MariaDB before choosing search schemas.');
+    const frame = generation;
+    guard(token, frame);
+    const names = new Set();
+    let after = '', limited = false;
+    for (let page = 0; page < 5; page++) {
+      const listed = await objectSources.listSchemas({ after });
+      guard(token, frame);
+      for (const item of listed.items) if (item.kind === 'schema' && item.name === item.schema) names.add(item.name);
+      if (!listed.next) break;
+      after = listed.next;
+      if (page === 4) limited = true;
+    }
+    const current = database.liveCatalogSnapshot();
+    if (current?.database !== live.database) throw Error('The database connection changed. Choose the search schemas again.');
+    names.add(live.database);
+    return { revision: frame, dialect: live.dialect, current: live.database, schemas: [...names], limited };
+  }
+
   async function search(request = {}, token) {
     const term = normalizeTerm(request.term);
     const live = request.database !== false && database.liveCatalogSnapshot();
     const frame = live ? generation : undefined;
     guard(token, frame);
+    const schemas = live && request.requireAllSchemas ? selectedSchemas(request, live, frame) : request.schemas;
     const roots = await rootsFor(request.roots);
     const assertCurrent = () => guard(token, frame);
-    const pendingDb = live ? Promise.resolve().then(() => objectSources.search({ term, schemas: request.schemas,
+    const pendingDb = live ? Promise.resolve().then(() => objectSources.search({ term, schemas,
       includeDdl: request.includeDdl }, assertCurrent)) : Promise.resolve(null);
     const [files, dbResult] = await Promise.all([searchWorkspaceFiles(vscode, roots, term, assertCurrent, token),
       pendingDb.then(value => ({ value }), () => ({ error: 'Live database search did not finish. The local results remain available.' }))]);
     assertCurrent();
     const db = dbResult.value;
+    if (request.requireAllSchemas) {
+      if (!live || !db) throw Error('The selected database schemas could not be searched. Choose the scope again.');
+      assertCompleteScope(db.coverage, live, schemas);
+    }
     const id = randomUUID();
     const report = { id, term, results: [...files.names, ...files.content, ...(db?.names ?? []), ...(db?.ddl ?? [])],
       coverage: { files: files.coverage, database: db?.coverage ?? null,
         databaseNote: dbResult.error ?? (request.database === false ? 'Workspace-only search selected.' : 'No live MySQL or MariaDB catalog is available.') } };
     while (reports.size >= 4) reports.delete(reports.keys().next().value);
     reports.set(id, { report, frame, roots });
+    return structuredClone(report);
+  }
+
+  async function searchKind(request = {}, token) {
+    const { kind } = request;
+    if (typeof kind !== 'string' || !/^[a-z]+(?:-[a-z]+)?$/.test(kind)) {
+      throw Error('Choose a supported database object type.');
+    }
+    const term = request.term === undefined ? undefined : normalizeTerm(request.term);
+    const live = database.liveCatalogSnapshot();
+    if (!live) throw Error('Connect to MySQL or MariaDB before searching database objects.');
+    const frame = generation;
+    guard(token, frame);
+    const schemas = selectedSchemas(request, live, frame);
+    const assertCurrent = () => guard(token, frame);
+    const db = await objectSources.search({ term, schemas, kinds: [kind],
+      includeDdl: false }, assertCurrent);
+    assertCurrent();
+    assertCompleteScope(db.coverage, live, schemas);
+    const id = randomUUID();
+    // The kind and schema are checked again at the UI boundary. SearchInventory
+    // already applies them before the server-side limit.
+    const report = { id, term: term ?? `/${kind}s`,
+      results: db.names.filter(item => item.type === 'database-name' && item.object?.kind === kind &&
+        schemas.includes(item.object.schema)),
+      coverage: { files: { roots: [], filesSearched: 0, totalBytes: 0, unreadFiles: 0 },
+        database: db.coverage, databaseNote: null } };
+    while (reports.size >= 4) reports.delete(reports.keys().next().value);
+    reports.set(id, { report, frame, roots: [] });
     return structuredClone(report);
   }
 
@@ -302,7 +379,10 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     try { return await goToSqlSymbol(); }
     catch (error) { if (!disposed && !/was cancelled\./.test(error.message)) void vscode.window.showErrorMessage('Rocketbrain Search: ' + error.message); }
   }));
-  return { search, open };
+  return { search, searchKind, listVisibleSchemas, open, currentScope: () => {
+    const live = database.liveCatalogSnapshot();
+    return live ? { dialect: live.dialect, database: live.database } : null;
+  } };
 }
 
 module.exports = { registerUnifiedSearch, searchWorkspaceFiles, coverageNarrative };

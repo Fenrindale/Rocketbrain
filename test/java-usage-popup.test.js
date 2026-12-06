@@ -2,11 +2,13 @@
 
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {createUsagePopup, VISIBLE_CONTEXT, PAGE_SIZE} = require('../src/java/usage-popup-vscode');
+const {createUsagePopup, VISIBLE_CONTEXT, PAGE_SIZE, DESKTOP_INPUT_COMMAND,
+  DESKTOP_SHOW_COMMAND, DESKTOP_UPDATE_COMMAND, DESKTOP_HIDE_COMMAND} = require('../src/java/usage-popup-vscode');
 
-function fixture({count = 205, inspect} = {}) {
-  const calls = {inspections: [], reveals: [], find: [], errors: [], contexts: []};
+function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpdate, previewMaxResults} = {}) {
+  const calls = {inspections: [], reveals: [], find: [], errors: [], contexts: [], desktop: []};
   const pickers = [];
+  const commands = new Map();
   class Picker {
     constructor() { this.visible = false; this.items = []; this.buttons = []; this.selectedItems = []; this.activeItems = [];
       this.listeners = {hide: [], accept: [], button: []}; }
@@ -28,7 +30,28 @@ function fixture({count = 205, inspect} = {}) {
   }
   const vscode = {
     ThemeIcon: class {constructor(id) {this.id = id;}}, CancellationTokenSource,
-    commands: {executeCommand(id, key, value) {calls.contexts.push({id, key, value});}},
+    workspace: {getConfiguration(section) {
+      assert.equal(section, 'rocketbrain.workbench');
+      return {get(key, fallback) {
+        assert.equal(key, 'findPreviewMaxResults');
+        return previewMaxResults ?? fallback;
+      }};
+    }},
+    commands: {
+      executeCommand(id, key, value) {
+        if (id === 'setContext') {calls.contexts.push({id, key, value}); return;}
+        if (desktop) {
+          calls.desktop.push({id, payload: key});
+          if (id === DESKTOP_SHOW_COMMAND) return desktopShow ? desktopShow(key) : Promise.resolve(desktop === true);
+          if (id === DESKTOP_UPDATE_COMMAND) return desktopUpdate ? desktopUpdate(key) : Promise.resolve(true);
+          if (id === DESKTOP_HIDE_COMMAND) return Promise.resolve(true);
+          return commands.get(id)?.(key);
+        }
+      },
+      ...(desktop ? {registerCommand(id, handler) {commands.set(id, handler); return {
+        dispose() {commands.delete(id);}
+      };}} : {})
+    },
     window: {createQuickPick() {const picker = new Picker(); pickers.push(picker); return picker;},
       showErrorMessage(message) {calls.errors.push(message);}}
   };
@@ -42,12 +65,12 @@ function fixture({count = 205, inspect} = {}) {
     resultsView: {async present(found, query) {calls.find.push({found, query});}},
     async describeTarget(found, id) {return `${found.tag} call ${id}`;}
   });
-  return {vscode, service, calls, pickers, report};
+  return {vscode, service, calls, pickers, report, desktopInput: value => commands.get(DESKTOP_INPUT_COMMAND)?.(value)};
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-test('quick usages popup shows scope/count, pages by 100 and jumps to the exact selected target', async () => {
+test('quick usages popup caps preview at 100 and jumps to the exact selected target', async () => {
   const f = fixture();
   const query = {uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}, scope: 'folder'};
   const found = await f.service.show(query);
@@ -55,20 +78,30 @@ test('quick usages popup shows scope/count, pages by 100 and jumps to the exact 
   assert.equal(picker.visible, true);
   assert.match(picker.title, /Project Files · Found 205 usages/);
   assert.equal(picker.items.filter(item => item.kind === 'usage').length, PAGE_SIZE);
-  picker.accept(picker.items.find(item => item.kind === 'more'));
-  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 200);
-  picker.accept(picker.items.find(item => item.kind === 'more'));
-  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 205);
-  const selected = picker.items.find(item => item.target?.id === 174);
+  assert.equal(picker.items.find(item => item.kind === 'more').label, 'Show all results in Find…');
+  const selected = picker.items.find(item => item.target?.id === 74);
   picker.accept(selected);
   await flush();
-  assert.deepEqual(f.calls.reveals, [{found, id: 174}]);
+  assert.deepEqual(f.calls.reveals, [{found, id: 74}]);
   assert.equal(f.calls.find.length, 0);
   assert.equal(f.service.isOpen(), false);
   assert.deepEqual(f.calls.contexts, [
     {id:'setContext', key:VISIBLE_CONTEXT, value:true},
     {id:'setContext', key:VISIBLE_CONTEXT, value:false}
   ]);
+  f.service.dispose();
+});
+
+test('configured usages preview limit keeps excess results in the Find window', async () => {
+  const f = fixture({previewMaxResults: 20});
+  const found = await f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}});
+  const picker = f.pickers[0];
+  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 20);
+  picker.accept(picker.items.find(item => item.kind === 'more'));
+  await flush();
+  assert.equal(f.calls.find.length, 1);
+  assert.equal(f.calls.find[0].found, found);
+  assert.equal(f.service.isOpen(), false);
   f.service.dispose();
 });
 
@@ -146,5 +179,114 @@ test('source failure dismisses the popup without showing stale usage rows', asyn
   assert.equal(f.pickers[0].visible, false);
   assert.match(f.calls.errors.at(-1), /source changed/);
   assert.equal(f.calls.find.length, 0);
+  f.service.dispose();
+});
+
+test('desktop usages popup renders through Workbench and retains preview limit, filtering and exact navigation', async () => {
+  const f = fixture({desktop: true});
+  const query = {uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}, scope: 'folder'};
+  const found = await f.service.show(query);
+  assert.equal(f.pickers.length, 0, 'the independent shell must not open Code OSS Quick Pick');
+  assert.equal(f.calls.desktop[0].id, DESKTOP_SHOW_COMMAND);
+  let display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  assert.match(display.title, /Project Files · Found 205 usages/);
+  assert.equal(display.items.filter(item => item.kind === 'usage').length, PAGE_SIZE);
+  assert.ok(display.items.some(item => item.kind === 'more'));
+  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'button',
+    buttonId: 'filter:java'}), true);
+  display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  assert.match(display.title, /Found 102 of 205 usages/);
+  assert.equal(display.items.filter(item => item.kind === 'usage').length, PAGE_SIZE);
+  const targetIndex = display.items.findIndex(item => item.description.startsWith('176:5'));
+  assert.ok(targetIndex >= 0);
+  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'accept',
+    index: targetIndex}), true);
+  await flush();
+  assert.deepEqual(f.calls.reveals, [{found, id: 175}]);
+  assert.equal(f.service.isOpen(), false);
+  assert.ok(f.calls.desktop.some(call => call.id === DESKTOP_HIDE_COMMAND));
+  f.service.dispose();
+});
+
+test('desktop popup rejects stale rows and switches repeated shortcut to default scope', async () => {
+  const f = fixture({desktop: true, count: 3});
+  await f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}, scope: 'folder'});
+  let display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  const oldRevision = display.revision;
+  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'button',
+    buttonId: 'scope'}), true);
+  await flush();
+  display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  assert.match(display.title, /Open Workspace/);
+  assert.equal(f.desktopInput({id: display.id, revision: oldRevision, action: 'accept', index: 0}), false);
+  assert.equal(f.calls.reveals.length, 0);
+  await f.service.show();
+  display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  assert.match(display.title, /Project Files/);
+  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'button',
+    buttonId: 'find'}), true);
+  await flush();
+  assert.equal(f.calls.find.length, 1);
+  assert.equal(f.calls.find[0].query.scope, 'folder');
+  assert.equal(f.service.isOpen(), false);
+  f.service.dispose();
+});
+
+test('desktop shell close cancels a pending search, and unavailable shell falls back to Quick Pick', async () => {
+  let release;
+  const f = fixture({desktop: true, inspect: () => new Promise(resolve => {release = resolve;})});
+  const pending = f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  await flush();
+  const display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
+  const cancellation = f.calls.inspections[0].cancellation;
+  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'hide'}), true);
+  assert.equal(cancellation.isCancellationRequested, true);
+  release(f.report('late', 2));
+  assert.equal(await pending, null);
+  assert.equal(f.service.isOpen(), false);
+  f.service.dispose();
+  const fallback = fixture({desktop: 'unavailable', count: 1});
+  await fallback.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  assert.equal(fallback.pickers.length, 1);
+  assert.equal(fallback.pickers[0].visible, true);
+  fallback.service.dispose();
+});
+
+test('desktop hide during the show command cannot revive a closed popup', async () => {
+  let releaseShow;
+  const f = fixture({desktop: true, desktopShow: () => new Promise(resolve => {releaseShow = resolve;})});
+  const pending = f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  const id = f.calls.desktop[0].payload.id;
+  assert.equal(f.desktopInput({id, action: 'hide'}), true);
+  releaseShow(true);
+  assert.equal(await pending, null);
+  assert.equal(f.service.isOpen(), false);
+  assert.equal(f.calls.inspections.length, 0);
+  assert.ok(f.calls.desktop.some(call => call.id === DESKTOP_HIDE_COMMAND));
+  f.service.dispose();
+});
+
+test('desktop hide between show resolution and picker activation also cancels opening', async () => {
+  const f = fixture({desktop: true, desktopShow: () => Promise.resolve(true)});
+  const pending = f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  const id = f.calls.desktop[0].payload.id;
+  queueMicrotask(() => assert.equal(f.desktopInput({id, action: 'hide'}), true));
+  assert.equal(await pending, null);
+  assert.equal(f.service.isOpen(), false);
+  assert.equal(f.calls.inspections.length, 0);
+  f.service.dispose();
+});
+
+test('a rejected current Workbench update closes the desktop popup instead of leaving it blank', async () => {
+  const updates = [];
+  const f = fixture({desktop: true, count: 2,
+    desktopUpdate: () => new Promise(resolve => {updates.push(resolve);})});
+  await f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  await flush();
+  assert.equal(f.service.isOpen(), true);
+  updates.at(-1)(false);
+  await flush();
+  assert.equal(f.service.isOpen(), false);
+  assert.ok(f.calls.desktop.some(call => call.id === DESKTOP_HIDE_COMMAND));
   f.service.dispose();
 });

@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "inputFiles": {
+    "overlay": "docs/datagrip-official-topic-overlay-20261205.json",
+    "canonicalScreens": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
+    "supplementalScreens": "docs/datagrip-ui-reference-screen-candidates-104.json",
+    "priorTriage": "docs/datagrip-p0-topic-triage-20261202.json"
+  },
+  "method": "Manual flow-identity comparison of eight previously body-reviewed official articles with canonical DataGrip P0 screen acceptance and 25 supplemental UI Reference screen candidates. Official article URLs were reopened; no installed UI was operated.",
+  "interpretation": "A distinct observation candidate is not proof of an unimplemented feature. Adjacent P0 IDs identify related coverage, not equivalent gates. Same-flow candidates must not be counted twice.",
+  "counts": {
+    "audited": 8,
+    "sameFlowExistingSupplemental": 2,
+    "distinctScreenReviewCandidates": 6,
+    "priorTriageCorrections": 3
+  },
+  "rows": [
+    {
+      "slug": "confirm-drop-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+      "title": "Confirm Drop dialog | DataGrip Documentation",
+      "previousTriageTarget": "DG-NEW-DROP-OBJECT",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-014",
+        "P0-SCREEN-019"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Explorer Object Actions > Drop or Delete opens Confirm Drop; editable SQL preview and IF EXISTS/CASCADE options are executed by OK.",
+      "boundary": "Explorer context menus and Create/Modify dialogs are covered; no canonical acceptance gate describes destructive Drop preview, cancel, or execution."
+    },
+    {
+      "slug": "customize-actions-menus-and-toolbars.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+      "title": "Menus and toolbars | DataGrip Documentation",
+      "previousTriageTarget": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "decision": "same-flow-existing-supplemental-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-020"
+      ],
+      "sameFlowSupplementalScreenIds": [
+        "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
+      ],
+      "officialFlow": "Settings > Appearance & Behavior > Menus and Toolbars adds, moves, removes, and restores actions; toolbar context menu also opens customization.",
+      "boundary": "Existing supplemental candidate already tests the settings editor, action order, Apply, and restore; add toolbar context entry to that candidate rather than count a second screen."
+    },
+    {
+      "slug": "project-analysis.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+      "title": "Project analysis | DataGrip Documentation",
+      "previousTriageTarget": "DG-NEW-PROJECT-ANALYSIS",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-033"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Opening or cloning a project triggers status-bar analysis; clicking the status opens Processes, where analyzing can be paused and resumed.",
+      "boundary": "Project New/Open acceptance ends with files attached and reopened; it does not test analysis progress, the Processes dialog, or pause/resume.",
+      "priorTriageCorrection": "The earlier DG-CAND-HELP-DIAGNOSTICS target is incorrect for this article; its subject is project analysis and Processes."
+    },
+    {
+      "slug": "configuring-scopes-and-file-colors.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+      "title": "Scopes and file colors | DataGrip Documentation",
+      "previousTriageTarget": "DG-NEW-FILE-SCOPES-COLORS",
+      "decision": "same-flow-existing-supplemental-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-020"
+      ],
+      "sameFlowSupplementalScreenIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+        "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS"
+      ],
+      "officialFlow": "Settings > Scopes creates local/shared file patterns, then Settings > File Colors assigns colors to scopes and exposes them in tabs and Files.",
+      "boundary": "The two existing supplemental candidates already cover scope creation and color association, including Apply and the resulting Files or tab state."
+    },
+    {
+      "slug": "reporting-connection-issues.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+      "title": "Report connection issues | DataGrip Documentation",
+      "previousTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-030"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Data-source Diagnostics > Show JDBC Log Settings enables driver logging, chooses level/path, saves, and retries connection.",
+      "boundary": "Data Sources and Drivers acceptance covers connection failures and driver configuration, but no JDBC Log Settings dialog or diagnostic output.",
+      "priorTriageCorrection": "The earlier generic Help Diagnostics summary omitted the data-source context action and JDBC Log Settings dialog."
+    },
+    {
+      "slug": "reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "title": "Database objects list in the database tree is not accurate | DataGrip Documentation",
+      "previousTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-014"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Data-source Diagnostics > Generate Introspector Diagnostic Files produces three files and a notification link to their directory.",
+      "boundary": "Database Explorer acceptance covers tree contents and refresh errors, but not diagnostic file generation or its notification link.",
+      "priorTriageCorrection": "The earlier generic Help Diagnostics summary omitted the data-source Diagnostics action and generated file flow."
+    },
+    {
+      "slug": "generating-code.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
+      "title": "Generate code | DataGrip Documentation",
+      "previousTriageTarget": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-014",
+        "P0-SCREEN-019"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Code > Generate or Alt+Insert opens entity choices; a database-object action runs Scripted Extensions > Generate POJOs and asks for a Java output directory.",
+      "boundary": "Explorer New/context menus and Create/Modify schema editors do not test this Generate popup or Java file output."
+    },
+    {
+      "slug": "notifications.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+      "title": "Notifications | DataGrip Documentation",
+      "previousTriageTarget": "DG-CAND-NOTIFICATIONS",
+      "decision": "distinct-screen-review-candidate",
+      "adjacentCanonicalP0Ids": [
+        "P0-SCREEN-020",
+        "P0-SCREEN-032"
+      ],
+      "sameFlowSupplementalScreenIds": [],
+      "officialFlow": "Settings > Notifications configures event groups and balloon location; Notifications tool window holds a timeline and suggestion controls.",
+      "boundary": "Canonical settings acceptance covers Database and Keymap, while first-run acceptance only mentions a notification; neither tests notification preferences or the tool window."
+    }
+  ]
+}

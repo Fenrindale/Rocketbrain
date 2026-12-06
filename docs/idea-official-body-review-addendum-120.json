@@ -1,0 +1,996 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 825,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 865,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 410,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 1
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "DG-CAND-120-001",
+      "title": "Cloud-provider database discovery and source creation wizard",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/clouds-aws.html",
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "amazon-redshift.html",
+      "officialTitle": "Amazon Redshift",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/amazon-redshift.html",
+      "markdownBodySha256": "8458d1dffe3069dddf8e416016e75d78ab761d36e10574c49e24a276c833fa00",
+      "markdownBodyBytes": 20603,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose Database toolbar New > Data Source > Amazon Redshift or File > New > Data Source.",
+        "interaction": "Download driver if prompted, choose connection/authentication type, enter cluster details or JDBC URL, Test Connection and select Schemas.",
+        "result": "Redshift source and selected databases/schemas appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare selector, auth/URL branches, driver prompt, Test Connection and Schemas tab.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "apache-cassandra.html",
+      "officialTitle": "Apache Cassandra",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/apache-cassandra.html",
+      "markdownBodySha256": "dc12fb490faec6e8f7807d013eae83d896a7e859ce5c8374b573463f1d6e3bbe",
+      "markdownBodyBytes": 15898,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-005",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Apache Cassandra.",
+        "interaction": "Enter host, port, keyspace and credentials or URL; choose driver and auth mode, Test Connection.",
+        "result": "Cassandra source and selected keyspaces appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare connection fields, driver/auth branches, test and keyspace selector.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "apache-derby.html",
+      "officialTitle": "Apache Derby",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/apache-derby.html",
+      "markdownBodySha256": "08a3a60868a6fa7a8d5978888d459644c9ccde90f24ec269a982f736126339ea",
+      "markdownBodyBytes": 20474,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-005",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Apache Derby.",
+        "interaction": "Choose embedded database path or network connection, optional Create Database, driver and credentials, then Test Connection.",
+        "result": "Derby database or selected schemas appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare file picker, Create Database checkbox, network branch, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "apache-hive.html",
+      "officialTitle": "Apache Hive",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/apache-hive.html",
+      "markdownBodySha256": "17df676309bc52320bc9839be9d1fc384a6a67503100c99fcdd822f9e580e474",
+      "markdownBodyBytes": 14227,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Apache Hive.",
+        "interaction": "Enter host, port, database and authentication or JDBC URL, download driver if needed and Test Connection.",
+        "result": "Hive source and selected schemas appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare Hive fields, auth/URL branches, driver prompt, test and Schemas tab.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "clouds-aws.html",
+      "officialTitle": "AWS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clouds-aws.html",
+      "markdownBodySha256": "1e40ca6905d85dfa571d838cf7251b18392a96ed210165fc25d1f633396b264e",
+      "markdownBodyBytes": 6840,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-120-001",
+        "title": "Cloud-provider database discovery and source creation wizard"
+      },
+      "workGroup": "db-cloud-discovery",
+      "documented": {
+        "entry": "In Database choose New > Data Source from Cloud Provider > AWS, installing the provider plugin when prompted.",
+        "interaction": "Choose default credential chain, credentials-file profile or other auth, optional proxy, select a discovered database and Create data source; Test Connection.",
+        "result": "An AWS database source is generated from the cloud account and selected schemas are available."
+      },
+      "nextSameInputCheck": "Compare plugin prompt, AWS auth/proxy fields, resource picker, Create data source and test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "clouds-azure.html",
+      "officialTitle": "Azure",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clouds-azure.html",
+      "markdownBodySha256": "222ca27e098b63bcab9880d4b0ec58d2c344c73d58cbea7aed115082dcf2b036",
+      "markdownBodyBytes": 4917,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-discovery",
+      "documented": {
+        "entry": "In Database choose New > Data Source from Cloud Provider > Azure, installing provider plugin if needed.",
+        "interaction": "Authenticate with Azure Account or supported CLI/browser option, select a discovered database, Create data source and Test Connection.",
+        "result": "An Azure database source is generated and appears in Database tree."
+      },
+      "nextSameInputCheck": "Compare plugin prompt, auth popup, resource picker, generated source, test and schema selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "clouds-google-cloud.html",
+      "officialTitle": "Google Cloud",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clouds-google-cloud.html",
+      "markdownBodySha256": "4992da6f79a91095787df72e01066bf471d357a8dabc8c98a16eb21eb2f63156",
+      "markdownBodyBytes": 5016,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-discovery",
+      "documented": {
+        "entry": "In Database choose New > Data Source from Cloud Provider > Google Cloud, installing provider plugin if needed.",
+        "interaction": "Sign in through browser or supported credentials, choose project and database, Create data source and Test Connection.",
+        "result": "Google Cloud database source appears in Database tree."
+      },
+      "nextSameInputCheck": "Compare plugin install, browser handoff, Project ID, proxy, resource picker and test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "clouds.html",
+      "officialTitle": "Clouds",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clouds.html",
+      "markdownBodySha256": "fcff795cf190680afba25822ec4b470664fd2b248b45a8db7eb8346502a8d784",
+      "markdownBodyBytes": 2509,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-discovery",
+      "documented": {
+        "entry": "In Database choose New > Data Source from Cloud Provider.",
+        "interaction": "Install the cloud-provider plugin, connect account and choose an available database.",
+        "result": "The IDE pre-fills a data source from cloud resource metadata."
+      },
+      "nextSameInputCheck": "Compare cloud provider menu, plugin prompt, account flow and generated connection fields.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cockroachdb.html",
+      "officialTitle": "CockroachDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cockroachdb.html",
+      "markdownBodySha256": "ab39da638378c9510885c8a4888505329806b4737a9ede6cc4a43d8248cf1ca4",
+      "markdownBodyBytes": 14122,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > CockroachDB.",
+        "interaction": "Enter cluster host/port/database and credentials or URL, download driver if needed, Test Connection and select Schemas.",
+        "result": "CockroachDB cluster and selected database objects appear in tree."
+      },
+      "nextSameInputCheck": "Compare connection modes, driver, test, schema picker and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "couchbase-query.html",
+      "officialTitle": "Couchbase Query Service",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/couchbase-query.html",
+      "markdownBodySha256": "b6644da7bbc9c302e894b173821c0bdeed5ac5a8556ade6a58c7771388949618",
+      "markdownBodyBytes": 15165,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Couchbase Query Service.",
+        "interaction": "Enter server, authentication and query-service connection details or URL, download driver, Test Connection.",
+        "result": "Couchbase names and collections become available in Database tree."
+      },
+      "nextSameInputCheck": "Compare Couchbase-specific fields, driver, test, scope selector and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ddl-mappings.html",
+      "officialTitle": "DDL mappings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ddl-mappings.html",
+      "markdownBodySha256": "d019c3a192aefa497cbaee2eaa7ab10a9fcbfcd0f6bd0415c28498e285103d39",
+      "markdownBodyBytes": 5306,
+      "relatedRequirementIds": [
+        "DG-082",
+        "DG-083",
+        "DG-084",
+        "DG-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-schema-mapping",
+      "documented": {
+        "entry": "Open Data Sources and Drivers > DDL Mappings and choose live Data Source plus DDL Data Source.",
+        "interaction": "Use Database context DDL Mapping > Update from live, Apply to live or Dump to DDL source.",
+        "result": "Selected live schemas and DDL files are synchronized in the chosen direction."
+      },
+      "nextSameInputCheck": "Compare mapping dialog, three context actions, SQL preview/application and generated files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "documentdb.html",
+      "officialTitle": "Amazon DocumentDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/documentdb.html",
+      "markdownBodySha256": "3abc9ae185d3cac0f6c5ce4f26546eb4c8f096dab9a67fff1b5c83b21eb6fd04",
+      "markdownBodyBytes": 17796,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Amazon DocumentDB.",
+        "interaction": "Enter endpoint/database/authentication or URL, download driver if needed, Test Connection and select databases.",
+        "result": "DocumentDB source and selected databases appear in tree."
+      },
+      "nextSameInputCheck": "Compare URL/auth branches, driver, test and database selector.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dynamodb.html",
+      "officialTitle": "Amazon DynamoDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dynamodb.html",
+      "markdownBodySha256": "be475c5ba8df19859f56786dd138b5f1d738154ae4559184ba91f4f0077bd1bb",
+      "markdownBodyBytes": 14974,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Amazon DynamoDB.",
+        "interaction": "Enter endpoint/region and available authentication or URL settings, download driver and Test Connection.",
+        "result": "DynamoDB tables appear under the created source."
+      },
+      "nextSameInputCheck": "Compare AWS-specific connection/auth fields, driver prompt, test and table tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exasol.html",
+      "officialTitle": "Exasol",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exasol.html",
+      "markdownBodySha256": "a5cf7e5108aa03f68faab3a9b320c591076823b89a74c43d7552119f64617bbc",
+      "markdownBodyBytes": 12983,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Exasol.",
+        "interaction": "Enter host, port, database and credentials or URL, download driver if needed, Test Connection and select Schemas.",
+        "result": "Exasol source and selected databases appear in tree."
+      },
+      "nextSameInputCheck": "Compare fields, auth mode, driver, test and schema selector.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "glossary-database-tools-and-sql.html",
+      "officialTitle": "Glossary for the database management functionality",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/glossary-database-tools-and-sql.html",
+      "markdownBodySha256": "26bf2914f443c1d4c7b946740f1e677e314b8dcc5f6639d15a504cc0dc127fec",
+      "markdownBodyBytes": 12875,
+      "relatedRequirementIds": [
+        "DG-047",
+        "DG-054",
+        "DG-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-concepts",
+      "documented": {
+        "entry": "The glossary has no direct command; it uses Database table double-click as an example of a session/client.",
+        "interaction": "Review distinctions among data source, session, client, query console and query file before observing corresponding UI flows.",
+        "result": "Terms define which panes and connection states require separate implementation."
+      },
+      "nextSameInputCheck": "Use linked functional pages for same-input tests; compare table double-click session and editor client.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "greenplum.html",
+      "officialTitle": "Greenplum",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/greenplum.html",
+      "markdownBodySha256": "744ab5db14665c663cb0555ddf6903ffc447de28421582cf4b43c00ab5ac4fbc",
+      "markdownBodyBytes": 17199,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Greenplum.",
+        "interaction": "Enter host, port, database and credentials or URL, download driver, Test Connection and select Schemas.",
+        "result": "Greenplum source and selected schemas appear in tree."
+      },
+      "nextSameInputCheck": "Compare connection fields, auth/URL branches, test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "h2.html",
+      "officialTitle": "H2",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/h2.html",
+      "markdownBodySha256": "b165c632831e3c1f68e399507b4cb5ebf49597b2a387740d2def6e7e7fd8624a",
+      "markdownBodyBytes": 16982,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-005",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > H2.",
+        "interaction": "Choose file path or server connection, enter credentials/URL, download driver if needed, Test Connection and select Schemas.",
+        "result": "H2 database and selected schemas appear in tree."
+      },
+      "nextSameInputCheck": "Compare file picker versus network mode, URL, driver, test and schema tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "how-to-fetch-more-fields-for-mongodb-introspection.html",
+      "officialTitle": "MongoDB introspection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/how-to-fetch-more-fields-for-mongodb-introspection.html",
+      "markdownBodySha256": "56fcebb516e51ecc6df07057e554d79a25797ed25842f78a7366d6b4dc47874e",
+      "markdownBodyBytes": 1519,
+      "relatedRequirementIds": [
+        "DG-019",
+        "DG-020"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-metadata",
+      "documented": {
+        "entry": "Right-click MongoDB source in Database and choose Properties > Advanced.",
+        "interaction": "Edit fetch_documents_for_metainfo value from default first-ten-document sample.",
+        "result": "Subsequent collection introspection can discover fields from more documents."
+      },
+      "nextSameInputCheck": "Compare Advanced parameter table, value editing, refresh and newly discovered fields.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ibm-db2-luw.html",
+      "officialTitle": "IBM Db2 LUW",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ibm-db2-luw.html",
+      "markdownBodySha256": "ea430f6aca24e49a66ea924c403bb5dee6efcaf9551471641417d190429f3c41",
+      "markdownBodyBytes": 19949,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > IBM Db2 LUW.",
+        "interaction": "Select connection type/authentication, enter database endpoint or URL, download driver, Test Connection and select Schemas.",
+        "result": "Db2 source and selected objects appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare Db2-specific connection/auth branches, driver, test and schema selector.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "introspection-levels.html",
+      "officialTitle": "Introspection levels",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/introspection-levels.html",
+      "markdownBodySha256": "debfa60ebd6dec8c0d49ac1cf1a96b95c97ca446c8a264aeb4211a6436cd6274",
+      "markdownBodyBytes": 6884,
+      "relatedRequirementIds": [
+        "DG-019",
+        "DG-020"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-metadata",
+      "documented": {
+        "entry": "Use Database object context > Introspection Level, or Data Sources and Drivers > Options > Introspection > Default level.",
+        "interaction": "Choose level for source/schema, enable View Options > Introspection Level Icons and refresh individual objects when needed.",
+        "result": "Metadata loading depth and visible level icons change; child schemas inherit parent level unless overridden."
+      },
+      "nextSameInputCheck": "Compare context levels, defaults/thresholds, View Options icon toggle, auto-sync and object refresh.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "pre-introspected-objects-from-system-catalogs.html",
+      "officialTitle": "Pre-introspected objects from system catalogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/pre-introspected-objects-from-system-catalogs.html",
+      "markdownBodySha256": "79e5cceef65795e191834f8bf2576c514697c9bd07ca91974067caeaab11fa78",
+      "markdownBodyBytes": 4372,
+      "relatedRequirementIds": [
+        "DG-021",
+        "DG-017",
+        "DG-027"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-metadata",
+      "documented": {
+        "entry": "Open source Properties > Options, then the N-of-M schema selection popup in Database.",
+        "interaction": "Toggle Use pre-introspected objects for system catalogs; select system catalogs for live introspection or use the lightning icon on an individual catalog.",
+        "result": "System metadata is available for completion with or without a visible/introspected system schema according to mode."
+      },
+      "nextSameInputCheck": "Compare Options checkbox, schema popup lightning icon, tree visibility and completion.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-queries-and-files.html",
+      "officialTitle": "Run queries and files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-queries-and-files.html",
+      "markdownBodySha256": "426fa99aac66fce87cf01b58359bbcb452eadd372f56779d449f7747de2d4518",
+      "markdownBodyBytes": 1280,
+      "relatedRequirementIds": [
+        "DG-044",
+        "DG-045",
+        "DG-054",
+        "DG-055"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-documentation-index",
+      "documented": {
+        "entry": "This official index page has no direct IDE command; it links Run queries, Run SQL files, Query results and Database Output workflows.",
+        "interaction": "Follow the linked workflow that matches console, SQL file, result or execution plan.",
+        "result": "The index distinguishes those separate user-visible flows without specifying their controls."
+      },
+      "nextSameInputCheck": "Use the linked functional pages for same-input tests; no direct action is asserted by this index.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sybase-ase.html",
+      "officialTitle": "Sybase ASE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sybase-ase.html",
+      "markdownBodySha256": "450d3496d1846ecc14fff1119d962b8163102d6d19aa963643cbe0db3fd5c571",
+      "markdownBodyBytes": 19175,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-005",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Sybase ASE.",
+        "interaction": "Choose driver/connection/authentication type, enter host/database or JDBC URL, Test Connection and select schemas.",
+        "result": "Sybase ASE source and selected objects appear in Database tree."
+      },
+      "nextSameInputCheck": "Compare Sybase driver options, authentication/URL branches, test and schema tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "troubleshooting-materials.html",
+      "officialTitle": "Troubleshooting materials",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/troubleshooting-materials.html",
+      "markdownBodySha256": "5e0d35ba964c27736be6cd39f85d7c73f4ef5fa8f953217ba95a548ebe32844d",
+      "markdownBodyBytes": 1957,
+      "relatedRequirementIds": [
+        "DG-004",
+        "DG-052"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-diagnostics",
+      "documented": {
+        "entry": "Choose Help > Show Log in file browser or Help > Diagnostic Tools > Debug Log Settings.",
+        "interaction": "Locate idea.log, change SQL log location and set diagnostic logging categories as directed by troubleshooting material.",
+        "result": "IDE and SQL diagnostic logs can be inspected for connection/query problems."
+      },
+      "nextSameInputCheck": "Compare Help menu actions, SQL log setting, log files and debug-category persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vertica.html",
+      "officialTitle": "Vertica",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vertica.html",
+      "markdownBodySha256": "a813de5b553b33bd17b7ec12055552c567b67550d3a4c20c7007086f2977fa2b",
+      "markdownBodyBytes": 13697,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-driver",
+      "documented": {
+        "entry": "Enable Database Tools and SQL; choose New > Data Source > Vertica.",
+        "interaction": "Enter host, port, database, credentials or JDBC URL, download driver if needed, Test Connection and select Schemas.",
+        "result": "Vertica source and selected database objects appear in tree."
+      },
+      "nextSameInputCheck": "Compare connection fields, auth/URL branches, driver, test and schema selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "virtual-foreign-keys.html",
+      "officialTitle": "Virtual foreign keys",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/virtual-foreign-keys.html",
+      "markdownBodySha256": "15d15a116e43befa6c8338e11c74c27558a5c536dfa021f3b8d33db82e394444",
+      "markdownBodyBytes": 10141,
+      "relatedRequirementIds": [
+        "DG-025",
+        "DG-028",
+        "DG-066"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-virtual-schema",
+      "documented": {
+        "entry": "In Database right-click table > New > Virtual Foreign Key, or use Show Context Actions on a query ON relation > Store table relation.",
+        "interaction": "Map target table/source/target columns, save external-data XML if prompted; configure regex rules in Settings > Database > Other and Check them in Rule debugger.",
+        "result": "A virtual relation supports navigation/JOIN completion without changing server schema."
+      },
+      "nextSameInputCheck": "Compare table action and ON intention, Modify dialog, XML save prompt, rule debugger and completion.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-synchronization-with-a-remote-host.html",
+      "officialTitle": "Connect to a web server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-synchronization-with-a-remote-host.html",
+      "markdownBodySha256": "6bc551209bf5b48ccd67e27c6978dbb3b56132e0074902e6ee64074f06125215",
+      "markdownBodyBytes": 6627,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Enable FTP/SFTP/WebDAV Connectivity and open Settings > Build, Execution, Deployment > Deployment.",
+        "interaction": "Create server access configuration and mappings; choose a default server configuration for project synchronization.",
+        "result": "Project upload/download actions target the selected server by default."
+      },
+      "nextSameInputCheck": "Compare server list, mapping tabs, default selector and Remote Host/upload behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-ssh-configurations.html",
+      "officialTitle": "Create SSH configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-ssh-configurations.html",
+      "markdownBodySha256": "e2652922d55d185dd5039d0e4b61f7796ea53d34737b50c039e120015b078db0",
+      "markdownBodyBytes": 9724,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ssh-settings",
+      "documented": {
+        "entry": "Open Settings > Tools > SSH Configurations and add a configuration.",
+        "interaction": "Choose OpenSSH or SSHJ backend, project-only visibility, host/user and password/key/agent authentication; Test Connection.",
+        "result": "A reusable or project-scoped SSH configuration becomes selectable for remote features."
+      },
+      "nextSameInputCheck": "Compare backend/auth fields, OpenSSH config parser setting, project scope, test feedback and host picker.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-a-remote-server-configuration.html",
+      "officialTitle": "Create a remote server configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-a-remote-server-configuration.html",
+      "markdownBodySha256": "33186db3bcc71e46ed177eaa99017067714c282bf14c4eea69ad0f3ee9262378",
+      "markdownBodyBytes": 10778,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Deployment > Add > FTP, SFTP, FTPS or WebDAV.",
+        "interaction": "Name server, set visibility, credentials/SSH or rsync, root path and web URL, then map project folder to server folder/URL.",
+        "result": "A remote server configuration appears in Remote Host and deployment actions."
+      },
+      "nextSameInputCheck": "Compare protocol popup, Connection/Mappings tabs, rsync/SSH branches, root URL and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-in-place-server-configuration.html",
+      "officialTitle": "Create an in-place server configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-in-place-server-configuration.html",
+      "markdownBodySha256": "266f71d1102788588018c8aa8a9f96524a1e5e2f3a67433b176fff2d6b084738",
+      "markdownBodyBytes": 6099,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Deployment > Add > In place.",
+        "interaction": "Name server, enter web server document-root URL and map project folder to URL path.",
+        "result": "Project files already inside web root are associated with the configured URL."
+      },
+      "nextSameInputCheck": "Compare In place menu, Create New Server dialog, URL validation and mapping.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-local-server-configuration.html",
+      "officialTitle": "Create a local server configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-local-server-configuration.html",
+      "markdownBodySha256": "7be5b9d49cfa7f5a346fcc04d66e4e876baa6659468a4d14eba91dba9912dc77",
+      "markdownBodyBytes": 7793,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Deployment > Add > Local or mounted folder.",
+        "interaction": "Name server, choose local root folder/web URL and map project folder to server folder/URL path.",
+        "result": "Deployment copies project files to the local or mounted server folder."
+      },
+      "nextSameInputCheck": "Compare Add menu, Connection/Mappings tabs, folder chooser, URL preview and transfer.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customizing-upload.html",
+      "officialTitle": "Customize upload and download",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-upload.html",
+      "markdownBodySha256": "6e3cc71c8c40b0a3990fb1bc9439a8d8111f75859e616ac964feffb38a64428a",
+      "markdownBodyBytes": 8158,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Deployment > Options or select a server's Connection > Advanced.",
+        "interaction": "Set overwrite/auto-upload behavior and protocol-specific FTP/FTPS options such as LIST/MLSD and SSL session reuse.",
+        "result": "Subsequent transfers follow selected common and server-specific options."
+      },
+      "nextSameInputCheck": "Compare Options versus Advanced fields, protocol-specific visibility, transfer behavior and logs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-compose.html",
+      "officialTitle": "Docker Compose",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-compose.html",
+      "markdownBodySha256": "2722605ce944c5ab1d96f7b9d440928fa1f8ec3ada2f4a19a5cb227183296f34",
+      "markdownBodyBytes": 9966,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-compose",
+      "documented": {
+        "entry": "Enable Docker plugin; create Docker Compose file from Project tree New, or open detected file and use gutter/context Run or Run > Edit Configurations > Docker Compose.",
+        "interaction": "Adjust YAML detection setting, complete service fields, run multi-container configuration, scale or stop services in Services.",
+        "result": "Compose services appear under Services with run output and control actions."
+      },
+      "nextSameInputCheck": "Compare file detection banner/settings, New File popup, gutter/configuration, Services scale/stop.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-containers.html",
+      "officialTitle": "Docker containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-containers.html",
+      "markdownBodySha256": "04d6807f829561f68504517ef7cac88a5f0edbb02c6b4cc2a16ef6835941941a",
+      "markdownBodyBytes": 14378,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-101"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-containers",
+      "documented": {
+        "entry": "In Services choose an image > Create Container, or run a Dockerfile from its gutter.",
+        "interaction": "Configure and Run container; use Services context Exec, Inspect, Show Processes or Attach Console.",
+        "result": "Container starts and its logs, commands, process list and details appear in Services."
+      },
+      "nextSameInputCheck": "Compare Create popup/configuration, Dockerfile gutter, container tabs and context actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-images.html",
+      "officialTitle": "Docker images",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-images.html",
+      "markdownBodySha256": "61734331a46679622eb74da71637cffdeb379f965cb49ca2811aa88ecddcf3e1",
+      "markdownBodyBytes": 11867,
+      "relatedRequirementIds": [
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-images",
+      "documented": {
+        "entry": "In Services add Docker Registry or select Docker Images node.",
+        "interaction": "Configure registry, pull image, build from Dockerfile, Push Image with tag, or Copy Docker Image to another daemon.",
+        "result": "Images appear in Services and registry/daemon operations show progress."
+      },
+      "nextSameInputCheck": "Compare registry dialog, pull completion, gutter build, push/copy dialogs and image tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-troubleshooting.html",
+      "officialTitle": "Docker troubleshooting",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-troubleshooting.html",
+      "markdownBodySha256": "68238dbcb6335cfd5a6cc247cb411a7f76f92a63a629ef67cb6ca8be13f7f43e",
+      "markdownBodyBytes": 5076,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-diagnostics",
+      "documented": {
+        "entry": "When Dockerfile or Compose recognition or daemon connection fails, inspect Docker settings and Editor > File Types.",
+        "interaction": "Remove conflicting Text file-pattern association and retry detection or connection according to the documented error branch.",
+        "result": "The file receives Docker language support or the remaining daemon error is exposed."
+      },
+      "nextSameInputCheck": "Compare error messages, File Types pattern table, Docker recognition and retry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker.html",
+      "officialTitle": "Docker",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker.html",
+      "markdownBodySha256": "5f5836c923feb92a89bf0e1e0b6b7c2596890ffbb31bab9873d6c32251c91aa7",
+      "markdownBodyBytes": 7561,
+      "relatedRequirementIds": [
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-settings",
+      "documented": {
+        "entry": "Enable Docker plugin; open Settings > Build, Execution, Deployment > Docker and Add a daemon connection, or Services > Add Service > Docker Connection.",
+        "interaction": "Select socket/TCP/remote daemon connection details, apply and open View > Tool Windows > Services.",
+        "result": "Docker daemon node, images and containers appear in Services."
+      },
+      "nextSameInputCheck": "Compare two add paths, connection fields, validation and Services tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "server-groups.html",
+      "officialTitle": "Organize servers into groups",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/server-groups.html",
+      "markdownBodySha256": "f5921b2692a2d82f7e46f308fc51800734890872731c29808954357b1204448d",
+      "markdownBodyBytes": 3820,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Deployment > Add > Server group.",
+        "interaction": "Name group, optionally restrict to current project, and add existing/new server configurations beneath it.",
+        "result": "Grouped servers appear as a selectable deployment target."
+      },
+      "nextSameInputCheck": "Compare group dialog, project-only checkbox, nested server list and Upload target menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-deployment-in-product.html",
+      "officialTitle": "Tutorial: Deployment in IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-deployment-in-product.html",
+      "markdownBodySha256": "65aead53179f747af4dacbe78d29b7bc6d380f08a3f876c3501b5e8cf20b7d76",
+      "markdownBodyBytes": 10801,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Configure Local or mounted folder under Settings > Deployment, then open Tools > Deployment > Browse Remote Host.",
+        "interaction": "Set destination root/mapping, upload README from Project context Deployment > Upload to, compare remote/local and Download from Here.",
+        "result": "File Transfer shows upload and the Remote Host file matches or downloads to local project."
+      },
+      "nextSameInputCheck": "Compare setup dialog, Project upload menu, File Transfer, compare pane and download.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "podman.html",
+      "officialTitle": "Podman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/podman.html",
+      "markdownBodySha256": "0ab1250679bda7620e20c6fcf08026ad6e0089bbc3e8561ee31b84c27c10ef71",
+      "markdownBodyBytes": 4848,
+      "relatedRequirementIds": [
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "container-runtime",
+      "documented": {
+        "entry": "Enable Docker plugin; run Podman service and open Settings > Build, Execution, Deployment > Docker > Add.",
+        "interaction": "Connect via compatible Podman socket/API endpoint and inspect the resulting connection in Services.",
+        "result": "Podman-managed images and containers appear through Docker-compatible Services UI."
+      },
+      "nextSameInputCheck": "Compare daemon connection fields, socket path, Podman error branch and Services tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

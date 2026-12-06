@@ -1,24 +1,37 @@
 'use strict';
 
 const {randomUUID}=require('node:crypto');
-const {normalizeProfile}=require('./connection-profiles');
-const {providers,providerFor}=require('./data-source-provider-catalog');
+const {normalizeProfile,normalizeProfileComment}=require('./connection-profiles');
+const {sessionControl}=require('./session-control');
+const {providers,providerFor,userJdbcEntryAvailable}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
 const {sqlServerJdbcUrl}=require('./sqlserver-dialog-adapter');
+const {localDbUrlTemplate}=require('./localdb-setup');
 const {oracleJdbcEndpoint}=require('./oracle-jdbc-endpoint');
 const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
+const {hsqldbJdbcUrl}=require('./hsqldb-jdbc-route');
+const {cockroachJdbcUrl}=require('./cockroach-jdbc-route');
+const {firebirdJdbcUrl}=require('./firebird-jdbc-route');
+const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
+const {safeJdbcError}=require('./jdbc-safe-error');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
-const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
- 'transport','auth','writeProtection','sessionLifecycle','connectionType','jdbcUrl','socketPath','authMode','provider']);
+const editable=new Set(['name','group','color','comment','host','port','user','database','tls','ssh',
+ 'transport','auth','writeProtection','sessionLifecycle','sessionControl','connectionType','jdbcUrl','socketPath','authMode','provider']);
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
-const duckDbEditable=new Set(['name','client','file','connectionType']);
-const sqlServerEditable=new Set(['name','host','port','database','user','jar','connectionType']);
+const duckDbEditable=new Set(['name','client','file','connectionType','jdbcUrl']);
+const sqlServerEditable=new Set(['name','host','port','instance','database','user','jar','connectionType']);
+const localDbEditable=new Set(['name','instance','database','user','domain','authMode','connectionType','jdbcUrl']);
 const oracleEditable=new Set(['name','host','port','user','sid','service','jar','connectionType']);
 const h2Editable=new Set(['name','host','port','database','file','user','jar','connectionType','jdbcUrl']);
+const hsqldbEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
+const derbyEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
+const cockroachEditable=new Set(['name','host','port','database','schema','user','jar','connectionType','authMode','tlsMode','ca']);
+const firebirdEditable=new Set(['name','host','port','database','user','jar','connectionType']);
+const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
@@ -27,28 +40,42 @@ const providerProblem=provider=>({kind:'provider',message:provider.name+
  'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
  'Its documented DataGrip tier does not imply Rocketbrain support.')});
 const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
- ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+ ?{id,name:'postgres@localhost',host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
    postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlite'?{id,name:'New SQLite Data Source',file:'',connectionType:'default'}
  :provider.dialogAdapter==='duckdb'?{id,name:'New DuckDB Data Source',client:'',file:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlserver'
   ?{id,name:'New Microsoft SQL Server Data Source',host:'localhost',port:1433,
-    database:'',user:'',jar:'',connectionType:'default'}
+    instance:'',database:'',user:'',jar:'',connectionType:'default'}
+ :provider.dialogAdapter==='localdb'
+  ?{id,name:'New Microsoft SQL Server LocalDB Data Source',instance:'MSSQLLocalDB',database:'master',
+    authMode:'windows',user:'',domain:'',jdbcUrl:'',connectionType:'default'}
  :provider.dialogAdapter==='oracle'?{id,name:'New Oracle Data Source',host:'127.0.0.1',port:1521,
    user:'',sid:'ORCL',connectionType:'sid',jar:''}
  :provider.dialogAdapter==='h2'?{id,name:'New H2 Data Source',host:'127.0.0.1',port:9092,
    user:'sa',database:'test',file:'',connectionType:'remote',jar:''}
+ :provider.dialogAdapter==='hsqldb'?{id,name:'New HSQLDB Data Source',host:'127.0.0.1',port:9001,
+   user:'SA',database:'test',path:'',connectionType:'remote',jar:''}
+  :provider.dialogAdapter==='derby'?{id,name:'New Derby Data Source',host:'127.0.0.1',port:1527,
+    user:'APP',database:'test',path:'',connectionType:'embedded',jar:''}
+ :provider.dialogAdapter==='cockroach'?{id,name:'New CockroachDB Data Source',host:'127.0.0.1',port:26257,
+   user:'root',database:'defaultdb',schema:'public',jar:'',connectionType:'default',
+   authMode:'no-auth',tlsMode:'loopback'}
+ :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
+   user:'SYSDBA',database:'',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
-   provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
+   provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null,
+   sessionControl:'single-shared'};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
- if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2'].includes(saved.engine))return saved.engine;
+ if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','localdb','h2','hsqldb','derby','cockroach','firebird','custom-jdbc'].includes(saved.engine))return saved.engine;
  const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
  return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
 };
 
 function editMysqlProfile(row,patch){
  const values={...patch},profile=clone(row.profile);
+ if(Object.hasOwn(values,'sessionControl'))sessionControl(values.sessionControl);
  if(Object.hasOwn(values,'provider')){
   if(row.engine!=='mysql-family'||!['mysql','mariadb'].includes(values.provider))
    throw dialogFail('Only an unclassified saved source can choose MySQL or MariaDB.');
@@ -107,19 +134,35 @@ function editMysqlProfile(row,patch){
  return profile;
 }
 
-function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
- jdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter}={}) {
+function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,clipboardProfile,
+ jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,
+ templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
+ const driverDrafts=new Map(),driverRemovals=new Map();
+ const templateDrafts=new Map(),templateRemovals=new Map();
+ const schemaDrafts=new Map(),schemaIssues=new Map();
+ const registry=createDataSourceAdapterRegistry(manager,{postgresql:jdbcAdapter,sqlite:sqliteAdapter,
+  duckdb:duckDbAdapter,sqlserver:sqlServerAdapter,localdb:localDbAdapter,oracle:oracleAdapter,h2:h2Adapter,
+  hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,'custom-jdbc':customJdbcAdapter});
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
- let driverId=null,closed=false,busy=false,dialogProblem=null,appliedChanges=0,lastApply=null;
+ let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
+  appliedChanges=0,lastApply=null;
 
- function savedRows(){return manager.list().concat(jdbcAdapter&&isTrusted()?jdbcAdapter.list():[],
-  sqliteAdapter&&isTrusted()?sqliteAdapter.list():[],
-  duckDbAdapter&&isTrusted()?duckDbAdapter.list():[],
-  sqlServerAdapter&&isTrusted()?sqlServerAdapter.list():[],
-  oracleAdapter&&isTrusted()?oracleAdapter.list():[],h2Adapter&&isTrusted()?h2Adapter.list():[]);}
+ function savedRows(){return registry.savedRows(isTrusted);}
+ function savedDrivers(){return driverAdapter&&isTrusted()?driverAdapter.list():[];}
+ function templateRows(){
+  const saved=templateAdapter&&isTrusted()?templateAdapter.list():[];
+  return saved.filter(row=>!templateRemovals.has(row.id)).map(row=>templateDrafts.get(row.id)||row)
+   .concat([...templateDrafts.values()].filter(row=>!saved.some(savedRow=>savedRow.id===row.id)));
+ }
+ function currentTemplate(){return templateRows().find(row=>row.id===selectedTemplateId)||null;}
+ function customDriverRows(){return savedDrivers().filter(row=>!driverRemovals.has(row.id)).map(row=>
+  driverDrafts.get(row.id)||{profile:row.profile,revision:row.revision,created:false,dirty:false,test:null,
+   selectedVersion:row.selectedVersion??null,versions:row.versions||[]})
+  .concat([...driverDrafts.values()].filter(row=>row.created&&!driverRemovals.has(row.profile.id)));}
+ function currentDriver(){return customDriverRows().find(row=>row.profile.id===selectedDriverId)||null;}
  function existing(id){return savedRows().find(row=>row.id===id)||null;}
  function entry(id){
   if(removed.has(id))return null;
@@ -128,16 +171,73 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const saved=existing(id);
   if(!saved)return null;
   return {profile:clone(saved.profile),revision:saved.revision,engine:legacyProvider(saved),created:false,dirty:false,
-   passwordPolicy:saved.hasSavedPassword?'forever':'never',hasSavedPassword:saved.hasSavedPassword,
-   test:null,problems:[]};
+   scope:saved.scope||'project',
+   passwordPolicy:saved.passwordPolicy||(saved.hasSavedPassword?'forever':'never'),hasSavedPassword:saved.hasSavedPassword,
+   hasAvailablePassword:saved.hasAvailablePassword===true,
+   driverStatus:saved.driverStatus,test:null,problems:[]};
  }
  function current(){return selected?entry(selected):null;}
+ const sameOffer=(left,right)=>Boolean(left&&right&&left.connection===right.connection&&
+  left.epoch===right.epoch&&left.database===right.database&&left.generation===right.generation);
+ const schemaDirty=draft=>JSON.stringify(draft.selected)!==JSON.stringify(draft.baseline);
+ function schemaSelection(){
+  const row=current();
+  if(!row||!['mysql','mariadb'].includes(row.engine))return null;
+  const draft=schemaDrafts.get(row.profile.id);
+  if(draft)return {available:true,names:[...draft.names],selected:[...draft.selected],
+   truncated:draft.truncated,dirty:schemaDirty(draft),sourceId:draft.sourceId};
+  return {available:false,names:[],selected:[],truncated:false,dirty:false,
+   sourceId:row.profile.id,note:schemaIssues.get(row.profile.id)||
+    (row.created?'Apply this data source and connect before choosing schemas.':
+     row.dirty?'Apply the connection settings before choosing schemas.':
+     'Connect this saved data source before choosing schemas.')};
+ }
+ function assertSchemaBinding(draft){
+  const row=entry(draft.sourceId),saved=existing(draft.sourceId);
+  if(!row||row.created||row.dirty||!saved||saved.revision!==draft.revision||
+   row.profile.database!==draft.database||database?.activeConnectionProfile?.()?.id!==draft.sourceId||
+   !sameOffer(schemaCatalog?.currentOffer?.(),draft.offer))
+   throw dialogFail('The selected data source or schema catalog changed. Reopen Schemas.');
+ }
+ async function loadSchemas(){
+  const row=current();
+  if(!row||!['mysql','mariadb'].includes(row.engine)||schemaDrafts.has(row.profile.id))return snapshot();
+  const id=row.profile.id,offer=schemaCatalog?.currentOffer?.(),saved=existing(id);
+  schemaIssues.delete(id);
+  if(!schemaCatalog||!database||row.created||row.dirty||!saved||
+   saved.revision!==row.revision||database.activeConnectionProfile?.()?.id!==id||
+   !offer||offer.database!==row.profile.database)return snapshot();
+  try{
+   const visible=await schemaCatalog.visibleSchemas();
+   if(!sameOffer(schemaCatalog.currentOffer(),offer)||existing(id)?.revision!==row.revision||
+    database.activeConnectionProfile?.()?.id!==id)throw dialogFail('The schema catalog changed. Reopen Schemas.');
+   const baseline=schemaCatalog.selection()?.schemas;
+   if(!Array.isArray(baseline)||baseline.some(name=>!visible.names.includes(name)))
+    throw dialogFail('The selected schemas are outside the loaded catalog pages. Load them in Database Explorer first.');
+   schemaDrafts.set(id,{sourceId:id,revision:row.revision,database:row.profile.database,offer,
+    names:[...visible.names],baseline:[...baseline],selected:[...baseline],truncated:Boolean(visible.truncated)});
+  }catch(error){schemaIssues.set(id,error.message||'Could not load this schema catalog.');}
+  return snapshot();
+ }
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
    profile:row.profile,revision:row.revision,engine:legacyProvider(row),created:false,dirty:false,
-   hasSavedPassword:row.hasSavedPassword,passwordPolicy:row.hasSavedPassword?'forever':'never',
-   test:null,problems:[]});
+   scope:row.scope||'project',
+   hasSavedPassword:row.hasSavedPassword,hasAvailablePassword:row.hasAvailablePassword===true,
+   passwordPolicy:row.passwordPolicy||(row.hasSavedPassword?'forever':'never'),
+   driverStatus:row.driverStatus,test:null,problems:[]});
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
+ }
+ function pendingSessionModeChanges(){
+  const activeId=database?.activeConnectionProfile?.()?.id;
+  return [...drafts.values()].flatMap(row=>{
+   if(!row.dirty||row.created||!['mysql','mariadb','mysql-family'].includes(row.engine))return [];
+   const saved=existing(row.profile.id);
+   if(!saved||saved.profile.sessionControl===row.profile.sessionControl||
+      activeId!==row.profile.id&&!database?.hasProfileConsole?.(row.profile.id))return [];
+   return [{id:row.profile.id,name:row.profile.name,
+    from:saved.profile.sessionControl||'legacy',to:row.profile.sessionControl||'legacy'}];
+  });
  }
  function assertOpen(){if(closed)throw Error('The data source dialog is closed.');}
  function assertTrusted(){if(!isTrusted())throw Error('Trust this workspace before managing data sources.');}
@@ -164,16 +264,29 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   let name=numberedName(number++);
   while(taken.has(name.toLocaleLowerCase()))name=numberedName(number++);
   const id=randomUUID();
-  const row={profile:{...clone(source.profile),id,name},engine:source.engine,created:true,dirty:true,
-   passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
+  const profile={...clone(source.profile),id,name};
+  if(['mysql','mariadb','mysql-family'].includes(source.engine)&&!profile.sessionControl)
+   profile.sessionControl='single-shared';
+  const saved=existing(source.profile.id);
+  const duplicateFrom=['mysql','mariadb','mysql-family'].includes(source.engine)
+   ?(saved?{id:saved.id,revision:saved.revision}:source.duplicateFrom):null;
+  const row={profile,engine:source.engine,created:true,dirty:true,
+   scope:source.scope||'project',
+   passwordPolicy:duplicateFrom?source.passwordPolicy:'never',hasSavedPassword:false,
+   hasAvailablePassword:duplicateFrom&&source.hasAvailablePassword===true,
+   duplicateFrom,test:null,problems:[]};
   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
   selected=id;section='Data Sources';tab='General';return snapshot();
  }
  function displayProfile(row){
   const profile=clone(row.profile);
-  if(row.engine==='sqlite'||row.engine==='duckdb')return profile;
+  if(row.engine==='sqlite'||row.engine==='duckdb'||row.engine==='custom-jdbc')return profile;
   if(row.engine==='sqlserver'){
    try{profile.jdbcUrl=sqlServerJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
+  if(row.engine==='localdb'){
+   profile.jdbcUrl=localDbUrlTemplate(profile);
    return profile;
   }
   if(row.engine==='oracle'){
@@ -182,6 +295,18 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
   if(row.engine==='h2'){
    try{profile.jdbcUrl=h2JdbcUrl(profile);}catch{profile.jdbcUrl=profile.jdbcUrl||'';}
+   return profile;
+  }
+  if(row.engine==='hsqldb'){
+   try{profile.jdbcUrl=hsqldbJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
+  if(row.engine==='cockroach'){
+   try{profile.jdbcUrl=cockroachJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
+  if(row.engine==='firebird'){
+   try{profile.jdbcUrl=firebirdJdbcUrl(profile);}catch{profile.jdbcUrl='';}
    return profile;
   }
   if(row.engine==='postgresql'){
@@ -205,35 +330,70 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   assertOpen();
   const chosen=current();
   return {
-   section,tab,selectedId:selected,driverId,restricted:!isTrusted(),busy,appliedChanges,
+   section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
+   clipboardImport:!!clipboardProfile && selected === clipboardProfileId && chosen?.created===true,
+   restricted:!isTrusted(),busy,appliedChanges,
+   customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
+    scope:row.scope||'project',
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
-    pendingRemoval:false})),
+    pendingRemoval:false,...(row.driverStatus&&{driverStatus:row.driverStatus})})),
    drivers:providers.map(provider=>provider.name==='PostgreSQL'&&!jdbcAdapter||
      provider.name==='SQLite'&&!sqliteAdapter||provider.name==='DuckDB'&&!duckDbAdapter||
-     provider.name==='Microsoft SQL Server'&&!sqlServerAdapter||
-     provider.name==='Oracle'&&!oracleAdapter||provider.name==='H2'&&!h2Adapter
-    ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
+    provider.name==='Microsoft SQL Server'&&!sqlServerAdapter||
+    provider.name==='Microsoft SQL Server LocalDB'&&!localDbAdapter||
+     provider.name==='Oracle'&&!oracleAdapter||provider.name==='H2'&&!h2Adapter||
+     provider.name==='HSQLDB'&&!hsqldbAdapter||provider.name==='CockroachDB'&&!cockroachAdapter
+     ||provider.name==='Firebird'&&!firebirdAdapter
+    ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:
+    userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?{...provider,rocketbrainDialogStatus:'user-jdbc-entry'}:provider),
+   customDrivers:customDriverRows().map(row=>({id:row.profile.id,name:row.profile.name,
+    created:row.created,dirty:row.dirty,pendingRemoval:false})),
+   templates:templateRows().map(row=>({id:row.id,name:row.name,engine:row.engine,
+    created:templateDrafts.has(row.id)&&!templateAdapter?.list().some(saved=>saved.id===row.id)})),
+   selectedTemplate:currentTemplate()?clone(currentTemplate()):null,
+   selectedDriver:currentDriver()?{profile:clone(currentDriver().profile),
+    revision:currentDriver().revision??null,created:currentDriver().created,
+    selectedVersion:currentDriver().selectedVersion??null,
+    versions:clone(currentDriver().versions||[]),
+    test:currentDriver().test?clone(currentDriver().test):null}:null,
    passwordPolicies:[
-    {id:'never',enabled:true},{id:'forSession',enabled:false},
-    {id:'untilRestart',enabled:false},{id:'forever',enabled:true}
+    {id:'never',enabled:true},
+    {id:'forSession',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
+    {id:'untilRestart',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
+    {id:'forever',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth}
    ],
+   schemaSelection:schemaSelection(),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
+    scope:chosen.scope||'project',
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
+    hasAvailablePassword:chosen.hasAvailablePassword===true,
+    ...(chosen.driverStatus&&{driverStatus:chosen.driverStatus}),
+    ...(chosen.rebindDriver&&{rebindDriver:true}),
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
-   pendingRemovals:[...removed.keys()],problem:dialogProblem,
-   actions:{test:!!chosen&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
-    (removed.size>0||[...drafts.values()].some(row=>row.dirty)),
-    ok:!busy&&isTrusted(),cancel:!busy}
+   pendingRemovals:[...removed.keys()],pendingTemplateRemovals:[...templateRemovals.keys()],problem:dialogProblem,
+   pendingSessionModeChanges:pendingSessionModeChanges(),
+   actions:{test:!!(section==='Drivers'?currentDriver():section==='Data Sources'?chosen:null)&&
+     chosen?.engine!=='localdb'&&!busy&&isTrusted(),
+    saveTemplate:section==='Data Sources'&&!!chosen&&chosen.engine!=='mysql-family'&&chosen.engine!=='localdb'&&
+     !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
+    ![...drafts.values()].some(row=>row.engine==='localdb')&&
+    (removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
+     [...schemaDrafts.values()].some(schemaDirty)||
+     [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
+    ok:!busy&&isTrusted()&&chosen?.engine!=='localdb',cancel:!busy}
   };
  }
  function problem(error,kind){
-  const message=['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT'].includes(error?.code)||
-   /^ROCKETBRAIN_(?:JDBC|SQLITE|DUCKDB|ORACLE|H2)_[A-Z_]+$/.test(error?.code||'')?String(error.message).slice(0,500):
-   'The data source operation failed. Review the connection settings and try again.';
+  const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')?safeJdbcError(error):
+   (['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT'].includes(error?.code)||
+   /^ROCKETBRAIN_(?:SQLITE|DUCKDB|ORACLE|H2|HSQLDB|COCKROACH|LOCALDB)_[A-Z_]+$/.test(error?.code||'')
+    ?String(error.message).slice(0,500):
+    'The data source operation failed. Review the connection settings and try again.');
   return {kind,message};
  }
  async function perform(request){
@@ -243,61 +403,261 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='snapshot')return snapshot();
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
-   drafts.clear();removed.clear();engineLabels.clear();closed=true;
+   drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
+   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
   if(busy)throw Error('Wait for the current data source operation.');
   assertTrusted();
   dialogProblem=null;
   if(action==='section'){
-   if(!['Data Sources','Drivers'].includes(request.value))throw Error('Select Data Sources or Drivers.');
-   section=request.value;return snapshot();
+   if(!['Data Sources','Drivers','Data Source Templates'].includes(request.value))
+    throw Error('Select Data Sources, Drivers or Data Source Templates.');
+   section=request.value;
+   if(section==='Data Source Templates'){
+    selectedTemplateId=templateRows().some(row=>row.id===selectedTemplateId)?selectedTemplateId:
+     templateRows()[0]?.id||null;
+    tab='General';
+   }
+   return snapshot();
+  }
+  if(action==='templateSave'){
+   if(section!=='Data Sources'||!templateAdapter)throw dialogFail('Select a data source to save as a template.');
+   const source=current();
+   if(!source||source.engine==='mysql-family')
+    throw dialogFail('Choose a supported data source with a specific driver first.');
+   const template=templateAdapter.prepare({name:request.name,engine:source.engine,profile:source.profile});
+   if(templateRows().some(row=>row.name.toLocaleLowerCase()===template.name.toLocaleLowerCase()))
+    throw dialogFail('Choose a distinct template name.');
+   templateDrafts.set(template.id,template);
+   selectedTemplateId=template.id;section='Data Source Templates';tab='General';return snapshot();
+  }
+  if(action==='templateSelect'){
+   if(!templateRows().some(row=>row.id===request.id))
+    throw dialogFail('The selected data source template no longer exists.');
+   selectedTemplateId=request.id;section='Data Source Templates';tab='General';return snapshot();
+  }
+  if(action==='templateRemove'){
+   const chosen=currentTemplate();if(!chosen)throw dialogFail('Select a data source template first.');
+   if(templateDrafts.has(chosen.id))templateDrafts.delete(chosen.id);
+   else templateRemovals.set(chosen.id,chosen.revision);
+   selectedTemplateId=templateRows()[0]?.id||null;return snapshot();
+  }
+  if(action==='templateCreateSource'){
+   const template=currentTemplate();if(!template)throw dialogFail('Select a data source template first.');
+   if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
+   const provider=providerFor(template.engine);
+   if(template.engine==='custom-jdbc'){
+    if(!customJdbcAdapter||!driverAdapter?.list().some(row=>row.id===template.profile.driverId))
+     throw dialogFail('The approved JDBC driver for this template is unavailable.');
+   }else if(!provider?.dialogAdapter||
+    provider.dialogAdapter==='postgresql'&&!jdbcAdapter||
+    provider.dialogAdapter==='sqlite'&&!sqliteAdapter||
+    provider.dialogAdapter==='duckdb'&&!duckDbAdapter||
+    provider.dialogAdapter==='sqlserver'&&!sqlServerAdapter||
+    provider.dialogAdapter==='localdb'&&!localDbAdapter||
+    provider.dialogAdapter==='oracle'&&!oracleAdapter||
+    provider.dialogAdapter==='h2'&&!h2Adapter||
+    provider.dialogAdapter==='hsqldb'&&!hsqldbAdapter||
+    provider.dialogAdapter==='cockroach'&&!cockroachAdapter||
+    provider.dialogAdapter==='firebird'&&!firebirdAdapter)
+    throw dialogFail('The database driver for this template is unavailable.');
+   const id=randomUUID(),engine=template.engine;
+   const baseline=engine==='custom-jdbc'?{id,name:template.name,driverId:template.profile.driverId,
+    jdbcUrl:'',user:''}:newProfile(provider,id);
+   if((engine==='mysql'||engine==='mariadb')&&template.profile.transport){
+    delete baseline.host;delete baseline.port;
+   }
+   const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+   let name=template.name,number=2;
+   while(taken.has(name.toLocaleLowerCase())){
+    const suffix=` [${number++}]`;name=template.name.slice(0,120-suffix.length).trimEnd()+suffix;
+   }
+   const profile={...baseline,...clone(template.profile),id,name};
+   if(!['sqlite','duckdb'].includes(engine))profile.user='';
+   const row={profile,engine,created:true,dirty:true,passwordPolicy:'never',
+    hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]};
+   drafts.set(id,row);engineLabels.set(id,engine);selected=id;
+   section='Data Sources';tab='General';return snapshot();
   }
   if(action==='tab'){
    if(!tabs.includes(request.value))throw Error('Select a data source settings tab.');
-   tab=request.value;return snapshot();
+   tab=request.value;return tab==='Schemas'?loadSchemas():snapshot();
   }
   if(action==='select'){
    if(!entry(request.id))throw Error('The selected data source no longer exists.');
-   selected=request.id;section='Data Sources';return snapshot();
+   selected=request.id;section='Data Sources';return tab==='Schemas'?loadSchemas():snapshot();
+  }
+  if(action==='schemaSelect'){
+   try{
+    const row=current(),draft=row&&schemaDrafts.get(row.profile.id);
+    if(section!=='Data Sources'||tab!=='Schemas'||!draft)
+     throw dialogFail('Open Schemas for a connected MySQL or MariaDB data source.');
+    assertSchemaBinding(draft);
+    if(typeof request.name!=='string'||!draft.names.includes(request.name)||typeof request.checked!=='boolean')
+     throw dialogFail('Choose a visible schema from this data source.');
+    const chosen=new Set(draft.selected);
+    if(request.checked)chosen.add(request.name);else chosen.delete(request.name);
+    if(chosen.size>16)throw dialogFail('Choose up to 16 visible schemas.');
+    draft.selected=draft.names.filter(name=>chosen.has(name));
+   }catch(error){dialogProblem=problem(error,'save');}
+   return snapshot();
   }
   if(action==='driver'){
    const provider=providerFor(request.id);
    if(!provider)throw Error('Choose a documented database driver.');
-   driverId=provider.id;section='Drivers';return snapshot();
+   driverId=provider.id;selectedDriverId=null;section='Drivers';return snapshot();
+  }
+  if(action==='driverAdd'){
+   if(!driverAdapter)throw dialogFail('Custom JDBC drivers are unavailable in this workspace.');
+   if(customDriverRows().length>=20)throw dialogFail('At most 20 custom JDBC drivers are supported.');
+   const id=randomUUID();
+   const provider=providerFor(driverId);
+   const name=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?provider.name:'New JDBC Driver';
+   driverDrafts.set(id,{profile:{id,name,driverClass:'',jar:'',
+    libraries:[],urlTemplate:'',user:''},revision:null,created:true,dirty:true,test:null,
+    selectedVersion:null,versions:[]});
+   selectedDriverId=id;driverId=null;section='Drivers';tab='General';return snapshot();
+  }
+  if(action==='driverSelect'){
+   if(!customDriverRows().some(row=>row.profile.id===request.id))
+    throw dialogFail('The selected custom JDBC driver no longer exists.');
+   selectedDriverId=request.id;driverId=null;section='Drivers';tab='General';return snapshot();
+  }
+  if(action==='driverDuplicate'){
+   const row=currentDriver();if(!row)throw dialogFail('Select a custom JDBC driver first.');
+   if(customDriverRows().length>=20)throw dialogFail('At most 20 custom JDBC drivers are supported.');
+   const existingNames=new Set(customDriverRows().map(item=>item.profile.name.toLowerCase()));
+   let number=2,name;
+   do {const suffix=' ('+(number++)+')';name=row.profile.name.slice(0,80-suffix.length)+suffix;}
+   while(existingNames.has(name.toLowerCase()));
+   const id=randomUUID();
+   driverDrafts.set(id,{profile:{...clone(row.profile),id,name},revision:null,created:true,dirty:true,test:null,
+    selectedVersion:null,versions:[]});
+   selectedDriverId=id;driverId=null;section='Drivers';tab='General';return snapshot();
+  }
+  if(action==='driverSelectVersion'){
+   const row=currentDriver();
+   if(!row||row.created)throw dialogFail('Select a saved custom JDBC driver first.');
+   const version=row.versions?.find(item=>item.id===request.versionId);
+   if(!version)throw dialogFail('Choose an approved JDBC driver version.');
+   if(!driverDrafts.has(row.profile.id))driverDrafts.set(row.profile.id,{...row,profile:clone(row.profile)});
+   const draft=driverDrafts.get(row.profile.id);
+   draft.selectedVersion=version.id;
+   Object.assign(draft.profile,{driverClass:version.driverClass,jar:version.jar,
+    libraries:clone(version.libraries)});
+   const saved=driverAdapter.list().find(item=>item.id===row.profile.id);
+   draft.dirty=JSON.stringify(draft.profile)!==JSON.stringify(saved.profile)||
+    draft.selectedVersion!==saved.selectedVersion;
+   draft.test=null;
+   if(!draft.dirty)driverDrafts.delete(row.profile.id);
+   return snapshot();
+  }
+  if(action==='driverResetChanges'){
+   const row=currentDriver();if(!row)throw dialogFail('Select a custom JDBC driver first.');
+   driverDrafts.delete(row.profile.id);
+   if(row.created)selectedDriverId=customDriverRows()[0]?.profile.id||null;
+   return snapshot();
+  }
+  if(action==='driverEdit'){
+   if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
+      Object.keys(request.values).some(key=>!['name','driverClass','jar','libraries','urlTemplate','user'].includes(key))||
+      JSON.stringify(request.values).length>16384)throw dialogFail('The custom JDBC driver edit contains unsupported fields.');
+   const row=currentDriver();if(!row)throw dialogFail('Select a custom JDBC driver first.');
+   if(!driverDrafts.has(row.profile.id))driverDrafts.set(row.profile.id,{...row,profile:clone(row.profile)});
+   const draft=driverDrafts.get(row.profile.id);
+   Object.assign(draft.profile,clone(request.values));draft.dirty=true;draft.test=null;
+   return snapshot();
+  }
+  if(action==='driverRemove'){
+   const row=currentDriver();if(!row)throw dialogFail('Select a custom JDBC driver first.');
+   if(row.created)driverDrafts.delete(row.profile.id);
+   else{driverRemovals.set(row.profile.id,row.revision);driverDrafts.delete(row.profile.id);}
+   selectedDriverId=customDriverRows()[0]?.profile.id||null;return snapshot();
+  }
+  if(action==='driverTest'){
+   const row=currentDriver();if(!row||!driverAdapter)throw dialogFail('Select a custom JDBC driver first.');
+   if(!driverDrafts.has(row.profile.id))driverDrafts.set(row.profile.id,{...row,profile:clone(row.profile)});
+   busy=true;
+   try{
+    const result=await driverAdapter.test({profile:row.profile,url:request.url,
+     user:request.user,password:request.password,signal:request.signal});
+    if(!isTrusted())throw dialogFail('Trust changed while testing the driver.');
+    const writable=driverDrafts.get(row.profile.id)||row;
+    writable.test={ok:true,database:result.database,serverVersion:result.serverVersion,
+     product:result.product,objects:result.objects};
+   }catch(error){
+    const writable=driverDrafts.get(row.profile.id)||row;
+    writable.test={ok:false,problem:problem(error,'connection')};
+   }finally{busy=false;}
+   return snapshot();
+  }
+  if(action==='addCustomSource'){
+   if(!customJdbcAdapter||!driverAdapter)throw dialogFail('Custom JDBC data sources are unavailable.');
+   if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
+   const driver=driverAdapter.list().find(row=>row.id===(request.driverId||selectedDriverId));
+   if(!driver)throw dialogFail('Save and select an approved custom JDBC driver first.');
+   const id=randomUUID();
+   const row={profile:{id,name:'New '+driver.profile.name+' Data Source',driverId:driver.id,
+    jdbcUrl:driver.profile.urlTemplate||'',user:driver.profile.user||''},
+    engine:'custom-jdbc',created:true,dirty:true,passwordPolicy:'never',
+    hasSavedPassword:false,test:null,problems:[]};
+   drafts.set(id,row);engineLabels.set(id,'custom-jdbc');selected=id;
+   section='Data Sources';tab='General';return snapshot();
+  }
+  if(action==='rebindCustomSource'){
+   const row=current();
+   if(row?.engine!=='custom-jdbc'||row.created)
+    throw dialogFail('Select a saved custom JDBC data source first.');
+   if(!driverAdapter?.list().some(driver=>driver.id===row.profile.driverId))
+    throw dialogFail('The approved JDBC driver is missing. Choose another driver.');
+   const draft=editableEntry();draft.rebindDriver=true;draft.dirty=true;
+   draft.rebindProof=null;draft.test=null;draft.problems=[];return snapshot();
   }
   if(action==='add'){
    const provider=providerFor(request.provider||request.engine);
    if(!provider)throw Error('Choose a documented database provider.');
-   if(!provider.dialogAdapter||provider.dialogAdapter==='postgresql'&&!jdbcAdapter||
-      provider.dialogAdapter==='sqlite'&&!sqliteAdapter||
-      provider.dialogAdapter==='duckdb'&&!duckDbAdapter||
-      provider.dialogAdapter==='sqlserver'&&!sqlServerAdapter||
-      provider.dialogAdapter==='oracle'&&!oracleAdapter||
-      provider.dialogAdapter==='h2'&&!h2Adapter){
+    if(!provider.dialogAdapter||!registry.has(provider.dialogAdapter)){
     section='Drivers';driverId=provider.id;
-    dialogProblem=providerProblem(provider);
+    dialogProblem=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+     ?null:providerProblem(provider);
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
    const id=randomUUID();
    const profile=newProfile(provider,id);
    const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
-    passwordPolicy:['postgresql','sqlite','duckdb','sqlserver','oracle','h2'].includes(provider.dialogAdapter)?'never':'forever',
+     passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
    section='Data Sources';tab='General';return snapshot();
   }
   if(action==='edit'){
+   const pendingSchema=schemaDrafts.get(current()?.profile.id);
+   if(pendingSchema&&schemaDirty(pendingSchema))
+    throw dialogFail('Apply the schema selection before editing this data source.');
+   if(pendingSchema)schemaDrafts.delete(pendingSchema.sourceId);
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
       Object.keys(request.values).some(key=>!(current()?.engine==='postgresql'?postgresEditable:
       current()?.engine==='sqlite'?sqliteEditable:
       current()?.engine==='duckdb'?duckDbEditable:
       current()?.engine==='sqlserver'?sqlServerEditable:
+      current()?.engine==='localdb'?localDbEditable:
       current()?.engine==='oracle'?oracleEditable:
-      current()?.engine==='h2'?h2Editable:editable).has(key))||
+      current()?.engine==='h2'?h2Editable:
+      current()?.engine==='hsqldb'?hsqldbEditable:
+       current()?.engine==='derby'?derbyEditable:
+       current()?.engine==='cockroach'?cockroachEditable:
+       current()?.engine==='firebird'?firebirdEditable:
+      current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
+   let clearComment=false;
+   if(Object.hasOwn(values,'comment')){
+    values.comment=normalizeProfileComment(values.comment);
+    if(!values.comment){delete values.comment;clearComment=true;}
+   }
    if(row.engine==='postgresql'){
     const connectionType=values.connectionType??row.profile.connectionType??'default';
     if(!['default','url-only'].includes(connectionType))throw dialogFail('Choose default or URL only PostgreSQL connection type.');
@@ -312,10 +672,33 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
    if(row.engine==='sqlite'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only an existing SQLite file in default connection mode is supported.');
-   if(row.engine==='duckdb'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
-    throw dialogFail('Only an existing DuckDB file in default connection mode is supported.');
+   if(row.engine==='duckdb'){
+    const next=values.connectionType??row.profile.connectionType??'default';
+    if(!['default','in-memory','url-only'].includes(next))
+     throw dialogFail('Choose default, In-memory or URL only DuckDB connection type.');
+    if(next==='url-only'){
+     if(Object.hasOwn(values,'file'))throw dialogFail('Edit the DuckDB URL instead of File in URL only mode.');
+     if(row.profile.connectionType!=='url-only'&&!Object.hasOwn(values,'jdbcUrl'))
+      values.jdbcUrl=row.profile.file&&row.profile.file!==':memory:'?'jdbc:duckdb:'+row.profile.file:'jdbc:duckdb:';
+    }else if(Object.hasOwn(values,'jdbcUrl'))
+     throw dialogFail('Choose URL only before editing the DuckDB URL.');
+    if(next==='in-memory'){
+     if(Object.hasOwn(values,'file'))throw dialogFail('In-memory DuckDB does not use a file.');
+     values.file=':memory:';
+    }else if(next==='default'&&row.profile.file===':memory:'&&!Object.hasOwn(values,'file'))values.file='';
+   }
    if(row.engine==='sqlserver'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only default SQL Server connection mode is supported.');
+   if(row.engine==='localdb'){
+    const next=values.connectionType??row.profile.connectionType;
+    if(!['default','url-only'].includes(next))throw dialogFail('Choose default or URL only LocalDB connection type.');
+    if(next==='url-only'&&['instance','database'].some(key=>Object.hasOwn(values,key)))
+     throw dialogFail('Edit the URL instead of Instance or Database in URL only mode.');
+    if(next==='default'&&Object.hasOwn(values,'jdbcUrl'))
+     throw dialogFail('Choose URL only before editing a LocalDB URL.');
+    if(Object.hasOwn(values,'connectionType')&&next==='url-only'&&row.profile.connectionType!=='url-only')
+     values.jdbcUrl=localDbUrlTemplate(row.profile);
+   }
    if(row.engine==='oracle'){
     const connectionType=values.connectionType??row.profile.connectionType;
     if(!['sid','service'].includes(connectionType))throw dialogFail('Choose Oracle SID or Service name connection type.');
@@ -336,25 +719,71 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     if(next!=='url-only'&&Object.hasOwn(values,'jdbcUrl'))
      throw dialogFail('Choose URL only before editing the H2 URL.');
    }
-   row.profile=['postgresql','sqlite','duckdb','sqlserver','oracle','h2'].includes(row.engine)?
+   if(row.engine==='hsqldb'){
+    const next=values.connectionType??row.profile.connectionType;
+    if(!['remote','embedded'].includes(next))
+     throw dialogFail('In-memory HSQLDB requires a persistent JDBC worker; URL only is unavailable.');
+    if(Object.hasOwn(values,'jdbcUrl'))
+     throw dialogFail('The HSQLDB JDBC URL is computed from connection fields.');
+    if(next==='embedded'&&['host','port'].some(key=>Object.hasOwn(values,key)))
+     throw dialogFail('Edit Path and Database for Embedded HSQLDB.');
+    if(next==='remote'&&Object.hasOwn(values,'path'))
+     throw dialogFail('Edit Host, Port and Database for Remote HSQLDB.');
+   }
+    if(row.engine==='derby'){
+     const next=values.connectionType??row.profile.connectionType;
+     if(!['embedded','remote'].includes(next))
+      throw dialogFail('Choose Embedded or Remote Derby connection type.');
+     if(next==='embedded'&&['host','port','database'].some(key=>Object.hasOwn(values,key)))
+      throw dialogFail('Edit the existing database Path for Embedded Derby.');
+     if(next==='remote'&&Object.hasOwn(values,'path'))
+      throw dialogFail('Edit Host, Port and Database for Remote Derby.');
+    }
+   if(row.engine==='cockroach'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
+    throw dialogFail('CockroachDB URL only is unavailable. Use Host, Port and Database.');
+   if(row.engine==='firebird'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
+    throw dialogFail('This Firebird route supports a default TCP connection only.');
+   if(row.engine==='firebird'&&Object.hasOwn(values,'jdbcUrl'))
+    throw dialogFail('The Firebird JDBC URL is computed from the connection fields.');
+    row.profile=registry.dedicated(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
+   if(row.engine==='duckdb'&&row.profile.connectionType!=='url-only')delete row.profile.jdbcUrl;
+   if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
-   if(!['postgresql','sqlite','duckdb','sqlserver','h2'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
+    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
+   if(row.engine==='custom-jdbc'){
+    delete row.driverStatus;
+    row.rebindProof=null;
+   }
    row.test=null;row.problems=[];
    return snapshot();
   }
   if(action==='passwordPolicy'){
+   const pendingSchema=schemaDrafts.get(current()?.profile.id);
+   if(pendingSchema&&schemaDirty(pendingSchema))
+    throw dialogFail('Apply the schema selection before changing this data source.');
+   if(pendingSchema)schemaDrafts.delete(pendingSchema.sourceId);
    if(!passwordPolicies.has(request.value))throw Error('Choose a supported password policy.');
    const row=editableEntry();
    if(row.engine==='sqlite'&&request.value!=='never')throw dialogFail('SQLite snapshot profiles do not store passwords.');
    if(row.engine==='duckdb'&&request.value!=='never')throw dialogFail('DuckDB file profiles do not store passwords.');
    if(row.engine==='sqlserver'&&request.value!=='never')throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
+   if(row.engine==='localdb'&&request.value!=='never')throw dialogFail('LocalDB setup drafts do not store passwords. Choose Never.');
    if(row.engine==='oracle'&&request.value!=='never')throw dialogFail('Oracle passwords are not stored by this dialog.');
    if(row.engine==='h2'&&request.value!=='never')throw dialogFail('H2 passwords are not stored by this dialog.');
+   if(row.engine==='hsqldb'&&request.value!=='never')throw dialogFail('HSQLDB passwords are not stored by this dialog.');
+    if(row.engine==='derby'&&request.value!=='never')throw dialogFail('Derby passwords are not stored by this dialog.');
+   if(row.engine==='cockroach'&&request.value!=='never')throw dialogFail('CockroachDB passwords are not stored by this dialog.');
+   if(row.engine==='firebird'&&request.value!=='never')throw dialogFail('Firebird passwords are not stored by this dialog.');
+   if(row.engine==='custom-jdbc'&&request.value!=='never')
+    throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
     throw dialogFail('No auth cannot retain a database password. Choose Never.');
+   if(row.profile.auth&&request.value!=='never')
+    throw dialogFail('This authentication mode does not retain a database password. Choose Never.');
    row.passwordPolicy=request.value;row.dirty=true;
+   if(row.engine==='custom-jdbc')row.rebindProof=null;
    row.test=null;return snapshot();
   }
   if(action==='duplicate'){
@@ -363,6 +792,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='remove'){
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
+   schemaDrafts.delete(id);schemaIssues.delete(id);
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
    else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
    chooseNext();return snapshot();
@@ -374,89 +804,199 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
     try{
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',duckdb=row.engine==='duckdb',
-      sqlserver=row.engine==='sqlserver',oracle=row.engine==='oracle',h2=row.engine==='h2';
-     const backend=postgres?jdbcAdapter:sqlite?sqliteAdapter:duckdb?duckDbAdapter:
-      sqlserver?sqlServerAdapter:oracle?oracleAdapter:h2?h2Adapter:manager;
-     const profile=postgres||sqlite||duckdb||sqlserver||oracle||h2?backend.normalize(row.profile):normalizeProfile(row.profile);
-     const result=await backend.test({profile:postgres?row.profile:profile,password:request.password,
+      const backend=registry.get(row.engine);
+      const profile=registry.dedicated(row.engine)?backend.normalize(row.profile):normalizeProfile(row.profile);
+      const result=await backend.test({profile:row.engine==='postgresql'?row.profile:profile,password:request.password,
+       rebindDriver:row.engine==='custom-jdbc'&&row.rebindDriver===true,
       openBaoToken:request.openBaoToken,clientIdentityPassphrase:request.clientIdentityPassphrase,
       trustStorePassphrase:request.trustStorePassphrase,sshCredential:request.sshCredential});
      if(!isTrusted())throw Error('Trust changed while testing the data source.');
      const writable=editableEntry();
      writable.test={ok:true,database:result.database,serverVersion:result.serverVersion};
+      if(row.engine==='custom-jdbc'&&row.rebindDriver===true)writable.rebindProof=result.rebindProof||null;
      writable.problems=[];
     }catch(error){
-     const writable=editableEntry();writable.test={ok:false};writable.problems=[problem(error,'connection')];
+     const writable=editableEntry();writable.test={ok:false};writable.rebindProof=null;
+     writable.problems=[problem(error,'connection')];
     }
    }else{
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
      ?request.credentialsById:{};
-    lastApply={attempted:removed.size+[...drafts.values()].filter(row=>row.dirty).length,
+    lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
+     [...schemaDrafts.values()].filter(schemaDirty).length+
+     [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
      applied:0,partial:false,failed:false};
+    if([...drafts.values()].some(row=>row.engine==='localdb'))
+     throw dialogFail('LocalDB is a setup preview. A reviewed jTDS named-pipe driver and Windows authentication bridge are required before Test or Apply. No source was saved. Remove the draft or Cancel.');
     // Reject local errors before the first persisted mutation. The manager
     // can still fail mid-batch (for example, a lost connection); report that.
     for(const [id,removal] of removed){
      if(existing(id)?.revision!==removal.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
+    for(const [id,revision] of driverRemovals){
+     if(driverAdapter.list().find(row=>row.id===id)?.revision!==revision)
+      throw dialogFail('A custom JDBC driver changed since this dialog opened. Reopen it.');
+     if(rows().some(row=>row.engine==='custom-jdbc'&&row.profile.driverId===id))
+      throw dialogFail('Remove or reassign data sources using this custom JDBC driver first.');
+    }
+    for(const [id,revision] of templateRemovals){
+     if(templateAdapter.list().find(row=>row.id===id)?.revision!==revision)
+      throw dialogFail('A data source template changed since this dialog opened. Reopen it.');
+    }
+    for(const [id,row] of driverDrafts){
+     if(!row.dirty)continue;
+     driverAdapter.normalize(row.profile);
+     if(!row.created&&driverAdapter.list().find(item=>item.id===id)?.revision!==row.revision)
+      throw dialogFail('A custom JDBC driver changed since this dialog opened. Reopen it.');
+    }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
-     if(row.engine==='postgresql'&&row.passwordPolicy!=='never')
-      throw dialogFail('PostgreSQL passwords are never stored by this dialog. Choose Never.');
+     if(row.duplicateFrom&&removed.has(row.duplicateFrom.id))
+      throw dialogFail('Apply the duplicate before removing its original data source.');
+     if(row.duplicateFrom&&existing(row.duplicateFrom.id)?.revision!==row.duplicateFrom.revision)
+      throw dialogFail('The source data source changed since this dialog opened. Reopen it.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
       throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
      if(row.engine==='duckdb'&&row.passwordPolicy!=='never')
       throw dialogFail('DuckDB file profiles do not store passwords. Choose Never.');
      if(row.engine==='sqlserver'&&row.passwordPolicy!=='never')
       throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
+     if(row.engine==='localdb'&&row.passwordPolicy!=='never')
+      throw dialogFail('LocalDB setup drafts do not store passwords. Choose Never.');
      if(row.engine==='oracle'&&row.passwordPolicy!=='never')
       throw dialogFail('Oracle passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='h2'&&row.passwordPolicy!=='never')
       throw dialogFail('H2 passwords are not stored by this dialog. Choose Never.');
-     if(!['postgresql','sqlite','duckdb','sqlserver','oracle','h2'].includes(row.engine)&&!['never','forever'].includes(row.passwordPolicy))
-      throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
-     if(row.engine==='postgresql')jdbcAdapter.normalize(row.profile);
-     else if(row.engine==='sqlite')sqliteAdapter.normalize(row.profile);
-     else if(row.engine==='duckdb')duckDbAdapter.normalize(row.profile);
-     else if(row.engine==='sqlserver')sqlServerAdapter.normalize(row.profile);
-     else if(row.engine==='oracle')oracleAdapter.normalize(row.profile);
-     else if(row.engine==='h2')h2Adapter.normalize(row.profile);
-     else normalizeProfile(row.profile);
+     if(row.engine==='hsqldb'&&row.passwordPolicy!=='never')
+      throw dialogFail('HSQLDB passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='derby'&&row.passwordPolicy!=='never')
+       throw dialogFail('Derby passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='cockroach'&&row.passwordPolicy!=='never')
+       throw dialogFail('CockroachDB passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='firebird'&&row.passwordPolicy!=='never')
+       throw dialogFail('Firebird passwords are not stored by this dialog. Choose Never.');
+     if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
+      throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
+     if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&
+       (!row.test?.ok||typeof row.rebindProof!=='string'))
+      throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
+      if(registry.dedicated(row.engine))registry.get(row.engine).normalize(row.profile);
+      else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
+    for(const row of drafts.values()){
+     if(row.engine!=='custom-jdbc'||row.rebindDriver!==true)continue;
+     const staged=driverDrafts.get(row.profile.driverId);
+     if(!staged?.dirty)continue;
+     const saved=driverAdapter.list().find(item=>item.id===row.profile.driverId);
+     if(!saved||staged.selectedVersion!==saved.selectedVersion||
+       staged.profile.driverClass!==saved.profile.driverClass||
+       staged.profile.jar!==saved.profile.jar||
+       JSON.stringify(staged.profile.libraries)!==JSON.stringify(saved.profile.libraries)){
+      throw dialogFail('A JDBC driver version and its data source rebind cannot be applied together. Roll back the driver draft, or cancel and apply the driver version separately before testing the source again.');
+     }
+    }
+    for(const draft of schemaDrafts.values())if(schemaDirty(draft))assertSchemaBinding(draft);
+    const sessionModeChanges=pendingSessionModeChanges();
+    const modeDecisions=request.sessionModeApplyById;
+    if(sessionModeChanges.some(change=>!modeDecisions||typeof modeDecisions!=='object'||
+       Array.isArray(modeDecisions)||!['keep','disconnect'].includes(modeDecisions[change.id])))
+     throw dialogFail('Choose No or Yes in Apply Changes before changing a connected data source session mode.');
     for(const [id,removal] of removed){
-     const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:
-      removal.engine==='duckdb'?duckDbAdapter:
-      removal.engine==='sqlserver'?sqlServerAdapter:removal.engine==='oracle'?oracleAdapter:
-       removal.engine==='h2'?h2Adapter:manager;
+     const backend=registry.get(removal.engine);
      await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
      removed.delete(id);engineLabels.delete(id);appliedChanges++;batchApplied++;
     }
-    for(const [id,row] of drafts){
+    for(const [id,row] of driverDrafts){
+     if(!row.dirty){driverDrafts.delete(id);continue;}
+     const saved=await driverAdapter.save({profile:row.profile,expectedRevision:row.revision,
+      ...(row.selectedVersion&&{selectedVersion:row.selectedVersion})});
+     driverDrafts.delete(id);selectedDriverId=saved.id;appliedChanges++;batchApplied++;
+    }
+    // A duplicate refers to the saved source revision; persist it before an
+    // edited source changes that revision in the same Apply batch.
+    const orderedDrafts=[...drafts].sort((a,b)=>
+     Number(Boolean(b[1].duplicateFrom))-Number(Boolean(a[1].duplicateFrom)));
+    for(const [id,row] of orderedDrafts){
      if(!row.dirty){drafts.delete(id);continue;}
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',duckdb=row.engine==='duckdb',
-      sqlserver=row.engine==='sqlserver',oracle=row.engine==='oracle',h2=row.engine==='h2';
-     const profile=postgres||sqlite||duckdb||sqlserver||oracle||h2?row.profile:normalizeProfile(row.profile);
+     const customJdbc=row.engine==='custom-jdbc';
+     const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
-     const result=await (postgres?jdbcAdapter:sqlite?sqliteAdapter:duckdb?duckDbAdapter:
-      sqlserver?sqlServerAdapter:oracle?oracleAdapter:h2?h2Adapter:manager).save({profile,expectedRevision:row.revision,
-      password:credential.password,openBaoToken:credential.openBaoToken,
+     const password=credential.password===undefined&&row.duplicateFrom&&row.passwordPolicy!=='never'
+      ?credentials[row.duplicateFrom.id]?.password:credential.password;
+     const duplicateSource=row.duplicateFrom&&existing(row.duplicateFrom.id);
+     const sourcePolicy=duplicateSource&&(duplicateSource.passwordPolicy||
+      (duplicateSource.hasSavedPassword?'forever':'never'));
+     const copied=duplicateSource&&row.passwordPolicy===sourcePolicy&&
+      password===undefined&&typeof registry.get(row.engine).duplicate==='function';
+     const result=copied
+      ?await registry.get(row.engine).duplicate({id:row.duplicateFrom.id,
+       revision:row.duplicateFrom.revision,profile})
+      :await registry.get(row.engine).save({profile,expectedRevision:row.revision,
+      ...(row.duplicateFrom&&{duplicateSourceId:row.duplicateFrom.id}),
+      rebindDriver:customJdbc&&row.rebindDriver===true,
+      rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
+      password,openBaoToken:credential.openBaoToken,
+      ...(sessionModeChanges.some(change=>change.id===id)&&{sessionModeApply:modeDecisions[id]}),
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
+      passwordPolicy:row.passwordPolicy,
       rememberPassword:row.passwordPolicy==='forever',verify:row.passwordPolicy==='forever'});
      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
     }
+    for(const [id,revision] of driverRemovals){
+     await driverAdapter.remove({id,expectedRevision:revision});
+     driverRemovals.delete(id);appliedChanges++;batchApplied++;
+    }
+    for(const [id,revision] of templateRemovals){
+     await templateAdapter.remove({id,expectedRevision:revision});
+     templateRemovals.delete(id);appliedChanges++;batchApplied++;
+    }
+    for(const [id,template] of templateDrafts){
+     await templateAdapter.save({template});
+     templateDrafts.delete(id);appliedChanges++;batchApplied++;
+    }
+    for(const draft of schemaDrafts.values())if(schemaDirty(draft)){
+     assertSchemaBinding(draft);
+     await schemaCatalog.select(draft.selected,draft.offer);
+     draft.baseline=[...draft.selected];draft.offer=schemaCatalog.currentOffer();
+     appliedChanges++;batchApplied++;
+    }
     lastApply={...lastApply,applied:batchApplied};
-    if(action==='ok'){closed=true;drafts.clear();removed.clear();engineLabels.clear();return {closed:true,applied:true};}
+    if(action==='ok'){closed=true;drafts.clear();removed.clear();engineLabels.clear();
+     driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
+     schemaDrafts.clear();schemaIssues.clear();
+     return {closed:true,applied:true};}
    }
   }catch(error){
    dialogProblem=problem(error,action==='test'?'connection':'save');
-   if(action!=='test')lastApply={attempted:lastApply?.attempted??removed.size+drafts.size,
+   if(action!=='test')lastApply={attempted:lastApply?.attempted??removed.size+drafts.size+
+    driverRemovals.size+driverDrafts.size+templateRemovals.size+templateDrafts.size+
+    [...schemaDrafts.values()].filter(schemaDirty).length,
     applied:batchApplied,partial:batchApplied>0,failed:true};
   }finally{busy=false;}
   return snapshot();
  }
 
+ let clipboardProfileId = null;
+ if(clipboardProfile){
+  if(!isTrusted())throw dialogFail('Trust this workspace before importing a data source.');
+  if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
+  if(!['mysql','mariadb'].includes(clipboardProfile.provider))
+   throw dialogFail('Only a local MySQL or MariaDB clipboard data source is supported.');
+  const id=randomUUID(),taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+  let name=clipboardProfile.name,number=2;
+  while(taken.has(name.toLocaleLowerCase())){
+   const suffix=` [${number++}]`;name=clipboardProfile.name.slice(0,120-suffix.length).trimEnd()+suffix;
+  }
+  const profile=normalizeProfile({id,name,group:clipboardProfile.group||'',
+   host:clipboardProfile.host,port:clipboardProfile.port,user:clipboardProfile.user,
+   database:clipboardProfile.database,provider:clipboardProfile.provider,
+   tls:{mode:'disabled'},sessionControl:'single-shared'},{allowUnconfigured:true});
+  drafts.set(id,{profile,engine:profile.provider,created:true,dirty:true,
+   passwordPolicy:'never',hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]});
+  engineLabels.set(id,profile.provider);selected=id;clipboardProfileId=id;
+ }
  if(selectedId&&!existing(selectedId))selected=null;
  if(!selectedId&&!selected&&!engine)selected=savedRows()[0]?.id||null;
  if(startDuplicate){
@@ -465,23 +1005,21 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  if(!selectedId&&engine){
   const provider=providerFor(engine);
-  if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)&&
-    (provider.dialogAdapter!=='sqlite'||sqliteAdapter)&&
-    (provider.dialogAdapter!=='duckdb'||duckDbAdapter)&&
-    (provider.dialogAdapter!=='sqlserver'||sqlServerAdapter)&&
-    (provider.dialogAdapter!=='oracle'||oracleAdapter)&&
-    (provider.dialogAdapter!=='h2'||h2Adapter)){
+   if(provider?.dialogAdapter&&registry.has(provider.dialogAdapter)){
    const id=randomUUID();
    drafts.set(id,{profile:newProfile(provider,id),engine:provider.dialogAdapter,
-    created:true,dirty:true,passwordPolicy:['postgresql','sqlite','duckdb','sqlserver','oracle','h2'].includes(provider.dialogAdapter)?'never':'forever',
+     created:true,dirty:true,passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]});
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){
    section='Drivers';driverId=provider.id;
-   dialogProblem=providerProblem(provider);
+   dialogProblem=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?null:providerProblem(provider);
   }
  }
- return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();closed=true;}};
+ return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();
+  driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
+  schemaDrafts.clear();schemaIssues.clear();closed=true;}};
 }
 
 module.exports={createDataSourceDialogSession,tabs};

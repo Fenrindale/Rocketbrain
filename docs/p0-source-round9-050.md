@@ -1,5 +1,7 @@
 # 새 P0 화면 15개의 소스 진입점 감사
 
+2026-12-04 후속 감사에서 [Java 선언 이동 화면](p0-screen-contracts-round9-20261204.md)을 `P0-SCREEN-046`으로 추가하고 부분 경로로 판정했다. [기계 원장](p0-source-gap-audit-20261202.json)의 현재 합계는 46개 화면 중 제한적 경로 13개·부분 경로 33개·미평가 0개이며, 동일 조건 설치본 수락은 0/322다. 아래 15개 화면과 0/315 수치는 당시 라운드의 기록이다.
+
 2026-12-03. [첫 일곱 화면 계약](p0-screen-contracts-round7-20261203.md)과 [다음 여덟 화면 계약](p0-screen-contracts-round8-20261203.md)의 Rocketbrain **0.49 고정 소스**를 대조했다. 이후 0.51 소스에서 034번의 잘못된 Home 버튼 요구를 원본 관찰과 [공식 Git 설정 문서](https://www.jetbrains.com/help/datagrip/set-up-a-git-repository.html)에 맞춰 정정하고, [분리된 Clone 후속 경로](datagrip-clone-attach-051-source.md)와 [제한된 Create Test](create-test-source-051.md)를 추가했다. 0.56 소스에서 [Repair IDE의 제한된 경로](idea-repair-ide-source-056.md)를 더했다. 이번 라운드에는 IntelliJ·DataGrip 원본이나 Rocketbrain 설치본에 입력하지 않았다. [기계 원장](p0-source-gap-audit-20261202.json)의 `sourceGateAudit`는 각 화면의 진입·조건·표시·취소·오류·성공·재시작을 소스에서 따로 판정한다. `host`는 고정 Code OSS의 기본 동작이며 JetBrains와 같은 화면이란 뜻이 아니다.
 
 | 화면 | 소스 판정 | 빠진 주 화면·결과 |

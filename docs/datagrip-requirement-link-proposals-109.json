@@ -1,0 +1,873 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json"
+  ],
+  "sourceMethod": "A fourth bounded review of official help topics without an exact canonical requirement URL. Official page bodies were reopened; recorded HTML hashes are from the prior census. Original and Rocketbrain installed behavior was not observed. JetBrains Registry workaround pages were excluded.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 70,
+    "remainingBeforeThisBatch": 404,
+    "selectedTopics": 37,
+    "remainingAfterThisBatch": 367,
+    "existingRequirementGapOrCandidateLinksProposed": 93,
+    "newRequirementCandidates": 8,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "database-changes-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-changes-tool-window.html",
+      "title": "Database Changes tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "41472e43e2cdf1ea49109d1a6166c5d9cd00cdaf7f2ef154e16c558c6a121675",
+      "proposedRequirementIds": [
+        "DG-081",
+        "DG-083",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Edit source of a stored database object > Database Changes tool window",
+      "documentedInput": "Review changed objects by type, Show Diff, Submit with Ctrl+K, or Roll back in manual transaction mode.",
+      "documentedResult": "The window lists pending object-source changes and sends or discards the selected changes.",
+      "reviewFinding": "The existing additional-UI gap explicitly includes Database Changes; DG-081/DG-083 cover source deployment and migration preview.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "database-output-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-output-tool-window.html",
+      "title": "Database Output tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-2026-3-RESULT-UI-001",
+      "recordedOfficialHtmlSha256": "7ffa5faca316562f5bd234a5618bd52b77595cc428c5d721f4a782b1a91c783a",
+      "proposedRequirementIds": [
+        "DG-047",
+        "DG-048",
+        "DG-052",
+        "DG-054",
+        "DG-055",
+        "DG-059",
+        "DG-GAP-2026-3-RESULT-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Execute a query or plan > bottom Database Output tool window",
+      "documentedInput": "Switch Output, Result and Query Plan tabs; choose a session client, change transaction mode or page through results.",
+      "documentedResult": "Output follows the active editor by default, and selected clients expose their log, result and plan without changing the editor tab.",
+      "reviewFinding": "The existing 2026.3 result-UI gap covers active-editor following and session/client switching; cited baseline rows cover the displayed content and controls.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "databases.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/databases.html",
+      "title": "Databases | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-017,DG-078",
+      "recordedOfficialHtmlSha256": "5fdb2d98577910a3db37fc4a56f376c4917a3196d5b75978758ecda509a3e5b5",
+      "proposedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-086"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-CREATE-DATABASE"
+      ],
+      "documentedEntry": "Database Explorer > data source or database context > New > Database",
+      "documentedInput": "Enter a database name, inspect editable generated SQL and confirm; optionally select matching names through N of M or regex patterns.",
+      "documentedResult": "The database is created and chosen databases are shown/introspected in the Explorer.",
+      "reviewFinding": "DG-017/DG-019 cover shown-schema selection and refresh, and DG-086 covers the separate diagram action; no existing row specifies New > Database.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "ddl-mappings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-mappings.html",
+      "title": "DDL mappings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-084,DG-085",
+      "recordedOfficialHtmlSha256": "59f3fedb59d613aa2783296102fb515bca5311a42534668b2cbe651b03f0d679",
+      "proposedRequirementIds": [
+        "DG-083",
+        "DG-084",
+        "DG-085"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Data Sources and Drivers > DDL Mappings, or Explorer > DDL Mapping > Create DDL Mapping",
+      "documentedInput": "Pair live and DDL sources, choose schema scope, then Update from live source or Apply to live source with migration review.",
+      "documentedResult": "DDL files synchronize in the chosen direction; applying to live source executes reviewed migration SQL.",
+      "reviewFinding": "DG-084/085 cover virtual source and VCS DDL, while DG-083 covers reviewed apply; MongoDB is explicitly unsupported for this mapping.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "diagrams.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/diagrams.html",
+      "title": "Diagrams | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-086",
+      "recordedOfficialHtmlSha256": "49d056248f683596269aa280a847dda68bc1a82eb2c42c07f5beb63f1bd98a29",
+      "proposedRequirementIds": [
+        "DG-056",
+        "DG-086"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Diagrams",
+      "documentedInput": "Set visible key/other columns or plan attributes, default layout/scope and relayout or fit behavior.",
+      "documentedResult": "New database diagrams and graphical plans use the chosen presentation defaults.",
+      "reviewFinding": "DG-086 diagramSettingsAcceptance already names these controls; DG-056 covers graphical plan attributes.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "editing-data-in-mongodb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/editing-data-in-mongodb.html",
+      "title": "Editing data in MongoDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "5401aac54f2995fbf9808fbc65d041170d8bd65273e182208442a2db94046eb4",
+      "proposedRequirementIds": [
+        "DG-062",
+        "DG-063",
+        "DG-064",
+        "DG-065",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > MongoDB collection > data editor",
+      "documentedInput": "Edit a cell, add/delete document or dynamic field, preview pending changes, use Value Editor/type control, then Submit.",
+      "documentedResult": "The collection reflects submitted documents and fields; unset fields need not be stored.",
+      "reviewFinding": "The vendor gap covers MongoDB-specific document semantics, while existing grid rows cover editing, pending changes and row actions.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "foreign-keys.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/foreign-keys.html",
+      "title": "Foreign keys | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-079",
+      "recordedOfficialHtmlSha256": "2f4833e1b0760865a275fe47b7c00753447d30e1d8cd4f3a7cfb0c03b0ed6188",
+      "proposedRequirementIds": [
+        "DG-028",
+        "DG-040",
+        "DG-066",
+        "DG-079"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > table > New > Foreign Key",
+      "documentedInput": "Set target table and source/target column pairs in Modify, review generated SQL and confirm.",
+      "documentedResult": "The FK appears in Explorer and can drive JOIN completion and Related Rows navigation.",
+      "reviewFinding": "DG-079 covers key editing; DG-028/DG-066 cover the documented editor/grid consequences and DG-040 covers generated naming templates.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "how-to-fetch-more-fields-for-mongodb-introspection.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-fetch-more-fields-for-mongodb-introspection.html",
+      "title": "MongoDB introspection | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "0192b1849749381e40766f6eee23baa22375cc88f076ce884da5b822aa0b4a8c",
+      "proposedRequirementIds": [
+        "DG-020",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > MongoDB source > Properties > Advanced",
+      "documentedInput": "Change the fetch_documents_for_metainfo JDBC parameter from its default ten-document sample.",
+      "documentedResult": "MongoDB field metadata loads from the configured number of sampled documents.",
+      "reviewFinding": "The vendor gap covers MongoDB metadata behavior; DG-020 covers amount of metadata loaded, not a new generic schema feature.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "indexes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/indexes.html",
+      "title": "Indexes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-079",
+      "recordedOfficialHtmlSha256": "eb369b864e3cb56bd20b6b556f87b95590163768edb6ae64072e26fe350f8ea5",
+      "proposedRequirementIds": [
+        "DG-040",
+        "DG-079",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > table or column > New > Index",
+      "documentedInput": "Enter index name and columns, inspect generated SQL and confirm; change code-generation naming template if desired.",
+      "documentedResult": "The index appears in Explorer; MongoDB 4.0+ exposes display/drop only.",
+      "reviewFinding": "DG-079 covers index editing and DG-040 naming templates; the vendor gap retains MongoDB create-limit distinction.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "introspection-levels.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html",
+      "title": "Introspection levels | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-020",
+      "recordedOfficialHtmlSha256": "bfe1e9beb4a7819a690f1b32e367917a071070ea39a3463c84a44573a801bb3e",
+      "proposedRequirementIds": [
+        "DG-019",
+        "DG-020"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Data Sources and Drivers > Options > Introspection > Default level, or Explorer > object > Introspection Level",
+      "documentedInput": "Choose level 1, 2 or 3, optionally enable level icons and refresh a specific object.",
+      "documentedResult": "The metadata depth changes; inherited/direct icons differ and an object may load source on demand.",
+      "reviewFinding": "DG-020 introspectionLevelAcceptance already has vendor limits and all three UI states; DG-019 covers object refresh.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "primary-keys.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/primary-keys.html",
+      "title": "Primary keys | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-079",
+      "recordedOfficialHtmlSha256": "f5a9c11bcbad1c7ba999f3689d5baf0ea7aade715353bf836f1b854ce2a9efb4",
+      "proposedRequirementIds": [
+        "DG-040",
+        "DG-079"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > table > New > Primary Key, or Modify Table > column > Make Primary Key",
+      "documentedInput": "Name the key, add one or several columns, inspect generated SQL and confirm.",
+      "documentedResult": "A single-column or composite primary key appears under the table.",
+      "reviewFinding": "DG-079 covers PK and constraint editing; DG-040 covers name templates.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html",
+      "title": "Run tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "6a02819c9e9c6cc5a807ea7a720a8e1152ee6181dd2a027bf31c5ca84930a15a",
+      "proposedRequirementIds": [
+        "DG-045",
+        "DG-054",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run a SQL file or database script configuration > Run tool window",
+      "documentedInput": "Pin or split output tabs, rerun/stop and restore layout, with file-specific output in each tab.",
+      "documentedResult": "The chosen SQL run output remains visible or closes according to tab and process controls.",
+      "reviewFinding": "DG-045 runConfigurationAcceptance already covers Run output and pin/split behavior; the additional-UI gap covers this surface.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "submitting-and-reverting-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/submitting-and-reverting-changes.html",
+      "title": "Submit changes to a database | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-062,DG-063",
+      "recordedOfficialHtmlSha256": "e012841c71e7500c4b649118dd13a133e3e3c2a3658bad401146859a55dac6a7",
+      "proposedRequirementIds": [
+        "DG-048",
+        "DG-062",
+        "DG-063",
+        "DG-081"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Data editor toolbar > Tx / Submit / Preview Pending Changes / Revert Selected",
+      "documentedInput": "Choose transaction mode, preview DML, submit Ctrl+Enter or revert selected cells; on DDL source conflict review three-way merge.",
+      "documentedResult": "Pending edits submit or revert, and an outdated DDL conflict can be merged before deployment.",
+      "reviewFinding": "DG-062/DG-063 cover grid submit/preview/revert; DG-048 covers transaction mode and DG-081 sourceChangeAcceptance already includes conflict routes.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "views.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/views.html",
+      "title": "Views | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-024,DG-081",
+      "recordedOfficialHtmlSha256": "b4a7a2f34450a34266bf0c385ef1e8653e34656e7d5c2e881eee248431975a05",
+      "proposedRequirementIds": [
+        "DG-081"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-CREATE-VIEW"
+      ],
+      "documentedEntry": "Database Explorer > schema > New > View",
+      "documentedInput": "Enter view name and source SQL in Create, review generated SQL, then confirm; later Ctrl+B opens DDL for edit and Ctrl+K submits.",
+      "documentedResult": "A new view appears in Explorer and existing view source changes deploy to the server.",
+      "reviewFinding": "DG-081 covers modification/deploy but not the separate New > View creation dialog.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-a-query.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-a-query.html",
+      "title": "Run queries | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-044,DG-045",
+      "recordedOfficialHtmlSha256": "6ffe42c89a86c93ab1319889db1521cd76ebb1ffa5f9911928136a102eada3f9",
+      "proposedRequirementIds": [
+        "DG-044",
+        "DG-045",
+        "DG-069",
+        "DG-NEW-STRUCTURE-WINDOW"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-EXECUTE-ROUTINE-DIALOG"
+      ],
+      "documentedEntry": "Query console F4 or SQL file > Execute Ctrl+Enter; routine context > Run Function",
+      "documentedInput": "Run statement/selection with optional Statements chooser, export a SELECT to file, or supply arguments in Execute Routine.",
+      "documentedResult": "Results or exported data appear; routine execution uses the supplied argument values.",
+      "reviewFinding": "DG-044/DG-045 cover SQL run, DG-069 export and the Structure candidate covers statement navigation; Execute Routine has a distinct argument/session dialog.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "store-your-queries.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/store-your-queries.html",
+      "title": "Store your queries | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-053",
+      "recordedOfficialHtmlSha256": "e67c1467429dbba43c54615a746b00f8cd66677ca5ca794a8a635d351427f762",
+      "proposedRequirementIds": [
+        "DG-026",
+        "DG-041",
+        "DG-045",
+        "DG-053",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Explorer New > Virtual View, Settings > Live Templates, Files > attached SQL file, or Run > Edit Configurations",
+      "documentedInput": "Save recurring SELECT or SQL in the chosen virtual view, template, file or database-script configuration.",
+      "documentedResult": "The query can be reopened or expanded and rerun from its stored location.",
+      "reviewFinding": "DG-053 queryStorageAcceptance already lists these four storage paths; the other rows cover their individual mechanisms.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-debug-configuration-database-script.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html",
+      "title": "Database script | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "47462988fd457f60370c56676170b09136f4cc40600179123619d7b71a411e04",
+      "proposedRequirementIds": [
+        "DG-045"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations > Add New Configuration > Database script",
+      "documentedInput": "Select target source/schema and script text/files, set parallel-instance/project-file options and ordered before-launch tasks.",
+      "documentedResult": "A saved configuration runs scripts against the selected targets and can be shared as a project file.",
+      "reviewFinding": "DG-045 runConfigurationAcceptance already specifies this dialog, target mapping, warning and before-launch sequence.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "services-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/services-tool-window.html",
+      "title": "Services tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "82607d7fdb8310468e1d2fa37bdc46a437ac7ab7a253886cf3d0a92f0f4031f0",
+      "proposedRequirementIds": [
+        "DG-047",
+        "DG-048",
+        "DG-049",
+        "DG-050",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "View > Tool Windows > Services > Database source or session",
+      "documentedInput": "Choose session, attach/switch client, commit/rollback, cancel statement, deactivate source or move service to another tab/window.",
+      "documentedResult": "Session clients and output remain grouped by source; transaction and connection state follow the selected action.",
+      "reviewFinding": "The additional-UI gap names Services sessions; DG-047 through DG-050 cover session and transaction behavior, while unrelated Docker/Kubernetes sections are out of this DB scope.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "manage-multiple-projects.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/manage-multiple-projects.html",
+      "title": "Manage multiple projects | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "7f8bf66de2becd488f6205c3dfc2323047d74230d3e8b1029e452c4ed1165bb9",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-PROJECT-WINDOW-NAV"
+      ],
+      "documentedEntry": "Window > Next Project Window or Previous Project Window",
+      "documentedInput": "With multiple projects open, use Ctrl+Alt+] or Ctrl+Alt+[ to choose the adjacent project window.",
+      "documentedResult": "Focus switches to the selected already-open project.",
+      "reviewFinding": "The project-files gap covers open/current-versus-new-window behavior, but not navigation among existing windows; macOS Merge All is a separate platform branch.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "use-files-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/use-files-tool-window.html",
+      "title": "Use Files tool window | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "7030e108364ff8050dd009b02ac17a175bbe5f7c80eaca8bf8675f78e98eedec",
+      "proposedRequirementIds": [
+        "DG-045",
+        "DG-072",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "View > Tool Windows > Files, or Alt+4",
+      "documentedInput": "Attach a directory, create/open an SQL file or run/import it against a selected target source and schema.",
+      "documentedResult": "The Files tree includes project and attached directories and leads to editor, Run or Import flows.",
+      "reviewFinding": "The project-files gap owns the tree; DG-045/DG-072 cover SQL file execution and import branches.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "working-with-projects.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-projects.html",
+      "title": "DataGrip projects | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "4313283613addfc0200b7fd61ade16929bcb0898ea6021e3d3fcb9a8438d5042",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Open a DataGrip project",
+      "documentedInput": "Load project data sources, consoles, attached directories and project/global settings.",
+      "documentedResult": "The project context and its attached files/data sources become available while attached directories remain at their original paths.",
+      "reviewFinding": "This is the existing project-files gap lifecycle, not a separate new feature.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "working-with-user-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-user-files.html",
+      "title": "User files | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "17f8802a7dfbecfe0078fff32588a31dfeef5f42f7c0029ce3ea0ed3db23f72e",
+      "proposedRequirementIds": [
+        "DG-032",
+        "DG-NEW-PROJECT-ANALYSIS",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > attach directory or New > SQL File; file context > Exclude, Include, Detach or Delete",
+      "documentedInput": "Choose whether a file stays in the project/analysis scope, is detached, or is physically deleted.",
+      "documentedResult": "Excluded files remain on disk but lose analysis; detached files remain on disk; Delete removes the file.",
+      "reviewFinding": "The project-files gap covers file lifecycle, DG-NEW-PROJECT-ANALYSIS covers exclusion and DG-032 covers SQL resolution scope.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "file-nesting-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/file-nesting-dialog.html",
+      "title": "File nesting rules | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "aadbbf285664e6b57963eaf3057735d49c49b11d7719d50b893ba308be231e8d",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-FILE-NESTING"
+      ],
+      "documentedEntry": "Files > Appearance > File Nesting",
+      "documentedInput": "Toggle same-name nesting and edit parent/child suffix rules in the dialog.",
+      "documentedResult": "Matching files in the same directory group visually without moving or recursively nesting files.",
+      "reviewFinding": "The project-files gap owns Files tree context but does not specify configurable visual nesting.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "move-file-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/move-file-dialog.html",
+      "title": "Move File dialog | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "47a3c6add86b7c5f6abde28f259597277a54f8fe57b51041c98e006a2da19f5d",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > file > Refactor > Move, or F6",
+      "documentedInput": "Choose destination and options to search references or open the moved file in the editor.",
+      "documentedResult": "The physical file moves and selected references are updated when requested.",
+      "reviewFinding": "The project-files gap already covers file movement and its reference-aware result.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "project-security.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-security.html",
+      "title": "Project security | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "30cf8a085f14a5d6ba7ab831bf0e28cf09a101499a417f79462afd310605ec7b",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-PROJECT-TRUST"
+      ],
+      "documentedEntry": "Open a project or file from an unfamiliar source > Trust dialog",
+      "documentedInput": "Choose Preview in Safe Mode, Trust Project, Don't Open, or trust the parent location.",
+      "documentedResult": "Safe Mode opens with DB connections and VCS disabled; Trust loads fully; Don't Open cancels.",
+      "reviewFinding": "The project-files gap covers opening, but lacks this trust-state gate and its disabled-capability result.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "rename-dialog-for-a-file.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-file.html",
+      "title": "Rename dialog for a file | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "36bb305a5b7fe9272ec1a3608d0f4aa7ec30b5e7ddc8641afddf45d8225e7318",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > file > Refactor > Rename",
+      "documentedInput": "Enter a new name, choose search scope and references/comments/text options, then Preview or Refactor.",
+      "documentedResult": "The file and selected usages are renamed.",
+      "reviewFinding": "The existing project-files gap covers file rename; this article supplies the dialog options.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "rename-dialog-for-a-directory.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-directory.html",
+      "title": "Rename dialog for a directory | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "8a72e420ff5df4cba70756558421dae5168a30fa88b81f714f63132ce602630a",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > directory > Refactor > Rename",
+      "documentedInput": "Enter a new name, choose reference/comment/text search and scope, then Preview or Refactor.",
+      "documentedResult": "The directory and selected references are renamed.",
+      "reviewFinding": "The existing project-files gap covers directory rename; no separate feature candidate is needed.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "copy-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html",
+      "title": "Copy dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "365fca45b629fc3a395420fbc1fc570bdb693426a4737c41679c289fb5f2d1a3",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > file or directory > Refactor > Copy",
+      "documentedInput": "Set destination and copied name, optionally browse or open the copy in the editor.",
+      "documentedResult": "A separate file or directory copy appears at the selected destination.",
+      "reviewFinding": "This refines the project-files gap copy flow rather than creating a distinct requirement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "working-with-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-files.html",
+      "title": "File management | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "0be0d554c2e223e9bbff501b473d5789d589495b068e41fcead61a952d8eff0a",
+      "proposedRequirementIds": [
+        "DG-032",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files tool window > query file, console, scratch or user file",
+      "documentedInput": "Choose file type and data-source association or SQL Resolution Scope.",
+      "documentedResult": "Files retain their distinct project/source association and SQL names resolve in the chosen scope.",
+      "reviewFinding": "The project-files gap already lists each file kind; DG-032 covers SQL source resolution.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-file-and-code-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-file-and-code-templates.html",
+      "title": "File templates | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "ce902f596c36af9d1b56de223af4fe368d4b4947b45c6dde187fb38c3bdda921",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates, or File > Save File as Template",
+      "documentedInput": "Choose project/IDE scheme and specify name, extension, body and template variables.",
+      "documentedResult": "New file actions create content expanded from the chosen template.",
+      "reviewFinding": "The project-files gap file-template acceptance already covers schemes and generated files.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-file-and-code-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-and-code-templates.html",
+      "title": "File and Code Templates | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "9afdb949ab03f9fdf884110f3796b4cabfb2dbf6c52f4e6be277a6835d662f51",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates",
+      "documentedInput": "Edit Files, Includes and Code templates or child templates, then copy, remove or revert.",
+      "documentedResult": "New file actions can create one or several files from the chosen template structure.",
+      "reviewFinding": "This settings page is explicitly covered by the project-files gap file-template acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-ssh-configurations.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-ssh-configurations.html",
+      "title": "SSH Configurations | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "1e823fd912010551addb2c4395b79d50c848fac2109c9c5c71f3511f7e80b748",
+      "proposedRequirementIds": [
+        "DG-010",
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Tools > SSH Configurations",
+      "documentedInput": "Add or copy host/user/port and password/key/agent settings, choose project scope and host-key handling, then Test Connection.",
+      "documentedResult": "A reusable SSH configuration is saved for eligible data-source or IDE tool connections.",
+      "reviewFinding": "DG-010 covers DB tunnel use; the IDE-shell gap owns SSH configuration reuse beyond the database surface.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-server-certificates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-server-certificates.html",
+      "title": "Server Certificates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page",
+      "recordedOfficialHtmlSha256": "144d26be8feb5f7abb7121ea83b6f6d26ba2bc4e3471a7186122c187fbf9d330",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-IDE-SERVER-CERTIFICATES"
+      ],
+      "documentedEntry": "Settings > Tools > Server Certificates",
+      "documentedInput": "Add or remove a trusted .crt/.cer/.pem certificate, or choose the untrusted-certificate handling policy.",
+      "documentedResult": "The IDE service trust store affects HTTPS tools and web services, not the Git CLI certificate store.",
+      "reviewFinding": "DG-008 configures database TLS, not this separate IDE service trust store.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-database-other.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-other.html",
+      "title": "Other | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "2da97a2bbe92c172eb334e0faa518131d32d33e37505e3016a3ecaeedac5f29e",
+      "proposedRequirementIds": [
+        "DG-025",
+        "DG-032",
+        "DG-041",
+        "DG-045",
+        "DG-078",
+        "DG-081",
+        "DG-083",
+        "DG-084"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Database > Other",
+      "documentedInput": "Set schema-dialog cancellation, migration preview, DDL mapping suggestion, context-template destination, virtual FK patterns, console resolution and statement delimiter.",
+      "documentedResult": "Each setting changes the corresponding Create/Modify, DDL, console or SQL editing workflow.",
+      "reviewFinding": "The old free-text Settings-page target hides multiple existing behavior rows; none requires a new standalone candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-database-csv-formats.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-csv-formats.html",
+      "title": "CSV Formats | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-072",
+      "recordedOfficialHtmlSha256": "8ee1c8872ea5776afe74f69aa7d51d87c124c9c0fbad59ca500b4d4aafd3700a",
+      "proposedRequirementIds": [
+        "DG-069",
+        "DG-072",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Database > CSV Formats",
+      "documentedInput": "Create, reorder or choose a format with separators, quotation, null and header options while checking a preview.",
+      "documentedResult": "DSV file table view, export and import parse using the chosen format.",
+      "reviewFinding": "DG-069/DG-072 cover export/import and the additional-UI gap covers file-as-table; no duplicate CSV candidate is needed.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-database-user-parameters.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-user-parameters.html",
+      "title": "User Parameters | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-043",
+      "recordedOfficialHtmlSha256": "aa3876f1db5278df478376162aeeaa3b145e5ca28d6031a3e6520980891b44d7",
+      "proposedRequirementIds": [
+        "DG-042",
+        "DG-043"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Database > User Parameters",
+      "documentedInput": "Toggle parameter detection in files/consoles or injected strings and set named-pattern regular expressions/scopes.",
+      "documentedResult": "Execution recognizes and substitutes parameters according to the chosen patterns.",
+      "reviewFinding": "DG-043 is the parameter workflow; DG-042 applies where the setting includes injected-language fragments.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-file-encodings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-encodings.html",
+      "title": "File Encodings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "File encoding settings page",
+      "recordedOfficialHtmlSha256": "939e70a4ee641e75f678ccea0cdb18afcb154782f9bccef25599164c009ada24",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-109-FILE-ENCODING"
+      ],
+      "documentedEntry": "Settings > Editor > File Encodings",
+      "documentedInput": "Set global, project, path or properties-file encodings and UTF-8 BOM policy.",
+      "documentedResult": "File read/write defaults follow path-over-project-over-global precedence and new UTF-8 files follow the BOM option.",
+      "reviewFinding": "The project-files gap owns files but does not specify encoding precedence or BOM settings.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-109-CREATE-DATABASE",
+      "sourceSlug": "databases.html",
+      "entry": "Database Explorer > source or database context > New > Database.",
+      "input": "Enter a database name, inspect/edit generated SQL preview and confirm.",
+      "result": "The new database is created and appears in the source tree.",
+      "boundary": "DG-078 is table design, while DG-017/DG-019 only select and refresh existing databases.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/databases.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-CREATE-VIEW",
+      "sourceSlug": "views.html",
+      "entry": "Database Explorer > schema context > New > View.",
+      "input": "Name the view, enter source SQL, review the generated statement and confirm.",
+      "result": "A new server view appears in Explorer.",
+      "boundary": "DG-081 specifies modification/deployment of existing view source; DG-026 is a client-side virtual view.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/views.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-EXECUTE-ROUTINE-DIALOG",
+      "sourceSlug": "run-a-query.html",
+      "entry": "Database Explorer > stored function > Run Function.",
+      "input": "Supply routine parameters in Execute Routine and optionally choose the file/console session.",
+      "result": "The function executes with the supplied argument values and output appears in the run/result view.",
+      "boundary": "DG-044 covers statement/selection execution, not the object-context parameter dialog; the Oracle debug gap covers a debug-specific path.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-a-query.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-PROJECT-WINDOW-NAV",
+      "sourceSlug": "manage-multiple-projects.html",
+      "entry": "Window > Next Project Window or Previous Project Window.",
+      "input": "With multiple projects open, press Ctrl+Alt+] or Ctrl+Alt+[.",
+      "result": "Focus moves between already-open project windows.",
+      "boundary": "DG-GAP-PROJECT-FILES-001 covers creating/opening projects and new-window choice, not switching existing project windows.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/manage-multiple-projects.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-FILE-NESTING",
+      "sourceSlug": "file-nesting-dialog.html",
+      "entry": "Files > Appearance > File Nesting.",
+      "input": "Toggle same-name nesting and set parent/child suffix patterns.",
+      "result": "Matching files in one directory appear as a visual parent-child group without a filesystem move.",
+      "boundary": "DG-GAP-PROJECT-FILES-001 covers the Files tree but not configurable visual nesting rules.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/file-nesting-dialog.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-PROJECT-TRUST",
+      "sourceSlug": "project-security.html",
+      "entry": "Open an unfamiliar project or file > Trust dialog.",
+      "input": "Choose Preview in Safe Mode, Trust Project, Don't Open or trust the containing folder.",
+      "result": "Safe Mode disables DB connections and VCS; Trust loads the project; Don't Open cancels.",
+      "boundary": "DG-GAP-PROJECT-FILES-001 covers project opening but not the trust-state gate and capability restrictions.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/project-security.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-IDE-SERVER-CERTIFICATES",
+      "sourceSlug": "settings-tools-server-certificates.html",
+      "entry": "Settings > Tools > Server Certificates.",
+      "input": "Add/remove a trusted certificate or choose whether to accept untrusted certificates automatically.",
+      "result": "The IDE HTTPS/web-service trust store changes; Git CLI trust remains separate.",
+      "boundary": "DG-008 concerns database TLS connection settings, not certificates used by the IDE services.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-server-certificates.html"
+    },
+    {
+      "id": "DG-REQ-CAND-109-FILE-ENCODING",
+      "sourceSlug": "settings-file-encodings.html",
+      "entry": "Settings > Editor > File Encodings.",
+      "input": "Choose global/project/path encodings and UTF-8 BOM policy.",
+      "result": "File read/write defaults resolve by path, project and global precedence; new files use the chosen BOM policy.",
+      "boundary": "DG-GAP-PROJECT-FILES-001 covers file lifecycles, not encoding precedence or BOM behavior.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-encodings.html"
+    }
+  ]
+}

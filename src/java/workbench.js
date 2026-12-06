@@ -8,6 +8,7 @@ const {chooseSpringLaunch}=require('./spring-launch-vscode');
 const {registerSharedRuns}=require('./shared-run-vscode');
 const {createRuntimeReview}=require('./module-runtimes-vscode');
 const {registerMavenResolution}=require('./maven-resolution-vscode');
+const {reviewProjectSelection}=require('./project-import');
 const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
@@ -18,18 +19,20 @@ const IMPORT_BUDGET_MS=180000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
 const COMMANDS=['refresh','resync','build','tasks','runTask','configureRun','configureSpringRun','run','debug','startRunGroup','stop','deleteRunConfiguration','exportSharedRun','importSharedRun','reviewRuntimes','changeRuntime','revealProjectDependency','revealBuildOutput','mavenResolution','sourceTarget','openSource'].map(n=>'rocketbrain.java.workbench.'+n);
 const ALLOWED=new Set(['java.project.getAll','java.project.getSettings','java.project.getClasspaths','java.project.changeImportedProjects','vscode.java.resolveMainClass']);
-function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null;const active=new Map(),pendingStarts=new Map(),operations=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
+function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null,workspaceReset=Promise.resolve(true);const active=new Map(),pendingStarts=new Map(),operations=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
  const trusted=()=>{if(disposed||!vscode.workspace.isTrusted)throw M.fail('Trust the local workspace before using Java project tools.');};
  const track=fn=>{const p=Promise.resolve().then(fn);operations.add(p);void p.finally(()=>operations.delete(p)).catch(()=>{});return p;};
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
  const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:p=>{
   const engineJavaHome=java.getState().javaHome;
-  const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:roots(),engineJavaHome,
+  const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:config().get('gradleDistribution','wrapper')==='local'?[]:roots(),engineJavaHome,
    configuredGradleJavaHome:config().get('gradleJavaHome')}) : undefined;
   const projectJdk=inspectJdk(p.jdk);
   if(gradle?.issue&&(gradle.javaHome||!projectJdk||gradle.findings.some(item=>projectJdk.major>item.maxJava)))throw M.fail(gradle.issue);
   return {javaHome:gradle?.javaHome||p.jdk||engineJavaHome,
-   gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome')};
+   gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome'),
+   mavenDistribution:config().get('mavenDistribution','local'),
+   mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')};
  }});
  async function requestOnce(name,args,cancellation,operation){trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);sub?.dispose();source.dispose();}}
 
@@ -118,6 +121,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const label = { pending: 'Java import pending', syncing: 'Importing Java project',
    'trust-needed': 'Java import needs trust', 'setup-needed': 'Java setup needed',
    'retry-required': 'Java import needs retry', 'not-discovered': 'Java sources not discovered',
+   'source-indexed': 'Java source index active',
    'review-required': 'Java import outcome uncertain',
    'model-review': 'Java import needs model review' }[state] || 'Java import needs attention';
   const originLabel = importContinuation.origin === 'clone' ? 'Cloned project · ' : '';
@@ -126,9 +130,10 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    id: 'rocketbrain:java-import:' + suffix, name, command, path: root }));
   if (state === 'trust-needed') action('trust', 'Manage Project Trust', 'workbench.trust.manage');
   if (state === 'setup-needed') action('setup', 'Open Java Setup', 'rocketbrain.java.setup');
-  if (state !== 'syncing' && state !== 'review-required')
+  if (state === 'source-indexed') action('detach-index', 'Detach Source Index', 'rocketbrain.java.workbench.detachSourceIndex');
+  if (state !== 'syncing' && state !== 'review-required' && state !== 'source-indexed')
    action('model', 'Review Project Model', REVIEW_PENDING_MODEL_COMMAND);
-  if (state !== 'syncing' && state !== 'model-review') action('continue', state === 'retry-required' || state === 'setup-needed'
+  if (state !== 'syncing' && state !== 'model-review' && state !== 'source-indexed') action('continue', state === 'retry-required' || state === 'setup-needed'
    ? 'Retry Java Import' : state === 'not-discovered' ? 'Retry Java Discovery' :
    state === 'review-required' ? 'Check Java Project Status' : 'Continue Java Import', IMPORT_COMMAND);
   if (state !== 'syncing' && state !== 'review-required')
@@ -137,6 +142,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    description: model.charAt(0).toUpperCase() + model.slice(1) + ' · ' +
     ({ pending: 'Waiting to continue', syncing: 'Reading project model',
      'trust-needed': 'Trust required', 'setup-needed': 'Engine unavailable',
+     'source-indexed': 'Source navigation only; Gradle model import incomplete',
      'retry-required': 'Review Java output', 'not-discovered': 'No source root reported by JDT',
      'review-required': 'Review Java output before new import',
      'model-review': 'Choose a current project model' }[state] || 'Review required'), path: root }, actions);
@@ -230,6 +236,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function ensureProject(value){if(!snapshot.projects.length)await refresh();return project(value);}
  async function resyncProject(options){
   trusted();
+  if (java.getSourceFallback?.()) {
+   throw M.fail('Detach the source-only Java index before importing another project model.');
+  }
   if(options?.allowProjectExecution!==true)throw M.fail('Choose explicit project import/update before executing build configuration.');
   if(busy||tasks.running)throw M.fail('Finish the current managed Java operation first.');
   const operation={kind:'explicit-project-configuration',deadline:Date.now()+IMPORT_BUDGET_MS};
@@ -270,22 +279,40 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(options.expectedModuleFingerprint&&graph?.fingerprint!==options.expectedModuleFingerprint){
     throw M.fail('The reviewed project module graph changed. Review the import again.');
    }
+   const reviewedModules=()=>reviewProjectSelection(root).available.find(item=>
+     item.model==='gradle'&&item.path===selectedDescriptor)?.moduleReview;
+   const moduleReview=options.expectedModuleReviewFingerprint&&expectedModel==='gradle'
+    ?reviewedModules():undefined;
+   if(options.expectedModuleReviewFingerprint&&
+      (moduleReview?.fingerprint!==options.expectedModuleReviewFingerprint||graph||moduleReview.complete)){
+    throw M.fail('The reviewed Gradle module declarations changed. Review the import again.');
+   }
+   const partialMembers=moduleReview?.members.map(item=>{
+    const member=M.physicalWorkspacePath(item.root,workspace);
+    if(member===root||!M.inside(root,member))throw M.fail('A reviewed Gradle module left the project root.');
+    return member;
+   });
+   if(partialMembers?.length>M.LIMITS.projects)throw M.fail(`Inspect at most ${M.LIMITS.projects} reviewed Gradle modules.`);
    const members=graph?.members;
    const requiredMembers=members?.filter(member=>expectedModel!=='maven'||
      !M.mavenBuildOnlyPackaging(member));
-   const args=packaging||members?.length?M.includeNonJavaProjects:[];
+   const args=packaging||members?.length||partialMembers?.length?M.includeNonJavaProjects:[];
   const observed=async requireMembers=>{
    const entries=await request('java.project.getAll',args,options.cancellation,operation);
-   if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 imported Java and Maven build projects.');
+   if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail(`Inspect at most ${M.LIMITS.projects} imported Java and Maven build projects.`);
    const physical=M.observedProjectRoots(entries,workspace);
+    const available=partialMembers?.filter(member=>physical.has(member))||[];
     const complete=requiredMembers?.length&&requiredMembers.every(member=>physical.has(member));
     if(requireMembers&&requiredMembers?.length&&!complete)return [];
-    if(physical.has(root))return [uri,...(complete?requiredMembers.map(member=>pathToFileURL(member).href):[])];
+    if(physical.has(root))return [uri,...(complete?requiredMembers.map(member=>pathToFileURL(member).href):
+      available.map(member=>pathToFileURL(member).href))];
     if(complete)return requiredMembers.map(member=>pathToFileURL(member).href);
+    if(available.length)return available.map(member=>pathToFileURL(member).href);
    return [];
   };
   const updates=await observed(),known=updates.length>0;
-   if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length){
+   const partialNeedsRootImport=Boolean(moduleReview&&known&&!updates.includes(uri));
+   if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length&&!moduleReview){
     throw M.fail('The selected project root is not directly reported by the Java engine. Review its imported modules first.');
    }
   let replaceModel=false;
@@ -309,14 +336,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     }
    }
   }
-  const configuration=known?null:selectedDescriptor||['pom.xml','build.gradle','build.gradle.kts','.project']
+  const configuration=known&&!partialNeedsRootImport?null:selectedDescriptor||['pom.xml','build.gradle','build.gradle.kts','.project']
    .map(name=>path.join(root,name)).find(file=>fs.existsSync(file));
   if(!known&&!configuration)throw M.fail('Choose a Maven, Gradle or Eclipse project with an observed local build configuration.');
   const descriptor=(replaceModel?selectedDescriptor:configuration)&&
    M.physicalWorkspacePath(replaceModel?selectedDescriptor:configuration,workspace,{directory:false});
   if(buildIdentity&&M.buildFingerprint(root)!==buildIdentity)throw M.fail('The reviewed Maven build descriptor changed.');
   await request('java.project.changeImportedProjects',[
-   descriptor?[pathToFileURL(descriptor).href]:[],replaceModel?[]:updates,replaceModel?[uri]:[]
+   descriptor?[pathToFileURL(descriptor).href]:[],replaceModel||partialNeedsRootImport?[]:updates,replaceModel?[uri]:[]
   ],options.cancellation,operation);
   if(replaceModel){
    while(true){
@@ -335,7 +362,10 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     const modulesConfirmed=requiredMembers?.length&&requiredMembers.every(member=>
       result.projects.some(project=>project.root===member&&
         observedModel(project.natures)===expectedModel));
-    if(requiredMembers?.length?!modulesConfirmed:
+    const partialConfirmed=moduleReview&&result.projects.some(project=>
+      (project.root===root||partialMembers.includes(project.root))&&
+      observedModel(project.natures)==='gradle');
+    if(moduleReview?!partialConfirmed:requiredMembers?.length?!modulesConfirmed:
       observedModel(imported?.natures)!==expectedModel){
     throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
    }
@@ -350,11 +380,24 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
      options.expectedModuleFingerprint){
     throw M.fail('The reviewed project module graph changed during import. Refresh and review the project again.');
    }
+   if(moduleReview&&reviewedModules()?.fingerprint!==
+     options.expectedModuleReviewFingerprint){
+    throw M.fail('The reviewed Gradle module declarations changed during import. Refresh and review the project again.');
+   }
   if(buildIdentity&&(M.buildFingerprint(root)!==buildIdentity||
      members&&JSON.stringify(M.mavenReactorMembers(root,workspace))!==JSON.stringify(members)||
       !result.projects.some(project=>M.physicalWorkspacePath(project.root,workspace)===root||
         requiredMembers?.includes(M.physicalWorkspacePath(project.root,workspace))))){
    throw M.fail('The reviewed Maven build project changed or is no longer observed.');
+  }
+  if(moduleReview){
+   const beforeRoots=new Set(updates.map(value=>M.physicalWorkspacePath(value,workspace)));
+   const confirmed=result.projects.filter(project=>
+    (project.root===root||partialMembers.includes(project.root))&&
+    observedModel(project.natures)==='gradle').map(project=>project.root);
+   return {...result,importObservation:{rootDescriptorSubmitted:Boolean(descriptor),
+    preexistingRoots:[...beforeRoots],confirmedRoots:confirmed,
+    newlyObservedRoots:confirmed.filter(member=>!beforeRoots.has(member))}};
   }
   return result;
  }
@@ -506,14 +549,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(state&&state!=='running')throw M.fail('Start Java support and import the component before inspecting its source build target.');
    return request(name,args,cancellation);
   },
-  getTools:target=>({javaHome:target.javaHome||java.getState().javaHome,gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome')}),
+  getTools:target=>({javaHome:target.javaHome||java.getState().javaHome,gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome'),mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')}),
   executePrepared(prepare,options){
    if(busy)throw M.fail('Finish the current managed Java operation first.');
    return tasks.executePrepared(prepare,options);
   }});
  subscriptions.push(sourceTarget);
  const mavenResolution=registerMavenResolution(vscode,{trusted,ensureProject,generation:()=>generation,
-  getTools:p=>({javaHome:p.jdk||java.getState().javaHome,mavenHome:config().get('mavenHome')}),
+  getTools:p=>({javaHome:p.jdk||java.getState().javaHome,mavenHome:config().get('mavenHome'),mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')}),
   async chooseProject(arg){
    if(arg){const selected=await chooseProject(arg);if(selected?.tool==='maven')return selected;}
    if(!snapshot.projects.length)await refresh();
@@ -594,7 +637,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(item.path));
   return { path: item.path };
  }
- const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:async a=>{const p=await chooseProject(a);if(!p)return;if(p.tool==='java')return java.buildWorkspace();let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const target=list.find(t=>t.name===(p.tool==='maven'?'compile':':classes')||p.tool==='gradle'&&t.name==='classes');if(!target)throw M.fail('Select the appropriate build task for this project.');return runTask({projectUri:p.uri,taskId:target.id,allowProjectExecution:true});},configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
+ const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:async a=>{const p=await chooseProject(a);if(!p)return;if(p.tool==='java')return java.buildWorkspace();let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const target=list.find(t=>t.name===(p.tool==='maven'?'compile':':classes')||p.tool==='gradle'&&t.name==='classes');if(!target)throw M.fail('Select the appropriate build task for this project.');return runTask({projectUri:p.uri,taskId:target.id,allowProjectExecution:true});},configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),detachSourceIndex:()=>vscode.commands.executeCommand('rocketbrain.java.stopSourceFallback'),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
  handlers.rebuildProject = async arg => {
   const selected = await chooseProject(arg);
   if (!selected) return;
@@ -616,9 +659,13 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    catch (error) { output.appendLine('Run Anything project discovery: ' + error.message); }
   }
   trusted();
-  if (ticket === generation) return runAnything.show();
+  if (ticket === generation) return desktopRunTools
+   ? vscode.commands.executeCommand('rocketbrain.desktop.runAnythingDialog') : runAnything.show();
  };
+ handlers.runAnythingCatalog = runAnything.catalog;
+ handlers.runAnythingExecute = runAnything.executeDesktop;
  handlers.runAnythingDebug = runAnything.debug;
+ handlers.runAnythingCurrentFile = runAnything.alt;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));
  let lastFocusedImport;
  const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,
@@ -636,12 +683,13 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    }
   }});
  subscriptions.push(importer);
- subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output}));
- if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();void stop().then(()=>onWorkspaceReset?.({ok:true}),error=>{output.appendLine('Java Projects workspace reset: '+error.message);return onWorkspaceReset?.({ok:false});}).catch(error=>output.appendLine('Java Projects workspace reset callback: '+error.message));}));
+ subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses}));
+ if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);
  refreshTree();let disposing;return{onDidChange:changed.event,
+  sourceFallbackDetached:()=>importer.sourceFallbackDetached(),awaitWorkspaceReset:()=>workspaceReset,
   runConfigurationForSession:session=>[...active.values()].find(record=>record.session===session)?.configurationId,
   sourceTarget:{inspect:options=>track(()=>sourceTarget.inspect(options)),
   show:(id,cancellation)=>track(()=>sourceTarget.show(id,cancellation)),openBuild:(id,index,cancellation)=>track(()=>sourceTarget.openBuild(id,index,cancellation)),

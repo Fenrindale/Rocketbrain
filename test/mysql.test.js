@@ -69,6 +69,79 @@ async function until(predicate) {
   assert.fail('Expected asynchronous operation did not start');
 }
 
+test('Create Database, Schema, and View use one guarded DDL and verify the server object', async () => {
+  for (const kind of ['database', 'schema', 'view']) {
+    const name = `created_${kind}`;
+    const schema = config.database;
+    const sql = kind === 'view'
+      ? `CREATE VIEW \`${schema}\`.\`${name}\` AS SELECT 1 AS value`
+      : `CREATE ${kind.toUpperCase()} \`${name}\`;`;
+    let created = false;
+    const server = fakeServer([{ resolve(statement) {
+      if (statement.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+        return { columns: ['SCHEMA_NAME'], rows: created ? [[name]] : [] };
+      }
+      if (statement.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')) {
+        return { columns: ['TABLE_TYPE'], rows: created ? [['VIEW']] : [] };
+      }
+      if (statement.startsWith('CREATE ')) { created = true; return {}; }
+      return {};
+    } }]);
+    await withService(server, async service => {
+      const report = await service.createCatalogObject({ sql, schema, name, kind, guard: () => true });
+      assert.equal(report.verified, true);
+    });
+    const statements = server.connections[0].calls.map(call => call.sql);
+    assert.equal(statements.filter(statement => statement.startsWith('CREATE ')).length, 1);
+    assert.equal(statements.filter(statement => statement.startsWith('SELECT ') &&
+      statement.includes('information_schema')).length, 2);
+  }
+  await withService(fakeServer(), async service => {
+    await assert.rejects(() => service.createCatalogObject({
+      kind: 'database', schema: config.database, name: 'chosen', sql: 'CREATE DATABASE `other`;', guard: () => true
+    }), /selected name/);
+  });
+});
+
+test('Confirm Drop checks the server object and source guard before its only write', async () => {
+  const target = { schema: config.database, name: 'orders', kind: 'table',
+    sql: 'DROP TABLE `' + config.database.replaceAll('`', '``') + '`.`orders`;' };
+  const server = fakeServer([{ resolve(sql) {
+    if (sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')) {
+      return { columns: ['TABLE_TYPE'], rows: [['BASE TABLE']] };
+    }
+    return {};
+  } }]);
+  await withService(server, async service => {
+    const result = await service.dropCatalogObject({ ...target, guard: () => true });
+    assert.equal(result.affectedRows, 1);
+  });
+  const sql = server.connections[0].calls.map(call => call.sql);
+  assert.equal(sql.filter(value => value.startsWith('DROP TABLE')).length, 1);
+  assert.ok(sql.some(value => value.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')));
+
+  const stale = fakeServer([{ resolve(sql) {
+    return sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')
+      ? { columns: ['TABLE_TYPE'], rows: [['BASE TABLE']] } : {};
+  } }]);
+  await withService(stale, async service => {
+    let checks = 0;
+    await assert.rejects(() => service.dropCatalogObject({ ...target, guard: () => ++checks < 3 }),
+      /selected object changed/i);
+  });
+  assert.equal(stale.connections[0].calls.some(call => call.sql.startsWith('DROP TABLE')), false);
+
+  const replaced = fakeServer([{ resolve(sql) {
+    return sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')
+      ? { columns: ['TABLE_TYPE'], rows: [['VIEW']] } : {};
+  } }]);
+  await withService(replaced, async service => {
+    await assert.rejects(() => service.dropCatalogObject({ ...target, guard: () => true }),
+      /object type or identity changed/);
+  });
+  assert.equal(replaced.connections[0].calls.some(call => call.sql.startsWith('DROP TABLE')), false);
+});
+
 test('writable queries require approval when UPDATE or DELETE has no outer WHERE', async () => {
   const server = fakeServer();
   await withService(server, async service => {
@@ -175,6 +248,37 @@ test('metadata has its own connection and a stale selected transaction cannot co
       .filter(call => call.sql === 'COMMIT').length, commitCount);
     await service.rollback({ sessionId: 'chosen', expectedConnectionId: after.connectionId });
   });
+});
+
+test('single shared nested introspection stays in owner order and an expired context cannot bypass its queue', async () => {
+  const server = fakeServer();
+  const service = new MysqlService({ ...config, sessionControl: 'single-shared' }, server);
+  try {
+    await service.openSession('default');
+    const owner = service._session('default');
+    const nested = service._enqueue(owner, async () => {
+      await service._metadataQuery('SELECT 101');
+    });
+    const user = service.query('SELECT 202', { sessionId: 'default' });
+    await Promise.all([nested, user]);
+    const initial = server.connections[0].calls.map(call => call.sql);
+    assert.ok(initial.indexOf('SELECT 101') < initial.indexOf('SELECT 202'));
+
+    let release, signal;
+    const gate = new Promise(resolve => { release = resolve; });
+    const late = new Promise(resolve => { signal = resolve; });
+    await service._enqueue(owner, async () => {
+      setTimeout(() => signal(service._metadataQuery('SELECT 303')), 0);
+    });
+    let blocking = false;
+    const hold = service._enqueue(owner, async () => { blocking = true; await gate; });
+    await until(() => blocking);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 303'), false);
+    release();
+    await Promise.all([hold, late]);
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 303'), true);
+  } finally { await service.dispose(); }
 });
 test('server rejection of READ ONLY never runs user SQL', async () => {
   const server = fakeServer([{ controlError: sql => sql.startsWith('SET SESSION TRANSACTION') ? { code: 'ER_NOT_SUPPORTED_YET' } : null }]);

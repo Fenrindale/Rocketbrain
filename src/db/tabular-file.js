@@ -9,6 +9,7 @@ const { inspectXlsx, sheetToImport, LIMITS: xlsxLimits } = require('./grid-xlsx'
 const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_TABULAR_FILE' });
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 const identity = stat => JSON.stringify([String(stat.dev), String(stat.ino), stat.size, stat.mtimeMs, stat.ctimeMs]);
+const fileId = stat => JSON.stringify([String(stat.dev), String(stat.ino)]);
 
 function localPath(file) {
   if (typeof file !== 'string' || !path.isAbsolute(file) || file.startsWith('\\\\') || file.includes('\0')) {
@@ -19,25 +20,33 @@ function localPath(file) {
 
 async function readBounded(file, maxBytes, fileSystem = fs) {
   localPath(file);
-  const before = await fileSystem.lstat(file);
-  if (!before.isFile() || before.isSymbolicLink()) throw fail('Choose an ordinary file, not a symbolic link or directory.');
-  if (before.size > maxBytes) throw fail(`The file exceeds the ${Math.floor(maxBytes / 1024 / 1024)} MiB table-view limit.`);
-  const handle = await fileSystem.open(file, 'r');
-  try {
-    const observed = await handle.stat();
-    if (!observed.isFile() || identity(observed) !== identity(before)) throw fail('The file changed while opening it. Open it again.');
-    const buffer = Buffer.alloc(maxBytes + 1);
-    let position = 0;
-    while (position < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, position, buffer.length - position, position);
-      if (!bytesRead) break;
-      position += bytesRead;
-    }
-    if (position > maxBytes) throw fail('The file grew beyond the bounded table-view limit.');
-    const after = await handle.stat();
-    if (identity(after) !== identity(observed)) throw fail('The file changed while reading it. Open it again.');
-    return { buffer: buffer.subarray(0, position), identity: identity(after), mode: after.mode, sha256: hash(buffer.subarray(0, position)) };
-  } finally { await handle.close(); }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await fileSystem.lstat(file);
+    if (!before.isFile() || before.isSymbolicLink()) throw fail('Choose an ordinary file, not a symbolic link or directory.');
+    if (before.size > maxBytes) throw fail(`The file exceeds the ${Math.floor(maxBytes / 1024 / 1024)} MiB table-view limit.`);
+    const handle = await fileSystem.open(file, 'r');
+    try {
+      const observed = await handle.stat();
+      if (!observed.isFile()) throw fail('The file changed while opening it. Open it again.');
+      if (identity(observed) !== identity(before)) {
+        // A rename can settle timestamps after lstat. Retry only the same file object.
+        if (attempt === 0 && observed.ino && fileId(observed) === fileId(before)) continue;
+        throw fail('The file changed while opening it. Open it again.');
+      }
+      const buffer = Buffer.alloc(maxBytes + 1);
+      let position = 0;
+      while (position < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, position, buffer.length - position, position);
+        if (!bytesRead) break;
+        position += bytesRead;
+      }
+      if (position > maxBytes) throw fail('The file grew beyond the bounded table-view limit.');
+      const after = await handle.stat();
+      if (identity(after) !== identity(observed)) throw fail('The file changed while reading it. Open it again.');
+      return { buffer: buffer.subarray(0, position), identity: identity(after), fileId: fileId(after),
+        mode: after.mode, sha256: hash(buffer.subarray(0, position)) };
+    } finally { await handle.close(); }
+  }
 }
 
 function decodeUtf8(buffer) {
@@ -116,10 +125,10 @@ async function saveDelimited(model) {
     throw fail('The CSV/TSV file changed outside this table view. Reopen it before saving.');
   }
   const temporary = path.join(path.dirname(model.file), `.${path.basename(model.file)}.rocketbrain-${randomUUID()}.tmp`);
-  let renamed = false;
+  let renamed = false, writtenFileId;
   try {
     const handle = await model.fileSystem.open(temporary, 'wx', model.source.mode & 0o777);
-    try { await handle.writeFile(next); await handle.sync(); }
+    try { await handle.writeFile(next); await handle.sync(); writtenFileId = fileId(await handle.stat()); }
     finally { await handle.close(); }
     const latest = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
     if (latest.sha256 !== model.source.sha256 || latest.identity !== model.source.identity) {
@@ -128,7 +137,8 @@ async function saveDelimited(model) {
     await model.fileSystem.rename(temporary, model.file);
     renamed = true;
     const saved = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
-    if (saved.sha256 !== hash(next)) throw fail('The file changed immediately after saving. Reopen it to inspect the result.');
+    if (saved.fileId !== writtenFileId || saved.sha256 !== hash(next))
+      throw fail('The file changed immediately after saving. Reopen it to inspect the result.');
     model.source = saved;
     model.dirty = false;
     return { state: 'saved', bytes: next.length, sha256: saved.sha256 };

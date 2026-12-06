@@ -47,17 +47,19 @@ test('DuckDB central Test and Apply verify a local read-only session without dis
   adapter.dispose();
 });
 
-test('DuckDB central path rejects unavailable modes, stale edits and untrusted access', async () => {
+test('DuckDB central path rejects unsafe URLs, stale edits and untrusted access', async () => {
   const owned = state();
   let trusted = true;
   const adapter = createDuckDbDialogAdapter({ state: owned, isTrusted: () => trusted,
     openDatabase: async () => ({ source: { name: 'owned', version: '1.5.6' } }) });
   const id = randomUUID();
-  await assert.rejects(adapter.save({ profile: { ...profile(id), connectionType: 'url-only' } }), /absolute local/);
+  await assert.rejects(adapter.save({ profile: { ...profile(id), connectionType: 'url-only' } }), /DuckDB JDBC URL/);
   await assert.rejects(adapter.save({ profile: { ...profile(id), file: 'relative.duckdb' } }), /absolute local/);
   const dialog = createDataSourceDialogSession(manager(), { duckDbAdapter: adapter });
   await dialog.dispatch({ action: 'add', provider: 'DuckDB' });
-  await assert.rejects(dialog.dispatch({ action: 'edit', values: { connectionType: 'url-only' } }), /existing DuckDB/);
+  await assert.rejects(dialog.dispatch({ action: 'edit', values: { connectionType: 'remote' } }), /default, In-memory or URL only/);
+  await dialog.dispatch({ action: 'edit', values: { connectionType: 'url-only' } });
+  await assert.rejects(dialog.dispatch({ action: 'edit', values: { file } }), /instead of File/);
   await dialog.dispatch({ action: 'cancel' });
   const saved = await adapter.save({ profile: profile(id) });
   await assert.rejects(adapter.remove({ id, expectedRevision: randomUUID() }), /changed/);
@@ -66,6 +68,39 @@ test('DuckDB central path rejects unavailable modes, stale edits and untrusted a
   await assert.rejects(adapter.test({ profile: profile(id) }), /Trust the workspace/);
   await assert.rejects(adapter.save({ profile: profile(id), expectedRevision: saved.revision }), /Trust the workspace/);
   assert.equal(adapter.list().length, 1);
+  adapter.dispose();
+});
+
+test('DuckDB mode changes route local URL and memory targets without reusing a file draft', async () => {
+  const owned = state(), opened = [];
+  const adapter = createDuckDbDialogAdapter({ state: owned, openDatabase: async (binary, target) => {
+    opened.push([binary, target]);
+    return { source: { name: target === ':memory:' ? 'memory' : 'owned', version: '1.5.6' } };
+  } });
+  const dialog = createDataSourceDialogSession(manager(), { duckDbAdapter: adapter });
+  await dialog.dispatch({ action: 'add', provider: 'DuckDB' });
+  await dialog.dispatch({ action: 'edit', values: { name: 'Scratch', client } });
+  let view = await dialog.dispatch({ action: 'edit', values: { connectionType: 'in-memory' } });
+  assert.equal(view.selected.profile.file, ':memory:');
+  view = await dialog.dispatch({ action: 'test' });
+  assert.equal(view.selected.test.database, 'memory');
+  await dialog.dispatch({ action: 'apply' });
+  assert.equal(adapter.list()[0].profile.connectionType, 'in-memory');
+  assert.deepEqual(opened.slice(0, 2), [[client, ':memory:'], [client, ':memory:']]);
+
+  view = await dialog.dispatch({ action: 'edit', values: { connectionType: 'url-only' } });
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:duckdb:');
+  await dialog.dispatch({ action: 'edit', values: { jdbcUrl: 'jdbc:duckdb:' + file } });
+  await dialog.dispatch({ action: 'apply' });
+  assert.equal(adapter.list()[0].profile.file, file);
+  assert.equal(adapter.list()[0].profile.jdbcUrl, 'jdbc:duckdb:' + file);
+  assert.deepEqual(opened.at(-1), [client, file]);
+
+  await assert.rejects(adapter.test({ profile: { ...profile(), connectionType: 'url-only',
+    jdbcUrl: 'jdbc:duckdb:../relative.duckdb' } }), /absolute local/);
+  await assert.rejects(adapter.test({ profile: { ...profile(), connectionType: 'url-only',
+    jdbcUrl: 'jdbc:duckdb:' + file + '?access_mode=read_write' } }), /without URL options/);
+  await dialog.dispatch({ action: 'cancel' });
   adapter.dispose();
 });
 

@@ -7,7 +7,7 @@ const yauzl=require('yauzl');
 const {crc32}=require('./signature-compiler');
 
 const FILE_LIMIT=128*1024*1024,SOURCE_LIMIT=1024*1024,ENTRY_LIMIT=20000;
-const DEFAULT_SOURCE_NAMES=/^(?:[$\p{ID_Start}][$\p{ID_Continue}]*\.)*[$\p{ID_Start}][$\p{ID_Continue}]*$/u;
+const DEFAULT_SOURCE_NAMES=/^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const normalized=text=>text.replace(/^\ufeff/,'').replace(/\r\n/g,'\n');
 const sameFile=(a,b)=>typeof a==='string'&&typeof b==='string'&&path.isAbsolute(a)&&path.isAbsolute(b)&&path.relative(a,b)==='';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');

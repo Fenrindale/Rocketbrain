@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "purpose": "Separate DataGrip 2026.3 Search Everywhere and SQL code-information popup acceptance candidates from adjacent Settings and Query Console screens.",
+  "scope": "Proposed original-versus-Rocketbrain installed-screen observation only; source implementation and official documentation do not satisfy a gate.",
+  "canonicalBoundary": {
+    "existingSelectedP0Screens": 46,
+    "existingSelectedP0Gates": 322,
+    "existingSelectedP0PairedAccepted": 0,
+    "officialCandidateIds": 175,
+    "promotedP0ScreensByThisAddendum": 0,
+    "promotedOfficialCandidatesByThisAddendum": 0,
+    "separateProposedScreens": 2,
+    "separateProposedGates": 14,
+    "separateProposedPairedAccepted": 0,
+    "ifBothPromotedAfterDeduplication": {
+      "selectedP0Screens": 48,
+      "selectedP0Gates": 336
+    }
+  },
+  "gateKeys": [
+    "entryPoint",
+    "enabledConditions",
+    "dialogOrPopup",
+    "inputAndCancel",
+    "errorOutcome",
+    "successOutcome",
+    "restartOrPersistence"
+  ],
+  "screens": [
+    {
+      "id": "DG-SCREEN-111-SEARCH-EVERYWHERE",
+      "product": "DataGrip 2026.3",
+      "priority": "P0-proposed",
+      "linkedOfficialCandidateId": "DG-REQ-CAND-113-SEARCH-EVERYWHERE",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html"
+      ],
+      "adjacentButNotSubstitutingP0Ids": [
+        "P0-SCREEN-020"
+      ],
+      "condition": "Base DataGrip UI; database result branches require a connected data source.",
+      "gates": {
+        "entryPoint": {
+          "input": "In DataGrip mode, open search from the header, Navigate > Search Everywhere, and two Shift presses, each from the same SQL editor and Explorer state.",
+          "visibleResult": "Record whether each entry reaches the same search surface, its initial focus and recent-item content, and the popup's position relative to the window.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "enabledConditions": {
+          "input": "Repeat in an empty project, attached-file project, disconnected source, connected MySQL/MariaDB source, and with more than one schema or provider when available.",
+          "visibleResult": "Record which tabs, scope switches, filters, database objects and actions are enabled or listed for each condition; do not infer cross-source support from a current-schema result.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "dialogOrPopup": {
+          "input": "Open All and Database tabs; inspect recent rows, type filters, All Places, Find transfer, and the object-kind-only input /tables.",
+          "visibleResult": "Capture tab order, row types, labels, selected row, preview, controls, active scope, anchor geometry and keyboard focus in both applications.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "inputAndCancel": {
+          "input": "Type a file name, object name and /tables; switch tabs and filters with mouse and keyboard; use arrows, Enter and Escape, then reopen; try the Find transfer where offered.",
+          "visibleResult": "Record selection, typed text and filter retention, Escape dismissal and focus restoration; cancellation must not execute an action or open a result.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "errorOutcome": {
+          "input": "Search with no match, after disconnecting or changing the source, and while a delayed search result is pending; select a now stale row if it remains visible.",
+          "visibleResult": "Record empty, unavailable, error or stale-result feedback and whether an obsolete result is prevented from opening.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "successOutcome": {
+          "input": "Choose a file, database object, setting and action from their corresponding results; use Find transfer for a supported result.",
+          "visibleResult": "Record the exact destination editor, data view, settings page, invoked action or Find result, including selected object and caret/row focus.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "restartOrPersistence": {
+          "input": "Close and reopen the popup, switch modes, reopen the project and restart the application after a recent search and changed filter/scope.",
+          "visibleResult": "Record which recent items, selected tab, filters, scope and focus actually persist; compare only observed original behavior.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        }
+      }
+    },
+    {
+      "id": "DG-SCREEN-111-SQL-CODE-INFO",
+      "product": "DataGrip 2026.3",
+      "priority": "P0-proposed",
+      "linkedOfficialCandidateId": "DG-REQ-CAND-113-CODE-INFO-POPUPS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html"
+      ],
+      "adjacentButNotSubstitutingP0Ids": [
+        "P0-SCREEN-009"
+      ],
+      "condition": "SQL editor and, where the original exposes it, Database Explorer and result-grid object cells.",
+      "gates": {
+        "entryPoint": {
+          "input": "On the same SQL identifier, try Ctrl+hover, Ctrl+click, Ctrl+Shift+I, Ctrl+P, Ctrl+Q and Ctrl+Shift+P; repeat relevant Documentation inputs from Explorer and a result cell.",
+          "visibleResult": "Record distinct navigation, definition, parameter, documentation and type-info entries and the focused surface reached by each input.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "enabledConditions": {
+          "input": "Use table, column, routine, qualified and aliased references, unresolved text, disconnected source, and a changed document or schema.",
+          "visibleResult": "Record which inputs are active and whether results follow the current symbol, connection, schema and editor version.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "dialogOrPopup": {
+          "input": "Open each available quick definition, signature, documentation and type popup, including pin, Source and Find controls where offered.",
+          "visibleResult": "Capture popup anchor, geometry, content sections, control order, selected target, editor occlusion and focus separately for each input.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "inputAndCancel": {
+          "input": "Move the caret or pointer, press Escape, repeat Ctrl+Q, navigate to a definition and Back, and test a pinned popup or Source/Find action where offered.",
+          "visibleResult": "Record dismissal, retention, handoff and restored focus; information commands must not edit SQL or execute a statement.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "errorOutcome": {
+          "input": "Invoke each input on an unresolved name, then change the document or connection before an outstanding result returns.",
+          "visibleResult": "Record no-result, unavailable or error feedback; stale definitions and type information must not be shown as current.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "successOutcome": {
+          "input": "Use a resolvable table/column/routine and choose a definition, overload or Source/Find branch where the original offers one.",
+          "visibleResult": "Record the exact definition target and location, signature, documentation text, type, Source/Find destination and focus for each separate branch.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        },
+        "restartOrPersistence": {
+          "input": "Close and reopen the popup, reopen the same console and restart after any popup pin or documentation preference is changed.",
+          "visibleResult": "Record whether popup mode, placement, pin state and related preferences persist; compare only behavior actually observed in the original.",
+          "state": {
+            "originalInstalled": "not-observed",
+            "rocketbrainInstalled": "not-observed",
+            "paired": "not-accepted"
+          }
+        }
+      }
+    }
+  ]
+}

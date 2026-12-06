@@ -1,0 +1,1083 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json",
+    "docs/datagrip-requirement-link-proposals-111.json",
+    "docs/datagrip-requirement-link-proposals-112.json",
+    "docs/datagrip-requirement-link-proposals-113.json",
+    "docs/datagrip-requirement-link-proposals-114.json",
+    "docs/datagrip-requirement-link-proposals-115.json"
+  ],
+  "sourceMethod": "An eleventh bounded review of official help page bodies without direct requirement URLs, concentrated on supported remote-file providers and operations, HTTP and Docker extensions, VCS tool-window branches and performance diagnostics. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 347,
+    "remainingBeforeThisBatch": 127,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 87,
+    "existingRequirementGapOrCandidateLinksProposed": 59,
+    "newRequirementCandidates": 6,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "big-data-tools-data-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-data-files.html",
+      "title": "Work with data files | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "fa3fd1d2a674d5c552c75075a4e11a55eb8a9577db6d01536ee20871a0c7382e",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-FILE-OPERATIONS"
+      ],
+      "documentedEntry": "Big Data Tools > remote storage tree or editor tab",
+      "documentedInput": "Navigate, upload, move/copy, edit text, compare versions or submit changes.",
+      "documentedResult": "The selected remote file changes or version action appears in the storage/editor.",
+      "reviewFinding": "This 2026.3 page explicitly says Parquet/ORC/Avro/CSV table preview is no longer available; moving within one connection removes the original, while cross-connection/project drag copies.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+F in selected remote connection > type path > Tab > Enter",
+          "result": "Path completes and the matching remote file is selected in Big Data Tools."
+        },
+        {
+          "input": "Drag file within one connection",
+          "result": "It moves and the original remote location is removed."
+        },
+        {
+          "input": "Drag file from project or another connection",
+          "result": "It copies to the destination without removing its source."
+        },
+        {
+          "input": "Edit remote text file > Save, Reload, Revert or Diff",
+          "result": "Submit, refresh, discard or compare occurs as separate outcomes; delimiter-separated files are excluded from text editing."
+        },
+        {
+          "input": "Version-enabled bucket > Versions > restore or compare",
+          "result": "Selected object version is restored or a version diff opens."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-remote-file-systems.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-remote-file-systems.html",
+      "title": "Remote File Systems | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "db6d39cb8a2bbd92f5a5bdeaed5699ed6169766a69b9e2dba0cb93e94c4e0dbb",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Settings > Plugins > Remote File Systems; View > Tool Windows > Big Data Tools",
+      "documentedInput": "Install and enable Remote File Systems and Core, then choose supported storage type.",
+      "documentedResult": "The storage connection dialog and right-side tool window become available.",
+      "reviewFinding": "This page lists supported storage families; the older all-in-one Big Data Tools plugin is retired for 2026.3.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-local-file-system.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-local-file-system.html",
+      "title": "Local file system | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "df7542c0a456a3e5ad03b1b865e58ea06e94f01d85f1acdfb2514abc2d0a3734",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Local",
+      "documentedInput": "Set connection name and root path; choose per-project/enabled state and Test connection.",
+      "documentedResult": "A rooted local tree appears in Big Data Tools.",
+      "reviewFinding": "This is a tool-window storage root, separate from the project Files tree.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-aws-s3.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-aws-s3.html",
+      "title": "AWS S3 | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "91dadd965a614c5b4edd53c1be71836b3e02b96e2572fecce3a7dac79b58c1a0",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > AWS S3",
+      "documentedInput": "Choose AWS/custom endpoint, region/roots and default chain, profile, explicit key or anonymous auth.",
+      "documentedResult": "Test connection shows reachable buckets under the chosen root filter.",
+      "reviewFinding": "AWS credential sources and custom endpoint are distinct choices; proxy, tunnel and certificate settings are optional.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-azure.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-azure.html",
+      "title": "Azure | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "11647bd77787345b234d5918b73097f9cefb85489705ac36b33d48c34dec5037",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Azure",
+      "documentedInput": "Choose Azure CLI, OAuth2, device code, account key, connection string or SAS and container roots.",
+      "documentedResult": "Authentication completes and the selected Azure containers appear.",
+      "reviewFinding": "Device-code auth has a copy/open-browser step; Azure container filter is not an S3 bucket filter.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Azure Account > Device code > Copy Code and Open Browser",
+          "result": "Browser/device-code authentication proceeds before Test connection."
+        },
+        {
+          "input": "Azure > SAS Token",
+          "result": "Endpoint and token are used without the account-key path."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-google-cloud-storage.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-google-cloud-storage.html",
+      "title": "Google Cloud Storage | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "3c70123bbff8048a787595f3213066ba1e3b54bb3b6c97187e442efb9e175841",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Google Cloud Storage",
+      "documentedInput": "Choose browser GCloud account and Project ID, credential JSON or anonymous, then bucket roots.",
+      "documentedResult": "Test connection validates the GCS credential and displays matching buckets.",
+      "reviewFinding": "Project ID selection exists for browser account login; anonymous/public buckets and custom host differ.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-hdfs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-hdfs.html",
+      "title": "HDFS | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "d47d6ddc604c5feffb3ab6a243c9cf05281657b8131242ab9ff8ca3a4eb06b77",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > HDFS",
+      "documentedInput": "Choose Cluster URI or configuration folder, user/Kerberos, root and optional NameNode-only SSH tunnel.",
+      "documentedResult": "Test connection returns HDFS target and exposes its file tree.",
+      "reviewFinding": "The documented SSH tunnel is limited to NameNode list/info operations, so it is not a general HDFS transfer tunnel.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-sftp.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-sftp.html",
+      "title": "SFTP | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "cbbf3b20403caefe071f0aa2b71a44e29fbb9c7eea1030819d7edabcd0a83e4b",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > SFTP",
+      "documentedInput": "Choose SSH configuration and root; optionally sudo, a custom server command and password policy.",
+      "documentedResult": "Test connection validates SFTP and a successful connection exposes files.",
+      "reviewFinding": "Restricted-file access may prompt for sudo or return Permission denied; database SSH tunnel settings are a different scope.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Select Use sudo to run SFTP server",
+          "result": "A root password prompt appears when connecting."
+        },
+        {
+          "input": "Enable Suggest using sudo for restricted files",
+          "result": "A per-read/write sudo choice appears; when disabled restricted access fails with Permission denied."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-kerberos.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-kerberos.html",
+      "title": "Kerberos | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "7af47251554f17ceed5e8d3b52b2b252400da58368d59f5d697765b365dd3336",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > HDFS > Kerberos",
+      "documentedInput": "Choose kinit cache, keytab, password or JAAS principal and Krb5 config.",
+      "documentedResult": "HDFS uses the selected Kerberos identity; global JAAS/Krb5 paths apply to relevant connections.",
+      "reviewFinding": "Only HDFS Kerberos is documented here; changing global configuration impacts other IDE Kerberos connections.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-alibaba-oss.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-alibaba-oss.html",
+      "title": "Alibaba OSS | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "08cac0c8bb45e4884ccd6a0ea9a8f7e083e7fcf98b8e9d339471fde4358c93f8",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Alibaba OSS",
+      "documentedInput": "Set region/custom endpoint, bucket roots and default chain, profile or explicit key.",
+      "documentedResult": "Test connection exposes the filtered OSS buckets.",
+      "reviewFinding": "Profile credentials path and proxy/timeout/certificate settings are OSS-specific connection inputs.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-cloudflare-r2.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-cloudflare-r2.html",
+      "title": "Cloudflare R2 | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "37911d05bdc77bd1dab4b9d2b8b73558e3d1fc6e577e7f01fb42a2fc95293311",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Cloudflare R2",
+      "documentedInput": "Set Account ID or custom endpoint, bucket roots, access/secret key and proxy.",
+      "documentedResult": "The connection exposes selected R2 buckets.",
+      "reviewFinding": "Account ID path differs from generic endpoint and requires its own selector.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-digitalocean-spaces.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-digitalocean-spaces.html",
+      "title": "DigitalOcean Spaces | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "40793d1fcb7d77213dafa0c7af3cb092ecc1c4c76a57350983684e34a3b72d4d",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > DigitalOcean Spaces",
+      "documentedInput": "Set region, bucket roots and access/secret key, then Test connection.",
+      "documentedResult": "The selected Spaces buckets appear.",
+      "reviewFinding": "Region and credentials are explicit; S3-compatible branding alone does not prove this named option.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-linode.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-linode.html",
+      "title": "Linode | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "f3d9e0846b93a75eaebd3c5750fc73c5f5559887f76033ad255104b717656fa9",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Linode",
+      "documentedInput": "Set region, bucket roots and access/secret key, then Test connection.",
+      "documentedResult": "The selected Linode buckets appear.",
+      "reviewFinding": "Named provider configuration has its own option even though it uses familiar object-storage fields.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-minio.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-minio.html",
+      "title": "MinIO | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "9c6152c60f4d995100ae69c4c9d3726c887f41abf7d27d1de885e75722cd3f9b",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > MinIO",
+      "documentedInput": "Set endpoint, bucket roots, access/secret key and optional custom region.",
+      "documentedResult": "Test connection exposes MinIO buckets.",
+      "reviewFinding": "A custom endpoint and optional region are required state beyond a generic AWS profile.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-tencent-cos.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-tencent-cos.html",
+      "title": "Tencent COS | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "d93e7074712e21794518456b953a582b03cd4d15b564899a2e71b4f8a5de4f4e",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Tencent COS",
+      "documentedInput": "Set region, roots, Tencent access/secret keys and optional APPID.",
+      "documentedResult": "Test connection exposes COS buckets; APPID enables bucket creation.",
+      "reviewFinding": "Version-enabled icon option changes bucket-list load time and is separate from the version operations flow.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-yandex-object-storage.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-yandex-object-storage.html",
+      "title": "Yandex Object Storage | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "c25525f4b76388a11b5f51198d5fddcf3d058c9a7aeaf982a600bbfacedb0ea9",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-BIG-DATA-REMOTE-FILES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS"
+      ],
+      "documentedEntry": "Big Data Tools > Add connection > Yandex Object Storage",
+      "documentedInput": "Set roots and account, key pair or named credential profile.",
+      "documentedResult": "Test connection exposes the selected Yandex buckets.",
+      "reviewFinding": "Account credentials, named profile and explicit keys are separate authentication inputs.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "air-in-jetbrains-ides.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/air-in-jetbrains-ides.html",
+      "title": "JetBrains Air in IDEs | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-2026-3-AIR-DB-TOOLS-001",
+      "recordedOfficialHtmlSha256": "876941158356428f8e2047fe73dcfc93b56b9625a04491f2ef2fe73d4b78baf9",
+      "proposedRequirementIds": [
+        "DG-091",
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-GAP-2026-3-TOOL-BAR-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Install JetBrains Air plugin; agent widget, Agent Sessions or global prompt",
+      "documentedInput": "Start one or several ACP agent sessions, attach IDE context, review diffs and keep/edit/revert changes.",
+      "documentedResult": "Agent Sessions shows parallel work, cost and commits; user review decides what remains.",
+      "reviewFinding": "Air is EAP and a separate plugin, not an AI service or automatic AI enablement; its agent login may use existing provider accounts.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Start agent from widget, Agent Sessions or global prompt",
+          "result": "A session begins with the selected existing or registry-installed agent."
+        },
+        {
+          "input": "Review an agent change",
+          "result": "Keep, edit or revert that change as separate review outcomes."
+        },
+        {
+          "input": "Save agent/model/effort/access preset",
+          "result": "The named preset can be reused for later sessions."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "http-client-crypto-api-reference.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-crypto-api-reference.html",
+      "title": "HTTP Client Crypto API reference | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-HTTP-CLIENT",
+      "recordedOfficialHtmlSha256": "54f856dd109874a157dc57072257bed746e91be03d7068834314d340d8005ac0",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-HTTP-CLIENT-SCRIPTING"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-HTTP-CLIENT-CRYPTO"
+      ],
+      "documentedEntry": ".http pre-request script",
+      "documentedInput": "Compute hash/HMAC or synchronous crypto.subtle signature, or generate/inspect JWT.",
+      "documentedResult": "The script produces a signature/token that can be inserted into request variables or headers.",
+      "reviewFinding": "Cryptographic API surface is more specific than the prior HTTP scripting candidate and merits its own acceptance contract.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "http-response-handling-api-reference.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/http-response-handling-api-reference.html",
+      "title": "HTTP Response handling API reference | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-HTTP-CLIENT",
+      "recordedOfficialHtmlSha256": "586eafa0b2cf32c205154351a4c1e0dfb578dc9c0ec4a7e7ea871044e30e2f1d",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-HTTP-CLIENT-SCRIPTING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": ".http response-handler script",
+      "documentedInput": "Use ES6 client and response objects with coding assistance.",
+      "documentedResult": "client state lasts until IDE close and response exposes body/status/content type.",
+      "reviewFinding": "This is an API index for the existing HTTP scripting candidate; it does not establish persistent secret storage.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "javascript-api-supported-by-http-client.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/javascript-api-supported-by-http-client.html",
+      "title": "JavaScript API supported by HTTP Client | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-HTTP-CLIENT",
+      "recordedOfficialHtmlSha256": "0cba1b6185cbf5f6df584e9e452540a1e2d7ecb16f495d176e5f2bb3f5194adf",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-HTTP-CLIENT-SCRIPTING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": ".http pre-request or response-handler script",
+      "documentedInput": "Use supported console, DOMParser, DOM methods and available Web APIs.",
+      "documentedResult": "Script output appears in the handler console and supported DOM operations read XML/HTML response content.",
+      "reviewFinding": "The documented JavaScript subset is a script-contract detail; ordinary browser JavaScript APIs cannot all be assumed available.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "docker-image-run-configuration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/docker-image-run-configuration.html",
+      "title": "Docker Image run configuration | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "recordedOfficialHtmlSha256": "f2825f0b699d46bd636b8f8eb13ed6ea63ed20ec54a616bf87058ba4a280a8fc",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations > Docker Image",
+      "documentedInput": "Choose daemon/image, name, port bindings, volumes and ordered Before Launch tasks.",
+      "documentedResult": "The configuration runs a container from a pre-existing image and opens its selected tool window.",
+      "reviewFinding": "Run configuration persistence defaults to workspace.xml; Store as project file changes sharing scope. This does not build an image.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "dockerfile-run-configuration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/dockerfile-run-configuration.html",
+      "title": "Dockerfile run configuration | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "recordedOfficialHtmlSha256": "50b166613cf74fd1264f78526770da5dd4df110ddaa1020708b893020425b8df",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations > Dockerfile",
+      "documentedInput": "Choose Dockerfile, build context/args, image tag, container name and daemon.",
+      "documentedResult": "The configuration builds an image and then starts a derived container.",
+      "reviewFinding": "Build arguments are build-time only; this differs from Docker Image run configuration which needs an existing image.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "docker-troubleshooting.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/docker-troubleshooting.html",
+      "title": "Docker troubleshooting | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Docker troubleshooting guidance",
+      "recordedOfficialHtmlSha256": "5bd8692edcd0afe041e919deed3cc50503aa5d85d3ec90146924eb0fa4af384b",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES",
+        "DG-REQ-CAND-115-DOCKER-COMPOSE",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Failed Docker connection, image pull, Compose run or file-type detection",
+      "documentedInput": "Inspect the relevant daemon/CLI/Compose path, port exposure, registry or file-type association.",
+      "documentedResult": "The corresponding settings or diagnostic path is opened for correction.",
+      "reviewFinding": "The article mixes symptom guidance and platform-specific workarounds; do not treat deleting Docker config or antivirus exclusion as a default UI requirement.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "running-a-dbms-image.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/running-a-dbms-image.html",
+      "title": "Run a database in a Docker container | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "recordedOfficialHtmlSha256": "c36132400bf829ea8b5d8527ff046f652cce87e51604f6893d57bde423c32dd1",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES",
+        "DG-003"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Services > Docker > Images > Pull PostgreSQL image",
+      "documentedInput": "Pull image, run a container with published port, inspect host port and create a matching PostgreSQL data source.",
+      "documentedResult": "The PostgreSQL container runs and DataGrip can connect to its exposed database endpoint.",
+      "reviewFinding": "The tutorial uses trust authentication for demonstration only; it is not a default security configuration or proof of every DBMS image.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Images > Pull postgres > Ctrl+Enter",
+          "result": "The PostgreSQL image is downloaded to the selected daemon."
+        },
+        {
+          "input": "Create Container > Run with published port",
+          "result": "A container starts and Services shows its actual host port."
+        },
+        {
+          "input": "Create PostgreSQL data source with inspected host port",
+          "result": "Connection test and SQL work use the running container endpoint."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "podman.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/podman.html",
+      "title": "Podman | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "recordedOfficialHtmlSha256": "b396de1299e1a0b6a673390f91a846602fc1d01ceeb3ad2d91335618681ff9f8",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PODMAN-ENGINE"
+      ],
+      "documentedEntry": "Settings > Tools > Build > Docker > Add > Podman",
+      "documentedInput": "Choose an existing Podman machine/socket and test the connection.",
+      "documentedResult": "A successful test exposes Podman-managed containers through the Docker-compatible Services integration.",
+      "reviewFinding": "Podman has a separate runtime/setup condition; Docker daemon support alone does not prove this selector or failure handling.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Select Podman machine in Docker connection settings",
+          "result": "Connection successful appears when the Podman API is reachable."
+        },
+        {
+          "input": "Podman executable exists but socket fails",
+          "result": "The connection reports a socket failure rather than listing containers."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window-integrate-to-branch-info-view.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-integrate-to-branch-info-view.html",
+      "title": "Integrate to branch info view | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "b6d7bd81cf5965a59d2d58bb4086d2e47b5522b0636894818d7782da6699de95",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Version Control tool window after integration with Run status after update enabled",
+      "documentedInput": "Inspect Modified, Merged, Not in repository and Locally added nodes; group/expand/close.",
+      "documentedResult": "The latest integration result groups affected files or packages.",
+      "reviewFinding": "This conditional view is not the ordinary Git Log; it depends on integration and its setting.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window-repository-and-incoming-tabs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-repository-and-incoming-tabs.html",
+      "title": "Repository and Incoming tabs | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "a0caa951b678077415d7c4f34962e437c290173f873ee01efbf2d9e2f58927d3",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-REQ-CAND-110-ISSUE-NAVIGATION"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Version Control tool window > Repository or Incoming",
+      "documentedInput": "Select cached changelist/file, filter/search, diff, patch, revert, update or configure SVN merge info.",
+      "documentedResult": "Changelists and changed files update; selected actions open their own views/dialogs.",
+      "reviewFinding": "Only non-distributed VCS expose these tabs, excluding Git and Mercurial; SVN Merge Info additionally needs compatible server and local versions.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Incoming tab > Update Project Ctrl+T",
+          "result": "The project updates from the applicable non-distributed repository."
+        },
+        {
+          "input": "Repository tab > Revert Changes",
+          "result": "A Select Target Changelist dialog opens for a reverse patch; conflicts can prevent application."
+        },
+        {
+          "input": "Repository or Incoming > Show Diff Ctrl+D",
+          "result": "Selected revision diff opens; this is not an SQL result grid comparison."
+        },
+        {
+          "input": "SVN Merge Info > Mark as Merged",
+          "result": "Administrative merge status changes without actually integrating code."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-mercurial-integration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-mercurial-integration.html",
+      "title": "Mercurial | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Optional Mercurial plugin notice",
+      "recordedOfficialHtmlSha256": "ec6b49299ae081380c0798848937cfb619bdb31e92367233d16ec17948be3c5e",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Plugins > Mercurial",
+      "documentedInput": "Install optional Mercurial plugin before selecting its VCS mapping.",
+      "documentedResult": "Mercurial integration becomes available when compatible plugin is enabled.",
+      "reviewFinding": "The 2026.3 page states only plugin availability and points to older help; it does not document current command/dialog parity.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-perforce-integration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-perforce-integration.html",
+      "title": "Perforce | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Optional Perforce plugin notice",
+      "recordedOfficialHtmlSha256": "4b56f78f4ae6fa93f36408db21de0c8f12be560ca395b4a8025b8b9385559435",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Plugins > Perforce",
+      "documentedInput": "Install optional Perforce plugin before selecting its VCS mapping.",
+      "documentedResult": "Perforce integration becomes available when compatible plugin is enabled.",
+      "reviewFinding": "The current page provides no Perforce action details; old-version docs are not current acceptance evidence.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-subversion-integration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-subversion-integration.html",
+      "title": "Subversion | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Optional Subversion plugin notice",
+      "recordedOfficialHtmlSha256": "7c641c8a4fc7e6fc307cfab66fad96aa7c7d396a784eff2ba94fe651f5f71ce2",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Plugins > Subversion",
+      "documentedInput": "Install optional Subversion plugin before selecting its VCS mapping.",
+      "documentedResult": "Subversion integration becomes available when compatible plugin is enabled.",
+      "reviewFinding": "The page documents optional plugin status only; Repository/Incoming pane behavior has a separate current page.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "github-actions.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/github-actions.html",
+      "title": "GitHub Actions | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "5ec04465a42ced452e05dcf4ccaa3608d342e2b827b2f81b884e2779b50df38b",
+      "proposedRequirementIds": [
+        "DG-CAND-YAML-EDITOR",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-GITHUB-ACTIONS-AUTHORING"
+      ],
+      "documentedEntry": "Files > .github/workflows or .github/actions > New; YAML editor",
+      "documentedInput": "Enable GitHub/YAML plugins and author workflow or action with completion, inspection, navigation and documentation.",
+      "documentedResult": "The appropriate YAML file opens with GitHub Actions-specific assistance.",
+      "reviewFinding": "GitHub project clone/PR flow does not include authoring support; this feature needs GitHub plugin, YAML plugin and Advanced Settings restart.",
+      "documentedInteractionBranches": [
+        {
+          "input": ".github/workflows > New > GitHub Workflow",
+          "result": "A workflow YAML file is created in that directory."
+        },
+        {
+          "input": ".github/actions > New > GitHub Action",
+          "result": "An action YAML file is created in that directory."
+        },
+        {
+          "input": "Ctrl+B on a workflow symbol",
+          "result": "Navigation follows GitHub Actions declarations/usages, distinct from SQL or HTTP response links."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "getting-help.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+      "title": "Support and assistance | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "4236db8de9f232351bd85e2a76f6acd2a33d8568c1364ef321574d9a3d52664d",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Help > Help/F1, Contact Support, Submit Bug Report or Learn IDE Features",
+      "documentedInput": "Open context help, compose support/bug report or start lessons.",
+      "documentedResult": "Documentation or relevant support/learning UI opens with product context.",
+      "reviewFinding": "Offline help and AI Assistant /docs require separate optional plugins; external JetBrains support destinations are not Rocketbrain-owned actions.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "performance-issues-high-cpu-usage.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+      "title": "High CPU usage | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "0245d89ad4cb8a7af120dfb0d510428a93ee145a73b95262c2579d0de6e9c970",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Help > Diagnostic Tools > Start CPU Usage Profiling",
+      "documentedInput": "Start recording, reproduce high CPU, then Stop CPU Usage Profiling.",
+      "documentedResult": "A CPU snapshot is saved locally and can be located for review.",
+      "reviewFinding": "The page says Performance Testing is bundled and enabled; other profiling pages say install it, so installed plugin state remains unverified.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Start CPU Usage Profiling when extra VM options are required",
+          "result": "A restart prompt appears before recording can begin."
+        },
+        {
+          "input": "Stop CPU Usage Profiling after reproduction",
+          "result": "A local snapshot file is written and notification can locate it."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "performance-issues-high-memory-consumption.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+      "title": "High memory consumption | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "9dc779bf0779c80a9791f3c63f7d54ccbef896bdfa33ed25721b4791be078c47",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Help > Change Memory Settings or Diagnostic Tools > Capture Memory Snapshot",
+      "documentedInput": "Set heap amount and Save and Restart, or capture an HPROF snapshot.",
+      "documentedResult": "Heap setting changes after restart or a memory snapshot is saved for review.",
+      "reviewFinding": "Heap options and HPROF profiling are JVM-specific reference behavior; Rocketbrain needs analogous, separately verified resource diagnostics.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "performance-issues-ide-does-not-respond.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-ide-does-not-respond.html",
+      "title": "The IDE does not respond | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Troubleshooting or support guidance",
+      "recordedOfficialHtmlSha256": "80a51e0184cd149b2c9329ed10e2079d2e151fe087142690e16ab9a7780305bc",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Frozen IDE > automatic thread-dump log or matching-runtime jstack",
+      "documentedInput": "Collect contemporaneous thread dumps and locate the log directory.",
+      "documentedResult": "Thread stacks are written for diagnosis even when UI input does not respond.",
+      "reviewFinding": "The Windows CLI capture path is a fallback, not evidence that a frozen UI dialog works.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "performance-issues-slow-project-analysis.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+      "title": "Slow project analysis | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "4771e9840625a342611f6ce40eb3f00297554896ff0ba96b57e6a2671760f47d",
+      "proposedRequirementIds": [
+        "DG-NEW-PROJECT-ANALYSIS",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Help > Diagnostic Tools > Profile Indexing",
+      "documentedInput": "Start indexing profile, then Invalidate and Restart and reopen the snapshot.",
+      "documentedResult": "Project analysis recording produces a snapshot after reload.",
+      "reviewFinding": "This profiler deliberately invalidates caches/restarts and depends on Performance Testing availability; ordinary import progress is separate.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "performance-issues-slow-startup.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+      "title": "Slow startup | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "dcf003a06bf7964a4a8761cc437bdc98bca29abda45c423703e30ae444faf09d",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Help > Diagnostic Tools > Profile Slow Startup",
+      "documentedInput": "Confirm Restart in the next-startup profile prompt, then locate the snapshot.",
+      "documentedResult": "The next startup is profiled and a snapshot file appears after closing the IDE.",
+      "reviewFinding": "This is a delayed cross-restart flow, not an immediate in-session performance metric.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reporting-introspection-issues.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-introspection-issues.html",
+      "title": "Report introspection issues | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Troubleshooting or support guidance",
+      "recordedOfficialHtmlSha256": "decc4ccd1ba9f5dd8610000e613986044ea9b432534b4797adaa93ffa3e9176f",
+      "proposedRequirementIds": [
+        "DG-019",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer slow/stale object loading > Help > Contact Support",
+      "documentedInput": "Collect introspection materials and submit a request with context.",
+      "documentedResult": "A support form opens with product/OS fields and optional diagnostic attachment.",
+      "reviewFinding": "Slow and incorrect introspection are distinct symptoms; submitting to JetBrains is external to Rocketbrain and not a parity claim.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reporting-performance-issues.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-performance-issues.html",
+      "title": "Report performance issues | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Troubleshooting or support guidance",
+      "recordedOfficialHtmlSha256": "1f7beb12bf22c07840160659de902d3cd9e152683ea2221ba82aa73578069036",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "documentedEntry": "Help > Contact Support after a performance snapshot",
+      "documentedInput": "Select symptom-specific CPU, memory, freeze, analysis, startup or introspection evidence.",
+      "documentedResult": "A support case can reference an attached small snapshot or a separate upload ID.",
+      "reviewFinding": "This is a reporting flow; snapshot generation and third-party upload are separate states.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "troubleshooting-materials.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+      "title": "Troubleshooting materials | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "16b0660565744d4c5c37cbb2353de5ef0916a5b7157d108072c883fafc0897da",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-052"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Help > About, Show Log, Show SQL Log or Diagnostic Tools > Debug Log Settings",
+      "documentedInput": "Copy version/system info or open IDE/SQL logs and configure diagnostic categories.",
+      "documentedResult": "Selected diagnostic material opens or is copied for review.",
+      "reviewFinding": "IDE logs may include JDBC URLs and SQL logs contain user/internal queries; artifact collection needs explicit review before sharing.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Help > About > Copy",
+          "result": "Product and system information is copied for a support report."
+        },
+        {
+          "input": "Help > Show SQL Log",
+          "result": "database.log opens with executed user and internal SQL; driver-issued queries are excluded."
+        },
+        {
+          "input": "Help > Diagnostic Tools > Debug Log Settings",
+          "result": "Custom category dialog changes diagnostic logging without editing log.xml."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-116-REMOTE-STORAGE-PROVIDERS",
+      "sourceSlug": "big-data-tools-remote-file-systems.html",
+      "entry": "Big Data Tools > Add connection > provider.",
+      "input": "Choose a supported storage family and its endpoint/root/credential/test options, including HDFS/Kerberos/SFTP conditions.",
+      "result": "A validated provider-specific connection exposes the corresponding remote tree.",
+      "boundary": "The 0.115 remote-files candidate covers the tool window and generic connection actions, not per-provider credential and root inputs.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-remote-file-systems.html"
+    },
+    {
+      "id": "DG-REQ-CAND-116-REMOTE-FILE-OPERATIONS",
+      "sourceSlug": "big-data-tools-data-files.html",
+      "entry": "Big Data Tools > selected remote file, directory or version.",
+      "input": "Navigate, upload, copy/move, edit text, submit/reload/revert/diff, and compare/restore versions.",
+      "result": "The selected remote object or version changes according to the action; same-connection move removes source while cross-connection drag copies.",
+      "boundary": "Generic remote browsing does not cover write/submit/version state; 2026.3 no longer offers Parquet/ORC/Avro/CSV table preview.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-data-files.html"
+    },
+    {
+      "id": "DG-REQ-CAND-116-HTTP-CLIENT-CRYPTO",
+      "sourceSlug": "http-client-crypto-api-reference.html",
+      "entry": ".http pre-request script crypto or jwt object.",
+      "input": "Hash, HMAC, sign/verify with supported RSA/ECDSA or create/inspect JWT using documented synchronous API.",
+      "result": "A computed signature/token is available for HTTP request variables or headers.",
+      "boundary": "General HTTP scripting accepts variables and tests but does not specify the cryptographic API and its sync semantics.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-crypto-api-reference.html"
+    },
+    {
+      "id": "DG-REQ-CAND-116-PODMAN-ENGINE",
+      "sourceSlug": "podman.html",
+      "entry": "Settings > Tools > Build > Docker > Add > Podman.",
+      "input": "Select existing Podman machine/socket and test connection.",
+      "result": "Podman-managed images and containers become available through Services or a socket error is shown.",
+      "boundary": "Docker Engine connection types in the 0.115 candidate do not establish the separate Podman selector and runtime dependency.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/podman.html"
+    },
+    {
+      "id": "DG-REQ-CAND-116-GITHUB-ACTIONS-AUTHORING",
+      "sourceSlug": "github-actions.html",
+      "entry": "Files > .github/workflows or .github/actions > New; matching YAML editor.",
+      "input": "With GitHub and YAML plugins plus authoring setting, create YAML, invoke completion/inspection/navigation/docs.",
+      "result": "Workflow or action file gets GitHub-specific authoring support.",
+      "boundary": "GitHub clone/PR and generic YAML editing do not cover Actions schema contexts, job dependency checks and directory-specific New commands.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/github-actions.html"
+    },
+    {
+      "id": "DG-REQ-CAND-116-PERFORMANCE-PROFILING",
+      "sourceSlug": "performance-issues-high-cpu-usage.html",
+      "entry": "Help > Diagnostic Tools > CPU, memory, indexing or startup profiling; frozen-IDE dump fallback.",
+      "input": "Start/stop symptom-specific capture, confirm restart when required and locate resulting snapshot.",
+      "result": "A diagnostic CPU/HPROF/index/startup/thread artifact is available for review.",
+      "boundary": "Help/log collection is not a performance profiler; project analysis progress and cache repair are separate features.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html"
+    }
+  ]
+}

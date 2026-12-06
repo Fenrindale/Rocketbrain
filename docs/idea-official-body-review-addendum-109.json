@@ -1,0 +1,994 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 385,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 425,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 850,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 4
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-109-001",
+      "title": "프로젝트 템플릿 저장·생성·관리",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/saving-project-as-template.html",
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-109-002",
+      "title": "Spring Modulith 모듈 트리·계약 검사",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html",
+      "relatedRequirementIds": [
+        "IDEA-053",
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-109-003",
+      "title": "Javadoc 작성·렌더링·생성",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/javadocs.html",
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-014"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-109-004",
+      "title": "프로젝트 전체 텍스트 검색·치환",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html",
+      "relatedRequirementIds": [
+        "IDEA-003"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "build-overview.html",
+      "officialTitle": "Build actions overview",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/build-overview.html",
+      "markdownBodySha256": "39ccbc0223c216f882ed722faadc3fc71456434333aa784267462b0ffe380727",
+      "markdownBodyBytes": 5374,
+      "relatedRequirementIds": [
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Choose Build > Build Project, or run a Gradle build task or Maven package goal in its tool window.",
+        "interaction": "Observe whether the project uses IDE compilation or a delegated build tool, then select the corresponding action.",
+        "result": "Build output reports the completed compilation or build goal."
+      },
+      "nextSameInputCheck": "Compare Build menu, Gradle/Maven task trees, delegated path and Build output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "build-tools.html",
+      "officialTitle": "Build tools",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/build-tools.html",
+      "markdownBodySha256": "7a70d09050e7f5de1e7c084164bbf7215d0cb8a4850630e4f3d3b28d8ee2fecf",
+      "markdownBodyBytes": 1403,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "From project setup, choose a supported build system such as Maven or Gradle.",
+        "interaction": "Use its build-tool window and dependency management for the linked project.",
+        "result": "The project exposes build-tool-specific tasks, dependencies and configuration."
+      },
+      "nextSameInputCheck": "Compare New Project build-system selector, linked tool window and dependency entry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-project-and-ide-settings.html",
+      "officialTitle": "Configure the IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-project-and-ide-settings.html",
+      "markdownBodySha256": "38d5f88ff1b6d0ad96f9ae7d09e7eb8a5dec382b65771f3564661aae3a0cd09e",
+      "markdownBodyBytes": 2442,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "On Windows, open File > Settings or use the Settings shortcut.",
+        "interaction": "Navigate global IDE preferences separately from project and module settings.",
+        "result": "The chosen scope controls where the preference applies and persists."
+      },
+      "nextSameInputCheck": "Compare Settings entry, project/module/global scope and reopening values.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-and-running-your-first-java-application.html",
+      "officialTitle": "Create your first Java application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-running-your-first-java-application.html",
+      "markdownBodySha256": "def9261056e1b3df792c2200cad899c93e13e85ea65779eaadccee7062d09e53",
+      "markdownBodyBytes": 16926,
+      "relatedRequirementIds": [
+        "IDEA-007",
+        "IDEA-042",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Create a Java project in the New Project wizard and select its source root.",
+        "interaction": "Create a compact source file, use completion or a live template, then run main from the gutter; optionally convert the source to a regular class.",
+        "result": "Run displays the program output; the context action rewrites the compact source form."
+      },
+      "nextSameInputCheck": "Compare wizard JDK choice, source tree, completion popup, gutter Run and conversion preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "delegate-build-and-run-actions-to-maven.html",
+      "officialTitle": "Maven projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/delegate-build-and-run-actions-to-maven.html",
+      "markdownBodySha256": "d6ed4fa01e338b05492a5b9e9387a4d36c2c5a74afb69f788f7e3b693c3dc260",
+      "markdownBodyBytes": 12958,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open the Maven tool window for an existing or linked POM.",
+        "interaction": "Link or ignore a Maven project, sync/reload its model, configure auto-sync, and choose Maven delegation for build/run.",
+        "result": "The Maven project tree and IDE model update after synchronization; delegated actions run through Maven."
+      },
+      "nextSameInputCheck": "Compare Link/Unlink context menu, sync indicator, ignored project state, settings and build/run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "migrate-gradle-build-scripts-to-kotlin-dsl.html",
+      "officialTitle": "Migrate Gradle build scripts to Kotlin DSL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/migrate-gradle-build-scripts-to-kotlin-dsl.html",
+      "markdownBodySha256": "8f26cb33bbddd41e1bc11d1cab6ca60825d38655bd743a0f725bfa4be9271a7d",
+      "markdownBodyBytes": 8741,
+      "relatedRequirementIds": [
+        "IDEA-070"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "In Project, refactor build.gradle to build.gradle.kts.",
+        "interaction": "Convert Groovy script syntax, migrate apply plugin declarations to plugins block, remove redundant dependency and rename symbols across build files.",
+        "result": "The Kotlin DSL build script can be synchronized and used for Gradle tasks."
+      },
+      "nextSameInputCheck": "Compare Rename dialog, syntax guidance, cross-file rename, sync and resulting task tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "project-module-dependencies-diagram.html",
+      "officialTitle": "Module dependency diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-module-dependencies-diagram.html",
+      "markdownBodySha256": "2f6401d3b4b793bf7b5bcedbfcb514a6be1476bc4660b7f12d0616029542db90",
+      "markdownBodyBytes": 4946,
+      "relatedRequirementIds": [
+        "IDEA-023",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open Project and invoke a module dependencies diagram for a module or module-info.java.",
+        "interaction": "Inspect edges and transitive dependencies; find diagram nodes, jump to source and show usages.",
+        "result": "A graph displays module relationships and linked source navigation."
+      },
+      "nextSameInputCheck": "Compare diagram entry, node/edge semantics, search, source jump and usages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-java-applications.html",
+      "officialTitle": "Tutorial: Run a Java application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-java-applications.html",
+      "markdownBodySha256": "09a43cf53419084ccdd54fd1a0a78d9a1822ffe711886fb053e3b4e987a7044a",
+      "markdownBodyBytes": 12477,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Create a Java project, then run its main method from the gutter.",
+        "interaction": "Save the temporary run configuration, enable console output to file, add VM options and rerun via the Run widget.",
+        "result": "Run shows the program output and persists the named configuration and selected options."
+      },
+      "nextSameInputCheck": "Compare gutter Run, temporary-save action, Run widget, console file and VM options.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "saving-project-as-template.html",
+      "officialTitle": "Save projects as templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/saving-project-as-template.html",
+      "markdownBodySha256": "6ae73e6c25e89c5afeb9d90d73083d4d4cf9fdc9624848194ca3d63e67851f41",
+      "markdownBodyBytes": 2457,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-109-001",
+        "title": "프로젝트 템플릿 저장·생성·관리"
+      },
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Choose File > New Projects Setup > Save Project as Template.",
+        "interaction": "Name the template, create a project from it in New Project, or delete it through Manage Project Templates.",
+        "result": "The template appears as a reusable project creation option until deleted."
+      },
+      "nextSameInputCheck": "Compare Save dialog, New Project template tile, generated project and Manage delete flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-projects.html",
+      "officialTitle": "Configure projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-projects.html",
+      "markdownBodySha256": "09076337f377892b4eb7444800830d87a955ec04a25b1320eed226c0958714ae",
+      "markdownBodyBytes": 2718,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open a project and its Project Structure settings.",
+        "interaction": "Distinguish module settings in .iml, project settings in .idea and global IDE settings while assigning SDKs, language levels and libraries.",
+        "result": "The selected scope controls project structure and shared versus local settings."
+      },
+      "nextSameInputCheck": "Compare Project Structure module/project pages and persisted settings locations.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "specifying-compilation-settings.html",
+      "officialTitle": "Configure compiler settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/specifying-compilation-settings.html",
+      "markdownBodySha256": "0b4ae1a35be1eacc2f2b90a996ada8ebf76bc0bcc72ecddbb0798b7af10a6e96",
+      "markdownBodyBytes": 6168,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Compiler.",
+        "interaction": "Choose compiler options, exclude sources, configure validators and set javac options.",
+        "result": "Subsequent builds follow the selected compiler and exclusion settings."
+      },
+      "nextSameInputCheck": "Compare compiler pages, exclusion picker, validator settings, javac options and Build output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jakarta-persistence-jpa.html",
+      "officialTitle": "Jakarta Persistence (JPA)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jakarta-persistence-jpa.html",
+      "markdownBodySha256": "7b8404f94b351738e74c65d6c3aca30efa74e9c41def4b8c90ff5d8ea9b430bc",
+      "markdownBodyBytes": 7063,
+      "relatedRequirementIds": [
+        "IDEA-060",
+        "IDEA-062"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Enable Jakarta EE: Persistence (JPA) plugin and create a Jakarta EE project with JPA or add JPA to an existing build.",
+        "interaction": "Choose persistence dependencies, sync the build and share persistence facet settings through Project Structure.",
+        "result": "JPA model and facet become available for entity and persistence tooling."
+      },
+      "nextSameInputCheck": "Compare plugin state, project wizard, dependency sync, facet page and Persistence tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-file-templates.html",
+      "officialTitle": "Spring file templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-file-templates.html",
+      "markdownBodySha256": "d6118bc9ab1fe9b2eed009a696313a0c3e2c68945ff42ee0e80aaac55e34fda2",
+      "markdownBodyBytes": 3336,
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-053"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Right-click a Java/Kotlin source directory or resources directory and open New.",
+        "interaction": "Choose Spring component or XML configuration template; customize templates in Settings > Editor > File and Code Templates.",
+        "result": "The generated file contains the selected Spring skeleton and specified name."
+      },
+      "nextSameInputCheck": "Compare New menu entries, template variable dialog, generated file and custom template persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-modulith.html",
+      "officialTitle": "Spring Modulith",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html",
+      "markdownBodySha256": "fdeb0993ddc6cf382f3e846e071a135c4352fe75a5370faf37b91a2bf446eb1a",
+      "markdownBodyBytes": 10731,
+      "relatedRequirementIds": [
+        "IDEA-053",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-109-002",
+        "title": "Spring Modulith 모듈 트리·계약 검사"
+      },
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Enable Spring Modulith plugin and add its dependency to a Spring Boot project.",
+        "interaction": "Open Project Modules node, inspect module IDs and allowed dependencies, edit package-info.java for dependencies, use completion and navigation, and inspect violations.",
+        "result": "The module tree and inspections expose allowed dependency contracts and link to modules."
+      },
+      "nextSameInputCheck": "Compare plugin condition, Modules node, dependency completion, violation quick fix and Ctrl+click.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-jpa-console.html",
+      "officialTitle": "JPA Console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-jpa-console.html",
+      "markdownBodySha256": "38216c47b848ef90cc6c2d7de7f58ddd451a9930170926fb91056e992b1fc7c3",
+      "markdownBodyBytes": 27896,
+      "relatedRequirementIds": [
+        "IDEA-059",
+        "IDEA-060",
+        "IDEA-062"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Select a persistence unit in Persistence and click JPA Console, or invoke a query method from its gutter.",
+        "interaction": "Choose a data source if prompted, enter JPQL/JDQL/HQL/EQL, set parameters and execute; optional run configuration supplies JVM options.",
+        "result": "A result tab displays the query result, and queries are executed and committed immediately."
+      },
+      "nextSameInputCheck": "Compare console open, data-source chooser, parameter modal, result tab, gutter action and commit behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "your-first-spring-application.html",
+      "officialTitle": "Tutorial: Create your first Spring application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/your-first-spring-application.html",
+      "markdownBodySha256": "57f84ec4005736271c888b96f1d638421aba6fccc6d5689203177a02ddb028d1",
+      "markdownBodyBytes": 11110,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-053",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Create a Spring Boot project from the New Project wizard.",
+        "interaction": "Add a greeting method, run the selected Boot configuration from the main toolbar, and add a static home page.",
+        "result": "The application starts and serves the greeting or page."
+      },
+      "nextSameInputCheck": "Compare Spring wizard pages, generated tree, toolbar Run, output and browser result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "persistence-tool-window.html",
+      "officialTitle": "Persistence tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/persistence-tool-window.html",
+      "markdownBodySha256": "62bcd07b3dfa0ae94f58faff4d202d774e67e0e8494ac0d7aee86074b13b011c",
+      "markdownBodyBytes": 9376,
+      "relatedRequirementIds": [
+        "IDEA-060",
+        "IDEA-061",
+        "IDEA-062"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Open View > Tool Windows > Persistence or use an entity gutter icon to select an entity there.",
+        "interaction": "Navigate definitions, create persistence unit, assign data source/naming strategy, open ERD or JPA Console, and generate entities from a DB.",
+        "result": "Persistence tree tracks entities and links schema, mapping, diagram and console actions."
+      },
+      "nextSameInputCheck": "Compare rail entry, entity selection, context menus, data-source dialog, ERD and reverse-engineering wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-boot-tutorial-rest-endpoints.html",
+      "officialTitle": "Spring Boot REST API tutorial, part 2: Add GET and DELETE endpoints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-boot-tutorial-rest-endpoints.html",
+      "markdownBodySha256": "78fb10821c6b4a44296a3c4c57eadedceb0b71000b2c815faca5700adb5cea68",
+      "markdownBodyBytes": 9437,
+      "relatedRequirementIds": [
+        "IDEA-053",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "In a Spring Boot project, create model, service and controller classes from the Project tree.",
+        "interaction": "Inject the service and add GET collection, GET item and DELETE mapping methods using editor completion.",
+        "result": "The REST controller exposes the added endpoints when the application runs."
+      },
+      "nextSameInputCheck": "Compare New class flow, Spring injection completion, endpoint gutter markers, Run and HTTP response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-tests.html",
+      "officialTitle": "Create tests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-tests.html",
+      "markdownBodySha256": "de57ab36ed0f04284bbfca9014b9f40bfbb2ef970058c5fa8d01c91bbc8a6d68",
+      "markdownBodyBytes": 5392,
+      "relatedRequirementIds": [
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Place the caret on a production class and choose the Create Test context action.",
+        "interaction": "Choose framework, destination, methods and class naming; alternatively create a class manually under a test root and navigate between test and subject.",
+        "result": "A test class is generated under the selected test source root and Go to Test links both directions."
+      },
+      "nextSameInputCheck": "Compare Create Test dialog, framework/dependency prompt, generated test, naming setting and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debugging-code.html",
+      "officialTitle": "Debug code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debugging-code.html",
+      "markdownBodySha256": "f8e22eae5edfb3bdd390e1522b4750d916d9440bd6b9a0309dfa14a6ada63d4a",
+      "markdownBodyBytes": 6736,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-076",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Configure Java debug information and a run/debug configuration, then set a breakpoint or logpoint.",
+        "interaction": "Launch Debug, pause at the selected point, inspect frames and variables, step, evaluate, and resume.",
+        "result": "The Debug tool window presents suspended program state and subsequent execution changes."
+      },
+      "nextSameInputCheck": "Compare compiler/debug settings, breakpoint/logpoint gutter, launch, frames, values, step and resume.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "analyze-java-stream-operations.html",
+      "officialTitle": "Analyze Java Stream operations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analyze-java-stream-operations.html",
+      "markdownBodySha256": "e67944a15d64034c82131d71bbf10baed365d166866d2560005c53fe4e4e1c4a",
+      "markdownBodyBytes": 4250,
+      "relatedRequirementIds": [
+        "IDEA-082"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Enable Java Stream Debugger plugin and suspend at a project-source stream operation.",
+        "interaction": "In Debug toolbar More choose Trace Current Stream Chain, select operations in Stream Trace, and optionally use Flat Mode.",
+        "result": "The dialog shows how values transform through stream operations; it stops at the terminal operation."
+      },
+      "nextSameInputCheck": "Compare plugin state, suspended-line action, operation tabs, Flat Mode and library/decompiled-file limits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "performing-tests.html",
+      "officialTitle": "Run tests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/performing-tests.html",
+      "markdownBodySha256": "4bfbb4c66bfe71f72ade913559a190e0c6ada4ddfb9f740ed29de65e69c6c351",
+      "markdownBodyBytes": 17812,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Run tests from a gutter, Project folder, Structure selection, Run widget or Commit tool window.",
+        "interaction": "Choose scope, save a temporary test configuration if needed, stop, rerun one or all, or run tests after a commit.",
+        "result": "The selected tests execute and the Run test tab updates status and rerun actions."
+      },
+      "nextSameInputCheck": "Compare all five entry points, gutter status icons, temporary config, stop/rerun and Commit options.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-multiple.html",
+      "officialTitle": "Run multiple configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-multiple.html",
+      "markdownBodySha256": "656523f1c60f0a17a1ea9d72f89f5da3cb8fb5193aa6bb767987eb20a0a80226",
+      "markdownBodyBytes": 12378,
+      "relatedRequirementIds": [
+        "IDEA-074"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "In Run > Edit Configurations choose Multi-Launch, Compound, or a Before Launch dependent configuration.",
+        "interaction": "Order multi-launch tasks with plugin support, group parallel configurations in Compound, or sequence one in Before Launch.",
+        "result": "The selected configuration starts multiple services in its configured parallel or sequential flow."
+      },
+      "nextSameInputCheck": "Compare plugin prerequisite, three dialogs, order/dependency controls and Run/Debug tabs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-tool-window.html",
+      "officialTitle": "Run tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-tool-window.html",
+      "markdownBodySha256": "e53c908f0af53c939f0bac6ffacd093818ed8a4016539939dd83d2c467e08aa0",
+      "markdownBodyBytes": 8366,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Run an application or test to open its Run tool window.",
+        "interaction": "Switch output tabs, pin or split tabs, use Run and console toolbars, and invoke context-menu actions.",
+        "result": "The window keeps process output and per-configuration sessions accessible in tabs."
+      },
+      "nextSameInputCheck": "Compare tool-window rail, tab pin/split menu, toolbar controls and console output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "testing.html",
+      "officialTitle": "Prepare for testing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testing.html",
+      "markdownBodySha256": "08f64ad6cf7ee236cef8a879037c52daf3524df98448a6163c5338b171da164d",
+      "markdownBodyBytes": 13165,
+      "relatedRequirementIds": [
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Open Project Structure to add a test framework library or a build file to add its dependency.",
+        "interaction": "Mark a directory as Test Sources Root and configure Test Resources Root for fixtures.",
+        "result": "Test classes and resources have the correct module roles for discovery and execution."
+      },
+      "nextSameInputCheck": "Compare dependency dialog, test-root marking, folder color, resource root and discovered gutter actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "testng.html",
+      "officialTitle": "TestNG",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testng.html",
+      "markdownBodySha256": "90001f30231c918432d5cfd2a7c9986f0e1dc1f8de93dd8dee10d597446d0889",
+      "markdownBodyBytes": 13947,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Add TestNG dependency in Maven, Gradle or Project Structure and create a TestNG class.",
+        "interaction": "Run from the test gutter, configure a report-producing run, or create a testng.xml suite.",
+        "result": "The TestNG session executes selected tests and displays results or reports."
+      },
+      "nextSameInputCheck": "Compare dependency add, TestNG class template, gutter run, suite XML and report output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-and-exploring-test-results.html",
+      "officialTitle": "Explore test results",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-and-exploring-test-results.html",
+      "markdownBodySha256": "89b4dd5fb3b70070872e3bd9a59b794383202768fece577976d4ef114aa375cb",
+      "markdownBodyBytes": 13951,
+      "relatedRequirementIds": [
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Open a completed test session in the Run tool window Test Runner tab.",
+        "interaction": "Filter passed/ignored tests, inspect timing and console, jump to source, compare assertEquals values, browse history, and export or import results.",
+        "result": "The tree, diff view and previous sessions expose failures and execution details."
+      },
+      "nextSameInputCheck": "Compare result tree filters, assertion diff, source jump, history, export/import and restored session.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "attach-to-process.html",
+      "officialTitle": "Attach to process",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/attach-to-process.html",
+      "markdownBodySha256": "2506c07b11a0fb91ae047d0ffd7c68f8d1df7c2a88f908e1e93d7530e26156c5",
+      "markdownBodyBytes": 14106,
+      "relatedRequirementIds": [
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Choose Run > Attach to Process for local JVMs or create a Remote JVM Debug configuration.",
+        "interaction": "Start remote JVM with a debug agent, select host/port or browse and filter processes, then attach; sources and debug info affect available actions.",
+        "result": "Debug attaches to the selected process and can stop at source breakpoints."
+      },
+      "nextSameInputCheck": "Compare local process picker, PID search, remote options, attach failure and frame/source availability.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "thread-dumps.html",
+      "officialTitle": "Thread dumps",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/thread-dumps.html",
+      "markdownBodySha256": "70b1b432fa2293295e6f13be40620964f47fad4a1f089469c5b862ad48aac119",
+      "markdownBodyBytes": 11839,
+      "relatedRequirementIds": [
+        "IDEA-089"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "From a running process use Dump Threads, or choose Code > Analyze Stack Trace or Thread Dump for an external dump.",
+        "interaction": "Inspect thread states, locks and frames, jump to source, and export the dump as text.",
+        "result": "The dump viewer presents per-thread traces and lock information for diagnosis."
+      },
+      "nextSameInputCheck": "Compare Run toolbar capture, external import dialog, thread tree, source links and export.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "analyzing-external-stacktraces.html",
+      "officialTitle": "Analyze external stack traces",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analyzing-external-stacktraces.html",
+      "markdownBodySha256": "5c320b92eba253309c622a8bcd7c95ee545fe2e9751a789345dc6ce8b99f0e82",
+      "markdownBodyBytes": 6705,
+      "relatedRequirementIds": [
+        "IDEA-089"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "testing-and-debugging",
+      "documented": {
+        "entry": "Choose Code > Analyze Stack Trace or Thread Dump.",
+        "interaction": "Paste an external trace, select optional unscrambling, then follow recognized file and line links.",
+        "result": "The analyzed trace links matching frames to project source."
+      },
+      "nextSameInputCheck": "Compare dialog fields, trace recognition, optional plugin condition, unresolved frame and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-inspection-severities.html",
+      "officialTitle": "Change inspection severity",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-inspection-severities.html",
+      "markdownBodySha256": "dbb14b3498c9e41f1f2130f02434b4b9e8467c78cd2ebade0e8af554aabca55e",
+      "markdownBodyBytes": 7742,
+      "relatedRequirementIds": [
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections and select an inspection.",
+        "interaction": "Change severity globally or per scope, define a new level, and adjust its editor highlighting colors.",
+        "result": "Findings use the chosen severity and visual treatment in applicable scopes."
+      },
+      "nextSameInputCheck": "Compare severity popup, scope override, new level, color editor and source highlight.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "problems-tool-window.html",
+      "officialTitle": "Problems tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/problems-tool-window.html",
+      "markdownBodySha256": "fcdcab11c67f59f1ef4f07dec4b82029ddf28e97478531b289980df91a19ad5f",
+      "markdownBodyBytes": 18955,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Open View > Tool Windows > Problems from a project with findings.",
+        "interaction": "Switch Current File, Project Errors and inspection results; use toolbar filters and context actions to navigate.",
+        "result": "The selected pane lists findings and links them to source locations."
+      },
+      "nextSameInputCheck": "Compare rail button, tabs, toolbar filters, context menu, report pane and source jump.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-inspections.html",
+      "officialTitle": "Run inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-inspections.html",
+      "markdownBodySha256": "ee813f5b735df1e0861c8a0c7ad1d195bcc0ce62850981c8483230d26cd64219",
+      "markdownBodyBytes": 12213,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-041"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Choose Code > Inspect Code or Code > Analyze Code > Run Inspection by Name.",
+        "interaction": "Select a scope, run all or one inspection, optionally inspect on commit or run Qodana analysis.",
+        "result": "Inspection results appear in the Problems/report view with severity and source links."
+      },
+      "nextSameInputCheck": "Compare scope dialog, name search, results tree, commit option and Qodana entry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-services-tool-window.html",
+      "officialTitle": "Services tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-services-tool-window.html",
+      "markdownBodySha256": "e8b76f20dd316f5d6cef3d2ee6151b3d58242a5d52e701bb0dd14606c7b364df",
+      "markdownBodyBytes": 4568,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-074"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Choose View > Tool Windows > Services.",
+        "interaction": "Add run/debug configuration types, inspect sessions, and view query result sets or execution output in the service tree.",
+        "result": "Running services and their sessions appear in one navigable pane."
+      },
+      "nextSameInputCheck": "Compare rail entry, Add Services popup, configuration tree, session selection and output tabs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "javadocs.html",
+      "officialTitle": "Javadocs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/javadocs.html",
+      "markdownBodySha256": "98041cd790abe0b1e8f41046cd1bf2e6ef6b885dfb1fa2e0490cfe9c164882e1",
+      "markdownBodyBytes": 38426,
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-109-003",
+        "title": "Javadoc 작성·렌더링·생성"
+      },
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "At a Java declaration type /** and Enter, invoke a documentation context action, or choose Tools > Generate Javadoc.",
+        "interaction": "Edit tags, convert comments to Markdown, toggle rendered view in the gutter and configure rendering appearance.",
+        "result": "Documentation appears in source or rendered form, and generation creates Javadoc output."
+      },
+      "nextSameInputCheck": "Compare auto-comment, intention popup, Markdown conversion, rendered gutter toggle and Generate dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "finding-and-replacing-text-in-project.html",
+      "officialTitle": "Search and replace a target within a project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html",
+      "markdownBodySha256": "ee86e10e587cd11f5f78efee008378ec1518d9f2cba5ff22a839b167d5e9bea9",
+      "markdownBodyBytes": 9121,
+      "relatedRequirementIds": [
+        "IDEA-003"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-109-004",
+        "title": "프로젝트 전체 텍스트 검색·치환"
+      },
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Choose Edit > Find > Find in Files or Replace in Files.",
+        "interaction": "Set words, case, file types and scope, inspect hits, replace selected matches or open them in Find tool window.",
+        "result": "The results list navigates to matches and accepted replacements update project files."
+      },
+      "nextSameInputCheck": "Compare Find/Replace dialogs, scope and filters, result preview, replacement confirmation and Find window.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "full-line-code-completion.html",
+      "officialTitle": "Full Line code completion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/full-line-code-completion.html",
+      "markdownBodySha256": "9f2dc0a0c2c980fb60e10086d8de1a95bdc810be909e4ab9bd70d26153d70c55",
+      "markdownBodyBytes": 6510,
+      "relatedRequirementIds": [
+        "IDEA-007"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Enable the Full Line Code Completion plugin and Inline Completion settings on supported hardware.",
+        "interaction": "Type code to inspect a gray inline line suggestion, accept or dismiss it, and adjust shortcut or model settings.",
+        "result": "An accepted full-line suggestion inserts the proposed code at the caret."
+      },
+      "nextSameInputCheck": "Compare plugin/hardware condition, inline suggestion, acceptance, dismissal and settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "postfix-code-completion.html",
+      "officialTitle": "Postfix completion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/postfix-code-completion.html",
+      "markdownBodySha256": "8d74283213fb191bb4d43b6480b74ff562d4463b2134b8fb1de4aa1aca59de53",
+      "markdownBodyBytes": 5139,
+      "relatedRequirementIds": [
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Type an expression followed by a postfix such as .if in a supported editor.",
+        "interaction": "Choose a postfix transformation, enable/disable or rename templates in Settings > Editor > General > Postfix Completion, and create a custom template.",
+        "result": "The expression transforms into the selected code construct."
+      },
+      "nextSameInputCheck": "Compare postfix popup, transformed source, disabled template, custom template and sharing.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generify-refactoring.html",
+      "officialTitle": "Convert Raw Types to Generics refactoring",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generify-refactoring.html",
+      "markdownBodySha256": "d27deb01730dd9f41a209ab1541814ba81218a2c89ee472c69ecbdf14adbb608",
+      "markdownBodyBytes": 3584,
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-034"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Enable Additional Java Refactorings plugin and select a method, class, package or directory containing raw types.",
+        "interaction": "Invoke Convert Raw Types to Generics and review the proposed type changes.",
+        "result": "Supported raw uses become parameterized generics across the selected scope."
+      },
+      "nextSameInputCheck": "Compare plugin state, scope entry, conversion dialog, preview, resulting types and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "invert-boolean-refactoring.html",
+      "officialTitle": "Invert Boolean",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/invert-boolean-refactoring.html",
+      "markdownBodySha256": "8601935b3dff5ea7887cac220de7367fcb3e2f1a3f2b4264a40d97be16da9a54",
+      "markdownBodyBytes": 1809,
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-034"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Place the caret on a boolean method or variable and invoke Invert Boolean.",
+        "interaction": "Set the new name in the refactoring dialog and review rewritten uses.",
+        "result": "The declaration and uses invert their logical condition consistently."
+      },
+      "nextSameInputCheck": "Compare context action, rename field, preview, generated negations and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

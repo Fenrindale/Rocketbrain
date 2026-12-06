@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),M=require('../src/java/workbench-model'),T=require('../src/java/workbench-tasks'),{registerJavaWorkbench,CONFIG_KEY,SELECTED_CONFIG_KEY}=require('../src/java/workbench'),F=require('./java-workbench-fixture');
 const {pathToFileURL}=require('node:url');
 const {createHash}=require('node:crypto');
+const {spawnSync}=require('node:child_process');
 const {reviewProjectSelection}=require('../src/java/project-import');
 
 test('workspace model reset waits for managed run shutdown before scheduling a new project read',async t=>{
@@ -97,6 +98,29 @@ test('Java Projects keeps a cloned project with a changed model visible for expl
  assert.equal(s.requests.some(request=>request.name==='java.project.changeImportedProjects'),false);
 });
 
+test('Java Projects labels a source-only clone index without offering another Gradle import', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,origin:'clone',selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'source-indexed'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ s.vscode.commands.executeCommand=async()=>{};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0];
+ assert.equal(status.state,'source-indexed');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java source index active');
+ assert.deepEqual(api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item).label),
+  ['Detach Source Index','Stop Java Import']);
+ assert.equal(persisted.size,1);
+});
+
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
  const requestWorkspaceCommand=s.java.requestWorkspaceCommand.bind(s.java);
@@ -182,27 +206,41 @@ test('header run configuration selection persists and expires after edit or remo
 });
 
 function runAnythingPicker(vscode) {
- const shown = new vscode.EventEmitter(), context = new Map();
+ const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [],
+  httpRequests = [], httpRuns = [];
  vscode.QuickPickItemKind = { Separator: -1 };
+ vscode.ThemeIcon = class { constructor(id) { this.id = id; } };
  vscode.commands.executeCommand = async (command, key, value) => {
-  assert.equal(command, 'setContext');
-  context.set(key, value);
+  if (command === 'setContext') context.set(key, value);
+  else if (command === 'workbench.action.showCommands' || command === 'workbench.action.openRecent') routes.push(command);
+  else if (command === 'rocketbrain.http.listNamedRequests') return httpRequests.slice();
+  else if (command === 'rocketbrain.http.runNamedRequest') httpRuns.push(key);
+  else throw Error('Unexpected Run Anything command ' + command);
+ };
+ vscode.window.createTerminal = options => {
+  const terminal = { options, shown: false, text: undefined, show() { this.shown = true; },
+   sendText(value) { this.text = value; } };
+  terminals.push(terminal);
+  return terminal;
  };
  vscode.window.createQuickPick = () => {
-  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter();
+  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter(), changed = new vscode.EventEmitter(), button = new vscode.EventEmitter();
   return {
    activeItems: [], selectedItems: [],
-   onDidAccept: accepted.event, onDidHide: hidden.event,
+   onDidAccept: accepted.event, onDidHide: hidden.event, onDidChangeValue: changed.event,
+   onDidTriggerButton: button.event,
    show() { shown.fire(this); }, hide() { hidden.fire(); },
+   type(value) { this.value = value; changed.fire(value); },
+   pressContextButton() { button.fire(this.buttons[0]); },
    focus(label) { this.activeItems = this.items.filter(item => item.label === label); },
    choose(label) { this.focus(label); this.selectedItems = this.activeItems; accepted.fire(); },
-   dispose() { accepted.dispose(); hidden.dispose(); }
+   dispose() { accepted.dispose(); hidden.dispose(); changed.dispose(); button.dispose(); }
   };
  };
  const next = () => new Promise(resolve => {
   const sub = shown.event(picker => { sub.dispose(); resolve(picker); });
  });
- return { next, context };
+ return { next, context, routes, terminals, httpRequests, httpRuns };
 }
 
 test('Run Anything selects saved Java runs, Shift dispatches debug, and Maven accepts known goals', async t => {
@@ -263,6 +301,165 @@ test('Run Anything discovers Gradle only after a selection, searches exact obser
  await result;
  assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), false);
  assert.equal(s.specs.length, 2);
+});
+
+test('Run Anything routes explicit ?, open, and terminal input while Escape runs nothing', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('?');
+ popup.choose('? List Commands');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('open');
+ popup.choose('open Recent Projects');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands', 'workbench.action.openRecent']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals.length, 0, 'typing alone must not execute a command');
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 0, 'Escape must not execute a command');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.root, 'src', 'Main.java') } } };
+ s.vscode.workspace.getWorkspaceFolder = () => ({ uri: { fsPath: path.join(f.root, 'src') } });
+ popup.choose('echo rocketbrain-run-anything-fixture');
+ await result;
+ assert.equal(picker.terminals.length, 1);
+ assert.equal(picker.terminals[0].shown, true);
+ assert.equal(picker.terminals[0].text, 'echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals[0].options.cwd, path.join(f.root, 'src'));
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo blocked-after-trust-change');
+ s.vscode.workspace.isTrusted = false;
+ popup.choose('echo blocked-after-trust-change');
+ await result;
+ assert.equal(picker.terminals.length, 1, 'a command must not run after trust is removed');
+ assert.ok(s.messages.some(message => message.includes('Trust the workspace')));
+});
+
+test('Run Anything chooses a working directory inside the popup and Alt runs from the active file directory', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const second = path.join(f.parent, 'second-workspace');
+ fs.mkdirSync(second);
+ s.vscode.workspace.workspaceFolders.push({ name: 'Second Workspace', uri: { fsPath: second } });
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const alt = s.commands.get('rocketbrain.java.workbench.runAnythingCurrentFile');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('echo chosen-directory');
+ assert.match(popup.buttons[0].tooltip, /Working directory:/);
+ popup.pressContextButton();
+ assert.equal(popup.items.some(item => item.label === 'Second Workspace'), true);
+ popup.choose('Second Workspace');
+ assert.equal(popup.value, 'echo chosen-directory');
+ popup.choose('echo chosen-directory');
+ await result;
+ assert.equal(picker.terminals[0].options.cwd, second);
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.source, 'Main.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo current-file-directory');
+ popup.focus('echo current-file-directory');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[1].options.cwd, f.source);
+ assert.equal(picker.terminals[1].text, 'echo current-file-directory');
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.parent, 'outside.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo outside-file');
+ popup.focus('echo outside-file');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[2].options.cwd, f.root, 'Alt must not move a trusted command outside the workspace');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.pressContextButton();
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 3, 'Escape from the context selector must not run a command');
+});
+
+test('Run Anything lists named HTTP requests and Shift chooses an environment before sending', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const named = { uri: 'file:///workspace/requests.http', name: 'Read health', label: 'Read health',
+  method: 'GET', offset: 7, digest: 'a'.repeat(64) };
+ picker.httpRequests.push(named);
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const shift = s.commands.get('rocketbrain.java.workbench.runAnythingDebug');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ assert.equal(popup.items.some(item => item.label === 'Read health' && item.description === 'HTTP GET'), true);
+ popup.choose('Read health');
+ await result;
+ assert.deepEqual(picker.httpRuns[0], { ...named, approved: true, chooseEnvironment: false });
+
+ ready = picker.next(); result = show(); popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ popup.focus('Read health');
+ await shift();
+ await result;
+ assert.deepEqual(picker.httpRuns[1], { ...named, approved: true, chooseEnvironment: true });
+});
+
+test('desktop Run Anything catalog dispatches exact rows, validates directories, and rejects stale sessions', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),picker=runAnythingPicker(s.vscode);
+ const workbench=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});
+ t.after(()=>workbench.dispose());
+ await workbench.refresh();
+ const saved=await workbench.saveRunConfiguration({projectUri:f.uri,name:'Run fixture',mainClass:'demo.Main'});
+ const show=s.commands.get('rocketbrain.java.workbench.runAnything');
+ const catalog=s.commands.get('rocketbrain.java.workbench.runAnythingCatalog');
+ const execute=s.commands.get('rocketbrain.java.workbench.runAnythingExecute');
+ const originalExecute=s.vscode.commands.executeCommand;
+ s.vscode.commands.executeCommand=async(command,...args)=>
+  command==='rocketbrain.desktop.runAnythingDialog'?'opened':originalExecute(command,...args);
+ assert.equal(await show(),'opened','standalone command routes to the desktop popup');
+ const first=await catalog(),run=first.rows.find(row=>row.kind==='configuration'&&row.label==='Run fixture');
+ const build=first.rows.find(row=>row.kind==='task');
+ assert.ok(run&&build);
+ assert.equal(first.defaultDirectory,f.root);
+ assert.ok(first.directories.some(row=>row.contextRoot===f.root));
+ assert.equal(await execute({sessionId:first.sessionId,rowId:build.id,debug:true}),null);
+ assert.equal(s.specs.length+s.starts.length,0,'Shift is unavailable for build tasks');
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id,
+  selectedDirectory:path.join(f.parent,'outside'),debug:false}),null);
+ assert.equal(s.starts.length,0,'the selected directory must still belong to the listed workspace');
+ await execute({sessionId:first.sessionId,rowId:run.id,debug:true});
+ assert.equal(s.starts.length,1);
+ assert.equal(s.starts[0].configuration.noDebug,false);
+ assert.equal(s.starts[0].configuration.name,'Run fixture');
+ await workbench.stop();
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id}),null,'a session is single use');
+ const second=await catalog();
+ await execute({sessionId:second.sessionId,commandLine:'echo desktop-fixture',selectedDirectory:f.root});
+ assert.equal(picker.terminals.length,1);
+ assert.equal(picker.terminals[0].text,'echo desktop-fixture');
+ assert.equal(picker.terminals[0].options.cwd,f.root);
+ const stale=await catalog();
+ s.foldersChanged.fire([]);
+ assert.equal(await execute({sessionId:stale.sessionId,commandLine:'echo stale'}),null);
+ assert.equal(picker.terminals.length,1,'a workspace change invalidates the catalog');
+ assert.ok(saved.id);
 });
 
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{
@@ -341,6 +538,48 @@ test('project metadata excludes outside roots and refuses oversized source and m
 test('logical browsing bounds deep directories even when they contain no Java files',async t=>{const f=F.fixture(t),s=F.fakeVscode(f);fs.mkdirSync(path.join(f.source,...Array(65).fill('d')),{recursive:true});await assert.rejects(M.collectProjects({folders:s.vscode.workspace.workspaceFolders,request:s.java.requestWorkspaceCommand}),/64 directory levels/);});
 test('Maven goals parse only local declared plugin executions and never expand XML entities',t=>{const f=F.fixture(t),p={root:f.root};fs.writeFileSync(path.join(f.root,'pom.xml'),'<project><properties><plugin.version>1.2.3</plugin.version></properties><build><plugins><plugin><groupId>example</groupId><artifactId>tool</artifactId><version>${plugin.version}</version><executions><execution><goals><goal>check</goal></goals></execution></executions></plugin></plugins></build></project>');const tasks=T.mavenTasks(p);assert.ok(tasks.some(t=>t.name==='compile'));assert.ok(tasks.some(t=>t.name==='example:tool:1.2.3:check'));fs.writeFileSync(path.join(f.root,'pom.xml'),'<!DOCTYPE project [<!ENTITY x SYSTEM "file:///private">]><project/>');assert.throws(()=>T.mavenTasks(p),/entity|DTD/);});
 test('build specs use direct independent Java launchers and observed finite task names',t=>{const f=F.fixture(t),project={root:f.root,uri:f.uri,name:'fixture',jdk:f.javaHome,tool:'maven'},spec=T.buildSpec(project,{mavenHome:f.mavenHome},['compile']);assert.equal(path.basename(spec.command),process.platform==='win32'?'java.exe':'java');assert.ok(spec.args.includes('org.codehaus.plexus.classworlds.launcher.Launcher'));assert.equal(Object.hasOwn(spec,'shell'),false);assert.throws(()=>T.buildSpec(project,{mavenHome:f.mavenHome},['compile;echo evil']),/unsupported name/);fs.writeFileSync(path.join(f.javaHome,'release'),'JAVA_VERSION="25.0.5"\nIMPLEMENTOR="JetBrains"');assert.throws(()=>T.buildSpec(project,{mavenHome:f.mavenHome},['compile']),/independent/);});
+test('Maven Runner JRE selects the JVM and JAVA_HOME for goals without changing Gradle',t=>{
+ const f=F.fixture(t),runnerJdk=path.join(f.parent,'runner-jdk');fs.cpSync(f.javaHome,runnerJdk,{recursive:true});
+ const project={root:f.root,uri:f.uri,name:'fixture',jdk:f.javaHome,tool:'maven'};
+ const tools={javaHome:f.javaHome,mavenHome:f.mavenHome,mavenRunnerJavaHome:runnerJdk};
+ const spec=T.buildSpec(project,tools,['compile']);
+ assert.equal(spec.command,path.join(runnerJdk,'bin',process.platform==='win32'?'java.exe':'java'));
+ assert.equal(spec.env.JAVA_HOME,runnerJdk);
+ assert.equal(T.buildSpec(project,{javaHome:f.javaHome,mavenHome:f.mavenHome,mavenRunnerJavaHome:''},['compile']).env.JAVA_HOME,f.javaHome);
+ assert.equal(T.buildSpec({...project,tool:'gradle'}, {...tools,gradleHome:f.gradleHome},[':classes']).env.JAVA_HOME,f.javaHome);
+ assert.throws(()=>T.buildSpec(project,{...tools,mavenRunnerJavaHome:path.join(f.parent,'missing')},['compile']),/ENOENT/);
+ assert.throws(()=>T.buildSpec(project,{...tools,mavenRunnerJavaHome:42},['compile']),/absolute JDK path/);
+ fs.writeFileSync(path.join(runnerJdk,'release'),'JAVA_VERSION="25.0.5"\nIMPLEMENTOR="JetBrains"');
+ assert.throws(()=>T.buildSpec(project,tools,['compile']),/independent/);
+});
+test('Java Projects Maven task uses the configured Runner JRE',async t=>{
+ const f=F.fixture(t),runnerJdk=path.join(f.parent,'runner-jdk');fs.cpSync(f.javaHome,runnerJdk,{recursive:true});
+ const s=F.fakeVscode(f),original=s.vscode.workspace.getConfiguration;
+ s.vscode.workspace.getConfiguration=()=>({get:(key,fallback)=>key==='mavenRunnerJavaHome'?runnerJdk:original().get(key,fallback)});
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());
+ await api.refresh();const task=(await api.discoverTasks({projectUri:f.uri})).find(item=>item.name==='compile');
+ assert.ok(task);await api.runTask({projectUri:f.uri,taskId:task.id,allowProjectExecution:true});
+ assert.equal(s.specs.at(-1).env.JAVA_HOME,runnerJdk);
+});
+test('explicit Maven task uses the project wrapper and project JDK',t=>{
+ const f=F.fixture(t),root=path.join(f.parent,'workspace & wrapper');
+ fs.mkdirSync(path.join(root,'.mvn','wrapper'),{recursive:true});
+ fs.writeFileSync(path.join(root,'pom.xml'),'<project><modelVersion>4.0.0</modelVersion></project>');
+ fs.writeFileSync(path.join(root,'.mvn','wrapper','maven-wrapper.properties'),
+  'distributionUrl=https://example.invalid/apache-maven-bin.zip\n');
+ const script=path.join(root,process.platform==='win32'?'mvnw.cmd':'mvnw');
+ if(process.platform==='win32')fs.writeFileSync(script,'@echo off\r\nif not defined JAVA_HOME exit /b 8\r\n> "%~dp0wrapper-ran.txt" echo %*\r\nexit /b 0\r\n');
+ else {fs.writeFileSync(script,'#!/bin/sh\nprintf "%s\\n" "$JAVA_HOME" "$*" > "$(dirname "$0")/wrapper-ran.txt"\n');fs.chmodSync(script,0o755);}
+ const project={root,uri:pathToFileURL(root).href,name:'wrapper fixture',jdk:f.javaHome,tool:'maven'};
+ const spec=T.buildSpec(project,{mavenDistribution:'wrapper'},['compile']);
+ const result=spawnSync(spec.command,spec.args,{cwd:spec.cwd,env:spec.env,windowsHide:true,encoding:'utf8',timeout:10000});
+ assert.equal(result.status,0,result.stderr||result.error?.message);
+ const lines=fs.readFileSync(path.join(root,'wrapper-ran.txt'),'utf8');
+ assert.match(lines,/--batch-mode --no-transfer-progress compile/);
+ assert.equal(spec.env.JAVA_HOME,f.javaHome);
+ fs.unlinkSync(path.join(root,'.mvn','wrapper','maven-wrapper.properties'));
+ assert.throws(()=>T.buildSpec(project,{mavenDistribution:'wrapper'},['compile']),/wrapper properties/);
+});
 test('native Java Projects view exposes logical nodes and its source command resolves private current items',async t=>{const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());const snap=await api.refresh();assert.deepEqual(s.views,['rocketbrain.javaProjects']);const project=api.getTreeChildren()[0],sources=api.getTreeChildren(project.id)[0],root=api.getTreeChildren(sources.id)[0],pkg=api.getTreeChildren(root.id)[0],file=api.getTreeChildren(pkg.id)[0];assert.equal(s.provider.getTreeItem(pkg).label,'demo');assert.equal(s.provider.getTreeItem(file).contextValue,'rocketbrainJavaFile');const opened=await s.commands.get('rocketbrain.java.workbench.openSource')(file.id);assert.match(opened.getText(),/class Main/);assert.equal(await s.commands.get('rocketbrain.java.workbench.openSource')({path:'/private'}),null);assert.ok(snap.projects[0].libraries.length);});
 test('task discovery and runs require explicit execution and reject a changed build after observation',async t=>{const f=F.fixture(t,{tool:'gradle'}),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());await api.refresh();await assert.rejects(api.discoverTasks({projectUri:f.uri}),/executes/);const tasks=await api.discoverTasks({projectUri:f.uri,allowProjectExecution:true});assert.ok(tasks.some(t=>t.name===':classes'));assert.equal(s.specs.length,1);assert.equal((await api.runTask({projectUri:f.uri,taskId:tasks[0].id,allowProjectExecution:true})).state,'succeeded');fs.appendFileSync(path.join(f.root,'build.gradle'),'\n// changed');await assert.rejects(api.runTask({projectUri:f.uri,taskId:tasks[0].id,allowProjectExecution:true}),/changed/);});
 test('managed Desktop runs retain their own console, hide environment secrets and stop only the marked session',async t=>{const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});t.after(()=>api.dispose());await api.refresh();const config=await api.saveRunConfiguration({projectUri:f.uri,name:'Daily app',mainClass:'demo.Main',args:['one argument'],env:{DATABASE_PASSWORD:'fixture-private-value'}});assert.equal(JSON.stringify(s.state.get(CONFIG_KEY)).includes('fixture-private-value'),false);assert.equal(JSON.stringify(api.getSnapshot()).includes('fixture-private-value'),false);assert.ok([...s.secrets.values()].some(v=>v.includes('fixture-private-value')));const run=await api.start({configurationId:config.id,debug:false});assert.equal(s.starts[0].options.noDebug,true);assert.equal(s.starts[0].configuration.internalConsoleOptions,'neverOpen');assert.equal(s.starts[0].configuration.env.DATABASE_PASSWORD,'fixture-private-value');assert.equal(run.state,'running');await api.stop({runId:run.runId});assert.deepEqual(s.stops,['debug-1']);assert.equal(api.getSnapshot().runs.length,0);});

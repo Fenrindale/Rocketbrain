@@ -1,0 +1,3589 @@
+{
+  "asOf": "2026-12-05",
+  "sourceStage": "0.83 base",
+  "sourceRevision": "3b3c37355b6416b2654cb473cac65af65c436759",
+  "sourceVersion": "0.234.0",
+  "sourceSha256": {
+    "keyboard": "dfdf55f1cf1b6e8e54ba789dfea7837580ccef45f5b0437e0a3edafdddde925c",
+    "manifest": "688cb1111094869ebe2a73e8f73b65f56ea310c7a7bb885d49071ea28dc71c8f"
+  },
+  "unit": "selected product + action + Windows input; not the full installed default keymap",
+  "sourceFiles": [
+    "docs/windows-keymap-audit.json",
+    "desktop/keyboard-defaults.cjs",
+    "desktop/editor-input.cjs",
+    "desktop/patch-workbench.cjs",
+    "package.json"
+  ],
+  "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; probe native-command retention with synthetic entries only.",
+  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Synthetic native entries do not prove key presence or precedence in Code OSS. The old ledger linked/windowsVerified flags are historical only.",
+  "summary": {
+    "denominator": 400,
+    "products": {
+      "idea": 206,
+      "datagrip": 194
+    },
+    "productStates": {
+      "idea": {
+        "desktop-binding-declared": 165,
+        "desktop-digit-family-declared": 2,
+        "desktop-gesture-gated-binding-declared": 2,
+        "mouse-patch-present-input-unverified": 4,
+        "native-command-retained-key-unverified": 31,
+        "retained-extension-binding-declared": 2
+      },
+      "datagrip": {
+        "desktop-binding-declared": 153,
+        "desktop-digit-family-declared": 2,
+        "desktop-gesture-gated-binding-declared": 2,
+        "mouse-patch-present-input-unverified": 4,
+        "native-command-retained-key-unverified": 31,
+        "retained-extension-binding-declared": 2
+      }
+    },
+    "commandDriftRows": 15,
+    "states": {
+      "desktop-binding-declared": 318,
+      "desktop-digit-family-declared": 4,
+      "desktop-gesture-gated-binding-declared": 4,
+      "mouse-patch-present-input-unverified": 8,
+      "native-command-retained-key-unverified": 62,
+      "retained-extension-binding-declared": 4
+    },
+    "currentInstalledInputAndOutcomeVerified": 0,
+    "nativePairedOutcomeVerified": 0
+  },
+  "rows": [
+    {
+      "id": "I001",
+      "product": "idea",
+      "key": "Double Shift",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.searchEverywhere"
+      ]
+    },
+    {
+      "id": "I002",
+      "product": "idea",
+      "key": "Ctrl+Shift+A",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.findAction"
+      ]
+    },
+    {
+      "id": "I003",
+      "product": "idea",
+      "key": "Alt+1",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.focusProjectToolWindow"
+      ]
+    },
+    {
+      "id": "I004",
+      "product": "idea",
+      "key": "Ctrl+Shift+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.workbench.rebuildProject"
+      ]
+    },
+    {
+      "id": "I005",
+      "product": "idea",
+      "key": "Alt+Enter",
+      "state": "retained-extension-binding-declared",
+      "matchedCommands": [
+        "editor.action.quickFix"
+      ]
+    },
+    {
+      "id": "I006",
+      "product": "idea",
+      "key": "Ctrl+E",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.recentFiles"
+      ]
+    },
+    {
+      "id": "I007",
+      "product": "idea",
+      "key": "Alt+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.findUsages"
+      ]
+    },
+    {
+      "id": "I008",
+      "product": "idea",
+      "key": "Alt+F1",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.project.selectIn"
+      ]
+    },
+    {
+      "id": "I009",
+      "product": "idea",
+      "key": "Ctrl+Alt+S",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.settingsDialog"
+      ]
+    },
+    {
+      "id": "I010",
+      "product": "idea",
+      "key": "Alt+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.generateMembers"
+      ]
+    },
+    {
+      "id": "I011",
+      "product": "idea",
+      "key": "Double Ctrl",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.workbench.runAnything"
+      ]
+    },
+    {
+      "id": "I012",
+      "product": "idea",
+      "key": "Alt+Shift+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.workbench.debug"
+      ]
+    },
+    {
+      "id": "I013",
+      "product": "idea",
+      "key": "Ctrl+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.debug.action.focusBreakpointsView"
+      ]
+    },
+    {
+      "id": "I014",
+      "product": "idea",
+      "key": "Ctrl+Alt+F5",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.attachProcess"
+      ]
+    },
+    {
+      "id": "I015",
+      "product": "idea",
+      "key": "Alt+`",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.vcsOperationsPopup"
+      ]
+    },
+    {
+      "id": "I016",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.refactor"
+      ]
+    },
+    {
+      "id": "I017",
+      "product": "idea",
+      "key": "Ctrl+Alt+L",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.formatDocument",
+        "editor.action.formatSelection"
+      ]
+    },
+    {
+      "id": "I018",
+      "product": "idea",
+      "key": "Ctrl+Alt+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.newNearbyFile",
+        "rocketbrain.project.newInSelectedDirectory"
+      ]
+    },
+    {
+      "id": "I019",
+      "product": "idea",
+      "key": "Ctrl+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.workbench.build"
+      ]
+    },
+    {
+      "id": "I020",
+      "product": "idea",
+      "key": "Ctrl+X",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I021",
+      "product": "idea",
+      "key": "Ctrl+C",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I022",
+      "product": "idea",
+      "key": "Ctrl+V",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I023",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.pasteAsText"
+      ]
+    },
+    {
+      "id": "I024",
+      "product": "idea",
+      "key": "Ctrl+Shift+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.pasteFromHistory"
+      ]
+    },
+    {
+      "id": "I025",
+      "product": "idea",
+      "key": "Ctrl+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.copyActiveFilePath",
+        "rocketbrain.desktop.copySelectedFilePath"
+      ]
+    },
+    {
+      "id": "I026",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.copyReference",
+        "rocketbrain.project.copyReference"
+      ]
+    },
+    {
+      "id": "I027",
+      "product": "idea",
+      "key": "Ctrl+S",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.files.saveAll"
+      ]
+    },
+    {
+      "id": "I028",
+      "product": "idea",
+      "key": "Ctrl+Z",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I029",
+      "product": "idea",
+      "key": "Ctrl+Shift+Z",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "redo"
+      ]
+    },
+    {
+      "id": "I030",
+      "product": "idea",
+      "key": "Tab",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I031",
+      "product": "idea",
+      "key": "Shift+Tab",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I032",
+      "product": "idea",
+      "key": "Ctrl+Alt+I",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.reindentLines"
+      ]
+    },
+    {
+      "id": "I033",
+      "product": "idea",
+      "key": "Shift+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertLineAfter"
+      ]
+    },
+    {
+      "id": "I034",
+      "product": "idea",
+      "key": "Ctrl+Alt+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertLineBefore"
+      ]
+    },
+    {
+      "id": "I035",
+      "product": "idea",
+      "key": "Ctrl+Y",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.deleteLines"
+      ]
+    },
+    {
+      "id": "I036",
+      "product": "idea",
+      "key": "Ctrl+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.joinLines"
+      ]
+    },
+    {
+      "id": "I037",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.duplicateSelection"
+      ]
+    },
+    {
+      "id": "I038",
+      "product": "idea",
+      "key": "Ctrl+Shift+U",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.toggleCase"
+      ]
+    },
+    {
+      "id": "I039",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.scratchFile"
+      ]
+    },
+    {
+      "id": "I040",
+      "product": "idea",
+      "key": "Shift+F4",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.copyEditorToNewWindow"
+      ]
+    },
+    {
+      "id": "I041",
+      "product": "idea",
+      "key": "Alt+Shift+.",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.fontZoomIn"
+      ]
+    },
+    {
+      "id": "I042",
+      "product": "idea",
+      "key": "Alt+Shift+Comma",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.fontZoomOut"
+      ]
+    },
+    {
+      "id": "I043",
+      "product": "idea",
+      "key": "Ctrl+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I044",
+      "product": "idea",
+      "key": "Ctrl+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I045",
+      "product": "idea",
+      "key": "Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I046",
+      "product": "idea",
+      "key": "End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I047",
+      "product": "idea",
+      "key": "Ctrl+Shift+M",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.jumpToBracket"
+      ]
+    },
+    {
+      "id": "I048",
+      "product": "idea",
+      "key": "Ctrl+[",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.blockStart"
+      ]
+    },
+    {
+      "id": "I049",
+      "product": "idea",
+      "key": "Ctrl+]",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.blockEnd"
+      ]
+    },
+    {
+      "id": "I050",
+      "product": "idea",
+      "key": "Alt+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.nextMethod"
+      ]
+    },
+    {
+      "id": "I051",
+      "product": "idea",
+      "key": "Alt+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.previousMethod"
+      ]
+    },
+    {
+      "id": "I052",
+      "product": "idea",
+      "key": "Ctrl+Page Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "I053",
+      "product": "idea",
+      "key": "Ctrl+Page Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "I054",
+      "product": "idea",
+      "key": "Page Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I055",
+      "product": "idea",
+      "key": "Page Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I056",
+      "product": "idea",
+      "key": "Ctrl+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I057",
+      "product": "idea",
+      "key": "Ctrl+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I058",
+      "product": "idea",
+      "key": "Ctrl+A",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I059",
+      "product": "idea",
+      "key": "Shift+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I060",
+      "product": "idea",
+      "key": "Shift+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I061",
+      "product": "idea",
+      "key": "Ctrl+Shift+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I062",
+      "product": "idea",
+      "key": "Ctrl+Shift+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I063",
+      "product": "idea",
+      "key": "Shift+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I064",
+      "product": "idea",
+      "key": "Shift+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I065",
+      "product": "idea",
+      "key": "Shift+Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I066",
+      "product": "idea",
+      "key": "Shift+Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I067",
+      "product": "idea",
+      "key": "Ctrl+Shift+[",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.selectToBlockStart"
+      ]
+    },
+    {
+      "id": "I068",
+      "product": "idea",
+      "key": "Ctrl+Shift+]",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.selectToBlockEnd"
+      ]
+    },
+    {
+      "id": "I069",
+      "product": "idea",
+      "key": "Ctrl+Shift+Page Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "I070",
+      "product": "idea",
+      "key": "Ctrl+Shift+Page Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "I071",
+      "product": "idea",
+      "key": "Shift+Page Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I072",
+      "product": "idea",
+      "key": "Shift+Page Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I073",
+      "product": "idea",
+      "key": "Ctrl+Shift+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I074",
+      "product": "idea",
+      "key": "Ctrl+Shift+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I075",
+      "product": "idea",
+      "key": "Ctrl+W",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.smartSelect.expand"
+      ]
+    },
+    {
+      "id": "I076",
+      "product": "idea",
+      "key": "Ctrl+Shift+W",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.smartSelect.shrink"
+      ]
+    },
+    {
+      "id": "I077",
+      "product": "idea",
+      "key": "Ctrl+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfold"
+      ]
+    },
+    {
+      "id": "I078",
+      "product": "idea",
+      "key": "Ctrl+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.fold"
+      ]
+    },
+    {
+      "id": "I079",
+      "product": "idea",
+      "key": "Ctrl+Alt+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfoldRecursively"
+      ]
+    },
+    {
+      "id": "I080",
+      "product": "idea",
+      "key": "Ctrl+Alt+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.foldRecursively"
+      ]
+    },
+    {
+      "id": "I081",
+      "product": "idea",
+      "key": "Ctrl+Shift+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfoldAll"
+      ]
+    },
+    {
+      "id": "I082",
+      "product": "idea",
+      "key": "Ctrl+Shift+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.foldAll"
+      ]
+    },
+    {
+      "id": "I083",
+      "product": "idea",
+      "key": "Ctrl+.",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.createFoldingRangeFromSelection"
+      ]
+    },
+    {
+      "id": "I084",
+      "product": "idea",
+      "key": "Alt+Shift+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I085",
+      "product": "idea",
+      "key": "Alt+Shift+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.toggleColumnSelection"
+      ]
+    },
+    {
+      "id": "I086",
+      "product": "idea",
+      "key": "Double Ctrl + Up",
+      "state": "desktop-gesture-gated-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorAbove"
+      ]
+    },
+    {
+      "id": "I087",
+      "product": "idea",
+      "key": "Double Ctrl + Down",
+      "state": "desktop-gesture-gated-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorBelow"
+      ]
+    },
+    {
+      "id": "I088",
+      "product": "idea",
+      "key": "Alt+Shift+G",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorAtEndOfEachLineSelected"
+      ]
+    },
+    {
+      "id": "I089",
+      "product": "idea",
+      "key": "Alt+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.addSelectionToNextFindMatch"
+      ]
+    },
+    {
+      "id": "I090",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.selectHighlights"
+      ]
+    },
+    {
+      "id": "I091",
+      "product": "idea",
+      "key": "Alt+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.deselectLastOccurrence"
+      ]
+    },
+    {
+      "id": "I092",
+      "product": "idea",
+      "key": "Alt+Shift+Middle-Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I093",
+      "product": "idea",
+      "key": "Alt+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I094",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I095",
+      "product": "idea",
+      "key": "Ctrl+Space",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I096",
+      "product": "idea",
+      "key": "Ctrl+Shift+Space",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.completeExpectedValue"
+      ]
+    },
+    {
+      "id": "I097",
+      "product": "idea",
+      "key": "Ctrl+Alt+Space",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.secondBasicCompletion"
+      ]
+    },
+    {
+      "id": "I098",
+      "product": "idea",
+      "key": "Ctrl+Shift+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.completeStatement"
+      ]
+    },
+    {
+      "id": "I099",
+      "product": "idea",
+      "key": "Ctrl+P",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.triggerParameterHints"
+      ]
+    },
+    {
+      "id": "I100",
+      "product": "idea",
+      "key": "Ctrl+Q",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.showHover"
+      ]
+    },
+    {
+      "id": "I101",
+      "product": "idea",
+      "key": "Ctrl+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.moveStatementUp"
+      ]
+    },
+    {
+      "id": "I102",
+      "product": "idea",
+      "key": "Ctrl+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.moveStatementDown"
+      ]
+    },
+    {
+      "id": "I103",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.moveElementLeft"
+      ]
+    },
+    {
+      "id": "I104",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.moveElementRight"
+      ]
+    },
+    {
+      "id": "I105",
+      "product": "idea",
+      "key": "Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.moveLinesUpAction"
+      ]
+    },
+    {
+      "id": "I106",
+      "product": "idea",
+      "key": "Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.moveLinesDownAction"
+      ]
+    },
+    {
+      "id": "I107",
+      "product": "idea",
+      "key": "Ctrl+/",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.commentLine"
+      ]
+    },
+    {
+      "id": "I108",
+      "product": "idea",
+      "key": "Ctrl+Shift+/",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.blockComment"
+      ]
+    },
+    {
+      "id": "I109",
+      "product": "idea",
+      "key": "Ctrl+Alt+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.surroundSelection"
+      ]
+    },
+    {
+      "id": "I110",
+      "product": "idea",
+      "key": "Ctrl+G",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.gotoLine"
+      ]
+    },
+    {
+      "id": "I111",
+      "product": "idea",
+      "key": "Ctrl+Tab",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.switchEditorOrTool"
+      ]
+    },
+    {
+      "id": "I112",
+      "product": "idea",
+      "key": "Alt+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.recentChanges"
+      ]
+    },
+    {
+      "id": "I113",
+      "product": "idea",
+      "key": "Ctrl+Shift+Backspace",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateToLastEditLocation"
+      ]
+    },
+    {
+      "id": "I114",
+      "product": "idea",
+      "key": "Ctrl+Alt+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateBack"
+      ]
+    },
+    {
+      "id": "I115",
+      "product": "idea",
+      "key": "Ctrl+Alt+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateForward"
+      ]
+    },
+    {
+      "id": "I116",
+      "product": "idea",
+      "key": "Alt+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.nextEditor"
+      ]
+    },
+    {
+      "id": "I117",
+      "product": "idea",
+      "key": "Alt+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.previousEditor"
+      ]
+    },
+    {
+      "id": "I118",
+      "product": "idea",
+      "key": "F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.toggle"
+      ]
+    },
+    {
+      "id": "I119",
+      "product": "idea",
+      "key": "Ctrl+Shift+[digit]",
+      "state": "desktop-digit-family-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.toggle0",
+        "rocketbrain.bookmarks.toggle1",
+        "rocketbrain.bookmarks.toggle2",
+        "rocketbrain.bookmarks.toggle3",
+        "rocketbrain.bookmarks.toggle4",
+        "rocketbrain.bookmarks.toggle5",
+        "rocketbrain.bookmarks.toggle6",
+        "rocketbrain.bookmarks.toggle7",
+        "rocketbrain.bookmarks.toggle8",
+        "rocketbrain.bookmarks.toggle9"
+      ]
+    },
+    {
+      "id": "I120",
+      "product": "idea",
+      "key": "Ctrl+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.assign"
+      ]
+    },
+    {
+      "id": "I121",
+      "product": "idea",
+      "key": "Shift+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.show"
+      ]
+    },
+    {
+      "id": "I122",
+      "product": "idea",
+      "key": "Ctrl+[digit]",
+      "state": "desktop-digit-family-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.go0",
+        "rocketbrain.bookmarks.go1",
+        "rocketbrain.bookmarks.go2",
+        "rocketbrain.bookmarks.go3",
+        "rocketbrain.bookmarks.go4",
+        "rocketbrain.bookmarks.go5",
+        "rocketbrain.bookmarks.go6",
+        "rocketbrain.bookmarks.go7",
+        "rocketbrain.bookmarks.go8",
+        "rocketbrain.bookmarks.go9"
+      ]
+    },
+    {
+      "id": "I123",
+      "product": "idea",
+      "key": "Ctrl+Shift+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.showMnemonics"
+      ]
+    },
+    {
+      "id": "I124",
+      "product": "idea",
+      "key": "Alt+2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.view.focus"
+      ]
+    },
+    {
+      "id": "I125",
+      "product": "idea",
+      "key": "Alt+7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "outline.focus"
+      ]
+    },
+    {
+      "id": "I126",
+      "product": "idea",
+      "key": "Alt+3",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "workbench.view.extension.rocketbrain-find-panel"
+      ]
+    },
+    {
+      "id": "I127",
+      "product": "idea",
+      "key": "Ctrl+Alt+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "search.action.focusNextSearchResult",
+        "goToNextReference"
+      ]
+    },
+    {
+      "id": "I128",
+      "product": "idea",
+      "key": "Ctrl+Alt+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "search.action.focusPreviousSearchResult",
+        "goToPreviousReference"
+      ]
+    },
+    {
+      "id": "I129",
+      "product": "idea",
+      "key": "Ctrl+F",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "actions.find"
+      ]
+    },
+    {
+      "id": "I130",
+      "product": "idea",
+      "key": "F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I131",
+      "product": "idea",
+      "key": "Shift+F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I132",
+      "product": "idea",
+      "key": "Ctrl+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.startFindReplaceAction"
+      ]
+    },
+    {
+      "id": "I133",
+      "product": "idea",
+      "key": "Ctrl+Shift+F",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.findInFiles"
+      ]
+    },
+    {
+      "id": "I134",
+      "product": "idea",
+      "key": "Ctrl+Shift+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.replaceInFiles"
+      ]
+    },
+    {
+      "id": "I135",
+      "product": "idea",
+      "key": "Ctrl+F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "I136",
+      "product": "idea",
+      "key": "Ctrl+Shift+N",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.searchEverywhereDialog"
+      ]
+    },
+    {
+      "id": "I137",
+      "product": "idea",
+      "key": "Ctrl+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.fileStructure"
+      ]
+    },
+    {
+      "id": "I138",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+N",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.searchEverywhereDialog"
+      ]
+    },
+    {
+      "id": "I139",
+      "product": "idea",
+      "key": "Ctrl+B",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.goToDeclarationOrUsages"
+      ]
+    },
+    {
+      "id": "I140",
+      "product": "idea",
+      "key": "Ctrl+Shift+B",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.goToTypeDefinition"
+      ]
+    },
+    {
+      "id": "I141",
+      "product": "idea",
+      "key": "Ctrl+Alt+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.referenceSearch.trigger"
+      ]
+    },
+    {
+      "id": "I142",
+      "product": "idea",
+      "key": "Ctrl+U",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.goToSuperMethod"
+      ]
+    },
+    {
+      "id": "I143",
+      "product": "idea",
+      "key": "Ctrl+Alt+B",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.goToImplementation"
+      ]
+    },
+    {
+      "id": "I144",
+      "product": "idea",
+      "key": "Ctrl+Shift+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.goToTest"
+      ]
+    },
+    {
+      "id": "I145",
+      "product": "idea",
+      "key": "Ctrl+Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.highlightUsages"
+      ]
+    },
+    {
+      "id": "I146",
+      "product": "idea",
+      "key": "Ctrl+F1",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.showDiagnostic"
+      ]
+    },
+    {
+      "id": "I147",
+      "product": "idea",
+      "key": "F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.marker.next"
+      ]
+    },
+    {
+      "id": "I148",
+      "product": "idea",
+      "key": "Shift+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.marker.prev"
+      ]
+    },
+    {
+      "id": "I149",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+I",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.runInspectionByName"
+      ]
+    },
+    {
+      "id": "I150",
+      "product": "idea",
+      "key": "Alt+6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.actions.view.problems"
+      ]
+    },
+    {
+      "id": "I151",
+      "product": "idea",
+      "key": "Shift+F10",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.runContextConfiguration"
+      ]
+    },
+    {
+      "id": "I152",
+      "product": "idea",
+      "key": "Alt+Shift+F10",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.pickRunConfiguration"
+      ]
+    },
+    {
+      "id": "I153",
+      "product": "idea",
+      "key": "Shift+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.debugContextConfiguration"
+      ]
+    },
+    {
+      "id": "I154",
+      "product": "idea",
+      "key": "Ctrl+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stop"
+      ]
+    },
+    {
+      "id": "I155",
+      "product": "idea",
+      "key": "F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.continue"
+      ]
+    },
+    {
+      "id": "I156",
+      "product": "idea",
+      "key": "Ctrl+Shift+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stopBackgroundProcesses"
+      ]
+    },
+    {
+      "id": "I157",
+      "product": "idea",
+      "key": "F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepOver"
+      ]
+    },
+    {
+      "id": "I158",
+      "product": "idea",
+      "key": "Alt+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.forceStepOver"
+      ]
+    },
+    {
+      "id": "I159",
+      "product": "idea",
+      "key": "F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepInto"
+      ]
+    },
+    {
+      "id": "I160",
+      "product": "idea",
+      "key": "Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.smartStepInto"
+      ]
+    },
+    {
+      "id": "I161",
+      "product": "idea",
+      "key": "Alt+Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.forceStepInto"
+      ]
+    },
+    {
+      "id": "I162",
+      "product": "idea",
+      "key": "Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepOut"
+      ]
+    },
+    {
+      "id": "I163",
+      "product": "idea",
+      "key": "Alt+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.debug.action.runToCursor"
+      ]
+    },
+    {
+      "id": "I164",
+      "product": "idea",
+      "key": "Ctrl+Alt+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.forceRunToCursor"
+      ]
+    },
+    {
+      "id": "I165",
+      "product": "idea",
+      "key": "Alt+F10",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.callStackTop"
+      ]
+    },
+    {
+      "id": "I166",
+      "product": "idea",
+      "key": "Alt+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.evaluateExpression"
+      ]
+    },
+    {
+      "id": "I167",
+      "product": "idea",
+      "key": "Ctrl+Alt+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.quickEvaluateExpression"
+      ]
+    },
+    {
+      "id": "I168",
+      "product": "idea",
+      "key": "Ctrl+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.toggleLineBreakpoint"
+      ]
+    },
+    {
+      "id": "I169",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.toggleTemporaryBreakpoint"
+      ]
+    },
+    {
+      "id": "I170",
+      "product": "idea",
+      "key": "Ctrl+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.debug.action.editBreakpoint"
+      ]
+    },
+    {
+      "id": "I171",
+      "product": "idea",
+      "key": "Alt+4",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "workbench.view.extension.rocketbrain-java-run"
+      ]
+    },
+    {
+      "id": "I172",
+      "product": "idea",
+      "key": "Alt+5",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "workbench.view.extension.rocketbrain-java-debug"
+      ]
+    },
+    {
+      "id": "I173",
+      "product": "idea",
+      "key": "Alt+8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.servicesTool.focus"
+      ]
+    },
+    {
+      "id": "I174",
+      "product": "idea",
+      "key": "Shift+F6",
+      "state": "retained-extension-binding-declared",
+      "matchedCommands": [
+        "editor.action.rename"
+      ]
+    },
+    {
+      "id": "I175",
+      "product": "idea",
+      "key": "Ctrl+F6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.changeSignature"
+      ]
+    },
+    {
+      "id": "I176",
+      "product": "idea",
+      "key": "Ctrl+Alt+N",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.inlineMethod"
+      ]
+    },
+    {
+      "id": "I177",
+      "product": "idea",
+      "key": "F6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.moveSelected",
+        "rocketbrain.project.moveSelected"
+      ]
+    },
+    {
+      "id": "I178",
+      "product": "idea",
+      "key": "Ctrl+Alt+M",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.extractMethod"
+      ]
+    },
+    {
+      "id": "I179",
+      "product": "idea",
+      "key": "Ctrl+Alt+F",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.extractField"
+      ]
+    },
+    {
+      "id": "I180",
+      "product": "idea",
+      "key": "Ctrl+Alt+P",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.introduceParameter"
+      ]
+    },
+    {
+      "id": "I181",
+      "product": "idea",
+      "key": "Ctrl+Alt+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.extractVariable"
+      ]
+    },
+    {
+      "id": "I182",
+      "product": "idea",
+      "key": "Alt+Delete",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.java.safeDelete"
+      ]
+    },
+    {
+      "id": "I183",
+      "product": "idea",
+      "key": "Ctrl+K",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.vcs.commit.show"
+      ]
+    },
+    {
+      "id": "I184",
+      "product": "idea",
+      "key": "Ctrl+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "git.pull"
+      ]
+    },
+    {
+      "id": "I185",
+      "product": "idea",
+      "key": "Ctrl+Alt+Z",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "git.clean"
+      ]
+    },
+    {
+      "id": "I186",
+      "product": "idea",
+      "key": "Ctrl+Shift+K",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.pushChanges"
+      ]
+    },
+    {
+      "id": "I187",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.editor.nextChange"
+      ]
+    },
+    {
+      "id": "I188",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.editor.previousChange"
+      ]
+    },
+    {
+      "id": "I189",
+      "product": "idea",
+      "key": "Alt+9",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.vcs.log.show"
+      ]
+    },
+    {
+      "id": "I190",
+      "product": "idea",
+      "key": "Alt+0",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.vcs.commit.show"
+      ]
+    },
+    {
+      "id": "I191",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.showSelectedChange"
+      ]
+    },
+    {
+      "id": "I192",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "compareSelected"
+      ]
+    },
+    {
+      "id": "I193",
+      "product": "idea",
+      "key": "F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.nextChange"
+      ]
+    },
+    {
+      "id": "I194",
+      "product": "idea",
+      "key": "Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.previousChange"
+      ]
+    },
+    {
+      "id": "I195",
+      "product": "idea",
+      "key": "Ctrl+Alt+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "diffEditor.revert"
+      ]
+    },
+    {
+      "id": "I196",
+      "product": "idea",
+      "key": "Ctrl+Alt+A",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.acceptRightDiff"
+      ]
+    },
+    {
+      "id": "I197",
+      "product": "idea",
+      "key": "Ctrl+Shift+Tab",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.focusOtherSide"
+      ]
+    },
+    {
+      "id": "I198",
+      "product": "idea",
+      "key": "Ctrl+Shift+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.compareOptions"
+      ]
+    },
+    {
+      "id": "I199",
+      "product": "idea",
+      "key": "Shift+Escape",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.closeSidebar"
+      ]
+    },
+    {
+      "id": "I200",
+      "product": "idea",
+      "key": "Ctrl+Shift+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.toggleToolWindows"
+      ]
+    },
+    {
+      "id": "I201",
+      "product": "idea",
+      "key": "F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.focusLastTool"
+      ]
+    },
+    {
+      "id": "I202",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "I203",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "I204",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "I205",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "I206",
+      "product": "idea",
+      "key": "Alt+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.terminal.toggleTerminal"
+      ]
+    },
+    {
+      "id": "D001",
+      "product": "datagrip",
+      "key": "Double Shift",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.searchEverywhere"
+      ]
+    },
+    {
+      "id": "D002",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+A",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.findAction"
+      ]
+    },
+    {
+      "id": "D003",
+      "product": "datagrip",
+      "key": "Alt+4",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.focusFilesTool"
+      ]
+    },
+    {
+      "id": "D004",
+      "product": "datagrip",
+      "key": "Alt+Enter",
+      "state": "retained-extension-binding-declared",
+      "matchedCommands": [
+        "editor.action.quickFix"
+      ]
+    },
+    {
+      "id": "D005",
+      "product": "datagrip",
+      "key": "Ctrl+E",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.recentFiles"
+      ]
+    },
+    {
+      "id": "D006",
+      "product": "datagrip",
+      "key": "Alt+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.referenceSearch.trigger"
+      ]
+    },
+    {
+      "id": "D007",
+      "product": "datagrip",
+      "key": "Alt+F1",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.database.selectIn"
+      ]
+    },
+    {
+      "id": "D008",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+S",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.settingsDialog"
+      ]
+    },
+    {
+      "id": "D009",
+      "product": "datagrip",
+      "key": "Alt+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.database.generate"
+      ]
+    },
+    {
+      "id": "D010",
+      "product": "datagrip",
+      "key": "Double Ctrl",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.runAnything"
+      ]
+    },
+    {
+      "id": "D011",
+      "product": "datagrip",
+      "key": "Alt+Shift+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.chooseDebugConfiguration"
+      ]
+    },
+    {
+      "id": "D012",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.debug.action.focusBreakpointsView"
+      ]
+    },
+    {
+      "id": "D013",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F5",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.attachProcess"
+      ]
+    },
+    {
+      "id": "D014",
+      "product": "datagrip",
+      "key": "Alt+`",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.vcsOperationsPopup"
+      ]
+    },
+    {
+      "id": "D015",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.refactorThis"
+      ]
+    },
+    {
+      "id": "D016",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+L",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.formatDocument",
+        "editor.action.formatSelection"
+      ]
+    },
+    {
+      "id": "D017",
+      "product": "datagrip",
+      "key": "Ctrl+X",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D018",
+      "product": "datagrip",
+      "key": "Ctrl+C",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D019",
+      "product": "datagrip",
+      "key": "Ctrl+V",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D020",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.pasteAsText"
+      ]
+    },
+    {
+      "id": "D021",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.pasteFromHistory"
+      ]
+    },
+    {
+      "id": "D022",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.copyActiveFilePath",
+        "rocketbrain.desktop.copySelectedFilePath"
+      ]
+    },
+    {
+      "id": "D023",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.copyReference",
+        "rocketbrain.db.copyObjectReference",
+        "rocketbrain.schemaCatalog.copyReference",
+        "rocketbrain.connections.copyReference",
+        "rocketbrain.desktop.copySelectedFileReference"
+      ]
+    },
+    {
+      "id": "D024",
+      "product": "datagrip",
+      "key": "Ctrl+S",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.files.saveAll"
+      ]
+    },
+    {
+      "id": "D025",
+      "product": "datagrip",
+      "key": "Ctrl+Z",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D026",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Z",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "redo"
+      ]
+    },
+    {
+      "id": "D027",
+      "product": "datagrip",
+      "key": "Tab",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D028",
+      "product": "datagrip",
+      "key": "Shift+Tab",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D029",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+I",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.reindentLines"
+      ]
+    },
+    {
+      "id": "D030",
+      "product": "datagrip",
+      "key": "Shift+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertLineAfter"
+      ]
+    },
+    {
+      "id": "D031",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertLineBefore"
+      ]
+    },
+    {
+      "id": "D032",
+      "product": "datagrip",
+      "key": "Ctrl+Y",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.deleteLines"
+      ]
+    },
+    {
+      "id": "D033",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.joinLines"
+      ]
+    },
+    {
+      "id": "D034",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.duplicateSelection"
+      ]
+    },
+    {
+      "id": "D035",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+U",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.toggleCase"
+      ]
+    },
+    {
+      "id": "D036",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.scratchFile"
+      ]
+    },
+    {
+      "id": "D037",
+      "product": "datagrip",
+      "key": "Shift+F4",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.copyEditorToNewWindow"
+      ]
+    },
+    {
+      "id": "D038",
+      "product": "datagrip",
+      "key": "Alt+Shift+.",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.fontZoomIn"
+      ]
+    },
+    {
+      "id": "D039",
+      "product": "datagrip",
+      "key": "Alt+Shift+Comma",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.fontZoomOut"
+      ]
+    },
+    {
+      "id": "D040",
+      "product": "datagrip",
+      "key": "Ctrl+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D041",
+      "product": "datagrip",
+      "key": "Ctrl+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D042",
+      "product": "datagrip",
+      "key": "Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D043",
+      "product": "datagrip",
+      "key": "End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D044",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+M",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.jumpToBracket"
+      ]
+    },
+    {
+      "id": "D045",
+      "product": "datagrip",
+      "key": "Ctrl+[",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.blockStart"
+      ]
+    },
+    {
+      "id": "D046",
+      "product": "datagrip",
+      "key": "Ctrl+]",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.blockEnd"
+      ]
+    },
+    {
+      "id": "D047",
+      "product": "datagrip",
+      "key": "Alt+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.nextRoutine"
+      ]
+    },
+    {
+      "id": "D048",
+      "product": "datagrip",
+      "key": "Alt+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.previousRoutine"
+      ]
+    },
+    {
+      "id": "D049",
+      "product": "datagrip",
+      "key": "Ctrl+Page Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "D050",
+      "product": "datagrip",
+      "key": "Ctrl+Page Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "D051",
+      "product": "datagrip",
+      "key": "Page Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D052",
+      "product": "datagrip",
+      "key": "Page Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D053",
+      "product": "datagrip",
+      "key": "Ctrl+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D054",
+      "product": "datagrip",
+      "key": "Ctrl+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D055",
+      "product": "datagrip",
+      "key": "Ctrl+A",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D056",
+      "product": "datagrip",
+      "key": "Shift+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D057",
+      "product": "datagrip",
+      "key": "Shift+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D058",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Left",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D059",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Right",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D060",
+      "product": "datagrip",
+      "key": "Shift+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D061",
+      "product": "datagrip",
+      "key": "Shift+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D062",
+      "product": "datagrip",
+      "key": "Shift+Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D063",
+      "product": "datagrip",
+      "key": "Shift+Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D064",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+[",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.selectToBlockStart"
+      ]
+    },
+    {
+      "id": "D065",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+]",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.selectToBlockEnd"
+      ]
+    },
+    {
+      "id": "D066",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Page Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "D067",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Page Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "cursorMove"
+      ]
+    },
+    {
+      "id": "D068",
+      "product": "datagrip",
+      "key": "Shift+Page Up",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D069",
+      "product": "datagrip",
+      "key": "Shift+Page Down",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D070",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Home",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D071",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+End",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D072",
+      "product": "datagrip",
+      "key": "Ctrl+W",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.smartSelect.expand"
+      ]
+    },
+    {
+      "id": "D073",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+W",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.smartSelect.shrink"
+      ]
+    },
+    {
+      "id": "D074",
+      "product": "datagrip",
+      "key": "Ctrl+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfold"
+      ]
+    },
+    {
+      "id": "D075",
+      "product": "datagrip",
+      "key": "Ctrl+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.fold"
+      ]
+    },
+    {
+      "id": "D076",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfoldRecursively"
+      ]
+    },
+    {
+      "id": "D077",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.foldRecursively"
+      ]
+    },
+    {
+      "id": "D078",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+NumPad +",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.unfoldAll"
+      ]
+    },
+    {
+      "id": "D079",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+NumPad -",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.foldAll"
+      ]
+    },
+    {
+      "id": "D080",
+      "product": "datagrip",
+      "key": "Ctrl+.",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.createFoldingRangeFromSelection"
+      ]
+    },
+    {
+      "id": "D081",
+      "product": "datagrip",
+      "key": "Alt+Shift+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D082",
+      "product": "datagrip",
+      "key": "Alt+Shift+Insert",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.toggleColumnSelection"
+      ]
+    },
+    {
+      "id": "D083",
+      "product": "datagrip",
+      "key": "Double Ctrl + Up",
+      "state": "desktop-gesture-gated-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorAbove"
+      ]
+    },
+    {
+      "id": "D084",
+      "product": "datagrip",
+      "key": "Double Ctrl + Down",
+      "state": "desktop-gesture-gated-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorBelow"
+      ]
+    },
+    {
+      "id": "D085",
+      "product": "datagrip",
+      "key": "Alt+Shift+G",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.insertCursorAtEndOfEachLineSelected"
+      ]
+    },
+    {
+      "id": "D086",
+      "product": "datagrip",
+      "key": "Alt+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.addSelectionToNextFindMatch"
+      ]
+    },
+    {
+      "id": "D087",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.selectHighlights"
+      ]
+    },
+    {
+      "id": "D088",
+      "product": "datagrip",
+      "key": "Alt+Shift+J",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.deselectLastOccurrence"
+      ]
+    },
+    {
+      "id": "D089",
+      "product": "datagrip",
+      "key": "Alt+Shift+Middle-Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D090",
+      "product": "datagrip",
+      "key": "Alt+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D091",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Click",
+      "state": "mouse-patch-present-input-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D092",
+      "product": "datagrip",
+      "key": "Ctrl+Space",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D093",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Space",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.completeMatchingType"
+      ]
+    },
+    {
+      "id": "D094",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Space",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.secondBasicCompletion"
+      ]
+    },
+    {
+      "id": "D095",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Enter",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.completeStatement"
+      ]
+    },
+    {
+      "id": "D096",
+      "product": "datagrip",
+      "key": "Ctrl+P",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.triggerParameterHints"
+      ]
+    },
+    {
+      "id": "D097",
+      "product": "datagrip",
+      "key": "Ctrl+Q",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.showHover"
+      ]
+    },
+    {
+      "id": "D098",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.moveStatementUp"
+      ]
+    },
+    {
+      "id": "D099",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.moveStatementDown"
+      ]
+    },
+    {
+      "id": "D100",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.moveElementLeft"
+      ]
+    },
+    {
+      "id": "D101",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.moveElementRight"
+      ]
+    },
+    {
+      "id": "D102",
+      "product": "datagrip",
+      "key": "Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.moveLinesUpAction"
+      ]
+    },
+    {
+      "id": "D103",
+      "product": "datagrip",
+      "key": "Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.moveLinesDownAction"
+      ]
+    },
+    {
+      "id": "D104",
+      "product": "datagrip",
+      "key": "Ctrl+/",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.commentLine"
+      ]
+    },
+    {
+      "id": "D105",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+/",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.blockComment"
+      ]
+    },
+    {
+      "id": "D106",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.surroundSelection"
+      ]
+    },
+    {
+      "id": "D107",
+      "product": "datagrip",
+      "key": "Ctrl+G",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.gotoLine"
+      ]
+    },
+    {
+      "id": "D108",
+      "product": "datagrip",
+      "key": "Ctrl+Tab",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.switchEditorOrTool"
+      ]
+    },
+    {
+      "id": "D109",
+      "product": "datagrip",
+      "key": "Alt+Shift+C",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.recentChanges"
+      ]
+    },
+    {
+      "id": "D110",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Backspace",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateToLastEditLocation"
+      ]
+    },
+    {
+      "id": "D111",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateBack"
+      ]
+    },
+    {
+      "id": "D112",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.navigateForward"
+      ]
+    },
+    {
+      "id": "D113",
+      "product": "datagrip",
+      "key": "Alt+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.nextEditor"
+      ]
+    },
+    {
+      "id": "D114",
+      "product": "datagrip",
+      "key": "Alt+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.previousEditor"
+      ]
+    },
+    {
+      "id": "D115",
+      "product": "datagrip",
+      "key": "F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.toggle"
+      ]
+    },
+    {
+      "id": "D116",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+[digit]",
+      "state": "desktop-digit-family-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.toggle0",
+        "rocketbrain.bookmarks.toggle1",
+        "rocketbrain.bookmarks.toggle2",
+        "rocketbrain.bookmarks.toggle3",
+        "rocketbrain.bookmarks.toggle4",
+        "rocketbrain.bookmarks.toggle5",
+        "rocketbrain.bookmarks.toggle6",
+        "rocketbrain.bookmarks.toggle7",
+        "rocketbrain.bookmarks.toggle8",
+        "rocketbrain.bookmarks.toggle9"
+      ]
+    },
+    {
+      "id": "D117",
+      "product": "datagrip",
+      "key": "Ctrl+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.assign"
+      ]
+    },
+    {
+      "id": "D118",
+      "product": "datagrip",
+      "key": "Shift+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.show"
+      ]
+    },
+    {
+      "id": "D119",
+      "product": "datagrip",
+      "key": "Ctrl+[digit]",
+      "state": "desktop-digit-family-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.go0",
+        "rocketbrain.bookmarks.go1",
+        "rocketbrain.bookmarks.go2",
+        "rocketbrain.bookmarks.go3",
+        "rocketbrain.bookmarks.go4",
+        "rocketbrain.bookmarks.go5",
+        "rocketbrain.bookmarks.go6",
+        "rocketbrain.bookmarks.go7",
+        "rocketbrain.bookmarks.go8",
+        "rocketbrain.bookmarks.go9"
+      ]
+    },
+    {
+      "id": "D120",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F11",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.bookmarks.showMnemonics"
+      ]
+    },
+    {
+      "id": "D121",
+      "product": "datagrip",
+      "key": "Alt+7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "outline.focus"
+      ]
+    },
+    {
+      "id": "D122",
+      "product": "datagrip",
+      "key": "Alt+3",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.view.search"
+      ]
+    },
+    {
+      "id": "D123",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "search.action.focusNextSearchResult",
+        "goToNextReference"
+      ]
+    },
+    {
+      "id": "D124",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "search.action.focusPreviousSearchResult",
+        "goToPreviousReference"
+      ]
+    },
+    {
+      "id": "D125",
+      "product": "datagrip",
+      "key": "Ctrl+F",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "actions.find"
+      ]
+    },
+    {
+      "id": "D126",
+      "product": "datagrip",
+      "key": "F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D127",
+      "product": "datagrip",
+      "key": "Shift+F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D128",
+      "product": "datagrip",
+      "key": "Ctrl+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.startFindReplaceAction"
+      ]
+    },
+    {
+      "id": "D129",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.findInFiles"
+      ]
+    },
+    {
+      "id": "D130",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.replaceInFiles"
+      ]
+    },
+    {
+      "id": "D131",
+      "product": "datagrip",
+      "key": "Ctrl+F3",
+      "state": "native-command-retained-key-unverified",
+      "matchedCommands": []
+    },
+    {
+      "id": "D132",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+N",
+      "state": "desktop-binding-declared",
+      "commandDrift": true,
+      "matchedCommands": [
+        "rocketbrain.desktop.searchEverywhereDialog"
+      ]
+    },
+    {
+      "id": "D133",
+      "product": "datagrip",
+      "key": "Ctrl+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.fileStructure"
+      ]
+    },
+    {
+      "id": "D134",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+N",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.goToSymbol"
+      ]
+    },
+    {
+      "id": "D135",
+      "product": "datagrip",
+      "key": "Ctrl+B",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.goToDeclarationOrUsages"
+      ]
+    },
+    {
+      "id": "D136",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.referenceSearch.trigger"
+      ]
+    },
+    {
+      "id": "D137",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.highlightUsages"
+      ]
+    },
+    {
+      "id": "D138",
+      "product": "datagrip",
+      "key": "Ctrl+F1",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.showDiagnostic"
+      ]
+    },
+    {
+      "id": "D139",
+      "product": "datagrip",
+      "key": "F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.marker.next"
+      ]
+    },
+    {
+      "id": "D140",
+      "product": "datagrip",
+      "key": "Shift+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.action.marker.prev"
+      ]
+    },
+    {
+      "id": "D141",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+I",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.runInspectionByName"
+      ]
+    },
+    {
+      "id": "D142",
+      "product": "datagrip",
+      "key": "Alt+6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.actions.view.problems"
+      ]
+    },
+    {
+      "id": "D143",
+      "product": "datagrip",
+      "key": "Shift+F10",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.runContextConfiguration"
+      ]
+    },
+    {
+      "id": "D144",
+      "product": "datagrip",
+      "key": "Alt+Shift+F10",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.pickRunConfiguration"
+      ]
+    },
+    {
+      "id": "D145",
+      "product": "datagrip",
+      "key": "Shift+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.debugRoutine"
+      ]
+    },
+    {
+      "id": "D146",
+      "product": "datagrip",
+      "key": "Ctrl+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stop",
+        "rocketbrain.connections.disconnectSelectedSource",
+        "rocketbrain.cancelQuery"
+      ]
+    },
+    {
+      "id": "D147",
+      "product": "datagrip",
+      "key": "F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.continue"
+      ]
+    },
+    {
+      "id": "D148",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stopBackgroundProcesses"
+      ]
+    },
+    {
+      "id": "D149",
+      "product": "datagrip",
+      "key": "F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepOver"
+      ]
+    },
+    {
+      "id": "D150",
+      "product": "datagrip",
+      "key": "Alt+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.forceStepOver"
+      ]
+    },
+    {
+      "id": "D151",
+      "product": "datagrip",
+      "key": "F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepInto"
+      ]
+    },
+    {
+      "id": "D152",
+      "product": "datagrip",
+      "key": "Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.smartStepInto"
+      ]
+    },
+    {
+      "id": "D153",
+      "product": "datagrip",
+      "key": "Alt+Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.forceStepInto"
+      ]
+    },
+    {
+      "id": "D154",
+      "product": "datagrip",
+      "key": "Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.stepOut"
+      ]
+    },
+    {
+      "id": "D155",
+      "product": "datagrip",
+      "key": "Alt+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.runToCursor"
+      ]
+    },
+    {
+      "id": "D156",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.forceRunToCursor"
+      ]
+    },
+    {
+      "id": "D157",
+      "product": "datagrip",
+      "key": "Alt+F10",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.debug.callStackTop"
+      ]
+    },
+    {
+      "id": "D158",
+      "product": "datagrip",
+      "key": "Alt+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.evaluateScalar"
+      ]
+    },
+    {
+      "id": "D159",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.quickEvaluateScalar"
+      ]
+    },
+    {
+      "id": "D160",
+      "product": "datagrip",
+      "key": "Ctrl+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "editor.debug.action.toggleBreakpoint"
+      ]
+    },
+    {
+      "id": "D161",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.toggleTemporaryBreakpoint"
+      ]
+    },
+    {
+      "id": "D162",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.oracle.editBreakpoint"
+      ]
+    },
+    {
+      "id": "D163",
+      "product": "datagrip",
+      "key": "Alt+5",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.view.debug"
+      ]
+    },
+    {
+      "id": "D164",
+      "product": "datagrip",
+      "key": "Alt+8",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.showDatabaseOutput"
+      ]
+    },
+    {
+      "id": "D165",
+      "product": "datagrip",
+      "key": "Shift+F6",
+      "state": "retained-extension-binding-declared",
+      "matchedCommands": [
+        "editor.action.rename"
+      ]
+    },
+    {
+      "id": "D166",
+      "product": "datagrip",
+      "key": "Ctrl+F6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.changeRoutineSignature"
+      ]
+    },
+    {
+      "id": "D167",
+      "product": "datagrip",
+      "key": "F6",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.moveFile",
+        "rocketbrain.desktop.moveSelectedFile"
+      ]
+    },
+    {
+      "id": "D168",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+P",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.introduceRoutineParameter"
+      ]
+    },
+    {
+      "id": "D169",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+V",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.sql.introduceRoutineVariable"
+      ]
+    },
+    {
+      "id": "D170",
+      "product": "datagrip",
+      "key": "Ctrl+K",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "git.commit"
+      ]
+    },
+    {
+      "id": "D171",
+      "product": "datagrip",
+      "key": "Ctrl+T",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "git.pull"
+      ]
+    },
+    {
+      "id": "D172",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Z",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "git.clean"
+      ]
+    },
+    {
+      "id": "D173",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+K",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.editor.pushChanges"
+      ]
+    },
+    {
+      "id": "D174",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.editor.nextChange"
+      ]
+    },
+    {
+      "id": "D175",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.editor.previousChange"
+      ]
+    },
+    {
+      "id": "D176",
+      "product": "datagrip",
+      "key": "Alt+9",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.view.scm"
+      ]
+    },
+    {
+      "id": "D177",
+      "product": "datagrip",
+      "key": "Alt+0",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.view.scm"
+      ]
+    },
+    {
+      "id": "D178",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.showSelectedChange"
+      ]
+    },
+    {
+      "id": "D179",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "compareSelected"
+      ]
+    },
+    {
+      "id": "D180",
+      "product": "datagrip",
+      "key": "F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.nextChange"
+      ]
+    },
+    {
+      "id": "D181",
+      "product": "datagrip",
+      "key": "Shift+F7",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.previousChange"
+      ]
+    },
+    {
+      "id": "D182",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+R",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "diffEditor.revert"
+      ]
+    },
+    {
+      "id": "D183",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+A",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.acceptRightDiff"
+      ]
+    },
+    {
+      "id": "D184",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Tab",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.compareEditor.focusOtherSide"
+      ]
+    },
+    {
+      "id": "D185",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+D",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.compareOptions"
+      ]
+    },
+    {
+      "id": "D186",
+      "product": "datagrip",
+      "key": "Shift+Escape",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.closeSidebar",
+        "workbench.action.closePanel",
+        "workbench.action.closeAuxiliaryBar"
+      ]
+    },
+    {
+      "id": "D187",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.toggleToolWindows"
+      ]
+    },
+    {
+      "id": "D188",
+      "product": "datagrip",
+      "key": "F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.focusLastTool"
+      ]
+    },
+    {
+      "id": "D189",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Left",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "D190",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Right",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "D191",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Up",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "D192",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Down",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.desktop.stretchTool"
+      ]
+    },
+    {
+      "id": "D193",
+      "product": "datagrip",
+      "key": "Alt+2",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "rocketbrain.agentSessions.view.focus"
+      ]
+    },
+    {
+      "id": "D194",
+      "product": "datagrip",
+      "key": "Alt+F12",
+      "state": "desktop-binding-declared",
+      "matchedCommands": [
+        "workbench.action.terminal.toggleTerminal"
+      ]
+    }
+  ]
+}

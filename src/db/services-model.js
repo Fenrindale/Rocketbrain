@@ -20,7 +20,7 @@ function sessionStatus(session) {
 
 function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCatalog, sessions = [],
   profileSessions = [], documents = [], tableClients = [], defaultSession, introspectionSession,
-  trusted = false } = {}) {
+  trusted = false, showInternalSessions = false, activeSessionMode } = {}) {
   const sourceById = new Map();
   for (const row of profiles) {
     const profile = row.profile || row;
@@ -29,19 +29,24 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       id: profile.id, name: profile.name, schema: profile.database, color: profile.color,
       revision: row.revision, activeCatalog: activeProfile?.id === profile.id && Boolean(activeCatalog),
       ...(activeProfile?.id === profile.id && activeCatalog && { catalogToken: activeCatalog }),
-      saved: true, sessions: []
+      saved: true, sessionControl: profile.sessionControl || 'legacy', sessions: []
     });
   }
   let activeId = activeProfile?.id;
   if (activeCatalog && activeId && !sourceById.has(activeId)) {
     sourceById.set(activeId, { id: activeId, name: activeProfile.name || activeLabel || 'Database',
       schema: activeProfile.database || activeCatalog.database, activeCatalog: true,
-      catalogToken: activeCatalog, saved: false, sessions: [] });
+      catalogToken: activeCatalog, saved: false, sessionControl: activeProfile.sessionControl || 'legacy', sessions: [] });
   } else if (activeCatalog && !activeId) {
     activeId = '@active-catalog';
     sourceById.set(activeId, { id: activeId, name: activeLabel || activeCatalog.database || 'Database',
       schema: activeCatalog.database, activeCatalog: true, catalogToken: activeCatalog,
       saved: false, sessions: [] });
+  }
+  if (activeCatalog && activeId && activeSessionMode && sourceById.has(activeId)) {
+    const source = sourceById.get(activeId);
+    source.sessionControl = activeSessionMode.mode;
+    if (activeSessionMode.pending) source.pendingSessionControl = activeSessionMode.pending;
   }
   const sessionById = new Map();
   for (const row of sessions) {
@@ -53,7 +58,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,
       outcomeUnknown: row.outcomeUnknown === true, needsReconnect: row.needsReconnect === true,
       busy: row.busy === true, linkedEditors: row.editorCount ?? 0, openEditors: row.openEditors ?? 0,
-      kind: row.profile ? 'dedicated' : 'editor', transactionCapable: true,
+      kind: row.profile ? 'dedicated' : row.id === 'default' ? 'shared' : 'editor', transactionCapable: true,
       dedicated: Boolean(row.profile), clients: [] });
   }
   for (const row of profileSessions) {
@@ -64,18 +69,23 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,
       outcomeUnknown: row.outcomeUnknown === true, needsReconnect: row.needsReconnect === true,
       busy: row.busy === true, linkedEditors: row.linkedEditors,
-      openEditors: row.openEditors, kind: 'dedicated',
+      openEditors: row.openEditors,
+      kind: !row.sessionControl || ['legacy', 'dedicated'].includes(row.sessionControl) ? 'dedicated' : 'shared',
       transactionCapable: (row.linkedEditors || 0) > 0, dedicated: true });
     sessionById.set(row.id, session);
   }
   for (const [kind, row] of [['admin', defaultSession], ['introspection', introspectionSession]]) {
     if (!activeCatalog || !activeId || !row?.id || !sourceById.has(activeId)) continue;
+    const sharedDefault = kind === 'admin' && ['single-shared', 'shared-introspection']
+      .includes(sourceById.get(activeId).sessionControl);
+    if (sessionById.has(row.id) || !showInternalSessions && !sharedDefault) continue;
     sessionById.set(row.id, { id: row.id, sourceId: activeId, connected: row.connected === true,
       connectionId: row.connectionId ?? null, readOnly: row.readOnly === true,
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,
       outcomeUnknown: row.outcomeUnknown === true, needsReconnect: row.needsReconnect === true,
       busy: row.busy === true, linkedEditors: 0, openEditors: 0,
-      kind, transactionCapable: false, dedicated: false, clients: [] });
+      kind: sharedDefault ? 'shared' : kind, transactionCapable: sharedDefault,
+      dedicated: false, clients: [] });
   }
   for (const row of documents) {
     const session = sessionById.get(row.binding);

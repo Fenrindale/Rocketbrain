@@ -1,0 +1,948 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json",
+    "docs/datagrip-requirement-link-proposals-111.json",
+    "docs/datagrip-requirement-link-proposals-112.json"
+  ],
+  "sourceMethod": "An eighth bounded review of official help page bodies without direct requirement URLs, concentrated on per-vendor data-source modes, SQL navigation popups, file/project behavior and editor tools. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 227,
+    "remainingBeforeThisBatch": 247,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 207,
+    "existingRequirementGapOrCandidateLinksProposed": 70,
+    "newRequirementCandidates": 4,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "amazon-redshift.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+      "title": "Amazon Redshift | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-03",
+      "recordedOfficialHtmlSha256": "3a1a5b56b6093f23967cd9298af52fa42ad1f585ad3884e7e2ec9120d4d3898b",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Amazon Redshift or Database Explorer > New",
+      "documentedInput": "Choose host/database or IAM cluster and region, then pgpass, password or AWS profile authentication. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Redshift datashares/shared databases are distinct introspected and modifiable objects; the vendor gap owns these capabilities.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "apache-cassandra.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+      "title": "Apache Cassandra | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-04",
+      "recordedOfficialHtmlSha256": "fc2a0d4c115a540ebaaa87d434cfb672aec1b2271bbf88c1490ec8b43acc6bf4",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Apache Cassandra or Database Explorer > New",
+      "documentedInput": "Set host, port and keyspace with user/password or no authentication. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Keyspace and Cassandra object types must be checked separately from a generic SQL server.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "apache-derby.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+      "title": "Apache Derby | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-05",
+      "recordedOfficialHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Apache Derby or Database Explorer > New",
+      "documentedInput": "Choose embedded, in-memory or remote driver/connection and optionally Create Database. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Embedded path, memory lifetime and remote host are different connection branches.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "apache-hive.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+      "title": "Apache Hive | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-06",
+      "recordedOfficialHtmlSha256": "a5459af310e9aad3abec03aa78f34dd5a74f8b42adad5b870a44c2b9d028bbb6",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Apache Hive or Database Explorer > New",
+      "documentedInput": "Set HiveServer host, port and schema or a JDBC URL. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Hive schema and macro introspection must be evaluated as vendor-specific support.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "clickhouse.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+      "title": "ClickHouse | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-08",
+      "recordedOfficialHtmlSha256": "a316248079d6ead2da9890864ff4017429d58da10112a19b34f309bdbcc23609",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > ClickHouse or Database Explorer > New",
+      "documentedInput": "Set host, port and database or URL-only connection. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "A listed driver and successful connection do not by themselves prove editable grid or full dialect support.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "cockroachdb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+      "title": "CockroachDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-09",
+      "recordedOfficialHtmlSha256": "e580779ceaae7cd43fe2763d1cca806dde7d35fefa42474bf558dba82c5dc397",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > CockroachDB or Database Explorer > New",
+      "documentedInput": "Set host, database and pgpass, password or no-auth choice. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "The PostgreSQL-like connection form remains a distinct vendor in the capability matrix.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "couchbase-query.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "title": "Couchbase Query Service | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-10",
+      "recordedOfficialHtmlSha256": "a641d170190856d45675cca7de44b3c160c8f73cb7301534b42e9ef7bc47254c",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Couchbase Query Service or Database Explorer > New",
+      "documentedInput": "Set host, optional port and default bucket for the Query Service. Select Test Connection, then OK.",
+      "documentedResult": "The source appears and Query Service queries can run, while data editing remains unavailable.",
+      "reviewFinding": "The article explicitly excludes Couchbase Analytics and says data editing is unsupported; do not mark editable result parity.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "documentdb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+      "title": "Amazon DocumentDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-01",
+      "recordedOfficialHtmlSha256": "a41f8df9ed34f12fa371a0b80df212f5ab9221c154713f86b2dac311427a899d",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Amazon DocumentDB or Database Explorer > New",
+      "documentedInput": "Use a MongoDB-form connection string, choose SCRAM, AWS IAM, x.509, Kerberos, LDAP or password authentication and keep retryWrites disabled. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Amazon DocumentDB has a separate driver/auth contract from MongoDB despite using a MongoDB-form URL.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "duckdb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+      "title": "DuckDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-093",
+      "recordedOfficialHtmlSha256": "cda4c1d338b1863bb6e758efc3b1ebed6eee54f3e30551002940e75a179212c6",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001",
+        "DG-093"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > DuckDB or Database Explorer > New",
+      "documentedInput": "Choose a database file, create a new file, drag a file to Explorer or use an in-memory URL. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "DG-093 already names DuckDB dialect/introspection; file and memory connection paths belong to the vendor gap.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "dynamodb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+      "title": "Amazon DynamoDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-02",
+      "recordedOfficialHtmlSha256": "a0b85dff9c4d8832802830420a06f79859bb71857bd3af8d35cf6f09827792b9",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Amazon DynamoDB or Database Explorer > New",
+      "documentedInput": "Select AWS region and named profile, or a local host/port instance. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "AWS Profile and local endpoint are alternative authentication/endpoint paths, not generic password fields.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "exasol.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+      "title": "Exasol | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-12",
+      "recordedOfficialHtmlSha256": "479c9df5db0ff633726e4f9c89098a7c01b223bb31a2e58af10528ef351e5886",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Exasol or Database Explorer > New",
+      "documentedInput": "Set Exasol host, port, credentials or URL-only connection. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "The driver and vendor-specific URL require their own test and metadata outcome.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "greenplum.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html",
+      "title": "Greenplum | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-14",
+      "recordedOfficialHtmlSha256": "f6f5a19e4581d49149bcf5b49a8ff872e03a13f7175d3ca18974085aceeebc6b",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Greenplum or Database Explorer > New",
+      "documentedInput": "Set host/database, pgpass or password, using the PostgreSQL-form JDBC URL. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Shared wire format does not make Greenplum schema/introspection behavior identical to PostgreSQL.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "h2.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+      "title": "H2 | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-15",
+      "recordedOfficialHtmlSha256": "05c7b3e1a6aa83f08e3232ccc0a981968194aa3f482084977f476b7fc5d11fbb",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > H2 or Database Explorer > New",
+      "documentedInput": "Choose Remote, Embedded, In-memory or URL-only mode and set the matching host or file information. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Mode choice changes whether a server, local file or process memory backs the source.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "ibm-db2-luw.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+      "title": "IBM Db2 LUW | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-17",
+      "recordedOfficialHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > IBM Db2 LUW or Database Explorer > New",
+      "documentedInput": "Choose IBM Db2 or JTOpen driver and Type 4, Type 2 or URL-only connection as available. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Driver choice changes the connection form; one generic Db2 URL is insufficient.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "mongodb.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+      "title": "MongoDB | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > MongoDB or Database Explorer > New",
+      "documentedInput": "Choose standard or Atlas SRV URL and SCRAM, AWS IAM, x.509, Kerberos or LDAP authentication. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Atlas SRV and MongoDB-specific auth must be separate from a generic JDBC username/password test.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "oracle.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+      "title": "Oracle | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "recordedOfficialHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Oracle or Database Explorer > New",
+      "documentedInput": "Choose SID, Service name, TNS, Long or URL-only mode and a Thin/OCI driver with user, Kerberos, SYSDBA or SYSOPER authentication. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Oracle is already partly in Rocketbrain history, but this page requires each original connection branch to be assessed separately.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "other-databases.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "title": "Databases with basic support | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-003",
+      "recordedOfficialHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-113-BASIC-DRIVER-TIER"
+      ],
+      "documentedEntry": "Data Sources and Drivers > Other or Drivers > Create Data Source",
+      "documentedInput": "Choose a basic-support or user driver, supply connection details, test, save and open its query console.",
+      "documentedResult": "The source is visible with JDBC-metadata objects and SQL-2016 highlighting; enhanced inspections/completion are absent.",
+      "reviewFinding": "Complete Support and Basic Support have different introspection and coding outcomes; a generic provider checklist cannot mark both full.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "redis.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "title": "Redis | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-25",
+      "recordedOfficialHtmlSha256": "a9ae851dd1574bb84b426a49537b5b3fcfb5b00d6035f93948b5cf9eeaf4b119",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Redis or Database Explorer > New",
+      "documentedInput": "Choose standalone or cluster mode and host, port, database and auth. Select Test Connection, then OK.",
+      "documentedResult": "The Redis source appears and readable keys are shown, but data editing is unavailable.",
+      "reviewFinding": "Data editing is explicitly unsupported; database enumeration also depends on CONFIG GET databases permission.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "snowflake.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+      "title": "Snowflake | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-26",
+      "recordedOfficialHtmlSha256": "63b2c705a1b29856d4597c207b9bc53d3b6d478754692696156703f76f949a28",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Snowflake or Database Explorer > New",
+      "documentedInput": "Set account host, database and warehouse; optionally expose schema/role fields and use password or external-browser authenticator. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "Warehouse, role/schema options and browser SSO are vendor-specific connection inputs.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "sybase-ase.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+      "title": "Sybase ASE | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-28",
+      "recordedOfficialHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Sybase ASE or Database Explorer > New",
+      "documentedInput": "Choose the Sybase ASE or jTDS driver and set host/database; jTDS also offers domain credentials. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "The two driver options and jTDS-only domain authentication are separate branches.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "vertica.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+      "title": "Vertica | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-VENDOR-29",
+      "recordedOfficialHtmlSha256": "dda78a1aede08fba32c0ac1af9dc18ad0c561046e684d27d82df0e54d548d2eb",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > New > Data Source > Vertica or Database Explorer > New",
+      "documentedInput": "Set host, port, database and authentication, then select any additional schemas for introspection. Select Test Connection, then OK.",
+      "documentedResult": "The tested source appears in Database Explorer and selected schemas or objects are introspected.",
+      "reviewFinding": "The source initially introspects only the default database/schema; selecting more changes Explorer contents.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "working-with-git-tutorial.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-git-tutorial.html",
+      "title": "Getting started with Git in DataGrip | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "36fe3214f2a77e04c5502e95efe74d51a30c6372f8c4e160d0370a66d0ae4a14",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-GAP-REMOTE-VCS-001",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "New Project > VCS > Create Git Repository, then Commit/Git tool windows",
+      "documentedInput": "Create and track a file, commit, share through the optional GitHub plugin, branch, push, merge and resolve a conflict.",
+      "documentedResult": "Project/Files, VCS widget, Commit and Git windows display their corresponding states and results.",
+      "reviewFinding": "Git is bundled; GitHub integration is a separate plugin. The tutorial spans several already identified flows rather than one new requirement.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configure-project-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configure-project-settings.html",
+      "title": "Project settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "7420a03d2cffc824f68da4695ac9b70cf9eff2e1341156143a88e6d5c443af2d",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > Settings Ctrl+Alt+S or New Projects Setup > Settings for New Projects",
+      "documentedInput": "Set project-scoped code style/VCS options and choose how new .idea files are added to VCS.",
+      "documentedResult": "Project settings persist under .idea while user-specific workspace settings stay unshared.",
+      "reviewFinding": "Project versus global settings, VCS notification branches and default-new-project settings are distinct.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "encoding.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html",
+      "title": "Encoding | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "ec8fa4bbcc001e5566894637ecd3726d2ebc946635ee00094b6df90dad86e61b",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-113-FILE-ENCODING"
+      ],
+      "documentedEntry": "File Encoding status widget or File > File Properties > File Encoding",
+      "documentedInput": "Choose an encoding for a misdecoded file, then select Reload or Convert when contents might change.",
+      "documentedResult": "Reload changes only the editor interpretation; Convert overwrites file bytes and stores the association.",
+      "reviewFinding": "No existing file/project row specifies the non-destructive versus byte-changing branch.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "saving-and-reverting-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html",
+      "title": "Save and revert changes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-FILE-SAVE-ACTIONS",
+      "recordedOfficialHtmlSha256": "a34f2b4693ae64c64ecb8bd591624a31a017c523d997821d94b9d87ffc409f25",
+      "proposedRequirementIds": [
+        "DG-NEW-FILE-SAVE-ACTIONS",
+        "DG-094",
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > Save All Ctrl+S or Settings > Tools > Actions on Save",
+      "documentedInput": "Set idle/focus autosave and reformat-on-save scope; edit a file, save and undo or restore history.",
+      "documentedResult": "Save triggers configured actions, while Undo, Local History and VCS offer separate recovery depth.",
+      "reviewFinding": "The existing save-actions candidate owns triggers; local history and system lifecycle own recovery and policy.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "search-in-ide.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html",
+      "title": "Search in DataGrip | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-022",
+      "recordedOfficialHtmlSha256": "c8947322e8e87d44f142e92986a14257d14eec0350df1342d20318c6677f00b8",
+      "proposedRequirementIds": [
+        "DG-038",
+        "DG-039",
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-113-SEARCH-EVERYWHERE"
+      ],
+      "documentedEntry": "Navigate > Search Everywhere, double Shift",
+      "documentedInput": "Search across objects, files, actions, settings and Git; switch tabs or filters and choose an item.",
+      "documentedResult": "The selected result opens a table, source, file, action or settings page; scope controls non-project items.",
+      "reviewFinding": "This page also distinguishes grid-page Find, full database search and Find Usages. The unified popup needs its own acceptance.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "find-usages-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-usages-dialog.html",
+      "title": "Find Usages | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-038",
+      "recordedOfficialHtmlSha256": "7e50c158ed8382d189c3bc2da0b79ccebc6ce51cbdb0ff873d2c63dc299c347e",
+      "proposedRequirementIds": [
+        "DG-038"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Find Usages Alt+F7 > Settings or Ctrl+Alt+Shift+F7",
+      "documentedInput": "Choose scope, one-result direct navigation and a new or reused results tab.",
+      "documentedResult": "Matching references appear in Find or navigate directly when only one result exists.",
+      "reviewFinding": "DG-038 owns semantic usages; the dialog adds explicit result-routing branches.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "viewing-definition.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+      "title": "Definition and type definition | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-039",
+      "recordedOfficialHtmlSha256": "4d3fd66dbb2729c507594e669fcba76f66b1371fa6788e992e5a45e5b2d8b7bc",
+      "proposedRequirementIds": [
+        "DG-039"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-113-CODE-INFO-POPUPS"
+      ],
+      "documentedEntry": "SQL editor symbol or Quick Definition popup",
+      "documentedInput": "Use Ctrl+hover, Ctrl+click or Ctrl+Shift+I, then popup actions F4, Ctrl+Enter or Open in Find Tool Window.",
+      "documentedResult": "Hover links and previews the definition; click navigates; popup actions choose edit, retained popup or Find result.",
+      "reviewFinding": "DG-039 owns semantic definition. Each input and popup result is recorded separately below; no installed parity is inferred.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+hover a resolved symbol",
+          "result": "Symbol becomes a link and a definition tooltip appears."
+        },
+        {
+          "input": "Ctrl+click the linked symbol",
+          "result": "Editor navigates to the definition."
+        },
+        {
+          "input": "Ctrl+Shift+I at symbol",
+          "result": "Quick Definition popup opens."
+        },
+        {
+          "input": "F4 in Quick Definition",
+          "result": "Definition source opens for editing and popup closes."
+        },
+        {
+          "input": "Ctrl+Enter in Quick Definition",
+          "result": "Definition source opens while popup remains open."
+        },
+        {
+          "input": "Open in Find Tool Window from popup Options",
+          "result": "Definition is shown in the Find tool window."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "viewing-reference-information.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html",
+      "title": "Code reference information | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-039",
+      "recordedOfficialHtmlSha256": "55b3f8f267f9ccaaaf35c9596df6a933721a355a533361b51a44adecc7b455c2",
+      "proposedRequirementIds": [
+        "DG-039",
+        "DG-027"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-113-CODE-INFO-POPUPS"
+      ],
+      "documentedEntry": "SQL editor symbol/function call",
+      "documentedInput": "Invoke Ctrl+P, Ctrl+Q or Ctrl+Shift+P; optionally move Quick Documentation to its tool window.",
+      "documentedResult": "Parameter signatures, documentation or expression type appear in the appropriate popup/window.",
+      "reviewFinding": "DG-039 covers quick explanation and DG-027 completion context; popup lifetime, pinning and auto-update need independent checks.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+P in a function call",
+          "result": "Parameter Info shows available signatures and names."
+        },
+        {
+          "input": "Ctrl+Q at a symbol",
+          "result": "Quick Documentation popup opens."
+        },
+        {
+          "input": "Ctrl+Q again or tool-window option",
+          "result": "Documentation moves to a tool window, where a tab can be pinned."
+        },
+        {
+          "input": "Ctrl+Shift+P at expression",
+          "result": "Type Info shows the inferred expression type."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "creating-and-registering-file-types.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-and-registering-file-types.html",
+      "title": "File type associations | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "6d057da86481b995c208a0559f89249716ab53286937636f189bc13df2ed3c03",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File Types or Files > Override File Type",
+      "documentedInput": "Associate a filename/glob/shebang with a file type, custom syntax or system application; optionally override one file.",
+      "documentedResult": "Subsequent opens use the chosen handler, while a per-file override can be reverted.",
+      "reviewFinding": "The project/files gap already has file-type association states, including custom syntax and override.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "register-new-file-type-association-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/register-new-file-type-association-dialog.html",
+      "title": "Register New File Type Association Dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "d581140c8f15631e00eef72d71e583e647c6026f643216a42effbf8d0dcce7b1",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Open a file whose extension is unknown",
+      "documentedInput": "Choose the current extension pattern, a recognized file type or associated system application.",
+      "documentedResult": "The file and future matching files open with the selected handler.",
+      "reviewFinding": "This is the first-open popup branch of the existing file-type association acceptance.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "select-path-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/select-path-dialog.html",
+      "title": "Select Path dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "c43a399d6a68b76aae2240b37c3b6ae135490c6ca04fb9c83104c25bfaf7677e",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File/template/driver path Browse action",
+      "documentedInput": "Choose file or folder as allowed, use path completion, refresh or drag a path into the dialog.",
+      "documentedResult": "The caller receives the selected path; disabled actions reflect its selection constraints.",
+      "reviewFinding": "The project/files gap already records caller-specific file/folder/multiple selection and path completion.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "find-highlight-usages.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-highlight-usages.html",
+      "title": "Search for usages | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-038",
+      "recordedOfficialHtmlSha256": "8514809a7493cbab82ae4494d0d82cd615258e24f85fa91050041f6417ca1fcc",
+      "proposedRequirementIds": [
+        "DG-038"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor symbol > Alt+F7 / Ctrl+F7 / Ctrl+Alt+F7",
+      "documentedInput": "Search a project or file scope, inspect grouped preview, or open Show Usages in Code.",
+      "documentedResult": "Usages highlight or appear in Find/inline popup with scope and count.",
+      "reviewFinding": "DG-038 owns semantic usages; F3/Shift+F3, recent searches and no-results scope retry are result branches.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "finding-word-at-caret.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/finding-word-at-caret.html",
+      "title": "Find word at caret | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-022",
+      "recordedOfficialHtmlSha256": "32439b4261a766478e313decb61e76501fcaf0bd59a654cac251b1251d1b5467",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Find Action > Next Occurrence of the Word at Caret",
+      "documentedInput": "Search the current document for the literal case-sensitive word, then press F3 or Shift+F3.",
+      "documentedResult": "The editor moves through matching text regardless of symbol meaning.",
+      "reviewFinding": "This is literal text search, not DG-038 semantic Find Usages; the cross-IDE file-search gap is the closest owner.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "file-template-variables.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/file-template-variables.html",
+      "title": "File template variables | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "bd8fa232c98b3444ce0a7a057f650daba49aa93b9115c2145ab8b3be426d5a37",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates > custom template",
+      "documentedInput": "Insert predefined or custom variables and create a SQL file from the template.",
+      "documentedResult": "Defined values expand; missing custom values prompt during New File.",
+      "reviewFinding": "The project/files gap includes template behavior; variable prompts are a concrete acceptance branch.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "parse-directive.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/parse-directive.html",
+      "title": "Reusable content in templates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "575b9324dd24e9dac70526d6566ecc90cd2f9a5138ba05974822ea67341c64ab",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates > Includes",
+      "documentedInput": "Create an include template and reference it with a parse directive in a SQL template.",
+      "documentedResult": "New files contain the reused fragment after expansion.",
+      "reviewFinding": "The project/files gap already names include templates and their generated file result.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "share-file-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/share-file-templates.html",
+      "title": "Share file templates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "ff90f8b2f3fbdf7734221b6181712b187ee36c69b5ab07671e4e9d10725ff9e3",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates > Scheme or File > Manage IDE Settings",
+      "documentedInput": "Choose project or IDE scope; export/import template archive or sync supported code settings.",
+      "documentedResult": "Project templates follow the project; imported IDE templates appear after restart.",
+      "reviewFinding": "The existing project/files and cross-IDE settings gaps cover scope and archive import; account sync is conditional.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "sticky-lines.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
+      "title": "Sticky lines | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-STICKY-LINES",
+      "recordedOfficialHtmlSha256": "a14c0abcc2ebd816450cd7a6188dd945221fea4bc43c10f52366c50c3ab660be",
+      "proposedRequirementIds": [
+        "DG-NEW-STICKY-LINES"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor scrolling or Settings > Editor > General > Sticky Lines",
+      "documentedInput": "Click a pinned parent statement or configure maximum, language scope and colors.",
+      "documentedResult": "The editor keeps parent context visible and clicking a line scrolls to that statement.",
+      "reviewFinding": "The existing sticky-lines candidate covers this independent editor behavior.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-todo.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+      "title": "TODO comments | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-TODO",
+      "recordedOfficialHtmlSha256": "53e7123d1ce0d249061764f11d3735d9e7c514a70a853531b7b282f6a78f175f",
+      "proposedRequirementIds": [
+        "DG-NEW-TODO"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Comment with TODO/FIXME or View > Tool Windows > TODO",
+      "documentedInput": "Add a pattern/filter and choose project, current file, scope or changelist tab.",
+      "documentedResult": "Indexed TODO entries appear in the selected tab and navigate to source.",
+      "reviewFinding": "The existing TODO candidate covers editor highlighting, indexing and tool-window results.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "templates-with-multiple-files.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/templates-with-multiple-files.html",
+      "title": "Templates with multiple files | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-PROJECT-FILES-001",
+      "recordedOfficialHtmlSha256": "925b67aef09e716591c3222156f135c7c88040062cbd454e6a4460691f5b8b4f",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > File and Code Templates > Files > Child Template",
+      "documentedInput": "Create a custom main SQL template and child template, then use it from Files > New.",
+      "documentedResult": "One New action creates both files with shared variable values.",
+      "reviewFinding": "The project/files gap includes child templates; default bundled templates cannot have children.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-113-BASIC-DRIVER-TIER",
+      "sourceSlug": "other-databases.html",
+      "entry": "Data Sources and Drivers > Other or Drivers > Create Data Source.",
+      "input": "Select a basic-support or user JDBC driver, connect and inspect schema, completion, highlighting and diagnostics.",
+      "result": "JDBC metadata objects and SQL-2016 highlighting are available, while enhanced vendor introspection, completion and inspections are absent.",
+      "boundary": "DG-003 and the per-vendor gap must distinguish Complete Support from Basic Support rather than mark every listed driver full.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+    },
+    {
+      "id": "DG-REQ-CAND-113-FILE-ENCODING",
+      "sourceSlug": "encoding.html",
+      "entry": "Editor status bar > File Encoding or File > File Properties > File Encoding.",
+      "input": "Choose another encoding on a file whose text may change and select Reload or Convert.",
+      "result": "Reload changes decoding in the editor without changing disk bytes; Convert writes transformed bytes and remembers the file association.",
+      "boundary": "The project/files and save rows do not define this potentially destructive encoding choice.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html"
+    },
+    {
+      "id": "DG-REQ-CAND-113-SEARCH-EVERYWHERE",
+      "sourceSlug": "search-in-ide.html",
+      "entry": "Navigate > Search Everywhere or double Shift.",
+      "input": "Search an object/file/symbol/action/setting/Git item, change tab, provider filter or non-project scope, then choose a result.",
+      "result": "The selected item opens in its corresponding editor, data view, settings page or action; the Find window branch appears where supported.",
+      "boundary": "Existing DB object search, grid Find, semantic usages and file text search are separate scopes and should not stand in for the unified popup.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html"
+    },
+    {
+      "id": "DG-REQ-CAND-113-CODE-INFO-POPUPS",
+      "sourceSlug": "viewing-definition.html",
+      "entry": "SQL editor symbol; Quick Definition and Quick Documentation popups.",
+      "input": "Use Ctrl+hover, Ctrl+click, Ctrl+Shift+I, Ctrl+P, Ctrl+Q or Ctrl+Shift+P; choose popup retention, source or Find route.",
+      "result": "Tooltip, definition navigation, parameter signatures, documentation, type or source/Find result appears according to the distinct input.",
+      "boundary": "DG-039 covers semantic resolution, but not the popups and their independent result/focus branches.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html"
+    }
+  ]
+}

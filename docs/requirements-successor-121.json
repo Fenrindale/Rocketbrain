@@ -1,0 +1,4158 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "purpose": "Documentation-derived successor candidate index; not an exhaustive feature denominator or parity claim.",
+  "sourceBoundary": {
+    "officialIdeaTopicBodiesRecorded": 1275,
+    "officialIdeaTopicCount": 1275,
+    "officialDataGripTopicBodiesRecorded": 557,
+    "dataGripPerRowFullArticleScopeExplicit": 498,
+    "originalInstalledUiInputThisPass": 0,
+    "rocketbrainInstalledUiInputThisPass": 0,
+    "sameInputAcceptanceThisPass": 0
+  },
+  "frozenLedgers": {
+    "baselineFeatureRows": 216,
+    "workflowGroups": 184,
+    "importFlows": 26,
+    "existingGapGroups": 27,
+    "selectedP0ScreenGates": 322,
+    "providerGates": 357,
+    "selectedKeymapPairs": 400
+  },
+  "counts": {
+    "ideaAddendumCandidates": 109,
+    "dataGripNewIndependentFlowTopics": 75,
+    "dataGripDistinctTriageTargets": 39,
+    "explicitSharedCapabilityAliases": 11,
+    "documentationCandidateGroups": 137,
+    "groupsAlreadyNamedByExistingGap": 9,
+    "existingDataGrip2026_3GapGroups": 7,
+    "releaseNoteSubflowsReconciled": 4,
+    "proposedDataGripScreens": 35,
+    "proposedScreenBreakdown": {
+      "uiReference": 25,
+      "additionalOfficialTopics": 8,
+      "separatePopupContracts": 2
+    }
+  },
+  "inputSha256": {
+    "datagrip-functional-inventory-20261202.json": "e4757db055df3c2b9b4569d8f7bc74c9a993886e70e1f2097fcd2b7b589a6aa6",
+    "datagrip-official-topic-overlay-20261205.json": "0fe003022b5e5ff3dc52a6c6e38dc449e690818a15d0fc5fa080fa1bc40dd2cb",
+    "datagrip-popup-screen-candidates-111.json": "ee13b9441c59a6e4915279c6f135862aedf3c783f44de2b0c860fedf49b2f3e3",
+    "datagrip-ui-reference-screen-candidates-104.json": "7cbd26afe9019105355b72878419dc984ac9a78cf3f4bf031e36a3aede323fd6",
+    "idea-functional-inventory-20261202.json": "0713660930c2f9fe0ebbcace16885f03ee857cb4a9fe3b76948c554f04a2d75d",
+    "idea-import-flow-census-092.json": "6a52be6d63157041e91f54bfb67e14d2829e7348ad657fc8164edc1f4f7e9b22",
+    "idea-import-official-body-review-104.json": "25df715edfc04694763e0ee4204ca6456c9819d8c900d0397a4c723f7e2b8376",
+    "idea-official-body-review-addendum-105.json": "9a733930742233da0e56faefd29788e150fc050fdfd2cf99fea9c4717df5bba0",
+    "idea-official-body-review-addendum-106.json": "dbde72af667e47022869300ad5abae3b376355dc77664c0c27b87c7efa85744b",
+    "idea-official-body-review-addendum-107.json": "0fb307940e4acd2cfa48a4521274cbb307f6e15d44d3d6dce398fbb6e671985b",
+    "idea-official-body-review-addendum-108.json": "c59642921398237339311bf035bad4ca93df6ae86aed81e31376de9920aa494a",
+    "idea-official-body-review-addendum-109.json": "285ecf576f355c2bc1567ca3d34f59d5bd302736565678551a62df30f1f3730d",
+    "idea-official-body-review-addendum-110.json": "6bf17a8e02a31e4615dd56bfc343890ec25b1ea7de41d0a2e6d33cc63b4c298a",
+    "idea-official-body-review-addendum-111.json": "47a43fb32e5dca05adc9014a41f6281f27c3c3f7560f18b3b7d26c0eabe35fa9",
+    "idea-official-body-review-addendum-112.json": "398dcab3ce6d87950571ceaed2e8dbddf4b69bf62597b29a8b505bc2917cf47f",
+    "idea-official-body-review-addendum-113.json": "7a51eb2ad4c600c4140836c178ce4b3a2ffb0de0754992617d9d850162067db2",
+    "idea-official-body-review-addendum-114.json": "586ea762354f939929e5734bc283222058ec0db6298dc14f30f2d90cb6d850e2",
+    "idea-official-body-review-addendum-115.json": "ea5675351ce779b65cd02705073924b2e041e3606ad1bda9df798bc1b60dece3",
+    "idea-official-body-review-addendum-116.json": "d959dabf5a6048b82b056d986438db70cd32d2c8dcc1f52ef3b6a9c9bf2ba4de",
+    "idea-official-body-review-addendum-117.json": "fe7dc470f1703a1f5f4aa7feef1dddea368d692d9eb69c1e07d32b0eaf454ab9",
+    "idea-official-body-review-addendum-118.json": "b3f523f2683e1af9c86fc0b73080fd3d12f805ec55e433b40fb8e783bad28734",
+    "idea-official-body-review-addendum-119.json": "490553fb642da5338b7290e6e69deb54235656e5cc56b2f938e1c0fcff5efdde",
+    "idea-official-body-review-addendum-120.json": "29ffccfdfbe2149d25338a26a7447524e7c23ba1cd981b5cf10c940ddb0ed9d0",
+    "idea-official-body-review-addendum-121.json": "c31330ae5890562df86b50c7afe24cfc5b0a73772cae7ca2ff9bdd31e55134b3",
+    "idea-official-body-review-addendum-122.json": "44f690837620ec6d95342f21edb0ea9b89d1af647eae91c2ac3864e9ebbde5fe",
+    "idea-official-body-review-addendum-123.json": "1e3b34f7881fe41908bf58e9089067d2d808aa4f0e895fe2024f1446c52b04c5",
+    "idea-official-body-review-addendum-124.json": "c22576e0c66bd30fae3c38dd5bf55968d7c6e86831872d70ffccd1c75951b7fe",
+    "idea-official-body-review-addendum-125.json": "5b35713c5878a397789e8002c8373a5a2f9bca229b4dd01f39639337760322c3",
+    "idea-official-body-review-addendum-126.json": "003a6854c93c23b1b1905b38ff59bb114bbe18f172659cb11f884f2894377c1c",
+    "idea-official-body-review-addendum-127.json": "49767a8d715838a30f18712c9e11d68ac7b82983cd000ebe43273b697b7b0c1f",
+    "idea-official-body-review-addendum-128.json": "c4863f31fa44a4ecfbbcf87d9afb5ed18cc37ea39d6bc39ed8609f88b140a3dc",
+    "idea-official-body-review-addendum-129.json": "7a8699893961483cb247a89b3da9cbfa01bbc3b951e45e0ad4d97f12a2c8ed0e",
+    "idea-official-body-review-addendum-130.json": "53d3393da526a70e5129f1f1c5408d7abe0502a0e06008d255b36cbad3671851",
+    "idea-official-body-review-addendum-131.json": "30e44ed94118205c13232b1a8c1a20e235c3b740dc9372833f2e22b75fb62c2d",
+    "idea-official-body-review-addendum-20261205.json": "dfcda230cdf93b479f60bf77b7d78eea479a3c9e61b381fff6be9039738b7f95",
+    "idea-official-topic-census-20261205.json": "7fd19bf5dabac00cc79f86899787f81fbda1eec0023785c1723a6ac7ce07f9ed",
+    "idea-ui-reference-body-review-20261202.json": "85cd2817c804e023fba6303e7206039f6f332fbddc55de6d1843707b7798c9e4",
+    "workflow-screen-traceability-050.json": "7254bbda0b46f6aa2cb2bf8cf38c70f5974dd90c848d541ecbc921bcf5ea0f46"
+  },
+  "candidateGroups": [
+    {
+      "id": "DG-CAND-111-002",
+      "title": "데이터 소스 템플릿 저장·재생성",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-111-002"
+      ],
+      "relatedExistingIds": [
+        "DG-015"
+      ],
+      "existingGapAliases": [
+        "DG-GAP-DATA-SOURCE-TEMPLATE-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/data-source-templates.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-111.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-112-001",
+      "title": "사용자 정의 파일 데이터 로더",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-112-001"
+      ],
+      "relatedExistingIds": [
+        "DG-072"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/data-loaders.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-112.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-112-002",
+      "title": "SQL 편집기의 사용자 정의 테스트 데이터 생성기",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-112-002"
+      ],
+      "relatedExistingIds": [
+        "DG-041"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-112.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-118-007",
+      "title": "Oracle PL/SQL routine and trigger debugger with stepping modes",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-118-007"
+      ],
+      "relatedExistingIds": [
+        "DG-024",
+        "DG-081"
+      ],
+      "existingGapAliases": [
+        "DG-GAP-ORACLE-DEBUG-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debugging-oracle-pl-sql-code.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-118-011",
+      "title": "MongoDB SQL-to-JavaScript translation and preview",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-118-011"
+      ],
+      "relatedExistingIds": [
+        "DG-003",
+        "DG-031",
+        "DG-044"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/sql-for-mongodb.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-120-001",
+      "title": "Cloud-provider database discovery and source creation wizard",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-120-001"
+      ],
+      "relatedExistingIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "existingGapAliases": [
+        "DG-GAP-CLOUD-CATALOG-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/clouds-aws.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-120.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-CODE-STYLE-SCHEMES",
+      "title": "DG-CAND-CODE-STYLE-SCHEMES",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-CODE_STYLE_MARKDOWN",
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_HTML",
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_OTHER_FILE_TYPES",
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_XML"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-EMMET",
+      "title": "Emmet",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-EMMET"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-zen-coding-support.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-HELP-DIAGNOSTICS",
+      "title": "DG-CAND-HELP-DIAGNOSTICS",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-REPORTING-CONNECTION-ISSUES",
+        "DG-SCREEN-REVIEW-REPORTING-DATABASE-OBJECTS-LIST-IN-THE-DATABASE-TREE-IS-NOT-ACCURATE"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-LANGUAGE-REGION",
+      "title": "Language and region",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-LANGUAGE-REGION"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "title": "Regular expression syntax reference",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-REGEX-EDITOR-TOOLS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-CAND-XSLT-RUN",
+      "title": "DG-CAND-XSLT-RUN",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-XSLT-RUN"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-RUN_DEBUG_CONFIGURATION_XSLT"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-CLI-DATA-SOURCE",
+      "title": "DG-NEW-CLI-DATA-SOURCE",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-CLI-DATA-SOURCE"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-CLI-FILE-TOOLS",
+      "title": "DG-NEW-CLI-FILE-TOOLS",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-CLI-FILE-TOOLS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-CODE-FOLDING",
+      "title": "Code Folding",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-CODE-FOLDING"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-COMPOUND-RUN",
+      "title": "Run multiple targets",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-CUSTOM-INSPECTIONS",
+      "title": "Create custom inspections",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-CUSTOM-INSPECTIONS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-DOCUMENTATION-WINDOW",
+      "title": "Documentation tool window",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-DOCUMENTATION-WINDOW"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [
+        "IDEA-GAP-DOCUMENTATION-WINDOW-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-DROP-OBJECT",
+      "title": "Confirm Drop dialog",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-DROP-OBJECT"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-CONFIRM-DROP-DIALOG"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-FILE-SAVE-ACTIONS",
+      "title": "Save and revert changes",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-FILE-SAVE-ACTIONS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-FILE-SCOPES-COLORS",
+      "title": "DG-NEW-FILE-SCOPES-COLORS",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-CONFIGURING-SCOPES-AND-FILE-COLORS",
+        "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS",
+        "DG-UIREF-SCREEN-104-SETTINGS_SCOPES"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-GENERAL-CLI",
+      "title": "DG-NEW-GENERAL-CLI",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-GENERAL-CLI"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+      "title": "Generate code",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-GENERATE-DB-ENTITY-CODE"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-GENERATING-CODE"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-INLAY-HINTS",
+      "title": "Inlay Hints",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-INLAY-HINTS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-INLAY_HINTS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-INSPECTION-PROFILES",
+      "title": "Inspection profiles",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-INSPECTION-PROFILES"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-LIGHTEDIT",
+      "title": "LightEdit mode",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-LIGHTEDIT"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-MULTICURSOR",
+      "title": "Multiple cursors and selection ranges",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-MULTICURSOR"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-PLUGIN-MANAGEMENT",
+      "title": "DG-NEW-PLUGIN-MANAGEMENT",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-CUSTOM_PLUGIN_REPOSITORIES",
+        "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS",
+        "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-PROJECT-ANALYSIS",
+      "title": "Project analysis",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-PROJECT-ANALYSIS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-PROJECT-ANALYSIS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-QUICK-LISTS",
+      "title": "Quick Lists",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-QUICK-LISTS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [
+        "IDEA-GAP-QUICK-LISTS-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-SMART-KEYS",
+      "title": "DG-NEW-SMART-KEYS",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS",
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS",
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON",
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-STICKY-LINES",
+      "title": "Sticky lines",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-STICKY-LINES"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-STRUCTURAL-SEARCH",
+      "title": "DG-NEW-STRUCTURAL-SEARCH",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-STRUCTURAL-SEARCH"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-NEW-STRUCTURE-WINDOW",
+      "title": "Code structure",
+      "products": [
+        "DataGrip"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-STRUCTURE-WINDOW"
+      ],
+      "relatedExistingIds": [],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-structure.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-109-001",
+      "title": "프로젝트 템플릿 저장·생성·관리",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-109-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071"
+      ],
+      "existingGapAliases": [
+        "IDEA-GAP-PROJECT-TEMPLATES-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/saving-project-as-template.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-109.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-109-002",
+      "title": "Spring Modulith 모듈 트리·계약 검사",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-109-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-053",
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-109.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-109-003",
+      "title": "Javadoc 작성·렌더링·생성",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-109-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-008",
+        "IDEA-014"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/javadocs.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-109.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-109-004",
+      "title": "프로젝트 전체 텍스트 검색·치환",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-109-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-003"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-109.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-001",
+      "title": "메뉴·툴바 항목 추가·이동·숨김·복원",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "IDEA-CAND-110-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+        "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-CUSTOMIZE-ACTIONS-MENUS-AND-TOOLBARS",
+        "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-002",
+      "title": "파일 유형 연결·사용자 정의 유형",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-110-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-014"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-003",
+      "title": "프로젝트 탐색기의 파일 중첩 규칙",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-110-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-002"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/file-nesting-dialog.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-004",
+      "title": "편집기 파일 읽기 전용 잠금 전환",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-110-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/read-only-files.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-005",
+      "title": "IntelliJ 프로젝트의 Eclipse 형식 내보내기",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-110-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-110-006",
+      "title": "명령행 프로젝트·파일 열기와 커서 위치 지정",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-110-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-002"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-110.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-111-001",
+      "title": "클래스에서 상위 클래스 추출",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-111-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-111.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-111-003",
+      "title": "테스트 관리 시스템 연결·케이스 탐색",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-111-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-084"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-111.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-112-003",
+      "title": "디버거 스레드·변수 뷰와 사용자 렌더러 설정",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-112-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-080",
+        "IDEA-089"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/customizing-views.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-112.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-001",
+      "title": "JAR artifact wizard from modules with dependencies",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-002",
+      "title": "Publish Gradle Java library to Maven repository",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/add-a-gradle-library-to-the-maven-repository.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-003",
+      "title": "GitHub Actions workflow and action-file editing assistance",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/github-actions.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-004",
+      "title": "GitLab CI configuration editing assistance",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-005",
+      "title": "Internationalize hard-coded Java string literals",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-113-006",
+      "title": "Agent-driven debugger session through MCP toolset",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-113-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-075",
+        "IDEA-080",
+        "IDEA-117"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-113.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-114-001",
+      "title": "Editor and project bookmarks with mnemonic and lists",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-114-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-004"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-114.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-114-002",
+      "title": "Encapsulate Java fields and rewrite accessors",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-114-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-114.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-114-003",
+      "title": "Make Java method or inner class static with usage updates",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-114-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-114.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-114-004",
+      "title": "Replace Java constructor with factory method",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-114-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-033",
+        "IDEA-034"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-114.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-001",
+      "title": "Full Screen, Distraction-free, Presentation, Zen and Compact view modes",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ide-viewing-modes.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-002",
+      "title": "Per-event notification balloons and Notifications timeline",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-NOTIFICATIONS",
+        "IDEA-CAND-115-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+        "https://www.jetbrains.com/help/idea/2026.3/notifications.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [
+        "DG-SCREEN-REVIEW-NOTIFICATIONS"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-003",
+      "title": "Presentation Assistant action and shortcut popup",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-004",
+      "title": "Configurable editor and tool-window background image",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/setting-background-image.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-005",
+      "title": "Run Anything popup for configurations, commands, projects and HTTP requests",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-003",
+        "IDEA-073",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/running-anything.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-006",
+      "title": "Learn tool window with interactive IDE tutorials",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-007",
+      "title": "Record, edit, replay and bind editor macros",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-EDITOR-MACROS",
+        "IDEA-CAND-115-007"
+      ],
+      "relatedExistingIds": [
+        "IDEA-005",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html",
+        "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-008",
+      "title": "TODO pattern indexing, filters and tool-window navigation",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-TODO",
+        "IDEA-CAND-115-008"
+      ],
+      "relatedExistingIds": [
+        "IDEA-019",
+        "IDEA-038"
+      ],
+      "existingGapAliases": [
+        "IDEA-GAP-TODO-WINDOW-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+        "https://www.jetbrains.com/help/idea/2026.3/using-todo.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+        "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+        "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+        "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-009",
+      "title": "Standalone application update policy, notification and restart flow",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-UPDATE-UX",
+        "IDEA-CAND-115-009"
+      ],
+      "relatedExistingIds": [
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
+        "https://www.jetbrains.com/help/idea/2026.3/update.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_UPDATES"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-010",
+      "title": "Project-scoped Repair IDE recovery workflow",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-REPAIR-IDE",
+        "IDEA-CAND-115-010"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html",
+        "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-115-011",
+      "title": "IDE runtime VM options and platform property editing",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-115-011"
+      ],
+      "relatedExistingIds": [
+        "IDEA-042",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/tuning-the-ide.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-115.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-001",
+      "title": "Screen reader, keyboard access and visual accessibility settings",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-ACCESSIBILITY",
+        "IDEA-CAND-116-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+        "https://www.jetbrains.com/help/idea/2026.3/accessibility.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY"
+      ],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-002",
+      "title": "Global path variables and unresolved-variable prompt",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-073"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-003",
+      "title": "Activity Monitor CPU usage window",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/activity-monitor.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-004",
+      "title": "Configurable local and SSH external tools with context macros",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-073",
+        "IDEA-101"
+      ],
+      "existingGapAliases": [
+        "IDEA-GAP-EXTERNAL-TOOLS-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configuring-third-party-tools.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-005",
+      "title": "Local CSV/TSV Data tab with format configuration and cell editing",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-005"
+      ],
+      "relatedExistingIds": [
+        "DG-065",
+        "DG-069",
+        "DG-072"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/editing-csv-and-tsv-files.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-006",
+      "title": "IDE Scripting Console for automation scripts",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-117"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ide-scripting-console.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-007",
+      "title": "User-configured LSP language server connections and status",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-007"
+      ],
+      "relatedExistingIds": [
+        "IDEA-007",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/language-servers.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-008",
+      "title": "Run/debug target environments for SSH, Docker and Compose",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-008"
+      ],
+      "relatedExistingIds": [
+        "IDEA-073",
+        "IDEA-075",
+        "IDEA-096"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/run-targets.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-009",
+      "title": "Spelling inspection, dictionaries and quick-fix popup",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-SPELLCHECKING",
+        "IDEA-CAND-116-009"
+      ],
+      "relatedExistingIds": [
+        "IDEA-038"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html",
+        "https://www.jetbrains.com/help/idea/2026.3/spellchecking.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-010",
+      "title": "File Watcher external tool trigger and inline error feedback",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-010"
+      ],
+      "relatedExistingIds": [
+        "IDEA-072",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [
+        "IDEA-GAP-FILE-WATCHERS-001"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-file-watchers.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-011",
+      "title": "Application command-line launcher for open, diff, merge, format and inspect",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-011"
+      ],
+      "relatedExistingIds": [
+        "IDEA-101"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/working-with-the-ide-features-from-command-line.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-116-012",
+      "title": "Offline IDE operation across help, plugins, build tools and project analysis",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-116-012"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/working-offline.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-116.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-117-001",
+      "title": "UML diagram node editor for new Java fields and constructors",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-117-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-022",
+        "IDEA-035"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/add-new-field-or-constant.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-117.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-117-002",
+      "title": "Additional Java refactorings for delegate removal and return wrapping",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-117-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/remove-middleman.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-117.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-117-003",
+      "title": "Replace class inheritance with delegation",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-117-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-117.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-117-004",
+      "title": "Project-wide Java type migration with data-flow propagation",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-117-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/type-migration.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-117.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-117-005",
+      "title": "Resource bundle creation and locale-aware properties grouping",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-117-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-014",
+        "IDEA-037"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-117.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-001",
+      "title": "Headless inspection launcher and offline Problems import",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-CLI-INSPECTION",
+        "IDEA-CAND-118-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-038",
+        "IDEA-040"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-002",
+      "title": "External command-line diff and merge entry points",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-093"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-003",
+      "title": "Headless code formatter with profile and file-mask options",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-010"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-004",
+      "title": "Per-SDK external documentation URL and local archive configuration",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-008",
+        "IDEA-042"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configure-sdk-documentation.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-005",
+      "title": "GraalVM native-image debugging and attach configuration",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-075",
+        "IDEA-080"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-006",
+      "title": "Kubernetes ephemeral debug container and Telepresence controls",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-075",
+        "IDEA-100"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-008",
+      "title": "Jakarta Data repository and JDQL editor assistance",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-008"
+      ],
+      "relatedExistingIds": [
+        "IDEA-060",
+        "IDEA-062",
+        "IDEA-068"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-009",
+      "title": "Optional JPA Buddy repository and query generation dialogs",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-009"
+      ],
+      "relatedExistingIds": [
+        "IDEA-059",
+        "IDEA-061"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-spring-data.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-118-010",
+      "title": "Compiler resource-file pattern and output copy rules",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-118-010"
+      ],
+      "relatedExistingIds": [
+        "IDEA-014",
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/resource-files.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-118.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-119-001",
+      "title": "Go rr execution recording and reverse debugger workflow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-119-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-075",
+        "IDEA-079"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debugging-with-mozilla-rr.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-119.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-119-002",
+      "title": "IDE boot Java runtime selector separate from project SDK",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-119-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-042",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/switching-boot-jdk.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-119.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-119-003",
+      "title": "Optional web test automation and Web Inspector locator workflow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-119-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ui-test-automation.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-119.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-119-004",
+      "title": "Optional XML Schema, JAXB, XmlBeans and WSDL generation dialogs",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-119-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-068",
+        "IDEA-103"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generating-xml-schema-from-java-code.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-119.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-001",
+      "title": "Local test management suites, runs and VCS sharing",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-121-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/local-tms.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-002",
+      "title": "Bazel project-view import, sync, targets and Starlark debugging",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-121-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bazel.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-003",
+      "title": "Copyright profiles, file scopes and header update actions",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-121-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-010",
+        "IDEA-014"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/copyright.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-004",
+      "title": "Bidirectional editor base-direction notification and View menu control",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-121-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/text-direction.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-005",
+      "title": "Source file print and HTML export dialogs",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-NEW-PRINT-FILES",
+        "IDEA-CAND-121-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-010",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/print.html",
+        "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-121-006",
+      "title": "Git commit signing key setup and signed-commit flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-121-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-090"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-121.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-001",
+      "title": "Custom Swing component palette registration dialog",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-002",
+      "title": "Remote storage file explorer, editor viewer and transfer flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-111",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-data-files.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-003",
+      "title": "Managed and external Jupyter server configuration flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-110"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configuring-jupyter-notebook.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-004",
+      "title": "Save/load workspace contexts for tabs, bookmarks and breakpoints",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/contexts.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-005",
+      "title": "Swing form designer create, edit, preview and source binding",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-122-006",
+      "title": "Plugin installation by command line and custom repository",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-122-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-122.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-123-001",
+      "title": "BSP import model and connection control",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-123-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-046",
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bsp-support.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-123.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-123-002",
+      "title": "Flyway init and diff migration generator with preview",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-123-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/flyway.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-123.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-123-003",
+      "title": "Optional JPA Buddy DTO generation and entity synchronization",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-123-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-061",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-dto-generator.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-123.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-123-004",
+      "title": "Liquibase init and diff changelog generator with preview",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-123-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/liquibase.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-123.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-123-005",
+      "title": "Message destination completion, Ctrl-click navigation and receiver gutter usages",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-123-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-053",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/message-queues.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-123.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-124-001",
+      "title": "Agent provider authorization and first-session wizard",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-124-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-115",
+        "IDEA-116"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/air-quickstart-guide.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-124.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-124-002",
+      "title": "Import settings from Cursor/Grok Build on first run",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-124-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate-from-cursor.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-124.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-124-003",
+      "title": "Package/class migration map creation and scoped refactoring",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-124-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-033",
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-124.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-124-004",
+      "title": "Remote SSH agent and port forwarding controls",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-124-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-096",
+        "IDEA-118"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/security-model.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-124.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-125-001",
+      "title": "Exposed ORM database-aware navigation and table/entity generation",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-125-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-061",
+        "IDEA-105",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exposed.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-125.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-127-001",
+      "title": "Go language and project integration as optional plugin",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-127-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/go-plugin.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-127.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-128-001",
+      "title": "Spring scheduled-method manual trigger and debugging flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-128-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-055",
+        "IDEA-058",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-128.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-129-001",
+      "title": "Thymeleaf template and controller bidirectional navigation with preview",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-129-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-015",
+        "IDEA-065",
+        "IDEA-119"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-129.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-129-002",
+      "title": "JavaScript framework test run, debug, coverage and result navigation",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-129-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/unit-testing-javascript.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-129.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-129-003",
+      "title": "WireMock stubs from endpoints/OpenAPI and embedded server",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-129-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-084",
+        "IDEA-102",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/wiremock.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-129.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-001",
+      "title": "Ruby module creation and interpreter selection",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/add-ruby-module.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-002",
+      "title": "Imported Rails clone-to-navigation setup flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-015",
+        "IDEA-071",
+        "IDEA-090"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/get-started.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-003",
+      "title": "PHP project wizard and plugin lifecycle",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/php-specific-guidelines.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-004",
+      "title": "Rust Cargo create/open/clone and trust flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/rust-plugin.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-005",
+      "title": "Configurable style preprocessor File Watchers",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-108",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-006",
+      "title": "Grunt task tree and run/debug UI",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-006"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071",
+        "IDEA-073"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-grunt-task-runner.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-130-007",
+      "title": "IdeaVim mode and action-keymap interaction",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-130-007"
+      ],
+      "relatedExistingIds": [
+        "IDEA-113",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-product-as-the-vim-editor.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-130.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-131-001",
+      "title": "Subversion version-control integration",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-131-001"
+      ],
+      "relatedExistingIds": [
+        "IDEA-071"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-131.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-131-002",
+      "title": "Flow language-server type checking and context assistance",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-131-002"
+      ],
+      "relatedExistingIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-the-flow-type-checker.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-131.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-131-003",
+      "title": "V8 CPU and heap profiler interactive analysis",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-131-003"
+      ],
+      "relatedExistingIds": [
+        "IDEA-087",
+        "IDEA-106"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/v8-cpu-and-memory-profiling.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-131.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-131-004",
+      "title": "Multi-project workspace create, clone, load and unlink flow",
+      "products": [
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "IDEA-CAND-131-004"
+      ],
+      "relatedExistingIds": [
+        "IDEA-001",
+        "IDEA-071",
+        "IDEA-090",
+        "IDEA-114"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/workspaces.html"
+      ],
+      "sourceRecords": [
+        "docs/idea-official-body-review-addendum-131.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "IDEA-CAND-131-005",
+      "title": "YAML schema switcher, property fill and anchor navigation",
+      "products": [
+        "DataGrip",
+        "IntelliJ IDEA"
+      ],
+      "sourceCandidateIds": [
+        "DG-CAND-YAML-EDITOR",
+        "IDEA-CAND-131-005"
+      ],
+      "relatedExistingIds": [
+        "IDEA-010",
+        "IDEA-015",
+        "IDEA-016",
+        "IDEA-024",
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "existingGapAliases": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html",
+        "https://www.jetbrains.com/help/idea/2026.3/yaml.html"
+      ],
+      "sourceRecords": [
+        "docs/datagrip-official-topic-overlay-20261205.json",
+        "docs/idea-official-body-review-addendum-131.json"
+      ],
+      "proposedScreenIds": [],
+      "sourceAssessment": "not-assessed-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    }
+  ],
+  "existingDataGrip2026_3GapGroups": [
+    {
+      "id": "DG-GAP-2026-3-RESULT-UI-001",
+      "title": "Database Output의 결과를 편집기 탭으로 열기와 결과 SQL 팝업",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-COLUMNS-001",
+      "title": "그리드 Pin Column·Fit Columns·Manage Columns 팝업",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-TX-STATE-001",
+      "title": "수동 트랜잭션 UI 상태와 공유 세션 동기화",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-TOOL-BAR-001",
+      "title": "2026.3 헤더 도구창과 기본 단축키·Services 전환",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-WORKSPACE-DATA-SOURCE-001",
+      "title": "Workspace Data Source를 통한 서버 간 질의",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cross-database-queries.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-AIR-DB-TOOLS-001",
+      "title": "Air 채팅에서 SQL·DB 객체·표 결과를 다루는 UI",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/use-ai-agents-with-datagrip.html"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-GAP-2026-3-MARIADB-OBJECTS-001",
+      "title": "MariaDB sequence·package·package body의 탐색·DDL·편집",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/"
+      ],
+      "sourceRecord": "docs/datagrip-functional-inventory-20261202.json",
+      "sameInputAcceptance": "not-accepted"
+    }
+  ],
+  "releaseNoteSubflows": [
+    {
+      "id": "DG-2026-3-DUCKDB-CONNECTION-MODES",
+      "title": "DuckDB file, in-memory and URL-only connection modes",
+      "relation": "separate subflow of DG-003 and DG-093",
+      "relatedExistingIds": [
+        "DG-003",
+        "DG-093",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "reviewInput": "파일·메모리·URL 전용 방식 각각을 생성·연결 검사하고 조건별 입력칸, 오류, 재열기 값을 대조한다.",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
+      "sourceAssessment": "not-audited-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-2026-3-UNTRUSTED-CONNECTION-GATE",
+      "title": "Project trust decision before Connect or Test Connection",
+      "relation": "new DataGrip-specific entry and safe-mode gate",
+      "relatedExistingIds": [
+        "DG-001",
+        "DG-003",
+        "IDEA-118"
+      ],
+      "reviewInput": "신뢰하지 않은 프로젝트에서 Connect와 Test Connection을 누르고 제한 모드·신뢰 승인, 재시도·재열기를 대조한다.",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
+      "sourceAssessment": "not-audited-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-2026-3-AUTOMATIC-SAVEPOINT-DEFAULT",
+      "title": "DBMS-dependent automatic unnamed savepoints and failure rollback",
+      "relation": "separate subflow of DG-GAP-2026-3-TX-STATE-001",
+      "relatedExistingIds": [
+        "DG-047",
+        "DG-048",
+        "DG-GAP-2026-3-TX-STATE-001"
+      ],
+      "reviewInput": "PostgreSQL 계열과 다른 DBMS의 기본값, Advanced 선택, 문장 실패 후 복구와 다음 문장을 대조한다.",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
+      "sourceAssessment": "not-audited-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-2026-3-POSTGRESQL-19-SYNTAX",
+      "title": "PostgreSQL 19 statement syntax and function catalog",
+      "relation": "version-specific subflow of DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "relatedExistingIds": [
+        "DG-031",
+        "DG-032",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "reviewInput": "ON CONFLICT DO SELECT RETURNING, WAIT FOR LSN, publication EXCEPT와 새 함수의 완성·구문 분석을 대조한다.",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
+      "sourceAssessment": "not-audited-in-this-inventory",
+      "originalInstalledObservation": "not-observed-in-source-record",
+      "rocketbrainInstalledObservation": "not-observed-in-source-record",
+      "sameInputAcceptance": "not-accepted"
+    }
+  ],
+  "proposedScreenReviewQueue": [
+    {
+      "id": "DG-SCREEN-111-SEARCH-EVERYWHERE",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html"
+      ],
+      "sourceFile": "docs/datagrip-popup-screen-candidates-111.json",
+      "relatedGroupId": null,
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-111-SQL-CODE-INFO",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html"
+      ],
+      "sourceFile": "docs/datagrip-popup-screen-candidates-111.json",
+      "relatedGroupId": null,
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-CONFIGURING-SCOPES-AND-FILE-COLORS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-CONFIRM-DROP-DIALOG",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-NEW-DROP-OBJECT",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-CUSTOMIZE-ACTIONS-MENUS-AND-TOOLBARS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "IDEA-CAND-110-001",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-GENERATING-CODE",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-NOTIFICATIONS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "IDEA-CAND-115-002",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-PROJECT-ANALYSIS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-NEW-PROJECT-ANALYSIS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-REPORTING-CONNECTION-ISSUES",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-SCREEN-REVIEW-REPORTING-DATABASE-OBJECTS-LIST-IN-THE-DATABASE-TREE-IS-NOT-ACCURATE",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html"
+      ],
+      "sourceFile": "docs/datagrip-official-topic-overlay-20261205.json",
+      "relatedGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-115-008",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-115-008",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-CODE-FOLDING",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_STYLE_MARKDOWN",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CUSTOM_PLUGIN_REPOSITORIES",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-INLAY_HINTS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-INLAY-HINTS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-110-001",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-RUN_DEBUG_CONFIGURATION_XSLT",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-CAND-XSLT-RUN",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-116-001",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_HTML",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_OTHER_FILE_TYPES",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_XML",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-QUICK-LISTS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-SMART-KEYS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-SMART-KEYS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-SMART-KEYS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "DG-NEW-SMART-KEYS",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-115-008",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_UPDATES",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-115-009",
+      "sameInputAcceptance": "not-accepted"
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html"
+      ],
+      "sourceFile": "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "relatedGroupId": "IDEA-CAND-115-008",
+      "sameInputAcceptance": "not-accepted"
+    }
+  ]
+}

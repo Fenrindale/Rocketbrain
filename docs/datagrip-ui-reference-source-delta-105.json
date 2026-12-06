@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-ui-reference-source-delta-104.json",
+  "scope": "Source registration update for three of the 25 DataGrip UI Reference candidates. This is not an original or installed screen verdict.",
+  "changes": [
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "test/desktop-workbench.test.js"],
+      "bound": "Editor > General > Code Folding stages and applies supported gutter arrows and Java import folding; full DataGrip fold choices and installed layout remain unpaired."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/scopes-vscode.js", "test/desktop-workbench.test.js"],
+      "bound": "Appearance & Behavior > File Colors saves ordered local scope colors and updates the active file tab; project tree, search, VCS sharing and installed layout remain open."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/scopes-model.js", "src/db/todo-vscode.js", "test/datagrip-scopes.test.js"],
+      "bound": "Appearance & Behavior > Scopes saves bounded project-relative patterns and routes TODO Scope Based; the full original scope expression language and installed layout remain open."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 12,
+    "partial": 9,
+    "no-route-found": 4,
+    "host-inherited": 0,
+    "unknown": 0
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}

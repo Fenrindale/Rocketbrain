@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "basis": "docs/datagrip-priority-screen-flow-dedupe-20261205.json",
+  "scope": "Rocketbrain 0.105 source registration, command handlers, Workbench dialogs and focused tests for six distinct DataGrip 2026.3 screen-review candidates. Native Code OSS behavior outside these source routes is not ruled out.",
+  "sourceCommit": "46c1cbc43484aa45455ea7acea3b685c79013c57",
+  "counts": {
+    "audited": 6,
+    "present-bounded": 2,
+    "partial": 2,
+    "no-dedicated-route-found": 2
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "rows": [
+    {
+      "id": "DG-SCREEN-105-CONFIRM-DROP",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+      "sourceStatus": "present-bounded",
+      "entry": "Database Explorer current writable MySQL/MariaDB table or view > Object Actions > Drop…, or Delete with the explorer list focused",
+      "placement": "Workbench modal Confirm Drop with target, schema qualification choice, IF EXISTS, editable SQL preview, Open query in console, Cancel and OK",
+      "cancelAndResult": "Cancel and console insertion do not execute DROP. OK validates the edited SQL against the captured one-object target, rechecks the source and applies the server DROP; uncertain outcomes are not shown as success.",
+      "persistence": "No dialog draft persistence is asserted; the server change after OK is irreversible database state.",
+      "limits": "One current table or view in the active MySQL/MariaDB schema. No original multi-object, DROP CASCADE, reformat-generated-code, or other-provider route is established.",
+      "evidence": ["package.json:2250", "package.json:2997", "package.json:3015", "desktop/workbench/rocketbrainTitlebar.ts:2350", "src/db/database-explorer-actions-vscode.js:273", "src/db/confirm-drop.js:1", "test/database-explorer-context.test.js:258", "test/desktop-workbench.test.js:221", "docs/confirm-drop-071-live.md"],
+      "nextImplementationTarget": "Observe the original and isolated Rocketbrain dialog with the same table/view, Cancel, console and OK inputs; then add only the missing controls and object/provider cases supported by the observed server."
+    },
+    {
+      "id": "DG-SCREEN-105-PROJECT-ANALYSIS",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+      "sourceStatus": "present-bounded",
+      "entry": "Trusted local DataGrip project attachment or SQL/DDL file change starts the scan; the bottom status item opens Processes; Files context menu excludes or restores a file/folder",
+      "placement": "Bottom status progress and a Workbench Processes modal with phase, progress and Pause/Resume; File > Invalidate Caches restarts after reload",
+      "cancelAndResult": "Close or Escape dismisses Processes without canceling work. Scanning cannot pause; SQL content analysis pauses after the current file and resumes. Files exclusions are saved in workspaceState and rescan the source.",
+      "persistence": "File/folder exclusion list survives workspace reopen; the bounded SQL source index is rebuilt rather than persisted as a complete language index.",
+      "limits": "Only local SQL/DDL source scanning under fixed caps; no full cross-file database symbol index. Plugin and branch events need source revalidation; the file action is not the original Override File Type > Plain text flow.",
+      "evidence": ["src/extension.js:100", "src/db/project-analysis-vscode.js:38", "src/db/project-analysis-vscode.js:83", "src/db/project-analysis-vscode.js:123", "src/db/project-analysis-vscode.js:195", "desktop/workbench/rocketbrainTitlebar.ts:12512", "package.json:699", "package.json:2788", "test/datagrip-project-analysis-vscode.test.js:41", "test/desktop-workbench.test.js:9283"],
+      "nextImplementationTarget": "Pair status-to-Processes, pause/resume and exclusion inputs in both installed apps; then connect plugin/branch rescan triggers and the original file-type override flow."
+    },
+    {
+      "id": "DG-SCREEN-105-JDBC-LOG-SETTINGS",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+      "sourceStatus": "no-dedicated-route-found",
+      "entry": "No Rocketbrain Database Explorer data-source Diagnostics > Show JDBC Log Settings command or menu entry in the scoped registration",
+      "placement": "No dedicated JDBC Log Settings dialog in the scoped Workbench settings or explorer actions",
+      "cancelAndResult": "No corresponding draft/Cancel/OK or retry-with-driver-logging flow found in the scoped source",
+      "persistence": "Unknown for any inherited Code OSS or external driver path; no Rocketbrain JDBC log setting is registered here.",
+      "limits": "The existing Data Sources and Drivers and JDBC profile commands are separate connection configuration paths, not this diagnostics flow.",
+      "evidence": ["src/db/database-explorer-actions-vscode.js:6", "src/db/database-explorer-actions-vscode.js:346", "package.json:1854", "package.json:2991", "desktop/workbench/rocketbrainTitlebar.ts:569"],
+      "nextImplementationTarget": "Add a data-source Diagnostics menu and staged JDBC Log Settings dialog, driver-specific logging output path/level, and an explicit retry and diagnostic-file review flow."
+    },
+    {
+      "id": "DG-SCREEN-105-INTROSPECTOR-DIAGNOSTICS",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "sourceStatus": "no-dedicated-route-found",
+      "entry": "No Rocketbrain Database Explorer data-source Diagnostics > Generate Introspector Diagnostic Files command or menu entry in the scoped registration",
+      "placement": "No dedicated generation progress, three-file output, or notification link is registered in the scoped explorer/Workbench path",
+      "cancelAndResult": "No corresponding generation/cancel/result handling found in the scoped source",
+      "persistence": "The ordinary refresh/introspect commands do not establish the official dataSource.txt, introspector.txt and model.xml output contract.",
+      "limits": "An existing Refresh and Introspect Schema command is related but does not produce the official diagnostic package.",
+      "evidence": ["src/db/database-explorer-actions-vscode.js:6", "src/db/database-explorer-actions-vscode.js:346", "package.json:1854", "package.json:2991", "package.json:3005"],
+      "nextImplementationTarget": "Add data-source Diagnostics > Generate Introspector Diagnostic Files with redacted metadata, bounded three-file output, and a notification that opens the generated directory."
+    },
+    {
+      "id": "DG-SCREEN-105-GENERATE-CODE",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
+      "sourceStatus": "partial",
+      "entry": "Alt+Insert in a SQL editor, Schema Catalog or Connections opens rocketbrain.database.generate; Database Explorer Alt+Insert opens New. The explorer table/view context also has Generate JPA Entity from Table, and table SQL Generator. Code > Generate is registered only for Java mode, and Tools > Scripted Extensions is not registered.",
+      "placement": "The existing DataGrip Generate QuickPick offers supported table/designer and SQL draft choices. JPA generation uses sequential Code OSS quick picks and a Java preview editor; SQL Generator opens an options quick pick and SQL review editor. The DataGrip Code menu and scripted-extension output flow remain absent.",
+      "cancelAndResult": "Canceling JPA quick picks returns without writing; the reviewed JPA class is created only after explicit confirmation. SQL Generator review does not create a Java POJO.",
+      "persistence": "JPA output is written to an imported local Java source root and existing package, rather than an arbitrary folder selected by the original Generate POJOs file browser.",
+      "limits": "The popup does not expose the full official entity set. JPA generator requires a running Java engine and local classpath project, accepts table metadata, and is a different flow from the official Scripted Extensions > Generate POJOs for selected tables/views.",
+      "evidence": ["package.json:662", "package.json:2833", "desktop/workbench/rocketbrainTitlebar.ts:8980", "desktop/keyboard-defaults.cjs:269", "src/db/desktop-db-keymap-vscode.js:131", "src/jpa/entity-scaffold-vscode.js:69", "src/jpa/entity-scaffold-vscode.js:326", "src/db/sql-generator-vscode.js:64", "test/desktop-db-keymap.test.js:123", "test/jpa-entity-scaffold-host.js:52", "test/sql-generator-vscode.test.js:129"],
+      "nextImplementationTarget": "Expose the existing context-aware Generate popup from DataGrip Code > Generate while preserving Alt+Insert routing, fill supported entity choices, and add the explorer Tools > Scripted Extensions > Generate POJOs flow with a reviewed table/view selection and output-directory choice."
+    },
+    {
+      "id": "DG-SCREEN-105-NOTIFICATIONS",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+      "sourceStatus": "partial",
+      "entry": "Workbench uses the Code OSS INotificationService for info/error balloons; no dedicated DataGrip Settings > Appearance & Behavior > Notifications page, View > Tool Windows > Notifications entry, or rail button in the inspected Rocketbrain routes",
+      "placement": "Native Code OSS notification behavior is inherited but an original-position DataGrip Notifications tool window and settings page are not registered here",
+      "cancelAndResult": "Native toast dismiss and history behavior were not source-audited; no staged DataGrip per-group notification options or restore-hidden-suggestion flow exists in the inspected Settings tree",
+      "persistence": "No Rocketbrain event-group popup/location/tool-window preference contract found; inherited Code OSS notification persistence is unknown.",
+      "limits": "Do not count native info/error use as the official DataGrip Notifications flow or installed screen acceptance.",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:17", "desktop/workbench/rocketbrainTitlebar.ts:569", "desktop/workbench/rocketbrainTitlebar.ts:1497", "desktop/workbench/rocketbrainTitlebar.ts:1796", "package.json:1854", "package.json:2221"],
+      "nextImplementationTarget": "Add Settings > Appearance & Behavior > Notifications and the DataGrip tool-window button/menu with bounded event groups, popup type/location, timeline and explicit clear behavior."
+    }
+  ]
+}

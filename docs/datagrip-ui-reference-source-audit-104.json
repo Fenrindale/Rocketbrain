@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseCommit": "afe2f5d9",
+  "candidateLedger": "docs/datagrip-ui-reference-screen-candidates-104.json",
+  "scope": "Source entrypoints for the 25 DataGrip 2026.3 UI Reference screen candidates. This is not an installed-product or parity verdict.",
+  "statusMeaning": {
+    "present-bounded": "A dedicated Rocketbrain route and some matching controls are present in source; exact reference behavior is unverified.",
+    "partial": "A related route exists, but the candidate-specific screen or control set is incomplete.",
+    "no-route-found": "The scoped Desktop settings, database tool-window and extension registrations have no dedicated route for this candidate; host behavior is not ruled out.",
+    "host-inherited": "A Code OSS route is referenced without a Rocketbrain-specific screen contract; no installed result is established.",
+    "unknown": "The scoped source inspection did not support a verdict."
+  },
+  "assessmentCounts": {
+    "present-bounded": 3,
+    "partial": 10,
+    "no-route-found": 12,
+    "host-inherited": 0,
+    "unknown": 0
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "canonicalP0ScreenGateIncrease": 0,
+  "searchedScope": [
+    "desktop/workbench/rocketbrainTitlebar.ts:539-727 settingsPages and 1727-1817 tool-window actions",
+    "desktop/workbench/rocketbrainTitlebar.ts:12532-14402 screen editors, command dispatch and Settings apply",
+    "package.json command, view, configuration and menu registration",
+    "src/db SQL language provider registration and src/desktop-updater-vscode.js"
+  ],
+  "assessments": [
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:1739"],
+      "bound": "No DataGrip TODO settings or filter child dialog in the scoped Settings pages and database tool-window actions."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:1739"],
+      "bound": "No DataGrip TODO pattern editor or TODO settings page in the scoped Desktop registrations."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:579", "desktop/workbench/rocketbrainTitlebar.ts:623"],
+      "bound": "Editor General and Code Style pages exist, but no Code Folding settings page or dedicated folding control is registered there. Code OSS editor folding behavior was not tested."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_STYLE_MARKDOWN",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:623"],
+      "bound": "Generic Editor > Code Style offers tab size, spaces and format-on-save; no Markdown-specific settings branch or verified formatter is wired."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CUSTOM_PLUGIN_REPOSITORIES",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:727", "desktop/workbench/rocketbrainTitlebar.ts:12830"],
+      "bound": "Plugins lists compatible Code OSS extensions and local VSIX installation; no custom repository editor or Check Now route is registered."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:1733", "desktop/workbench/rocketbrainTitlebar.ts:1739", "src/db/sql-vscode.js:951"],
+      "bound": "SQL hover exists and Java mode pins Documentation; database mode has no Documentation tool-window action or SQL history/options flow."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-INLAY_HINTS",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:579", "src/db/sql-vscode.js:950"],
+      "bound": "SQL registers definition, hover, rename and reference providers, but no SQL inlay-hint provider or DataGrip Inlay Hints settings page was found in the scoped source."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS",
+      "sourceStatus": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:553", "desktop/workbench/rocketbrainTitlebar.ts:13439", "desktop/workbench/rocketbrainTitlebar.ts:13603", "desktop/workbench/rocketbrainTitlebar.ts:14388"],
+      "bound": "Settings has Main Menu and Main Toolbar action add/move/remove/icon and Apply paths, limited to registered Rocketbrain actions; original DataGrip placement and installed persistence are unpaired."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:727", "desktop/workbench/rocketbrainTitlebar.ts:12830", "desktop/workbench/rocketbrainTitlebar.ts:12868"],
+      "bound": "Installed/bundled/marketplace tabs and local VSIX route exist for Code OSS extensions; JetBrains plugin archives and a configured gallery are outside this path."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-RUN_DEBUG_CONFIGURATION_XSLT",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:1739"],
+      "bound": "No XSLT run-configuration command or editor was found in Desktop Settings, command contributions or database registrations; the original page is conditional on its bundled plugin."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:727"],
+      "bound": "Rocketbrain's Settings tree has no Accessibility page. Code OSS or OS accessibility controls were not audited as an installed flow."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_HTML",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:623"],
+      "bound": "Generic Code Style fields exist, but there is no HTML-specific formatting page or Rocketbrain HTML formatter route in the scoped source."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_OTHER_FILE_TYPES",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:623"],
+      "bound": "Generic Code Style fields exist, but no Other File Types scheme, preview or file-specific formatter route is exposed."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_XML",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:623", "src/db/sql-editing-vscode.js:232"],
+      "bound": "Generic Code Style fields and SQL formatting provider exist, but no XML-specific formatting page or CDATA controls are exposed."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:14571"],
+      "bound": "No File Colors settings page or scope-color mapping; existing project scope editor is Java-mode only."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS",
+      "sourceStatus": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:555", "desktop/workbench/rocketbrainTitlebar.ts:12532", "desktop/workbench/rocketbrainTitlebar.ts:12964", "desktop/workbench/rocketbrainTitlebar.ts:14396"],
+      "bound": "Named action lists, separators, ordering, Apply and Keymap assignment have source routes; only registered Rocketbrain/Code OSS actions are available and installed popup parity is unpaired."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:727", "desktop/workbench/rocketbrainTitlebar.ts:12830"],
+      "bound": "The Plugins page manages compatible extensions, but no project Required Plugins version-range editor or reopen notice is registered."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:14571"],
+      "bound": "The only scoped editor returns outside Java mode, so DataGrip Files/SQL scope settings have no dedicated route."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:585"],
+      "bound": "Database-mode Smart Keys page maps three generic bracket, quote and surround settings; other DataGrip Smart Keys controls are absent."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:585"],
+      "bound": "The generic database Smart Keys page exists, but no HTML/CSS tag or attribute controls are exposed."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:585"],
+      "bound": "The generic database Smart Keys page exists, but no JSON comma, quote or colon controls are exposed."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN",
+      "sourceStatus": "partial",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:585"],
+      "bound": "The generic database Smart Keys page exists, but no Markdown table, list or link controls are exposed."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:539", "desktop/workbench/rocketbrainTitlebar.ts:1739"],
+      "bound": "No DataGrip TODO settings page for patterns/filters in the scoped Desktop routes."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_UPDATES",
+      "sourceStatus": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:569", "desktop/workbench/rocketbrainTitlebar.ts:14300", "src/desktop-updater-vscode.js:245"],
+      "bound": "Desktop Settings has automatic checks, channel and Check for Updates; deferred offer is supported, while ignored versions, plugin/JDK updates and exact reference restart flow are not."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW",
+      "sourceStatus": "no-route-found",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts:1739", "desktop/workbench/rocketbrainTitlebar.ts:1816"],
+      "bound": "Database primary/supplementary tool-window actions omit TODO; no TODO result view or source-navigation route was found."
+    }
+  ],
+  "nextPrioritiesWithinThisSet": [
+    {
+      "rank": 1,
+      "candidateIds": ["DG-UIREF-SCREEN-104-SETTINGS_TODO", "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW", "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG", "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER"],
+      "reason": "One missing source workflow covers four related screens and is needed for project comment search/navigation."
+    },
+    {
+      "rank": 2,
+      "candidateIds": ["DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"],
+      "reason": "SQL hover already exists, so a dedicated, pinnable result screen can reuse a bounded source lookup."
+    },
+    {
+      "rank": 3,
+      "candidateIds": ["DG-UIREF-SCREEN-104-INLAY_HINTS"],
+      "reason": "The SQL language path has no inlay provider or settings despite regular editor use; source-only discovery and focus behavior should be built before installed comparison."
+    }
+  ]
+}

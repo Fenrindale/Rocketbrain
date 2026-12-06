@@ -1,0 +1,1979 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "sourceHead": "abeba4e24b24d44d500608275b805f66b9e7ab85",
+  "scope": "P0-SCREEN-024..046; seven original acceptance gates per screen",
+  "inputDocuments": [
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
+    "docs/p0-source-gap-audit-20261202.json",
+    "docs/p0-source-recheck-016-030-130.md",
+    "docs/p0-source-recheck-031-046-130.md"
+  ],
+  "method": "Clean-room official-document contract plus Rocketbrain source recheck. No original binary/resource, original/installed GUI input, credential, private remote or private fixture content read. Source tests not rerun.",
+  "counts": {
+    "screens": 23,
+    "sourcePresentBounded": 9,
+    "sourcePartial": 14,
+    "pairedInstalledAcceptedGates": 0,
+    "pairedInstalledTotalGates": 161
+  },
+  "rows": [
+    {
+      "id": "P0-SCREEN-024",
+      "title": "DataGrip 테이블 필터·정렬 도구막대",
+      "product": "DataGrip",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/explore-data-in-data-editor.html",
+        "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "src/ui/results.js",
+          "symbol": "tableCellFilter",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/ui/results.js",
+          "symbol": "renderBrowseQueryBar",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/results.js",
+          "symbol": "recordTableBrowse",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "테이블 데이터 탭의 `Ctrl+F`, 헤더 필터/정렬, 셀 우클릭 Filter by, `WHERE`/`ORDER BY` 바를 각각 연다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Table browse exposes WHERE/ORDER bar, cell Filter by and local controls; every `Ctrl+F`/header/Alt-sort entry is not equivalent.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "테이블 데이터와 임의 쿼리 결과, 한/여러 페이지, 연결/트랜잭션/로컬 초안 상태를 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Table browse and local/server modes are distinguished; arbitrary query result, paging, transaction and pending-edit combinations are narrower.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "도구막대·조건 바·헤더 아이콘·셀 메뉴·Sort via ORDER BY 옵션과 필터 이력의 위치를 기록한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "WHERE, ORDER BY, history, sort-via-server and local filter controls render in the grid surface.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "로컬 값 선택, WHERE/ORDER BY Enter, 헤더 클릭/`Alt` 다중 정렬, 조건 제거·기본 보기 복원을 시험한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Structured condition Apply, cell filter and clear/local controls exist; arbitrary SQL, all header gestures and exact default-view restoration are incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "잘못된 조건·권한·서버 질의 실패·연결 단절에서 이전 행/필터 표시와 오류 위치를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Invalid bounded condition or browse failure can show a grid error; previous-row/filter retention across all server and connection errors is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "표시 행·정렬 순서·행수와 서버 Query Log가 로컬/서버 모드에 맞고 그리드 편집 대상이 일치하는지 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Supported server browse records SQL in Database Output and updates matching result rows; local mode remains a separate client filter.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "테이블별 조건·정렬·이력, 서버/로컬 기본값·도구막대 표시 옵션의 보존 정책을 대조한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Data Editor preferences can persist, but per-table WHERE/ORDER history is held in the Webview and restart restoration is not established.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "The WHERE bar accepts bounded structured conditions, not arbitrary SQL expressions; original popup geometry, collation and installed input remain unverified.",
+      "installedNextInput": "Compare Ctrl+F, headers, cell Filter by, WHERE/ORDER and local/server modes; induce error, restart.",
+      "sourceDeltaNote": "The 0.134 query-result SQL popup is separate from table filter/sort.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-025",
+      "title": "DataGrip Database Diagram/ERD",
+      "product": "DataGrip",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/creating-diagrams.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "src/db/schema-erd-vscode.js",
+          "symbol": "rocketbrain.schema.diagram",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/db/schema-erd-view.js",
+          "symbol": "diagramHtml",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/db/schema-erd-vscode.js",
+          "symbol": "exportPng",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "데이터 소스·스키마·테이블 우클릭 Diagrams, 여러 테이블 선택과 기존 UML 파일 재열기를 비교한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Explorer Diagrams, selected table Show Diagram, saved layout reopen and two shortcuts exist; multi-selection and file re-entry are incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "FK 없음/복합 FK/가상 FK, 큰 스키마, 여러 스키마·공급자, 메타데이터 미완료 상태를 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Selected table, composite FK and bounded large-schema neighborhood are handled; multi-schema/provider and incomplete metadata cases are narrower.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "editor 도구막대·노드/빈 공간 메뉴·Diagram Elements/Analyze Graph/Export 하위 메뉴와 설정 진입 위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Nodes, FK edges, toolbar and export exist; the “popup” is a read-only editor Webview rather than floating, and analysis/layout menus are incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "테이블 drag-in, 이동/확대·자동 레이아웃, 열/키/주석·관계 표시, 검색·경로 분석·Undo를 시험한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Move/zoom, saved placement, read-only transient preview and Escape close are wired; drag-in, graph search/analysis and full Undo are absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "FK 메타데이터 누락, 갱신 중 개체 삭제, 너무 큰 그림·Export 실패에서 기존 위치와 오류 안내를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Oversized graph and stale/malformed PNG actions are bounded; metadata disappearance and all export failure restoration are unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "실제 PK/FK·스키마 범위·추가 노드가 맞고 PNG/UML/다른 형식·클립보드 결과가 화면과 일치하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Selected scope, PK/FK and PNG export have source tests; UML/other formats, clipboard and cross-schema parity are absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "저장된 위치·표시 옵션·색상/논리 관계와 UML 파일 재열기 범위의 원본 정책을 대조한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Explicit saved layout and logical profile scope use `workspaceState` and reopen by matching scope; broader display/color/UML policy is missing.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Explorer Diagrams submenu, Show Diagram/Show Diagram Popup, both shortcuts, selected-table scope, temporary preview and explicit saved-layout reopen are source-wired. The preview uses an editor tab rather than DataGrip's floating popup; multi-selection, cross-schema graph, layout tools and installed input remain unverified.",
+      "installedNextInput": "Compare Explorer Diagrams, floating popup, several tables, layout, PNG and saved layout reopen.",
+      "sourceDeltaNote": "Diagram Popup is an editor Webview rather than a floating DataGrip popup.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-026",
+      "title": "IntelliJ 프로젝트 열기·기존 소스 가져오기와 모델 선택 창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "src/java/project-import-vscode.js",
+          "symbol": "registerProjectImport",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openProjectMenu",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/project-import-vscode.js",
+          "symbol": "resumePendingImport",
+          "check": "text-present-at-head"
+        },
+        "additional": [
+          {
+            "path": "src/java/project-import-vscode.js",
+            "symbol": "resumePendingImport",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "src/java/project-import-vscode.js",
+            "symbol": "observeExistingSources",
+            "check": "text-present-at-head"
+          }
+        ]
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "빈 Home Open·File > Open과 File > New > Project from Existing Sources, 이미 열린 프로젝트의 창 선택에서 각 분기의 첫 화면을 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Home/File Open and Existing Sources route to a reviewed Java project selection and window choice.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "일반 폴더·단일 POM·Gradle·Eclipse+Gradle 복수 모델·기존 비표준 소스와 SDK 유무를 분리한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Maven/Gradle/Eclipse/sources candidates and trust are reviewed, but complete mixed-model, SDK and Enterprise Gradle cases remain incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "파일 선택기, 모델 후보 선택 창, external model/create from sources 분기, 소스 루트·라이브러리·모듈·SDK 단계의 순서와 버튼·초점을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Model review, source roots and import status exist; original wizard's root/library/module/SDK step order and focus are not reproduced.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "모델 변경·OK·뒤로·각 단계 취소, 동일 경로 `.idea` 덮어쓰기 확인, SDK 추가·프로젝트 창 선택을 시험한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Selected model, trust and window choice are reviewed; all Back/cancel, `.idea` overwrite, SDK-add and same-path cases are not paired.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "손상된 빌드 파일·모델 충돌·SDK 없음·읽기 전용 경로·동기화 실패에서 오류와 기존 프로젝트·소스 보존을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Changed review fingerprint, missing source roots and JDT uncertainty remain pending with warnings; full Gradle/SDK/read-only recovery remains open.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 모델 또는 사용자 지정 루트에 맞는 Project·Maven/Gradle 트리, 모듈·의존성·언어 수준과 편집기 탐색 준비를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Current Enterprise HEAD shallow clone and separate headless JDT Gradle run observed 15 projects, 44 roots and one declaration. Installed wizard/tree/navigation remain unaccepted.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "프로젝트를 재열어 선택 모델·루트·SDK·최근 프로젝트·창 분기의 복원 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Pending reviewed model and window handoff can resume after trust; exact model/tree/SDK/recent-project restoration in the installed app remains unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Current Enterprise HEAD was shallow-cloned through Rocketbrain; a separate headless JDT Gradle run observed 15 projects, 44 roots and one declaration. This proves backend clone/model/definition for that fixture, not the original wizard, installed tree, SDK/classpath choices, cancellation/error branches or installed Ctrl+click.",
+      "installedNextInput": "On the same owned Enterprise checkout, compare Home/Open and Existing Sources, Gradle model choice, trust, SDK, module tree, cancel/restart and cross-module Ctrl+click in both installed apps.",
+      "sourceDeltaNote": "The prior 17 declared/15 present/16 source-root static checkout is a different snapshot. Current HEAD evidence is separate.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [
+          "docs/enterprise-live-clone-import-headless-134.md"
+        ],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-027",
+      "title": "IntelliJ New Project 마법사",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openNewProject",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/java/new-project-vscode.js",
+          "symbol": "registerNewProject",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/new-project-core.js",
+          "symbol": "createNewProject",
+          "check": "text-present-at-head"
+        },
+        "additional": [
+          {
+            "path": "src/java/project-templates.js",
+            "symbol": "saveProjectTemplate",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "symbol": "openSaveProjectTemplateDialog",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "symbol": "openManageProjectTemplatesDialog",
+            "check": "text-present-at-head"
+          }
+        ]
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "빈 Home New > Project, File > New Project, 열린 창의 프로젝트 위젯에서 같은 마법사에 들어간다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Home, File and Project menu open the same Java New Project dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "Empty·Java, IntelliJ builder·Maven·Gradle, JDK 없음/설치됨, Git 선택, Spring Boot 등 설치된 프레임워크 템플릿을 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java/Kotlin/Empty, build system, JDK, sample and Git choices exist; Spring/template families and in-wizard JDK download are narrower.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "왼쪽 언어·템플릿 목록, 이름·위치·빌드 시스템·Groovy/Kotlin DSL·JDK 선택/다운로드·Git·샘플 코드와 Create/Cancel의 위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "New Project includes saved Templates and save/manage dialogs; language/framework/JDK download and original focus/branch layout remain narrower.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "템플릿·이름·위치·JDK·빌드 시스템을 변경하고 다운로드·생성 전 취소, 잘못된 위치 수정과 새 창 선택을 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Candidate is reviewed before writing, and dialog cancellation leaves no generated target; window/trust choice follows creation.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "기존 디렉터리 충돌·JDK 다운로드 실패·템플릿 서비스 오류·빌드 도구 초기화 실패의 메시지와 잔여 파일을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Existing target, invalid JDK/path and creation failures are guarded; download/template service/build initialization branches are absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 템플릿의 실제 파일, 빌드 모델·JDK·Git 루트·Project 트리와 첫 실행 가능한 구성을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Saved local Templates can generate a project in source tests; placeholders, module-only template, target SDK and installed build/run remain unverified.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "생성 프로젝트와 최근 프로젝트, 새 프로젝트 기본 설정·JDK·창 배치가 재열기 뒤 유지되는 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Generated files remain on disk and recent-project handoff exists; wizard defaults, SDK/window policy and installed reopen behavior are unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Saved Templates now has source save/reuse/remove/cancel paths. Language/framework families, JDK download, module-only template save, placeholders, target SDK and original wizard layout remain narrower; installed creation is unpaired.",
+      "installedNextInput": "Compare Home/File New Project branches Empty, Java, Maven, Gradle and Templates, JDK download, Cancel, Create and reopen in both apps.",
+      "sourceDeltaNote": "0.132 Templates implementation changes the surface detail, not partial screen status.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [
+          "docs/idea-project-templates-source-132.md"
+        ],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-028",
+      "title": "IntelliJ 프로젝트 신뢰·Safe Mode 확인 창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "projectTrustDialog",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "Preview in Safe Mode",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/project-import-vscode.js",
+          "symbol": "safeMode",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "로컬 Open·외부 모델·기존 소스·Clone에서 신뢰 판단이 필요한 경우의 정확한 창 순서를 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Untrusted Open/Import/Clone paths can open a dedicated Trust/Safe Mode/Don't Open decision.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "새/기존 신뢰 경로, 신뢰 위치, 빌드 스크립트·Git·DB 연결 유무와 모드별 허용 상태를 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Effective workspace trust and pending Java import are checked; all parent-folder trust, DB/VCS/build capability combinations are not paired.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "세 결정 버튼, 폴더 전체 신뢰 체크, 경고·경로·Windows Defender 선택, Safe Mode 배너와 나중에 Trust Project 위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Three decisions and Safe Mode route exist; trust-all-parent, Defender warning and later banner placement are not fully matched.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "Don't Open·Escape, Safe Mode, Trust Project, 폴더 전체 신뢰와 Safe Mode에서의 신뢰 승격을 각각 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Don't Open/cancel prevents opening; Safe Mode skips Java sync but records reviewed model for later trust upgrade.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "접근 불가 경로·동기화 실패·취소 뒤 임시 파일과 기존 창, Safe Mode에서 차단된 실행·VCS·DB 시도의 안내를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Changed selected model or failed/cancelled open keeps import pending/rolls back its record; all blocked VCS/DB/build notices are absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "신뢰 시 빌드 모델·플러그인·의존성이 초기화되고 Safe Mode에서는 소스 열람만 허용되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Trust can resume reviewed Java sync and Safe Mode remains constrained; all plugin/dependency initialization effects are not paired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "신뢰 위치·프로젝트 결정·Safe Mode 상태와 선택 경고가 재열기 뒤 어떻게 적용되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Host trust and pending import state have source persistence paths; exact parent trust/Safe Mode decisions and installed restart are unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "The complete trust-all-folder, safe-mode capability restrictions and later trust upgrade have not been matched across all five import flows and restarts.",
+      "installedNextInput": "Run the same project trust and safe-mode choices in original IntelliJ and the current isolated Desktop, including a restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-029",
+      "title": "IntelliJ Clone Repository와 GitHub Enterprise 계정 창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openCloneRepository",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderGithubAccountsPage",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/git/clone-vscode.js",
+          "symbol": "openClonedProject",
+          "check": "text-present-at-head"
+        },
+        "additional": [
+          {
+            "path": "src/git/clone-vscode.js",
+            "symbol": "openClonedProject",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "symbol": "observed-in-parent",
+            "check": "text-present-at-head"
+          }
+        ]
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Home Clone Repository, Git > Clone, VCS > Get from Version Control, File > New > Project from Version Control과 Settings > Version Control > GitHub 계정 추가를 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Home/File/Git/VCS entries and Settings > Version Control > GitHub lead to central clone/account surfaces.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "직접 HTTPS/SSH URL·GitHub Enterprise Cloud/Server·로그인 전후·토큰 만료·Git 미설치·기존 대상 디렉터리와 submodule 유무를 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Account token, direct HTTPS/Git credentials, direct SSH/key, account-listed SSH preference and destination checks exist; missing Git, auth expiry, TLS and submodule matrix is incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "Clone의 URL/호스팅 목록·대상·shallow 깊이·Clone/Cancel, Enterprise의 서버 URL·토큰·Generate·Add Account, 복제 후 Yes·신뢰·모델 선택의 순서를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Central URL/account/repository/target/shallow controls exist; original login/generate/token, post-clone trust/model order and all popup states are unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "계정/URL/경로·shallow 값을 바꾸고 로그인 취소·복제 취소·열기 거부·신뢰 취소를 각각 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Account and direct drafts are separate; cancelled sign-in/clone, target collision and decline-to-open have bounded cleanup paths.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "인증·토큰 권한·TLS·서버 주소·대상 충돌·Git·submodule·빌드 모델 실패에서 재시도 위치와 기존 프로젝트·부분 복제 파일을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Source UI distinguishes observed-sources, observed-in-parent and not-discovered; installed Enterprise auth/SSO/network recovery is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "복제 루트·submodule·원격·Git 매핑과 선택 모델·모듈·JDK가 같은 프로젝트에서 열리고 소스 탐색으로 이어지는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Current remote HEAD shallow clone matched remote; separate headless JDT Gradle reported 15 projects, 44 roots and one declaration. Installed Clone-to-Java remains unaccepted.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "계정·최근 URL/프로젝트·Git 루트·신뢰·선택 모델이 앱 재열기 뒤 보존되는 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Saved account IDs/secret storage and project defaults survive source-level restart; same-input recent URL, Git mapping, trust and complete model restoration are unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Enterprise account/direct URL routes, current remote HEAD shallow clone, Clone-to-Java continuation and separate headless JDT Gradle model have source evidence. Installed failure stage, original/installed dialogs, trust/open, cancellation, credential recovery and Ctrl+click remain unpaired.",
+      "installedNextInput": "Compare Home/File/Git Clone, account/direct URL, cancel, trust/open, Java tree and cross-module Ctrl+click with the same owned Enterprise repository; sanitize evidence.",
+      "sourceDeltaNote": "0.134 fixed observed-sources/observed-in-parent Clone handling; headless evidence cannot accept installed dialog parity.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [
+          "docs/enterprise-live-clone-import-headless-134.md",
+          "docs/enterprise-clone-source-recognition-audit-134.md"
+        ],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-030",
+      "title": "DataGrip Data Sources and Drivers 중앙 창",
+      "product": "DataGrip",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openDataSourcesAndDrivers",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "rb-datasources-rail",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/db/data-source-dialog-session.js",
+          "symbol": "createDataSourceDialogSession",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "빈 Home 빠른 공급자·All Data Sources, Explorer Add/Properties, File > Data Sources와 Ctrl+Alt+Shift+S에서 중앙 창을 열고 Data Sources·Drivers 탭을 각각 확인한다. 기존 소스의 Driver 링크에서 Go to Driver도 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Home, Explorer, File and keyboard routes open the central Data Sources dialog for supported profiles and provider menu.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "새/기존·프로젝트/전역 소스, 기본/사용자 드라이버, 내려받은/누락된 JAR, 유효/잘못된 Class·버전·Native Library Path, 연결 상태와 신뢰를 구분한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Twelve bounded central adapters and 21 Basic generic JDBC entries are conditional on adapters/trust; MongoDB is separate and 17 Complete families lack central entry.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "왼쪽 Data Sources/Drivers·Project Data Sources·Problems, 오른쪽 General·Advanced·Driver Files·Class·버전 목록, Custom JARs·Native Library Path 파일 선택, Roll back Changes 및 하단 Test/OK/Cancel/Apply 위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Sources/Drivers rail, Problems and selected General/settings tabs exist; vendor-specific Advanced, JAR/version/native-library layout is incomplete.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "공급자·드라이버·연결 방식·Host/Port/URL·인증·비밀번호·SSH/TLS·스키마 외에 사용자 드라이버 생성, JAR 추가/제거, 추가 라이브러리·Class·버전 변경을 시험한다. 적용 전 Roll back Changes·Cancel·Escape와 적용 후 재열기를 구분한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Supported drafts distinguish Test, Apply, OK, Cancel and deferred source/driver edits; all provider auth/SSH/TLS/JAR/rollback branches are not covered.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "드라이버 부재·손상/불일치 JAR·잘못된 Class·Native Library Path·URL/인증/TLS·서버 거부에서 Driver Files/Problems의 피드백과 실패 뒤 기존 드라이버·소스 설정 및 미적용 초안 보존을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Invalid URL, stale profile, trust loss, failed Test/Apply and some driver-version review report bounded problems; all 51 provider-specific errors remain open.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "사용자 드라이버의 JAR·추가 라이브러리·Class·버전과 Apply/OK 저장 범위를 확인한 뒤 Test Connection·Explorer·콘솔이 선택한 드라이버/소스를 사용하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Supported profiles can save and open a bounded connection/explorer/console route; generic JDBC entry requires user-supplied JAR/Class/URL and is not named-provider success.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "프로젝트/전역 소스, 사용자 드라이버의 JAR·Class·버전·Native Library Path, 비밀번호 정책·선택 스키마·Explorer 표시가 앱 재열기 뒤 유지되고 취소한 초안은 남지 않는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Applied connection metadata, driver versions and selected settings have source persistence; full global/project separation, credential policy and installed restart are unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "The 51-family catalog has bounded central adapters for 12 families, MongoDB in a separate flow, generic user-supplied JDBC entry for 21 other Basic families, and no central route for 17 remaining Complete families. Generic JDBC entry does not establish provider-specific connection. Driver acquisition, advanced provider settings, authentication/transport variants, Test/Apply/Cancel/restart parity and all 357 paired provider gates remain open.",
+      "installedNextInput": "For each family, compare New/Properties/Drivers, authentication, driver acquisition, Test, Apply, Cancel and restart; name is not connection.",
+      "sourceDeltaNote": "51 families: 12 bounded central adapters, MongoDB separate, 21 generic user-supplied JDBC Basic entries and 17 without central route; 357 paired provider gates unaccepted.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-031",
+      "title": "IntelliJ IDEA 첫 실행 Import Settings와 Home",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "installFirstRun",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderFirstRun",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "completeFirstRun",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "독립 새 프로필에서 앱을 처음 실행해 Import Settings 첫 화면을 열고, 건너뛴 프로필에서는 수동 가져오기 메뉴 진입을 찾는다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "A fresh profile opens the shared Import Settings overlay.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "이전 JetBrains IDE·VS Code 설정 유무, 여러 버전, 다른 사용자 프로필, 오프라인 상태를 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "An IntelliJ-mode completion key gates the overlay. Windows IntelliJ IDEA and DataGrip profiles are detected and older profiles appear under Other Options; broader source conditions are not modeled.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "원본의 이전 IDE 목록·Other Options·Visual Studio Code·Skip Import, 항목 선택·완료 알림, 이어지는 Home의 위치와 초점을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "First-run JetBrains choice previews limited global indentation and VS Code editor values can be selected individually. The separate manual ZIP route lists component presence without reading unsupported content; only default code-style indentation is selectable. Other settings are not imported.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "출처와 가져올 항목을 바꾸고 Import Settings·Skip Import·뒤로·닫기를 각각 실행해 어느 단계에서 프로필이 작성되는지 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Back, Escape, Skip Import and Continue without Import discard pending first-run previews. The manual ZIP picker and component dialog discard late previews on Cancel or Escape without changing first-run completion.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "읽을 수 없는 이전 설정·가져오기 실패·중도 취소에서 메시지와 새 프로필의 부분 변경·재시도 진입점을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Supported VS Code, profile, ZIP and EditorConfig errors appear. The manual ZIP route rejects changed or unsafe archives, rolls back failed supported-setting updates and reports incomplete rollback; full JetBrains settings import remains unavailable.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "실제 선택한 키맵·테마·플러그인·최근 프로젝트만 반영되고 Home의 New Project·Open·Clone Repository가 열리는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Skip reveals Home, selected VS Code editor values can apply individually, and limited profile, ZIP, EditorConfig or manual ZIP code-style values can apply; full JetBrains settings cannot.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "가져오기·건너뛰기 각각의 프로필을 재실행해 첫 실행 창 재표시 여부와 설정·최근 프로젝트 보존을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "The IntelliJ-mode completion key suppresses the overlay after restart; a completed legacy profile remains ready.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig preview limited global indentation. VS Code editor values have individual selection and cancellation. The manual menu now opens a ZIP picker and Select Components to Import; only default code-style indentation can be selected, while keymaps, themes, plugins, accounts and database components are shown as unavailable. Original component placement and full JetBrains import remain unpaired.",
+      "installedNextInput": "In fresh disposable profiles, compare first-launch Import/Skip, manual ZIP component selection, Cancel, profile changes, Home focus and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-032",
+      "title": "DataGrip 첫 실행 Import Settings와 기본 프로젝트",
+      "product": "DataGrip",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-for-the-first-time.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "installFirstRun",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderFirstRun",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "completeFirstRun",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "독립 새 프로필에서 앱을 처음 실행해 Import Settings를 열고, Skip 뒤 수동 ZIP 설정 가져오기 경로를 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "A fresh database mode opens Import Settings even after Java first-run completion.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "이전 DataGrip·다른 JetBrains IDE·VS Code 설정 유무, 복수 이전 버전과 네트워크 없는 시작을 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Windows DataGrip profiles are detected, with older profiles under Other Options; default Files attachments and central data source metadata have separate project-scoped records.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "이전 IDE 선택·Other Options·Visual Studio Code·Skip Import, 항목 선택·완료 알림과 기본 프로젝트 Welcome 탭의 화면 소유권·위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "The post-skip Welcome surface identifies default; its Files tree and attached folders have a durable local record, but this is not a full DataGrip project.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "이전 IDE/VS Code 출처·선택 항목을 변경하고 Import Settings, Skip Import, 취소·닫기를 각각 실행한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Back, Escape and Skip Import discard pending first-run previews; manual ZIP Cancel or Escape discards its separate component preview.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "이전 설정 파일 손상·읽기 실패·중간 취소에서 오류·부분 설정·다시 가져오기 경로를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Supported VS Code, profile, ZIP and EditorConfig errors are shown. The manual ZIP route rejects changed or unsafe archives and restores applied indentation settings on failure; global data source and driver import remains unavailable.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 설정만 적용되고 기본 프로젝트 Welcome에서 데이터 소스 진입, 테마·키맵·설정 진입이 동작하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Skip reveals Welcome to DataGrip with a default header; limited DataGrip profile or ZIP indentation can apply, including through manual component selection, while other prior settings are not imported.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "가져오기·건너뛰기 후 재실행해 첫 실행 화면, 기본 프로젝트, Welcome 탭과 설정의 복원 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "The database-mode choice, Files attachments and central source metadata survive source-level restart; other project assets and installed behavior remain unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. VS Code editor values have individual selection and cancellation. Manual ZIP selection now lists components but applies only default code-style indentation; global data sources, drivers and other prior settings remain unavailable. The original component dialog, full default project lifecycle and installed Welcome transition remain unpaired.",
+      "installedNextInput": "In fresh disposable profiles, compare DataGrip Import/Skip, manual ZIP selection, default project/Files, global sources/drivers and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-033",
+      "title": "DataGrip 프로젝트 New·Open·Recent와 Files 첨부",
+      "product": "DataGrip",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/use-files-tool-window.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openProjectMenu",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/db/datagrip-projects-vscode.js",
+          "symbol": "choosePlacement",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/db/datagrip-projects-vscode.js",
+          "symbol": "openProjectUri",
+          "check": "text-present-at-head"
+        },
+        "additional": [
+          {
+            "path": "src/db/datagrip-projects-vscode.js",
+            "symbol": "newProject",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "src/db/datagrip-projects-vscode.js",
+            "symbol": "openProjectUri",
+            "check": "text-present-at-head"
+          }
+        ]
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "프로젝트 위젯·File > New > Project·File > Open·File > Recent Projects, Files 헤더의 Attach Directory를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "The database Project widget exposes New, Open, Recent and Attach commands.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "빈 기본 프로젝트·기존 프로젝트·이미 열린 프로젝트·기존 `.idea` 유무·같은 폴더 중복 첨부를 구분한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "New validates names and existing folders; Attach accepts an opened project or the file-backed default attachment list.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "이름/위치 선택창, Attach·New Window·This Window 선택, Files 오른쪽 트리와 첨부 버튼·창 전환 위치를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Placement is a Quick Pick, not the reference project/attach dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "프로젝트 경로 변경·열기 방식 선택·첨부 디렉터리 선택을 시험하고 각 선택창에서 Cancel/Escape·뒤로를 누른다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "New Project creates a destination before trust review; cancelling trust returns cancelled without removing its new empty directory. Installed result is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "없는/읽기 전용 폴더, 이미 열린 경로, 잘못된 첨부 경로에서 메시지와 현재 프로젝트·데이터 소스 보존을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Invalid names, duplicate folders and failed attach have errors; reference dialog recovery remains unverified.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 폴더가 프로젝트 또는 Files의 첨부 노드로 열리고 SQL 파일의 편집·데이터 소스 선택 진입이 맞는 창에서 동작하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Open uses vscode.openFolder; Attach uses updateWorkspaceFolders for opened projects or saves a default Files attachment. The installed result is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "프로젝트·첨부 목록·최근 목록·열린 창·Files 배치와 Open project in 설정을 재실행 뒤 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Recent paths, last database mode, default attached folders and saved project-window policy persist in source tests. Project groups and reopen-on-start remain absent; installed restart is unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "New/Open/Recent/Attach and placement policy have source paths, but New uses OS picker plus name input and grouping/reopen are absent. Source defect: newProject creates destination before openProjectUri trust review; cancelling trust leaves the new empty folder.",
+      "installedNextInput": "In both apps open New/Open/Recent/Attach and cancel each; cancel trust after New, inspect folder existence, data sources and restart.",
+      "sourceDeltaNote": "Source defect confirmed at src/db/datagrip-projects-vscode.js newProject mkdir -> openProjectUri. No installed reproduction.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-034",
+      "title": "DataGrip Clone Repository와 기존 프로젝트 Files 첨부",
+      "product": "DataGrip",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-github-account.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openCloneRepository",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openCloneRepository",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/db/datagrip-projects-vscode.js",
+          "symbol": "applyDirectoryMappings",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Git/VCS > Clone/Get from Version Control, File > New > Project from Version Control, Settings > Version Control > GitHub, Files Attach를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Git/VCS and File > New Clone entries exist; actual DataGrip Home observation shows no central Clone button.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "직접 URL·Enterprise 계정 로그인 전후, Git/GitHub 플러그인, 기존 DataGrip 프로젝트·대상 폴더 충돌을 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Account and URL branches and current project context exist; plugin disablement and Enterprise edge cases are not paired.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "URL/호스팅 목록·대상·Shallow clone, Enterprise Server/Token/Add Account, Trust/Don't Open, Files Attach와 Directory Mappings의 위치·순서를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Shared Clone, trust and placement dialogs route to DataGrip project open; Files Attach and Directory Mappings Add/Edit/Remove/Ignore have separate source surfaces, without paired placement verification.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "계정·URL·대상·깊이를 바꿔 Clone/Cancel, 복제 후 새 창/기존 창/Don't Open, Attach와 매핑 추가·취소를 각각 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Clone cancel, No/Don't Open and Attach cancel preserve the current project; Settings stages mapping edits until Apply/OK and Cancel drops them in source tests.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "인증·TLS·Git 실행·대상 충돌·첨부/매핑 실패에서 재시도 위치와 원래 프로젝트·데이터 소스·부분 복제 폴더 상태를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Git/auth, attach, stale mapping revision and failed mapping save have bounded messages; original error recovery remains unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "새 프로젝트에는 Git 루트와 파일이, 기존 프로젝트에는 Files 첨부 노드와 VCS 매핑이 생기고 SQL 파일·데이터 소스가 같은 프로젝트에서 쓰이는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "DataGrip open avoids Java import; explicit Files Attach and mapping Apply persist only owned roots, without installed same-condition acceptance.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "Enterprise 계정·최근 저장소·첨부 디렉터리·VCS 매핑·신뢰 상태가 다시 열릴 때 어떻게 보존되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Recent mode, attached folders, mappings and Ignore persist or clear on detach in source tests; installed restart is unverified.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Clone, Files Attach and Directory Mappings Add/Edit/Remove/Ignore have bounded source paths, but original popup placement, installed transaction/restart behavior, Enterprise error recovery and SQL file context remain unpaired.",
+      "installedNextInput": "Compare DataGrip Git/VCS Clone, No/Open/Attach, mappings Apply/Cancel, SQL file context and restart on the same owned remote.",
+      "sourceDeltaNote": "The 0.134 Java Enterprise evidence does not certify DataGrip project/Files flow.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-035",
+      "title": "IntelliJ IDEA Run Anything 팝업",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/running-anything.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/keyboard-defaults.cjs",
+          "symbol": "rocketbrain.java.workbench.runAnything",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openRunAnythingDialog",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/run-anything.js",
+          "symbol": "executeDesktop",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Java 프로젝트 편집기·Project·Home에서 Ctrl을 두 번 누르고, 사용자 도구막대에 추가한 Run Anything 버튼에서도 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Double Ctrl invokes the Java Run Anything command in a workspace.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "실행 구성·Maven/Gradle 작업·최근 프로젝트·HTTP 요청 유무, 파일/모듈 문맥과 키맵의 double modifier 활성 상태를 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Trusted Java workspace offers reviewed run/build targets; central action and recent-project branches have scoped availability.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "입력란·제안 목록·문맥 선택·최근 항목의 위치와 선택 초점, 도구막대 진입 후 같은 팝업인지 기록한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Owned central Run Anything popup has suggestions and a working-directory context selector; exact reference geometry remains unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "구성 이름, `?`, Maven/Gradle 명령, 최근 프로젝트를 입력하고 화살표·Space·Enter·Esc, Shift 디버그·Alt 작업 디렉터리 변경을 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Escape/hide closes the picker without starting a task.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "없는 구성/명령, 잘못된 명령 인수, 실행 도구 부재에서 팝업 메시지·터미널 위임·실행 실패 표시를 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "The bounded target resolver and terminal command route surface unsupported or failed actions without a silent run.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택 항목이 올바른 Run/Debug 구성·빌드 작업·명령·프로젝트에 연결되고 Run/Debug 창과 실제 종료 코드가 대응하는지 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Selected Java run/debug, Maven/Gradle task, IDE action, recent project or typed terminal command dispatches within its supported branch.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "최근 명령·프로젝트·문맥, 도구막대 위치·사용자 키맵 변경이 앱 재실행 뒤 유지되는 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Recent projects survive through the project model; arbitrary command-history persistence and installed restart are unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "A central owned Run Anything popup offers run configurations, build tasks, recent projects, IDE actions, typed terminal commands and a working-directory chooser. Exact original geometry, command grammar, history persistence and installed results remain unpaired.",
+      "installedNextInput": "In Java editor, Project and Home, press Ctrl twice and toolbar Run Anything; enter config/task/recent, change context, Shift debug, Escape and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-036",
+      "title": "IntelliJ IDEA Find·Replace in Files 대화창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/keyboard-defaults.cjs",
+          "symbol": "rocketbrain.desktop.findInFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Java 편집기와 Project 트리에서 Edit > Find의 파일·프로젝트 찾기/바꾸기, Ctrl+F/R·Ctrl+Shift+F/R을 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "IDEA-mode Edit > Find/Replace and Ctrl+Shift+F/R open the owned dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "선택 텍스트, 여러 모듈, 범위와 파일 마스크, 읽기 전용 파일·검색 결과 0건을 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Owned dialog requires a local workspace and validates masks, regex and preview scope.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "파일 내부 검색 줄, Find/Replace in Files의 입력·필터·범위·미리보기·Open in Find Window와 하단 새 탭 선택 위치를 기록한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Modal has search and replace fields, masks, regex, bounded preview and visible no-workspace state; exact IDEA placement remains unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "검색어·정규식·범위·마스크를 바꾸고 단일/전체 교체·미리보기·Esc·Undo를 눌러 실제 파일 변경을 대조한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Escape/Cancel cancels pending preview without replacing files.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "잘못된 정규식, 읽기 전용/삭제 파일, 변경된 파일에서 오류·부분 교체·취소 후 파일 보존 상태를 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Invalid regex, mask and preview failures appear inside the dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "미리보기/Find 도구창 결과 수·파일·줄이 실제 내용과 같고 선택한 대상만 교체되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "A preview row opens its file; final Find/Replace transfers to host Search for review, so reference replacement result is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "검색 기록·범위·새 결과 탭·대화창 옵션의 보존 범위를 재열기 뒤 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Dialog-specific history and original restart behavior remain unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "IDEA mode has an owned Find/Replace in Files modal with bounded local text preview, masks, regex and cancellation, then transfers final Find or Replace to Code OSS Search. Original module scope, preview selection, replacement review, geometry and installed file changes remain unpaired.",
+      "installedNextInput": "In Java editor and Project, press Ctrl+Shift+F/R; vary module scope, regex and mask, preview, replace, Cancel and Undo, then inspect owned files.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-037",
+      "title": "DataGrip SQL 파일 Find·Replace in Files 대화창",
+      "product": "DataGrip",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "SQL 편집기·Files의 프로젝트/첨부 폴더·결과 그리드 포커스에서 Edit > Find와 Ctrl+F/R·Ctrl+Shift+F/R을 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "DataGrip Edit > Find/Replace and Ctrl+Shift+F/R now open the owned file-search dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "프로젝트 루트·첨부 디렉터리·SQL 파일·스크래치/콘솔, 결과 그리드 포커스와 선택 텍스트를 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Attached local file folders enable bounded text preview; no local folder disables the action visibly. Grid/row search remains a separate route.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "파일 내부 검색 줄, Find/Replace in Files의 범위·File mask·검색/교체 입력·미리보기·Find 도구창과 그리드 검색 위치를 구분해 기록한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Owned SQL-hinted file-search modal shows at most 100 matching lines; exact DataGrip geometry and scopes remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "SQL 파일 검색/교체, 첨부 폴더 범위·마스크·정규식·미리보기·Esc·Undo를 시험하고 그리드의 Ctrl+F는 파일 교체와 분리한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Escape/Cancel closes the dialog without editing; Replace transfers to a reviewable Search view.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "0건·잘못된 정규식·읽기 전용/삭제 파일·변경된 파일에서 메시지와 적용 전후 SQL 파일 보존을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Invalid masks/regex or preview errors are shown in the owned dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "Find 도구창 결과가 실제 SQL 파일·줄로 열리고 선택한 파일만 수정되며 결과 그리드 검색은 데이터·파일을 바꾸지 않는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Preview row opens a local file at its match; final Find/Replace uses host Search review, and installed file results remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "검색 기록·범위·Find 결과 탭·그리드 검색값의 보존 범위를 재열기 뒤 제품별로 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Original DataGrip dialog history/options and installed restart have not been paired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "DataGrip mode now opens an owned Find/Replace in Files dialog for attached local files, with an SQL mask hint, at most 100 preview lines and a reviewable Replace handoff. Database object/row search is separate; exact original scopes, geometry, replacement flow and installed input remain unpaired.",
+      "installedNextInput": "Compare SQL editor, attached Files and grid Ctrl+F/R and Ctrl+Shift+F/R, preview, replacement, cancel and file result.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-038",
+      "title": "IntelliJ IDEA Create Test 대화창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/create-tests.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "src/java/navigation-vscode.js",
+          "symbol": "createTestNavigation",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "createTestDialog",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/create-test.js",
+          "symbol": "publishTest",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Java 클래스에서 Alt+Enter > Create Test와 Ctrl+Shift+T의 Create New Test 진입, 테스트 루트의 New > Java Class 및 Alt+Insert > Test Method를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Ctrl+Shift+T offers Create New Test when no counterpart exists; class-token Alt+Enter offers Create Test.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "Maven·Gradle, 이미 있는 테스트, 테스트 루트 유무, JUnit/TestNG 라이브러리 유무와 다른 메서드 수를 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Saved imported Maven or Gradle class with matching roots and a direct JUnit 5 or TestNG test dependency is required.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "Create Test의 Testing library, Fix, Class name, Superclass, Destination package, setUp/tearDown, inherited methods, 대상 메서드 목록과 초점을 기록한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Owned modal selects library, destination, fixtures and public methods with a read-only file preview; reference geometry remains unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "라이브러리·이름·패키지·메서드·fixture를 바꾸고 Fix, OK, Cancel, Escape를 실행해 적용 시점과 파일·빌드 설정의 변경 여부를 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Preview is read-only; Cancel and Escape discard the session before any file creation.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "라이브러리 획득 실패, 같은 이름의 클래스, 쓰기 불가 테스트 루트와 생성 중 취소에서 오류 문구와 파일·의존성의 부분 변경을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Missing/changed build and unsupported methods fail closed; library acquisition is outside scope.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 테스트 클래스·메서드가 Test Sources Root에 생성되고 Maven의 의존성 추가와 Gradle의 수동 설정 안내가 실제 빌드 결과에 맞는지 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Selected test file is created in the imported test root without replacing an existing destination.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "생성 파일·테스트 루트·선택 프레임워크·Ctrl+Shift+T의 프로덕션↔테스트 이동이 재열기 뒤 유지되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "The generated file persists, but installed restart and native Ctrl+Shift+T parity are unverified.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Bounded Create Test supports imported Maven/Gradle modules with direct JUnit 5 or TestNG dependencies, selectable library, selected public methods, fixtures, preview and no-overwrite creation. Library Fix/acquisition, superclass and inherited/overloaded method selection, original placement and paired installed result remain absent.",
+      "installedNextInput": "From Maven/Gradle class, invoke Ctrl+Shift+T and Alt+Enter Create Test; choose JUnit/TestNG, library Fix, inherited/overloaded methods, Cancel and create.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-039",
+      "title": "IntelliJ IDEA Compare Files·Folders·Clipboard와 Diff Viewer",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html",
+        "https://www.jetbrains.com/help/idea/2026.3/differences-viewer.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/keyboard-defaults.cjs",
+          "symbol": "compareSelected",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "compareOptions",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "acceptRightDiff",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Project에서 두 파일·두 폴더를 선택해 Ctrl+D, 한 파일에서 Compare With…, 편집기에서 Compare with Clipboard, 빈 Diff의 붙여넣기 경로를 각각 연다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Explorer multi-selection Ctrl+D exists; all reference Project compare entries are not in Rocketbrain menus.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "파일/폴더 선택 수, 로컬·VCS 버전, 텍스트·바이너리·외부 파일, 클립보드 비어 있음, 쓰기 가능 여부를 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "The binding requires Explorer multi-selection, unlike Compare With one-file/folder paths.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "비교 대상 선택창, 두/세 화면 파일 Diff, 폴더의 위 파일 목록·아래 내용 Diff, 필터·동기화·Swap Sides·별도 창 배치를 기록한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Code OSS Diff editor and Rocketbrain view options exist; folder/three-way reference layout is absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "대상 파일을 바꾸고 Diff의 탐색·Swap Sides·세 번째 파일·폴더 필터·선택/전체 동기화와 Esc/Cancel을 실행한다. 변경 적용은 소유 시험 파일에서만 한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host Diff closes without applying; guarded per-file merge/cancel flow is not matched.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "없는 대상, 읽기 전용 파일, 대량/바이너리 비교, 비교 중 외부 수정에서 메시지·부분 적용·원본 파일 보존을 확인한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host unavailable/binary file errors are not compared to the original viewer.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "차이 행·줄과 좌우 방향이 실제 파일에 맞고, 승인한 변경만 대상 파일에 적용되며 닫기 뒤 원래 편집 상태가 맞는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Selected two-file Diff and Accept Right can act; folder/clipboard/three-way results are missing.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "열려 있던 Diff 탭/창, 비교 대상·폴더 필터·뷰어 옵션과 승인한 파일 변경의 재열기 결과를 확인한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host editor restoration exists; reference Diff state persistence is untested.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Two-file Code OSS diff exists, but Project Compare With, folder upper/lower layout, three-way comparison and clipboard menu placement are missing or inherited without parity.",
+      "installedNextInput": "Compare files, folders, clipboard and three-way Diff from Project/editor; inspect edit, cancel and disk.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-040",
+      "title": "IntelliJ IDEA Repair IDE 단계와 Invalidate Caches",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html",
+        "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "cacheRecoveryMenu",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/java/cache-recovery-vscode.js",
+          "symbol": "showNext",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/cache-recovery-vscode.js",
+          "symbol": "registerCacheRecovery",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "File > Cache Recovery > Repair IDE, Project 파일의 Repair IDE on File, File > Invalidate Caches를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Java File menu, Find Action command and Project file context offer Repair IDE; the file action explicitly redirects to project repair.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "열린 프로젝트·단일 파일 선택, 인덱싱 중/완료, 공유 인덱스 유무, 여러 프로젝트가 열린 상태를 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Trusted Java workspace is required; cache-health detection and true file-only repair are absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "복구 알림의 Everything Works Now·Rescan Project Indexes·Reopen Project and Re-sync·Drop Shared Indexes·전체 재색인·More와 Invalidate Caches 대화창 옵션을 단계별로 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Step notifications and a central Invalidate Caches dialog exist, but global deletion and three optional cache checkboxes are disabled.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "각 단계 뒤 완료/계속을 선택하고 Invalidate and Restart·Just restart·닫기를 나눠 프로젝트·다른 프로젝트 캐시의 영향을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Everything Works Now, dismissed notification, review cancellation and dialog Cancel stop before the next mutation.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "색인·재동기화 실패, 재시작 실패, 복구 도중 취소/종료에서 메시지·재진입 단계·프로젝트 파일 보존을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Step failures display a message with Retry or Close; index review rejects stale input through the existing index service.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 단계가 실제 파일 동기화·인덱스·프로젝트 모델을 갱신하고 Java 선언 탐색이 복구되는지 동일한 호출 위치로 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Project refresh, reviewed index generation, selected Maven/Gradle/Eclipse re-sync and guarded current-project main index invalidation have source paths.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "재시작 뒤 프로젝트와 Java 모델, 복구 알림/진행 단계, 선택한 캐시 범위의 재생성 상태를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Just Restart reloads without invalidation; Invalidate and Restart schedules guarded current-project main index invalidation. Installed restart remains unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Repair IDE has bounded refresh/index/re-sync steps; enabled Invalidate and Restart reviews and clears only the current Java project main Rocketbrain index. File-only repair, shared/all-project scopes, optional cache checkboxes, exact original notifications and installed restart remain absent.",
+      "installedNextInput": "In both apps run each Repair IDE step and Invalidate Caches; Cancel, Just Restart and Invalidate and Restart, then inspect current/other project state.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-041",
+      "title": "IntelliJ IDEA Services 도구창의 실행 구성과 DB 세션",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/services-tool-window.html",
+        "https://www.jetbrains.com/help/idea/2026.3/managing-connection-sessions.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "rocketbrain.java.servicesTool",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "src/java/run-tools.js",
+          "symbol": "servicesViewId",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/db/services-vscode.js",
+          "symbol": "servicesSnapshot",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "View > Tool Windows > Services/Alt+8, 실행 구성의 Add Service, DB 탐색기 연결 뒤 Services와 Query Console에서 각각 연다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java Alt+8 and side rail open Java Services; database mode Alt+8 opens Database Output, with Services on its rail.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "Run/Debug 유형의 Services 포함 여부, 데이터 소스/세션 연결 여부, DB 플러그인·Ultimate 조건, 실행 중 프로세스와 쿼리 결과 설정을 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Java view requires trusted mode; DB tree observes trusted sources and sessions.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "왼쪽 서비스 트리와 Group By·Filter·Open in New Tab·Configure Services Tool Window, 오른쪽 실행/세션 상세·툴바, 데이터 소스→세션→클라이언트 계층을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java Webview and DB TreeView are separate, without reference Add Service/grouping layout.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "실행 구성 추가·숨기기·별도 창 이동, Run/Debug/Stop/Rerun, 세션 연결·해제·콘솔 선택·트랜잭션 선택과 취소/되돌리기를 실행한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Session actions can close/stop, but no common Add Service dialog cancel path exists.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "실행 구성 누락, DB 연결 실패, 세션 끊김, 실행·쿼리 오류에서 해당 서비스 노드·상세·결과 영역과 재시도 진입점을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Stale DB session/client errors exist; common Services error surface does not.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 구성·DB 세션만 제어되고 실제 프로세스/연결·클라이언트·출력 위치와 Services의 상태 표시가 일치하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java runs and DB sessions update separately; there is no unified selected service result.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "포함/숨김 유형·그룹/별도 탭, 구성·데이터 소스·세션 껍데기와 실제 재연결/재실행 여부를 구분해 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "View state can restore via host, but combined service grouping persistence is missing.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Java and database Services are separate views; the reference Add Service, common grouping/tree, movable tabs and cross-mode service layout are missing.",
+      "installedNextInput": "Compare Alt+8/Services in Java and DB, Add Service, group, session, Run/Stop, tabs and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-042",
+      "title": "IntelliJ IDEA Updates 설정·알림·확인 창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/update.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "rocketbrain.desktop.checkForUpdates",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "settingsPages",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/desktop-updater-vscode.js",
+          "symbol": "startInstaller",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "상단 Update IntelliJ IDEA 알림, Help > Check for Updates, Settings > Appearance & Behavior > System Settings > Updates를 독립 설치와 Toolbox 관리 설치에서 구분한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "A top Check for Updates button and Help entry invoke the updater.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "사용 가능한 업데이트 없음/있음, 오프라인, 무시한 버전, 안정/베타/EAP 채널, Toolbox 관리 여부와 플러그인 업데이트를 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Desktop-only Updates settings stage automatic checks and channel with Apply; release offer follows channel policy.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "업데이트 알림·버전/릴리스 설명·선택 버튼, Settings의 확인 주기/채널/무시 목록, 다운로드 진행과 재시작 안내의 위치·초점을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Settings > Updates exists, while offer remains a notification instead of a reference-style dialog.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "Check for Updates·업데이트/별도 설치/연기/무시, 채널 변경·무시 해제, 다운로드 중 취소·닫기와 재시작 승인/연기를 시험한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Dismissal does not install; Remind Me Tomorrow postpones discovery; View Release opens without applying.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "네트워크 단절, 손상된/서명 불일치 패키지, 디스크 공간 부족, 설치 권한 실패에서 기존 앱 유지·재시도·롤백 메시지를 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Fetch/stage/signature failures produce an error message and keep the current version.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "소유 Rocketbrain 시험 릴리스에서 승인한 버전만 설치되고 재시작 뒤 표시 버전·내장 확장·사용자 설정이 일치하는지 확인한다. 원본은 화면 흐름만 관찰한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Verified candidate can launch an installer; the installed UI result is not paired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "업데이트 적용/연기·무시/채널 설정·최근 프로젝트·What's New 탭의 재시작 결과를 설치 방식별로 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Verified installer launches after explicit confirmation; installed restart and What's New flow remain unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Desktop Settings exposes Updates with automatic-check and stable/development/installed-channel choices; updater offers Download Update, View Release and Remind Me Tomorrow. The offer is a Code OSS notification rather than the reference dialog; What's New and installed update/restart placement are unpaired.",
+      "installedNextInput": "In isolated profiles compare Settings Updates, channel, automatic check, reminder, controlled download/confirmation, restart and What’s New.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-043",
+      "title": "IntelliJ IDEA VCS 활성화와 Directory Mappings",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html",
+        "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-directory-mappings.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openVcsOperationsPopup",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderIdeaDirectoryMappingsPage",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/vcs/idea-directory-mappings-vscode.js",
+          "symbol": "enableVersionControlIntegration",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "VCS/Alt+` > Enable Version Control Integration, Settings > Version Control > Directory Mappings, 미등록 루트 알림의 Add roots를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Java Settings, VCS/Git menu and Alt+` popup open the Git-only activation and mapping paths; Add roots notification entry is missing.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "VCS 플러그인 유무, 루트 `.git` 유무, 여러 루트·중첩 저장소, 이미 연결된 루트·무효 경로를 나눈다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Trusted local roots and Git API are checked, but other VCS plugins and all nested-root conditions are not covered.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "VCS 선택창과 프로젝트 설정 파일 공유 알림, Directory Mappings 표·Add/Edit/Remove·Unregistered roots 표시·경로 선택창을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Git-only Enable dialog and Settings table provide mapping controls; reference layout and project-settings sharing prompt are missing.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "Git 연결, 하위/다른 루트 추가·VCS 변경·None·Remove, Add roots·Ignore, Apply/Cancel 후 매핑·Git 창 변화를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Settings stages Add/Edit/Remove, None, Ignore/Unignore and Apply/Cancel; Enable initializes only after OK, but sharing settings is absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "Git 실행 파일 없음, 없는/이동된 루트, 중복·중첩 매핑, 권한 문제에서 메시지·기존 매핑·변경 목록 보존을 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Missing Git, duplicate, outside, moved and junction paths have source checks; original error wording and recovery remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "각 디렉터리가 선택한 VCS에만 연결되고 Git/Commit 창의 브랜치·변경 파일·로그가 실제 저장소와 일치하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Git initialization and explicit mappings filter Rocketbrain Git/Commit windows; separate host SCM behavior and installed results remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "루트 매핑·Ignore·프로젝트 설정 파일 선택과 Git/Commit 상태가 재열기 뒤 보존·재탐지되는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Mappings persist in workspace state and re-registration is tested; installed project reopen has not been observed.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "A Java-mode Git mapping path and Alt+` popup now exist, separate from DataGrip. Other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; popup placement and installed parity are unpaired.",
+      "installedNextInput": "In nested owned repositories compare Alt+backtick VCS activation, unregistered root notification, mappings Add/Edit/Remove, Apply/Cancel and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-044",
+      "title": "IntelliJ IDEA 최근 프로젝트와 창 전환",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "present-bounded",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+        "https://www.jetbrains.com/help/idea/2026.3/system-settings.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderHomeRecents",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderHomeRecents",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/project-import-vscode.js",
+          "symbol": "projectWindowChoice",
+          "check": "text-present-at-head"
+        },
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "Home 최근 프로젝트 검색/그룹, File > Recent Projects, 상단 프로젝트 위젯, Window > 프로젝트/Next/Previous Window를 각각 연다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Home recent click and Settings project-window policy exist; Window switcher and grouping remain absent.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "프로젝트 0/1/여러 개, 이미 열린 프로젝트, 최근 경로 이동·삭제, Open project in=Ask/New/Current와 Reopen projects on startup을 나눈다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Missing local recent paths ask for an explicit replacement; successful project open/import governs history changes.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "Home 목록·검색·그룹 메뉴, 최근 프로젝트 팝업, 현재/새 창 선택, Window 메뉴의 창 목록·활성 표시를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Home filter, locator and policy exist; recent groups, Window switcher and exact reference geometry are missing.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "최근 항목 선택/그룹 이동·검색, 창 전환 Ctrl+Alt+]/[, 프로젝트 열기/닫기·취소·현재/새 창 선택을 각각 실행한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Cancel or unfinished import leaves recent history unchanged.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "최근 경로 없음·프로젝트 설정 손상·이미 열린 창·열기 실패에서 메시지와 기존 창·프로젝트 상태 보존을 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Missing path and failed import retain the old recent row for another explicit repair attempt.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 프로젝트가 요청한 창에서 활성화되고 최근 목록·그룹·열린 창 수·프로젝트 트리가 실제 상태와 일치하는지 확인한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Selecting a local recent item routes to Java project open.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "다시 열기 설정별로 열린 여러 프로젝트/창, Home 표시, 최근 목록·그룹·마지막 활성 프로젝트가 보존되는 범위를 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Window policy persists; grouping, reopen-on-start and installed restart are absent or unpaired.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Home search/recent opening, moved local project explicit locator and Ask/New Window/Current Window settings for later Java projects have source paths. Named recent groups, Window switcher, reopen-on-start, exact dialog placement and installed results remain absent.",
+      "installedNextInput": "Compare Home, File Recent, project widget and Window menus; missing/already-open projects, Ask/New/Current placement and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-045",
+      "title": "IntelliJ IDEA 외부 파일 변경과 미저장 버퍼 충돌 창",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/system-settings.html",
+        "https://support.jetbrains.com/hc/en-us/articles/40251374219282--File-cache-conflict-popup-steals-focus-when-using-Git-from-a-terminal"
+      ],
+      "sourceRoute": {
+        "entry": null,
+        "surface": null,
+        "result": null,
+        "additional": []
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "열린 파일에 저장 전 편집을 남기고 별도 프로세스에서 같은 파일을 바꾼 뒤 IDE 창/탭 재활성화와 Project Synchronize를 각각 시험한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "An external dirty-file save can reach Code OSS modified-since conflict handling.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "깨끗한/더러운 버퍼, 외부 수정/삭제/이동, 동기화 설정·자동 저장, 같은 내용으로 되돌린 파일과 읽기 전용 상태를 나눈다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host dirty/error state gates the conflict warning.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "충돌 알림/창의 파일 경로·메모리/디스크 버전·Load FS Changes·Keep Memory Changes·Show Difference 후보, Diff/병합 화면과 초점을 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Code OSS uses a save-error prompt, not the reference File Cache Conflict dialog/Diff.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "디스크 버전 수용, 메모리 버전 유지, 차이 보기/선택적 병합, 닫기·재시도·다시 열기를 각각 수행해 버퍼와 디스크 해시를 비교한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Overwrite and Revert host actions exist; no Rocketbrain Compare choice exists.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "외부 파일 삭제·동기화 실패·충돌 중 추가 수정·쓰기 거부에서 메시지와 보존된 버전·복구 진입점을 확인한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host reports modified-since, but no Rocketbrain conflict recovery state is recorded.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "선택한 버전만 버퍼/디스크에 남고 미선택 편집을 조용히 덮지 않으며 Diff 결과와 Undo/Local History가 일치하는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Host actions can save or revert; original memory/file/Diff choice result is unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "해결/미해결 충돌, 동기화·자동 저장 설정, 편집 버퍼와 실제 파일 내용이 재열기 뒤 어떻게 복원되는지 확인한다.",
+          "sourceStatus": "host",
+          "sourceFinding": "Host working-copy backup may persist; reference conflict decision after restart is unverified.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Pinned Code OSS catches modified-since save conflicts with Overwrite/Revert actions; Rocketbrain has no File Cache Conflict decision popup or side-by-side Diff result.",
+      "installedNextInput": "With disposable dirty files, mutate disk externally; reactivate both apps, choose each conflict action and compare buffer/disk hashes and restart.",
+      "sourceDeltaNote": "No later evidence changes this source status; baseline finding retained after source-route and recent-delta recheck.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    },
+    {
+      "id": "P0-SCREEN-046",
+      "title": "IntelliJ IDEA Java 선언 이동 링크와 후보 팝업",
+      "product": "IntelliJ IDEA",
+      "sourceStatus": "partial",
+      "sourceStatusDecision": "retain",
+      "previousAudit": "docs/p0-source-gap-audit-20261202.json",
+      "referenceOfficialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html",
+        "https://www.jetbrains.com/help/idea/2026.3/mastering-keyboard-shortcuts.html"
+      ],
+      "sourceRoute": {
+        "entry": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionGesture",
+          "check": "text-present-at-head"
+        },
+        "surface": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionPreview",
+          "check": "text-present-at-head"
+        },
+        "result": {
+          "path": "src/java/startup.js",
+          "symbol": "registerJavaDefinitionStartup",
+          "check": "text-present-at-head"
+        },
+        "additional": [
+          {
+            "path": "src/java/index.js",
+            "symbol": "startNow",
+            "check": "text-present-at-head"
+          },
+          {
+            "path": "src/java/index.js",
+            "symbol": "registerJavaDefinitionStartup",
+            "check": "text-present-at-head"
+          }
+        ]
+      },
+      "sevenGates": {
+        "entryPoint": {
+          "referenceRequirement": "같은 Java 호출·필드·타입 사용처에서 Ctrl+호버→클릭, Ctrl+B, Navigate > Declaration or Usages를 각각 실행해 편집기 위치·키 입력·포인터 대상이 같은 기호인지 기록한다. SQL 편집기와 Project 트리의 Ctrl+B는 별도 문맥으로 구분한다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Source patches Windows Java Ctrl+click and maps trusted Java Ctrl+B to definition; current installed pointer/key input is unrecorded.",
+          "pairedInstalled": "not-observed"
+        },
+        "enabledConditions": {
+          "referenceRequirement": "작업공간 신뢰, Java/Database 모드, 프로젝트 JDK·Java 엔진 시작 전/분석 중/준비 후, 현재 파일·다른 모듈·라이브러리 소스, 단일/복수/해결 불가 대상을 나눠 링크·명령 활성과 정의 응답을 기록한다. `editor.multiCursorModifier` 유효값도 같은 프로필에서 읽는다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Unusable saved source-only indexes now restore normal Gradle/Maven import; installed engine/project/classpath and pointer conditions remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "dialogOrPopup": {
+          "referenceRequirement": "Ctrl+호버 밑줄·포인터·선언 미리보기의 기준 좌표, 단일 선언의 편집기 탭·캐럿, 복수 대상의 목록/선택기 유무·위치·순서·초점, 대상 소스가 없을 때 표시를 원본과 설치본에서 각각 캡처한다. 복수 대상 목록의 원본 형태는 아직 미관찰이다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java hover and definition link are source wired; the reference multiple-target chooser and exact preview geometry are not observed.",
+          "pairedInstalled": "not-observed"
+        },
+        "inputAndCancel": {
+          "referenceRequirement": "Ctrl 유지·해제·클릭과 Ctrl+B를 같은 기호에서 반복한다. 복수 대상이 있으면 방향키·Enter·Escape와 바깥 클릭을 시험해 원래 탭·커서 보존을 확인한다. 이동 뒤 Ctrl+Alt+Left로 호출 위치에 돌아오고 열린 선언 탭의 유지 여부를 기록한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "The Code OSS definition action handles click and Back, but Ctrl release, multiple-choice cancellation and original tab behavior remain unpaired.",
+          "pairedInstalled": "not-observed"
+        },
+        "errorOutcome": {
+          "referenceRequirement": "Java 엔진 미준비·프로젝트 모델 실패·해결 불가 기호·삭제된 선언에서 대기·진단·재시도·무반응의 실제 표시와 입력 후 경과시간을 측정한다. 실패 시 원래 파일·편집 내용·커서가 손상되지 않았는지 확인한다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Java no-result input shows a message; incomplete engine setup now releases automatic admission for a later Java event. Reference recovery and the reported all-file failure remain unresolved.",
+          "pairedInstalled": "not-observed"
+        },
+        "successOutcome": {
+          "referenceRequirement": "소유 시험 프로젝트의 정확한 호출 오버로드에서 선언의 파일·줄·기호, 프로젝트 모듈·JDK 소스의 대상, Ctrl+B와 Ctrl+클릭 결과 및 뒤로 가기를 별도 검증한다. 한 호출 성공을 전체 Java 참조의 성공으로 세지 않는다.",
+          "sourceStatus": "bounded",
+          "sourceFinding": "Managed JDT and current Enterprise HEAD headless Gradle returned declarations. Neither proves installed Ctrl+click or a cross-module chooser.",
+          "pairedInstalled": "not-observed"
+        },
+        "restartOrPersistence": {
+          "referenceRequirement": "같은 프로젝트·프로필 재시작 뒤 첫 Ctrl+호버/클릭, 엔진 준비 뒤 재입력, 파일 수정·재분석 뒤 대상 갱신과 탐색 기록의 복원 범위를 비교한다. 등록 사용자 설치본과 새 격리 후보를 혼동하지 않는다.",
+          "sourceStatus": "partial",
+          "sourceFinding": "Compiled patch survives candidate packaging; reported user profile and same-project installed restart remain unverified.",
+          "pairedInstalled": "not-observed"
+        }
+      },
+      "concreteMissing": "Java Ctrl+click patch, provider forwarding and stale source-index fallback exist. Current Enterprise HEAD yielded one headless JDT Gradle declaration, but no actual pointer gesture or installed provider path was exercised. User-reported all-file failure, cross-module target, chooser, Back and restart remain unpaired.",
+      "installedNextInput": "After unlock, use same Java calls in original IDEA and current install; record build, language/trust/modifier, Ctrl+hover/click, Ctrl+B, provider target/chooser, Back and restart.",
+      "sourceDeltaNote": "0.134 restores Maven/Gradle import when a saved source-only index is unusable. This is not a verified fix for installed all-file click failure.",
+      "evidenceScope": {
+        "originalRequirement": "canonical official-document contract; original GUI unobserved",
+        "source": "HEAD path/symbol checked; relevant 0.132-0.134 changes reviewed; tests not rerun for this documentation-only audit",
+        "headless": [
+          "docs/java-navigation-stale-source-index-134.md",
+          "docs/enterprise-live-clone-import-headless-134.md"
+        ],
+        "installed": "not-observed; 0 of 7 paired gates accepted"
+      }
+    }
+  ]
+}

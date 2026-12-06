@@ -8,6 +8,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const source = JSON.parse(read('docs/keymap-complete-scope-audit-20261202.json'));
 const summary = JSON.parse(read('docs/keymap-current-audit-20261202.json'));
 const desktopLines = read('desktop/keyboard-defaults.cjs').split(/\r?\n/);
+const workbenchLines = read('desktop/workbench/rocketbrainTitlebar.ts').split(/\r?\n/);
 const resultsLines = read('src/ui/results.js').split(/\r?\n/);
 const manifest = JSON.parse(read('package.json'));
 const packageLines = read('package.json').split(/\r?\n/);
@@ -15,13 +16,15 @@ const lower = value => value.toLowerCase();
 
 function sourceLine(file, needle) {
   const lines = file === 'desktop/keyboard-defaults.cjs' ? desktopLines :
-    file === 'src/ui/results.js' ? resultsLines : packageLines;
+    file === 'desktop/workbench/rocketbrainTitlebar.ts' ? workbenchLines :
+      file === 'src/ui/results.js' ? resultsLines : packageLines;
   const found = lines.findIndex(line => line.includes(needle));
   if (found < 0) throw Error('The audited source route changed: ' + file + ' / ' + needle);
   return { file, line: found + 1, marker: needle };
 }
 
 const ownedRoute = {
+  'KX-I-002': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaExtraction]"),
   'KX-I-003': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy]"),
   'KX-I-005': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy]"),
   'KX-I-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f10', 'rocketbrain.java.runTestAtContext', javaContextLaunch]"),
@@ -32,13 +35,14 @@ const ownedRoute = {
   'KX-D-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh'"),
   'KX-D-007': sourceLine('src/ui/results.js', "if (key === 'delete') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
   'KX-D-008': sourceLine('src/ui/results.js', "else if (key === 'y') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
-  'KX-D-009': sourceLine('src/ui/results.js', "else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); }"),
-  'KX-D-010': sourceLine('src/ui/results.js', "else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); }"),
+  'KX-D-009': sourceLine('src/ui/results.js', "else if (key === 'arrowup') action = () => { if (!$('browse-pagination').hidden) $('page-previous').click(); }"),
+  'KX-D-010': sourceLine('src/ui/results.js', "else if (key === 'arrowdown') action = () => { if (!$('browse-pagination').hidden) $('page-next').click(); }"),
   'KX-D-012': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource]"),
-  'KX-D-019': sourceLine('src/ui/results.js', "else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^=\"Open related rows \"]')?.click()"),
+  'KX-D-019': sourceLine('src/ui/results.js', "else if (key === 'f4' && !event.shiftKey) action = () => {"),
   'KX-D-023': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+\`', 'rocketbrain.desktop.quickSwitchScheme'")
 };
 const boundedContext = {
+  'KX-I-002': 'Focused writable Java file with a selection in a trusted IntelliJ workspace; original dialog and installed outcome remain unverified.',
   'KX-I-003': 'Focused trusted Java file in IntelliJ mode; Project tree selection and Hierarchy tool-window parity remain unverified.',
   'KX-I-005': 'Focused trusted Java file in IntelliJ mode; field and Project tree selection and Hierarchy tool-window parity remain unverified.',
   'KX-I-006': 'Focused Java file test context only; Structure and Project tree selection are not routed by this key.',
@@ -77,7 +81,7 @@ const candidates = source.candidates.map(candidate => {
   };
 });
 const existingIds = new Set(candidates.map(item => item.id));
-if (Object.keys(ownedRoute).length !== 15 || Object.keys(ownedRoute).some(id => !existingIds.has(id)) ||
+if (Object.keys(ownedRoute).length !== 16 || Object.keys(ownedRoute).some(id => !existingIds.has(id)) ||
     Object.keys(boundedContext).some(id => !ownedRoute[id])) {
   throw Error('A source route no longer matches the official candidate list.');
 }
@@ -87,17 +91,25 @@ const datagripKeymap = 'https://www.jetbrains.com/help/datagrip/2026.3/settings-
 const dataEditor = 'https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows';
 const filterHelp = 'https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html?keymap=primary_default_for_windows';
 const contextInputs = [
-  ['KC-I-001', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', ideaKeymap, 'settings-page-present-key-route-unlocated'],
-  ['KC-I-002', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', ideaKeymap, 'settings-page-present-key-route-unlocated'],
-  ['KC-I-003', 'idea', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', ideaKeymap, 'settings-page-present-key-route-unlocated'],
-  ['KC-D-001', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', datagripKeymap, 'settings-page-present-key-route-unlocated'],
-  ['KC-D-002', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', datagripKeymap, 'settings-page-present-key-route-unlocated'],
-  ['KC-D-003', 'datagrip', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', datagripKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-I-001', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', ideaKeymap, 'located-in-source-bounded-context'],
+  ['KC-I-002', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', ideaKeymap, 'located-in-source-bounded-context'],
+  ['KC-I-003', 'idea', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', ideaKeymap, 'located-in-source-bounded-context'],
+  ['KC-D-001', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', datagripKeymap, 'located-in-source-bounded-context'],
+  ['KC-D-002', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', datagripKeymap, 'located-in-source-bounded-context'],
+  ['KC-D-003', 'datagrip', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', datagripKeymap, 'located-in-source-bounded-context'],
   ['KC-D-004', 'datagrip', 'Editable data grid', 'Alt+Insert', 'Add row', dataEditor, 'located-in-source-bounded-context'],
   ['KC-D-005', 'datagrip', 'Data grid filter and search', 'Ctrl+Alt+Shift+F', 'Show Filter or Full-Text Search depending on context', filterHelp, 'original-document-context-conflict-unresolved'],
   ['KC-D-006', 'datagrip', 'Editable data grid cell', 'Enter', 'Start cell edit', dataEditor, 'located-in-source-bounded-context']
 ].map(([id, product, context, key, action, officialUrl, sourceState]) => ({
   id, product, context, key, action, officialUrl, sourceState,
+  ...(['KC-I-001', 'KC-D-001'].includes(id) && { route:
+    sourceLine('desktop/workbench/rocketbrainTitlebar.ts', "event.code === 'NumpadAdd'") }),
+  ...(['KC-I-002', 'KC-D-002'].includes(id) && { route:
+    sourceLine('desktop/workbench/rocketbrainTitlebar.ts', "event.code === 'NumpadSubtract'") }),
+  ...(['KC-I-003', 'KC-D-003'].includes(id) && { route:
+    sourceLine('desktop/workbench/rocketbrainTitlebar.ts', "event.key === 'Enter' || (event.key === ' ' && isCategory)") }),
+  ...(['KC-I-001', 'KC-I-002', 'KC-I-003', 'KC-D-001', 'KC-D-002', 'KC-D-003'].includes(id) && {
+    boundedContext: 'Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.' }),
   ...(id === 'KC-D-004' && { route: sourceLine('src/ui/results.js', "else if (key === 'insert') action = () => {") }),
   ...(id === 'KC-D-005' && { rocketbrainGlobalRoute:
     sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+shift+f', 'rocketbrain.db.searchRows'"),
@@ -107,7 +119,7 @@ const contextInputs = [
   pairedSameConditions: 'not-observed'
 }));
 const report = {
-  asOf: '2026-12-03',
+  asOf: '2026-12-06',
   unit: 'product + physical input + action + focus/selection context',
   scope: 'official Windows summary selected set plus documented outside-summary and additional context inputs',
   fullInstalledDefaultKeymapDenominator: null,

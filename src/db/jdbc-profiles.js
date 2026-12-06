@@ -6,6 +6,7 @@ const { examineJdbcDriver, runJdbc, credentials, classpathFingerprint, maxLibrar
 const { postgresqlRoute, postgresJdbcUrl } = require('./postgresql-jdbc');
 const { comparePostgreSqlPlans } = require('./postgresql-plan');
 const { gridNames, gridCell } = require('./postgresql-grid');
+const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 
 const key = 'rocketbrain.jdbc.profiles.v1';
 const approvalLifetime = 5 * 60 * 1000;
@@ -14,6 +15,12 @@ const maxVersions = 8;
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_PROFILE' });
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const validName = value => typeof value === 'string' && value.trim() && value.length <= 80 && !/[\x00-\x1f\x7f]/.test(value);
+const validUrlTemplate = value => typeof value === 'string' && value.length <= 2048 &&
+  (!value || /^jdbc:[a-z][a-z0-9_-]{0,63}:/i.test(value)) && !/[\x00-\x1f\x7f]/.test(value) &&
+  credentialFreeJdbcUrl(value);
+const customDriverRevision = item => JSON.stringify([item.name, item.user || '', item.urlTemplate || '',
+  item.selectedVersion, item.versions.map(version => [version.id, version.name, version.driverClass,
+    version.jar, version.libraries.map(library => library.jar), version.classpathFingerprint])]);
 
 function artifact(value) {
   if (typeof value?.jar !== 'string' || !path.isAbsolute(value.jar) || !/^[a-f0-9]{64}$/.test(value.sha256) ||
@@ -47,6 +54,10 @@ function profile(item, legacy) {
     if (typeof item.user !== 'string' || item.user.length > 128 || /[\x00-\x1f\x7f]/.test(item.user)) return null;
     result.user = item.user;
   }
+  if (item.urlTemplate !== undefined) {
+    if (!validUrlTemplate(item.urlTemplate)) return null;
+    result.urlTemplate = item.urlTemplate;
+  }
   if (item.postgresql !== undefined) {
     try { result.postgresql = postgresqlRoute(item.postgresql); }
     catch { return null; }
@@ -58,6 +69,13 @@ function profile(item, legacy) {
 
 function selected(item) { return item.versions.find(entry => entry.id === item.selectedVersion); }
 function view(item) { return structuredClone({ ...selected(item), ...item }); }
+function genericSettings({ name, user, urlTemplate }) {
+  if (!validName(name) || typeof user !== 'string' || user.length > 128 ||
+      /[\x00-\x1f\x7f]/.test(user) || !validUrlTemplate(urlTemplate)) {
+    throw fail('Enter a driver name, user, and credential-free JDBC URL template.');
+  }
+  return { name: name.trim(), user, urlTemplate };
+}
 
 function normalizeStoredProfiles(value) {
   if (![1, 2].includes(value?.version) || !Array.isArray(value.profiles) || value.profiles.length > 20) {
@@ -116,11 +134,15 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
     }
     return active;
   }
-  function prepare(target, { name, jar, driverClass, libraries, postgresql, postgresqlGridEditing, user }, signal) {
+  function prepare(target, { name, jar, driverClass, libraries, postgresql, postgresqlGridEditing, user,
+    urlTemplate }, signal) {
     return run(async cancellation => {
       if (!validName(name)) throw fail('Enter a JDBC profile or version name up to 80 characters.');
       if (user !== undefined && (typeof user !== 'string' || user.length > 128 || /[\x00-\x1f\x7f]/.test(user))) {
         throw fail('Enter a JDBC user name without control characters.');
+      }
+      if (urlTemplate !== undefined && !validUrlTemplate(urlTemplate)) {
+        throw fail('Enter a JDBC URL template without embedded credentials or control characters.');
       }
       const current = target && profiles().find(item => item.id === target);
       if (target && !current) throw fail('Select a current approved JDBC profile.');
@@ -135,7 +157,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
       for (const [saved, value] of approvals) if (value.expires <= Date.now()) approvals.delete(saved);
       while (approvals.size >= 8) approvals.delete(approvals.keys().next().value);
       approvals.set(id, { expires: Date.now() + approvalLifetime, target, proposal, route, gridEditing,
-        user: target ? current.user : user });
+        user: target ? current.user : user, urlTemplate: target ? current.urlTemplate : urlTemplate });
       return structuredClone({ ...proposal, ...(route && { postgresql: route }), ...(gridEditing && { postgresqlGridEditing: true }) });
     }, signal);
   }
@@ -172,21 +194,22 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
     },
     testPrepared(id, input, approved, { signal } = {}) {
       return run(async cancellation => {
-        const { proposal, route } = approval(id, approved, false);
-        if (!route) throw fail('Choose a reviewed PostgreSQL profile.');
-        const credential = credentials({ user: input?.user, password: input?.password, url: postgresJdbcUrl(route) });
-        return runJdbc({ javaHome: getJavaHome(), profile: { ...proposal, postgresql: route },
+        const { proposal, route, target } = approval(id, approved, Boolean(approvals.get(id)?.target));
+        const credential = credentials({ user: input?.user, password: input?.password,
+          url: route ? postgresJdbcUrl(route) : input?.url });
+        return runJdbc({ javaHome: getJavaHome(), profile: { ...proposal, ...(route && { postgresql: route }) },
           credential, operation: 'catalog', signal: cancellation });
       }, signal);
     },
     save(id, approved) {
       return run(async () => {
-        const { proposal, route, gridEditing, user } = approval(id, approved, false), catalog = profiles();
+        const { proposal, route, gridEditing, user, urlTemplate } = approval(id, approved, false), catalog = profiles();
         if (catalog.length >= 20) throw fail('Remove a JDBC profile before adding another.');
         if (catalog.some(item => item.name.toLowerCase() === proposal.name.toLowerCase())) throw fail('Choose a unique JDBC profile name.');
         const item = { id: proposal.id, name: proposal.name, selectedVersion: proposal.id,
           versions: [{ ...proposal, name: 'Initial driver' }], ...(route && { postgresql: route }),
           ...(user !== undefined && { user }),
+          ...(urlTemplate !== undefined && { urlTemplate }),
           ...(gridEditing && { postgresqlGridEditing: true }) };
         await persist([...catalog, item]);
         approvals.delete(id);
@@ -208,6 +231,51 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
         item.name = name.trim(); item.user = user; item.postgresql = postgresqlRoute(postgresql);
         await persist(catalog);
         if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+        return view(item);
+      });
+    },
+    updateGeneric(id, settings, expectedRevision, selectedVersion) {
+      return run(async () => {
+        const catalog = profiles(), item = catalog.find(entry => entry.id === id && !entry.postgresql);
+        if (!item || customDriverRevision(item) !== expectedRevision) {
+          throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        if (selectedVersion !== undefined &&
+            !item.versions.some(entry => entry.id === selectedVersion)) {
+          throw fail('Choose an approved JDBC driver version.');
+        }
+        const normalized = genericSettings(settings);
+        if (catalog.some(entry => entry.id !== id && entry.name.toLowerCase() === normalized.name.toLowerCase())) {
+          throw fail('Choose a unique JDBC driver name.');
+        }
+        Object.assign(item, normalized);
+        if (selectedVersion !== undefined) item.selectedVersion = selectedVersion;
+        await persist(catalog);
+        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+        return view(item);
+      });
+    },
+    replaceGeneric(id, approved, settings, expectedRevision) {
+      return run(async () => {
+        const { target, proposal } = approval(id, approved, true), catalog = profiles();
+        const item = catalog.find(entry => entry.id === target && !entry.postgresql);
+        if (!item || customDriverRevision(item) !== expectedRevision) {
+          throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        const normalized = genericSettings(settings);
+        if (catalog.some(entry => entry.id !== target && entry.name.toLowerCase() === normalized.name.toLowerCase())) {
+          throw fail('Choose a unique JDBC driver name.');
+        }
+        if (item.versions.length >= maxVersions || item.versions.some(entry =>
+          entry.classpathFingerprint === proposal.classpathFingerprint)) {
+          throw fail('Choose a distinct JDBC classpath with room for another version.');
+        }
+        Object.assign(item, normalized);
+        item.versions.push(proposal);
+        item.selectedVersion = proposal.id;
+        await persist(catalog);
+        approvals.delete(id);
+        if (active?.profile.id === target) { active = undefined; clearSessionWork(); }
         return view(item);
       });
     },
@@ -254,13 +322,47 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
         if (!active) clearSessionWork();
       });
     },
-    open(id, input, { signal } = {}) {
+    removeGeneric(id, expectedRevision) {
+      return run(async () => {
+        const catalog = profiles(), item = catalog.find(entry => entry.id === id && !entry.postgresql);
+        if (!item || customDriverRevision(item) !== expectedRevision) {
+          throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        await persist(catalog.filter(entry => entry.id !== id));
+        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+      });
+    },
+    testSaved(id, input, { signal } = {}) {
+      return run(async cancellation => {
+        const item = profiles().find(entry => entry.id === id && !entry.postgresql);
+        if (!item) throw fail('Select a current approved custom JDBC driver.');
+        const credential = credentials(input);
+        return runJdbc({ javaHome: getJavaHome(), profile: view(item), credential,
+          operation: 'catalog', signal: cancellation });
+      }, signal);
+    },
+    testApprovedVersion(id, versionId, input, { expectedRevision, signal } = {}) {
+      return run(async cancellation => {
+        const item = profiles().find(entry => entry.id === id && !entry.postgresql);
+        if (!item || customDriverRevision(item) !== expectedRevision) {
+          throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        if (!item.versions.some(entry => entry.id === versionId)) {
+          throw fail('Choose an approved JDBC driver version.');
+        }
+        const credential = credentials(input);
+        return runJdbc({ javaHome: getJavaHome(), profile: view({ ...item, selectedVersion: versionId }),
+          credential, operation: 'catalog', signal: cancellation });
+      }, signal);
+    },
+    open(id, input, { signal, logLevel, onDriverLog } = {}) {
       return run(async cancellation => {
         const item = profiles().find(candidate => candidate.id === id);
         if (!item) throw fail('Select a current approved JDBC profile.');
         const profile = view(item);
         const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
-        const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal: cancellation });
+        const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
+          signal: cancellation, logLevel, onDriverLog });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
         active = { profile, credential, catalog, connectionId: randomUUID() };
@@ -391,4 +493,4 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
   };
 }
 
-module.exports = { createJdbcProfiles, normalizeStoredProfiles };
+module.exports = { createJdbcProfiles, normalizeStoredProfiles, customDriverRevision, validUrlTemplate };

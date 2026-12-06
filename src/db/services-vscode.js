@@ -24,6 +24,9 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       } catch { return []; }
     }) : [];
     return servicesSnapshot({ profiles: dbConnections.list(), activeProfile,
+      showInternalSessions: vscode.workspace.getConfiguration('rocketbrain.database')
+        .get('showInternalSessionsInServices', false) === true,
+      activeSessionMode: trusted ? database.activeSessionMode?.() : null,
       activeLabel: trusted ? database.source() : undefined, activeCatalog,
       sessions: trusted ? database.sessions() : [],
       profileSessions: trusted ? database.profileSessionList() : [],
@@ -41,8 +44,10 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     node.revision = source.revision;
     node.catalogToken = source.catalogToken;
     node.contextValue = source.saved ? 'rocketbrain.dbServiceSourceSaved' : 'rocketbrain.dbServiceSourceActive';
-    node.description = [source.status, source.schema].filter(Boolean).join(' · ');
-    node.tooltip = [source.name, source.schema, source.status].filter(Boolean).join('\n');
+    const pending = source.pendingSessionControl ?
+      `Session control: ${source.sessionControl} → ${source.pendingSessionControl} after reconnect` : '';
+    node.description = [source.status, source.schema, pending].filter(Boolean).join(' · ');
+    node.tooltip = [source.name, source.schema, source.status, pending].filter(Boolean).join('\n');
     const tint = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'].includes(source.color)
       ? new vscode.ThemeColor('charts.' + source.color) : undefined;
     node.iconPath = new vscode.ThemeIcon('database', tint);
@@ -224,6 +229,8 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       if (approved) currentSource(activeNode(node));
       return approved;
     }) : await vscode.commands.executeCommand('rocketbrain.disconnect');
+    if (source.saved && (result?.state === 'disconnected' || result?.state === 'already-disconnected'))
+      await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
     refresh();
     return result;
   }
@@ -274,7 +281,10 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   view = vscode.window.createTreeView('rocketbrain.dbServices', { treeDataProvider: tree });
   subscriptions.push(view, database.onDidChangeDatabase(refresh), database.onDidChangeProfileSessions(refresh),
     dbConnections.onDidChange(refresh), vscode.window.onDidChangeActiveTextEditor(refresh),
-    vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh));
+    vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('rocketbrain.database.showInternalSessionsInServices')) refresh();
+    }));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(refresh));
   if (vscode.workspace.onDidGrantWorkspaceTrust) subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(refresh));
   if (database.onDidCompleteUserSql) subscriptions.push(database.onDidCompleteUserSql(refresh));

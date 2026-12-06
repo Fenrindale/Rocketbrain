@@ -1,21 +1,40 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { spawn, spawnSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
-const { validateCloneRequest, runGitClone, progressFromLine } = require('../src/git/clone-core');
+const { validateCloneRequest, validationFailureMessage, runGitClone, progressFromLine } = require('../src/git/clone-core');
 const { tokenGitEnvironment } = require('../src/git/clone-auth');
+
+test('WSL Git selection rejects a Windows clone destination before creating a staging folder', async () => {
+  const destination = path.join(os.tmpdir(), `rocketbrain-wsl-git-path-mismatch-${randomUUID()}`);
+  const result = await runGitClone({ provider: 'url',
+    url: 'https://example.invalid/team/repository.git', destination }, {
+    gitPath: String.raw`\\wsl$\Ubuntu\usr\bin\git`, gitPlatform: 'win32'
+  });
+  assert.deepEqual(result, { status: 'failed', code: 'wsl-destination-required',
+    message: 'Choose a destination in the selected WSL distribution.' });
+  await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+});
 
 function git(args, cwd, env = process.env) {
   const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, `Git test setup failed: ${args[0]} (${result.status})`);
   return result.stdout.trim();
 }
+
+test('clone validation never forwards unrecognized exception messages', () => {
+  assert.equal(validationFailureMessage(Error('private-test-token https://ghe.example.invalid/private.git')),
+    'Enter a valid repository URL and destination.');
+  assert.equal(validationFailureMessage(Error('Choose an absolute destination folder.')),
+    'Choose an absolute destination folder.');
+});
 
 async function sandbox() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-test-'));
@@ -93,6 +112,35 @@ test('shallow clone honors numeric depth', async () => {
   } finally { await box.dispose(); }
 });
 
+test('Windows clone enables long paths for a checkout staged below the final destination', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root, 'longpaths');
+    const relative = path.join(...['a', 'b', 'c', 'd'].map(letter => letter.repeat(38)), 'Entry.java');
+    const sourceFile = path.join(remote.source, relative);
+    await fs.mkdir(path.dirname(sourceFile), { recursive: true });
+    await fs.writeFile(sourceFile, 'class Entry {}\n');
+    git(['add', '.'], remote.source);
+    git(['commit', '-qm', 'long checkout path'], remote.source);
+    git(['push', '-q', remote.remote, 'HEAD'], remote.source);
+
+    const destination = path.join(box.root, 'long-checkout');
+    if (process.platform === 'win32') {
+      assert.ok(path.join(box.root, '.long-checkout.rocketbrain-clone-XXXXXX', relative).length > 260);
+      assert.ok(sourceFile.length < 260);
+    }
+    const launches = [];
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      gitPlatform: 'win32',
+      spawn: (...args) => { launches.push(args[1]); return spawn(...args); }
+    });
+    assert.equal(result.status, 'cloned');
+    assert.deepEqual(launches[0].slice(0, 2), ['-c', 'core.longpaths=true']);
+    assert.equal((await fs.readFile(path.join(destination, relative), 'utf8')).replace(/\r\n/g, '\n'),
+      'class Entry {}\n');
+  } finally { await box.dispose(); }
+});
+
 test('completed Git clone survives a transient Windows publish lock', async () => {
   const box = await sandbox();
   try {
@@ -109,6 +157,58 @@ test('completed Git clone survives a transient Windows publish lock', async () =
     assert.deepEqual(result, { status: 'cloned', destination, opened: false });
     assert.equal(attempts, 3);
     assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '2');
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
+test('Windows publish waits beyond eight transient directory locks and reports its phase', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'long-delayed-publish');
+    let attempts = 0;
+    const waits = [], progress = [];
+    const io = { ...fs, async rename(source, target) {
+      attempts++;
+      if (attempts <= 10) throw Object.assign(Error('simulated Windows lock'), { code: 'EPERM' });
+      return fs.rename(source, target);
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      fs: io, publishPlatform: 'win32', publishDelay: async milliseconds => { waits.push(milliseconds); },
+      onProgress: event => progress.push(event)
+    });
+    assert.deepEqual(result, { status: 'cloned', destination, opened: false });
+    assert.equal(attempts, 11);
+    assert.equal(waits.length, 10);
+    assert.deepEqual(waits.slice(-2), [8000, 8000]);
+    assert.equal(progress.filter(event => event.phase === 'publish').length, 11);
+    assert.equal(progress.filter(event => event.phase === 'publish').some(event => 'percent' in event), false);
+    assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '2');
+  } finally { await box.dispose(); }
+});
+
+test('publish wait cancels without placing or retaining a partial checkout', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'cancel-publish');
+    const controller = new AbortController();
+    let attempts = 0;
+    const io = { ...fs, async rename() {
+      attempts++;
+      throw Object.assign(Error('simulated Windows lock'), { code: 'EBUSY' });
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      fs: io, signal: controller.signal, publishPlatform: 'win32',
+      publishDelay: (_milliseconds, _value, { signal }) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(Error('cancelled'),
+          { name: 'AbortError' })), { once: true });
+        queueMicrotask(() => controller.abort());
+      })
+    });
+    assert.equal(result.status, 'cancelled');
+    assert.equal(attempts, 1);
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
     assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
   } finally { await box.dispose(); }
 });
@@ -150,7 +250,7 @@ test('clone automatically checks out submodules', async () => {
   } finally { await box.dispose(); }
 });
 
-test('an explicit API opt-out can clone the base repository when a submodule is inaccessible', async () => {
+test('deselecting submodules clones the parent when automatic submodule checkout fails', async () => {
   const box = await sandbox();
   try {
     const moduleRemote = await makeRemote(box.root, 'module');
@@ -162,13 +262,6 @@ test('an explicit API opt-out can clone the base repository when a submodule is 
     git(['commit', '-qam', 'add inaccessible module'], main.source);
     git(['push', '-q', main.remote, 'HEAD'], main.source);
 
-    const baseDestination = path.join(box.root, 'base-only');
-    const base = await runGitClone({ provider: 'url', url: main.url,
-      destination: baseDestination, recurseSubmodules: false }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
-    assert.equal(base.status, 'cloned');
-    assert.match(await fs.readFile(path.join(baseDestination, '.gitmodules'), 'utf8'), /inaccessible-module\.git/);
-    await assert.rejects(fs.stat(path.join(baseDestination, 'modules/module/README.md')), { code: 'ENOENT' });
-
     const requiredDestination = path.join(box.root, 'module-required');
     const required = await runGitClone({ provider: 'url', url: main.url,
       destination: requiredDestination },
@@ -178,6 +271,14 @@ test('an explicit API opt-out can clone the base repository when a submodule is 
     assert.equal(JSON.stringify(required).includes(inaccessible), false);
     await assert.rejects(fs.stat(requiredDestination), { code: 'ENOENT' });
     assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+
+    const baseDestination = path.join(box.root, 'base-only');
+    const base = await runGitClone({ provider: 'url', url: main.url,
+      destination: baseDestination, recurseSubmodules: false }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
+    assert.equal(base.status, 'cloned');
+    assert.match(await fs.readFile(path.join(baseDestination, '.gitmodules'), 'utf8'), /inaccessible-module\.git/);
+    assert.equal((await fs.readFile(path.join(baseDestination, 'README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
+    await assert.rejects(fs.stat(path.join(baseDestination, 'modules/module/README.md')), { code: 'ENOENT' });
   } finally { await box.dispose(); }
 });
 
@@ -211,6 +312,21 @@ test('Git failure returns only safe categories and exit code, never raw stderr o
   assert.match(auth.message, /Sign in|token/);
   assert.equal(JSON.stringify(auth).includes(secret), false);
   assert.equal(JSON.stringify(auth).includes('ghe.example.invalid'), false);
+
+  const sso = await failedCloneFromGitStderr([
+    'remote: The organization requires SAML SSO for https://hidden.example.invalid/team/private.git\n',
+    'fatal: unable to access a private repository: HTTP 403\n'
+  ]);
+  assert.equal(sso.code, 'sso-authorization-required');
+  assert.deepEqual(sso.diagnostic, { phase: 'git-clone', category: 'sso-authorization', exitCode: 128 });
+  assert.match(sso.message, /authorize.*SSO/i);
+  assert.equal(JSON.stringify(sso).includes('hidden.example.invalid'), false);
+
+  const submoduleSso = await failedCloneFromGitStderr([
+    'remote: SAML SSO authorization required for a private submodule\n',
+    'fatal: Failed to clone submodule a second time, aborting\n'
+  ]);
+  assert.equal(submoduleSso.code, 'sso-authorization-required');
 
   const transport = await failedCloneFromGitStderr([
     'fatal: unable to access a private repository: Could not resolve host: hidden.example.invalid\n'

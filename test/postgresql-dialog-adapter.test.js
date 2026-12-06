@@ -6,6 +6,8 @@ const path = require('node:path');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 
 test('central PostgreSQL adapter lists and edits an approved profile without storing credentials', async () => {
+  const profileKey = 'rocketbrain.jdbc.profiles.v1';
+  const sourceKey = 'rocketbrain.jdbc.sources.v1';
   const id = '00000000-0000-4000-a000-000000000023';
   let saved = { version: 2, profiles: [{ id, name: 'Postgres', user: 'reader', selectedVersion: id,
     versions: [{ id, name: 'Initial driver', jar: path.resolve('postgresql.jar'),
@@ -23,10 +25,17 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
     TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {},
     TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
   };
-  const context = { workspaceState: { get: () => structuredClone(saved),
-    async update(_, value) { saved = structuredClone(value); } }, subscriptions: [] };
+  const metadata = new Map();
+  const context = { workspaceState: { get(key, fallback) {
+    return key === profileKey ? structuredClone(saved) :
+      metadata.has(key) ? structuredClone(metadata.get(key)) : fallback;
+  }, async update(key, value) {
+    if (key === profileKey) saved = structuredClone(value);
+    else metadata.set(key, structuredClone(value));
+  } }, subscriptions: [] };
   const api = registerJdbc(vscode, context, { attachJdbcSource(source) { explorerSource = source; },
     refreshDatabaseExplorer() { refreshes++; } });
+  assert.equal(context.workspaceState.get(sourceKey), undefined);
   const adapter = api.dialogAdapter;
   assert.equal(adapter.list().length, 1);
   const original = adapter.list()[0];

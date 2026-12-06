@@ -1,0 +1,708 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseline": "aa0104aef741e7c2190f313561e5bc69ce1e99b6",
+  "method": "Official IntelliJ IDEA 2026.3 Help, previously recorded Craft Anything CLI clean-room observations, and current Rocketbrain source. No JetBrains code/assets or new GUI input.",
+  "sourceRecheck": {
+    "asOf": "2026-12-05",
+    "baseCommit": "4954857fff4a2b1854faf076c92fb3a433bfb223",
+    "flows": ["IMP-009", "IMP-010", "IMP-011", "IMP-022", "IMP-024"],
+    "installedSameInput": "not-observed"
+  },
+  "coverage": {
+    "flows": 26,
+    "sourceImplemented": 4,
+    "sourcePartial": 22,
+    "sourceMissing": 0,
+    "pairedInstalled": 0
+  },
+  "highestOpenP0": [
+    "IMP-004",
+    "IMP-025",
+    "IMP-026",
+    "IMP-022"
+  ],
+  "flows": [
+    {
+      "id": "IMP-001",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html",
+      "required": {
+        "entry": "First run Import Settings from IDE list to component selection and Home",
+        "transition": "Select detected IDE or manual source",
+        "dialog": "Choose components; Import Settings",
+        "cancel": "Skip, Back, Cancel preserve profile",
+        "success": "Confirmation then Home",
+        "error": "Invalid export or apply failure has error and retry",
+        "reopen": "Chosen profile and skipped choice persist"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "finding": "Only explicit exported style and bounded settings; full IDE/profile/component migration is absent"
+      },
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-002",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+      "required": {
+        "entry": "Home Open/New/Clone and File Open/New/Recent",
+        "transition": "Start project workflow from the same home or menu entry",
+        "dialog": "Native chooser or central project dialog",
+        "cancel": "Esc/Cancel leaves Home or current project",
+        "success": "Chosen route reaches open, new or clone",
+        "error": "Unavailable action reports failure without replacing current project",
+        "reopen": "Home returns when all projects close"
+      },
+      "source": {
+        "status": "source-implemented",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "finding": "Entry surfaces exist; detailed visual parity remains unpaired"
+      },
+      "originalObservedEvidence": [
+        "docs/idea-import-home-open-direct-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-003",
+      "priority": "P1",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html",
+      "required": {
+        "entry": "Home Open selects an ordinary local file",
+        "transition": "File opens in a projectless editor tab",
+        "dialog": "First-file Trust File or Safe Mode choice",
+        "cancel": "Cancel leaves Home and file untouched",
+        "success": "Edit file without project import",
+        "error": "Unreadable/nonlocal file reports error",
+        "reopen": "Reopen file or Home retains appropriate state"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import-vscode.js"
+        ],
+        "finding": "Ordinary files now bypass Java import; file-specific trust popup and restart behavior remain unpaired"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-004",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+      "required": {
+        "entry": "Home or File Open selects pom.xml",
+        "transition": "Offer Open as Project before import",
+        "dialog": "Open as Project confirmation, then trust/review",
+        "cancel": "Cancel leaves current project and does not run Maven",
+        "success": "Maven project opens and syncs",
+        "error": "Malformed POM or missing JDK reports recoverable error",
+        "reopen": "Reopen retains model and build state"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+      "finding": "Home and File Open now offer Open as Project, Open as File, or Cancel before pom.xml import. Source tests cover all three branches; the original popup layout, Maven pre-import settings, error recovery, and reopen behavior remain unverified."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-005",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "Open folder with two or more project configurations",
+        "transition": "Open or Import Project lists detected models",
+        "dialog": "Open as radio choices and OK",
+        "cancel": "Cancel leaves workspace and build untouched",
+        "success": "Selected model reaches correct import",
+        "error": "Stale or unknown descriptor blocks import",
+        "reopen": "Chosen model persists across window handoff"
+      },
+      "source": {
+        "status": "source-implemented",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import.js"
+        ],
+        "finding": "Central model dialog exists; original observation only covers opening state"
+      },
+      "originalObservedEvidence": [
+        "docs/idea-import-model-choice-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-006",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "Open a folder with Maven, Gradle, Eclipse or plain sources",
+        "transition": "Detect root model and choose import or folder open",
+        "dialog": "Model/trust/review dialogs as applicable",
+        "cancel": "File selection and review cancel leave original window",
+        "success": "Project opens with detected roots",
+        "error": "Scan limits and unsupported model produce visible path",
+        "reopen": "Reopen does not duplicate import"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js"
+        ],
+        "finding": "Bounded model detection is implemented; same-input installed result is absent"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-007",
+      "priority": "P1",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+      "required": {
+        "entry": "Home recent project or File Recent Projects",
+        "transition": "Search/select recent group or item",
+        "dialog": "Recent list/group and new/current window choice",
+        "cancel": "Dismiss preserves Home",
+        "success": "Selected project and model reopen",
+        "error": "Missing location reports removal/retry choice",
+        "reopen": "Recent group, icon and order persist"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import-vscode.js"
+        ],
+        "finding": "Search/list routes exist; project grouping and missing-location behavior are not matched"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-008",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/system-settings.html",
+      "required": {
+        "entry": "Settings > Appearance & Behavior > System Settings",
+        "transition": "Set Open project in to Ask, New window, or Current window",
+        "dialog": "Setting selector; Ask shows window choice on next project",
+        "cancel": "Cancel setting or Ask leaves current project",
+        "success": "Policy controls plain folder and build import",
+        "error": "Invalid setting falls back to Ask",
+        "reopen": "Application setting survives restart"
+      },
+      "source": {
+        "status": "source-implemented",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import-vscode.js",
+          "package.json"
+        ],
+        "finding": "Java policy wired in this change; installed-screen acceptance remains pending"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-009",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
+      "required": {
+        "entry": "Open or clone a previously untrusted project",
+        "transition": "Choose Trust Project, Preview in Safe Mode, or Don't Open",
+        "dialog": "Project trust dialog and parent-folder choice",
+        "cancel": "Don't Open leaves current project; Safe Mode avoids import",
+        "success": "Trust enables import; later trust resumes preview",
+        "error": "Trust save or unsafe operation error remains recoverable",
+        "reopen": "Trust decision persists for project/parent"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js",
+          "src/java/project-import-vscode.js"
+        ],
+        "finding": "Clone and Open Safe Mode previews now retain a reviewed Maven/Gradle import record, and the workspace trust event resumes it through settings and import review. The preview does not run Java. Full Safe Mode command coverage and installed same-input behavior remain unpaired."
+      },
+      "originalObservedEvidence": [
+        "docs/idea-import-trust-dialog-observation-20261203.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-010",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+      "required": {
+        "entry": "Open pom.xml or Maven project folder",
+        "transition": "Choose model, trust, import, show Maven tree",
+        "dialog": "Maven settings/review and sync progress",
+        "cancel": "Cancel before import or during progress",
+        "success": "Dependencies/modules/source roots and run state appear",
+        "error": "POM/resolution/engine failures show retry path",
+        "reopen": "Reload after pom change and reopen"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js",
+          "src/java/build-tool-windows-vscode.js"
+        ],
+        "finding": "JDT import and progress, optional first-import Maven settings, and manual Reload Project after an edited POM are connected. A separate importer JDK and installed same-input behavior remain unresolved."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-011",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/gradle.html",
+      "required": {
+        "entry": "Open build.gradle(.kts) or Gradle folder",
+        "transition": "Choose Gradle model, JVM/distribution, synchronize",
+        "dialog": "Gradle settings/review and progress",
+        "cancel": "Cancel before/while sync",
+        "success": "Source sets/modules/dependencies appear",
+        "error": "Script/daemon/wrapper failure has retry path",
+        "reopen": "Reload after settings/build change"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js",
+          "src/java/build-tool-windows-vscode.js"
+        ],
+        "finding": "JDT sync, bounded module review, first-import Gradle JVM/distribution/user-home settings, and manual Reload Project after an edited build file are connected. Automatic reload policy, project-scoped settings and installed same-input behavior remain unresolved."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-012",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "Open Eclipse .project or workspace",
+        "transition": "Select project(s), review classpath and import",
+        "dialog": "Eclipse project selection and review",
+        "cancel": "Cancel leaves workspace and source unchanged",
+        "success": "Selected modules/source roots/libraries appear",
+        "error": "Unsupported classpath variables surface error",
+        "reopen": "Reopen keeps chosen projects"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js"
+        ],
+        "finding": "Workspace subset and classpath review exist; installed multiselect results not compared"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-013",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "File > New > Project from Existing Sources",
+        "transition": "Select directory then external Maven/Gradle/Eclipse model",
+        "dialog": "Method choice and external model option",
+        "cancel": "Back or Cancel leaves files untouched",
+        "success": "Model imported and project opened",
+        "error": "Changed model blocks create/import",
+        "reopen": "Reopen selected model"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import-vscode.js"
+        ],
+        "finding": "Method choice UI exists; external-model wizard page sequence remains unpaired"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-014",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "Project from Existing Sources > Create project from existing sources",
+        "transition": "Name/location/format, roots, libraries, modules, SDK, frameworks, Create",
+        "dialog": "Six-page wizard with Back/Next/Create",
+        "cancel": "Cancel or Back writes nothing",
+        "success": "JDT project metadata and source modules created",
+        "error": "Collision or changed review blocks create",
+        "reopen": "Reopen retains metadata and roots"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js"
+        ],
+        "finding": "Wizard exists but library merge/split, framework setup and arbitrary location remain limited"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-015",
+      "priority": "P1",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "required": {
+        "entry": "Create from sources where .idea/.iml or output metadata already exists",
+        "transition": "Show collision review before writing",
+        "dialog": "Overwrite/choose new path confirmation",
+        "cancel": "Cancel preserves existing metadata",
+        "success": "Approved create completes without corrupting source",
+        "error": "Invalid name, SDK or race is recoverable",
+        "reopen": "Reopen created project"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/project-import.js"
+        ],
+        "finding": "Creation validates conflicts and rollback, but .idea/.iml conflict choice is not equivalent"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-016",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html",
+      "required": {
+        "entry": "Home New > Project or File > New Project",
+        "transition": "Choose language, build system, JDK, location, Git, sample code",
+        "dialog": "New Project dialog and JDK add/download choices",
+        "cancel": "Cancel while editing or creating removes incomplete output",
+        "success": "Project opens with requested model",
+        "error": "Invalid path/JDK/build failure gives retry",
+        "reopen": "Reopen keeps project settings"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/new-project-vscode.js",
+          "src/java/new-project-core.js"
+        ],
+        "finding": "Java/Kotlin/Empty and core build variants exist; plugin languages and JDK download flow are partial"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-017",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "required": {
+        "entry": "Home Clone Repository or Git/VCS/File clone",
+        "transition": "Repository URL, destination, shallow/submodule options, Clone",
+        "dialog": "Clone Repository provider dialog and progress",
+        "cancel": "Cancel before/during clone cleans temp output",
+        "success": "Clone lands at selected destination",
+        "error": "Auth/network/destination/submodule errors distinguished",
+        "reopen": "Open prompt follows success"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js",
+          "src/git/clone-core.js"
+        ],
+        "finding": "Core and central dialog exist; installed same-input clone is unpaired"
+      },
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-018",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/manage-projects-hosted-on-github.html",
+      "required": {
+        "entry": "Clone Repository > GitHub",
+        "transition": "Sign in, choose repository/directory, Clone",
+        "dialog": "Browser or token sign-in, repository list/search",
+        "cancel": "Cancel auth or clone preserves account/repository state",
+        "success": "Selected repository clones and opens",
+        "error": "Expired token/permissions/API errors visible",
+        "reopen": "Account selection survives restart"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js"
+        ],
+        "finding": "GitHub provider flow exists; official login and repository list UI need paired result"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-019",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+      "required": {
+        "entry": "Settings > Version Control > GitHub > Add Enterprise",
+        "transition": "Enter Server and token or generate, Add Account",
+        "dialog": "Enterprise account dialog, list/default/remove",
+        "cancel": "Cancel never saves token",
+        "success": "Account can list accessible repositories",
+        "error": "Bad server, token, SSO and permission errors visible",
+        "reopen": "Saved account is reusable"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js"
+        ],
+        "finding": "Enterprise token/account/CLI paths exist; installed login outcome is not paired"
+      },
+      "originalObservedEvidence": [
+        "docs/idea-functional-inventory-20261202.md"
+      ],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-020",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "required": {
+        "entry": "Clone Repository > Enterprise direct URL",
+        "transition": "Use configured Git HTTPS credentials or SSH key without account API",
+        "dialog": "Server/URL/Git credential mode",
+        "cancel": "Cancel before/during clone",
+        "success": "Repository cloned even without provider account listing",
+        "error": "Host mismatch, URL credentials and Git auth errors distinct",
+        "reopen": "Clone/open choice survives window handoff"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js",
+          "src/git/clone-core.js"
+        ],
+        "finding": "Enterprise tab now exposes direct HTTPS/SSH with installed Git credentials or keys, separate from account login. The core cloned one private Enterprise Java/Gradle repository with an explicit CLI token after enabling Windows long paths; the tab's Git credential route and installed same-input flow remain unpaired."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-021",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "required": {
+        "entry": "Clone Repository with nested submodules",
+        "transition": "Toggle Clone submodules and submit matching Git option",
+        "dialog": "Checkbox in Clone form",
+        "cancel": "Cancel deletes partial staging tree",
+        "success": "Parent and requested submodules cloned",
+        "error": "Submodule auth failure does not delete preexisting target",
+        "reopen": "Reopen repository exposes submodule roots"
+      },
+      "source": {
+        "status": "source-implemented",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-core.js"
+        ],
+        "finding": "Checkbox now reaches core; server-specific submodule permissions remain unpaired"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-022",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "required": {
+        "entry": "After clone succeeds",
+        "transition": "Accept/decline open, choose trust/window/model, synchronize",
+        "dialog": "Open confirmation, trust, window, model review",
+        "cancel": "Decline leaves clone intact; cancel import does not reclone",
+        "success": "Project tree and Java model loaded",
+        "error": "Open/import failure allows retry against existing clone",
+        "reopen": "Continuation survives new window"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js",
+          "src/java/project-import-vscode.js"
+        ],
+        "finding": "Clone Safe Mode hands Maven/Gradle projects to Java Open so a pending model survives the window transition and later trust. Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. A separate private Enterprise clone and source-only real JDT definition test passed; the uninterrupted Enterprise-to-Java installed journey remains unknown."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-023",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+      "required": {
+        "entry": "Open a large nested or multi-module repository",
+        "transition": "Select root/nested model, import all observed components",
+        "dialog": "Nested candidate picker, progress and results",
+        "cancel": "Cancel leaves prior workspace; partial model is reported",
+        "success": "All intended modules/source/test/resource roots visible",
+        "error": "Bounded scan and dynamic model limits clearly signaled",
+        "reopen": "Reload/restart preserves finished components"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js"
+        ],
+      "finding": "Nested scan and JDT component review exist. The shared Java project ceiling accepts 31 and bounds imports at 64; source-tested 31-module Maven and Gradle imports expose the last module's Java file, and the workspace index accepts 64 models. Source browsing still stops at 8,192 files or 32 MiB, static Maven reactor review is bounded to 63 members plus its root, and production-size installed parity is absent."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-024",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+      "required": {
+        "entry": "Build descriptor changes or import fails",
+        "transition": "Reload all Maven/Gradle; distinguish running, failed, indeterminate",
+        "dialog": "Progress, retry and error notice",
+        "cancel": "Cancel must not silently dispatch another build",
+        "success": "Successful reload updates model and editor navigation",
+        "error": "Timeout checks metadata before retry",
+        "reopen": "Reopen retries only pending work"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+          "src/java/workbench.js",
+          "src/java/build-tool-windows-vscode.js"
+        ],
+        "finding": "Maven and Gradle tool-window Reload Project now reviews the current descriptor after an edit, confirms it, and pins its fingerprint through JDT resync; stale task actions stay blocked. Pending/indeterminate handling exists. Installed recovery and automatic reload are unpaired or incomplete."
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-025",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+      "required": {
+        "entry": "File > New Projects Setup > Settings for New Projects > Build Tools > Maven",
+        "transition": "Enable the optional settings dialog for a first Maven import; review the local repository and user settings file there. Maven home/wrapper and importer JDK belong to separate settings pages.",
+        "dialog": "Maven Settings dialog before first project import when the option is enabled",
+        "cancel": "Cancel retains prior settings",
+        "success": "Chosen settings affect project import",
+        "error": "An invalid user settings file or local repository path shows an error; Maven distribution and wrapper failures are checked in their own settings context",
+        "reopen": "Settings persist for later imports"
+      },
+      "screenSubcontracts": [
+        {
+          "screen": "first-import-dialog",
+          "entry": "File > New Projects Setup > Settings for New Projects > Build Tools > Maven > Show settings dialog for new Maven projects; then first open of an existing Maven project",
+          "controls": ["User settings file", "Local repository"],
+          "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+          "sourceFinding": "The optional dialog stages a user settings.xml path and selected local repository. Real JDT LS imported an owned dependency present only in that repository and navigated to its declaration; installed dialog input remains unobserved.",
+          "originalObservedEvidence": [],
+          "installedSameInput": "not-observed"
+        },
+        {
+          "screen": "maven-settings",
+          "entry": "Settings > Build, Execution, Deployment > Build Tools > Maven",
+          "controls": ["Maven home path", "Use Maven wrapper"],
+          "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+          "sourceFinding": "rocketbrain.java.mavenHome selects an independent Maven distribution for explicit build tasks; no Maven distribution or wrapper choice is projected into JDT import.",
+          "originalObservedEvidence": [],
+          "installedSameInput": "not-observed"
+        },
+        {
+          "screen": "maven-importing-settings",
+          "entry": "Settings > Build, Execution, Deployment > Build Tools > Maven > Importing",
+          "controls": ["JDK for importer"],
+          "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-importing.html",
+          "sourceFinding": "The JDT LS process JDK and project JDK list exist, but there is no separate Maven importer JDK selection or projection.",
+          "originalObservedEvidence": [],
+          "installedSameInput": "not-observed"
+        }
+      ],
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+        "src/java/build-import-settings.js",
+        "src/java/maven-import-settings.js",
+        "src/java/runtime.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "package.json"
+        ],
+      "finding": "The optional first-import dialog stages user settings.xml and local repository choices; real JDT LS imported an owned dependency available only in the selected repository and resolved its declaration. Maven home/wrapper and importer JDK remain separate settings-page contracts without a JDT import projection. The external Maven model analyser does not yet consume a custom repository. Original and installed screen parity is unobserved"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    },
+    {
+      "id": "IMP-026",
+      "priority": "P0",
+      "officialReference": "https://www.jetbrains.com/help/idea/2026.3/gradle-settings.html",
+      "required": {
+        "entry": "Settings > Build Tools > Gradle or first Gradle import",
+        "transition": "Select Gradle JVM, distribution and reload behavior",
+        "dialog": "Gradle Settings dialog",
+        "cancel": "Cancel leaves current model",
+        "success": "Chosen JVM/distribution drive sync",
+        "error": "Wrapper/daemon/JVM mismatch recoverable",
+        "reopen": "Settings survive restart"
+      },
+      "source": {
+        "status": "source-partial",
+        "paths": [
+          "src/java/project-import-vscode.js",
+        "src/java/build-import-settings.js",
+        "src/java/runtime.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "package.json"
+        ],
+      "finding": "Gradle first-import dialog reviews wrapper or physical local distribution, Gradle JVM and Gradle user home, then projects choices to JDT. A cancelled new-window folder opening restores previous settings. Wrapper task distribution, reload policies, project-scoped choices and installed dialog parity remain unverified or absent"
+      },
+      "originalObservedEvidence": [],
+      "installedSameInput": "not-observed"
+    }
+  ]
+}

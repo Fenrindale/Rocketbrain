@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "basis": "two user-provided historical screenshots and Rocketbrain source at 658b9c96; no current installed input",
+  "reference": { "product": "IntelliJ IDEA", "size": [1918, 1030], "state": "Gradle project open; third-party AI editor page" },
+  "historicalRocketbrain": { "product": "Rocketbrain", "size": [1918, 1027], "state": "no project open; Java Setup editor; operating-system toast overlaps lower right" },
+  "coordinateSystem": "approximate [left, top, right, bottom] pixels of each supplied raster; null means no counterpart is visible",
+  "sourceRevision": "658b9c96",
+  "priorSixAreaAudit": "docs/shell-screenshot-structure-gap-129.md",
+  "canonicalScreenDenominatorIncrease": 0,
+  "pairedInstalledAccepted": 0,
+  "rows": [
+    {
+      "id": "IDEA-SHOT-139-001", "area": "header", "priority": "P0",
+      "referenceBox": [0, 0, 1918, 43], "historicalRocketbrainBox": [0, 0, 1918, 71],
+      "visibleDifference": "The IntelliJ controls occupy one top band; the historical Rocketbrain menu and action bar occupy two bands.",
+      "qualification": "Saved View placement is unknown in both screenshots.",
+      "sourcePath": "desktop/workbench/rocketbrainWorkbench.css", "sourceAnchor": ".rb-main-menu-above",
+      "pairedCheck": "On equal profiles, compare default top-band height; change View > Appearance > Main Menu among merge, hamburger and above, then restart."
+    },
+    {
+      "id": "IDEA-SHOT-139-002", "area": "header", "priority": "P0",
+      "referenceBox": [41, 0, 78, 42], "historicalRocketbrainBox": [115, 0, 483, 41],
+      "visibleDifference": "The IntelliJ main-menu entry is compact near the left edge; the historical Rocketbrain screenshot exposes the full File-to-Help menu row.",
+      "qualification": "The original user's View selection and locale were not recorded.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "mainMenuPlacement: MainMenuPlacement = 'merge'",
+      "pairedCheck": "Open the main menu at its visible location and verify the View-controlled placements and the same action result."
+    },
+    {
+      "id": "IDEA-SHOT-139-003", "area": "header", "priority": "P0",
+      "referenceBox": [88, 0, 265, 42], "historicalRocketbrainBox": null,
+      "visibleDifference": "An open-project selector is visible immediately after the compact menu only in the IntelliJ image.",
+      "qualification": "The historical Rocketbrain screenshot has no open project.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.projectWidget = this.button",
+      "pairedCheck": "Open the same public project, then click the top project selector and compare its menu, selection, cancellation and reopened label."
+    },
+    {
+      "id": "IDEA-SHOT-139-004", "area": "header", "priority": "P0",
+      "referenceBox": [285, 0, 409, 42], "historicalRocketbrainBox": null,
+      "visibleDifference": "The current branch selector follows the project selector in IntelliJ; the historical Rocketbrain image has no equivalent top widget.",
+      "qualification": "The project and Git state differ.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.branchWidget = this.button",
+      "pairedCheck": "On the same Git fixture, compare branch label, dropdown placement, checkout/cancel behavior and refresh after checkout."
+    },
+    {
+      "id": "IDEA-SHOT-139-005", "area": "header", "priority": "P0",
+      "referenceBox": [1185, 0, 1268, 42], "historicalRocketbrainBox": null,
+      "visibleDifference": "The run-configuration selector is in the IntelliJ top band's center-right; the historical Rocketbrain action row has no named selector.",
+      "qualification": "A run configuration may not exist without an imported project.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.runConfigurationWidget = this.button",
+      "pairedCheck": "Create one public main-class configuration, select it from the header, cancel the selector, then reopen and compare its position and label."
+    },
+    {
+      "id": "IDEA-SHOT-139-006", "area": "header", "priority": "P0",
+      "referenceBox": [1271, 0, 1407, 42], "historicalRocketbrainBox": [181, 42, 461, 70],
+      "visibleDifference": "Run, Debug and More appear beside the IntelliJ run selector; historical Rocketbrain Build, Run, Debug, Stop and Test begin on its lower toolbar near the left.",
+      "qualification": "Enabled state differs because no project is open in the historical Rocketbrain image.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.javaNavigation = this.group",
+      "pairedCheck": "With one saved configuration, compare button order, enabled state, popup location and actual Run/Debug/Stop outcome from the top band."
+    },
+    {
+      "id": "IDEA-SHOT-139-007", "area": "header", "priority": "P1",
+      "referenceBox": [1538, 0, 1609, 42], "historicalRocketbrainBox": [1810, 42, 1882, 70],
+      "visibleDifference": "Search and Settings sit inside IntelliJ's top band; the historical Rocketbrain Search and gear controls sit at the right end of the second band.",
+      "qualification": "The original image also contains third-party agent controls that are excluded from this row.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.utilityNavigation = this.group",
+      "pairedCheck": "Open Search and Settings from the visible top controls at the same width, then compare popup origin, focus and Escape return."
+    },
+    {
+      "id": "IDEA-SHOT-139-008", "area": "header", "priority": "P1",
+      "referenceBox": null, "historicalRocketbrainBox": [10, 42, 169, 70],
+      "visibleDifference": "A Java/Database mode switch is unique to the combined Rocketbrain app and consumed the historical lower toolbar's left edge.",
+      "qualification": "This is a necessary combined-app control, not an IntelliJ feature claimed missing.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.javaMode = this.button",
+      "pairedCheck": "Switch both modes, compare each mode's native-like header positions and confirm the switch does not displace or overlap project, run and tool controls."
+    },
+    {
+      "id": "IDEA-SHOT-139-009", "area": "left-rail", "priority": "P0",
+      "referenceBox": [0, 43, 40, 1000], "historicalRocketbrainBox": null,
+      "visibleDifference": "A narrow, separate left tool-window rail is visible in IntelliJ; the historical Rocketbrain screenshot begins directly with a 300-pixel stacked sidebar.",
+      "qualification": "A newer source rail exists but its 0.138 installed position is unobserved.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.toolWindowRail = rail",
+      "pairedCheck": "On a fresh Java layout, click rail buttons and compare their x-position, active mark and corresponding dock opened or hidden."
+    },
+    {
+      "id": "IDEA-SHOT-139-010", "area": "left-rail", "priority": "P0",
+      "referenceBox": [3, 78, 37, 109], "historicalRocketbrainBox": null,
+      "visibleDifference": "The IntelliJ Project icon is the first prominent tool button near the top of the left rail; the historical Rocketbrain screenshot has a Project section title in the sidebar.",
+      "qualification": "The Project section title is a different control, not an equivalent click target.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.javaTools.append",
+      "pairedCheck": "Click the Project rail button twice and verify one Project pane opens then closes without changing the tree selection."
+    },
+    {
+      "id": "IDEA-SHOT-139-011", "area": "left-rail", "priority": "P1",
+      "referenceBox": [4, 251, 37, 287], "historicalRocketbrainBox": null,
+      "visibleDifference": "IntelliJ shows a separate More tool-window button below the upper rail group; the historical Rocketbrain left edge lacks a rail button there.",
+      "qualification": "The specific contents of the original More popup are not visible in this image.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "label: 'More Tools'",
+      "pairedCheck": "Open More at the rail, compare popup position and listed current-mode tools, cancel, then reopen one tool."
+    },
+    {
+      "id": "IDEA-SHOT-139-012", "area": "left-rail", "priority": "P1",
+      "referenceBox": [2, 804, 39, 998], "historicalRocketbrainBox": [0, 1007, 423, 1027],
+      "visibleDifference": "IntelliJ's lower tool controls occupy the lower left rail; historical Rocketbrain puts Project, Run, Debug, Problems, Terminal and Structure words across the bottom status strip.",
+      "qualification": "The icons' exact IntelliJ command names cannot be proved from their shapes alone.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.javaBottomTools.append",
+      "pairedCheck": "Use tooltips and clicks to identify each original control, then verify matching left-rail position and opened tool with the public fixture."
+    },
+    {
+      "id": "IDEA-SHOT-139-013", "area": "project-pane", "priority": "P0",
+      "referenceBox": [41, 43, 382, 88], "historicalRocketbrainBox": [0, 72, 299, 132],
+      "visibleDifference": "IntelliJ has one Project pane header with view selector above the tree; historical Rocketbrain shows a separate brand header and Project accordion header.",
+      "qualification": "The current source has a Project header view switcher; its 0.138 installed geometry remains unobserved.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "private renderProjectViewSwitcher",
+      "pairedCheck": "Open Project and compare header height, view selector, options popup and their keyboard focus at the same viewport."
+    },
+    {
+      "id": "IDEA-SHOT-139-014", "area": "project-pane", "priority": "P0",
+      "referenceBox": [41, 89, 382, 999], "historicalRocketbrainBox": [0, 133, 299, 987],
+      "visibleDifference": "IntelliJ gives the open Project tree a continuous pane; historical Rocketbrain divides the left region among Project, Spring/JPA, Java Projects, Kotlin, SSH, Docker and Kubernetes panes.",
+      "qualification": "Some historical extra panes may be extension-provided and the historical Rocketbrain has no project open.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.moveContainer(projectContainer",
+      "pairedCheck": "With equal project and installed extensions, reset layout and inspect whether only the selected Project tool fills its pane; switch to another tool and back."
+    },
+    {
+      "id": "IDEA-SHOT-139-015", "area": "project-pane", "priority": "P1",
+      "referenceBox": [0, 43, 382, 1000], "historicalRocketbrainBox": [0, 72, 299, 987],
+      "visibleDifference": "The IntelliJ left allocation includes a narrow rail plus a Project pane of about 341 pixels; the historical Rocketbrain left sidebar occupies about 300 pixels in total.",
+      "qualification": "The newer source's 42-pixel rail plus Java sidebar width could yield similar total geometry; measure installed output.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "private defaultSideBarWidth",
+      "pairedCheck": "At matched zoom and width, record rail and Project pane edges; drag the pane, switch modes and restart to verify per-mode width restoration."
+    },
+    {
+      "id": "IDEA-SHOT-139-016", "area": "project-pane", "priority": "P0",
+      "referenceBox": [52, 89, 381, 781], "historicalRocketbrainBox": [0, 133, 299, 258],
+      "visibleDifference": "The IntelliJ Project tree is populated through modules, files and external libraries; the historical Rocketbrain Project section is empty.",
+      "qualification": "Not comparable as a missing feature: no project was opened in historical Rocketbrain.",
+      "sourcePath": "src/project-tree.js", "sourceAnchor": "async getChildren(parent)",
+      "pairedCheck": "Import identical public Gradle projects, wait for model readiness, then compare tree grouping, file open, external libraries and selection after restart."
+    },
+    {
+      "id": "IDEA-SHOT-139-017", "area": "right-rail", "priority": "P0",
+      "referenceBox": [1880, 43, 1918, 1000], "historicalRocketbrainBox": null,
+      "visibleDifference": "IntelliJ has a narrow right tool-window rail with notification and Database controls; the historical Rocketbrain screenshot has no outer right rail.",
+      "qualification": "Current source hides its Java right rail when no workspace is open, as in the historical Rocketbrain screenshot.",
+      "sourceFinding": "The 0.138 Java right-rail list contains Database Explorer, Maven and Gradle. A notification button matching the top bell-shaped control is not in that list; its original action still needs a click observation.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "this.javaRightTools.hidden = this.toolWindowBarsHidden",
+      "pairedCheck": "Open the same project, reset layout, compare right button order and click Database, then hide and restore the tool bars."
+    },
+    {
+      "id": "IDEA-SHOT-139-018", "area": "right-pane", "priority": "P0",
+      "referenceBox": null, "historicalRocketbrainBox": [1620, 74, 1918, 987],
+      "visibleDifference": "The historical Rocketbrain Outline consumes a wide right pane; no equivalent pane is open in the supplied IntelliJ image.",
+      "qualification": "Saved tool-window state is unknown; the current source closes empty Structure on first Java layout but restores user-opened Structure.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "restoredEmptyStructure",
+      "pairedCheck": "Use fresh and restored profiles separately; compare default Structure visibility, explicit open/close and mode-switch restoration."
+    },
+    {
+      "id": "IDEA-SHOT-139-019", "area": "editor", "priority": "P0",
+      "referenceBox": [387, 43, 1879, 1000], "historicalRocketbrainBox": [300, 110, 1619, 1007],
+      "visibleDifference": "The visible central canvas starts below one header band and to the right of Project in IntelliJ; historical Rocketbrain begins below an additional tab/action band and is narrowed by Outline.",
+      "qualification": "The editor content is different; this records outer geometry only.",
+      "sourcePath": "desktop/workbench/rocketbrainWorkbench.css", "sourceAnchor": ".rb-workbench-header",
+      "pairedCheck": "After opening the same Java file and closing auxiliary panes, compare editor top/left/right bounds, tabs, focus and line viewport."
+    },
+    {
+      "id": "IDEA-SHOT-139-020", "area": "editor", "priority": "P1",
+      "referenceBox": [821, 125, 1446, 982], "historicalRocketbrainBox": [613, 189, 1307, 710],
+      "visibleDifference": "A third-party AI page occupies the IntelliJ editor; Java Setup occupies the historical Rocketbrain editor and has its own tab.",
+      "qualification": "Not a like-for-like product-page comparison; the original content is plugin-provided and Rocketbrain has no open project.",
+      "sourcePath": "src/java/desktop-setup-vscode.js", "sourceAnchor": "async function openAutomatic()",
+      "pairedCheck": "Assess first-run setup and project import as a separate flow; compare a common Java file only after both products are configured and imported."
+    },
+    {
+      "id": "IDEA-SHOT-139-021", "area": "status", "priority": "P1",
+      "referenceBox": [0, 1000, 1918, 1030], "historicalRocketbrainBox": [0, 1007, 1918, 1027],
+      "visibleDifference": "The IntelliJ bottom strip is thin and shows project/import state; historical Rocketbrain's strip carries multiple tool-entry words and offline database state.",
+      "qualification": "Project import and connection state differ, so compare entry placement rather than text values.",
+      "sourcePath": "desktop/workbench/rocketbrainTitlebar.ts", "sourceAnchor": "private statusBarWidgetMenuItems",
+      "pairedCheck": "At the same import phase, compare status widget placement and progress feedback while each tool action remains on its expected rail or menu."
+    }
+  ]
+}

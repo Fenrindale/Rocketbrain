@@ -1,0 +1,568 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "source": "docs/datagrip-ui-reference-controls-20261203.json",
+  "relatedOfficialBodyReview": "docs/datagrip-official-topic-census-20261202.json",
+  "purpose": "Initial distinct screen-flow candidates inside previously reviewed UI Reference pages; gates are future tests, not observed outcomes.",
+  "sourcePageCount": 141,
+  "candidatePageCount": 25,
+  "baseOrGeneralCandidates": 17,
+  "fileTypeOrPluginCandidates": 8,
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "canonicalP0ScreenGateIncrease": 0,
+  "candidates": [
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+      "title": "Add / Edit Filter Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+      "cachedOfficialHtmlSha256": "c9d0635dd8a170ef21e2779e1e1f57098cb2e757b0c8d0ff179f26a19d1df203",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-TODO",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "TODO filter editor",
+      "gatesToObserve": {
+        "entry": "TODO settings filter Add/Edit",
+        "input": "Name the filter and select patterns",
+        "cancel": "Dismiss the editor and reopen its list",
+        "result": "Save and filter TODO results by the chosen patterns"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+      "title": "Add / Edit Pattern Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+      "cachedOfficialHtmlSha256": "f3f1857d242c097070613b3d7e11e44fce4320de504bdec1a15891e9d3180ae6",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-TODO",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "TODO pattern editor",
+      "gatesToObserve": {
+        "entry": "TODO settings pattern Add/Edit",
+        "input": "Enter a regular expression and choose case/style",
+        "cancel": "Dismiss the editor and reopen its list",
+        "result": "Save and find matching comments in the TODO window"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS",
+      "title": "Code Folding",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+      "cachedOfficialHtmlSha256": "0a23e066f65014097e8db8e02c8e6a068927f021ce33a76f3b3bbac45009d12f",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-CODE-FOLDING",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Editor code folding settings",
+      "gatesToObserve": {
+        "entry": "Open Code Folding from Settings",
+        "input": "Change gutter arrow and fold-by-default choices",
+        "cancel": "Cancel Settings and reopen an SQL file",
+        "result": "Apply the choice and reopen the SQL file to inspect folding"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CODE_STYLE_MARKDOWN",
+      "title": "Markdown code style settings",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+      "cachedOfficialHtmlSha256": "e1c82bea85c7e32e498f763cbe3f8d0639a5e33b63b83bd315cc9f0c56ee5493",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-CODE-STYLE-SCHEMES",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: Markdown",
+      "flow": "Markdown code style settings",
+      "gatesToObserve": {
+        "entry": "Open Markdown Code Style settings for an available Markdown file",
+        "input": "Change wrapping or indentation for a sample document",
+        "cancel": "Cancel Settings and compare formatting",
+        "result": "Apply and format the sample, then reopen Settings"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-CUSTOM_PLUGIN_REPOSITORIES",
+      "title": "Custom Plugin Repositories Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+      "cachedOfficialHtmlSha256": "074cb040e35c8d6ff0625bca4686b842576f45e41d1a235dd50cdcdf4c13479a",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-PLUGIN-MANAGEMENT",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Plugin repository editor",
+      "gatesToObserve": {
+        "entry": "From Plugins settings open Manage Plugin Repositories",
+        "input": "Add or edit a repository URL and run Check Now",
+        "cancel": "Dismiss URL edit and repository dialog",
+        "result": "Save the repository and inspect its list and plugin filtering"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW",
+      "title": "Documentation tool window",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
+      "cachedOfficialHtmlSha256": "038a464282ea8a7511656a30cd8110aba04e614bc3a5260a2dc7244b54ebc570",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-DOCUMENTATION-WINDOW",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Documentation tool window",
+      "gatesToObserve": {
+        "entry": "Open Quick Documentation, then its tool window or press Ctrl+Q twice",
+        "input": "Navigate history and change a Documentation option",
+        "cancel": "Close or remove the window and restore editor focus",
+        "result": "Reopen and verify symbol or cell documentation follows the chosen option"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-INLAY_HINTS",
+      "title": "Inlay Hints",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+      "cachedOfficialHtmlSha256": "291e9a7ef40454758e4b9841fecf5da20c0ceae7324d50d7b17f602096e16258",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-INLAY-HINTS",
+        "basis": "official-page-body"
+      },
+      "condition": "base: SQL console; plugin-dependent hint groups",
+      "flow": "SQL inlay hint settings",
+      "gatesToObserve": {
+        "entry": "Open Editor > Inlay Hints or the menu on a visible hint",
+        "input": "Toggle a SQL hint group and inspect parameter or JOIN hints",
+        "cancel": "Cancel Settings or dismiss the hint menu",
+        "result": "Apply, reopen a query console, and compare visible hint groups"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS",
+      "title": "Menus and Toolbars",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+      "cachedOfficialHtmlSha256": "0d31e2623207aea597f9e5a153bc4048d4a49b6fa7bbeb0a4b55e8536591c1f6",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Menu and toolbar customizer",
+      "gatesToObserve": {
+        "entry": "Open Menus and Toolbars from Settings",
+        "input": "Add or move an action in a chosen menu or toolbar",
+        "cancel": "Cancel the child dialog and Settings",
+        "result": "Apply, inspect the actual menu position, then restore defaults"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS",
+      "title": "Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+      "cachedOfficialHtmlSha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-PLUGIN-MANAGEMENT",
+        "basis": "official-page-body"
+      },
+      "condition": "base; gallery availability depends on distribution",
+      "flow": "Plugin management",
+      "gatesToObserve": {
+        "entry": "Open Plugins from Settings",
+        "input": "Filter installed plugins and open the plugin settings menu",
+        "cancel": "Cancel a plugin action or leave Settings",
+        "result": "Apply an allowed enable/disable or local install and inspect restart state"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-RUN_DEBUG_CONFIGURATION_XSLT",
+      "title": "Run/Debug configuration: XSLT",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+      "cachedOfficialHtmlSha256": "f83bd7fcb85ec9015bc6e23d9b080d1dfbdebba89f9de24478d471bcbcaa8671",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-XSLT-RUN",
+        "basis": "official-page-body"
+      },
+      "condition": "bundled-plugin: XSLT",
+      "flow": "XSLT run configuration editor",
+      "gatesToObserve": {
+        "entry": "Open Run/Debug Configurations and select XSLT",
+        "input": "Set input, output and execution parameters",
+        "cancel": "Cancel the configuration editor",
+        "result": "Save and run against a local fixture, then inspect output"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY",
+      "title": "Accessibility",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+      "cachedOfficialHtmlSha256": "5353304a38a592d749503ef1d73d93bda9a5e99e11a6416d73aad4295e94b7f7",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-ACCESSIBILITY",
+        "basis": "official-page-body"
+      },
+      "condition": "base; OS-dependent controls",
+      "flow": "Accessibility settings",
+      "gatesToObserve": {
+        "entry": "Open Accessibility from Settings",
+        "input": "Change an available zoom, contrast, reader or sound option",
+        "cancel": "Cancel Settings and inspect the prior UI state",
+        "result": "Apply and restart where required, then inspect the affected UI or event"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_HTML",
+      "title": "Code Style. HTML",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+      "cachedOfficialHtmlSha256": "cd15236fd7580f233ccb11ee45467ee647dea9306b5c406c02c7da76898a9b2e",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-CODE-STYLE-SCHEMES",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: HTML",
+      "flow": "HTML code style settings",
+      "gatesToObserve": {
+        "entry": "Open HTML Code Style settings for an available HTML file",
+        "input": "Change indentation, wrapping or tag spacing",
+        "cancel": "Cancel Settings and compare formatting",
+        "result": "Apply and format a sample, then reopen Settings"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_OTHER_FILE_TYPES",
+      "title": "Other File Types",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+      "cachedOfficialHtmlSha256": "cb31d6462b14b75b77fa911fe91ec578a4496e9cad079ef0d4e39474b8c4abad",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-CODE-STYLE-SCHEMES",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: other text",
+      "flow": "Other File Types code style",
+      "gatesToObserve": {
+        "entry": "Open Other File Types Code Style settings",
+        "input": "Change scheme or indentation for a supported text file",
+        "cancel": "Cancel Settings and compare formatting",
+        "result": "Apply and format the sample, then reopen Settings"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_XML",
+      "title": "Code Style. XML",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html",
+      "cachedOfficialHtmlSha256": "62aa5b42a46723d313fc4609806697601cb0721c2b4473ec1b1c7736adf5f7f8",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-CODE-STYLE-SCHEMES",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: XML",
+      "flow": "XML code style settings",
+      "gatesToObserve": {
+        "entry": "Open XML Code Style settings for an available XML file",
+        "input": "Change indentation, wrapping or a CDATA rule",
+        "cancel": "Cancel Settings and compare formatting",
+        "result": "Apply and format a sample, then reopen Settings"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS",
+      "title": "File Colors",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+      "cachedOfficialHtmlSha256": "2a724b2029f6f51c2aadeeb8bbf0345ea48ea58cfc80147edec50bf57c5a64f8",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-FILE-SCOPES-COLORS",
+        "basis": "official-page-body"
+      },
+      "condition": "base; Files tool window and project scopes",
+      "flow": "File Colors settings",
+      "gatesToObserve": {
+        "entry": "Open File Colors from Settings",
+        "input": "Associate an existing scope with a color and editor or Files visibility",
+        "cancel": "Cancel Settings and inspect prior tabs and Files colors",
+        "result": "Apply and inspect color placement and persistence"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS",
+      "title": "Quick Lists",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html",
+      "cachedOfficialHtmlSha256": "2b61f23050657e4cb9273c83af5439519d3707a992dafea077b86990deefe096",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-QUICK-LISTS",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Quick Lists editor and popup",
+      "gatesToObserve": {
+        "entry": "Open Quick Lists from Settings",
+        "input": "Add a list, action and separator, then assign an available shortcut",
+        "cancel": "Cancel list editing and check the saved list",
+        "result": "Apply, invoke the popup and inspect action order"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS",
+      "title": "Required Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+      "cachedOfficialHtmlSha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-PLUGIN-MANAGEMENT",
+        "basis": "official-page-body"
+      },
+      "condition": "base; project plugin dependencies",
+      "flow": "Required Plugins settings",
+      "gatesToObserve": {
+        "entry": "Open Required Plugins in project Settings",
+        "input": "Add a plugin with minimum and maximum versions",
+        "cancel": "Cancel Add/Edit and inspect the prior list",
+        "result": "Apply and reopen the project to inspect the requirement notice"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+      "title": "Scopes",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
+      "cachedOfficialHtmlSha256": "34d82a9032f8637453c08d4915c58d4b5c05d80b646585c40c96a6b9d1899239",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-FILE-SCOPES-COLORS",
+        "basis": "official-page-body"
+      },
+      "condition": "base; attached project files",
+      "flow": "File Scopes editor",
+      "gatesToObserve": {
+        "entry": "Open Scopes from Settings",
+        "input": "Create local or shared scope with pattern and tree inclusion",
+        "cancel": "Cancel or enter an invalid pattern and inspect list state",
+        "result": "Apply and use the scope in Files or a supported search"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS",
+      "title": "Smart Keys",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+      "cachedOfficialHtmlSha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-SMART-KEYS",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "Editor Smart Keys settings",
+      "gatesToObserve": {
+        "entry": "Open Editor > General > Smart Keys",
+        "input": "Change one caret, pairing, paste or reformat option",
+        "cancel": "Cancel Settings and type in a disposable editor",
+        "result": "Apply and type the same input, then reopen Settings"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS",
+      "title": "Smart Keys settings: HTML/CSS",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+      "cachedOfficialHtmlSha256": "2e62e826b1d0a891bafb8dda94906e3b1b71c5271d83bfb92da3534a57316b2c",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-SMART-KEYS",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: HTML/CSS",
+      "flow": "HTML/CSS Smart Keys settings",
+      "gatesToObserve": {
+        "entry": "Open HTML/CSS Smart Keys settings",
+        "input": "Change tag or attribute completion on an HTML fixture",
+        "cancel": "Cancel Settings and type the same input",
+        "result": "Apply and compare the resulting tag or attribute"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON",
+      "title": "Smart Keys settings: JSON",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+      "cachedOfficialHtmlSha256": "07bab50b828da3ae020358b54b156a60f926fa97e718676b4d0f484042071e93",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-SMART-KEYS",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: JSON",
+      "flow": "JSON Smart Keys settings",
+      "gatesToObserve": {
+        "entry": "Open JSON Smart Keys settings",
+        "input": "Change comma, quote or colon behavior in a JSON fixture",
+        "cancel": "Cancel Settings and type the same input",
+        "result": "Apply and compare the resulting JSON"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN",
+      "title": "Smart Keys settings: Markdown",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+      "cachedOfficialHtmlSha256": "6c98ce2fdfa35fd571c264bcb1d893e7de1330e8690950e65df40460e08c8af1",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-SMART-KEYS",
+        "basis": "official-page-body"
+      },
+      "condition": "file-type: Markdown",
+      "flow": "Markdown Smart Keys settings",
+      "gatesToObserve": {
+        "entry": "Open Markdown Smart Keys settings",
+        "input": "Change table, list or link typing behavior in a Markdown fixture",
+        "cancel": "Cancel Settings and type the same input",
+        "result": "Apply and compare the resulting Markdown"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+      "title": "TODO",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+      "cachedOfficialHtmlSha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-TODO",
+        "basis": "official-page-body"
+      },
+      "condition": "base",
+      "flow": "TODO patterns and filters settings",
+      "gatesToObserve": {
+        "entry": "Open TODO from Settings or the TODO window filter control",
+        "input": "Add a pattern and filter through their child dialogs",
+        "cancel": "Cancel a child dialog and then Settings",
+        "result": "Apply, reopen Settings and filter a TODO window result"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_UPDATES",
+      "title": "Updates",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+      "cachedOfficialHtmlSha256": "05de61c2c9bc5a62e43bf11b171c255e63aa3f14de3eae38b5b4f91f4997c332",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-UPDATE-UX",
+        "basis": "official-page-body"
+      },
+      "condition": "standalone distribution",
+      "flow": "Updates settings",
+      "gatesToObserve": {
+        "entry": "Open Updates from Settings",
+        "input": "Choose an available check channel and use Check Now or ignored updates",
+        "cancel": "Cancel Settings or the ignored-updates editor",
+        "result": "Apply and inspect subsequent check and ignored-version behavior"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW",
+      "title": "TODO tool window",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+      "cachedOfficialHtmlSha256": "fa0573e0bc3d5e8fd2fe3d60d89c4dd585d1356bb61fee6469efde8360c811e4",
+      "priorBodyReview": {
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-TODO",
+        "basis": "official-page-body"
+      },
+      "condition": "base; VCS tab depends on integration",
+      "flow": "TODO tool window",
+      "gatesToObserve": {
+        "entry": "Open View > Tool Windows > TODO",
+        "input": "Switch Project/Current File/Scope tabs and use filter or navigation",
+        "cancel": "Close the window and restore editor focus",
+        "result": "Reopen, select a TODO and use F4 or preview source"
+      },
+      "state": "candidate-original-installed-unobserved",
+      "sourceImplementationAssessment": "not-audited-in-this-ledger",
+      "countedInP0ScreenGates": false
+    }
+  ]
+}

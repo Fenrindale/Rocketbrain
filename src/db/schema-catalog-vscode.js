@@ -4,6 +4,10 @@ const { identifier } = require('./schema-rename');
 const { qualifiedSqlName } = require('./object-reference');
 
 const prefix = 'rocketbrain.schemaCatalog.';
+const allNamespacesKey = prefix + 'allNamespaces.v1';
+const viewOptionsKey = prefix + 'viewOptions.v1.';
+const viewDefaults = Object.freeze({ groupSchemaObjects: true, showEmptyGroups: true,
+  commentsInsteadOfDetails: false, schemaRefreshTime: false });
 const maxSchemas = 16;
 const maxExcluded = 500;
 const maxVisiblePages = 5;
@@ -15,6 +19,17 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   let generation = 0;
   let disposed = false;
   let pending = Promise.resolve();
+  let namespacePageCount = 1;
+  const allNamespacesEnabled = () => context.workspaceState.get(allNamespacesKey) === true;
+
+  function treeViewOptions(offer = frame()) {
+    const stored = offer && context.workspaceState.get(viewOptionsKey + offer.connection);
+    const hiddenKinds = Array.isArray(stored?.hiddenKinds) ? stored.hiddenKinds.filter(kind =>
+      typeof kind === 'string' && /^[a-z][a-z-]{0,30}$/.test(kind)) : [];
+    return { ...viewDefaults, ...Object.fromEntries(Object.keys(viewDefaults).map(key =>
+      [key, typeof stored?.[key] === 'boolean' ? stored[key] : viewDefaults[key]])),
+      hiddenKinds: [...new Set(hiddenKinds)], allNamespaces: allNamespacesEnabled() };
+  }
 
   function frame() {
     const live = database.liveCatalogIdentity();
@@ -24,7 +39,9 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   function guard(offer) {
     const live = frame();
     if (!live || !offer || offer.generation !== live.generation || offer.epoch !== live.epoch ||
-        offer.connection !== live.connection) throw Error('The schema catalog changed. Choose an object from the current connection.');
+        offer.connection !== live.connection || offer.database !== live.database) {
+      throw Error('The schema catalog changed. Choose an object from the current connection.');
+    }
   }
 
   function queued(offer, action) {
@@ -52,7 +69,8 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     const names = [];
     let after = '';
     let kinds = [];
-    for (let page = 0; page < maxVisiblePages; page++) {
+    const pages = maxVisiblePages * (allNamespacesEnabled() ? namespacePageCount : 1);
+    for (let page = 0; page < pages; page++) {
       const observed = await objectSources.listSchemas({ after });
       guard(offer);
       names.push(...observed.items.map(item => item.name));
@@ -74,6 +92,86 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     });
     invalidate();
     return ordered;
+  }
+
+  async function setAllNamespaces(enabled) {
+    if (typeof enabled !== 'boolean') throw Error('Choose whether to show all namespaces.');
+    if (allNamespacesEnabled() === enabled) return enabled;
+    await context.workspaceState.update(allNamespacesKey, enabled);
+    namespacePageCount = 1;
+    invalidate();
+    return enabled;
+  }
+
+  async function viewOptionsSnapshot() {
+    const offer = frame();
+    if (!offer) return { offer: null, kinds: [], options: treeViewOptions(null), active: false };
+    const kinds = await queued(offer, async () => {
+      const result = await objectSources.listSchemas({ after: '' });
+      return result.kinds.filter(item => item.kind !== 'schema').map(item => ({ kind: item.kind, label: item.label }));
+    });
+    return { offer, kinds, options: treeViewOptions(offer), active: true };
+  }
+
+  async function setViewOption(request) {
+    const { offer, id, value, kind } = request || {};
+    if (id !== 'filterKinds' && typeof value !== 'boolean') {
+      throw Error('Choose whether to show this Database Explorer option.');
+    }
+    guard(offer);
+    if (id === 'allNamespaces') return setAllNamespaces(value);
+    const current = treeViewOptions(offer);
+    const next = { ...current };
+    delete next.allNamespaces;
+    if (id === 'filterKind' || id === 'filterKinds') {
+      if (id === 'filterKind' && typeof kind !== 'string') throw Error('Choose a database object type to filter.');
+      const { kinds } = await queued(offer, async () => objectSources.listSchemas({ after: '' }));
+      const allowed = new Set(kinds.filter(item => item.kind !== 'schema').map(item => item.kind));
+      if (id === 'filterKind' && !allowed.has(kind)) {
+        throw Error('Choose an object type supported by this database.');
+      }
+      if (id === 'filterKinds' && (!Array.isArray(request.hiddenKinds) ||
+          request.hiddenKinds.some(item => typeof item !== 'string' || !allowed.has(item)))) {
+        throw Error('Choose object types supported by this database.');
+      }
+      const hidden = id === 'filterKinds' ? new Set(request.hiddenKinds) : new Set(current.hiddenKinds);
+      if (id === 'filterKind') { if (value) hidden.delete(kind); else hidden.add(kind); }
+      next.hiddenKinds = [...hidden].sort();
+    } else if (Object.hasOwn(viewDefaults, id)) {
+      next[id] = value;
+    } else throw Error('Choose a supported Database Explorer view option.');
+    await queued(offer, () => context.workspaceState.update(viewOptionsKey + offer.connection, next));
+    invalidate();
+    return value;
+  }
+
+  async function loadMoreNamespaces(offer = frame()) {
+    if (!allNamespacesEnabled()) throw Error('Enable All Namespaces first.');
+    const inventory = await queued(offer, () => availableSchemas(offer));
+    if (!inventory.truncated) return false;
+    namespacePageCount++;
+    invalidate();
+    return true;
+  }
+
+  async function introspectSchema(item) {
+    if (item?.kind !== 'uninspectedSchema') throw Error('Choose an uninspected schema in Database Explorer.');
+    const offer = item?.schemaCatalogOffer;
+    guard(offer);
+    if (!allNamespacesEnabled()) throw Error('Enable All Namespaces first.');
+    const name = identifier(item?.schemaName, { table: true });
+    const { selected, changed } = await queued(offer, async () => {
+      const inventory = await availableSchemas(offer);
+      if (!inventory.names.includes(name)) throw Error('Choose a schema visible to the current account.');
+      const { schemas, excluded } = settings(offer);
+      if (schemas.includes(name)) return { selected: schemas, changed: false };
+      if (schemas.length >= maxSchemas) throw Error('Choose up to 16 visible schemas.');
+      const selected = [...schemas, name];
+      await context.workspaceState.update(prefix + offer.connection, { schemas: selected, excluded });
+      return { selected, changed: true };
+    });
+    if (changed) invalidate();
+    return selected;
   }
 
   async function list(schema, kind, after = '', offer = frame()) {
@@ -182,7 +280,10 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   function command(name, action) {
     return vscode.commands.registerCommand(prefix + name, async argument => {
       try { return await action(argument); }
-      catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain schema catalog: ' + error.message); }
+      catch (error) {
+        if (name === 'viewOptions' && argument?.operation) throw error;
+        if (!disposed) await vscode.window.showErrorMessage('Rocketbrain schema catalog: ' + error.message);
+      }
     });
   }
 
@@ -228,6 +329,41 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
         placeHolder: visible.truncated ? 'Showing the first 500 visible schemas' : 'Select schemas to explore together' });
       if (desired) return select(desired.map(item => item.label), offer);
     }),
+    command('viewOptions', async request => {
+      if (request?.operation === 'snapshot') return viewOptionsSnapshot();
+      if (request?.operation === 'set') return setViewOption(request);
+      const snapshot = await viewOptionsSnapshot();
+      if (!snapshot.active) {
+        return vscode.window.showInformationMessage('Connect a MySQL/MariaDB data source to configure Database Explorer View Options.');
+      }
+      const category = await vscode.window.showQuickPick([
+        { label: 'Filter', id: 'filter' },
+        { label: 'View in Groups', id: 'groups' },
+        { label: 'Show Elements', id: 'elements' },
+        { label: 'Node Details', id: 'details' }
+      ], { title: 'View Options' });
+      if (!category) return;
+      const check = (label, id, value, kind) => ({ label: `${value ? '$(check) ' : ''}${label}`,
+        id, kind, value, description: value ? 'On' : 'Off' });
+      let choices = [];
+      if (category.id === 'filter') choices = snapshot.kinds.map(item =>
+        check(item.label, 'filterKind', !snapshot.options.hiddenKinds.includes(item.kind), item.kind));
+      if (category.id === 'groups') choices = [
+        check('Schema Objects', 'groupSchemaObjects', snapshot.options.groupSchemaObjects)];
+      if (category.id === 'elements') choices = [
+        check('All Namespaces', 'allNamespaces', snapshot.options.allNamespaces),
+        check('Empty Groups', 'showEmptyGroups', snapshot.options.showEmptyGroups)];
+      if (category.id === 'details') choices = [
+        check('Comments Instead of Details', 'commentsInsteadOfDetails', snapshot.options.commentsInsteadOfDetails),
+        check('Schema Refresh Time', 'schemaRefreshTime', snapshot.options.schemaRefreshTime)];
+      if (!choices.length) return;
+      const chosen = await vscode.window.showQuickPick(choices, { title: `View Options › ${category.label}` });
+      if (chosen) return setViewOption({ offer: snapshot.offer, id: chosen.id, kind: chosen.kind,
+        value: !chosen.value });
+    }),
+    command('toggleAllNamespaces', value => setAllNamespaces(value === undefined ? !allNamespacesEnabled() : value)),
+    command('loadMoreNamespaces', item => loadMoreNamespaces(item?.schemaCatalogOffer ?? frame())),
+    command('introspectSchema', introspectSchema),
     command('open', item => open(item?.object, item?.offer)),
     command('copyReference', item => {
       item ??= view?.visible ? view.activeItem : undefined;
@@ -263,6 +399,9 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }));
 
   return { select, list, open, setExcluded, reveal, onDidChange: events.event,
+    allNamespacesEnabled, setAllNamespaces, loadMoreNamespaces, introspectSchema,
+    treeViewOptions, viewOptionsSnapshot, setViewOption,
+    currentOffer: frame,
     captureFocusedSchema() {
       const item = view?.visible && view.activeItem;
       if (!item?.offer || !item.object && !item.objectKind && item.contextValue !== 'rocketbrain.schemaCatalogSchema') return;

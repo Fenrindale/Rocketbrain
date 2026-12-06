@@ -9,10 +9,36 @@ const { pathToFileURL } = require('node:url');
 const { ProjectTree } = require('../src/project-tree');
 const { COMMANDS, registerProjectWindow, newActions } = require('../src/project-window-vscode');
 
+async function writeStoredJar(file, names) {
+  const locals = [], central = [];
+  let offset = 0;
+  for (const name of names) {
+    const bytes = Buffer.from(name);
+    const local = Buffer.alloc(30), record = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x800, 6);
+    local.writeUInt16LE(bytes.length, 26);
+    record.writeUInt32LE(0x02014b50);
+    record.writeUInt16LE(20, 4);
+    record.writeUInt16LE(20, 6);
+    record.writeUInt16LE(0x800, 8);
+    record.writeUInt16LE(bytes.length, 28);
+    record.writeUInt32LE(offset, 42);
+    locals.push(local, bytes); central.push(record, bytes);
+    offset += local.length + bytes.length;
+  }
+  const index = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(names.length, 8); end.writeUInt16LE(names.length, 10);
+  end.writeUInt32LE(index.length, 12); end.writeUInt32LE(offset, 16);
+  await fs.writeFile(file, Buffer.concat([...locals, index, end]));
+}
+
 const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath.replaceAll('\\', '/'),
   toString: () => pathToFileURL(fsPath).href });
 
-async function host(t) {
+async function host(t, projectWindowOptions = {}) {
   const parent = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(parent, 'rb-project-window-'));
   t.after(async () => {
@@ -27,7 +53,8 @@ async function host(t) {
   await fs.mkdir(path.join(root, 'target'));
   const file = path.join(packagePath, 'Service.java');
   await fs.writeFile(file, 'package com.example; class Service {}');
-  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
+  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map(), viewUpdates = [], scopeUpdates = [];
+  let activePreview, webviewCalls = 0;
   class EventEmitter {
     listeners = new Set();
     event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
@@ -61,22 +88,41 @@ async function host(t) {
       async showTextDocument(document, options) { opened.push({ document, options }); return document; },
       async showErrorMessage(message) { errors.push(message); },
       async showQuickPick(items, options) { quickPicks.push({ items, options }); return selection.shift()?.(items); },
-      createWebviewPanel(viewType, title, column, options) {
-        const messages = new EventEmitter(), disposed = new EventEmitter();
-        const panel = { viewType, title, column, options, webview: { html: '', onDidReceiveMessage: messages.event },
-          onDidDispose: disposed.event, disposed: false, reveals: 0,
-          reveal() { this.reveals++; },
-          dispose() { if (this.disposed) return; this.disposed = true; void disposed.fire(); },
-          send: message => messages.fire(message) };
-        previews.push(panel);
-        return panel;
-      },
+      createWebviewPanel() { webviewCalls++; throw Error('Space must not create an editor-group Webview tab.'); },
       async showInputBox() { return selection.shift()?.(); }
     },
     commands: { registerCommand(id, action) { commands.set(id, action);
       return { dispose() { commands.delete(id); } }; },
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contextKeys.set(args[0], args[1]); return; }
+        if (id === 'rocketbrain.desktop.projectViewChanged') { viewUpdates.push(args[0]); return true; }
+        if (id === 'rocketbrain.desktop.projectScopesChanged') { scopeUpdates.push(args[0]); return true; }
+        if (id === 'rocketbrain.desktop.projectSpacePreview') {
+          const payload = args[0];
+          if (activePreview && !activePreview.disposed && activePreview.payload.key === payload.key &&
+              activePreview.payload.text === payload.text) {
+            activePreview.payload = payload;
+            activePreview.reveals++;
+          } else {
+            if (activePreview) activePreview.disposed = true;
+            const preview = { payload, disposed: false, reveals: 0,
+              send: async type => {
+                if (type === 'close') {
+                  preview.disposed = true;
+                  if (activePreview === preview) activePreview = undefined;
+                  return commands.get(COMMANDS.previewDismissed)({ key: preview.payload.key, token: preview.payload.token });
+                }
+                if (type === 'open') return commands.get(COMMANDS.previewOpen)();
+              } };
+            previews.push(preview); activePreview = preview;
+          }
+          return true;
+        }
+        if (id === 'rocketbrain.desktop.closeProjectSpacePreview') {
+          if (activePreview) activePreview.disposed = true;
+          activePreview = undefined;
+          return true;
+        }
         return commands.get(id)?.(...args);
       } }
   };
@@ -87,9 +133,10 @@ async function host(t) {
     async reveal(item, options) { this.reveals.push({ item, options }); } };
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
-  const controller = registerProjectWindow(context, vscode, { project, projectView });
-  return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
-    opened, commands, errors, stored, contextKeys, activeItems, visibility, activeEditors, tabs };
+  const controller = registerProjectWindow(context, vscode, { project, projectView, ...projectWindowOptions });
+  return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks,
+    opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
+    webviewCalls: () => webviewCalls };
 }
 
 test('Project and Packages views project real roots and files, then restore persisted options', async t => {
@@ -118,7 +165,380 @@ test('Project and Packages views project real roots and files, then restore pers
   assert.equal(restored.options.flattenPackages, true);
 });
 
-test('Open Files scope tracks editor tabs and Space opens a temporary editor-adjacent preview', async t => {
+test('Navigation Bar target reveals the actual Project tree and restores Project view for a hidden path', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(h.root)), true);
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, h.root);
+  assert.equal(h.projectView.reveals.at(-1).options.select, true);
+  h.project.setViewMode('packages');
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.join(h.root, 'src'))), true);
+  assert.equal(h.project.viewMode, 'project');
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, path.join(h.root, 'src'));
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.dirname(h.root))), null);
+});
+
+test('saved Project scopes filter the tree, restore after restart, and fall back when removed', async t => {
+  const h = await host(t);
+  await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  const original = await h.commands.get(COMMANDS.scopeState)();
+  assert.deepEqual(original.scopes, []);
+  const definition = { id: 'scope:service', name: 'Service files',
+    include: ['file:src/main/java/com/example/Service.java'], exclude: [] };
+  const saved = await h.commands.get(COMMANDS.saveScopes)([definition]);
+  assert.deepEqual(saved.scopes, [definition]);
+  assert.deepEqual(h.scopeUpdates.at(-1), [{ id: definition.id, label: definition.name }]);
+  assert.equal(await h.commands.get(COMMANDS.selectView)(definition.id), definition.id);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), definition.id);
+  const [workspace] = await h.project.getChildren();
+  assert.deepEqual((await h.project.getChildren(workspace)).map(item => item.label), ['src']);
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(await h.project.findFile(uri(other)), undefined);
+  assert.equal(await h.project.findFile(uri(path.join(h.root, 'README.md'))), undefined);
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restarted.viewMode, definition.id);
+  assert.deepEqual(restarted.views().at(-1), { id: definition.id, label: definition.name });
+  assert.equal((await restarted.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  const before = h.stored.get('rocketbrain.project.window.v1');
+  assert.equal(await h.commands.get(COMMANDS.saveScopes)([{ ...definition, include: ['file:../outside//*'] }]), null);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), before);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.match(h.errors.at(-1), /path|pattern/i);
+  const removed = await h.commands.get(COMMANDS.saveScopes)([]);
+  assert.equal(removed.viewMode, 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.deepEqual(h.scopeUpdates.at(-1), []);
+});
+
+test('Project header option groups use existing choices and persist only a completed selection', async t => {
+  const h = await host(t);
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name),
+      ['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']);
+    return items.find(item => item.name === 'previewTab');
+  });
+  await h.commands.get(COMMANDS.options)('behavior');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Behavior');
+  assert.equal(h.project.options.previewTab, true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
+
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name),
+      ['members', 'excludedFiles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
+    return items.find(item => item.name === 'fileDetails');
+  });
+  await h.commands.get(COMMANDS.options)('appearance');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Appearance');
+  assert.equal(h.project.options.fileDetails, true);
+
+  const persisted = h.stored.get('rocketbrain.project.window.v1');
+  h.selection.push(() => undefined);
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Sort By');
+  assert.deepEqual(h.quickPicks.at(-1).items.map(item => item.id),
+    ['name', 'type', 'modifiedNewest', 'modifiedOldest']);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), persisted,
+    'cancelling Sort By must not save an option');
+
+  h.selection.push(items => items.find(item => item.id === 'type'));
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.project.options.sortBy, 'type');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.sortBy, 'type');
+  const quickPickCount = h.quickPicks.length;
+  await h.commands.get(COMMANDS.options)('unknown');
+  assert.equal(h.quickPicks.length, quickPickCount);
+});
+
+test('Project option submenu commands expose live scoped values and reject stale clicks', async t => {
+  const h = await host(t);
+  const state = () => h.commands.get(COMMANDS.optionState)();
+  const apply = request => h.commands.get(COMMANDS.applyOption)(request);
+  const initial = await state();
+  assert.equal(initial.viewMode, 'project');
+  assert.deepEqual(initial.groups.behavior.map(row => row.label),
+    ['Enable Preview Tab', 'Open Files with Single Click', 'Always Select Opened File']);
+  assert.deepEqual(initial.groups.appearance.map(row => row.id),
+    ['members', 'excludedFiles', 'fileDetails']);
+  assert.deepEqual(initial.groups.sortBy.map(row => row.checked), [true, false, false, false, true]);
+  const quickPicksBefore = h.quickPicks.length;
+  const preview = await apply({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project',
+    expectedChecked: false });
+  assert.equal(preview.groups.behavior[0].checked, true);
+  assert.equal(preview.groups.behavior[1].checked, true);
+  assert.equal(preview.groups.behavior[1].enabled, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
+  assert.equal(h.quickPicks.length, quickPicksBefore, 'the header action must stay in its menu');
+  assert.equal(await apply({ group: 'behavior', id: 'openSingleClick', expectedViewMode: 'project',
+    expectedChecked: true }), null);
+  assert.equal(h.project.options.openSingleClick, true);
+  assert.match(h.errors.at(-1), /Project option changed/);
+  h.project.setViewMode('packages');
+  assert.equal(await apply({ group: 'appearance', id: 'excludedFiles', expectedViewMode: 'project',
+    expectedChecked: false }), null);
+  assert.match(h.errors.at(-1), /Project view changed/);
+  const packages = await state();
+  assert.deepEqual(packages.groups.appearance.map(row => row.id),
+    ['modules', 'members', 'libraryContents', 'flattenPackages', 'compactMiddlePackages', 'fileDetails']);
+  const flattened = await apply({ group: 'appearance', id: 'flattenPackages', expectedViewMode: 'packages',
+    expectedChecked: false });
+  assert.equal(flattened.groups.appearance.find(row => row.id === 'flattenPackages').checked, true);
+  assert.deepEqual(flattened.groups.appearance.map(row => row.id),
+    ['modules', 'members', 'libraryContents', 'flattenPackages', 'abbreviateQualifiedNames',
+      'compactMiddlePackages', 'fileDetails']);
+  const sorted = await apply({ group: 'sortBy', id: 'type', expectedViewMode: 'packages',
+    expectedChecked: false });
+  assert.deepEqual(sorted.groups.sortBy.map(row => row.checked), [false, true, false, false, true]);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.sortBy, 'type');
+  const folders = await apply({ group: 'sortBy', id: 'foldersOnTop', expectedViewMode: 'packages',
+    expectedChecked: true });
+  assert.equal(folders.groups.sortBy.at(-1).checked, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.foldersOnTop, false);
+  assert.equal(h.quickPicks.length, quickPicksBefore);
+  h.context.workspaceState.update = async () => { throw Error('The Project state could not be saved.'); };
+  assert.equal(await apply({ group: 'appearance', id: 'fileDetails', expectedViewMode: 'packages',
+    expectedChecked: false }), null);
+  assert.equal(h.project.options.fileDetails, false, 'a failed save restores the prior tree option');
+  assert.match(h.errors.at(-1), /could not be saved/);
+});
+
+test('Project Options quick picker opens the File Nesting dialog without changing saved rules', async t => {
+  const h = await host(t);
+  const calls = [];
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.projectFileNestingDialog') { calls.push(id); return; }
+    return execute.call(h.vscode.commands, id, ...args);
+  };
+  const before = h.project.getState().fileNesting;
+  h.selection.push(items => items.find(item => item.name === 'fileNesting'));
+  await h.commands.get(COMMANDS.options)('appearance');
+  assert.deepEqual(calls, ['rocketbrain.desktop.projectFileNestingDialog']);
+  assert.deepEqual(h.project.getState().fileNesting, before);
+});
+
+test('Appearance abbreviates flattened package names with collision fallback and restores full names', async t => {
+  const h = await host(t);
+  const source = path.join(h.root, 'src', 'main', 'java');
+  await fs.mkdir(path.join(source, 'core', 'example'), { recursive: true });
+  await fs.writeFile(path.join(source, 'core', 'example', 'Other.java'), 'class Other {}');
+  h.project.setViewMode('packages');
+  h.project.setOption('flattenPackages', true);
+  const [root] = await h.project.getChildren();
+  const names = async () => (await h.project.getChildren(root)).map(row => row.label);
+  assert.ok((await names()).includes('com.example'));
+  const before = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(before.groups.appearance.some(row => row.id === 'abbreviateQualifiedNames' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'abbreviateQualifiedNames',
+    expectedViewMode: 'packages', expectedChecked: false });
+  assert.deepEqual((await names()).filter(name => name.endsWith('.example')),
+    ['com.example', 'core.example'], 'identical abbreviated labels retain their distinct qualified names');
+  assert.equal(h.project.options.abbreviateQualifiedNames, true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.abbreviateQualifiedNames, true);
+  const [qualified] = (await h.project.getChildren(root)).filter(row => row.label === 'com.example');
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(qualified.tooltip, 'com.example');
+  await fs.mkdir(path.join(source, 'org', 'alpha'), { recursive: true });
+  const abbreviated = await names();
+  assert.ok(abbreviated.includes('o.alpha'));
+  h.project.setOption('abbreviateQualifiedNames', false);
+  assert.ok((await names()).includes('org.alpha'));
+  h.project.setOption('flattenPackages', false);
+  assert.equal((await h.commands.get(COMMANDS.optionState)()).groups.appearance
+    .some(row => row.id === 'abbreviateQualifiedNames'), false);
+});
+
+test('File Nesting keeps real files in one directory, reveals nested children, and persists only a reviewed apply', async t => {
+  const h = await host(t);
+  const directory = path.join(h.root, 'nesting');
+  const elsewhere = path.join(h.root, 'elsewhere');
+  await fs.mkdir(directory); await fs.mkdir(elsewhere);
+  for (const name of ['file.ts', 'file.js', 'file.js.map']) await fs.writeFile(path.join(directory, name), name);
+  await fs.writeFile(path.join(elsewhere, 'file.js'), 'other directory');
+  const initial = await h.commands.get(COMMANDS.fileNestingState)();
+  assert.equal(initial.enabled, false);
+  const unchanged = (await h.project.getChildren((await h.project.getChildren())[0]))
+    .find(item => item.label === 'nesting');
+  assert.deepEqual((await h.project.getChildren(unchanged)).map(item => item.label),
+    ['file.js', 'file.js.map', 'file.ts']);
+  const settings = {enabled: true, rules: [
+    {parentSuffix: '.ts', childSuffixes: ['.js']},
+    {parentSuffix: '.js', childSuffixes: ['.js.map']},
+  ]};
+  const applied = await h.commands.get(COMMANDS.saveFileNesting)({expected: initial, settings});
+  assert.deepEqual(applied, settings);
+  assert.deepEqual(h.stored.get('rocketbrain.project.window.v1').fileNesting, settings);
+  const root = (await h.project.getChildren())[0];
+  const folder = (await h.project.getChildren(root)).find(item => item.label === 'nesting');
+  const [parent] = await h.project.getChildren(folder);
+  assert.equal(parent.label, 'file.ts');
+  assert.equal(parent.resourceUri.fsPath, path.join(directory, 'file.ts'));
+  assert.equal(parent.command.command, 'rocketbrain.project.activateFile');
+  const children = await h.project.getChildren(parent);
+  assert.deepEqual(children.map(item => item.label), ['file.js', 'file.js.map']);
+  assert.equal(h.project.getParent(children[0]), parent);
+  assert.equal((await h.project.findFile(uri(path.join(directory, 'file.js')))).id, children[0].id);
+  assert.equal((await h.project.findPath(uri(path.join(directory, 'file.js.map')))).id, children[1].id);
+  const elsewhereNode = (await h.project.getChildren(root)).find(item => item.label === 'elsewhere');
+  assert.deepEqual((await h.project.getChildren(elsewhereNode)).map(item => item.label), ['file.js']);
+  assert.equal(await fs.readFile(path.join(directory, 'file.js'), 'utf8'), 'file.js');
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.deepEqual(restarted.getState().fileNesting, settings);
+  assert.equal(await h.commands.get(COMMANDS.saveFileNesting)({expected: initial, settings}), null);
+  assert.match(h.errors.at(-1), /rules changed/);
+  h.context.workspaceState.update = async () => { throw Error('The Project state could not be saved.'); };
+  assert.equal(await h.commands.get(COMMANDS.saveFileNesting)({expected: settings, settings: initial}), null);
+  assert.deepEqual(h.project.getState().fileNesting, settings,
+    'a failed persistence write restores the previously visible nesting rules');
+  assert.match(h.errors.at(-1), /could not be saved/);
+});
+
+test('File Nesting uses the same sibling rule in Packages and Project Files views', async t => {
+  const h = await host(t);
+  const parentFile = path.join(h.packagePath, 'widget.ts');
+  const childFile = path.join(h.packagePath, 'widget.js');
+  await fs.writeFile(parentFile, 'source'); await fs.writeFile(childFile, 'output');
+  h.project.setFileNesting({enabled: true, rules: [{parentSuffix: '.ts', childSuffixes: ['.js']}]});
+  for (const viewMode of ['packages', 'projectFiles']) {
+    h.project.setViewMode(viewMode);
+    const child = await h.project.findFile(uri(childFile));
+    assert.ok(child, `nested child should remain findable in ${viewMode}`);
+    assert.equal(h.project.getParent(child).resourceUri.fsPath, parentFile);
+    assert.equal((await h.project.getChildren(h.project.getParent(child)))[0].id, child.id);
+  }
+});
+
+test('Members turns Java files with type symbols into navigable class, field and method nodes', async t => {
+  const h = await host(t);
+  const original = h.vscode.commands.executeCommand;
+  const range = line => ({ start: { line, character: 2 }, end: { line, character: 9 } });
+  const field = { name: 'name', detail: 'String', kind: 7, selectionRange: range(2), children: [] };
+  const method = { name: 'run()', detail: 'void', kind: 5, selectionRange: range(4), children: [] };
+  const type = { name: 'Service', detail: '', kind: 4, selectionRange: range(0), children: [field, method] };
+  h.vscode.commands.executeCommand = async (id, ...args) => id === 'vscode.executeDocumentSymbolProvider'
+    ? [{ name: 'com.example', kind: 3, selectionRange: range(0), children: [type] }]
+    : original(id, ...args);
+  const state = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(state.groups.appearance.some(row => row.id === 'members' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'members',
+    expectedViewMode: 'project', expectedChecked: false });
+  assert.equal((await h.project.findFile(uri(h.file))).collapsibleState, h.vscode.TreeItemCollapsibleState.None,
+    'a file remains a leaf while symbols are loading');
+  await new Promise(resolve => setImmediate(resolve));
+  const source = await h.project.findFile(uri(h.file));
+  assert.equal(source.nodeKind, 'memberFile');
+  const [classRow] = await h.project.getChildren(source);
+  assert.equal(classRow.label, 'Service');
+  const [fieldRow, methodRow] = await h.project.getChildren(classRow);
+  assert.deepEqual([fieldRow.label, methodRow.label], ['name', 'run()']);
+  assert.equal(methodRow.command.arguments[0].fsPath, h.file);
+  assert.deepEqual(methodRow.command.arguments[1], { selection: range(4) });
+  assert.equal(methodRow.contextValue, 'rocketbrain.project.member');
+  h.project.setOption('members', false);
+  assert.equal((await h.project.findFile(uri(h.file))).collapsibleState, h.vscode.TreeItemCollapsibleState.None);
+});
+
+test('Members ignores delayed symbols after the option is turned off', async t => {
+  const h = await host(t);
+  let resolveSymbols;
+  const original = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = (id, ...args) => id === 'vscode.executeDocumentSymbolProvider'
+    ? new Promise(resolve => { resolveSymbols = resolve; }) : original(id, ...args);
+  h.project.setOption('members', true);
+  await h.project.findFile(uri(h.file));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof resolveSymbols, 'function');
+  h.project.setOption('members', false);
+  resolveSymbols([{ name: 'Service', kind: 4,
+    selectionRange: { start: { line: 0, character: 0 }, end: { line: 0, character: 7 } }, children: [] }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await h.project.findFile(uri(h.file))).nodeKind, undefined);
+});
+
+test('Library Contents reveals imported JAR packages only in Packages view', async t => {
+  const h = await host(t);
+  const jar = path.join(h.root, 'example.jar');
+  await writeStoredJar(jar, ['org/example/Service.class', 'org/example/README.txt', 'META-INF/MANIFEST.MF']);
+  h.project.setImportedProjects(() => [{ libraries: [{ path: jar, kind: 'classpath' }] }]);
+  h.project.setViewMode('packages');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+  const state = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(state.groups.appearance.some(row => row.id === 'libraryContents' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'libraryContents',
+    expectedViewMode: 'packages', expectedChecked: false });
+  const libraries = (await h.project.getChildren()).find(row => row.label === 'Libraries');
+  const [archive] = await h.project.getChildren(libraries);
+  assert.equal(archive.label, 'example.jar');
+  assert.equal(archive.collapsibleState, h.vscode.TreeItemCollapsibleState.Collapsed);
+  const org = (await h.project.getChildren(archive)).find(row => row.label === 'org');
+  const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
+  assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['README.txt', 'Service.class']);
+  const classEntry = (await h.project.getChildren(example))[1];
+  assert.equal(classEntry.command.command, COMMANDS.openLibraryEntry);
+  assert.equal(classEntry.command.arguments[0], classEntry);
+  assert.equal(typeof classEntry.libraryIdentity, 'string');
+  const routed = [];
+  h.commands.set('rocketbrain.java.openProjectLibraryClass', request => { routed.push(request); return request; });
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.deepEqual(routed, [{ libraryPath: jar, classPath: 'org/example/Service.class',
+    expectedIdentity: classEntry.libraryIdentity }]);
+  h.projectView.activeItem = await h.project.findFile(uri(h.file));
+  await h.commands.get(COMMANDS.openRight)(classEntry);
+  assert.deepEqual(routed.at(-1), { libraryPath: jar, classPath: 'org/example/Service.class',
+    expectedIdentity: classEntry.libraryIdentity, right: true },
+  'the context action must open the clicked JAR class rather than the previously selected file');
+  assert.equal(h.opened.length, 0);
+  h.project.setOption('modules', true);
+  assert.ok((await h.project.getChildren()).some(row => row.label === 'Libraries'),
+    'module grouping must not hide an enabled Library Contents node');
+  h.project.setViewMode('projectFiles');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+  h.project.setViewMode('project');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'External Libraries'), true);
+  h.project.setViewMode('packages');
+  h.project.setOption('libraryContents', false);
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+});
+
+test('Library Contents expands imported class directories and refreshes changed JAR entries', async t => {
+  const h = await host(t);
+  const classes = path.join(h.root, 'classes');
+  await fs.mkdir(path.join(classes, 'org', 'example'), { recursive: true });
+  await fs.writeFile(path.join(classes, 'org', 'example', 'Service.class'), '');
+  const jar = path.join(h.root, 'sample.jar');
+  await writeStoredJar(jar, ['first/One.class']);
+  h.project.setImportedProjects(() => [{ libraries: [
+    { path: classes, kind: 'classpath' }, { path: jar, kind: 'classpath' }
+  ] }]);
+  h.project.setViewMode('packages');
+  h.project.setOption('libraryContents', true);
+  const libraries = (await h.project.getChildren()).find(row => row.label === 'Libraries');
+  const roots = await h.project.getChildren(libraries);
+  const directory = roots.find(row => row.label === 'classes');
+  const org = (await h.project.getChildren(directory)).find(row => row.label === 'org');
+  const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
+  assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['Service.class']);
+  const classEntry = (await h.project.getChildren(example))[0];
+  assert.equal(classEntry.command.command, COMMANDS.openLibraryEntry);
+  await fs.writeFile(path.join(classes, 'org', 'example', 'Service.java'), 'package org.example; class Service {}');
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.equal(h.opened.at(-1).document.uri.fsPath,
+    path.join(classes, 'org', 'example', 'Service.java'));
+  await fs.rm(path.join(classes, 'org', 'example', 'Service.java'));
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.match(h.errors.at(-1), /ENOENT|source/i);
+  assert.equal(h.opened.length, 1, 'a class file without source is not opened as binary text');
+  const archive = roots.find(row => row.label === 'sample.jar');
+  assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['first']);
+  await writeStoredJar(jar, ['second/Two.class', 'second/Three.class']);
+  assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['second']);
+});
+
+test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
   const h = await host(t);
   h.project.setViewMode('openFiles');
   const [workspace] = await h.project.getChildren();
@@ -127,11 +547,12 @@ test('Open Files scope tracks editor tabs and Space opens a temporary editor-adj
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.opened.length, 0);
   assert.equal(h.previews.length, 1);
-  assert.equal(h.previews[0].column.viewColumn, h.vscode.ViewColumn.Beside);
-  assert.match(h.previews[0].webview.html, /class Service/);
-  assert.match(h.previews[0].webview.html, /event\.key === 'Escape'/);
+  assert.equal(h.previews[0].payload.text, 'package com.example; class Service {}');
+  assert.ok(h.previews[0].payload.title.endsWith('Service.java'));
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(h.vscode.window.tabGroups.all[0].tabs.length, 1);
   assert.equal(h.quickPicks.length, 0);
-  await h.previews[0].send({ type: 'close' });
+  await h.previews[0].send('close');
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 0);
   await h.commands.get(COMMANDS.activate)(uri(h.file));
@@ -147,7 +568,7 @@ test('Preview Open in Editor and preview-tab double click have separate results'
   const h = await host(t);
   const file = await h.project.findFile(uri(h.file));
   await h.commands.get(COMMANDS.preview)(file);
-  await h.previews[0].send({ type: 'open' });
+  await h.previews[0].send('open');
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 1, h.errors.join('; '));
   assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
@@ -167,9 +588,13 @@ test('Space reuses the preview and a changed Project selection closes it', async
   const file = await h.project.findFile(uri(h.file));
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
+  const firstToken = h.previews[0].payload.token;
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.previews.length, 1);
   assert.equal(h.previews[0].reveals, 1);
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(await h.commands.get(COMMANDS.previewDismissed)({ key: uri(h.file).toString(), token: firstToken }), false,
+    'an older popup dismissal must not invalidate the current preview');
   const [workspace] = await h.project.getChildren();
   h.projectView.activeItem = workspace;
   await h.activeItems.fire();
@@ -183,20 +608,23 @@ test('Preview shows the full small file and closes when the Project tool window 
   const file = await h.project.findFile(uri(h.file));
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
-  assert.match(h.previews[0].webview.html, /line 140/);
+  assert.equal(h.previews[0].payload.text.split('\n').length, 140);
+  assert.equal(h.previews[0].payload.text.split('\n').at(-1), 'line 140');
   h.projectView.visible = false;
   await h.visibility.fire(false);
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 0);
 });
 
-test('Preview escapes file text before rendering it in the webview', async t => {
+test('Preview passes exact text to the native popup and never creates a Webview', async t => {
   const h = await host(t);
-  await fs.writeFile(h.file, 'class Service { String x = "<script>bad()</script>"; }');
+  const source = 'class Service { String x = "<script>bad()</script>"; }\n// second line';
+  await fs.writeFile(h.file, source);
   const file = await h.project.findFile(uri(h.file));
   await h.commands.get(COMMANDS.preview)(file);
-  assert.match(h.previews[0].webview.html, /&lt;script&gt;bad\(\)&lt;\/script&gt;/);
-  assert.doesNotMatch(h.previews[0].webview.html, /<script>bad\(\)<\/script>/);
+  assert.equal(h.previews[0].payload.text, source);
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(h.opened.length, 0);
 });
 
 test('Always Select Opened File reveals only the current editor and preview requires single click', async t => {
@@ -238,8 +666,26 @@ test('New offers package only under a source root and creates only the selected 
   const root = (await h.project.getChildren())[0];
   h.project.setViewMode('project');
   const [workspace] = await h.project.getChildren();
-  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind), ['file', 'directory']);
+  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind),
+    ['file', 'directory', 'module']);
   assert.equal(root.nodeKind, 'sourceRoot');
+});
+
+test('Project root New menu routes Module through the existing Alt+Insert/context command', async t => {
+  const calls = [];
+  const h = await host(t, { newModuleFlow: async (_vscode, options) => {
+    calls.push(options);
+    return { status: 'created' };
+  } });
+  const [workspace] = await h.project.getChildren();
+  h.projectView.activeItem = workspace;
+  const [nested] = await h.project.getChildren(workspace);
+  assert.equal((await newActions(h.project, nested)).some(action => action.kind === 'module'), false);
+  h.selection.push(items => items.find(item => item.kind === 'module'));
+  assert.deepEqual(await h.commands.get(COMMANDS.newItem)(workspace), { status: 'created' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].root, h.root);
+  assert.equal(calls[0].isCurrent(), true);
 });
 
 test('New cancellation and a stale active file do not mutate the workspace', async t => {
@@ -284,10 +730,35 @@ test('excluded directory option changes only Project view and refuses invalid st
   assert.equal(h.project.options.modules, false);
 });
 
+test('Project view bridge selects and cycles the same persisted view used by the tree', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.getView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('projectFiles'), 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'openFiles');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('invalid'), null);
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+});
+
 test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
   const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.revealUri'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.optionState'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.applyOption'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.fileNestingState'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.saveFileNesting'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
-  for (const id of Object.values(COMMANDS)) assert.ok(registered.has(id), `${id} is missing from commands`);
+  for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
+    COMMANDS.optionState, COMMANDS.applyOption, COMMANDS.fileNestingState, COMMANDS.saveFileNesting,
+    COMMANDS.fileTypesState, COMMANDS.fileTypesReplace,
+    COMMANDS.revealUri].includes(id))) {
+    assert.ok(registered.has(id), `${id} is missing from commands`);
+  }
   const menus = manifest.contributes.menus;
   const title = menus['view/title'].filter(item => item.command?.startsWith('rocketbrain.project.'));
   assert.deepEqual(title.map(item => item.command), [COMMANDS.chooseView, COMMANDS.options, COMMANDS.newItem]);
@@ -305,4 +776,223 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     assert.match(keys.get(command).when, /focusedView == rocketbrain\.project && listFocus && .*?!inputFocus/);
     assert.match(keys.get(command).when, /rocketbrain\.workspaceMode == intellij/);
   }
+  for (const id of [COMMANDS.previousView, COMMANDS.nextView]) {
+    assert.match(keys.get(id).when, /rocketbrain\.project\.groupTabs == false/);
+  }
+  const viewList = manifest.contributes.keybindings.find(item =>
+    item.command === 'rocketbrain.desktop.showProjectViewList');
+  assert.equal(viewList.key, 'alt+down');
+  assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
+});
+
+test('Project context Compare Files opens the selected pair; Compare With cancellation is inert', async t => {
+  const h = await host(t);
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  const first = await h.project.findPath(uri(h.file)), second = await h.project.findPath(uri(other));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  h.selection.push(items => {
+    assert.ok(items.some(item => item.label === 'Compare Files'));
+    assert.ok(items.some(item => item.label === 'Compare With File…'));
+    return items.find(item => item.label === 'Compare Files');
+  });
+  await h.commands.get(COMMANDS.context)(first);
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath), [h.file, other]);
+  assert.equal(native[0][3].preview, false);
+
+  h.vscode.window.showOpenDialog = async options => {
+    assert.equal(options.canSelectFiles, true);
+    return undefined;
+  };
+  h.selection.push(items => items.find(item => item.label === 'Compare With File…'));
+  await h.commands.get(COMMANDS.context)(first);
+  assert.equal(native.length, 1, 'cancelled picker must not open a diff');
+  h.projectView.selection = [first];
+  assert.equal(await h.commands.get(COMMANDS.compareSelected)(), null);
+  assert.match(h.errors.at(-1), /exactly two/);
+  assert.equal(native.length, 1);
+});
+
+test('Project unknown file opens file type modal, and its context item reopens the association', async t => {
+  const h = await host(t);
+  const file = path.join(h.root, 'unrecognized.zzcase');
+  await fs.writeFile(file, 'fixture');
+  const item = await h.project.findPath(uri(file));
+  h.projectView.activeItem = item;
+  let associations = {}, dialogs = 0;
+  h.vscode.workspace.getConfiguration = section => {
+    assert.equal(section, 'files');
+    return { get: () => associations, inspect: () => ({ globalValue: associations }),
+      async update(key, next) { assert.equal(key, 'associations'); associations = next; } };
+  };
+  h.vscode.languages = { async getLanguages() { return ['plaintext', 'java']; },
+    async setTextDocumentLanguage(document, languageId) { document.languageId = languageId; return document; } };
+  h.vscode.workspace.openTextDocument = async value => ({ uri: value, isClosed: false,
+    languageId: 'plaintext', getText: () => 'fixture' });
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.promptForm') {
+      dialogs++;
+      assert.equal(args[0].title, 'Register New File Type Association');
+      return dialogs === 1 ? { action: 'ok', values: { filePattern: '*.zzcase', openAs: 'ide', language: 'java' } } :
+        { action: 'cancel', values: {} };
+    }
+    return execute(id, ...args);
+  };
+  await h.commands.get(COMMANDS.open)(item);
+  assert.equal(dialogs, 1);
+  assert.equal(associations['*.zzcase'], 'java');
+  assert.equal(h.opened.at(-1).document.languageId, 'java');
+  await h.commands.get(COMMANDS.open)(item);
+  assert.equal(dialogs, 1, 'saved extension pattern must skip the unknown-type modal on reopen');
+  h.selection.push(actions => {
+    assert.ok(actions.some(action => action.label === 'Associate with File Type…'));
+    return actions.find(action => action.label === 'Associate with File Type…');
+  });
+  await h.commands.get(COMMANDS.context)(item);
+  assert.equal(dialogs, 2);
+  assert.equal(associations['*.zzcase'], 'java', 'cancelling a manual change must keep the previous association');
+});
+
+test('Project file type dialog does not save after selection moves to another file', async t => {
+  const h = await host(t);
+  const file = path.join(h.root, 'stale.zzcase');
+  await fs.writeFile(file, 'fixture');
+  const selected = await h.project.findPath(uri(file));
+  const other = await h.project.findPath(uri(h.file));
+  h.projectView.activeItem = selected;
+  let changes = 0;
+  h.vscode.workspace.getConfiguration = () => ({ get: () => ({}), inspect: () => ({ globalValue: {} }),
+    async update() { changes++; } });
+  h.vscode.languages = { async getLanguages() { return ['plaintext', 'java']; },
+    async setTextDocumentLanguage(document) { return document; } };
+  h.vscode.workspace.openTextDocument = async value => ({ uri: value, isClosed: false,
+    languageId: 'plaintext', getText: () => 'fixture' });
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.promptForm') {
+      h.projectView.activeItem = other;
+      return { action: 'ok', values: { filePattern: '*.zzcase', openAs: 'ide', language: 'java' } };
+    }
+    return execute(id, ...args);
+  };
+  assert.deepEqual(await h.commands.get(COMMANDS.open)(selected), { kind: 'cancelled' });
+  assert.equal(changes, 0);
+  assert.equal(h.opened.length, 0);
+});
+
+test('Project Compare Directories context opens top list, paired lower preview and guarded native file diff', async t => {
+  const h = await host(t);
+  const left = path.join(h.root, 'compare-left'), right = path.join(h.root, 'compare-right');
+  await Promise.all([fs.mkdir(left), fs.mkdir(right)]);
+  await Promise.all([fs.writeFile(path.join(left, 'value.txt'), 'old value'),
+    fs.writeFile(path.join(right, 'value.txt'), 'new value')]);
+  const first = await h.project.findPath(uri(left)), second = await h.project.findPath(uri(right));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const panels = [], native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  h.vscode.window.createWebviewPanel = (kind, title, column, options) => {
+    const posted = []; let receive, disposed;
+    const panel = { kind, title, column, options, posted, closed: false,
+      webview: { cspSource: 'vscode-webview:', html: '', postMessage: async message => { posted.push(message); return true; },
+        onDidReceiveMessage: listener => { receive = listener; return { dispose() {} }; } },
+      onDidDispose: listener => { disposed = listener; return { dispose() {} }; },
+      send: message => receive(message),
+      dispose() { this.closed = true; disposed?.(); } };
+    panels.push(panel); return panel;
+  };
+  h.selection.push(items => items.find(item => item.label === 'Compare Directories'));
+  await h.commands.get(COMMANDS.context)(first);
+  const panel = panels[0];
+  assert.equal(panel.kind, 'rocketbrain.directoryCompare');
+  assert.match(panel.webview.html, /id="file-list"/);
+  assert.match(panel.webview.html, /id="detail"/);
+  await panel.send({ kind: 'ready' });
+  const snapshot = panel.posted.at(-1);
+  assert.equal(snapshot.value.rows[0].status, 'different');
+  assert.equal(snapshot.value.rows[0].path, 'value.txt');
+  await panel.send({ kind: 'preview', path: 'value.txt' });
+  assert.deepEqual([panel.posted.at(-1).left.text, panel.posted.at(-1).right.text], ['old value', 'new value']);
+  await panel.send({ kind: 'openDiff', path: 'value.txt' });
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath),
+    [path.join(left, 'value.txt'), path.join(right, 'value.txt')]);
+  await fs.writeFile(path.join(left, 'value.txt'), 'changed after snapshot');
+  await panel.send({ kind: 'openDiff', path: 'value.txt' });
+  assert.equal(native.length, 1);
+  assert.match(panel.posted.at(-1).message, /changed/);
+  await panel.send({ kind: 'close' });
+  assert.equal(panel.closed, true);
+});
+
+test('Compare entries are placed in Project and editor contexts with Project-only Ctrl+D', () => {
+  const manifest = require('../package.json');
+  const items = manifest.contributes.menus['view/item/context'];
+  for (const id of [COMMANDS.compareSelected, COMMANDS.compareWith, COMMANDS.compareFileWithEditor]) {
+    assert.ok(items.some(item => item.command === id && item.when.includes('view == rocketbrain.project')));
+  }
+  assert.ok(manifest.contributes.menus['editor/context'].some(item =>
+    item.command === COMMANDS.compareWithClipboard && item.when.includes('resourceScheme == file')));
+  const key = manifest.contributes.keybindings.find(item => item.command === COMMANDS.compareSelected);
+  assert.equal(key.key, 'ctrl+d');
+  assert.match(key.when, /focusedView == rocketbrain\.project && listFocus && listMultiSelection/);
+  const defaults = require('node:fs').readFileSync(require('node:path').join(__dirname,
+    '..', 'desktop', 'keyboard-defaults.cjs'), 'utf8');
+  assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareSelected'.*focusedView == rocketbrain\.project/);
+  const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname,
+    '..', 'src', 'database-workbench.js'), 'utf8');
+  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true \}\)/);
+});
+
+test('editor Compare with Clipboard and Open Blank Diff preserve empty-clipboard outcome', async t => {
+  const h = await host(t);
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id.startsWith('workbench.files.action.compare')) { native.push([id, ...args]); return true; }
+    return execute(id, ...args);
+  };
+  const info = [];
+  h.vscode.window.showInformationMessage = async message => info.push(message);
+  h.vscode.window.activeTextEditor = { document: { uri: uri(h.file) } };
+  h.vscode.env = { clipboard: { readText: async () => '' } };
+  await h.commands.get(COMMANDS.compareWithClipboard)();
+  assert.match(info[0], /clipboard has no text/);
+  assert.equal(native.length, 0);
+  h.vscode.env.clipboard.readText = async () => 'copied text';
+  await h.commands.get(COMMANDS.compareWithClipboard)();
+  assert.equal(native[0][0], 'workbench.files.action.compareWithClipboard');
+  await h.commands.get(COMMANDS.blankDiff)();
+  assert.equal(native[1][0], 'workbench.files.action.compareNewUntitledTextFiles');
+});
+
+test('Project Ctrl+D route with two selected files dispatches the Project compare command', async t => {
+  const h = await host(t);
+  const secondPath = path.join(h.packagePath, 'Second.java');
+  await fs.writeFile(secondPath, 'class Second {}');
+  const first = await h.project.findPath(uri(h.file));
+  const second = await h.project.findPath(uri(secondPath));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const binding = require('../package.json').contributes.keybindings.find(item =>
+    item.key === 'ctrl+d' && item.when.includes('focusedView == rocketbrain.project'));
+  assert.equal(binding.command, COMMANDS.compareSelected);
+  assert.match(binding.when, /listMultiSelection/);
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  await h.commands.get(binding.command)();
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath), [h.file, secondPath]);
+  assert.equal(h.quickPicks.length, 0);
+  assert.equal(h.errors.length, 0);
 });

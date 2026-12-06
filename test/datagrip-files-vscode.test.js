@@ -21,14 +21,14 @@ class EventEmitter {
 }
 class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
-async function host({ storage, profiles, choose, onCommand, blank = false } = {}) {
+async function host({ storage, profiles, choose, onCommand, onError, projectAnalysis, blank = false } = {}) {
   const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
   const ownsStorage = !storage;
   const rows = profiles || [{ id: profileId, revision: 1, profile: { name: 'Local', database: 'app' } },
     { id: secondId, revision: 1, profile: { name: 'Second', database: 'other' } }];
-  const calls = { executed: [], shown: [], errors: [], released: [], warnings: [] };
+  const calls = { executed: [], shown: [], revealed: [], errors: [], released: [], warnings: [] };
   const handlers = new Map(), openDocuments = [];
   const events = { changed: new EventEmitter(), visibility: new EventEmitter(),
     activeItem: new EventEmitter(), activeEditor: new EventEmitter() };
@@ -65,6 +65,7 @@ async function host({ storage, profiles, choose, onCommand, blank = false } = {}
       createTreeView(id, { treeDataProvider }) {
         assert.equal(id, viewId);
         const view = { visible: true, activeItem: null, treeDataProvider,
+          async reveal(item, options) { calls.revealed.push({ item, options }); },
           onDidChangeActiveItem: events.activeItem.event, onDidChangeVisibility: events.visibility.event,
           dispose() {} };
         vscode.view = view;
@@ -78,7 +79,7 @@ async function host({ storage, profiles, choose, onCommand, blank = false } = {}
         vscode.window.activeTextEditor = { document };
         vscode.window.tabGroups.all = [{ tabs: [{ input: { uri: document.uri } }] }];
       },
-      async showErrorMessage(message) { calls.errors.push(message); }
+      async showErrorMessage(message) { calls.errors.push(message); return onError?.(message); }
     },
     commands: { registerCommand(id, action) { handlers.set(id, action); return { dispose: () => handlers.delete(id) }; },
       async executeCommand(id, argument) { calls.executed.push({ id, argument });
@@ -90,11 +91,218 @@ async function host({ storage, profiles, choose, onCommand, blank = false } = {}
   const dbConnections = { list: () => rows, onDidChange: events.changed.event };
   const defaultProject = blank ? createDefaultProject(root) : undefined;
   const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
-    { database, dbConnections, defaultProject, isDataGripMode: () => true });
+    { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true });
   return { root, project, vscode, api, database, calls, rows, handlers, defaultProject,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
+
+test('Files marks excluded SQL folders at their original location and offers a distinct restore context', async () => {
+  const changes = new EventEmitter();
+  let excluded;
+  const projectAnalysis = { exclusionState: file => file === excluded ? 'folder' : null,
+    isExcluded: file => file === excluded, onDidChangeExclusions: changes.event };
+  const first = await host({ projectAnalysis });
+  try {
+    const target = path.join(first.project, 'history');
+    await fs.mkdir(target);
+    const [root] = await first.api.provider.getChildren();
+    const before = (await first.api.provider.getChildren(root)).find(item => item.label === 'history');
+    assert.equal(before.contextValue, 'rocketbrain.dbFiles.directory');
+    excluded = target;
+    changes.fire();
+    const after = (await first.api.provider.getChildren(root)).find(item => item.label === 'history');
+    assert.equal(after.contextValue, 'rocketbrain.dbFiles.excludedDirectory');
+    assert.equal(after.description, 'Excluded from project analysis');
+    assert.equal(after.iconPath.id, 'circle-slash');
+  } finally { await first.dispose(); }
+});
+
+test('DataGrip Copy dialog copies a named file to a chosen directory and opens it only when selected', async () => {
+  const replies = [
+    { action: 'copy', values: { newName: 'analysis.sql', directory: '', openInEditor: false } },
+    { action: 'copy', values: { newName: 'visible.sql', directory: '', openInEditor: true } },
+  ];
+  const ui = await host({ onCommand(id, request) {
+    if (id !== 'rocketbrain.desktop.copyProjectFileDialog') return;
+    assert.equal(request.name, 'source.sql');
+    assert.ok(request.destinations.some(row => row.path === request.directory));
+    replies[0].values.directory = request.directory;
+    return replies.shift();
+  } });
+  try {
+    await fs.writeFile(path.join(ui.project, 'source.sql'), 'SELECT 42;\n');
+    const [root] = await ui.api.provider.getChildren();
+    const [source] = await ui.api.provider.getChildren(root);
+    const first = await ui.api.copyItem(source);
+    assert.equal(path.basename(first.fsPath), 'analysis.sql');
+    assert.equal(await fs.readFile(first.fsPath, 'utf8'), 'SELECT 42;\n');
+    assert.equal(ui.calls.shown.length, 0);
+    const second = await ui.api.copyItem(source);
+    assert.equal(path.basename(second.fsPath), 'visible.sql');
+    assert.equal(ui.calls.shown.at(-1), second.toString());
+    assert.equal(await fs.readFile(path.join(ui.project, 'source.sql'), 'utf8'), 'SELECT 42;\n');
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip editor title Copy accepts the clicked URI even when another editor is active', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'clicked-copy.sql', directory: request.directory,
+        openInEditor: false },
+    };
+  } });
+  try {
+    const clicked = path.join(ui.project, 'clicked.sql');
+    await fs.writeFile(clicked, 'SELECT clicked;');
+    await fs.writeFile(path.join(ui.project, 'active.sql'), 'SELECT active;');
+    ui.vscode.window.activeTextEditor = { document: { uri: uri(path.join(ui.project, 'active.sql')) } };
+    const copied = await ui.handlers.get(commands.copyItem)(uri(clicked));
+    assert.equal(await fs.readFile(copied.fsPath, 'utf8'), 'SELECT clicked;');
+    assert.deepEqual(ui.calls.errors, []);
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy cancellation preserves files and collision can reopen with retained inputs', async () => {
+  let call = 0;
+  const ui = await host({ onCommand(id, request) {
+    if (id !== 'rocketbrain.desktop.copyProjectFileDialog') return;
+    call++;
+    if (call === 1) return { action: 'cancel', values: {} };
+    if (call === 2) return { action: 'copy', values: { newName: 'existing.sql', directory: request.directory,
+      openInEditor: false } };
+    assert.equal(request.name, 'existing.sql', 'the revised dialog keeps the attempted name');
+    return { action: 'copy', values: { newName: 'fixed.sql', directory: request.directory, openInEditor: false } };
+  }, onError: () => 'Reopen Copy' });
+  try {
+    await fs.writeFile(path.join(ui.project, 'source.sql'), 'SELECT 1;');
+    await fs.writeFile(path.join(ui.project, 'existing.sql'), 'SELECT 2;');
+    const [root] = await ui.api.provider.getChildren();
+    const source = (await ui.api.provider.getChildren(root)).find(row => row.label === 'source.sql');
+    assert.equal(await ui.api.copyItem(source), undefined);
+    assert.deepEqual((await fs.readdir(ui.project)).sort(), ['existing.sql', 'source.sql']);
+    const copied = await ui.api.copyItem(source);
+    assert.equal(path.basename(copied.fsPath), 'fixed.sql');
+    assert.equal(ui.calls.errors.length, 1);
+    assert.equal(await fs.readFile(path.join(ui.project, 'existing.sql'), 'utf8'), 'SELECT 2;');
+    assert.deepEqual((await fs.readdir(ui.project)).sort(), ['existing.sql', 'fixed.sql', 'source.sql']);
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy directory reveals the created tree node when Open in editor is checked', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-copy', directory: request.directory, openInEditor: true },
+    };
+  } });
+  try {
+    await fs.mkdir(path.join(ui.project, 'reports'));
+    await fs.writeFile(path.join(ui.project, 'reports', 'query.sql'), 'SELECT 9;');
+    const [root] = await ui.api.provider.getChildren();
+    const [reports] = await ui.api.provider.getChildren(root);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 9;');
+    assert.equal(ui.calls.revealed.length, 1, JSON.stringify({
+      project: ui.project, projectReal: await fs.realpath(ui.project),
+      copied: copied.fsPath, errors: ui.calls.errors,
+    }));
+    assert.equal(await fs.realpath(ui.calls.revealed[0].item.resourceUri.fsPath),
+      await fs.realpath(copied.fsPath));
+    assert.equal(ui.calls.revealed[0].options.select, true);
+    assert.equal(ui.calls.shown.length, 0, 'Files reveal is not counted as an editor tab');
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy leaves a copied directory closed when Open in editor is unchecked', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-closed', directory: request.directory,
+        openInEditor: false },
+    };
+  } });
+  try {
+    await fs.mkdir(path.join(ui.project, 'reports'));
+    await fs.writeFile(path.join(ui.project, 'reports', 'query.sql'), 'SELECT 11;');
+    const [root] = await ui.api.provider.getChildren();
+    const [reports] = await ui.api.provider.getChildren(root);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 11;');
+    assert.equal(ui.calls.revealed.length, 0);
+    assert.equal(ui.calls.shown.length, 0);
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy does not claim an external directory was opened in the project', async () => {
+  let external;
+  const ui = await host({ onCommand(id) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-external', directory: external,
+        openInEditor: true },
+    };
+  } });
+  try {
+    external = path.join(ui.root, 'external');
+    await fs.mkdir(external);
+    await fs.mkdir(path.join(ui.project, 'reports'));
+    await fs.writeFile(path.join(ui.project, 'reports', 'query.sql'), 'SELECT 12;');
+    const [root] = await ui.api.provider.getChildren();
+    const [reports] = await ui.api.provider.getChildren(root);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.realpath(copied.fsPath),
+      await fs.realpath(path.join(external, 'reports-external')));
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 12;');
+    assert.equal(ui.calls.revealed.length, 0, 'external target is absent from Files');
+    assert.equal(ui.calls.shown.length, 0, 'no directory editor is implemented');
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy reveals a copied directory under a default project attached root', async () => {
+  const ui = await host({ blank: true, onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-copy', directory: request.directory,
+        openInEditor: true },
+    };
+  } });
+  const attached = ui.root + '-copy-attached';
+  try {
+    await fs.mkdir(attached);
+    await fs.mkdir(path.join(attached, 'reports'));
+    await fs.writeFile(path.join(attached, 'reports', 'query.sql'), 'SELECT 13;');
+    await ui.defaultProject.attach(attached);
+    const [defaultRoot] = await ui.api.provider.getChildren();
+    const [attachedRoot] = await ui.api.provider.getChildren(defaultRoot);
+    const [reports] = await ui.api.provider.getChildren(attachedRoot);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 13;');
+    assert.equal(ui.calls.revealed[0].item.resourceUri.fsPath, copied.fsPath);
+    assert.equal(ui.calls.shown.length, 0);
+  } finally {
+    await ui.dispose();
+    assert.ok(path.basename(attached).startsWith('rb-dbfiles-'));
+    assert.equal(path.dirname(path.resolve(attached)), path.dirname(path.resolve(ui.root)));
+    await fs.rm(attached, { recursive: true, force: true });
+  }
+});
+
+test('DataGrip Copy keeps a successful copy when the copied editor cannot open', async () => {
+  let dialogs = 0;
+  const ui = await host({ onCommand(id, request) {
+    if (id !== 'rocketbrain.desktop.copyProjectFileDialog') return;
+    dialogs++;
+    return { action: 'copy', values: { newName: 'copy.sql', directory: request.directory,
+      openInEditor: true } };
+  } });
+  try {
+    await fs.writeFile(path.join(ui.project, 'source.sql'), 'SELECT 3;');
+    const [root] = await ui.api.provider.getChildren();
+    const [source] = await ui.api.provider.getChildren(root);
+    ui.vscode.workspace.openTextDocument = async () => { throw Error('Editor unavailable'); };
+    const copied = await ui.api.copyItem(source);
+    assert.equal(await fs.readFile(copied.fsPath, 'utf8'), 'SELECT 3;');
+    assert.equal(dialogs, 1, 'an editor failure does not repeat the copy operation');
+    assert.match(ui.calls.errors[0], /Copied the item, but could not open it/);
+  } finally { await ui.dispose(); }
+});
 
 test('blank DataGrip Files shows a durable default project with attached directories and scratches', async () => {
   const first = await host({ blank: true });

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "product": "DataGrip 2026.3",
+  "basis": "docs/datagrip-priority-screen-flow-dedupe-20261205.json",
+  "method": "Reopened the six official DataGrip articles and compared their named entry, control and result paths with the current Rocketbrain source. No installed application input occurred.",
+  "countedInCanonicalP0ScreenGates": false,
+  "candidateScreens": 6,
+  "candidateGateSlots": 42,
+  "pairedAcceptedGateSlots": 0,
+  "gateNames": ["entryPoint", "enabledConditions", "dialogOrPopup", "inputAndCancel", "errorOutcome", "successOutcome", "restartOrPersistence"],
+  "screens": [
+    {
+      "id": "DG-SCREEN-125-CONFIRM-DROP",
+      "topic": "confirm-drop-dialog.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+      "sourceAssessment": "MySQL/MariaDB table and view subset: central Confirm Drop, SQL edit, qualification, IF EXISTS, console handoff and guarded execution. Other object types and provider-specific CASCADE/reformat behavior are not established.",
+      "sourcePaths": ["src/db/confirm-drop.js", "src/db/database-explorer-actions-vscode.js", "desktop/workbench/rocketbrainTitlebar.ts"],
+      "gates": {
+        "entryPoint": "Select an object in Database Explorer; compare Object Actions > Drop and Delete in the same focus state.",
+        "enabledConditions": "Compare current object kind, connection, write protection, multi-selection and unsupported dialect states.",
+        "dialogOrPopup": "Record target label, qualification Auto/Never/Always, IF EXISTS, provider-available CASCADE, Reformat generated code, editable Preview and Open query in console.",
+        "inputAndCancel": "Change options and preview SQL, then test Escape, Cancel, console handoff and OK separately.",
+        "errorOutcome": "With a disposable object, compare invalid edited SQL, vanished target, permission failure and stale selection without assuming a drop occurred.",
+        "successOutcome": "Verify the exact previewed statement ran and the selected object disappeared from the refreshed tree; console handoff must leave it intact.",
+        "restartOrPersistence": "Reopen the project and data source; check the object and any retained qualification/format options. The official page does not specify option persistence."
+      }
+    },
+    {
+      "id": "DG-SCREEN-125-PROJECT-ANALYSIS",
+      "topic": "project-analysis.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+      "sourceAssessment": "Bounded SQL-file project analysis has a status item, Processes dialog, pause/resume, exclusions and source limits; equivalence of the full smart-feature index and original process states is unproved.",
+      "sourcePaths": ["src/db/project-analysis-vscode.js", "src/java/project-analysis-core.js", "desktop/workbench/rocketbrainTitlebar.ts"],
+      "gates": {
+        "entryPoint": "Open or clone a project and compare status-bar analysis; separately trigger plugin, branch and large external-file changes.",
+        "enabledConditions": "Compare scanning and analyzing phases, no-project state, excluded files and interrupted analysis.",
+        "dialogOrPopup": "Click the status indicator; record Processes task rows, progress bars, queued work and their exact controls.",
+        "inputAndCancel": "Try pause/resume on analyzing and test that scanning cannot be paused or canceled; close and reopen Processes.",
+        "errorOutcome": "Compare a failed or incomplete analysis state and which smart features remain usable.",
+        "successOutcome": "Wait for analysis to finish; verify the status indicator clears and completion/navigation/usage results become available.",
+        "restartOrPersistence": "Reopen the project, switch branches and verify which work repeats and whether exclusions survive."
+      }
+    },
+    {
+      "id": "DG-SCREEN-125-JDBC-LOG-SETTINGS",
+      "topic": "reporting-connection-issues.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+      "sourceAssessment": "The saved JDBC-source action opens a limited form and in-memory event metadata/connection-attempt summary; driver log files, extra path and custom java.util.logging configuration are unavailable.",
+      "sourcePaths": ["src/db/jdbc-vscode.js", "package.json"],
+      "gates": {
+        "entryPoint": "Right-click a saved JDBC data source and open Diagnostics > Show JDBC Log Settings.",
+        "enabledConditions": "Compare driver-specific available logging controls, disconnected source and unsupported-driver states.",
+        "dialogOrPopup": "Record Enabled, Driver log Level, Driver log extra path, Browse and Custom configuration fields and defaults.",
+        "inputAndCancel": "Change level/path/configuration, Cancel and reopen; then save with OK and attempt a connection.",
+        "errorOutcome": "Compare invalid destination, logger failure and failed connection while preserving the configured logging state.",
+        "successOutcome": "Locate the driver log at the provider-specific destination and check that the retry produced relevant events without exposing credentials.",
+        "restartOrPersistence": "Restart the IDE and source connection; observe logging preference and file retention. The official page does not specify persistence."
+      }
+    },
+    {
+      "id": "DG-SCREEN-125-INTROSPECTOR-DIAGNOSTICS",
+      "topic": "reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "sourceAssessment": "A bounded active MySQL/MariaDB source action creates three local diagnostic files and a directory notification; equality of their model content and original introspection context is unproved.",
+      "sourcePaths": ["src/db/database-explorer-actions-vscode.js", "src/db/introspector-diagnostics.js", "package.json"],
+      "gates": {
+        "entryPoint": "Right-click the selected data source and open Diagnostics > Generate Introspector Diagnostic Files.",
+        "enabledConditions": "Compare connected/disconnected source, current catalog, read-only and stale metadata states.",
+        "dialogOrPopup": "Record whether a dialog opens and the notification text/link after generation; the official page describes a direct action.",
+        "inputAndCancel": "Invoke once and test whether generation offers cancellation; click and dismiss the notification independently.",
+        "errorOutcome": "Compare missing output directory, lost connection or changed source and any partially written files.",
+        "successOutcome": "Confirm dataSource.txt, introspector.txt and model.xml exist, contain the expected redacted model information, and the notification opens their directory.",
+        "restartOrPersistence": "Reopen the project and inspect file retention and notification lifetime. The official page does not specify retention."
+      }
+    },
+    {
+      "id": "DG-SCREEN-125-GENERATE-CODE",
+      "topic": "generating-code.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
+      "sourceAssessment": "Up to 32 selected current MySQL/MariaDB tables or views can generate bounded Java POJOs through the Explorer context route; the full dialect-specific Code > Generate entity popup, Groovy output contract and installed multi-selection behavior are not established.",
+      "sourcePaths": ["src/db/database-explorer-actions-vscode.js", "src/db/pojo-source.js", "package.json"],
+      "gates": {
+        "entryPoint": "Compare Code > Generate and Alt+Insert for a SQL editor, then Tools > Scripted Extensions > Generate POJOs.groovy for selected tables/views.",
+        "enabledConditions": "Compare SQL dialect, caret context, one or multiple table/view selection, and output-folder permissions.",
+        "dialogOrPopup": "Record entity choices, keyboard focus and the Java output-directory file browser.",
+        "inputAndCancel": "Select an entity with Enter; separately cancel the POJO folder picker and any confirmation before files are written.",
+        "errorOutcome": "Compare invalid output path, name collision, unsupported type and source selection changing before generation.",
+        "successOutcome": "Check generated DDL or Java classes at the selected path, field types and file names; no file should appear after Cancel.",
+        "restartOrPersistence": "Reopen the generated file and project; check whether output persists and whether any generator setting is retained."
+      }
+    },
+    {
+      "id": "DG-SCREEN-125-NOTIFICATIONS",
+      "topic": "notifications.html",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+      "sourceAssessment": "Database mode has a settings page, balloons and a Timeline tool-window route, but original event-group popup types, sound, suggestions, unread indicators and lifecycle are not established across all events.",
+      "sourcePaths": ["src/db/notifications-vscode.js", "desktop/workbench/rocketbrainTitlebar.ts", "package.json"],
+      "gates": {
+        "entryPoint": "Open Settings > Appearance & Behavior > Notifications with Ctrl+Alt+S and View > Tool Windows > Notifications or its bar button.",
+        "enabledConditions": "Compare event-group list, groups with a matching tool window, unread/error indicator and no-event state.",
+        "dialogOrPopup": "Record Balloon, Tool window balloon, Sticky balloon, No popup, location, sound, Show in tool window and hidden-suggestion controls.",
+        "inputAndCancel": "Change one event group and global balloon toggle; Cancel, Apply and reopen, then dismiss a balloon and a suggestion.",
+        "errorOutcome": "Compare an error event and its red indicator when balloons are disabled; test failed setting or unavailable event group.",
+        "successOutcome": "Generate a safe connection event and verify the chosen popup mode, Timeline order, status link and clear action.",
+        "restartOrPersistence": "Reopen the project; verify settings persist and the prior session's Timeline clears as the official page states."
+      }
+    }
+  ]
+}

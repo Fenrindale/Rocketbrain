@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "sourceBaseline": "ead8fab113887d6452ce6a2d5ecb0748153a7d8c",
+  "scope": "IntelliJ IDEA 2026.3 GitHub Enterprise clone through usable Java project",
+  "inventoryIds": ["IMP-017", "IMP-018", "IMP-019", "IMP-020", "IMP-021", "IMP-022", "IMP-023", "IMP-024"],
+  "workflowId": "IDEA-WF-VCS-CLONE-001",
+  "screenId": "P0-SCREEN-029",
+  "referenceUrls": [
+    "https://www.jetbrains.com/help/idea/2026.3/manage-projects-hosted-on-github.html",
+    "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+    "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+    "https://www.jetbrains.com/help/idea/2026.3/gradle.html",
+    "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+  ],
+  "evidence": {
+    "sourceRead": true,
+    "existingSyntheticTests": true,
+    "originalAndInstalledSameInputEndToEnd": false,
+    "userReportedFailureFirstStage": "unknown",
+    "guiInputBlockedUntilUnlockNotice": true,
+    "claim": "source-partial"
+  },
+  "fixture": {
+    "repository": "A disposable public or locally hosted Git repository; do not persist a private remote URL or credentials in evidence",
+    "contents": [
+      "README.md and a tracked Git remote",
+      "Gradle wrapper with two Java modules, one Java method call crossing module boundaries, and one test source root",
+      "Equivalent Maven multi-module fixture for the model-choice and reload branches",
+      "Optional nested Git submodule whose remote is controlled by the test"
+    ],
+    "serverVariants": ["github.com Enterprise Cloud", "*.ghe.com data residency", "self-hosted Enterprise Server"],
+    "credentialVariants": ["stored account token", "existing GitHub CLI session", "Git Credential Manager HTTPS", "configured SSH key"],
+    "displayConditions": "Same screen size, clean profile, and same fixture commit for the original and Rocketbrain",
+    "capture": ["app build and executable path", "profile id", "stage id", "action and result", "redacted error code or category", "Git HEAD", "module and source-root counts", "definition target"],
+    "exclude": ["token", "credential file", "private remote URL", "repository name", "raw Git output", "private Java source"]
+  },
+  "stages": [
+    {
+      "id": "entry",
+      "inventoryIds": ["IMP-017"],
+      "entry": ["Home > Clone Repository", "File > New > Project from Version Control", "Git > Clone", "VCS > Get from Version Control"],
+      "enabledConditions": ["empty window", "open project"],
+      "dialog": "Clone Repository shows URL and hosting-provider choices",
+      "inputAndCancel": "Each entry opens the same workflow; Escape or Close returns focus without creating a directory",
+      "errorOutcome": "Disabled or unavailable entry explains its condition",
+      "successOutcome": "The GitHub Enterprise choice can be selected",
+      "repeatOrRestart": "Entries remain reachable after closing and reopening the app",
+      "sourcePaths": ["desktop/workbench/rocketbrainTitlebar.ts"],
+      "sourceAssessment": "wired; installed parity unpaired"
+    },
+    {
+      "id": "enterprise-account",
+      "inventoryIds": ["IMP-018", "IMP-019"],
+      "entry": ["Settings > Version Control > GitHub > Add > Log In to GitHub Enterprise", "Clone Repository > GitHub Enterprise"],
+      "enabledConditions": ["Enterprise Cloud", "data residency", "self-hosted server", "no account", "multiple accounts"],
+      "dialog": "Server, token or sign-in action, account choice, and repository list are visible at their respective steps",
+      "inputAndCancel": "Invalid server and token are rejected; cancelling sign-in does not save an account; switching accounts invalidates the previous list",
+      "errorOutcome": "Network, TLS, authentication, SSO and authorization errors are distinguishable without exposing credentials",
+      "successOutcome": "The selected account lists only accessible repositories on its server",
+      "repeatOrRestart": "Saved account is selectable after restart; session-only credentials do not silently become persistent",
+      "sourcePaths": ["desktop/workbench/rocketbrainTitlebar.ts", "src/git/clone-vscode.js"],
+      "sourceAssessment": "account and CLI paths wired; real-server and installed parity unpaired"
+    },
+    {
+      "id": "repository-selection",
+      "inventoryIds": ["IMP-018", "IMP-020"],
+      "entry": ["Enterprise account repository list", "Enterprise direct HTTPS or SSH URL"],
+      "enabledConditions": ["accessible organization repository", "repository outside first list page", "repository without account API access"],
+      "dialog": "Search, account or organization result, direct URL mode, and destination remain separately understandable",
+      "inputAndCancel": "Search exact repository, change account, or switch to direct URL without reusing a stale selected remote",
+      "errorOutcome": "Missing repository, forbidden repository and failed page or search request have different recoverable results",
+      "successOutcome": "Selected remote and destination match the fixture; HTTPS Git credentials and SSH work without account listing when configured",
+      "repeatOrRestart": "A repeated lookup does not select a repository from another account or server",
+      "sourcePaths": ["desktop/workbench/rocketbrainTitlebar.ts", "src/git/clone-vscode.js", "src/git/clone-core.js"],
+      "sourceAssessment": "account search and direct Git modes wired; installed parity unpaired"
+    },
+    {
+      "id": "clone",
+      "inventoryIds": ["IMP-017", "IMP-020", "IMP-021"],
+      "entry": ["Clone Repository > Clone"],
+      "enabledConditions": ["new destination", "occupied destination", "shallow depth", "submodule enabled or disabled"],
+      "dialog": "Progress and cancellation remain available while Git runs",
+      "inputAndCancel": "Cancel before and during clone leaves no partial staging tree and does not modify a preexisting target",
+      "errorOutcome": "Credential, network, certificate, destination and submodule failures identify a stage and allow retry",
+      "successOutcome": "Destination has .git, expected HEAD, tracked files and requested submodules",
+      "repeatOrRestart": "Reopening the destination uses the existing clone; it does not clone again",
+      "sourcePaths": ["desktop/workbench/rocketbrainTitlebar.ts", "src/git/clone-vscode.js", "src/git/clone-core.js"],
+      "sourceAssessment": "clone and cancellation implemented in source; real Enterprise installed parity unpaired"
+    },
+    {
+      "id": "open-and-trust",
+      "inventoryIds": ["IMP-022"],
+      "entry": ["Successful Clone > Open project"],
+      "enabledConditions": ["open declined", "trust project", "Safe Mode", "new window", "current window"],
+      "dialog": "Open confirmation, trust choice and window placement are explicit",
+      "inputAndCancel": "Declining or cancelling open leaves the clone intact and allows later import without recloning",
+      "errorOutcome": "Trust or window handoff failure preserves a retry path to the existing clone",
+      "successOutcome": "Chosen window opens the cloned root and its Git mapping",
+      "repeatOrRestart": "The opened project remains accessible after window handoff and restart",
+      "sourcePaths": ["desktop/workbench/rocketbrainTitlebar.ts", "src/git/clone-vscode.js", "src/java/project-import-vscode.js"],
+      "sourceAssessment": "handoff wired; opening is not evidence that import finished"
+    },
+    {
+      "id": "java-import",
+      "inventoryIds": ["IMP-022", "IMP-023"],
+      "entry": ["Trusted cloned project > model review or import"],
+      "enabledConditions": ["Gradle", "Maven", "nested build", "multiple build candidates", "JDK absent", "JDK configured"],
+      "dialog": "Model choice, JDK or build-tool choice, sync progress and incomplete result are visible in the opened project",
+      "inputAndCancel": "Select the intended root and model; cancelling does not mark an incomplete model as imported",
+      "errorOutcome": "Build execution, dependency, JDK, timeout and missing-source-root outcomes are separately reviewable",
+      "successOutcome": "Expected modules, source/test/resource roots, dependencies and Java language level appear in Java Projects and Project tree",
+      "repeatOrRestart": "Pending continuation survives window handoff; completed components survive restart",
+      "sourcePaths": ["src/java/project-import-vscode.js", "src/java/project-import.js", "src/git/clone-vscode.js"],
+      "sourceAssessment": "source model scan and continuation exist; whole-project installed completion unpaired"
+    },
+    {
+      "id": "navigation-and-recovery",
+      "inventoryIds": ["IMP-023", "IMP-024"],
+      "entry": ["Imported Java file", "Gradle or Maven tool window > Reload Project"],
+      "enabledConditions": ["cross-module method call", "edited build descriptor", "failed or indeterminate sync"],
+      "dialog": "Definition target and reload result are observable; failed sync keeps a visible retry action",
+      "inputAndCancel": "Ctrl+click a method, edit the build descriptor, reload and cancel a later reload",
+      "errorOutcome": "Failed or timed-out reload does not silently claim success or launch duplicate work",
+      "successOutcome": "Ctrl+click opens the expected declaration and a successful reload updates the model",
+      "repeatOrRestart": "Definition navigation and model state still work after restarting the installed app",
+      "sourcePaths": ["src/java/project-import-vscode.js", "src/java/build-tool-windows-vscode.js", "src/java/workbench.js"],
+      "sourceAssessment": "source-level navigation and reload paths exist; installed same-input result unpaired"
+    }
+  ],
+  "completionRule": {
+    "minimum": "Every stage must have original and Rocketbrain installed evidence for the same fixture commit and input conditions; a source call or folder open alone is insufficient",
+    "failureReproduction": "Record the first failing stage and sanitized result before changing implementation",
+    "currentDecision": "Do not mark IDEA-WF-VCS-CLONE-001, P0-SCREEN-029 or IMP-017..024 complete"
+  }
+}

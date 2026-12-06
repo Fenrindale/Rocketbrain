@@ -29,7 +29,7 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
       if (live) heading.description = live + ' live ' + (live === 1 ? 'session' : 'sessions');
       return heading;
     });
-    if (parent.kind === 'group') return profiles.filter(row => row.profile.group === parent.group).map(({ profile, revision }) => {
+    if (parent.kind === 'group') return profiles.filter(row => row.profile.group === parent.group).map(({ profile, revision, scope }) => {
       const ownSessions = sessions.filter(session => session.profileId === profile.id);
       const node = item(profile.name, 'profile:' + profile.id, 'profile', ownSessions.length ? Collapsed : None);
       node.parent = parent;
@@ -37,12 +37,12 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
       node.profileRevision = revision;
       node.profileDatabase = profile.database;
       node.contextValue = 'rocketbrain.connectionProfile';
-      node.description = [selected?.id === profile.id ? 'Active catalog' : '', ownSessions.length ?
+      node.description = [scope === 'global' ? 'Global' : '', selected?.id === profile.id ? 'Active catalog' : '', ownSessions.length ?
         ownSessions.filter(session => session.connected).length + '/' + ownSessions.length + ' connected' : '',
       profile.database, transportLabel(profile.transport) || profile.host, profile.tls.mode === 'verify' ? 'TLS' : '',
       profile.ssh ? 'SSH' : '', profile.auth?.kind === 'aws-rds-iam' ? 'IAM' : '',
       profile.auth?.kind === 'password-free' ? 'No password' : ''].filter(Boolean).join(' · ');
-      node.tooltip = [profile.name, profile.group, profile.color, profile.user + ' @ ' +
+      node.tooltip = [profile.name, scope === 'global' ? 'Global data source' : '', profile.group, profile.color, profile.user + ' @ ' +
         (transportLabel(profile.transport) || profile.host + ':' + profile.port) + '/' + profile.database,
       profile.transport && !profile.transport.address ? 'Edit the local address before connecting.' : ''].filter(Boolean).join('\n');
       node.iconPath = new vscode.ThemeIcon('database', color(profile));

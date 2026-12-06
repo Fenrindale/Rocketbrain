@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-six-screen-source-audit-105.json",
+  "scope": "Source-only update for one of six additional DataGrip screen flows; no original or installed application result is claimed.",
+  "changes": [
+    {
+      "id": "generate-code",
+      "before": "partial",
+      "after": "present-bounded",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/desktop-db-keymap-vscode.js",
+        "src/db/database-explorer-actions-vscode.js",
+        "src/db/pojo-source.js",
+        "test/database-explorer-context.test.js",
+        "test/desktop-db-keymap.test.js"
+      ],
+      "bound": "DataGrip Code > Generate uses the existing context-checked SQL Generate picker; a live MySQL/MariaDB table or view has Tools > Scripted Extensions > Generate POJOs.groovy with directory choice, preview and exclusive Java file creation. Multiple objects, original construct catalog, Groovy output details and installed placement remain open."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 3,
+    "partial": 1,
+    "no-route-found": 2
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "existingSupplemental25GateIncrease": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}

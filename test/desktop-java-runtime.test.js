@@ -188,6 +188,9 @@ test('configured Java project advertises automatic startup and exposes restart o
   assert.equal(state.status, 'Java is ready');
   assert.equal(state.available.includes('restart'), true);
   assert.ok(state.completedSteps.includes('ready'));
+  engineState = { state: 'running', ready: true, definitionProblem: 'Java project indexing has not finished.' };
+  setup.refresh();
+  assert.equal(state.problem, 'Java project indexing has not finished.');
 });
 
 test('Java Setup can cancel a managed download and offers a retry', async () => {

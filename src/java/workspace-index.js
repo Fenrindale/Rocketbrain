@@ -172,7 +172,7 @@ function missingSource(scope, value) {
 function modelSnapshot(scope, models) {
   if (!Array.isArray(models) || !models.length || models.length > LIMITS.projects ||
       !models.some(project => !project.buildOnly)) {
-    throw Error('Import the bounded Java projects before rebuilding the workspace index.');
+    throw Error(`Import between 1 and ${LIMITS.projects} Java projects before rebuilding the workspace index.`);
   }
   const physical = file => {
     const record = physicalDirectory(file);
@@ -294,4 +294,4 @@ function createWorkspaceIndex({ context, current, observe, stop, start, memento,
   return { review: reviewRebuild, apply, clear() { review = undefined; } };
 }
 
-module.exports = { createWorkspaceIndex, indexScope, indexStorage, readGeneration, hash };
+module.exports = { createWorkspaceIndex, indexScope, indexStorage, readGeneration, hash, pointerKey };

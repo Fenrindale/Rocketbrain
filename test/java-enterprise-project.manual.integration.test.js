@@ -7,10 +7,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { discoverDesktopJdk, inspectDesktopRuntime } = require('../src/java/desktop-runtime');
 const { resolveGradleImportJdk } = require('../src/java/gradle-runtime-compat');
 const { reviewProjectSelection } = require('../src/java/project-import');
+const { registerProjectImport } = require('../src/java/project-import-vscode');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { collectProjects } = require('../src/java/workbench-model');
 const { StdioLsp, positionOf, until } = require('./helpers/stdio-lsp');
@@ -68,6 +70,62 @@ test('private large Gradle project is observed by an actual JDT server', {
         ? { projects, snapshot } : false;
     }, 720000);
     const roots = observed.projects.reduce((count, project) => count + project.sourceRoots.length, 0);
+    const importedReview = reviewProjectSelection(root);
+    const reviewedGradle = importedReview.available.find(model => model.model === 'gradle');
+    assert.ok(reviewedGradle?.moduleReview && !reviewedGradle.moduleReview.complete);
+    const pending = new Map(), importOptions = [];
+    const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+      .update(path.resolve(root).toLowerCase()).digest('hex');
+    const importer = registerProjectImport({
+      Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+      ProgressLocation: { Notification: 1 },
+      window: { async showWarningMessage(title) {
+        return title === 'Review Java project import' ? 'Continue' : undefined;
+      }, async showInformationMessage() {},
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+      commands: { registerCommand() { return { dispose() {} }; },
+        async executeCommand(name) {
+          if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+          if (name === 'rocketbrain.desktop.buildImportSettingsDialog') return undefined;
+          throw Error('Unexpected headless import command');
+        } }
+    }, {
+      java: { getState: () => ({ state: 'running', javaHome: jdk.path }) },
+      workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+      pendingState: { get: name => pending.get(name), async update(name, value) {
+        if (value === undefined) pending.delete(name);
+        else pending.set(name, value);
+      } },
+      async resyncProject(options) {
+        importOptions.push(options);
+        return { projects: observed.snapshot.projects.map(project => ({ ...project, sourceRoots: [] })) };
+      },
+      async refresh() { return observed.snapshot; }
+    });
+    let importStatus, continuedStatus;
+    try {
+      importStatus = await importer.importProject({ uri: { fsPath: root } }, undefined,
+        { origin: 'clone', silentResult: true, reviewedModel: { reviewId: importedReview.reviewId,
+          model: reviewedGradle.model, file: reviewedGradle.file, digest: reviewedGradle.digest } });
+      assert.equal(importStatus.status, 'review-required');
+      assert.equal(importStatus.reason, 'source-roots-unobserved');
+      assert.ok(importStatus.expectedJavaRoots > 0);
+      assert.equal(pending.get(key)?.origin, 'clone');
+      assert.equal(importOptions.length, 1);
+      assert.equal(importOptions[0].expectedModuleReviewFingerprint,
+        reviewedGradle.moduleReview.fingerprint);
+      continuedStatus = await importer.resumePendingImport({ manual: true });
+      const observedMembers = reviewedGradle.moduleReview.members.filter(member =>
+        observed.projects.some(project => project.root === member.root)).length;
+      assert.equal(continuedStatus.status, observedMembers === reviewedGradle.moduleReview.members.length
+        ? 'observed-after-timeout' : 'review-required');
+      assert.equal(importOptions.length, 1, 'status observation must not replay Gradle configuration');
+      if (continuedStatus.status === 'observed-after-timeout') {
+        assert.equal(continuedStatus.completeness, 'partial');
+        assert.ok(continuedStatus.sourceRoots > 0);
+        assert.equal(pending.size, 0);
+      } else assert.ok(pending.has(key));
+    } finally { importer.dispose(); }
     const ready = await until(() => server.notifications.some(event =>
       event.method === 'language/status' && event.params?.type === 'ServiceReady'), 90000).catch(() => false);
     const marker = 'String.valueOf(';
@@ -98,7 +156,9 @@ test('private large Gradle project is observed by an actual JDT server', {
     assert.ok(definitions, `No Java method declaration resolved across ${methods.length} imported sources; serviceReady=${ready}.`);
     console.log(JSON.stringify({ model: 'gradle', observedProjects: observed.projects.length,
       observedSourceRoots: roots, fixtureJavaFiles: countJavaFiles(root), jdtMethodDefinitions: definitions,
-      attemptedMethodSources: attempts, serviceReady: ready }));
+      attemptedMethodSources: attempts, serviceReady: ready,
+      importStatus: importStatus.status, continuationStatus: continuedStatus.status,
+      importExpectedJavaRoots: importStatus.expectedJavaRoots }));
   } finally {
     await server?.close();
     const actual = fs.realpathSync(scratch);

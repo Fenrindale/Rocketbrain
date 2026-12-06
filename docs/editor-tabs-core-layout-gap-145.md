@@ -1,0 +1,21 @@
+# Editor Tabs: 코어 레이아웃·닫기 정책 차이
+
+2026-12-06 읽기 전용 소스 조사. IntelliJ IDEA/DataGrip 2026.3 설치 화면에는 새 입력을 보내지 않았다. [IntelliJ IDEA 공식 설정](https://www.jetbrains.com/help/idea/settings-editor-tabs.html)과 [DataGrip 공식 설정](https://www.jetbrains.com/help/datagrip/settings-editor-tabs.html)을 현재 Rocketbrain 설정 및 고정 Code OSS 1.143.1 소스와 대조했다.
+
+| 요구 동작 | 현재 경로 | 구현에 필요한 변경 |
+| --- | --- | --- |
+| 탭 위치 Top/Bottom/Left/Right/None | `desktop/workbench/rocketbrainSettingsCatalog.ts`의 Editor Tabs 폼은 `workbench.editor.showTabs`의 Top/None만 노출한다. Code OSS `src/vs/workbench/browser/workbench.contribution.ts`는 `multiple/single/none`만 지원한다. `EditorGroupView.layout`은 제목 높이를 항상 편집기 위에서 빼고 편집기 `top`에 더한다. | 편집기 그룹의 제목·본문 치수와 탭 컨트롤을 위치별로 재배치한다. 측면 배치에는 가로 탭 폭·스크롤·드래그 지점·키보드 탐색도 함께 바꿔야 한다. CSS 순서만 바꾸면 편집기 레이아웃 좌표가 어긋난다. |
+| 탭 수 제한과 초과 시 Close unchanged/Close unused | Code OSS의 설정 스키마와 EditorGroupModel에 탭 제한 정책이 없다. 기존 preview/pinned/sticky, dirty, editor group과 SQL/테이블 사용자 편집기를 모두 다뤄야 한다. | 정상 열기 후 후보 선정·닫기 승인·수정 문서 보존·그룹별 제한·재시작 저장을 코어 열기 흐름에 통합한다. 단순히 탭 DOM을 숨기거나 열고 나서 임의 파일을 닫는 처리는 결과가 다르다. |
+| 현재 탭을 닫은 뒤 왼쪽/오른쪽/최근 탭 선택 | Code OSS `EditorGroupModel.doCloseEditor`의 `focusRecentEditorAfterClose`는 최근 사용 탭 또는 오른쪽 우선(마지막일 때 왼쪽) 두 동작만 제공한다. | 원본에서 세 선택의 실제 활성·최근 탭 순서를 관찰한 뒤 모델의 다음 편집기 선택을 세 경로로 분리한다. |
+
+원본 도움말의 **None** 설명은 새 파일이 현재 편집기에 열린다고 쓰지만, [JetBrains의 모드별 설명](https://support.jetbrains.com/hc/en-us/articles/40502122449554-Editor-hidden-tabs-Tab-placement-None-in-Distraction-free-Zen-mode)은 일반 모드에서는 탭 수 제한을 유지하고 Zen/Distraction-free에서만 None을 제한 1로 취급한다고 구분한다. 원본 설치본에서 일반 모드·Zen 모드 각각 파일 세 개를 열고 닫아 실제 정책을 확정해야 한다.
+
+0.145 소스 절편은 `desktop/editor-tab-close-selection.cjs`를 통해 현재 탭을 닫은 뒤 같은 그룹에서 왼쪽·오른쪽·최근 사용 탭을 선택하도록 `EditorGroupModel`을 바꾸고, Settings의 `When the current tab is closed, activate` 선택과 연결했다. 기본 설정 `native`는 기존 Code OSS의 닫기 선택을 유지하고, Settings에서는 현재 유효한 오른쪽/최근 선택을 표시한다. 사용자가 선택을 적용할 때만 새 정책을 저장한다. Cancel·Apply·재열기 1건, 코어 경계·패치 2건과 기존 Editor Tabs 회귀 2건, 고정 Code OSS 번들 변환과 문법 검사가 통과했다. 최근 탭 선택은 Code OSS의 최근 **활성** 순서이며, 원본 도움말의 “Most recently opened tab”이 같은 순서인지 설치본에서 확인해야 한다.
+
+이 절편은 탭 배치 또는 탭 수·초과 정책을 구현하지 않는다. 다음 코어 작업은 위치·제한·초과 시 닫기 순서를 수정하고, Settings의 Apply/Cancel/재시작과 다중 편집기 그룹·SQL 콘솔·수정 파일을 헤드리스 및 원본/설치본 동일 입력으로 시험해야 한다. 현재 Editor Tabs의 원본/설치본 쌍 수락은 0건이다.
+
+## 0.146 후속 절편: 하단 탭 배치
+
+`desktop/editor-tab-placement.cjs`가 고정 Code OSS 1.143.1의 `EditorGroupView`에 하단 배치를 연결한다. `Editor | General | Editor Tabs`의 `Tab placement`는 Top/Bottom/None을 선택하고, Bottom은 제목 DOM을 편집기 뒤로 옮기면서 편집기 높이·화면 좌표·진행 표시줄·드롭 대상의 제목 오프셋을 다시 계산한다. 편집기 컨테이너는 재부착하지 않아 에디터 포커스를 유지하고, 제목 안에 포커스가 있으면 이동 후 되돌린다. None은 기존 Code OSS `workbench.editor.showTabs` 설정과 함께 저장한다. 설정 저장의 두 번째 단계가 실패하면 첫 번째 단계를 되돌린다.
+
+하단·상단·숨김 왕복, 포커스 대상, 압축된 Workbench 패치와 문법, Settings Cancel/Apply/재열기를 헤드리스로 확인했다. 원본 IntelliJ/DataGrip 설치본의 기본 탭 위치와 특수 모드 정책은 아직 관찰하지 못했다. Left/Right 배치는 가로 중심의 탭 컨트롤, 드래그·스크롤·키보드 탐색을 수정해야 하므로 이 절편에 포함되지 않는다. 원본과 설치본을 같은 입력으로 확인하는 수락 검사도 Windows 잠금 해제 후 남아 있다.

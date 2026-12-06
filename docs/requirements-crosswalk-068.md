@@ -1,5 +1,7 @@
 # 공식 문서 역대조로 보완한 작업 흐름
 
+0.70 추가 감사에서 Java `IDEA-015` 선언 이동의 독립 `IDEA-WF-DECLARATION-NAVIGATION-001` 흐름과 [화면 후보](workflow-screen-candidates-068.json)를 추가했다. 현재 총 작업 흐름은 184개이며, 아래 183개는 0.68 시점 기록이다. 프로젝트 분석의 취소 조건도 공식 문서에 맞춰 정정했다. 파일 스캔은 일시 정지·취소가 없고, 분석은 일시 정지·재개만 가능하며 취소할 수 없다.
+
 2026-12-04. [IntelliJ 공식 주제 원장](idea-official-topic-classification-20261202.json)의 신규 후보 문서 206개와 [DataGrip 공식 주제 원장](datagrip-official-topic-census-20261202.json)의 신규 독립 흐름 문서 75개를 현재 작업 흐름에 역대조했다. 문서 수를 기능 수로 간주하지 않았다. 기존 IntelliJ 후보 124개와 DataGrip 대상 흐름 39개는 ID로 연결돼 있었지만, 아래 분기와 출처가 수용 조건에서 빠져 있었다.
 
 | 보완 | 정식 작업 흐름 | 근거와 관찰 범위 |

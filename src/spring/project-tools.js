@@ -51,7 +51,7 @@ function mavenParentSources(leaf,roots){
  }
  return parents;
 }
-function mavenBomInputs(root,source,parents,roots,getMavenRepository){
+function mavenBomInputs(root,source,parents,roots,getMavenRepository,getMavenUserSettings){
  const readRepository=()=>{
   const configured=getMavenRepository(root);
   if(!configured)return undefined;
@@ -59,14 +59,22 @@ function mavenBomInputs(root,source,parents,roots,getMavenRepository){
   if(!fs.statSync(repository).isDirectory())throw fail('BUILD','Select a physical Maven local repository directory.');
   return repository;
  };
+ const readSettings=()=>{
+  const configured=getMavenUserSettings(root);
+  if(!configured)return undefined;
+  const settings=noLinks(local(configured));
+  if(!fs.statSync(settings).isFile())throw fail('BUILD','Select a physical Maven user settings file.');
+  return settings;
+ };
  const project=path.dirname(parents.at(-1)?.path||source.path);
- let repository, reader;
+ let repository,userSettings,reader;
  return {
   read(dependency){
    try {
     if(!reader){
      repository=readRepository();
-     reader=openExternalMavenModels(project,roots,{repository});
+     userSettings=readSettings();
+     reader=openExternalMavenModels(project,roots,{repository,userSettings});
     }
     return reader.read(dependency);
    } catch(error) { throw fail('BUILD',error.message); }
@@ -77,7 +85,7 @@ function mavenBomInputs(root,source,parents,roots,getMavenRepository){
    const sources=[reviewed.lock,...reviewed.files].map(file=>optionalSource(path.dirname(file),path.basename(file))).filter(Boolean);
    return {sources,validate(){
     try{
-     if(readRepository()!==repository)throw Error('Repository path changed.');
+     if(readRepository()!==repository||readSettings()!==userSettings)throw Error('Repository settings changed.');
      reviewed.validate();
     }catch{throw fail('STALE','A supplemental Maven BOM, its pin or the local repository changed after review.');}
    }};
@@ -105,7 +113,7 @@ async function cleanBuildCompanions(read,sources,code){
  }
 }
 class SpringProjectTools{
- constructor({getWorkspaceRoots=()=>[],getMavenRepository=()=>undefined,assertTrusted=()=>{},documentSnapshot=()=>undefined,writeBuildFile,resyncProject,fetchImpl=fetch,clock=Date.now}={}){this.options={getWorkspaceRoots,getMavenRepository,assertTrusted,documentSnapshot,writeBuildFile,resyncProject,fetchImpl,clock};this.reviews=new Map();this.closed=false;}
+ constructor({getWorkspaceRoots=()=>[],getMavenRepository=()=>undefined,getMavenUserSettings=()=>undefined,assertTrusted=()=>{},documentSnapshot=()=>undefined,writeBuildFile,resyncProject,fetchImpl=fetch,clock=Date.now}={}){this.options={getWorkspaceRoots,getMavenRepository,getMavenUserSettings,assertTrusted,documentSnapshot,writeBuildFile,resyncProject,fetchImpl,clock};this.reviews=new Map();this.closed=false;}
  guard(input={}){if(this.closed)throw fail('CLOSED','Spring project tools are closed.');this.options.assertTrusted();if(input.guard&&input.guard()!==true)throw fail('CONTEXT','The project workspace changed.');if(input.signal?.aborted||input.cancellation?.isCancellationRequested)throw fail('CANCELLED','The Spring project action was cancelled.');}
  roots(){return this.options.getWorkspaceRoots().map(root=>fs.realpathSync(local(root))).sort();}
  context(){return JSON.stringify(this.roots().map(normalize));}
@@ -125,7 +133,7 @@ class SpringProjectTools{
    throw fail('STALE','The build source changed while choosing starter edits.');
   const maven=names[0]==='pom.xml';
   const roots=this.roots(), companions=maven?mavenParentSources(source,roots):catalogSources(root);
-  const bom=maven?mavenBomInputs(root,source,companions,roots,this.options.getMavenRepository):undefined;
+  const bom=maven?mavenBomInputs(root,source,companions,roots,this.options.getMavenRepository,this.options.getMavenUserSettings):undefined;
   const model=B.inspect(source.text,names[0],maven?
    {mavenParents:companions,mavenProfile:input.mavenProfile,readMavenBom:bom.read}:catalogContext(companions));
   const reviewedCompanions=model.catalogContext||model.mavenContext?companions:[];

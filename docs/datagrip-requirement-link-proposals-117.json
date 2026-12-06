@@ -1,0 +1,1282 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json",
+    "docs/datagrip-requirement-link-proposals-111.json",
+    "docs/datagrip-requirement-link-proposals-112.json",
+    "docs/datagrip-requirement-link-proposals-113.json",
+    "docs/datagrip-requirement-link-proposals-114.json",
+    "docs/datagrip-requirement-link-proposals-115.json",
+    "docs/datagrip-requirement-link-proposals-116.json"
+  ],
+  "sourceMethod": "A twelfth bounded review of official help page bodies without direct requirement URLs, concentrated on remaining task/context, editor-language, optional integration, settings and UI-reference flows. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 387,
+    "remainingBeforeThisBatch": 87,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 47,
+    "existingRequirementGapOrCandidateLinksProposed": 70,
+    "newRequirementCandidates": 13,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "appearance-and-behavior.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/appearance-and-behavior.html",
+      "title": "Appearance & Behavior | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings or icon reference index",
+      "recordedOfficialHtmlSha256": "d49e741ab07a7334d4f34792a63c6ee4969f3f8bacc71ca9c41280adc6410cd7",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Appearance & Behavior",
+      "documentedInput": "Choose a category in the right pane.",
+      "documentedResult": "The corresponding appearance or behavior settings page opens.",
+      "reviewFinding": "This category index supplies navigation, not proof that every child setting is implemented.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "big-data-tools-kafka.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/big-data-tools-kafka.html",
+      "title": "Kafka | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Optional Marketplace Kafka plugin",
+      "recordedOfficialHtmlSha256": "662410e61b1e45a2a1d4640198de22b723238c4bfa973a443a1eaba0fd2eb291",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Plugins > Kafka",
+      "documentedInput": "Install and enable the optional Kafka plugin.",
+      "documentedResult": "Kafka integration becomes available when the compatible plugin is installed.",
+      "reviewFinding": "The current official page only establishes plugin availability and links to external details; it does not document a monitoring control flow in DataGrip.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "contexts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/contexts.html",
+      "title": "Contexts | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "abed69956c9e992b91b3bef34802ce8d14d6bb3403c4237054a75e336d4cc2de",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-110-ISSUE-NAVIGATION"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-TASK-CONTEXTS"
+      ],
+      "documentedEntry": "Tools > Tasks & Contexts > Save, Load or Clear Context",
+      "documentedInput": "Save editor tabs, bookmarks and breakpoints under a name; later load, clear or remove that context.",
+      "documentedResult": "The corresponding work context is restored or removed.",
+      "reviewFinding": "A task context is more than an issue link and must preserve the saved workspace state.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Save Context > name",
+          "result": "A named context captures current tabs, bookmarks and breakpoints."
+        },
+        {
+          "input": "Load Context > choose saved name",
+          "result": "The chosen editor/work context is restored."
+        },
+        {
+          "input": "Clear Context or Remove Context",
+          "result": "The active context is cleared or the saved entry is removed as separate outcomes."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "db-tutorials-introduction.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorials-introduction.html",
+      "title": "Tutorials | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Documentation index",
+      "recordedOfficialHtmlSha256": "a0a3f5ca3311545592bb2bc44cce594468eed9bbcd2ab427b19a90f156eb690e",
+      "proposedRequirementIds": [
+        "DG-001",
+        "DG-011",
+        "DG-071",
+        "DG-074"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database tutorials index",
+      "documentedInput": "Open a connection, schema, import/export or query tutorial.",
+      "documentedResult": "The selected task-specific tutorial opens.",
+      "reviewFinding": "This is an index of separately documented flows; it does not add a new command or establish support for all listed engines.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "debugging-in-kubernetes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-in-kubernetes.html",
+      "title": "Debugging in Kubernetes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "4ab2b962cb7ba9a4834a4cbca4c769e65c55edfa5d5ff04199dae09beba9cb51",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-KUBERNETES-DEBUG"
+      ],
+      "documentedEntry": "Services > Kubernetes pod > Ephemeral Debug Containers",
+      "documentedInput": "Attach BusyBox or specify a custom debug container; optionally use separately installed Telepresence.",
+      "documentedResult": "An ephemeral container console opens or Telepresence connection/interception UI appears.",
+      "reviewFinding": "Kubernetes pod debugging has its own target/image/executable options and cannot be inferred from a Java/SQL debugger.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Pod > Ephemeral Debug Containers > Attach BusyBox",
+          "result": "A BusyBox debug container attaches and its Console tab opens."
+        },
+        {
+          "input": "Attach Custom > select target, image, executable and options",
+          "result": "The custom dialog previews a command before creating the debug container."
+        },
+        {
+          "input": "Telepresence connect or intercept, when plugin and executable are available",
+          "result": "The separate Telepresence session or interception starts; prerequisites may produce prompts."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "dialogs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/dialogs.html",
+      "title": "Dialogs | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Documentation index",
+      "recordedOfficialHtmlSha256": "41801f881c435478a2ac62ea3dac9608316a73430e0af18e3d68c9b4120b8327",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-037",
+        "DG-038"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Dialogs reference index",
+      "documentedInput": "Open the named dialog documentation for rename, usage, run, file conflict or another action.",
+      "documentedResult": "The selected dialog page opens.",
+      "reviewFinding": "This index is a discovery map. Its child dialogs need their own behavioral requirements and popup acceptance.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "differences-viewer-for-folders.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/differences-viewer-for-folders.html",
+      "title": "Diff Viewer for folders | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "5fd913e162e2089d275fc64bc582ea15b67f43e5702fbf44624562e49984b23e",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-110-FOLDER-COMPARE-SYNC",
+        "DG-NEW-FOLDER-DIFF-SYNC"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Compare two folders > folder differences viewer",
+      "documentedInput": "Choose comparison criteria and selected/all synchronization direction.",
+      "documentedResult": "Difference rows are compared, copied or deleted according to the previewed operation.",
+      "reviewFinding": "Folder sync acts on files and may delete; SQL result diff does not cover this viewer.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Select differing row > Sync Selected > Enter",
+          "result": "Only the selected difference is synchronized in the chosen direction."
+        },
+        {
+          "input": "Sync All > Ctrl+Enter",
+          "result": "All eligible differences follow the selected directions; this is distinct from SQL execution."
+        },
+        {
+          "input": "Choose per-row left/right copy or delete",
+          "result": "The resulting folder content changes only for the selected operation."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+      "title": "Directories used by the IDE | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "03fa400115830572457c0fed65fd61de2e45f442482ea1916f99d9a2021597f3",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-IDE-DATA-DIRECTORIES"
+      ],
+      "documentedEntry": "Help > Diagnostic Tools > Special Files and Folders",
+      "documentedInput": "Inspect or copy configuration, system/cache, plugin and log directory paths; change supported custom properties and restart.",
+      "documentedResult": "The selected directory/path opens or copies, and overridden paths apply after restart.",
+      "reviewFinding": "The explicit per-directory discovery/override flow is absent from generic help or lifecycle entries.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Special Files and Folders > select directory > Alt+Enter",
+          "result": "The selected location opens in the file manager or its path can be copied."
+        },
+        {
+          "input": "Change supported custom directory property > restart",
+          "result": "The corresponding data directory moves to the configured path on the next launch."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "feature-trainer.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/feature-trainer.html",
+      "title": "Features Trainer | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "3cfdb454e96e0497400c7e29e22e37ffa1e8b26fe8f512de54a622babab9bdc7",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-FEATURE-TRAINER"
+      ],
+      "documentedEntry": "Welcome > Take a Quick Tour; Help > Learn IDE Features; View > Tool Windows > Learn",
+      "documentedInput": "Open the trainer and complete a guided lesson; optionally change single tool-window-bar mode.",
+      "documentedResult": "The Learn tool window guides interaction and marks lesson progress.",
+      "reviewFinding": "A training panel is a distinct interactive flow, not simply a help URL.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Take a Quick Tour or Learn IDE Features",
+          "result": "The Learn tool window and lesson selection appear."
+        },
+        {
+          "input": "Perform a lesson action",
+          "result": "The trainer advances when the specified action is completed."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "getting-started.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/getting-started.html",
+      "title": "Getting started | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Documentation index",
+      "recordedOfficialHtmlSha256": "0481eb2246acb8880ebef92a66affb8579d9cf67b462d7ef24784fd42aac0e75",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001",
+        "DG-001",
+        "DG-011"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Getting started index",
+      "documentedInput": "Choose first-run UI, shortcut, connection or query guidance.",
+      "documentedResult": "The corresponding guide opens.",
+      "reviewFinding": "The index maps onboarding paths only; installed onboarding remains unobserved.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "gitlab-ci-cd.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/gitlab-ci-cd.html",
+      "title": "GitLab CI/CD | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "daa2329b2d7891c688e7a7067de21a34e9571d1d89fb4762faaf414971e39c35",
+      "proposedRequirementIds": [
+        "DG-CAND-YAML-EDITOR",
+        "DG-GAP-VCS-FULL-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-GITLAB-CI-AUTHORING"
+      ],
+      "documentedEntry": ".gitlab-ci.yml in editor",
+      "documentedInput": "With GitLab/YAML plugins, complete and inspect stages/jobs, navigate usages, rename symbols and inject shell code.",
+      "documentedResult": "The CI configuration receives GitLab-specific code insight and navigation.",
+      "reviewFinding": "Generic YAML or GitLab repository operations do not establish CI symbols and shell injection.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+B or Find Usages on a GitLab CI stage/job",
+          "result": "Navigation resolves the matching declaration or usage within the CI configuration."
+        },
+        {
+          "input": "Rename CI stage/job",
+          "result": "The related references update according to the GitLab CI model."
+        },
+        {
+          "input": "Toggle shell injection for GitLab CI scripts",
+          "result": "Script bodies receive or lose shell-language assistance."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "grammar.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/grammar.html",
+      "title": "Grammar | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-NATURAL-LANGUAGES",
+      "recordedOfficialHtmlSha256": "32a5b6af54bf4d4dc79f9af21da36e6bb30a1749a84f40c2d1b8ca3a955b9548",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-GRAMMAR-STYLE"
+      ],
+      "documentedEntry": "Supported text, SQL string/comment or commit message",
+      "documentedInput": "Use Natural Languages grammar/style inspection and Alt+Enter fix, disable rule or add exception.",
+      "documentedResult": "The chosen grammar finding is corrected or suppressed in its specified scope.",
+      "reviewFinding": "Spelling dictionary operations do not cover grammar rules, style or scoped exceptions.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Enter on grammar/style finding > correction",
+          "result": "The proposed wording replaces the affected text."
+        },
+        {
+          "input": "Alt+Enter > disable rule or add exception",
+          "result": "Future findings follow the selected inspection rule or exception scope."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "helm.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/helm.html",
+      "title": "Helm | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-INFRA-TOOLS",
+      "recordedOfficialHtmlSha256": "903abf8b017ac21efb9e58506d81d879db08f0fc6c21f8b2c43ef586f3d9f008",
+      "proposedRequirementIds": [
+        "DG-CAND-YAML-EDITOR"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-HELM-CHARTS",
+        "DG-REQ-CAND-117-KUBERNETES-SERVICES"
+      ],
+      "documentedEntry": "Project > New > Helm Chart; Settings > Tools > Build > Kubernetes",
+      "documentedInput": "Configure/test Helm executable, create chart, inspect template values and render with value files.",
+      "documentedResult": "Chart files are created and rendered output appears in a diff preview.",
+      "reviewFinding": "Kubernetes resource browsing alone does not cover Helm chart authoring and template execution.",
+      "documentedInteractionBranches": [
+        {
+          "input": "New > Helm Chart > name",
+          "result": "helm create generates the chart files in the project."
+        },
+        {
+          "input": "Ctrl+B on Helm template value",
+          "result": "Navigation opens the value source, including child-chart imports."
+        },
+        {
+          "input": "Helm Template > select value files > Proceed",
+          "result": "Rendered manifest appears in a diff viewer against the source template."
+        },
+        {
+          "input": "Helm Dependency Update or Helm Lint",
+          "result": "The corresponding Helm command updates dependencies or reports chart issues."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "increasing-memory-heap.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/increasing-memory-heap.html",
+      "title": "Increase the memory heap of the IDE | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "bf9874bd821e1aa2533190b27f13d5a900de87b6772c7b359d3326658cfc6646",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE",
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Help > Change Memory Settings",
+      "documentedInput": "Set maximum heap and choose Save and Restart; optionally enable the status-bar memory indicator.",
+      "documentedResult": "The memory limit changes on restart and usage indicator reflects the current process.",
+      "reviewFinding": "The documented heap field applies to the JetBrains JVM; Rocketbrain needs a separately verified analogous resource control.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "kubernetes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/kubernetes.html",
+      "title": "Kubernetes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-KUBERNETES",
+      "recordedOfficialHtmlSha256": "4eb213968c5a31431289229b0b05811d6273861e018465754824a07aaa5799fb",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-CAND-YAML-EDITOR"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-KUBERNETES-SERVICES"
+      ],
+      "documentedEntry": "Settings > Plugins > Kubernetes; Services > Kubernetes",
+      "documentedInput": "Install required plugins, set kubectl/kubeconfig/API version, add cluster and inspect resources or pod logs.",
+      "documentedResult": "The cluster appears in Services and YAML code insight follows its version.",
+      "reviewFinding": "Generic YAML and Docker support do not establish Kubernetes configuration, cluster navigation and logs.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Add kubeconfig with Project or Global scope",
+          "result": "The file is syntax-checked and its cluster entries apply in the chosen scope."
+        },
+        {
+          "input": "Services > add cluster from kubeconfig or clipboard",
+          "result": "The selected cluster and resources appear when kubectl connects."
+        },
+        {
+          "input": "Pod > view logs",
+          "result": "Container logs open for the selected pod/container."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "managing-tasks-and-context.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-tasks-and-context.html",
+      "title": "Manage tasks | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-ISSUE-TRACKERS",
+      "recordedOfficialHtmlSha256": "32ec83454cfb2d781cafcaa482aa112f88dcd67f7dfd60f9decf6a71e4dd8374",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-110-ISSUE-NAVIGATION",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-TASK-CONTEXTS"
+      ],
+      "documentedEntry": "Tools > Tasks & Contexts > Servers or Open Task",
+      "documentedInput": "Configure local/remote task server, choose issue, attach context and commit template.",
+      "documentedResult": "Task switching restores associated context and optional VCS metadata.",
+      "reviewFinding": "Issue lookup alone omits task/server configuration and context binding.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Open Task > choose local or remote issue",
+          "result": "The active task changes and associated context can load."
+        },
+        {
+          "input": "Settings > Tools > Tasks > Servers > add server",
+          "result": "The provider URL and authentication settings are saved for task lookup."
+        },
+        {
+          "input": "Share server URL in project settings",
+          "result": "Provider type and URL persist for collaborators without assuming shared credentials."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "markdown-reference.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/markdown-reference.html",
+      "title": "Markdown language settings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-FILE-LANGUAGES",
+      "recordedOfficialHtmlSha256": "4609bc46c6a7d02b3f376d21e50a2a053ca566c8502f275662ce44b408d45fbe",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-MARKDOWN-EDITOR"
+      ],
+      "documentedEntry": "Settings > Languages & Frameworks > Markdown",
+      "documentedInput": "Select split/preview layout, sync scrolling, typography, CSS, table editing and code-fence assistance.",
+      "documentedResult": "Markdown editor and preview follow the selected settings.",
+      "reviewFinding": "The reference defines settings and editor features beyond opening a plain .md file.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "markdown.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/markdown.html",
+      "title": "Markdown | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-MARKDOWN-EDITOR",
+      "recordedOfficialHtmlSha256": "bfb50f9ba161a5ed219bbd8dbf6b067ed2b4e6206eda60cf3ededb669563b30c",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-MARKDOWN-EDITOR"
+      ],
+      "documentedEntry": "Open a Markdown file in project",
+      "documentedInput": "Edit with toolbar/preview, follow heading links, find usages and rename headings.",
+      "documentedResult": "The document/preview update and semantic links navigate or refactor.",
+      "reviewFinding": "Markdown Ctrl+B means bold while Ctrl+click follows a link; these differ from SQL and Java navigation keys.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+B in Markdown prose",
+          "result": "Selected text is made bold or bold markup is toggled."
+        },
+        {
+          "input": "Ctrl+click on Markdown link label",
+          "result": "Navigation jumps to the referenced heading or target."
+        },
+        {
+          "input": "Alt+F7 or Shift+F6 on heading",
+          "result": "Usages are listed or heading references are renamed."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "proofreading.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/proofreading.html",
+      "title": "Natural languages | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-NATURAL-LANGUAGES",
+      "recordedOfficialHtmlSha256": "d335d2bbc824c1454b005f856545bf7e8ff3e0ec72979b91b7a7c66aa22bcb73",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-GRAMMAR-STYLE"
+      ],
+      "documentedEntry": "Editor or Settings > Editor > Natural Languages",
+      "documentedInput": "Select language and spelling/grammar/style analysis; optionally enable AI-agent specification checks.",
+      "documentedResult": "Text findings appear with quick fixes or configured exemptions.",
+      "reviewFinding": "Grammar and spelling are separate inspections; optional AI-agent spec analysis may have its own plugin/service and credits.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "quick-start-guide.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/quick-start-guide.html",
+      "title": "Quick start guide | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Multi-step onboarding tutorial",
+      "recordedOfficialHtmlSha256": "880f2ca7f010806963ba1b2bfa948a7ed40833e5e6a27d384217f370bb19c9b8",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001",
+        "DG-001",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Welcome or empty project > Database Explorer",
+      "documentedInput": "Choose sample data or create MySQL, PostgreSQL or SQLite data source and open source settings.",
+      "documentedResult": "The demo or configured source appears in Database Explorer.",
+      "reviewFinding": "Zero-data-source quick actions are part of the onboarding state; this guide does not prove every DBMS is supported.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run_postgresql_sakila_database_in_docker_container.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run_postgresql_sakila_database_in_docker_container.html",
+      "title": "Run the PostgreSQL Sakila database in a Docker container | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "recordedOfficialHtmlSha256": "a2cfce48d4efed22d69c56696880eaa7e63bb2249916aa0daaf7891daac62bd5",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-DOCKER-ENGINE-SERVICES",
+        "DG-REQ-CAND-115-DOCKER-COMPOSE",
+        "DG-003",
+        "DG-074"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Docker Compose example > PostgreSQL Sakila data source",
+      "documentedInput": "Start sample database service and connect with matching host/port, then query data.",
+      "documentedResult": "A PostgreSQL sample database runs in Docker and appears as a data source.",
+      "reviewFinding": "The tutorial unexpectedly instructs creating a Go project/file; treat this as cross-product copy text, not evidence of a DataGrip Go workflow.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "setting-background-image.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/setting-background-image.html",
+      "title": "Background image | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "638ec302880067aaa857c0ff2aba8e2eb3f0354e3a7eb6dd22c780faadbf313f",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-BACKGROUND-IMAGE"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > Appearance > Background Image",
+      "documentedInput": "Pick local image or URL and adjust opacity, scale, placement, mirroring and scope.",
+      "documentedResult": "The background appears in the chosen editor/tool/window areas or clears.",
+      "reviewFinding": "A background image dialog has distinct preview, scope and reset behavior beyond a theme setting.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Choose image and opacity/scale/placement; select project-only or global scope",
+          "result": "The selected background applies to the requested area and scope."
+        },
+        {
+          "input": "Clear background image",
+          "result": "The selected background is removed from the chosen area."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-grammar.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-grammar.html",
+      "title": "Grammar and Style settings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-NATURAL-LANGUAGES",
+      "recordedOfficialHtmlSha256": "d2360b5a0e150ead9ef85676c3cb17d416cb031eaa9ad580bc53872a3833cf0f",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-GRAMMAR-STYLE"
+      ],
+      "documentedEntry": "Settings > Editor > Natural Languages > Grammar",
+      "documentedInput": "Enable rules by scope and manage exceptions.",
+      "documentedResult": "Grammar warnings follow the configured rule and exception set.",
+      "reviewFinding": "This settings path belongs to the grammar candidate, distinct from dictionary word storage.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-proofreading.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-proofreading.html",
+      "title": "Natural Languages settings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-NATURAL-LANGUAGES",
+      "recordedOfficialHtmlSha256": "539d3b363352c67d8a9d07be880365b13e3185fe8f3dd39bb1cdfcad1ad728db",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-GRAMMAR-STYLE"
+      ],
+      "documentedEntry": "Settings > Editor > Natural Languages > Proofreading",
+      "documentedInput": "Add or remove proofing languages and set inspections.",
+      "documentedResult": "The language model and findings change for supported text.",
+      "reviewFinding": "English is bundled; adding other language support is a separate resource action.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-spelling.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-spelling.html",
+      "title": "Spelling settings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-NATURAL-LANGUAGES",
+      "recordedOfficialHtmlSha256": "d530097acebc344cc218f60590ab964c8b89960a20ef281328ff56b494c2280a",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Natural Languages > Spelling",
+      "documentedInput": "Select global/project custom dictionaries or Hunspell and manage accepted words.",
+      "documentedResult": "Misspellings follow the selected dictionary and scope.",
+      "reviewFinding": "This existing candidate covers dictionary persistence and project/global differences.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Add accepted word to project or global dictionary",
+          "result": "The word is suppressed only in the selected dictionary scope."
+        },
+        {
+          "input": "Remove accepted word",
+          "result": "The word can be flagged again by spellchecking."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-rsync.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-rsync.html",
+      "title": "Rsync | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-REMOTE-FS",
+      "recordedOfficialHtmlSha256": "92aa39e58778a3016121b7d8c2a9570913a6d61de671fd407284a687b9f34543",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-116-REMOTE-FILE-OPERATIONS"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-RSYNC-SFTP-SYNC"
+      ],
+      "documentedEntry": "Settings > Tools > Rsync for remote SFTP",
+      "documentedInput": "Set rsync/ssh executable paths and synchronization options, then test.",
+      "documentedResult": "Transfers use rsync where configured; normal SFTP remains available for other operations.",
+      "reviewFinding": "Bulk rsync synchronization needs a distinct transport/configuration contract and Windows prerequisite.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Test rsync executable and SSH path",
+          "result": "The dialog reports whether required tools can be invoked."
+        },
+        {
+          "input": "Enable rsync for SFTP transfer",
+          "result": "Eligible uploads/downloads use rsync while navigation and deletion still use SFTP."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools.html",
+      "title": "Tools | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings or icon reference index",
+      "recordedOfficialHtmlSha256": "3fbc8b9503a6253f39cf59ffc3a467c3ebc69aab1aab3f7d86d705416e474844",
+      "proposedRequirementIds": [
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Tools",
+      "documentedInput": "Choose a Tools subcategory.",
+      "documentedResult": "The corresponding tool settings pane opens.",
+      "reviewFinding": "This is an index/category page; child tools require separate behavioral evidence.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "share-code-with-gists.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/share-code-with-gists.html",
+      "title": "Share code with GitHub gists | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "3e09d5b711eae7fb3d4f9e31a1f879eef38271f1c782615f5668b6c2436bd086",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor selection/file or console output > Create Gist",
+      "documentedInput": "Enter filename/description, choose public or secret, then create and optionally open browser.",
+      "documentedResult": "A GitHub Gist URL is produced for the selected content.",
+      "reviewFinding": "Creating a gist uploads content externally and public/secret visibility is a distinct input choice; no app action was performed.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Create Gist > Secret",
+          "result": "A non-listed gist URL is created for selected content."
+        },
+        {
+          "input": "Create Gist > Public",
+          "result": "A publicly listed gist URL is created for selected content."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "share-code-with-gitlab-snippets.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/share-code-with-gitlab-snippets.html",
+      "title": "Share code with GitLab snippets | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "1f526d3ed4234feec1d3e6da406abe852138fd828824572b1291bafc228c33d0",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor or selected files > Create GitLab Snippet",
+      "documentedInput": "Choose project/personal destination, up to ten files, paths and Private visibility.",
+      "documentedResult": "A snippet is created and its URL can be copied or opened.",
+      "reviewFinding": "This is a separate external upload from GitLab clone/CI authoring; account/plugin and file-count conditions apply.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Create project snippet",
+          "result": "The selected GitLab project owns the snippet."
+        },
+        {
+          "input": "Create personal snippet with Private visibility",
+          "result": "The authenticated account owns a private snippet."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "spellchecking.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html",
+      "title": "Spellchecking | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-SPELLCHECKING",
+      "recordedOfficialHtmlSha256": "a4fce165bde503ef9ed4057d0e5c834f9ddec66d78f7a3b1f2455cb916546ae1",
+      "proposedRequirementIds": [
+        "DG-CAND-SPELLCHECKING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Identifier, string, comment, Markdown or commit message",
+      "documentedInput": "Use Alt+Enter correction, add to dictionary, or change inspection scope.",
+      "documentedResult": "The misspelling is corrected or suppressed according to content and dictionary scope.",
+      "reviewFinding": "Identifier rename is semantic; fixing a literal/comment may affect only one occurrence.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Enter on misspelled identifier > Rename",
+          "result": "All semantic identifier occurrences are renamed."
+        },
+        {
+          "input": "Alt+Enter on misspelled string/comment word > correction",
+          "result": "Only the chosen text occurrence changes."
+        },
+        {
+          "input": "Save to project/global dictionary then Ctrl+Z",
+          "result": "The accepted word is stored in chosen scope and the action can be undone."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "terraform.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/terraform.html",
+      "title": "Terraform | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-TERRAFORM",
+      "recordedOfficialHtmlSha256": "58bf868de79bcededc492bec551a3859a0323a09f762e75797d2bca9bda2ea3e",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-TERRAFORM-HCL"
+      ],
+      "documentedEntry": "Settings > Plugins > Terraform and HCL; Tools > Terraform Tools",
+      "documentedInput": "Install plugin, detect/test/install Terraform CLI, create HCL files and navigate templates.",
+      "documentedResult": "The file templates and Terraform-specific editor/run assistance become available.",
+      "reviewFinding": "Generic project files and YAML do not cover Terraform HCL, workspaces, stacks or CLI configuration.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Terraform Tools > Detect and Test or Install",
+          "result": "Executable path/version is validated or installation is offered."
+        },
+        {
+          "input": "Project folder > New > Terraform File > template",
+          "result": "A file of the chosen Terraform/HCL type is created."
+        },
+        {
+          "input": "Ctrl+B on templatefile path",
+          "result": "The referenced template file opens."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "troubleshooting-section.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-section.html",
+      "title": "Troubleshooting | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Reference index",
+      "recordedOfficialHtmlSha256": "c902b80eb5bf2ccd0422ebfbe9443404f72f5e4c43b3f52d34b442a808efc477",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-008",
+        "DG-019"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Troubleshooting index",
+      "documentedInput": "Select connection, TLS, driver, object or performance symptom.",
+      "documentedResult": "The corresponding diagnostic article opens.",
+      "reviewFinding": "This is a help index, not evidence of one universal repair command.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "tuning-the-ide.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/tuning-the-ide.html",
+      "title": "Advanced configuration | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "aca4db5304edd31f0b8d1de430d19a87bf0595b7b8cc8c3ebf1774ec70f1563b",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE",
+        "DG-REQ-CAND-116-PERFORMANCE-PROFILING"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Help > Edit Custom VM Options or custom properties",
+      "documentedInput": "Change advanced runtime values and restart when required.",
+      "documentedResult": "The JetBrains JVM uses the changed value on later launch.",
+      "reviewFinding": "These settings are specific to the original runtime; the Rocketbrain equivalent must be chosen from its own architecture.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "tutorial-configuring-generic-task-server.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/tutorial-configuring-generic-task-server.html",
+      "title": "Configure a generic task server | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-ISSUE-TRACKERS",
+      "recordedOfficialHtmlSha256": "1005f4e151991d00e74d8f3c47c8a83d5345d5cbdbe67efbafddd95d8afa6829",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-110-ISSUE-NAVIGATION"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-TASK-CONTEXTS"
+      ],
+      "documentedEntry": "Settings > Tools > Tasks > Servers > Generic",
+      "documentedInput": "Set REST URL, authentication, GET/POST requests and response selectors.",
+      "documentedResult": "Issue lookup can use the configured generic task endpoint.",
+      "reviewFinding": "The official flow lacks pagination and relies on Issue Trackers plugin; task-server setup belongs to the task/context candidate.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Add Generic server > Test",
+          "result": "The endpoint/authentication configuration is checked."
+        },
+        {
+          "input": "Open Task against Generic server",
+          "result": "Only the supported non-paginated response set is searchable."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "ui-reference.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/ui-reference.html",
+      "title": "Reference | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Documentation index",
+      "recordedOfficialHtmlSha256": "462a289dc6a2a5bd5992e2d51c8baa5c22b760b608bc65dd2db4108ab541709e",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "UI Reference index",
+      "documentedInput": "Select tool window, menu, dialog or settings reference.",
+      "documentedResult": "The selected UI documentation opens.",
+      "reviewFinding": "The index helps census scope but adds no directly executable action.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "uninstall.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/uninstall.html",
+      "title": "Uninstall DataGrip | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Operating-system installation lifecycle",
+      "recordedOfficialHtmlSha256": "9363d4a7a4d5b8217ad7fe85352a9b5a0f2f0ed3f48be75c6d56dde73a3dd504",
+      "proposedRequirementIds": [
+        "DG-REQ-CAND-115-INSTALLATION-DISTRIBUTION",
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "OS installer, package manager or Toolbox app",
+      "documentedInput": "Choose method-specific uninstall and optionally remove retained configuration/cache.",
+      "documentedResult": "The application is removed; user data remains or is deleted according to method/choice.",
+      "reviewFinding": "Installation-specific behavior and optional data cleanup must not be conflated with an in-app update button.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "vagrant-support.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/vagrant-support.html",
+      "title": "Vagrant | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-INFRA-TOOLS",
+      "recordedOfficialHtmlSha256": "c019d227b30bf2562b3b7d483f55541378f015d23ca2586a93fe7735bf1b14bb",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-VAGRANT-OPTIONAL"
+      ],
+      "documentedEntry": "Project Vagrantfile; Tools > Vagrant; Terminal",
+      "documentedInput": "Install Vagrant plugin and executables, initialize file, add box and start/SSH/suspend/reload/halt/destroy instance.",
+      "documentedResult": "The VM lifecycle follows the chosen Vagrant command.",
+      "reviewFinding": "The official page incorrectly labels its plugin section Space while prerequisites name Vagrant; plugin condition needs installed observation.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Terminal > vagrant init",
+          "result": "A Vagrantfile is created in the project root."
+        },
+        {
+          "input": "Terminal > vagrant up or ssh",
+          "result": "The configured VM starts or an SSH session opens."
+        },
+        {
+          "input": "Terminal > vagrant destroy",
+          "result": "The VM and provisioned resources are removed by Vagrant."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "vagrant.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/vagrant.html",
+      "title": "Vagrant | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-OPTIONAL-INFRA-TOOLS",
+      "recordedOfficialHtmlSha256": "714eec7df8f9d4d220403f92357f172daf7cd5fd1347a095a576514d9084d470",
+      "proposedRequirementIds": [
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-117-VAGRANT-OPTIONAL"
+      ],
+      "documentedEntry": "Settings > Tools > Vagrant",
+      "documentedInput": "Set executable, provider, instance location, environment and boxes/plugins.",
+      "documentedResult": "Vagrant integration uses the selected runtime and stored box configuration.",
+      "reviewFinding": "Removing a downloaded box can delete files, so the settings flow has a destructive branch.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Boxes > Alt+Insert",
+          "result": "An added box is available for configured instances."
+        },
+        {
+          "input": "Boxes > Alt+Delete",
+          "result": "The chosen downloaded box is removed from local storage."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "xslt-run-configurations.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html",
+      "title": "XSLT run configurations | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-XSLT-RUN",
+      "recordedOfficialHtmlSha256": "50910e31987641ed30b802bfeec3516fe9168e1aa25ca3622eb3379b965823c4",
+      "proposedRequirementIds": [
+        "DG-CAND-XSLT-RUN"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations > XSLT",
+      "documentedInput": "Choose stylesheet and input XML, parameters and console/file output.",
+      "documentedResult": "The transform runs and output appears in the chosen destination.",
+      "reviewFinding": "This is already represented by the XSLT candidate; file output may overwrite without a further confirmation.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Select console output",
+          "result": "Transformation output appears in the run console."
+        },
+        {
+          "input": "Select output file",
+          "result": "Transformation output is written to the file, replacing existing contents if present."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "yaml.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html",
+      "title": "YAML | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-YAML-EDITOR",
+      "recordedOfficialHtmlSha256": "c8a26e7f94896c85c8611a68dd57265bb65ed5ef036379030f24410db0cb52c5",
+      "proposedRequirementIds": [
+        "DG-CAND-YAML-EDITOR"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Open YAML file in editor",
+      "documentedInput": "Complete schema keys, navigate alias/anchor, inspect and rename symbols.",
+      "documentedResult": "YAML-specific editor actions resolve or modify the structured document.",
+      "reviewFinding": "The same Ctrl+B key navigates YAML anchors, whereas Markdown Ctrl+B toggles bold and SQL Ctrl+B resolves database objects.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+B on YAML alias",
+          "result": "Navigation opens its anchor declaration."
+        },
+        {
+          "input": "Ctrl+B on YAML anchor",
+          "result": "The relevant anchor usages are shown."
+        },
+        {
+          "input": "Shift+F6 on YAML symbol",
+          "result": "References to the renamed symbol update."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-117-TASK-CONTEXTS",
+      "sourceSlug": "contexts.html",
+      "entry": "Tools > Tasks & Contexts, plus Settings > Tools > Tasks > Servers.",
+      "input": "Save/load/clear context; select local/remote task; configure issue provider and bind commit template.",
+      "result": "Switching work restores named tabs/bookmarks/breakpoints and task metadata.",
+      "boundary": "Issue navigation and VCS history do not persist a task-specific IDE context or generic task-server contract.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/contexts.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-KUBERNETES-SERVICES",
+      "sourceSlug": "kubernetes.html",
+      "entry": "Settings > Plugins > Kubernetes; Services > Kubernetes.",
+      "input": "Configure kubectl, kubeconfig scope and API version; connect cluster and browse resources/logs.",
+      "result": "The selected cluster and pod resources/logs appear in Services with version-aware YAML insight.",
+      "boundary": "Docker Services and generic YAML editing do not establish kubectl or cluster state; optional plugins and external CLI are prerequisites.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/kubernetes.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-KUBERNETES-DEBUG",
+      "sourceSlug": "debugging-in-kubernetes.html",
+      "entry": "Services > pod > Ephemeral Debug Containers.",
+      "input": "Attach BusyBox or configure custom target/image/executable; optional Telepresence connection/interception.",
+      "result": "An ephemeral debug console or Telepresence session opens after prerequisite checks.",
+      "boundary": "Kubernetes browsing and Java/SQL debugger controls do not provide pod-specific ephemeral debug attachment.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-in-kubernetes.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-FEATURE-TRAINER",
+      "sourceSlug": "feature-trainer.html",
+      "entry": "Welcome > Take a Quick Tour, Help > Learn IDE Features or View > Tool Windows > Learn.",
+      "input": "Choose a lesson and carry out its instructed UI actions.",
+      "result": "Interactive progress and next lesson appear in the Learn tool window.",
+      "boundary": "Static Help and settings do not implement lesson state, guidance overlays or exercise completion.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/feature-trainer.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-GITLAB-CI-AUTHORING",
+      "sourceSlug": "gitlab-ci-cd.html",
+      "entry": ".gitlab-ci.yml editor with GitLab and YAML plugins.",
+      "input": "Complete/inspect stages and jobs, navigate/rename references and enable script language injection.",
+      "result": "GitLab CI-specific diagnostics, navigation and shell assistance work in the configuration file.",
+      "boundary": "Generic YAML and GitLab clone or snippet flows do not understand CI stage/job symbols.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/gitlab-ci-cd.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-GRAMMAR-STYLE",
+      "sourceSlug": "grammar.html",
+      "entry": "Editor text or Natural Languages proofreading settings.",
+      "input": "Choose grammar/style language, rules, exceptions and Alt+Enter fix or suppression.",
+      "result": "Grammar/style findings change according to content and configured scope.",
+      "boundary": "Spellcheck dictionaries cover word spelling, not grammar rules, style findings or optional agent-spec analysis.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/grammar.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-HELM-CHARTS",
+      "sourceSlug": "helm.html",
+      "entry": "Project > New > Helm Chart or chart context menu > Helm Template/Lint/Dependency Update.",
+      "input": "Configure Helm CLI, create chart, navigate values, render with value files or run chart checks.",
+      "result": "Generated chart, rendered diff preview or dependency/lint result appears.",
+      "boundary": "Kubernetes cluster browsing does not cover Helm template rendering or chart lifecycle.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/helm.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-MARKDOWN-EDITOR",
+      "sourceSlug": "markdown.html",
+      "entry": "Project Markdown file and Markdown settings.",
+      "input": "Edit/preview Markdown, choose layout, follow links, find heading uses and rename headings.",
+      "result": "Preview and semantic navigation/refactoring respond to content; Ctrl+B toggles bold in prose.",
+      "boundary": "Plain file editing or generic Ctrl+B navigation does not establish Markdown-specific preview, links or heading model.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/markdown.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-RSYNC-SFTP-SYNC",
+      "sourceSlug": "settings-tools-rsync.html",
+      "entry": "Settings > Tools > Rsync for SFTP connection.",
+      "input": "Configure/test rsync and ssh executables, then enable eligible transfer synchronization.",
+      "result": "Bulk transfer uses rsync while ordinary remote browsing/deletion remains SFTP.",
+      "boundary": "General remote file operations do not include rsync transport setup, options or Windows tool prerequisites.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-rsync.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-TERRAFORM-HCL",
+      "sourceSlug": "terraform.html",
+      "entry": "Settings > Plugins > Terraform and HCL; Tools > Terraform Tools; project New > Terraform File.",
+      "input": "Install plugin, detect/test CLI and author Terraform/HCL files with template navigation.",
+      "result": "HCL-specific completion/navigation and Terraform execution become available when prerequisites pass.",
+      "boundary": "Generic project file or YAML support does not cover HCL schema, Terraform workspaces/stacks/tests and CLI settings.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/terraform.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-VAGRANT-OPTIONAL",
+      "sourceSlug": "vagrant-support.html",
+      "entry": "Settings > Tools > Vagrant and project Terminal/Vagrantfile.",
+      "input": "Set executable/provider/boxes, initialize file and invoke VM lifecycle commands.",
+      "result": "The configured Vagrant instance starts, connects, pauses, reloads, halts or is destroyed.",
+      "boundary": "Terminal alone does not provide IDE Vagrant settings and box management; official plugin text is internally inconsistent and needs observation.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/vagrant-support.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-BACKGROUND-IMAGE",
+      "sourceSlug": "setting-background-image.html",
+      "entry": "Settings > Appearance & Behavior > Appearance > Background Image.",
+      "input": "Choose image URL/path, opacity/scale/placement and editor/tool/window/project scope or clear.",
+      "result": "The requested background renders or is removed in the selected scope.",
+      "boundary": "Theme/color settings do not capture background image source, preview, scoped application and clearing.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/setting-background-image.html"
+    },
+    {
+      "id": "DG-REQ-CAND-117-IDE-DATA-DIRECTORIES",
+      "sourceSlug": "directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+      "entry": "Help > Diagnostic Tools > Special Files and Folders and custom properties.",
+      "input": "Inspect/open/copy config, cache, plugin and log paths; override supported paths and restart.",
+      "result": "Directory locations are discoverable and supported overrides take effect on restart.",
+      "boundary": "General log viewing and startup settings do not expose all data locations or their override/cleanup behavior.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+    }
+  ]
+}

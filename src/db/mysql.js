@@ -3,7 +3,9 @@ const {SchemaDesigner}=require('./schema-designer');
 const {SchemaObjectEditor}=require('./object-editor');
 
 const { performance } = require('node:perf_hooks');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
+const { validateDropSql } = require('./confirm-drop');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
@@ -30,6 +32,7 @@ const { normalizeRdsIam, validateRdsIamRoute, createRdsIamHandshake, handshakeTi
 const azureEntra = require('./azure-mysql-entra');
 const { normalizeWriteProtection, protectionError, requireConnectionMode, requireStatementScope,verifyCallableScope } = require('./write-protection');
 const { sessionLifecycle, initializationStatements } = require('./session-lifecycle');
+const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
 const MAX_RESULT_BYTES = 4 * 1024 * 1024;
 const METADATA_ID = '__rocketbrain_metadata__';
@@ -131,7 +134,7 @@ function newSession(id, readOnly, database) {
  * The SQL policy is not a sandbox for privileged server UDFs.
  */
 class MysqlService {
-  constructor(config, { createConnection, reportActivity, reportSession, mintIamToken, mintAzureToken } = {}) {
+  constructor(config, { createConnection, reportActivity, reportSession, mintIamToken, mintAzureToken, sharedSessionId = 'default' } = {}) {
     this._options = connectionOptions(config);
     this._sessionLifecycle = sessionLifecycle(config.sessionLifecycle);
     this._initialization = this._sessionLifecycle ? initializationStatements(this._sessionLifecycle.initialSql) : [];
@@ -164,8 +167,15 @@ class MysqlService {
     this._createConnection = createConnection || (options => require('mysql2').createConnection(options));
     this._reportActivity = reportActivity;
     this._reportSession = reportSession;
+    this._sessionContext = new AsyncLocalStorage();
+    this._sessionControl = sessionControl(config.sessionControl);
+    this._sharedSessionId = this._id(sharedSessionId);
     this._sessions = new Map([['default', newSession('default', this._defaultReadOnly, this._options.database)]]);
-    this._metadataSession = newSession(METADATA_ID, true, this._options.database);
+    if (this._sharedSessionId !== 'default') {
+      this._sessions.set(this._sharedSessionId, newSession(this._sharedSessionId, this._defaultReadOnly, this._options.database));
+    }
+    this._metadataSession = this._sessionControl === MODES.SINGLE_SHARED
+      ? this._sessions.get(this._sharedSessionId) : newSession(METADATA_ID, true, this._options.database);
     this._catalogConnections = new WeakMap();
     this._disposed = false; this._revision = 0;
     this._editor = new TableEditor(this);
@@ -195,6 +205,45 @@ class MysqlService {
         keepAliveChecks: session.lifecycle.keepAliveChecks, disconnectedByIdleTimeout: session.lifecycle.disconnectedByIdleTimeout } }) };
   }
   getSessionState(id = 'default') { return this._state(this._session(id)); }
+  getSessionControl() { return this._sessionControl; }
+  getPendingSessionControl() { return this._pendingSessionControl || null; }
+  clientSessionId(kind, clientId) {
+    return sessionOwner(this._sessionControl, kind, clientId, this._sharedSessionId);
+  }
+  applySessionControl(next, apply) {
+    this._assertOpen();
+    const change = sessionModeChange(this._sessionControl, next, apply);
+    if (!change.changed) return { state: 'unchanged', mode: this._sessionControl };
+    if (!change.disconnect) {
+      this._pendingSessionControl = change.next;
+      return { state: 'retained', mode: this._sessionControl, pendingMode: change.next };
+    }
+    const sessions = new Set([...this._sessions.values(), this._metadataSession]);
+    if ([...sessions].some(session => session.active || session.scriptRunning || session.pendingOperations || session.outcomeUnknown)) {
+      throw fail('ROCKETBRAIN_SESSION_BUSY', 'Finish active or uncertain database work before disconnecting sessions.');
+    }
+    const disconnected = [...sessions].filter(session => session.connected).map(session => ({
+      id: session.id, connectionId: session.connectionId, hadTransaction: Boolean(session.inTransaction)
+    }));
+    for (const session of sessions) {
+      if (session.connection) session.connection.destroy();
+      session.connection = null; session.connected = false; session.closed = true;
+      this._clearSessionTimers(session);
+      this._editor.invalidate(session.id);
+    }
+    this._scriptReviews.clear();
+    this._sessions = new Map([['default', newSession('default', this._defaultReadOnly, this._options.database)]]);
+    if (this._sharedSessionId !== 'default') {
+      this._sessions.set(this._sharedSessionId, newSession(this._sharedSessionId, this._defaultReadOnly, this._options.database));
+    }
+    this._sessionControl = change.next;
+    this._pendingSessionControl = undefined;
+    this._metadataSession = change.next === MODES.SINGLE_SHARED
+      ? this._sessions.get(this._sharedSessionId) : newSession(METADATA_ID, true, this._options.database);
+    this._catalogConnections = new WeakMap();
+    this._revision++;
+    return { state: 'disconnected', mode: change.next, disconnected };
+  }
   getMetadataSessionState() {
     this._assertOpen();
     return this._state(this._metadataSession);
@@ -224,7 +273,11 @@ class MysqlService {
       if (session.closed) throw new Error('This console session has been closed.');
       if (session.cancellationVersion !== cancellationVersion) throw fail('ROCKETBRAIN_CANCELLED', 'The queued console operation was cancelled before execution.');
       if (session.needsReconnect && !allowReconnect) throw fail('ROCKETBRAIN_RECONNECT_REQUIRED', 'This console lost its server session. Reconnect explicitly; temporary tables, variables and uncommitted changes cannot be restored.', { state: this._state(session) });
-      return operation();
+      const context = { session, active: true };
+      return this._sessionContext.run(context, async () => {
+        try { return await operation(); }
+        finally { context.active = false; }
+      });
     });
     const tracked=pending.finally(()=>{
       session.pendingOperations--;
@@ -434,6 +487,113 @@ class MysqlService {
       if (queryError) { queryError.state = this._state(session); throw queryError; }
       result.state = this._state(session); return result;
     });
+  }
+  async dropCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    validateDropSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Confirm Drop requires a current database object.');
+    const id = 'drop-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected object changed. Open Confirm Drop again.'); };
+    let opened = false, attempted = false, acknowledged = false, failure;
+    let result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const observed = await this.query(
+        'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
+        { sessionId: id, values: [schema, name], maxRows: 2, timeoutMs: 5000 });
+      const expected = kind === 'view' ? 'VIEW' : 'BASE TABLE';
+      if (observed.truncated || observed.rows.length !== 1 || observed.rows[0][0] !== expected) {
+        throw Error('The server object type or identity changed. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      acknowledged = true;
+    } catch (error) {
+      failure = error;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return result;
+  }
+  async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    const { validateCreateSql } = require('./confirm-create');
+    validateCreateSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Create requires a current data source.');
+    const id = 'create-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected data source changed. Open Create again.'); };
+    const lookup = kind === 'view'
+      ? ['SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?', [schema, name]]
+      : ['SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [name]];
+    let opened = false, attempted = false, acknowledged = false, failure, result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const before = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (before.truncated || before.rows.length) {
+        throw Error('The server object already exists. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      if (kind === 'view') {
+        result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      } else {
+        // General SQL consoles intentionally forbid database administration.
+        // This explicit path accepts only the narrow, validated CREATE target.
+        const session = this._session(id);
+        result = await this._enqueue(session, async () => {
+          await this._ensureConnection(session);
+          let response, error;
+          try {
+            response = await this._stream(session, sql, [], { maxRows: 1, timeoutMs: 15000 },
+              true, { category: 'schema', operation: 'CREATE ' + kind.toUpperCase() });
+          } catch (caught) { error = caught; }
+          if (session.connected) {
+            try { await this._refreshState(session); }
+            catch (caught) {
+              session.outcomeUnknown = true;
+              if (!error) error = caught;
+            }
+          }
+          this._editor.invalidate(session.id);
+          if (error) throw error;
+          return response;
+        });
+      }
+      acknowledged = true;
+      check();
+      const after = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (after.truncated || after.rows.length !== 1 ||
+          (kind === 'view' && after.rows[0][0] !== 'VIEW') ||
+          (kind !== 'view' && String(after.rows[0][0]).toLowerCase() !== name.toLowerCase())) {
+        throw Object.assign(Error('The statement finished, but the created object could not be verified. Refresh Database Explorer before retrying.'),
+          { outcomeUnknown: true });
+      }
+    } catch (error) {
+      failure = error;
+      if (attempted && acknowledged) failure.outcomeUnknown = true;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return { ...result, verified: true };
   }
   async _scriptContext(session){
     await this._ensureConnection(session);
@@ -666,7 +826,9 @@ class MysqlService {
   }
   async runProcedureCall(review, inputs, { guard, signal, maxRows = 500, timeoutMs = 10000 } = {}) {
     const bounded = limits({ maxRows, timeoutMs });
-    if (review?.object?.kind === 'package-function') return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    if (['package-function', 'function'].includes(review?.object?.kind)) {
+      return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    }
     return this._withRoutineSession(async (session, query, check) => {
       let invoked = false, committed = false;
       try {
@@ -713,7 +875,7 @@ class MysqlService {
   }
   async _runPackageFunction(review, inputs, { guard, signal, timeoutMs }) {
     if (this._writeProtection) {
-      throw protectionError('Package function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
+      throw protectionError('Function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
     }
     const bounded = { maxRows: 1, timeoutMs };
     return this._withRoutineSession(async (session, query, check) => {
@@ -741,8 +903,8 @@ class MysqlService {
         if (result.truncated || result.columns.length !== 1 || result.columns[0] !== 'return_value' || result.rows.length !== 1 || result.rows[0].length !== 1)
           throw routineCall.fail('FUNCTION_RESULT', 'The package function did not return one scalar value.');
         const outputParameters = await routineCall.readProcedureOutputs(sql => capture(sql, [], 'SELECT'), outputs);
+        result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'function return');
         if (before.returnSql) {
-          result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'package function return');
           result.warningCount += invocation.warningCount;
           result.durationMs += invocation.durationMs;
         }
@@ -1293,6 +1455,13 @@ class MysqlService {
     this._editor.invalidate(id);
     for(const [reviewId,review]of this._scriptReviews)if(review.sessionId===id)this._scriptReviews.delete(reviewId);
     this._sessions.delete(id);
+    if (id === this._sharedSessionId &&
+        [MODES.SINGLE_SHARED, MODES.SHARED_INTROSPECTION].includes(this._sessionControl)) {
+      const replacement = newSession(id, this._defaultReadOnly, this._options.database);
+      this._sessions.set(id, replacement);
+      if (this._sessionControl === MODES.SINGLE_SHARED) this._metadataSession = replacement;
+      this._catalogConnections = new WeakMap();
+    }
   }
   serverTlsEvidence() {
     return this._metadataSession.connected ? this._metadataSession.tlsEvidence || null : null;
@@ -1301,16 +1470,21 @@ class MysqlService {
     const session = this._metadataSession;
     // Introspection owns no user state or writes. A requested refresh may open
     // a fresh metadata connection after loss; console sessions never do this.
+    if (session.needsReconnect && session === this._sessions.get(this._sharedSessionId)) {
+      throw fail('ROCKETBRAIN_RECONNECT_REQUIRED', 'The shared session lost its server connection. Reconnect it explicitly before refreshing metadata.');
+    }
     if (session.needsReconnect && !session.active) {
       session.needsReconnect = false; session.inTransaction = false; session.transactionState = 'idle';
     }
-    return this._enqueue(session, async () => {
+    const read = async () => {
       await this._ensureConnection(session);
       const result = await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: 10000 }, false,
         { category: 'metadata', operation: operationOf(sql) });
       if (result.truncated) throw new Error('The metadata exceeds the 5000-row or 4 MiB limit. Narrow the database scope.');
       await this._refreshState(session); return result;
-    });
+    };
+    const context = this._sessionContext.getStore();
+    return context?.active && context.session === session ? read() : this._enqueue(session, read);
   }
   routineArgumentTypes(target) {
     return require('./sql-routine-argument-metadata').readRoutineArgumentTypes(
@@ -1628,7 +1802,7 @@ class MysqlService {
     await this._schemaApplier.dispose();
     await this._schemaRecovery.dispose();
     this._scriptReviews.clear();
-    for (const session of [...this._sessions.values(), this._metadataSession]) {
+    for (const session of new Set([...this._sessions.values(), this._metadataSession])) {
       session.closed = true; this._lose(session, fail('ROCKETBRAIN_CLOSED', 'The MySQL connection has been closed.'));
     }
     this._sessions.clear(); this._options.password = '';

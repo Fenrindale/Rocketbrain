@@ -32,12 +32,549 @@ function browserRuntime() {
 
 const runtime = browserRuntime();
 
+test('Database Output opens one live query result in an editor tab and recovers its draft on close', async () => {
+  const posted = [], panels = [];
+  const uri = value => ({ path: value, toString: () => value });
+  const makePanel = () => {
+    const panel = { visible: true, webview: {
+      cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+      onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() {} }; },
+      postMessage(message) { panel.messages.push(message); return true; }
+    }, messages: [], onDidDispose(listener) { panel.onClose = listener; },
+    reveal() { panel.revealed = true; }, dispose() { panel.onClose?.(); } };
+    panels.push(panel);
+    return panel;
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    ViewColumn: { Active: 1 },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    commands: { executeCommand: async (...args) => { posted.push(args); } },
+    window: { createWebviewPanel: makePanel, showErrorMessage(message) { throw Error(message); } }
+  };
+  let host;
+  host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [] }, {
+    editAction(id, message) {
+      if (message.type === 'draftChanged') host.editState(id,
+        { hasDraft: message.count > 0, draftRevision: message.draftRevision });
+    }
+  });
+  const output = makePanel();
+  host.resolveWebviewView(output);
+  await output.receive({ type: 'ready' });
+  const id = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1,
+    edit: { modelId: 'people-1', table: 'people', columns: [{ name: 'id' }] } });
+  const inline = makePanel();
+  inline.inlineResultId = id;
+  inline.inlineVisible = inline.inlineReady = true;
+  host.inlineViews.set(id, inline);
+  host.inlineView = host.view = inline;
+  host.viewReady = true;
+  host.bindWebviewMessages(inline);
+  await inline.receive({ type: 'openResultInEditor', id, draftCount: 1, draftRevision: 1 });
+  assert.equal(panels.length, 2, 'an inline local edit cannot leave its webview before the draft message arrives');
+  await inline.receive({ type: 'openResultInEditor', id, draftCount: 0, draftRevision: 0 });
+  const detached = panels[2];
+  assert.equal(host.queryPanels.get(id).panel, detached);
+  assert.deepEqual(output.messages.findLast(message => message.type === 'results').visibleResultIds, []);
+  await detached.receive({ type: 'ready' });
+  assert.deepEqual(detached.messages.findLast(message => message.type === 'results').visibleResultIds, [id]);
+  await output.receive({ type: 'closeResult', id });
+  assert.equal(host.hasResult(id), true, 'the hidden Output surface cannot close the editor-owned result');
+  const draft = { modelId: 'people-1', revision: 1, updates: [['row-1', { id: 2 }]], deletes: [], inserts: [] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 1, localDraft: draft });
+  assert.equal(host.history.find(item => item.id === id).hasDraft, true);
+  detached.dispose();
+  assert.equal(host.queryPanels.has(id), false);
+  assert.equal(host.history.find(item => item.id === id).draftRecoveryPending, true);
+  assert.deepEqual(output.messages.findLast(message => message.type === 'results').visibleResultIds, undefined);
+  assert.deepEqual(host.history.find(item => item.id === id).localDraft, draft);
+  const lastDraft = { ...draft, revision: 2, updates: [['row-1', { id: 3 }]] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 2, localDraft: lastDraft });
+  assert.deepEqual(host.history.find(item => item.id === id).localDraft, lastDraft,
+    'a final draft message from the closing editor is retained for recovery');
+  host.releaseAllRetiredQueryPanels(id);
+});
+
+test('Closing an editable result tab accepts its first delayed draft and releases retired listeners', async () => {
+  const uri = value => ({ path: value, toString: () => value });
+  const panels = [];
+  let disposedListeners = 0;
+  const makePanel = () => {
+    const panel = { visible: true, webview: {
+      cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+      onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() { disposedListeners++; } }; },
+      postMessage() { return true; }
+    }, onDidDispose(listener) { panel.onClose = listener; },
+    dispose() { panel.onClose?.(); } };
+    panels.push(panel);
+    return panel;
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    ViewColumn: { Active: 1 },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    commands: { executeCommand: async () => {} },
+    window: { createWebviewPanel: makePanel, showErrorMessage(message) { throw Error(message); } }
+  };
+  let host;
+  host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [] }, {
+    editAction(id, message) {
+      if (message.type === 'draftChanged') host.editState(id,
+        { hasDraft: message.count > 0, draftRevision: message.draftRevision });
+    }
+  });
+  const output = makePanel();
+  host.resolveWebviewView(output);
+  await output.receive({ type: 'ready' });
+  const id = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1,
+    edit: { modelId: 'people-1', table: 'people', canEdit: true, columns: [{ name: 'id' }] } });
+  host.editState(id, { readOnly: false });
+  await output.receive({ type: 'openResultInEditor', id, draftCount: 0, draftRevision: 0 });
+  const detached = panels[1];
+  await detached.receive({ type: 'ready' });
+  detached.dispose();
+  const record = host.history.find(item => item.id === id);
+  assert.equal(record.draftRecoveryPending, true, 'closing waits for a queued final draft message');
+  assert.equal(host.retiredQueryPanels.get(id).has(detached), true);
+  const draft = { modelId: 'people-1', revision: 1, updates: [['row-1', { id: 2 }]], deletes: [], inserts: [] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 1, localDraft: draft });
+  assert.deepEqual(record.localDraft, draft);
+  assert.equal(record.hasDraft, true);
+  host.expireRetiredQueryPanel(id, detached);
+  assert.equal(host.retiredQueryPanels.has(id), false);
+  assert.equal(disposedListeners, 1, 'the disposed result listener is released');
+  assert.equal(record.draftRecoveryPending, true, 'the recovered edit still requires explicit resume or discard');
+
+  const second = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(second, { columns: ['id'], rows: [[2]], rowCount: 1,
+    edit: { modelId: 'people-2', table: 'people', canEdit: true, columns: [{ name: 'id' }] } });
+  host.editState(second, { readOnly: false });
+  await output.receive({ type: 'openResultInEditor', id: second, draftCount: 0, draftRevision: 0 });
+  const clean = panels[2];
+  await clean.receive({ type: 'ready' });
+  clean.dispose();
+  const cleanRecord = host.history.find(item => item.id === second);
+  assert.equal(cleanRecord.draftRecoveryPending, true);
+  host.expireRetiredQueryPanel(second, clean);
+  assert.equal(cleanRecord.draftRecoveryPending, undefined, 'a clean tab becomes usable when the grace window ends');
+  assert.equal(host.retiredQueryPanels.has(second), false);
+  assert.equal(disposedListeners, 2);
+
+  const third = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(third, { columns: ['id'], rows: [[3]], rowCount: 1 });
+  await output.receive({ type: 'openResultInEditor', id: third, draftCount: 0, draftRevision: 0 });
+  const closed = panels[3];
+  await closed.receive({ type: 'ready' });
+  await closed.receive({ type: 'closeResult', id: third });
+  assert.equal(host.hasResult(third), false);
+  assert.equal(host.queryPanels.has(third), false);
+  assert.equal(disposedListeners, 3, 'closing the result also releases its panel listener');
+});
+
+test('Editor result bridge retains a separate grid per SQL result and blocks location changes with drafts', async () => {
+  let location = 'editor', active = 'file:///one.sql', sqlChanged;
+  const calls = [], copiedPlans = [], openedPlans = [], handlers = new Map();
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { get activeTextEditor() { return { document: { uri: uri(active) } }; } },
+    env: { clipboard: { writeText: text => copiedPlans.push(text) } },
+    workspace: { isTrusted: true,
+      onDidChangeTextDocument(handler) { sqlChanged = handler; return { dispose() {} }; },
+      getConfiguration: () => ({ get(key, fallback) {
+      if (key === 'showResultsIn') return location;
+      if (key === 'openResultsInNewTab') return false;
+      return fallback;
+    }, update(key, value) { if (key === 'showResultsIn') location = value; } }) },
+    commands: { registerCommand(id, handler) { handlers.set(id, handler); return { dispose() {} }; },
+      async executeCommand(id, value) {
+        calls.push([id, value]);
+        if (id === 'rocketbrain.desktop.inlineResults.open') return {
+          script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+          cspSource: "'self' https://webview.test" };
+        return true;
+      } },
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  const query = (name, sql) => {
+    const id = host.begin(sql, name, { sessionId: name, queryEditor: { uri: active, afterLineNumber: 2 } });
+    host.finish(id, { columns: ['value'], rows: [[id]], rowCount: 1 });
+    return id;
+  };
+  const first = query('one', 'SELECT 1');
+  assert.equal(await host.show({ uri: active, afterLineNumber: 2 }), undefined);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, message: { type: 'ready' } });
+  assert.equal(calls.filter(([id]) => id === 'rocketbrain.desktop.inlineResults.setHtml').length, 1);
+  const panelMessages = [];
+  const panel = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() {} }; },
+    postMessage(message) { panelMessages.push(message); return true; }
+  } };
+  host.resolveWebviewView(panel);
+  await panel.receive({ type: 'ready' });
+  host.editState(first, { hasDraft: true });
+  const secondUri = 'file:///two.sql';
+  active = secondUri;
+  const second = query('two', 'SELECT 2');
+  assert.equal(panelMessages.findLast(message => message.type === 'databaseOutput')?.entries.at(-1)?.id, second,
+    'Database Output keeps receiving the execution log while the grid is in Editor');
+  assert.equal(panelMessages.findLast(message => message.type === 'results')?.outputOnly, true,
+    'the visible Database Output panel is log-only while Editor owns the editable grid');
+  host.queryPlans.push({ id: 'plan-two', raw: 'PLAN TWO' });
+  host.openQueryPlanDiagram = async id => openedPlans.push(id);
+  await panel.receive({ type: 'copyDatabasePlan', id: 'plan-two' });
+  await panel.receive({ type: 'openDatabasePlanDiagram', id: 'plan-two' });
+  await panel.receive({ type: 'manageDatabaseSessions' });
+  assert.deepEqual(copiedPlans, ['PLAN TWO']);
+  assert.deepEqual(openedPlans, ['plan-two']);
+  assert.ok(calls.some(([id]) => id === 'rocketbrain.manageSessions'));
+  await panel.receive({ type: 'reviewChanges', id: second });
+  await panel.receive({ type: 'closeResult', id: second });
+  assert.equal(host.hasResult(second), true, 'an inactive Output panel cannot mutate results');
+  await host.focusDatabaseOutput();
+  assert.equal(host.view, host.inlineView, 'Alt+8 keeps the inline grid authoritative');
+  assert.equal(host.inlineVisible, true, 'the inline draft is not hidden by Database Output');
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  assert.ok(panelMessages.some(message => message.type === 'focusDatabaseOutput'));
+  await panel.receive({ type: 'clearDatabaseOutput' });
+  assert.equal(host.databaseOutput.snapshot().length, 0, 'the visible panel can clear its log directly');
+  host.followQueryEditor({ document: { uri: uri(secondUri) } });
+  await new Promise(resolve => setImmediate(resolve));
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: second,
+    message: { type: 'ready' } });
+  const snapshots = calls.filter(([id, payload]) => id === 'rocketbrain.desktop.inlineResults.postMessage' &&
+    payload?.message?.type === 'results').map(([, payload]) => payload);
+  assert.deepEqual(snapshots.at(-1).message.history.map(item => item.id), [first, second],
+    'the webview retains both records so it does not prune a draft for the hidden file');
+  assert.deepEqual(snapshots.at(-1).message.visibleResultIds, [second]);
+  assert.equal(snapshots.at(-1).resultId, second);
+  assert.equal(calls.filter(([id]) => id === 'rocketbrain.desktop.inlineResults.setHtml').length, 2,
+    'switching files creates a separate grid while retaining the first grid and its local edit state');
+  sqlChanged({ document: { uri: uri(secondUri) }, contentChanges: [{
+    range: { start: { line: 0 }, end: { line: 0 } }, text: '\n' }] });
+  assert.equal(host.queryEditors.get(host.history.find(item => item.id === second)).afterLineNumber, 3,
+    'an inserted line above the SQL updates its retained inline anchor');
+  assert.equal(host.canChangeLocation('services'), false);
+  assert.equal(host.canChangeLocation('databaseOutput'), false);
+  assert.equal(host.canChangeLocation('editor'), true);
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: 'untrusted',
+    message: { type: 'closeResult', id: second } });
+  assert.equal(host.hasResult(second), true, 'a command caller without the current webview token cannot forge a grid action');
+  location = 'services'; host.onResultsLocationChanged();
+  assert.equal(location, 'editor', 'a direct setting edit is reverted while a draft is held in the inline webview');
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken,
+    message: { type: 'closeResult', id: second } });
+  assert.equal(host.hasResult(second), false, 'the inline Close Result action closes its selected tab');
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true,
+    'closing another file result keeps its staged draft');
+  assert.ok(calls.some(([id]) => id === 'rocketbrain.desktop.inlineResults.hide'),
+    'closing the last result in the active file removes its inline zone');
+});
+
+test('Editor stacks two statement results in one SQL file without sharing drafts or message authority', async () => {
+  const calls = [], handlers = new Map();
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { activeTextEditor: { document: { uri: uri('file:///stack.sql') } } },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get(key, fallback) {
+      if (key === 'showResultsIn') return 'editor';
+      if (key === 'openResultsInNewTab') return false;
+      return fallback;
+    } }) },
+    commands: { registerCommand(id, handler) { handlers.set(id, handler); return { dispose() {} }; },
+      async executeCommand(id, value) {
+        calls.push([id, value]);
+        if (id === 'rocketbrain.desktop.inlineResults.open') return {
+          script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+          cspSource: "'self' https://webview.test" };
+        return true;
+      } },
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  host.resultsLocation();
+  const run = (sql, afterLineNumber) => {
+    const owner = { uri: 'file:///stack.sql', afterLineNumber };
+    const id = host.begin(sql, 'MySQL console', { sessionId: 'same-session', queryEditor: owner });
+    host.finish(id, { columns: ['value'], rows: [[id]], rowCount: 1 });
+    return { id, owner };
+  };
+  const first = run('SELECT 1', 2);
+  await host.show(first.owner, first.id);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: first.id,
+    message: { type: 'ready' } });
+  const second = run('SELECT 2', 5);
+  assert.deepEqual(host.history.map(item => item.id), [first.id, second.id],
+    'a different SQL statement retains the preceding result even when tab reuse is enabled');
+  await host.show(second.owner, second.id);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: second.id,
+    message: { type: 'ready' } });
+  const opens = calls.filter(([id]) => id === 'rocketbrain.desktop.inlineResults.open').map(([, value]) => value);
+  assert.deepEqual(opens.map(value => [value.resultId, value.afterLineNumber]), [[first.id, 2], [second.id, 5]]);
+  const snapshots = calls.filter(([id, value]) => id === 'rocketbrain.desktop.inlineResults.postMessage' &&
+    value?.message?.type === 'results').map(([, value]) => value);
+  assert.deepEqual(snapshots.findLast(value => value.resultId === first.id)?.message.visibleResultIds, [first.id]);
+  assert.deepEqual(snapshots.findLast(value => value.resultId === second.id)?.message.visibleResultIds, [second.id]);
+  host.editState(first.id, { hasDraft: true });
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: first.id,
+    message: { type: 'selectResult', id: first.id } });
+  assert.equal(host.selectedResultId, first.id, 'clicking the first grid selects its own result');
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: first.id,
+    message: { type: 'closeResult', id: second.id } });
+  assert.equal(host.hasResult(second.id), true, 'one grid cannot close another grid through a forged result id');
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, resultId: second.id,
+    message: { type: 'closeResult', id: second.id } });
+  assert.equal(host.hasResult(second.id), false);
+  assert.equal(host.history.find(item => item.id === first.id).hasDraft, true);
+  assert.ok(host.inlineViews.has(first.id));
+  assert.equal(host.inlineViews.has(second.id), false);
+  assert.ok(calls.some(([id, value]) => id === 'rocketbrain.desktop.inlineResults.dispose' && value === second.id));
+});
+
+test('per-file In-Editor Results toggles independently and retains another SQL file draft', async () => {
+  const values = new Map(), calls = [];
+  let globalLocation = 'databaseOutput', active = 'file:///first.sql';
+  const uri = value => ({ path: value, toString: () => value });
+  const workspaceState = {
+    get(key, fallback) { return values.get(key) ?? fallback; },
+    async update(key, value) { values.set(key, value); }
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { get activeTextEditor() { return { document: { uri: uri(active) } }; } },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get(key, fallback) {
+      return key === 'showResultsIn' ? globalLocation : fallback;
+    } }) },
+    commands: { registerCommand() { return { dispose() {} }; }, async executeCommand(id, value) {
+      calls.push([id, value]);
+      if (id === 'rocketbrain.desktop.inlineResults.open') return {
+        script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+        cspSource: "'self' https://webview.test" };
+      return true;
+    } }
+  };
+  const context = () => ({ extensionUri: uri('file:///extension'), subscriptions: [], workspaceState });
+  const host = new ResultsView(vscode, context());
+  const run = (name, sql) => {
+    const id = host.begin(sql, name, { sessionId: name, queryEditor: { uri: active, afterLineNumber: 2 } });
+    host.finish(id, { columns: ['value'], rows: [[name]], rowCount: 1 });
+    return id;
+  };
+  const first = run('first', 'SELECT 1');
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  await host.setInEditorForFile(active, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.resultsLocation(active), 'editor');
+  assert.ok(host.inlineViews.has(first));
+  host.editState(first, { hasDraft: true });
+
+  active = 'file:///second.sql';
+  host.followQueryEditor(vscode.window.activeTextEditor);
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  const second = run('second', 'SELECT 2');
+  await host.setInEditorForFile(active, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(host.inlineViews.has(second));
+  host.editState(second, { hasDraft: true });
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  await assert.rejects(host.setInEditorForFile(active, false), /pending result changes/);
+  host.editState(second, { hasDraft: false });
+  await host.setInEditorForFile(active, false);
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  assert.equal(host.inlineViews.get(second).inlineVisible, false);
+  assert.ok(calls.some(([id]) => id === 'rocketbrain.desktop.inlineResults.hide'));
+  const panelMessages = [];
+  host.panelView = { webview: { postMessage(message) { panelMessages.push(message); } } };
+  host.send();
+  assert.deepEqual(panelMessages.at(-1).visibleResultIds, [second],
+    'the ordinary tool window cannot act on an inline grid draft from another file');
+
+  host.editState(second, { hasDraft: true });
+  active = 'file:///third.sql';
+  await assert.rejects(host.setInEditorForFile(active, true), /tool window/,
+    'a retained but disabled inline view must not let another file hide its panel draft');
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  host.editState(second, { hasDraft: false });
+
+  active = 'file:///first.sql';
+  host.followQueryEditor(vscode.window.activeTextEditor);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.resultsLocation(active), 'editor');
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  assert.ok(host.inlineViews.get(first).inlineVisible);
+  await assert.rejects(host.setInEditorForFile(active, false), /pending result changes/);
+  const reopened = new ResultsView(vscode, context());
+  assert.equal(reopened.resultsLocation('file:///first.sql'), 'editor');
+  assert.equal(reopened.resultsLocation('file:///second.sql'), 'databaseOutput');
+
+  globalLocation = 'editor';
+  const globallyInline = new ResultsView(vscode, context());
+  await globallyInline.setInEditorForFile('file:///third.sql', false);
+  assert.equal(globallyInline.resultsLocation('file:///third.sql'), 'databaseOutput');
+  assert.equal(globallyInline.resultsLocation('file:///fourth.sql'), 'editor');
+  await globallyInline.setInEditorForFile('file:///third.sql', true);
+  assert.equal(globallyInline.fileResultsLocations.has('file:///third.sql'), false,
+    'returning to the global default removes the per-file override');
+
+  globalLocation = 'databaseOutput';
+  active = 'file:///tool-window.sql';
+  const toolWindow = new ResultsView(vscode, context());
+  const toolResult = toolWindow.begin('SELECT 3', 'tool window', { sessionId: 'tool-window',
+    queryEditor: { uri: active, afterLineNumber: 2 } });
+  toolWindow.finish(toolResult, { columns: ['value'], rows: [[3]], rowCount: 1 });
+  toolWindow.editState(toolResult, { hasDraft: true });
+  toolWindow.panelView = { webview: { postMessage() {} } };
+  active = 'file:///new-file.sql';
+  await assert.rejects(toolWindow.setInEditorForFile(active, true), /tool window/,
+    'a panel draft cannot be hidden by another file enabling its first inline grid');
+  assert.equal(toolWindow.resultsLocation(active), 'databaseOutput');
+});
+
+test('inline grid keeps a staged row while another SQL file and Output are shown',
+  { skip: runtime.skip, timeout: 15000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', async route => {
+      const name = path.posix.basename(new URL(route.request().url()).pathname);
+      if (name !== 'results.js' && name !== 'results.css') return route.abort();
+      await route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8') });
+    });
+    const host = new ResultsView({ Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) } },
+      { extensionUri: '/virtual', subscriptions: [] });
+    const view = { webview: { cspSource: 'https://rocketbrain.test',
+      asWebviewUri: value => `https://rocketbrain.test/assets/${path.posix.basename(value)}` } };
+    host.buildWebview(view, 'inline');
+    await page.evaluate(() => {
+      window.__sent = [];
+      window.acquireVsCodeApi = () => ({ postMessage: value => window.__sent.push(value) });
+    });
+    await page.setContent(view.webview.html, { waitUntil: 'networkidle' });
+    const first = { id: 1, sql: 'SELECT id, label FROM one', source: 'one', state: 'done', readOnly: false,
+      result: { columns: ['id', 'label'], rows: [[1, 'before']], rowCount: 1,
+        state: { connected: true, readOnly: false, autocommit: false },
+        edit: { modelId: 'one-model', table: 'one', canEdit: true, rowIds: ['row-one'],
+          columns: [{ name: 'id', type: 'int', editable: false },
+            { name: 'label', type: 'varchar(40)', editable: true }] } } };
+    const second = { id: 2, sql: 'SELECT 2', source: 'two', state: 'done', readOnly: true,
+      result: { columns: ['value'], rows: [[2]], rowCount: 1 } };
+    const send = (visibleResultIds, outputOnly = false) => page.evaluate(payload =>
+      window.dispatchEvent(new MessageEvent('message', { data: payload })),
+      { type: 'results', history: [first, second], visibleResultIds,
+        selectedResultId: visibleResultIds[0], outputOnly });
+    await send([1]);
+    await page.locator('#add-row').click();
+    await page.waitForFunction(() => window.__sent.some(message => message.type === 'draftChanged' && message.id === 1 && message.count === 1));
+    assert.match(await page.locator('#draft-count').textContent(), /1 staged row changes/);
+    await send([2]);
+    assert.equal(await page.locator('#query-result-1').count(), 0);
+    assert.equal(await page.locator('#query-result-2').count(), 1);
+    await send([1], true);
+    assert.equal(await page.locator('#add-row').isVisible(), false, 'Database Output is log-only in Editor mode');
+    await send([1]);
+    assert.match(await page.locator('#draft-count').textContent(), /1 staged row changes/,
+      'the staged edit survives a different file and the separate Output pane');
+  });
+
+test('Editor defers its first inline grid while an unanchored panel result owns a draft', async () => {
+  let panelReady;
+  const commands = [];
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    workspace: { getConfiguration: () => ({ get: (key, fallback) =>
+      key === 'showResultsIn' ? 'editor' : fallback }) },
+    window: { activeTextEditor: { document: { uri: uri('file:///other.sql') } } },
+    commands: { async executeCommand(id) {
+      commands.push(id);
+      if (id === 'rocketbrain.desktop.inlineResults.open') return {
+        script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+        cspSource: "'self' https://webview.test" };
+      return true;
+    } }
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  const panel = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage(handler) { panelReady = handler; return { dispose() {} }; },
+    postMessage() { return true; }
+  } };
+  host.resolveWebviewView(panel);
+  await panelReady({ type: 'ready' });
+  await host.show();
+  const first = host.begin('SELECT id FROM writable_table', 'writable console', {
+    readOnly: false, queryEditor: { uri: 'file:///original.sql' }, sessionId: 'writable' });
+  host.finish(first, { columns: ['id'], rows: [[1]], edit: { modelId: 'writable-result' } });
+  host.editState(first, { hasDraft: true });
+  const anchor = { uri: 'file:///other.sql', afterLineNumber: 2 };
+  const second = host.begin('SELECT 2', 'read-only console', { queryEditor: anchor, sessionId: 'read-only' });
+  host.finish(second, { columns: ['value'], rows: [[2]] });
+  await host.show(anchor);
+  assert.equal(host.inlineView, null, 'the second query cannot replace the panel webview that owns a draft');
+  assert.equal(host.view, panel);
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  assert.equal(commands.filter(id => id === 'rocketbrain.desktop.inlineResults.open').length, 0);
+  const retained = host.history.find(item => item.id === first);
+  retained.readOnly = true;
+  host.editState(first, { hasDraft: false });
+  await host.show(anchor);
+  assert.ok(host.inlineView, 'Editor can become active after the panel result is no longer protected');
+  assert.equal(commands.filter(id => id === 'rocketbrain.desktop.inlineResults.open').length, 1);
+});
+
+test('a newly running anchored query can create its first Editor grid while Output is already open', async () => {
+  const calls = [];
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { activeTextEditor: { document: { uri: uri('file:///console.sql') } } },
+    workspace: { getConfiguration: () => ({ get: (key, fallback) =>
+      key === 'showResultsIn' ? 'editor' : fallback }) },
+    commands: { async executeCommand(id, request) { calls.push([id, request]);
+      if (id === 'rocketbrain.desktop.inlineResults.open') return {
+        script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+        cspSource: "'self' https://webview.test" };
+      return true;
+    } },
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  const panel = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage() { return { dispose() {} }; }, postMessage() { return true; }
+  } };
+  host.resolveWebviewView(panel);
+  const anchor = { uri: 'file:///console.sql', afterLineNumber: 2 };
+  const id = host.begin('SELECT 1', 'MySQL console', { queryEditor: anchor, sessionId: 'console' });
+  assert.equal(host.history.find(item => item.id === id).state, 'running');
+  await host.show(anchor, id);
+  assert.ok(host.inlineViews.has(id), 'the new running record does not count as a pre-existing panel draft');
+  assert.ok(calls.some(([name, value]) => name === 'rocketbrain.desktop.inlineResults.open' && value.resultId === id));
+});
+
 test('DataGrip query result setting reuses an unpinned tab per SQL editor and session', () => {
   let newTabs = false;
   const closed = [];
   const vscode = { workspace: { getConfiguration(section) {
     assert.equal(section, 'rocketbrain.database');
-    return { get(key, fallback) { assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback; } };
+    return { get(key, fallback) {
+      if (key === 'activateOutputOnlyForSelectedFile') return true;
+      if (key === 'showResultsIn') return 'databaseOutput';
+      if (key.startsWith('dataEditor.')) return fallback;
+      assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback;
+    } };
   } } };
   const host = new ResultsView(vscode, { subscriptions: [] }, { resultClosed: id => closed.push(id) });
   const editor = { uri: 'file:///console.sql' };
@@ -297,7 +834,7 @@ test('actual result Webview renders database values as text and routes history/c
   await lastPost;
   assert.equal(await page.locator('#copy').isDisabled(), true);
   assert.equal(await page.locator('#export').isDisabled(), true);
-  assert.equal(await page.getByRole('button', { name: 'Show Result SQL' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).count(), 0);
 
   const attack = '<img src="https://attacker.invalid/steal" onerror="window.__xss=true">';
   const heading = '<svg onload="window.__xss=true">column</svg>';
@@ -307,6 +844,19 @@ test('actual result Webview renders database values as text and routes history/c
     fields: [253, 6, 253, 253].map(type => ({ type, characterSet: 45 })), rowCount: 1, truncated: true, durationMs: 2.35 };
   host.finish(firstId, firstResult);
   await lastPost;
+
+  await t.test('Open in Editor Tab button uses the current completed result', async () => {
+    let opened;
+    const original = host.openQueryPanel;
+    host.openQueryPanel = id => { opened = id; };
+    try {
+      const button = page.getByRole('button', { name: 'Open in Editor Tab' });
+      assert.equal(await button.isEnabled(), true);
+      await button.click();
+      await lastPost;
+      assert.equal(opened, firstId);
+    } finally { host.openQueryPanel = original; }
+  });
 
   await t.test('a narrow Database Output panel keeps the first SQL row above its status footer', async () => {
     await page.setViewportSize({ width: 660, height: 300 });
@@ -404,20 +954,26 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#grid').isVisible(), true);
   });
 
-  await t.test('the result toolbar shows captured SQL as literal text without rerunning it', async () => {
-    const query = page.getByRole('region', { name: 'Captured query SQL' });
-    const show = page.getByRole('button', { name: 'Show Result SQL', exact: true });
-    const sent = await page.evaluate(() => window.__sent.length);
+  await t.test('the result SQL popup shows literal text and copies the selected capture', async () => {
+    const query = page.getByRole('dialog', { name: 'Query that produced this result' });
+    const show = page.getByRole('button', { name: 'SQL', exact: true });
     assert.equal(await query.isVisible(), false);
     await show.click();
+    assert.equal(await query.isVisible(), true);
     assert.equal(await query.locator('pre').textContent(), "SELECT '<payload>' AS test");
     assert.equal(await query.locator('payload').count(), 0);
-    assert.equal(await show.count(), 0);
-    const hide = page.getByRole('button', { name: 'Hide Result SQL', exact: true });
-    assert.equal(await hide.getAttribute('aria-expanded'), 'true');
-    await hide.click();
+    assert.equal(await query.getByRole('button', { name: 'Run Query Again' }).isDisabled(), true);
+    assert.equal(await query.getByRole('button', { name: 'Locate in Source' }).isDisabled(), true);
+    assert.equal(await show.getAttribute('aria-expanded'), 'true');
+    await query.getByRole('button', { name: 'Copy Query' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyResultSql'));
+    assert.equal(clipboard, "SELECT '<payload>' AS test");
     assert.equal(await query.isVisible(), false);
-    assert.equal(await page.evaluate(() => window.__sent.length), sent);
+    assert.equal(await show.getAttribute('aria-expanded'), 'false');
+    await show.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await query.isVisible(), false);
+    assert.equal(await show.evaluate(element => element === document.activeElement), true);
   });
 
   await t.test('copy/export buttons invoke the actual host handlers with the selected result and preserve CSV quoting', async () => {
@@ -505,6 +1061,7 @@ test('actual result Webview renders database values as text and routes history/c
     const before = await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left);
     await page.locator('#grid').evaluate(grid => { grid.scrollLeft = 200; });
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left), before);
+    await page.locator('#result-column-cancel').click();
 
     await page.locator('#export-format').selectOption('json');
     await page.locator('#export').click();
@@ -528,8 +1085,66 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(writes.at(-1).uri, '/virtual/query-results.sql');
     assert.ok(writes.at(-1).text.includes('INSERT INTO `example`.`output` (`a`, `b`, `c`, `d`) VALUES'));
     await page.locator('#export-format').selectOption('csv');
-    await page.locator('#result-column-reset').click();
     await page.locator('#result-columns').click();
+    await page.locator('#result-column-reset').click();
+    await page.locator('#result-column-restore-order').click();
+    await page.locator('#result-column-show-matching').click();
+    await page.getByRole('checkbox', { name: 'Pin column 4 formula' }).uncheck();
+    await page.locator('#result-column-cancel').click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  await t.test('Manage Columns searches, changes matching visibility, moves with Alt+Up, and header menu sizes columns', async () => {
+    const grid = page.locator('#grid');
+    await page.getByRole('button', { name: 'Manage Columns' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Manage Columns' });
+    await page.locator('#result-column-search').fill('details');
+    assert.equal(await dialog.getByRole('option').count(), 1);
+    await dialog.getByRole('button', { name: 'Hide Matching' }).click();
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'formula']);
+    assert.equal(await page.locator('#result-columns').evaluate(element => element.classList.contains('has-hidden-columns')), true);
+    await dialog.getByRole('button', { name: 'Show Matching' }).click();
+    const detail = dialog.getByRole('option', { name: 'details' });
+    await detail.click({ button: 'right' });
+    await dialog.getByRole('menuitem', { name: 'Copy Column Name' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyColumnInfo'));
+    assert.equal(clipboard, 'details');
+    await detail.focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'details', 'nullable', 'formula']);
+    await dialog.getByRole('button', { name: 'Restore Original Column Order' }).click();
+    await dialog.getByRole('button', { name: 'Hide Matching' }).click();
+    await detail.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await dialog.isVisible(), false);
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'details', 'formula']);
+
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Column header actions' });
+    await menu.getByRole('menuitem', { name: 'Pin Column', exact: true }).click();
+    assert.equal(await grid.locator('th.result-pinned').count(), 1);
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Unpin All Columns' }).click();
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Fit Columns to Window' }).click();
+    assert.ok(Number.parseInt(await grid.locator('thead th').nth(2).evaluate(element => element.style.width)) >= 96);
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Reset Columns Width' }).click();
+    assert.equal(await grid.locator('thead th').nth(2).evaluate(element => element.style.width), '');
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Manage Columns' }).click();
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
+    await page.locator('#result-columns').focus();
+    await page.keyboard.press('Control+F12');
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator('#result-columns').click();
+    await dialog.getByRole('checkbox', { name: `Pin column 1 ${heading}` }).check();
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Pin column 2 nullable' }).isDisabled(), true);
+    await dialog.getByRole('checkbox', { name: `Pin column 1 ${heading}` }).uncheck();
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
@@ -539,7 +1154,7 @@ test('actual result Webview renders database values as text and routes history/c
   await lastPost;
   await t.test('errors are text, clear the grid and disable result actions; history restores an earlier result', async () => {
     assert.equal(await page.locator('#message').textContent(), errorText);
-    assert.equal(await page.getByRole('button', { name: 'Show Result SQL' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).count(), 0);
     assert.equal(await page.locator('#message').getAttribute('class'), 'error');
     assert.equal(await page.locator('#message img').count(), 0);
     assert.equal(await page.evaluate(() => window.__errorXss), undefined);
@@ -566,10 +1181,11 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('thead th').nth(1).textContent(), 'empty');
     assert.equal(await page.locator('tbody tr').count(), 0);
     assert.equal(await page.locator('#copy').isDisabled(), false);
-    await page.getByRole('button', { name: 'Show Result SQL', exact: true }).click();
-    assert.equal(await page.locator('#result-sql-text').textContent(), 'SELECT 1 WHERE false');
+    await page.getByRole('button', { name: 'SQL', exact: true }).click();
+    assert.equal(await page.locator('#result-query-sql-text').textContent(), 'SELECT 1 WHERE false');
     await page.getByRole('tab', { name: `Result ${firstId}`, exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'Show Result SQL', exact: true }).getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.getByRole('dialog', { name: 'Query that produced this result' }).isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).getAttribute('aria-expanded'), 'false');
     await page.getByRole('tab', { name: `Result ${thirdId}`, exact: true }).click();
   });
 
@@ -666,6 +1282,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#result-columns').click();
     await page.getByRole('checkbox', { name: 'Show column 2 label' }).uncheck();
     await page.getByRole('checkbox', { name: 'Pin column 3 note' }).check();
+    await page.locator('#result-column-cancel').click();
     await cell.first().focus();
     await page.keyboard.press('Home');
     assert.equal(await focused.textContent(), 'Other');
@@ -676,7 +1293,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await cell.and(page.locator('[tabindex="0"]')).count(), 1);
   });
 
-  await t.test('Windows grid shortcuts submit staged cells and keep SQL preview optional', async () => {
+  await t.test('Windows grid shortcuts and revision-zero Documentation keep staged cells available', async () => {
     const catalogIdentity = { connection: 'grid-keys', database: 'sample', epoch: 1 };
     const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false, catalogIdentity });
     host.finish(id, { columns: ['id', 'label', 'note'], rows: [[1, 'Apple', 'First'], [2, 'Pear', 'Second']],
@@ -686,7 +1303,11 @@ test('actual result Webview renders database values as text and routes history/c
           { name: 'label', type: 'varchar(40)', editable: true, required: false },
           { name: 'note', type: 'varchar(40)', editable: true, nullable: true }
         ] } });
+    // Some retained result surfaces start at revision zero. Keep that value valid in both entry routes.
+    host.history.find(item => item.id === id).chart.revision = 0;
+    host.send();
     await lastPost;
+    assert.equal(host.history.find(item => item.id === id).chart.revision, 0);
     const grid = page.locator('#grid');
     const edited = (row, column) => grid.getByRole('button', { name: 'Edit row ' + row + ' column ' + column });
     const { keyboard } = page;
@@ -715,6 +1336,17 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Control+c');
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection'), id);
     assert.equal(clipboard, 'Second');
+    await keyboard.press('Control+q');
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'documentResultCell'), id);
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+      resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
+      rowNumber: 2, column: 2, columnName: 'note', columnType: 'varchar(40)',
+      sourceLabel: 'Grid shortcuts', value: 'Second' });
+    const selectedCell = host.history.find(item => item.id === id);
+    assert.throws(() => host.captureCellDocumentation(selectedCell, {
+      revision: selectedCell.chart.revision - 1, rowNumber: 2, column: 2,
+      modelId: 'grid-keys', rowId: 'two' }), /changed/);
+    assert.equal(await edited('one', 'note').count(), 1, 'grid remains after Documentation');
     const previousTrust = vscode.workspace.isTrusted;
     vscode.workspace.isTrusted = true;
     try {
@@ -722,6 +1354,7 @@ test('actual result Webview renders database values as text and routes history/c
       await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'openResultObjectDefinition'), id);
       assert.deepEqual(openedDefinition, { catalog: catalogIdentity, target: { schema: 'sample', name: 'grid_keys', column: 'note' } });
       assert.ok(!(await forwarded()).some(key => /^Key[BC]\//.test(key)));
+      assert.equal(await edited('one', 'note').count(), 1, 'grid remains after source action');
     } finally { vscode.workspace.isTrusted = previousTrust; }
     await edited('one', 'note').press('Control+Alt+n');
     assert.equal(await edited('one', 'note').textContent(), 'NULL');
@@ -745,9 +1378,19 @@ test('actual result Webview renders database values as text and routes history/c
     assert.notEqual(await focusedMenuItem.textContent(), initialMenuFocus);
     await keyboard.press('Escape');
 
+    await edited('one', 'label').press('Shift+F10');
+    await menu.getByRole('menuitem', { name: 'Open in Documentation Tool Window' }).click();
+    await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
+      message.type === 'documentResultCell').length === 2, id);
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+      resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
+      rowNumber: 1, column: 1, columnName: 'label', columnType: 'varchar(40)',
+      sourceLabel: 'Grid shortcuts', value: 'Apple' });
+
     await edited('one', 'label').press('Control+F12');
-    assert.equal(await page.locator('#result-column-picker').isVisible(), true);
-    await page.locator('#result-column-choice').selectOption('2');
+    assert.equal(await page.getByRole('dialog', { name: 'Manage Columns' }).isVisible(), true);
+    await page.locator('#result-column-search').fill('note');
+    await page.getByRole('option', { name: 'note' }).focus();
     await keyboard.press('Control+Enter');
     assert.equal(await page.locator('#result-column-picker').isVisible(), true);
     await keyboard.press('Enter');
@@ -989,6 +1632,7 @@ test('actual result Webview renders database values as text and routes history/c
     await width.press('Tab');
     await page.waitForFunction(() => window.__completed.some(message =>
       message.type === 'saveLayout' && message.columns.some(column => column.name === 'label' && column.width === 245)));
+    await page.locator('#result-column-cancel').click();
     await lastPost;
     host.editState(id, { readOnly: true });
     await lastPost;
@@ -1528,6 +2172,20 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true');
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').getAttribute('role'), 'tabpanel');
+  const reruns = [];
+  host.rerunResultSql = async id => reruns.push(id);
+  const sqlButton = page.getByRole('button', { name: 'SQL', exact: true });
+  const sqlPopup = page.getByRole('dialog', { name: 'Query that produced this result' });
+  await sqlButton.click();
+  assert.equal(await sqlPopup.locator('pre').textContent(), 'SELECT 2');
+  await sqlPopup.getByRole('button', { name: 'Run Query Again' }).click();
+  await page.waitForFunction(() => window.__focusReturns === 1);
+  assert.deepEqual(reruns, [last]);
+  assert.equal(await sqlPopup.isVisible(), false);
+  await sqlButton.click();
+  await sqlPopup.getByRole('button', { name: 'Locate in Source' }).click();
+  await page.waitForFunction(() => window.__focusReturns === 2);
+  assert.deepEqual(sources.at(-1), { uri: 'file:/last.sql', viewColumn: 2 });
   const running = host.begin('SELECT SLEEP(4)', 'Second session', { cancelQuery: () => cancelled.push('Second session') });
   const cancel = page.getByRole('button', { name: 'Cancel Query' });
   await cancel.waitFor();
@@ -1559,4 +2217,44 @@ test('the selected result can return to its query while the result view reloads'
   await view.activateResult(secondId);
   await view.returnToQuery();
   assert.deepEqual(sources, [second, first, second]);
+});
+
+test('SQL popup rerun selects the captured statement in its original session and refuses ambiguous or stale sources', async () => {
+  const uri = 'file:/console.sql';
+  let source = 'SELECT 1;\nSELECT 2;\nSELECT 2;';
+  let session = 'console-a';
+  const commands = [];
+  const document = { uri: { toString: () => uri }, languageId: 'sql', version: 1, isClosed: false,
+    getText(selection) { return selection ? source.slice(selection.start.offset, selection.end.offset) : source; },
+    positionAt(offset) { return { offset, line: source.slice(0, offset).split('\n').length - 1 }; } };
+  const editor = { document };
+  const vscode = { workspace: { isTrusted: true }, window: { activeTextEditor: editor },
+    Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
+    commands: { async executeCommand(command, target) {
+      commands.push({ command, target, sql: document.getText(editor.selection) });
+    } } };
+  const host = new ResultsView(vscode, { workspaceState: { get() {} } }, {
+    focusQueryEditor: async owner => assert.equal(owner.uri, uri),
+    querySessionForEditor: () => session
+  });
+  const id = host.begin('SELECT 2;', 'MySQL', { sessionId: 'console-a',
+    queryEditor: { uri, afterLineNumber: 3 } });
+  host.finish(id, { columns: ['n'], rows: [[2]], rowCount: 1 });
+  await host.rerunResultSql(id);
+  assert.deepEqual(commands, [{ command: 'rocketbrain.runQuery', target: document.uri, sql: 'SELECT 2;' }]);
+  assert.equal(editor.selection.start.line, 2, 'the original line chooses one of the duplicate statements');
+  session = 'console-b';
+  await assert.rejects(host.rerunResultSql(id), /database session changed/);
+  assert.equal(commands.length, 1);
+  session = 'console-a';
+  source = 'SELECT 1;\nSELECT 3;';
+  document.version++;
+  await assert.rejects(host.rerunResultSql(id), /missing or ambiguous/);
+  assert.equal(commands.length, 1);
+  const longId = host.begin('SELECT ' + 'x'.repeat(4000), 'MySQL', { sessionId: 'console-a',
+    queryEditor: { uri } });
+  host.finish(longId, { columns: ['n'], rows: [[1]], rowCount: 1 });
+  assert.equal(host.history.find(item => item.id === longId).sqlTruncated, true);
+  await assert.rejects(host.rerunResultSql(longId), /cannot be rerun/);
+  assert.equal(commands.length, 1);
 });

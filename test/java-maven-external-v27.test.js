@@ -83,6 +83,19 @@ test('Maven rejects mismatched POM coordinates even with a matching digest and r
  assert.throws(()=>mavenBuild(root,{repository}),/custom Maven localRepository/);
 });
 
+test('Maven accepts a selected physical repository when settings identify that same repository', () => {
+ const {root,repository} = ownedReactor();
+ const settings = path.join(root,'selected-settings.xml');
+ fs.writeFileSync(settings, `<settings><localRepository>${repository}</localRepository></settings>`);
+ const build = mavenBuild(root,{repository,userSettings:settings});
+ assert.doesNotThrow(()=>build.externalModels.validate());
+ const other = path.join(root,'other');
+ fs.mkdirSync(other);
+ fs.writeFileSync(settings, `<settings><localRepository>${other}</localRepository></settings>`);
+ assert.throws(()=>build.externalModels.validate(),/custom Maven localRepository differs/);
+ assert.throws(()=>mavenBuild(root,{repository,userSettings:settings}),/custom Maven localRepository differs/);
+});
+
 test('Maven requires locally available POM origin metadata and rechecks it after preview', () => {
  const {root,repository,files} = ownedReactor();
  const model = files.get(library);

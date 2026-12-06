@@ -1,0 +1,783 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "baselineHead": "fa6cf9fedd65889cbbc4cfa98457fa8e1d6e3578",
+  "purpose": "Prioritize user-visible placements, dialogs, popups and configurable state beyond 46 selected P0 screen contracts without changing the canonical denominator.",
+  "inputs": [
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
+    "docs/workflow-screen-traceability-050.json",
+    "docs/idea-official-topic-census-20261205.json",
+    "docs/idea-official-body-digest-backfill-133.json",
+    "docs/idea-p1-traceability-gaps-131.json",
+    "docs/datagrip-official-topic-census-20261202.json",
+    "docs/datagrip-official-topic-overlay-20261205.json",
+    "docs/datagrip-priority-screen-flow-dedupe-20261205.json"
+  ],
+  "evidenceBoundary": {
+    "officialTopics": {
+      "idea": 1275,
+      "datagrip": 557
+    },
+    "interpretation": "Official documentation bodies and earlier topic triage identify candidates. They are not observations of the original installed GUI, proof of Rocketbrain behavior, or proof that unselected topics are already mapped.",
+    "selectionMethod": "Start with 103 IDEA workflow candidates and eight DataGrip priority articles, keep visible entry placement, popup/dialog or configurable resulting UI, compare against 46 P0 contracts and existing supplemental candidates, then classify by distinct flow rather than page count. Selection is prioritized, not exhaustive.",
+    "viewCustomizationGap": "View > Appearance must be paired for main-menu placement, toolbar, navigation bar, tool-window bars and status bar visibility where offered; toolbar context entry, action order in Settings > Appearance & Behavior > Menus and Toolbars, and persisted positions also require paired state-flow review in each product. A registered command or settings page alone does not satisfy placement and result parity.",
+    "sourceAssessment": "Targeted static search in package.json, src/**/*.js and desktop/workbench/rocketbrainTitlebar.ts plus inspected source routes only. No running application was used in this pass.",
+    "selectedP0ScreenContracts": 46,
+    "priorityMeaning": {
+      "1": "core project/build or destructive/database navigation dialog to pair first",
+      "2": "common editor or configurable UI flow to pair next",
+      "3": "specialized Spring framework flow to pair after core paths"
+    },
+    "acceptance": "A candidate becomes accepted only after paired original/Rocketbrain installed input and all seven screen gates; this overlay grants no acceptance."
+  },
+  "counts": {
+    "selectedReviewRows": 21,
+    "idea": 13,
+    "datagrip": 8,
+    "expandExistingOrSupplemental": 10,
+    "newScreenReviewCandidates": 11,
+    "sourceRouteOrMarkerLocated": 9,
+    "sourceLimitationLocated": 1,
+    "noDedicatedRouteLocatedInTargetedSearch": 11,
+    "pairedInstalledAcceptedGates": 0,
+    "canonicalDenominatorDelta": 0
+  },
+  "rows": [
+    {
+      "id": "DG-FLOW-136-CONFIRM-DROP-DIALOG",
+      "product": "DataGrip",
+      "title": "Confirm Drop dialog",
+      "priority": 1,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "9d3bf343496b5dc5f2d5fc13a2d178f5ec25ea7ab01b9d8d3fe8af632ef080ce",
+        "documentedEntryAndResult": "Explorer Object Actions > Drop or Delete opens Confirm Drop; editable SQL preview and IF EXISTS/CASCADE options are executed by OK."
+      },
+      "traceability": {
+        "priorCandidate": "DG-NEW-DROP-OBJECT",
+        "adjacentP0Ids": [
+          "P0-SCREEN-014",
+          "P0-SCREEN-019"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Explorer context menus and Create/Modify dialogs are covered; no canonical acceptance gate describes destructive Drop preview, cancel, or execution."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/db/database-explorer-actions-vscode.js",
+          "src/db/confirm-drop.js"
+        ],
+        "note": "Confirm Drop dialog and validation exist; current drop route is table/view based and installed parity is unverified.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In Database Explorer, select a table and view separately, use Object Actions > Drop, edit SQL/IF EXISTS/CASCADE, cancel, then open in console and execute."
+    },
+    {
+      "id": "DG-FLOW-136-GENERATING-CODE",
+      "product": "DataGrip",
+      "title": "Generate code",
+      "priority": 1,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "4743d96bd956fef23771dbd05ed82e90650a8aa68a3f750aa2c2094108bed30d",
+        "documentedEntryAndResult": "Code > Generate or Alt+Insert opens entity choices; a database-object action runs Scripted Extensions > Generate POJOs and asks for a Java output directory."
+      },
+      "traceability": {
+        "priorCandidate": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+        "adjacentP0Ids": [
+          "P0-SCREEN-014",
+          "P0-SCREEN-019"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Explorer New/context menus and Create/Modify schema editors do not test this Generate popup or Java file output."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "src/db/database-explorer-actions-vscode.js",
+          "src/db/pojo-source.js"
+        ],
+        "note": "Generate POJOs source route exists; full Code > Generate popup and installed parity are unverified.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Use Code > Generate / Alt+Insert and the database-object Generate POJOs action, select output directory, cancel and create, then inspect produced Java."
+    },
+    {
+      "id": "DG-FLOW-136-PROJECT-ANALYSIS",
+      "product": "DataGrip",
+      "title": "Project analysis",
+      "priority": 1,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "f5a6cc5e3faa2799522a57c11d2c5b106518b729264791f8d048677d1f10301c",
+        "documentedEntryAndResult": "Opening or cloning a project triggers status-bar analysis; clicking the status opens Processes, where analyzing can be paused and resumed."
+      },
+      "traceability": {
+        "priorCandidate": "DG-NEW-PROJECT-ANALYSIS",
+        "adjacentP0Ids": [
+          "P0-SCREEN-033"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Project New/Open acceptance ends with files attached and reopened; it does not test analysis progress, the Processes dialog, or pause/resume."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/db/project-analysis-vscode.js"
+        ],
+        "note": "Status action and Processes pause/resume source routes exist; installed placement and persistence are unverified.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open a DB project, click status-bar analysis progress, pause/resume it in Processes, exclude a file, then reopen."
+    },
+    {
+      "id": "DG-FLOW-136-REPORTING-CONNECTION-ISSUES",
+      "product": "DataGrip",
+      "title": "Report connection issues",
+      "priority": 1,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "d16e85649340a51165deac49304687982658ac72a5d6fa3bc86fc4bee3973b27",
+        "documentedEntryAndResult": "Data-source Diagnostics > Show JDBC Log Settings enables driver logging, chooses level/path, saves, and retries connection."
+      },
+      "traceability": {
+        "priorCandidate": "DG-CAND-HELP-DIAGNOSTICS",
+        "adjacentP0Ids": [
+          "P0-SCREEN-030"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Data Sources and Drivers acceptance covers connection failures and driver configuration, but no JDBC Log Settings dialog or diagnostic output."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "src/db/jdbc-vscode.js"
+        ],
+        "note": "JDBC Log Settings source exists but states raw messages, file output and custom configuration are unavailable for supported sources; other providers show disabled fields.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "On an active data source, use Diagnostics > Show JDBC Log Settings, set level/path, retry connection, and inspect log output."
+    },
+    {
+      "id": "DG-FLOW-136-REPORTING-DATABASE-OBJECTS-LIST-IN-THE-DATABASE-TREE-IS-NOT-ACCURATE",
+      "product": "DataGrip",
+      "title": "Database objects list in the database tree is not accurate",
+      "priority": 1,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "41cb74424fc1f2e084365da44ac7ff9b01a765e864df87e73da99f4490bedc4a",
+        "documentedEntryAndResult": "Data-source Diagnostics > Generate Introspector Diagnostic Files produces three files and a notification link to their directory."
+      },
+      "traceability": {
+        "priorCandidate": "DG-CAND-HELP-DIAGNOSTICS",
+        "adjacentP0Ids": [
+          "P0-SCREEN-014"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Database Explorer acceptance covers tree contents and refresh errors, but not diagnostic file generation or its notification link."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "src/db/database-explorer-actions-vscode.js",
+          "src/db/introspector-diagnostics.js"
+        ],
+        "note": "Source generates diagnostic files only for connected MySQL/MariaDB; installed flow is unverified.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "On an active data source, use Diagnostics > Generate Introspector Diagnostic Files, inspect three outputs and the notification directory link."
+    },
+    {
+      "id": "IDEA-CAND-110-001",
+      "product": "IntelliJ IDEA",
+      "title": "메뉴·툴바 항목 추가·이동·숨김·복원",
+      "priority": 1,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html",
+        "localRecord": "docs/idea-official-body-review-addendum-110.json",
+        "bodySha256": "c2813b8c43030e40009e467d87c784415b7e8fbef08ea9f001eceffe8175ddee",
+        "documentedEntry": "Open Settings > Appearance & Behavior > Menus and Toolbars or right-click the main toolbar.",
+        "documentedResult": "The chosen action appears at the configured menu or toolbar location."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-110-001",
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "note": "Menus and Toolbars settings and a Customize Toolbar button are present; installed placement and persistence are unverified.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Use View > Appearance to hide/show the main toolbar, right-click it to open Customize Toolbar, move one action, Apply, and confirm its position after restart."
+    },
+    {
+      "id": "IDEA-CAND-110-002",
+      "product": "IntelliJ IDEA",
+      "title": "파일 유형 연결·사용자 정의 유형",
+      "priority": 1,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html",
+        "localRecord": "docs/idea-official-body-review-addendum-110.json",
+        "bodySha256": "c6361b5590414662a8f64d548201d15e67713c5525ccac654505e7dfce634e54",
+        "documentedEntry": "Open Settings > Editor > File Types or the Register New File Type Association prompt for an unknown file.",
+        "documentedResult": "The file opens with the chosen type's parser, icon and editor behavior."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-110-002",
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "Targeted owned-source search found no dedicated association or custom file-type route.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open an unknown extension, use Register New File Type Association, then change the pattern in Settings > Editor > File Types and reopen the file."
+    },
+    {
+      "id": "IDEA-CAND-113-001",
+      "product": "IntelliJ IDEA",
+      "title": "JAR artifact wizard from modules with dependencies",
+      "priority": 1,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html",
+        "localRecord": "docs/idea-official-body-review-addendum-113.json",
+        "bodySha256": "4751eb888f608b9f35b061efd909a8f33410d7971576b37e143193cb7cdcad4e",
+        "documentedEntry": "Open File > Project Structure > Artifacts > Add > JAR > From modules with dependencies.",
+        "documentedResult": "An artifact configuration is created with the selected manifest and dependency layout."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-113-001",
+        "adjacentP0Ids": [
+          "P0-SCREEN-023"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "source-limitation",
+        "paths": [
+          "src/java/project-structure-vscode.js"
+        ],
+        "note": "The Project Structure route reports artifacts: false; this is static evidence only.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Project Structure > Artifacts > + > JAR > From modules with dependencies; choose module, main class and library handling, then cancel and save."
+    },
+    {
+      "id": "IDEA-CAND-117-005",
+      "product": "IntelliJ IDEA",
+      "title": "Resource bundle creation and locale-aware properties grouping",
+      "priority": 1,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html",
+        "localRecord": "docs/idea-official-body-review-addendum-117.json",
+        "bodySha256": "95776143cae48d5c228a5566e4d449ebc017c242a71b799cc825afca2596f99f",
+        "documentedEntry": "Select a directory in Project and choose File > New > Resource Bundle or Alt+Insert > Resource Bundle.",
+        "documentedResult": "Locale-suffixed properties files are grouped as one bundle in Project."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-117-005",
+        "adjacentP0Ids": [
+          "P0-SCREEN-001"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "Only generic resource moving was located, not creation and locale grouping.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "In Project, use File > New > Resource Bundle, add two locales, then regroup and dissociate properties files."
+    },
+    {
+      "id": "DG-FLOW-136-CONFIGURING-SCOPES-AND-FILE-COLORS",
+      "product": "DataGrip",
+      "title": "Scopes and file colors",
+      "priority": 2,
+      "decision": "expand-existing-supplemental",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "734d794eb0d301445c1cb90ebc16f7dc35ffbc8b2a98aee849fbf34e63804046",
+        "documentedEntryAndResult": "Settings > Scopes creates local/shared file patterns, then Settings > File Colors assigns colors to scopes and exposes them in tabs and Files."
+      },
+      "traceability": {
+        "priorCandidate": "DG-NEW-FILE-SCOPES-COLORS",
+        "adjacentP0Ids": [
+          "P0-SCREEN-020"
+        ],
+        "sameFlowSupplementalScreenIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SCOPES",
+          "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "The two existing supplemental candidates already cover scope creation and color association, including Apply and the resulting Files or tab state."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "note": "Existing scope and file-color supplemental candidates cover the same flow; retain one deduped contract family.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Create a named scope, assign a file color, inspect Files and tabs, then restart and restore defaults."
+    },
+    {
+      "id": "DG-FLOW-136-CUSTOMIZE-ACTIONS-MENUS-AND-TOOLBARS",
+      "product": "DataGrip",
+      "title": "Menus and toolbars",
+      "priority": 2,
+      "decision": "expand-existing-supplemental",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "430817d6a12a6d8f51f7fdf4ef67215dde3b144318a733b323aa636554029b37",
+        "documentedEntryAndResult": "Settings > Appearance & Behavior > Menus and Toolbars adds, moves, removes, and restores actions; toolbar context menu also opens customization."
+      },
+      "traceability": {
+        "priorCandidate": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "adjacentP0Ids": [
+          "P0-SCREEN-020"
+        ],
+        "sameFlowSupplementalScreenIds": [
+          "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
+        ],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Existing supplemental candidate already tests the settings editor, action order, Apply, and restore; add toolbar context entry to that candidate rather than count a second screen."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "note": "Existing DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS is the same flow; extend its entry-point evidence.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Use View > Appearance to hide/show the DataGrip toolbar, right-click it to open customization, move one action, Apply, and check the exact toolbar position after restart."
+    },
+    {
+      "id": "DG-FLOW-136-NOTIFICATIONS",
+      "product": "DataGrip",
+      "title": "Notifications",
+      "priority": 2,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+        "localRecord": "docs/datagrip-official-topic-census-20261202.json",
+        "bodySha256": "94f25a6a92784ae05b6b16c4ae270cc6a91f12e4b80fe1393edd6eddd4a97ca0",
+        "documentedEntryAndResult": "Settings > Notifications configures event groups and balloon location; Notifications tool window holds a timeline and suggestion controls."
+      },
+      "traceability": {
+        "priorCandidate": "DG-CAND-NOTIFICATIONS",
+        "adjacentP0Ids": [
+          "P0-SCREEN-020",
+          "P0-SCREEN-032"
+        ],
+        "sameFlowSupplementalScreenIds": [],
+        "canonicalDenominatorDelta": 0,
+        "dedupeReason": "Canonical settings acceptance covers Database and Keymap, while first-run acceptance only mentions a notification; neither tests notification preferences or the tool window."
+      },
+      "currentSource": {
+        "assessment": "bounded-source-route",
+        "paths": [
+          "src/db/notifications-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "note": "Notifications view and settings route exist; event-group and balloon-location behavior needs paired inspection.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Open Settings > Notifications, change a group and balloon location, trigger an event, inspect the tool-window timeline, clear it and reopen."
+    },
+    {
+      "id": "IDEA-CAND-110-004",
+      "product": "IntelliJ IDEA",
+      "title": "편집기 파일 읽기 전용 잠금 전환",
+      "priority": 2,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/read-only-files.html",
+        "localRecord": "docs/idea-official-body-review-addendum-110.json",
+        "bodySha256": "a57a5fc150b31d1f358a534e20c6a82be028c43fc27357e82f7c94fc087f7713",
+        "documentedEntry": "Open a file and click the lock icon in the editor status area.",
+        "documentedResult": "Editing is blocked while read-only and resumes when unlocked."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-110-004",
+        "adjacentP0Ids": [
+          "P0-SCREEN-001"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated editor read-only lock route was located; generic read-only checks are not this interaction.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Click the editor status lock for a writable file, attempt an edit, unlock, and reopen the project."
+    },
+    {
+      "id": "IDEA-CAND-113-005",
+      "product": "IntelliJ IDEA",
+      "title": "Internationalize hard-coded Java string literals",
+      "priority": 2,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html",
+        "localRecord": "docs/idea-official-body-review-addendum-113.json",
+        "bodySha256": "b821b91566f08008af87ee2f70e9ea09c7337adcebb92009121682a5c0d56349",
+        "documentedEntry": "Enable Java > Internationalization > Hardcoded strings in Editor > Inspections and open a Java literal.",
+        "documentedResult": "The literal is replaced by a resource-bundle lookup and a properties entry is created."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-113-005",
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated internationalization route was located in owned source.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "On a Java string literal, invoke Internationalize, inspect the dialog and properties target, cancel, then create the key."
+    },
+    {
+      "id": "IDEA-CAND-115-007",
+      "product": "IntelliJ IDEA",
+      "title": "Record, edit, replay and bind editor macros",
+      "priority": 2,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html",
+        "localRecord": "docs/idea-official-body-review-addendum-115.json",
+        "bodySha256": "02d7aed4c361f6facff98833503d642c7d5c9114c91417498a95b13a0f05f30f",
+        "documentedEntry": "Open Edit > Macros > Start Macro Recording.",
+        "documentedResult": "Recorded editor edits repeat in the active file when invoked."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-115-007",
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated macro recording, editor or playback route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Use Edit > Macros > Start Macro Recording, record editor actions, stop/name, bind a key, replay, and reopen."
+    },
+    {
+      "id": "IDEA-CAND-116-002",
+      "product": "IntelliJ IDEA",
+      "title": "Global path variables and unresolved-variable prompt",
+      "priority": 2,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html",
+        "localRecord": "docs/idea-official-body-review-addendum-116.json",
+        "bodySha256": "e921631905be32c054fcbd96719b8eb91498f2a41bea6888120f0b8d7695e3f3",
+        "documentedEntry": "Open Settings > Appearance & Behavior > Path Variables.",
+        "documentedResult": "Project configuration retains the variable name while each machine supplies its own path."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-116-002",
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated Path Variables settings or unresolved-variable prompt route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Set a global path variable, open a project that uses it, resolve or ignore an unresolved variable, then reopen."
+    },
+    {
+      "id": "IDEA-CAND-116-004",
+      "product": "IntelliJ IDEA",
+      "title": "Configurable local and SSH external tools with context macros",
+      "priority": 2,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/configuring-third-party-tools.html",
+        "localRecord": "docs/idea-official-body-review-addendum-116.json",
+        "bodySha256": "32e84f50a7518d8317433340418762ff45ad0403ea77b6f6f3f79c1ae52d60fc",
+        "documentedEntry": "Open Settings > Tools > External Tools.",
+        "documentedResult": "The tool executes with the configured context and optional console output."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-116-004",
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated external-tool configuration or editor invocation route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Add a local external tool in Settings > Tools > External Tools, use a file macro, invoke it from the editor context menu, then edit and remove it."
+    },
+    {
+      "id": "IDEA-CAND-116-010",
+      "product": "IntelliJ IDEA",
+      "title": "File Watcher external tool trigger and inline error feedback",
+      "priority": 2,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/using-file-watchers.html",
+        "localRecord": "docs/idea-official-body-review-addendum-116.json",
+        "bodySha256": "25e35c03e60be9e628838dd1456ebba5389f93749a129223e8688c915ded4274",
+        "documentedEntry": "Install File Watchers plugin and open Settings > Tools > File Watchers.",
+        "documentedResult": "The external command runs after matching file changes and reports output or editor diagnostics."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-116-010",
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated File Watchers settings or triggered output/error route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Create a File Watcher for a file type, edit and save a matching file, inspect generated output and inline error, then disable it."
+    },
+    {
+      "id": "IDEA-CAND-109-002",
+      "product": "IntelliJ IDEA",
+      "title": "Spring Modulith 모듈 트리·계약 검사",
+      "priority": 3,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html",
+        "localRecord": "docs/idea-official-body-review-addendum-109.json",
+        "bodySha256": "fdeb0993ddc6cf382f3e846e071a135c4352fe75a5370faf37b91a2bf446eb1a",
+        "documentedEntry": "Enable Spring Modulith plugin and add its dependency to a Spring Boot project.",
+        "documentedResult": "The module tree and inspections expose allowed dependency contracts and link to modules."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-109-002",
+        "adjacentP0Ids": [
+          "P0-SCREEN-001",
+          "P0-SCREEN-021"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated Modulith module-tree or contract-inspection route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Enable Spring Modulith in a Spring Boot project, open Project Modules, navigate one module dependency and inspect a violation."
+    },
+    {
+      "id": "IDEA-CAND-128-001",
+      "product": "IntelliJ IDEA",
+      "title": "Spring scheduled-method manual trigger and debugging flow",
+      "priority": 3,
+      "decision": "expand-existing",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html",
+        "localRecord": "docs/idea-official-body-review-addendum-128.json",
+        "bodySha256": "9cec1cef5bab89d5359bb804acf72f45a6bd290e3b22b65f30d48d0041a1bff7",
+        "documentedEntry": "Enable bundled Cron Expressions plugin; open Spring @Scheduled method and Spring Boot run config.",
+        "documentedResult": "Scheduled invocation starts immediately and can hit debugger breakpoint."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-128-001",
+        "adjacentP0Ids": [
+          "P0-SCREEN-021"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated scheduled-method manual-trigger route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Run a Spring Boot app with a scheduled method, invoke the manual trigger from its gutter, and inspect Debug/Run outcome."
+    },
+    {
+      "id": "IDEA-CAND-129-001",
+      "product": "IntelliJ IDEA",
+      "title": "Thymeleaf template and controller bidirectional navigation with preview",
+      "priority": 3,
+      "decision": "new-screen-review",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html",
+        "localRecord": "docs/idea-official-body-review-addendum-129.json",
+        "bodySha256": "a589b9f071005529204027378bdc1cd1465f629dc0828a5a9af52b8c8bb745f0",
+        "documentedEntry": "Enable Thymeleaf plugin; add it to Spring/Jakarta project; open template/controller.",
+        "documentedResult": "Template/controller references resolve and browser prototype renders."
+      },
+      "traceability": {
+        "priorCandidate": "IDEA-CAND-129-001",
+        "adjacentP0Ids": [
+          "P0-SCREEN-046"
+        ],
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-located",
+        "paths": [],
+        "note": "No dedicated Thymeleaf navigation or preview route was located.",
+        "evidenceKind": "static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed-for-this-flow",
+        "rocketbrain": "not-observed-for-this-flow",
+        "pairedAcceptedGates": 0
+      },
+      "nextPairedInput": "Navigate controller to Thymeleaf template and back, use completion and preview, then reopen the project."
+    }
+  ]
+}

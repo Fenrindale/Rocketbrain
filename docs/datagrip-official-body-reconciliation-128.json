@@ -1,0 +1,547 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "product": "DataGrip 2026.3",
+  "scope": "Final 25 previously body-reviewed independent-flow articles, reconciled against the full canonical workflow-group ledger.",
+  "sources": {
+    "officialTopicOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+    "fullCanonicalWorkflowGroups": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
+    "earlierBodyAddenda": [
+      "docs/datagrip-official-body-addendum-126.json",
+      "docs/datagrip-official-body-addendum-127.json"
+    ]
+  },
+  "counts": {
+    "selected": 25,
+    "exactCanonicalWorkflowIdAndUrlMatches": 25,
+    "officialHashMatchesPriorRecordedBody": 25,
+    "newCanonicalWorkflowContracts": 0,
+    "newCanonicalOfficialUrls": 0,
+    "existingWorkflowAcceptanceRefinementCandidates": 8,
+    "originalInstalledInteractions": 0,
+    "rocketbrainInstalledInteractions": 0,
+    "pairedAccepted": 0
+  },
+  "interpretation": "All 25 exact official URLs and workflow IDs were already canonical. This review adds body digests and bounded acceptance refinement candidates only.",
+  "rows": [
+    {
+      "slug": "cli-commands-for-data-sources.html",
+      "title": "CLI commands for data sources",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+      "officialHtmlBytes": 10757,
+      "officialHtmlSha256": "1a326d5d9543cf7523413ca0edad96c9eff47d48b6f3fcd849d1e578fb4acec1",
+      "articleTextCharacters": 1656,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-DATA-SOURCE",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "cli-commands-list.html",
+      "title": "CLI commands: list",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+      "officialHtmlBytes": 8983,
+      "officialHtmlSha256": "d0d6ef9cd788fffb0fe5e9bb3cbd8fcb8067db2f62b19230fba08351d8592ded",
+      "articleTextCharacters": 1016,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-DATA-SOURCE",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "cli-commands-manage.html",
+      "title": "CLI commands: manage",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html",
+      "officialHtmlBytes": 44923,
+      "officialHtmlSha256": "90f36742f5a7d19a219b80e7118bafca1fbf71c2fa53bf6c841e9a257cbf5009",
+      "articleTextCharacters": 13453,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-DATA-SOURCE",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "code-style-markdown.html",
+      "title": "Markdown code style settings",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+      "officialHtmlBytes": 16190,
+      "officialHtmlSha256": "e1c82bea85c7e32e498f763cbe3f8d0639a5e33b63b83bd315cc9f0c56ee5493",
+      "articleTextCharacters": 3375,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "command-line-code-inspector.html",
+      "title": "Run code inspections from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html",
+      "officialHtmlBytes": 17784,
+      "officialHtmlSha256": "420f98e8fee97d8e240bd13718ae0598691b3e0da4350f78c4792be9188fb86d",
+      "articleTextCharacters": 4620,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-INSPECTION",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "command-line-differences-viewer.html",
+      "title": "Compare files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+      "officialHtmlBytes": 9470,
+      "officialHtmlSha256": "0aa4c285c4b8d445a69585ee223b61683be4dc6e1b976f464aa07f3884983075",
+      "articleTextCharacters": 1572,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-FILE-TOOLS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "command-line-formatter.html",
+      "title": "Format files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+      "officialHtmlBytes": 19588,
+      "officialHtmlSha256": "73ef1fdae8893462b1bf374dc6133edf8c71d08d5983c9f229f9372bbd9519a8",
+      "articleTextCharacters": 5806,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-FILE-TOOLS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "command-line-merge-tool.html",
+      "title": "Merge files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html",
+      "officialHtmlBytes": 10175,
+      "officialHtmlSha256": "a4f2beed286820daa570fcfa03e3773933963a9262b12ba012effd155caff969",
+      "articleTextCharacters": 2658,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-CLI-FILE-TOOLS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "custom-plugin-repositories.html",
+      "title": "Custom Plugin Repositories Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+      "officialHtmlBytes": 10346,
+      "officialHtmlSha256": "074cb040e35c8d6ff0625bca4686b842576f45e41d1a235dd50cdcdf4c13479a",
+      "articleTextCharacters": 697,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "getting-help.html",
+      "title": "Support and assistance",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+      "officialHtmlBytes": 18958,
+      "officialHtmlSha256": "4236db8de9f232351bd85e2a76f6acd2a33d8568c1364ef321574d9a3d52664d",
+      "articleTextCharacters": 3888,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "install-plugins-from-the-command-line.html",
+      "title": "Install plugins from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
+      "officialHtmlBytes": 13301,
+      "officialHtmlSha256": "9f66d6b896964dab7c3f4678f52dc4b40b23e7e98b6a3d8421ef3cfef41ae727",
+      "articleTextCharacters": 2955,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "opening-files-from-command-line.html",
+      "title": "Open files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+      "officialHtmlBytes": 9893,
+      "officialHtmlSha256": "4087bc99208f38375b7d79e03ad831028da5fc1c3142e83041fc249c795af3e5",
+      "articleTextCharacters": 1958,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-GENERAL-CLI",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "performance-issues-high-cpu-usage.html",
+      "title": "High CPU usage",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+      "officialHtmlBytes": 9429,
+      "officialHtmlSha256": "0245d89ad4cb8a7af120dfb0d510428a93ee145a73b95262c2579d0de6e9c970",
+      "articleTextCharacters": 1556,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "performance-issues-high-memory-consumption.html",
+      "title": "High memory consumption",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+      "officialHtmlBytes": 11401,
+      "officialHtmlSha256": "9dc779bf0779c80a9791f3c63f7d54ccbef896bdfa33ed25721b4791be078c47",
+      "articleTextCharacters": 1902,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "performance-issues-slow-project-analysis.html",
+      "title": "Slow project analysis",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+      "officialHtmlBytes": 8632,
+      "officialHtmlSha256": "4771e9840625a342611f6ce40eb3f00297554896ff0ba96b57e6a2671760f47d",
+      "articleTextCharacters": 861,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "performance-issues-slow-startup.html",
+      "title": "Slow startup",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+      "officialHtmlBytes": 8183,
+      "officialHtmlSha256": "dcf003a06bf7964a4a8761cc437bdc98bca29abda45c423703e30ae444faf09d",
+      "articleTextCharacters": 704,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "regular-expression-syntax-reference.html",
+      "title": "Regular expression syntax reference",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
+      "officialHtmlBytes": 32103,
+      "officialHtmlSha256": "a3dcc98dfb8f66e82dfb81ae03e908a26fec24943dc247c6b72955aabe475a5e",
+      "articleTextCharacters": 7377,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "run-debug-configuration-xslt.html",
+      "title": "Run/Debug configuration: XSLT",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+      "officialHtmlBytes": 35078,
+      "officialHtmlSha256": "f83bd7fcb85ec9015bc6e23d9b080d1dfbdebba89f9de24478d471bcbcaa8671",
+      "articleTextCharacters": 8960,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-XSLT-RUN",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "settings-code-style-html.html",
+      "title": "Code Style. HTML",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+      "officialHtmlBytes": 33589,
+      "officialHtmlSha256": "cd15236fd7580f233ccb11ee45467ee647dea9306b5c406c02c7da76898a9b2e",
+      "articleTextCharacters": 9417,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "settings-code-style-other-file-types.html",
+      "title": "Other File Types",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+      "officialHtmlBytes": 18685,
+      "officialHtmlSha256": "cb31d6462b14b75b77fa911fe91ec578a4496e9cad079ef0d4e39474b8c4abad",
+      "articleTextCharacters": 4062,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "settings-code-style-xml.html",
+      "title": "Code Style. XML",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html",
+      "officialHtmlBytes": 23202,
+      "officialHtmlSha256": "62aa5b42a46723d313fc4609806697601cb0721c2b4473ec1b1c7736adf5f7f8",
+      "articleTextCharacters": 6272,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-CODE-STYLE-SCHEMES",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "using-zen-coding-support.html",
+      "title": "Emmet",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-zen-coding-support.html",
+      "officialHtmlBytes": 24312,
+      "officialHtmlSha256": "a2758e725ef6fed9570c792e68f398cf3c52a5051071043f7a3750663c133bc5",
+      "articleTextCharacters": 5375,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-EMMET",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "working-with-the-ide-features-from-command-line.html",
+      "title": "Command-line interface",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html",
+      "officialHtmlBytes": 27523,
+      "officialHtmlSha256": "fe191772dc0cde621c8628d2c4bd2defe0671ba9027520b5b4b56c9101aa71a3",
+      "articleTextCharacters": 7986,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-NEW-GENERAL-CLI",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "xslt-run-configurations.html",
+      "title": "XSLT run configurations",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html",
+      "officialHtmlBytes": 14419,
+      "officialHtmlSha256": "50910e31987641ed30b802bfeec3516fe9168e1aa25ca3622eb3379b965823c4",
+      "articleTextCharacters": 4120,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-XSLT-RUN",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    },
+    {
+      "slug": "yaml.html",
+      "title": "YAML",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html",
+      "officialHtmlBytes": 41673,
+      "officialHtmlSha256": "c8a26e7f94896c85c8611a68dd57265bb65ed5ef036379030f24410db0cb52c5",
+      "articleTextCharacters": 10269,
+      "matchesPriorBodySha256": true,
+      "canonicalWorkflowId": "DG-CAND-YAML-EDITOR",
+      "exactOfficialUrlAlreadyCanonical": true,
+      "originalInstalledInteraction": "not-observed",
+      "rocketbrainInstalledInteraction": "not-observed",
+      "pairedAcceptance": "not-accepted"
+    }
+  ],
+  "refinements": [
+    {
+      "canonicalWorkflowId": "DG-NEW-CLI-DATA-SOURCE",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "DataGrip launcher list/manage commands",
+        "enabledConditions": "Launcher available; project and JSON action input supplied",
+        "dialogOrPopup": "not applicable: command-line contract has no in-app popup",
+        "inputAndCancel": "List or manage action protocol; cancellation behavior unknown",
+        "errorOutcome": "Manage response includes an error object for a failed action",
+        "successOutcome": "List returns data sources; manage returns action-specific result",
+        "restartOrPersistence": "Persistent result of create/modify/delete must be checked in a reopened project"
+      },
+      "documentedBranch": "manage processes JSON actions in order and returns a separate result or error entry per action; modify requires exactly one match and input/output schemas are queryable.",
+      "proposedAcceptanceRefinement": "Check action ordering, partial failures, zero/multiple-match errors, schema commands, and persistent results of each supported driver-artifact action.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-NEW-CLI-INSPECTION",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "DataGrip launcher inspect command",
+        "enabledConditions": "Project, profile and output destination supplied",
+        "dialogOrPopup": "not applicable: command-line contract has no in-app popup",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Headless inspection writes a structured report in the selected output format",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "documentedBranch": "inspect cannot run alongside another IDE instance; background launch trusts the project by default; its XML/JSON/plain report can be opened through Analyze Code > View Offline Inspection Results.",
+      "proposedAcceptanceRefinement": "Check existing-instance failure, trust boundary, report formats, and the separate offline Problems import popup.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-NEW-CLI-FILE-TOOLS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "DataGrip launcher diff, merge and format commands",
+        "enabledConditions": "Input files and supported file-type plugin; format may need a separate IDE instance",
+        "dialogOrPopup": "Diff viewer or Merge dialog for interactive commands; formatter has no app dialog",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Diff opens comparison, merge writes selected output, format applies style to supplied files",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "documentedBranch": "format dry-run leaves files unchanged and exits nonzero on differences, uses EditorConfig over scheme on overlap, and cannot run beside another instance; merge can omit base and use current output content.",
+      "proposedAcceptanceRefinement": "Check formatter exit/file state for dry-run and running-instance cases, settings precedence, and two-way merge base selection.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "Settings | Plugins",
+        "enabledConditions": "Plugin available in bundled, Marketplace, custom repository or local archive source",
+        "dialogOrPopup": "Plugin details, repository management, install/enable/update and project-required plugin notices",
+        "inputAndCancel": "Install/disable/update action may prompt restart; canceled installation must not enable plugin",
+        "errorOutcome": "Missing/incompatible plugin or repository/network failure must show actionable status",
+        "successOutcome": "Installed/enabled plugin contributes its declared UI commands and project requirements",
+        "restartOrPersistence": "Restart prompt and enabled state must be checked after relaunch"
+      },
+      "documentedBranch": "Repository Check Now attempts a connection; installPlugins places plugin files before app launch, which can suppress the first-launch prior-settings import suggestion.",
+      "proposedAcceptanceRefinement": "Check URL validation and first-launch settings-import result after CLI plugin installation; keep install and activation/restart distinct.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-CAND-HELP-DIAGNOSTICS",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+        "enabledConditions": "Offline help needs its plugin; AI docs need AI Assistant. Logs can be opened without these optional plugins.",
+        "dialogOrPopup": "Debug Log Settings opens category controls; support entry opens a request form or external destination.",
+        "inputAndCancel": "Support form cancellation and diagnostic settings cancellation are not specified in these articles.",
+        "errorOutcome": "Offline/unavailable help and diagnostic collection failure are not specified; observe installation and failure states directly.",
+        "successOutcome": "Selected log opens, debug categories are configured, or contextual help/support entry opens with appropriate product context.",
+        "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
+      },
+      "documentedBranch": "Diagnostic Tools has CPU start/stop, memory snapshot, indexing profile and slow-startup profile flows; memory settings Save and Restart changes heap limit.",
+      "proposedAcceptanceRefinement": "Observe each menu position, plugin dependency, prompt, restart, snapshot notification/path and output artifact separately.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-NEW-GENERAL-CLI",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "DataGrip standalone launcher or Toolbox shell script",
+        "enabledConditions": "Launcher on PATH or invoked by full path",
+        "dialogOrPopup": "not applicable: command-line contract has no in-app popup",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "CLI opens a folder as project, a file in open project, or standalone file in LightEdit with optional line/column positioning",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "documentedBranch": "--wait returns after a file closes; dontReopenProjects and disableNonBundledPlugins change only that startup; opening an unfamiliar directory creates .idea metadata.",
+      "proposedAcceptanceRefinement": "Check wait completion, temporary startup modes and file/known-project/new-directory routing with resulting filesystem state.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-CAND-XSLT-RUN",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "Run > Edit Configurations > XSLT or stylesheet context menu > Create configuration/Run.",
+        "enabledConditions": "XPathView + XSLT plugin is bundled and enabled by default; existing XSLT stylesheet and XML input are mandatory.",
+        "dialogOrPopup": "Configuration dialog has input, parameters, output destination and advanced error/VM/workdir settings.",
+        "inputAndCancel": "Configuration dialog cancellation and interrupting a running transform are not specified.",
+        "errorOutcome": "Missing input prevents execution; Smart Error Handling chooses concise or full stack output.",
+        "successOutcome": "Transformed output appears in default console, XSLT Output tab, or output file; file output may open in editor/browser.",
+        "restartOrPersistence": "Plugin enablement may require restart; ordinary run configuration edits have no documented restart requirement."
+      },
+      "documentedBranch": "File output overwrites an existing file without confirmation; empty parameter values are not passed; the default result location is an extra XSLT Output tab.",
+      "proposedAcceptanceRefinement": "Check overwrite and unset-parameter outcomes, default extra-tab location, and failure for missing input files.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    },
+    {
+      "canonicalWorkflowId": "DG-CAND-YAML-EDITOR",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+      ],
+      "existingAcceptance": {
+        "entryPoint": "Open .yaml/.yml; Settings > Editor > Code Style/Smart Keys > YAML; status-bar schema switcher; Alt+Enter schema actions; Ctrl+B/Shift+F6; Alt+7 Structure.",
+        "enabledConditions": "YAML file and suitable schema for schema actions; remote schema access or local mapping; typing behavior depends on caret context and settings.",
+        "dialogOrPopup": "Schema chooser/New Schema Mapping and Alt+Enter missing/all properties; Structure tree and completion list.",
+        "inputAndCancel": "Schema mapping/action cancellation is not specified; leaving an unfinished edit should not be counted as success.",
+        "errorOutcome": "Duplicate keys/unused anchors are inspected; unsupported schema or failed remote download outcome is not specified.",
+        "successOutcome": "Anchor navigation/rename updates references; selected schema drives completion and property insertion; Enter/paste/move preserve YAML structure per context.",
+        "restartOrPersistence": "No restart requirement stated; setting persistence and schema cache refresh need direct verification."
+      },
+      "documentedBranch": "Pasting a dotted key can expand it to nested YAML keys, and Enter/backspace/paired character handling depends on structural caret context.",
+      "proposedAcceptanceRefinement": "Check exact caret-context transitions and Smart Keys toggle, including dotted-key paste, instead of treating all YAML typing as one pass.",
+      "sourceImplementationAudit": "not-performed",
+      "installedComparison": "not-observed",
+      "status": "refinement candidate within existing canonical workflow; not a new contract"
+    }
+  ]
+}

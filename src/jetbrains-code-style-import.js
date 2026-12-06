@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle } =
+const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle,
+  readZipComponentPreview } =
   require('./jetbrains-settings-profiles');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
@@ -100,12 +101,18 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     const snapshot = await read();
     const entries = snapshot.entries.map(item => ({ ...item,
       previous: vscode.workspace.getConfiguration().inspect(item.key)?.globalValue }));
+    const components = snapshot.components?.map(item =>
+      ['global-data-sources', 'drivers'].includes(item.id) &&
+      (!options.globalProfileState || typeof options.getGlobalProfiles !== 'function')
+        ? { ...item, supported: false, note: 'Global database settings are unavailable in this session.' }
+        : item);
     const token = crypto.randomUUID();
     previews.clear();
-    previews.set(token, { read, fingerprint: snapshot.fingerprint, entries, createdAt: now() });
+    previews.set(token, { read, fingerprint: snapshot.fingerprint, entries,
+      components, database: snapshot.database, createdAt: now() });
     return { token, source: snapshot.source || fallbackSource, entries: entries.map(item => ({ ...item,
       changed: !sameValue(item.previous, item.value) })),
-    excluded };
+    excluded, components };
   }
 
   async function previewProfile(sourceId) {
@@ -132,6 +139,121 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       file);
   }
 
+  async function chooseArchiveComponentsAndPreview() {
+    const selection = await vscode.window.showOpenDialog({
+      title: 'Import Settings', openLabel: 'Select Settings ZIP',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      filters: { ZIP: ['zip'] },
+    });
+    if (!selection?.length) return undefined;
+    const file = selection[0].fsPath;
+    if (path.extname(file).toLowerCase() !== '.zip') throw Error('Choose an exported settings ZIP.');
+    return previewSnapshot(() => readZipComponentPreview(file, fileSystem),
+      'Only listed, supported components are applied. Database sources need local credentials before connection; driver descriptions do not approve executable JARs.', file);
+  }
+
+  function globalProfiles() {
+    const manager = options.getGlobalProfiles?.();
+    if (!options.globalProfileState || typeof manager?.importGlobalProfiles !== 'function' ||
+        typeof manager?.reviewGlobalProfileImport !== 'function') {
+      throw Error('Global database settings are unavailable. Open the database workbench and retry.');
+    }
+    return manager;
+  }
+
+  function mergedDriverDescriptions(incoming) {
+    const existing = options.globalProfileState.listDrivers();
+    const byId = new Map(existing.map(item => [item.id.toLowerCase(), item]));
+    let added = 0;
+    for (const item of incoming) {
+      const key = item.id.toLowerCase();
+      const prior = byId.get(key);
+      if (prior && !sameValue(prior, item)) {
+        throw Error('An imported driver identity conflicts with a saved description. Review it before replacing either driver.');
+      }
+      if (!prior) { byId.set(key, item); added++; }
+    }
+    return { drivers: [...byId.values()], added };
+  }
+
+  async function applyDatabaseComponents(planned, token, selectedComponents) {
+    if (planned.databaseApplying) throw Error('The database settings import is already in progress.');
+    planned.databaseApplying = true;
+    try {
+      const latest = await planned.read();
+      if (previews.get(token) !== planned) throw Error('The settings ZIP preview was cancelled.');
+      if (latest.fingerprint !== planned.fingerprint) {
+        throw Error('The settings ZIP changed after the preview. Review it again.');
+      }
+      const manager = globalProfiles();
+      const sourceCandidates = selectedComponents.includes('global-data-sources')
+        ? latest.database?.sources || [] : [];
+      const driverCandidates = selectedComponents.includes('drivers')
+        ? latest.database?.drivers || [] : [];
+      if (selectedComponents.includes('global-data-sources') && !sourceCandidates.length ||
+          selectedComponents.includes('drivers') && !driverCandidates.length) {
+        throw Error('A selected database component no longer has supported entries. Review the ZIP again.');
+      }
+      const existingNames = new Set(manager.list().map(row =>
+        JSON.stringify([row.profile.group, row.profile.name].map(value => value.normalize('NFC').toLowerCase()))));
+      const profiles = sourceCandidates.map(source => ({
+        name: source.name, group: source.group, provider: source.provider,
+        host: source.host, port: source.port, database: source.database, user: source.user,
+        tls: { mode: 'disabled' }
+      }));
+      if (profiles.some(profile => existingNames.has(JSON.stringify([
+        profile.group, profile.name].map(value => value.normalize('NFC').toLowerCase()))))) {
+        throw Error('A project or global data source already uses an imported name and group. Rename the existing source before applying this ZIP.');
+      }
+      const merged = mergedDriverDescriptions(driverCandidates);
+      const payload = { format: 'RocketbrainConnectionProfiles', version: 1,
+        credentialsIncluded: false, profiles };
+      let imported = 0;
+      if (profiles.length) {
+        const review = manager.reviewGlobalProfileImport(payload);
+        if (review.conflicts) throw Error('Global data sources changed after the preview. Review the ZIP again.');
+        if (previews.get(token) !== planned) throw Error('The settings ZIP preview was cancelled.');
+        options.globalProfileState.stageDrivers(merged.drivers);
+        try {
+          const result = await manager.importGlobalProfiles(payload, { review, strategy: 'skip' });
+          imported = result.imported;
+          if (imported !== profiles.length) throw Error('Only part of the selected global sources was imported. Review the saved list.');
+        } finally { options.globalProfileState.clearStaged(); }
+      } else if (merged.added) {
+        if (previews.get(token) !== planned) throw Error('The settings ZIP preview was cancelled.');
+        await options.globalProfileState.applyDrivers(merged.drivers);
+      }
+      previews.delete(token);
+      return { count: imported + merged.added, sources: imported, drivers: merged.added,
+        components: selectedComponents, restartRequired: false, requiresCredentials: imported > 0 };
+    } finally { planned.databaseApplying = false; }
+  }
+
+  async function applyArchiveComponents(token, selectedComponents) {
+    const planned = previews.get(token);
+    if (!planned || now() - planned.createdAt > PREVIEW_LIFETIME_MS) {
+      throw Error('The settings ZIP preview expired. Review the export again.');
+    }
+    if (!Array.isArray(planned.components) || !Array.isArray(selectedComponents) ||
+        !selectedComponents.length || new Set(selectedComponents).size !== selectedComponents.length ||
+        selectedComponents.some(id => !planned.components.some(item => item.id === id && item.supported))) {
+      throw Error('Choose a supported component from this settings ZIP.');
+    }
+    if (selectedComponents.includes('code-style') && selectedComponents.length > 1) {
+      throw Error('Import Code Style separately from database components so each Apply remains reviewable.');
+    }
+    if (!selectedComponents.includes('code-style')) {
+      if (selectedComponents.some(id => !['global-data-sources', 'drivers'].includes(id))) {
+        throw Error('Choose supported database components from this settings ZIP.');
+      }
+      return applyDatabaseComponents(planned, token, selectedComponents);
+    }
+    const changedKeys = planned.entries.filter(item => !sameValue(item.previous, item.value))
+      .map(item => item.key);
+    const result = await apply(token, changedKeys);
+    return { ...result, components: ['code-style'], restartRequired: false };
+  }
+
   async function apply(token, selectedKeys) {
     const planned = previews.get(token);
     if (!planned || now() - planned.createdAt > PREVIEW_LIFETIME_MS) {
@@ -141,44 +263,55 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       typeof key !== 'string' || !planned.entries.some(item => item.key === key))) {
       throw Error('Choose only settings shown in the preview.');
     }
-    const latest = await planned.read();
-    if (latest.fingerprint !== planned.fingerprint) {
-      throw Error('The exported code style changed after the preview. Review it again.');
-    }
-    const entries = planned.entries.filter(item => selectedKeys.includes(item.key));
-    for (const item of entries) {
-      const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
-      if (!sameValue(item.previous, current)) {
-        throw Error('Rocketbrain settings changed after the preview. Review them again.');
-      }
-    }
-    const changed = entries.filter(item => !sameValue(item.previous, item.value));
-    const applied = [];
+    if (planned.applying) throw Error('The code style import is already in progress.');
+    planned.applying = true;
     try {
-      for (const item of changed) {
-        await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
-        applied.push(item);
+      const latest = await planned.read();
+      if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+      if (latest.fingerprint !== planned.fingerprint) {
+        throw Error('The exported code style changed after the preview. Review it again.');
       }
-    } catch (error) {
-      const failedRollbacks = [];
-      for (const item of applied.reverse()) {
-        try {
-          await vscode.workspace.getConfiguration().update(item.key, item.previous, vscode.ConfigurationTarget.Global);
-        } catch { failedRollbacks.push(item.key); }
+      const entries = planned.entries.filter(item => selectedKeys.includes(item.key));
+      for (const item of entries) {
+        const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
+        if (!sameValue(item.previous, current)) {
+          throw Error('Rocketbrain settings changed after the preview. Review them again.');
+        }
       }
-      throw Error(failedRollbacks.length
-        ? `Code style import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
-        : `Code style import stopped; earlier changes were restored: ${error.message}`);
+      const changed = entries.filter(item => !sameValue(item.previous, item.value));
+      const applied = [];
+      try {
+        for (const item of changed) {
+          if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+          await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
+          applied.push(item);
+        }
+        if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+      } catch (error) {
+        const failedRollbacks = [];
+        for (const item of applied.reverse()) {
+          try {
+            await vscode.workspace.getConfiguration().update(item.key, item.previous, vscode.ConfigurationTarget.Global);
+          } catch { failedRollbacks.push(item.key); }
+        }
+        throw Error(failedRollbacks.length
+          ? `Code style import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
+          : `Code style import stopped; earlier changes were restored: ${error.message}`);
+      }
+      previews.delete(token);
+      return { count: changed.length, keys: changed.map(item => item.key) };
+    } finally {
+      planned.applying = false;
     }
-    previews.delete(token);
-    return { count: changed.length, keys: changed.map(item => item.key) };
   }
 
   function cancel(token) {
+    if (previews.get(token)?.databaseApplying) return false;
     return previews.delete(token);
   }
 
-  return { sources, chooseAndPreview, previewProfile, chooseArchiveAndPreview, apply, cancel };
+  return { sources, chooseAndPreview, previewProfile, chooseArchiveAndPreview,
+    chooseArchiveComponentsAndPreview, applyArchiveComponents, apply, cancel };
 }
 
 function registerJetBrainsCodeStyleImport(context, vscode, options = {}) {
@@ -190,6 +323,10 @@ function registerJetBrainsCodeStyleImport(context, vscode, options = {}) {
       sourceId => importer.previewProfile(sourceId)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview',
       () => importer.chooseArchiveAndPreview()),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview',
+      () => importer.chooseArchiveComponentsAndPreview()),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents',
+      (token, components) => importer.applyArchiveComponents(token, components)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.apply', (token, keys) => importer.apply(token, keys)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token => importer.cancel(token)),
   ];

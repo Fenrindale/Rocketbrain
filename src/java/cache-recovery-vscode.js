@@ -1,5 +1,7 @@
 'use strict';
 
+const { pendingKey, stageCacheInvalidation, cancelStagedCacheInvalidation } = require('./cache-invalidation');
+
 function registerCacheRecovery(context, vscode, { java, getMode }) {
   const subscriptions = [];
   let busy = false;
@@ -86,7 +88,9 @@ function registerCacheRecovery(context, vscode, { java, getMode }) {
   const run = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try { return await action(...args); }
     catch (error) {
-      await vscode.window.showErrorMessage(`Repair IDE: ${error.message}`);
+      const title = id.includes('invalidate') ? 'Invalidate Caches'
+        : id.endsWith('justRestart') ? 'Restart IDE' : 'Repair IDE';
+      await vscode.window.showErrorMessage(`${title}: ${error.message}`);
       return { status: 'failed', message: error.message };
     }
   }));
@@ -104,6 +108,31 @@ function registerCacheRecovery(context, vscode, { java, getMode }) {
   });
   run('rocketbrain.recovery.invalidateCaches', () =>
     vscode.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog'));
+  run('rocketbrain.recovery.justRestart', async () => {
+    if (context.workspaceState?.get?.(pendingKey)) {
+      await context.workspaceState.update(pendingKey, undefined);
+    }
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    return { status: 'scheduled' };
+  });
+  run('rocketbrain.recovery.invalidateAndRestart', async options => {
+    ready();
+    if (options && Object.values(options).some(Boolean)) {
+      throw Error('Optional Local History, VCS Log, and embedded browser cache deletion is not available.');
+    }
+    busy = true;
+    let request;
+    try {
+      request = await stageCacheInvalidation(context, vscode);
+      try { await vscode.commands.executeCommand('workbench.action.reloadWindow'); }
+      catch (error) {
+        try { await cancelStagedCacheInvalidation(context, request.id); }
+        catch { throw Error('Restart failed and the pending Java cache request could not be cleared. Check the profile before restarting.'); }
+        throw error;
+      }
+      return { status: 'scheduled', scope: 'current-java-workspace' };
+    } finally { busy = false; }
+  });
   run('rocketbrain.recovery.rebuildAndRestart', async () => {
     ready(); busy = true;
     try {

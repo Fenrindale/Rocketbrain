@@ -1,0 +1,1115 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "interpretation": "Source route census, not full provider support or installed/reference parity. A generic local JDBC driver is not a named provider adapter.",
+  "officialReference": [
+    "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+    "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+  ],
+  "inputs": [
+    "src/db/data-source-provider-catalog.js",
+    "docs/datagrip-provider-connection-contracts-20261203.json",
+    "docs/datagrip-provider-menu-overlay-20261203.json"
+  ],
+  "providerFamilies": 51,
+  "referenceCompleteFamilies": 29,
+  "referenceBasicFamilies": 22,
+  "sourceRouteCounts": {
+    "bounded-central": 12,
+    "separate-only": 1,
+    "generic-user-jdbc-entry": 21,
+    "named-setup-unavailable": 17
+  },
+  "currentInstalledPairedConnectionGates": 0,
+  "requiredInstalledPairedConnectionGates": 357,
+  "rows": [
+    {
+      "id": "DG-VENDOR-01",
+      "connectionContractId": "DG-PROV-CONNECT-001",
+      "name": "Amazon DocumentDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Amazon DocumentDB"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Amazon DocumentDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-02",
+      "connectionContractId": "DG-PROV-CONNECT-002",
+      "name": "Amazon DynamoDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Amazon DynamoDB"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Amazon DynamoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-03",
+      "connectionContractId": "DG-PROV-CONNECT-003",
+      "name": "Amazon Redshift",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Amazon Redshift"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Amazon Redshift from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-04",
+      "connectionContractId": "DG-PROV-CONNECT-004",
+      "name": "Apache Cassandra",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Apache Cassandra"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Cassandra from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-05",
+      "connectionContractId": "DG-PROV-CONNECT-005",
+      "name": "Apache Derby",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Apache Derby"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "derby",
+      "sourceScope": "Bounded existing Derby Embedded file and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/derby-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Derby from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-06",
+      "connectionContractId": "DG-PROV-CONNECT-006",
+      "name": "Apache Hive",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Apache Hive"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Hive from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-07",
+      "connectionContractId": "DG-PROV-CONNECT-007",
+      "name": "Azure SQL Database",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Azure SQL Database",
+        "Azure Synapse Analytics"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Azure SQL Database from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-08",
+      "connectionContractId": "DG-PROV-CONNECT-008",
+      "name": "ClickHouse",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "ClickHouse"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open ClickHouse from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-09",
+      "connectionContractId": "DG-PROV-CONNECT-009",
+      "name": "CockroachDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "CockroachDB"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "cockroach",
+      "sourceScope": "Bounded CockroachDB default JDBC mode and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/cockroach-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open CockroachDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-10",
+      "connectionContractId": "DG-PROV-CONNECT-010",
+      "name": "Couchbase Query Service",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Couchbase Server"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Couchbase Query Service from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-11",
+      "connectionContractId": "DG-PROV-CONNECT-011",
+      "name": "DuckDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "DuckDB"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "duckdb",
+      "sourceScope": "Bounded DuckDB CLI/file flow and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/duckdb-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open DuckDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-12",
+      "connectionContractId": "DG-PROV-CONNECT-012",
+      "name": "Exasol",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Exasol"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Exasol from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-13",
+      "connectionContractId": "DG-PROV-CONNECT-013",
+      "name": "Google BigQuery",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Google BigQuery"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Google BigQuery from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-14",
+      "connectionContractId": "DG-PROV-CONNECT-014",
+      "name": "Greenplum",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Greenplum"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Greenplum from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-15",
+      "connectionContractId": "DG-PROV-CONNECT-015",
+      "name": "H2",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "H2"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "h2",
+      "sourceScope": "Bounded H2 JDBC mode and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/h2-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open H2 from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-16",
+      "connectionContractId": "DG-PROV-CONNECT-016",
+      "name": "HSQLDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "HSQLDB"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "hsqldb",
+      "sourceScope": "Bounded HSQLDB JDBC mode and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/hsqldb-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open HSQLDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-17",
+      "connectionContractId": "DG-PROV-CONNECT-017",
+      "name": "IBM Db2 LUW",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "IBM Db2 LUW"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open IBM Db2 LUW from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-18",
+      "connectionContractId": "DG-PROV-CONNECT-018",
+      "name": "MariaDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "MariaDB"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "mariadb",
+      "sourceScope": "Bounded central MySQL-family connection, explorer, SQL and supported-table editing.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/mysql.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open MariaDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-19",
+      "connectionContractId": "DG-PROV-CONNECT-019",
+      "name": "Microsoft SQL Server",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Microsoft SQL Server"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "sqlserver",
+      "sourceScope": "Approved JDBC JAR, bounded default connection and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/sqlserver-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Microsoft SQL Server from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-20",
+      "connectionContractId": "DG-PROV-CONNECT-020",
+      "name": "Microsoft SQL Server LocalDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Microsoft SQL Server LocalDB"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Microsoft SQL Server LocalDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-21",
+      "connectionContractId": "DG-PROV-CONNECT-021",
+      "name": "MongoDB",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "MongoDB"
+      ],
+      "sourceRoute": "separate-only",
+      "adapterKey": null,
+      "sourceScope": "Separate MongoDB setup; the central dialog does not own its Test and Apply.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/mongodb-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open MongoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-22",
+      "connectionContractId": "DG-PROV-CONNECT-022",
+      "name": "MySQL",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Amazon Aurora MySQL",
+        "MySQL"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "mysql",
+      "sourceScope": "Bounded central MySQL-family connection, explorer, SQL and supported-table editing.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/mysql.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open MySQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-23",
+      "connectionContractId": "DG-PROV-CONNECT-023",
+      "name": "Oracle",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Oracle"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "oracle",
+      "sourceScope": "Approved JDBC JAR, bounded connection and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/oracle-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Oracle from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-24",
+      "connectionContractId": "DG-PROV-CONNECT-024",
+      "name": "PostgreSQL",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "PostgreSQL"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "postgresql",
+      "sourceScope": "Approved local JDBC JAR, bounded catalog and conditional cell editing.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/jdbc-vscode.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open PostgreSQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-25",
+      "connectionContractId": "DG-PROV-CONNECT-025",
+      "name": "Redis",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Redis"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Redis from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-26",
+      "connectionContractId": "DG-PROV-CONNECT-026",
+      "name": "Snowflake",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Snowflake"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Snowflake from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-27",
+      "connectionContractId": "DG-PROV-CONNECT-027",
+      "name": "SQLite",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "SQLite"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "sqlite",
+      "sourceScope": "Local SQLite file, bounded catalog and conditional cell editing.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/sqlite-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open SQLite from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-28",
+      "connectionContractId": "DG-PROV-CONNECT-028",
+      "name": "Sybase ASE",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Sybase ASE"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Sybase ASE from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-29",
+      "connectionContractId": "DG-PROV-CONNECT-029",
+      "name": "Vertica",
+      "referenceTier": "complete",
+      "referenceMenuLabels": [
+        "Vertica"
+      ],
+      "sourceRoute": "named-setup-unavailable",
+      "adapterKey": null,
+      "sourceScope": "The named provider is catalogued, but its own connection setup is unavailable.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Vertica from its provider entry and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-30",
+      "connectionContractId": "DG-PROV-CONNECT-030",
+      "name": "Amazon Athena",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Amazon Athena"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Amazon Athena from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-31",
+      "connectionContractId": "DG-PROV-CONNECT-031",
+      "name": "Apache Ignite",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Apache Ignite"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Ignite from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-32",
+      "connectionContractId": "DG-PROV-CONNECT-032",
+      "name": "Apache Phoenix",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Apache Phoenix"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Phoenix from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-33",
+      "connectionContractId": "DG-PROV-CONNECT-033",
+      "name": "Apache Spark",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Apache Spark"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Apache Spark from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-34",
+      "connectionContractId": "DG-PROV-CONNECT-034",
+      "name": "Databricks",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Databricks"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Databricks from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-35",
+      "connectionContractId": "DG-PROV-CONNECT-035",
+      "name": "Denodo",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Denodo"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Denodo from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-36",
+      "connectionContractId": "DG-PROV-CONNECT-036",
+      "name": "Elasticsearch",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Elasticsearch"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Elasticsearch from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-37",
+      "connectionContractId": "DG-PROV-CONNECT-037",
+      "name": "Firebird",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Firebird"
+      ],
+      "sourceRoute": "bounded-central",
+      "adapterKey": "firebird",
+      "sourceScope": "Bounded Firebird Basic JDBC connection, metadata and read-only result.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/data-source-dialog-session.js",
+        "src/db/connection-profiles-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/firebird-dialog-adapter.js"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Firebird from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-38",
+      "connectionContractId": "DG-PROV-CONNECT-038",
+      "name": "Google Cloud Spanner",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Google Cloud Spanner"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Google Cloud Spanner from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-39",
+      "connectionContractId": "DG-PROV-CONNECT-039",
+      "name": "IBM Informix",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "IBM Informix"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open IBM Informix from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-40",
+      "connectionContractId": "DG-PROV-CONNECT-040",
+      "name": "InterSystems IRIS",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "InterSystems IRIS"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open InterSystems IRIS from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-41",
+      "connectionContractId": "DG-PROV-CONNECT-041",
+      "name": "Mimer SQL",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Mimer SQL"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Mimer SQL from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-42",
+      "connectionContractId": "DG-PROV-CONNECT-042",
+      "name": "OpenEdge",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "OpenEdge"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open OpenEdge from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-43",
+      "connectionContractId": "DG-PROV-CONNECT-043",
+      "name": "Presto",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Presto"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Presto from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-44",
+      "connectionContractId": "DG-PROV-CONNECT-044",
+      "name": "SAP HANA",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "SAP HANA"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open SAP HANA from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-45",
+      "connectionContractId": "DG-PROV-CONNECT-045",
+      "name": "SingleStore",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "SingleStore"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open SingleStore from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-46",
+      "connectionContractId": "DG-PROV-CONNECT-046",
+      "name": "Tarantool",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Tarantool"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Tarantool from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-47",
+      "connectionContractId": "DG-PROV-CONNECT-047",
+      "name": "Teradata Vantage",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Teradata Vantage"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Teradata Vantage from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-48",
+      "connectionContractId": "DG-PROV-CONNECT-048",
+      "name": "TiDB",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "TiDB"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open TiDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-49",
+      "connectionContractId": "DG-PROV-CONNECT-049",
+      "name": "TmaxTibero",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "TmaxTibero"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open TmaxTibero from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-50",
+      "connectionContractId": "DG-PROV-CONNECT-050",
+      "name": "Trino",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "Trino"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open Trino from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    },
+    {
+      "id": "DG-VENDOR-51",
+      "connectionContractId": "DG-PROV-CONNECT-051",
+      "name": "YugabyteDB",
+      "referenceTier": "basic",
+      "referenceMenuLabels": [
+        "YugabyteDB"
+      ],
+      "sourceRoute": "generic-user-jdbc-entry",
+      "adapterKey": null,
+      "sourceScope": "Named Basic entry opens local JAR/Class and JDBC URL setup; no provider-specific adapter or full contract.",
+      "sourceEvidence": [
+        "src/db/data-source-provider-catalog.js",
+        "src/db/custom-driver-dialog-adapter.js",
+        "src/db/custom-jdbc-source-adapter.js",
+        "src/db/data-source-dialog-session.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "namedProviderContractComplete": false,
+      "currentInstalledPairedConnectionGates": 0,
+      "nextInstalledCheck": "Open YugabyteDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route."
+    }
+  ]
+}
