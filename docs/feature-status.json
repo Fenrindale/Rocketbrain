@@ -3,6 +3,19 @@
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01470SourceCandidate": {
+    "date": "2026-12-06",
+    "status": "draft-source-only-no-installer",
+    "baseDesktopVersion": "0.146.0",
+    "branch": "codex/source-147-integrate",
+    "pullRequest": "https://github.com/Fenrindale/Rocketbrain/pull/55",
+    "sourceChanges": ["New Module JDT refresh recognizes the reviewed physical child despite Windows path casing differences"],
+    "focusedTestsPassed": 21,
+    "baseline216RowStatusesChanged": 0,
+    "pairedOriginalAndInstalledAccepted": 0,
+    "installedPackageProduced": false,
+    "evidence": ["src/java/new-module-vscode.js", "test/new-module-vscode.test.js"]
+  },
   "desktop01460SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
