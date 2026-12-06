@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01360SourceRound": {
     "date": "2026-12-06",
-    "status": "source-implementation-paired-installed-input-pending",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
     "candidateDesktopVersion": "0.136.0",
     "candidateExtensionVersion": "0.287.0",
     "sourceChanges": [
@@ -21,11 +21,19 @@
     "pairedInstalledSelectedKeymapPairsAccepted": 0,
     "pairedInstalledSeparatePopupGatesAccepted": 0,
     "baseline216RowStatusesChanged": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "3359c02dad60a46eefacb5b4cfdd3b0bf40ffc94d41bab57100396e366ae773e",
+      "installerSha256": "9e32bcd7874e91ecde5b09af9bf89c5e9abf8a3023dbc839628649429dd1a2d3",
+      "workbenchSha256": "a2f9ec2da4288c059eb3f4c0fa63d4b53b989c3cb8d1ef3cfbf2c1576c59ee8e",
+      "registeredDesktopVersionUnchanged": "0.59.0"
+    },
     "evidence": [
       "docs/desktop-01360-compare-source.md",
       "docs/desktop-01360-file-conflict-source.md",
       "docs/official-user-flow-priority-overlay-136.json",
-      "docs/ui-paired-next-input-plan-136.md"
+      "docs/ui-paired-next-input-plan-136.md",
+      "docs/desktop-01360-package-candidate-20261206.md"
     ]
   },
   "sourceCensus01350": {
