@@ -8196,7 +8196,7 @@ class RocketbrainWorkbench {
 			const detail = this.element('p', 'rb-first-run-detail');
 			const applied = this.manualZipApplied;
 			detail.textContent = applied?.sources !== undefined || applied?.drivers !== undefined
-				? `${applied.sources ?? 0} global data sources and ${applied.drivers ?? 0} driver descriptions were imported from ${applied.source}. ${applied.requiresCredentials ? 'Enter connection credentials locally and use Test Connection. ' : ''}Driver JARs were not imported. No restart is required.`
+				? `${applied.sources ?? 0} global data sources were imported from ${applied.source}; ${applied.drivers ?? 0} driver descriptions were saved but are not yet available in Data Sources and Drivers. ${applied.requiresCredentials ? 'Enter connection credentials locally and use Test Connection. ' : ''}Driver JARs were not imported. No restart is required.`
 				: `${applied?.count ?? 0} supported editor settings were imported from ${applied?.source ?? 'the selected ZIP'}. Other components were not imported.`;
 			main.append(detail);
 			const done = this.firstRunButton('Done', 'rb-first-run-source', () => this.closeFirstRun());
