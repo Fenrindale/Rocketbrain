@@ -38,7 +38,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
-  let definition, mainStarts = 0, shadows = 0, stops = 0, requests = 0;
+  let definition, librarySourceRead, mainStarts = 0, shadows = 0, stops = 0, requests = 0;
   const target = [{ uri: uri(path.join(javaRoot, 'Helper.java')) }];
   const vscode = {
     Uri: { file: uri }, StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
@@ -71,15 +71,21 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', definitionFeedback],
     ['./eclipse-isolated-model', eclipseModel],
+    ['./library-source-vscode', { registerLibrarySources(_vscode, options) {
+      librarySourceRead = options.readContent;
+      return disposable();
+    } }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: disposable }],
     ['./gradle-source-fallback-client', { createGradleSourceFallbackClient: options => {
       assert.equal(options.record.root, root);
+      assert.equal(options.allowLibraryDefinitions, true);
       assert.equal(eclipseModel.validEclipseIsolatedModel(options.record,
         path.join(base, 'global', 'eclipse-isolated'), [root]), true);
       shadows++;
       return { async start() { return { status: 'ready' }; },
         async definition() { requests++; return target; },
+        async classFileContents(uri) { return `isolated:${uri.toString()}`; },
         async stop() { stops++; } };
     } }],
     ['vscode-languageclient/node', { LanguageClient: class {
@@ -117,6 +123,8 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal(await definition(document, { line: 0, character: 0 },
       { isCancellationRequested: false }), target);
     assert.equal(requests, 1);
+    const virtualClass = { toString: () => 'jdt://contents/java.base/java.lang/String.java?=Eclipse' };
+    assert.equal(await librarySourceRead(virtualClass), `isolated:${virtualClass}`);
     const isolatedChoice = await java.prepareEclipseIsolatedModel(plan, root);
     assert.equal(isolatedChoice.previous.mode, 'isolated');
     await java.restoreEclipseModel(root, isolatedChoice.previous);

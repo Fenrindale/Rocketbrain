@@ -68,7 +68,7 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
     fs.writeFileSync(path.join(original, '.project'), originalProject);
     fs.writeFileSync(path.join(original, '.classpath'), originalClasspath);
     fs.writeFileSync(helper, 'package fixture; public class Helper { public static int answer() { return 42; } }\n');
-    const usageText = 'package fixture; import library.FixtureLib; public class Usage { int value() { return Helper.answer() + FixtureLib.value(); } }\n';
+    const usageText = 'package fixture; import library.FixtureLib; public class Usage { int value() { String text = "x"; return Helper.answer() + FixtureLib.value() + text.length(); } }\n';
     fs.writeFileSync(usage, usageText);
     const before = [path.join(original, '.project'), path.join(original, '.classpath'), helper, usage, library]
       .map(file => fs.readFileSync(file));
@@ -88,7 +88,8 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
       await lsp.request('initialize', { processId: process.pid, rootUri: shadowUri,
         workspaceFolders: [{ uri: shadowUri, name: 'shadow' }],
         capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: {} },
-        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings }
+        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings,
+          extendedClientCapabilities: { classFileContentsSupport: true } }
       }, 90000);
       lsp.notify('initialized', {});
       lsp.notify('textDocument/didOpen', { textDocument: {
@@ -117,11 +118,34 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
         });
       }, 45000);
       assert.ok(target);
+      const libraryTarget = await until(async () => {
+        const raw = await lsp.request('textDocument/definition', {
+          textDocument: { uri: pathToFileURL(usage).href },
+          position: positionOf(usageText, 'FixtureLib.value()', 2)
+        }, 30000);
+        return (Array.isArray(raw) ? raw : raw ? [raw] : [])
+          .find(item => String(item.targetUri || item.uri || '').startsWith('jdt://contents/lib0.jar/'));
+      }, 45000);
+      const jdkTarget = await until(async () => {
+        const raw = await lsp.request('textDocument/definition', {
+          textDocument: { uri: pathToFileURL(usage).href },
+          position: positionOf(usageText, 'String text', 2)
+        }, 30000);
+        return (Array.isArray(raw) ? raw : raw ? [raw] : [])
+          .find(item => String(item.targetUri || item.uri || '').startsWith('jdt://contents/java.base/'));
+      }, 45000);
+      for (const [location, expected] of [[libraryTarget, /class FixtureLib\b/u],
+        [jdkTarget, /class String\b/u]]) {
+        const content = await lsp.request('java/classFileContents',
+          { uri: location.targetUri || location.uri }, 30000);
+        assert.ok(typeof content === 'string' && expected.test(content));
+      }
       for (const [index, file] of [path.join(original, '.project'), path.join(original, '.classpath'), helper, usage, library].entries()) {
         assert.deepEqual(fs.readFileSync(file), before[index], 'The original file changed: ' + file);
       }
       console.log(JSON.stringify({ shadowProject: true, sourceRoots: model.sourceRoots.length,
-        localJar: true, definitionToOriginal: true, originalFilesPreserved: before.length }));
+        localJar: true, definitionToOriginal: true, jdkDefinition: true,
+        jarDefinition: true, originalFilesPreserved: before.length }));
     } finally { await lsp.close(); }
     const accepted = refreshEclipseIsolatedModelDigests(saved, shadowStorage, [original]);
     assert.equal(validEclipseIsolatedModel(accepted, shadowStorage, [original]), true,
@@ -133,7 +157,8 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
       await reopened.request('initialize', { processId: process.pid, rootUri: shadowUri,
         workspaceFolders: [{ uri: shadowUri, name: 'shadow' }],
         capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: {} },
-        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings }
+        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings,
+          extendedClientCapabilities: { classFileContentsSupport: true } }
       }, 90000);
       reopened.notify('initialized', {});
       reopened.notify('textDocument/didOpen', { textDocument: {

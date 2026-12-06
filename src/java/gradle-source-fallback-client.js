@@ -38,9 +38,29 @@ function filePath(uri) {
   } catch { return undefined; }
 }
 
+const JAVA_NAME = /^[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
+function jdtClassUri(uri, libraryAliases) {
+  if (typeof uri !== 'string' || uri.length > 8192) return false;
+  let parsed, parts;
+  try {
+    parsed = new URL(uri);
+    parts = parsed.pathname.slice(1).split('/').map(decodeURIComponent);
+  } catch { return false; }
+  if (parsed.protocol !== 'jdt:' || parsed.host !== 'contents' || parsed.username ||
+      parsed.password || parsed.port || !parsed.search ||
+      parsed.hash || parts.length !== 3) return false;
+  const [library, packageName, file] = parts;
+  const module = /^(?:java|jdk)\.[A-Za-z0-9_.-]+$/u.test(library);
+  const typeName = /^(.*)\.java$/u.exec(file)?.[1];
+  return (module || libraryAliases.has(library)) &&
+    (!packageName || packageName.split('.').every(part => JAVA_NAME.test(part))) &&
+    typeof typeName === 'string' && JAVA_NAME.test(typeName);
+}
+
 function createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
   storagePath, projectJdks = [], protocol = () => require('vscode-languageclient/node'),
-  launchFactory = resolveLaunch, readyTimeoutMs = 90000, definitionTimeoutMs = 45000 }) {
+  launchFactory = resolveLaunch, readyTimeoutMs = 90000, definitionTimeoutMs = 45000,
+  allowLibraryDefinitions = false }) {
   if (!vscode?.Uri?.file || !vscode?.workspace || !record?.root || !record?.shadowRoot ||
       !record?.projectRoot || !Array.isArray(record.sourceRoots) || !record.sourceRoots.length) {
     throw Error('A reviewed Java source index is required.');
@@ -58,6 +78,10 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     throw Error('A reviewed Java source root left the original project.');
   }
   const shadowFolder = { uri: vscode.Uri.file(shadow), name: 'Java source index', index: 0 };
+  const libraryAliases = new Set((record.libraryPaths || []).map((library, index) => {
+    const local = fs.statSync(library);
+    return `lib${index}${local.isFile() ? path.extname(library).toLowerCase() : ''}`;
+  }));
   const shadowUri = shadowFolder.uri.toString();
   const settings = serverSettings(projectJdks);
   settings.java.import.gradle.enabled = false;
@@ -68,6 +92,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   let startPromise;
   let pending = Promise.resolve();
   let listeners = [];
+  const allowedClassUris = new Set();
   const opened = new Map();
   const documentUris = new Map();
   const documentVersions = new Map();
@@ -84,6 +109,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     return sourceRoots.some(source => contained(source, physical));
   };
   const targetAllowed = uri => {
+    if (allowLibraryDefinitions && jdtClassUri(uri, libraryAliases)) return true;
     const physical = typeof uri === 'string' && filePath(uri);
     if (!physical || !contained(root, physical)) return false;
     try { return fs.statSync(physical).isFile(); }
@@ -171,7 +197,9 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
         workspaceFolder: shadowFolder,
         documentSelector: [],
         outputChannel: output,
-        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings },
+        initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings,
+          ...(allowLibraryDefinitions && { extendedClientCapabilities:
+            { classFileContentsSupport: true } }) },
         middleware: { workspace: { configuration: params => params.items.map(item => {
           if (!item.section) return settings;
           return item.section.split('.').reduce((value, key) => value?.[key], settings) ?? null;
@@ -185,6 +213,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
               documentUris.clear();
               documentVersions.clear();
               syncedOwners.clear();
+              allowedClassUris.clear();
               disposeListeners();
             }
             return { action: CloseAction.DoNotRestart };
@@ -211,6 +240,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
       documentUris.clear();
       documentVersions.clear();
       syncedOwners.clear();
+      allowedClassUris.clear();
       await active.stop(1000).catch(() => {});
       throw error;
     }
@@ -238,15 +268,35 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
       return { raw, version };
     });
     if (!answer) return [];
-    if (client !== active || token?.isCancellationRequested || document.isClosed ||
+    if (client !== active || !vscode.workspace.isTrusted || token?.isCancellationRequested || document.isClosed ||
         document.version !== answer.version) return [];
     const accepted = (Array.isArray(answer.raw) ? answer.raw : answer.raw ? [answer.raw] : []).filter(item =>
       targetAllowed(item?.targetUri || item?.uri));
     if (!accepted.length) return [];
     const converted = await active.protocol2CodeConverter.asDefinitionResult(accepted, token);
-    if (client !== active || token?.isCancellationRequested || document.isClosed ||
+    if (client !== active || !vscode.workspace.isTrusted || token?.isCancellationRequested || document.isClosed ||
         document.version !== answer.version) return [];
+    if (allowLibraryDefinitions) for (const item of accepted) {
+      const uri = item?.targetUri || item?.uri;
+      if (!jdtClassUri(uri, libraryAliases)) continue;
+      if (allowedClassUris.size >= 4096) allowedClassUris.delete(allowedClassUris.values().next().value);
+      allowedClassUris.add(uri);
+    }
     return Array.isArray(converted) ? converted : converted ? [converted] : [];
+  }
+
+  async function classFileContents(uri, token) {
+    if (startPromise) await startPromise;
+    const active = client;
+    const value = uri?.toString?.();
+    if (!active || !allowLibraryDefinitions || !vscode.workspace.isTrusted ||
+        token?.isCancellationRequested || !allowedClassUris.has(value) ||
+        !jdtClassUri(value, libraryAliases)) return '';
+    const content = await timedRequest(active, 'java/classFileContents', { uri: value },
+      boundedDefinitionTimeout, token);
+    return client === active && vscode.workspace.isTrusted && !token?.isCancellationRequested &&
+      typeof content === 'string' && content.length <= 2 * 1024 * 1024 && !content.includes('\0')
+      ? content : '';
   }
 
   async function stop() {
@@ -259,10 +309,11 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     documentUris.clear();
     documentVersions.clear();
     syncedOwners.clear();
+    allowedClassUris.clear();
     if (active) await active.stop(3000).catch(() => {});
   }
 
-  return { start, definition, stop };
+  return { start, definition, classFileContents, stop };
 }
 
 module.exports = { createGradleSourceFallbackClient };

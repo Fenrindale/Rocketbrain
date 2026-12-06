@@ -318,7 +318,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (!eclipseStarting) eclipseStarting = (async () => {
         const service = createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
           storagePath: path.join(eclipseStorage, 'jdt', path.basename(record.shadowRoot)),
-          projectJdks: config.get('projectJdks', []) });
+          projectJdks: config.get('projectJdks', []), allowLibraryDefinitions: true });
         try {
           await service.start();
           if (disposed || !hasEclipseMetadata(workspacePaths())) {
@@ -1083,7 +1083,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     java:api,output,
     async readContent(uri,token) {
       await api.start();
-      if (!client || token?.isCancellationRequested) return '';
+      if (token?.isCancellationRequested) return '';
+      if (eclipseClient) return eclipseClient.classFileContents(uri, token);
+      if (!client) return '';
       return client.sendRequest('java/classFileContents', { uri: uri.toString() }, ...(token?[token]:[]));
     }
   });

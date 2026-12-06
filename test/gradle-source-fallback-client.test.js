@@ -20,12 +20,14 @@ function fixture(t) {
   const caller = path.join(source, 'Caller.java');
   const target = path.join(source, 'Target.java');
   const outside = path.join(base, 'other', 'Outside.java');
+  const library = path.join(root, 'lib', 'fixture.jar');
   const shadowRoot = path.join(base, 'shadow');
   const projectRoot = path.join(shadowRoot, 'sources');
-  for (const folder of [source, path.dirname(outside), projectRoot]) fs.mkdirSync(folder, { recursive: true });
+  for (const folder of [source, path.dirname(outside), path.dirname(library), projectRoot]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(caller, 'class Caller { Target target; }\n');
   fs.writeFileSync(target, 'class Target {}\n');
   fs.writeFileSync(outside, 'class Outside {}\n');
+  fs.writeFileSync(library, 'fixture jar bytes');
   const uri = file => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: file,
     toString: () => pathToFileURL(file).href });
   const events = { open: [], change: [], close: [] };
@@ -41,6 +43,7 @@ function fixture(t) {
     onDidChangeTextDocument: subscribe('change'), onDidCloseTextDocument: subscribe('close') } };
   const requests = [], notifications = [], clients = [];
   let definitions = [];
+  const classContents = new Map();
   class FakeLanguageClient {
     constructor(id, name, server, options) {
       this.options = options;
@@ -54,19 +57,49 @@ function fixture(t) {
     async sendNotification(method, params) { notifications.push({ method, params }); }
     async sendRequest(method, params) {
       requests.push({ method, params });
-      return method === 'workspace/executeCommand' ? [pathToFileURL(projectRoot).href] : definitions;
+      return method === 'workspace/executeCommand' ? [pathToFileURL(projectRoot).href] :
+        method === 'java/classFileContents' ? classContents.get(params.uri) : definitions;
     }
   }
   const options = { vscode, record: { root, shadowRoot, projectRoot, projectName: 'sources',
-    sourceRoots: [source] }, storagePath: path.join(base, 'cache'), javaHome: base,
+    sourceRoots: [source], libraryPaths: [library] }, storagePath: path.join(base, 'cache'), javaHome: base,
     serverPath: base, projectJdks: [], launchFactory: () => ({ command: 'java', args: [], options: {} }),
     protocol: () => ({ LanguageClient: FakeLanguageClient, ErrorAction: { Continue: 1 },
       CloseAction: { DoNotRestart: 2 } }) };
-  return { base, root, shadowRoot, projectRoot, caller, target, outside, document, vscode,
+  return { base, root, shadowRoot, projectRoot, caller, target, outside, library, document, vscode,
     events, requests, notifications, clients, options,
     setText(value) { text = value; document.version++; events.change.forEach(callback => callback({ document })); },
-    setDefinitions(value) { definitions = value; } };
+    setDefinitions(value) { definitions = value; },
+    setClassContent(uri, value) { classContents.set(uri, value); } };
 }
+
+test('isolated Eclipse definitions admit only returned JDK and reviewed JAR virtual classes', async t => {
+  const f = fixture(t);
+  const service = createGradleSourceFallbackClient({ ...f.options, allowLibraryDefinitions: true });
+  await service.start();
+  const jar = 'jdt://contents/lib0.jar/library/FixtureLib.java?=Eclipse';
+  const jdk = 'jdt://contents/java.base/java.lang/String.java?=Eclipse';
+  const unreviewed = 'jdt://contents/other.jar/foreign/Secret.java?=Eclipse';
+  const malformed = 'jdt://contents/lib0.jar/library/%2FSecret.java?=Eclipse';
+  f.setDefinitions([jar, jdk, unreviewed, malformed].map(uri => ({ uri,
+    range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } })));
+  f.setClassContent(jar, 'package library; class FixtureLib {}');
+  f.setClassContent(jdk, 'package java.lang; class String {}');
+  const found = await service.definition(f.document, { line: 0, character: 16 });
+  assert.deepEqual(found.map(item => item.uri), [jar, jdk]);
+  assert.equal(f.clients[0].options.initializationOptions.extendedClientCapabilities.classFileContentsSupport,
+    true);
+  assert.match(await service.classFileContents(jar), /class FixtureLib/);
+  assert.match(await service.classFileContents(jdk), /class String/);
+  assert.equal(await service.classFileContents(unreviewed), '');
+  assert.equal(await service.classFileContents(malformed), '');
+  assert.equal(f.requests.filter(item => item.method === 'java/classFileContents').length, 2);
+  f.vscode.workspace.isTrusted = false;
+  assert.equal(await service.classFileContents(jar), '');
+  f.vscode.workspace.isTrusted = true;
+  await service.stop();
+  assert.equal(await service.classFileContents(jar), '');
+});
 
 test('source client initializes JDT only with the cache shadow and manually syncs original Java', async t => {
   const f = fixture(t);
@@ -82,7 +115,10 @@ test('source client initializes JDT only with the cache shadow and manually sync
   assert.equal(client.options.initializationOptions.settings.java.import.maven.enabled, false);
   assert.equal(f.notifications.find(item => item.method === 'textDocument/didOpen')
     .params.textDocument.uri, pathToFileURL(fs.realpathSync.native(f.caller)).href);
-  f.setDefinitions([{ uri: pathToFileURL(f.target).href, range: { start: { line: 0, character: 6 },
+  assert.equal(client.options.initializationOptions.extendedClientCapabilities, undefined);
+  f.setDefinitions([{ uri: 'jdt://contents/java.base/java.lang/String.java?=Eclipse',
+    range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } },
+  { uri: pathToFileURL(f.target).href, range: { start: { line: 0, character: 6 },
     end: { line: 0, character: 12 } } }, { uri: pathToFileURL(f.outside).href,
     range: { start: { line: 0, character: 6 }, end: { line: 0, character: 13 } } }]);
   const resolved = await service.definition(f.document, { line: 0, character: 16 });
