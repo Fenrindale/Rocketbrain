@@ -9,10 +9,15 @@ const BUILD_FILES = Object.freeze(['build.gradle', 'build.gradle.kts']);
 
 function physicalSelection(value) {
   const selected = path.resolve(M.local(value));
+  const root = path.parse(selected).root;
+  let component = root;
+  for (const name of selected.slice(root.length).split(path.sep).filter(Boolean)) {
+    component = path.join(component,name);
+    if (fs.lstatSync(component).isSymbolicLink()) {
+      throw M.fail('Choose a physical Gradle build file without a symbolic link or junction.');
+    }
+  }
   const physical = fs.realpathSync.native(selected);
-  const same = process.platform === 'win32'
-    ? physical.toLowerCase() === selected.toLowerCase() : physical === selected;
-  if (!same) throw M.fail('Choose a physical Gradle build file without a symbolic link or junction.');
   return physical;
 }
 

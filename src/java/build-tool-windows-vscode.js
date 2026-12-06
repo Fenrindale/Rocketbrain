@@ -13,12 +13,26 @@ const WINDOWS = Object.freeze({
 });
 const command = (tool,action) => `rocketbrain.java.${tool}.${action}`;
 const ACTIONS = Object.freeze(['refresh','reload','reloadAll','discoverTasks','runTask','dependencies','openBuildFile']);
-const GRADLE_ACTIONS = Object.freeze(['linkProject']);
+const GRADLE_ACTIONS = Object.freeze(['linkProject','unlinkProject','relinkProject']);
 
-function registerBuildToolWindows(vscode, workbench, output) {
+function registerBuildToolWindows(vscode, workbench, output, context) {
   let disposed = false;
   const models = {}, views = {}, changes = {}, recent = [];
   const subscriptions = [], busy = new Set();
+  const recentlyUnlinkedKey = 'rocketbrain.java.gradle.recentlyUnlinked.v1';
+  const savedUnlinked = context?.workspaceState?.get(recentlyUnlinkedKey,[]);
+  const recentlyUnlinked = Array.isArray(savedUnlinked) ? savedUnlinked.filter(item =>
+    item && typeof item.root === 'string' && path.isAbsolute(item.root) &&
+    typeof item.file === 'string' && path.dirname(item.file) === item.root &&
+    ['build.gradle','build.gradle.kts'].includes(path.basename(item.file))).slice(-20) : [];
+  const saveUnlinked = async () => {
+    try {
+      await context?.workspaceState?.update?.(recentlyUnlinkedKey,
+        recentlyUnlinked.map(item => ({...item})));
+    } catch (problem) {
+      output?.appendLine?.(`Gradle recent link history: ${problem.message}`);
+    }
+  };
   for (const tool of TOOLS) models[tool] = {tool,roots:[],nodes:new Map()};
   const roots = () => M.workspaceRoots(vscode.workspace.workspaceFolders || []);
   const check = () => {
@@ -263,7 +277,7 @@ function registerBuildToolWindows(vscode, workbench, output) {
   }
   async function linkProject(_tool,arg) {
     check();
-    const selected = (typeof arg === 'string' ? arg : arg?.uri?.fsPath || arg?.fsPath) ||
+    const selected = (typeof arg === 'string' ? arg : arg?.uri?.fsPath || arg?.resourceUri?.fsPath || arg?.fsPath) ||
       (await vscode.window.showOpenDialog({title:'Link Gradle Project',openLabel:'Link',
         canSelectFiles:true,canSelectFolders:false,canSelectMany:false,
         filters:{'Gradle build files':['gradle','kts']}}))?.[0]?.fsPath;
@@ -355,6 +369,8 @@ function registerBuildToolWindows(vscode, workbench, output) {
       refreshView();
       const observed = result.projects?.some(item => item.root === link.review.root && item.tool === 'gradle');
       if (!observed) throw M.fail('The Java engine did not report the linked Gradle root. Inspect Java output and refresh the project model.');
+      const previous = recentlyUnlinked.findIndex(item => item.root === link.review.root);
+      if (previous >= 0) { recentlyUnlinked.splice(previous,1); await saveUnlinked(); }
       return {status:'linked',root:link.review.root,project:result.projects.find(item =>
         item.root === link.review.root && item.tool === 'gradle')};
     } catch (problem) {
@@ -365,8 +381,87 @@ function registerBuildToolWindows(vscode, workbench, output) {
       return {status:'attached-unconfirmed',root:link.review.root,error:problem.message};
     }
   }
+  async function unlinkProject(_tool,arg) {
+    check();
+    const node = await chooseProject('gradle',arg);
+    if (!node) return null;
+    const original = snapshot().projects.find(item => item.id === node.projectId && item.tool === 'gradle' &&
+      item.uri === node.projectUri && item.root === node.root);
+    if (!original || models.gradle.nodes.get(node.id) !== node) {
+      throw M.fail('The selected Gradle project changed. Refresh the tool window.');
+    }
+    const before = roots(), index = before.indexOf(original.root);
+    if (index < 1 || before.some((root,i) => i !== index && M.inside(original.root,root))) {
+      throw M.fail('Unlink from this window currently supports a separate Gradle workspace folder. ' +
+        'Keep the original workspace open and select a separately linked Gradle root.');
+    }
+    if (workbench.hasActiveRunsOrTasks?.()) throw M.fail('Finish the active Java build, task, or run before unlinking.');
+    const affected = snapshot().projects.filter(item => M.inside(original.root,item.root));
+    const file = ['build.gradle','build.gradle.kts'].map(name => path.join(original.root,name))
+      .find(candidate => fs.existsSync(candidate));
+    const detail = [
+      `Gradle root: ${original.root}`,
+      `${affected.length} observed Java project${affected.length === 1 ? '' : 's'} inside this root will leave the workspace.`,
+      'The workspace folder and Gradle tree entry will be removed. Files on disk will remain.'
+    ].join('\n');
+    const choice = await vscode.window.showWarningMessage('Unlink Gradle Project',
+      {modal:true,detail},'Unlink Project');
+    if (choice !== 'Unlink Project') return null;
+    if (models.gradle.nodes.get(node.id) !== node ||
+        !snapshot().projects.some(item => item.id === original.id && item.uri === original.uri &&
+          item.root === original.root && item.tool === 'gradle') ||
+        JSON.stringify(roots()) !== JSON.stringify(before) ||
+        workbench.hasActiveRunsOrTasks?.()) {
+      throw M.fail('The Gradle project or workspace changed during review. Review unlink again.');
+    }
+    if (typeof vscode.workspace.updateWorkspaceFolders !== 'function') {
+      throw M.fail('This host cannot remove a linked Gradle workspace folder.');
+    }
+    const folderEvent = nextWorkspaceChange();
+    let removed;
+    try { removed = vscode.workspace.updateWorkspaceFolders(index,1); }
+    catch (problem) { folderEvent.cancel(); throw problem; }
+    if (!removed) { folderEvent.cancel(); throw M.fail('The Gradle workspace folder could not be removed.'); }
+    try {
+      if (!await folderEvent.promise || roots().includes(original.root)) {
+        throw M.fail('The workspace folder removal was not observed.');
+      }
+      if (await workbench.awaitWorkspaceReset?.() === false) {
+        throw M.fail('The Java workbench did not finish resetting after unlink.');
+      }
+      const observed = await refreshProjects();
+      if (observed.projects.some(item => M.inside(original.root,item.root))) {
+        throw M.fail('The Java engine still reports a project under the removed root.');
+      }
+      if (file && fs.existsSync(file)) {
+        const prior = recentlyUnlinked.findIndex(item => item.root === original.root);
+        if (prior >= 0) recentlyUnlinked.splice(prior,1);
+        recentlyUnlinked.push({root:original.root,file});
+        while (recentlyUnlinked.length > 20) recentlyUnlinked.shift();
+        await saveUnlinked();
+      }
+      return {status:'unlinked',root:original.root,affectedProjects:affected.length};
+    } catch (problem) {
+      refreshView();
+      await vscode.window.showWarningMessage('The Gradle folder was removed, but its Java model is unconfirmed. ' +
+        `${problem.message} Review the workspace and Java output before relinking.`);
+      return {status:'detached-unconfirmed',root:original.root,error:problem.message};
+    }
+  }
+  async function relinkProject(_tool,arg) {
+    check();
+    if (arg?.fsPath || arg?.uri?.fsPath || arg?.resourceUri?.fsPath || typeof arg === 'string') {
+      return linkProject('gradle',arg);
+    }
+    const candidates = recentlyUnlinked.filter(item => fs.existsSync(item.file));
+    if (!candidates.length) return linkProject('gradle');
+    const selected = await vscode.window.showQuickPick(candidates.map(item => ({
+      label:path.basename(item.root),description:item.root,file:item.file
+    })),{title:'Relink Gradle Project'});
+    return selected ? linkProject('gradle',{fsPath:selected.file}) : null;
+  }
   const action = {refresh:refreshProjects,reload:reloadOne,reloadAll,discoverTasks:discover,
-    runTask,dependencies,openBuildFile,linkProject};
+    runTask,dependencies,openBuildFile,linkProject,unlinkProject,relinkProject};
   for (const tool of TOOLS) {
     const changed = new vscode.EventEmitter();
     changes[tool] = changed;
@@ -413,7 +508,8 @@ function registerBuildToolWindows(vscode, workbench, output) {
     if (/^(?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$/.test(path.basename(document.uri.fsPath || ''))) refreshView();
   }));
   refreshView();
-  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,linkProject,
+  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,
+    linkProject,unlinkProject,relinkProject,
     getModel:tool=>models[tool],dispose(){if (disposed) return; disposed=true;for(const item of subscriptions)item.dispose();}};
 }
 

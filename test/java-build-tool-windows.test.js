@@ -49,6 +49,10 @@ function fixture(t) {
       async showReport(id){calls.show.push(id);}}
   };
   const handlers = new Map(), views = new Map(), answers = [], selectedFiles = [];
+  const stored = new Map(), context = {workspaceState:{
+    get(key,fallback){return stored.has(key) ? structuredClone(stored.get(key)) : fallback;},
+    async update(key,value){stored.set(key,structuredClone(value));}
+  }};
   class EventEmitter {listeners=[];event=fn=>{this.listeners.push(fn);return {dispose(){}};};
     fire(value){for(const listener of this.listeners)listener(value);}dispose(){this.listeners=[];}}
   const vscode = {EventEmitter,TreeItem:class {constructor(label,state){this.label=label;this.collapsibleState=state;}},
@@ -69,8 +73,9 @@ function fixture(t) {
       async showTextDocument(document){return document;},
       async withProgress(_options,run){return run({}, {isCancellationRequested:false});}},
     commands:{registerCommand(id,handler){handlers.set(id,handler);return {dispose(){handlers.delete(id);}};}}};
-  const service=registerBuildToolWindows(vscode,workbench,{appendLine(){}});
-  return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,selectedFiles,vscode,service};
+  const service=registerBuildToolWindows(vscode,workbench,{appendLine(){}},context);
+  return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,selectedFiles,vscode,
+    context,stored,service};
 }
 
 function twoMavenFixture(t) {
@@ -304,6 +309,101 @@ test('Gradle Link Project adds a reviewed independent root and shows both observ
   assert.equal(f.calls.folderUpdates.length,1);
   assert.equal(f.calls.reload.length,1);
   reopened.dispose();
+});
+
+test('Gradle Unlink keeps source files, removes only the reviewed secondary folder, and Relink imports it again',async t => {
+  const f=fixture(t), second=secondGradleRoot(f), source=fs.readFileSync(second.file);
+  const update=f.vscode.workspace.updateWorkspaceFolders.bind(f.vscode.workspace);
+  f.vscode.workspace.updateWorkspaceFolders=(index,count,...entries) => {
+    const changed=update(index,count,...entries);
+    if (changed && count) f.projects.splice(f.projects.findIndex(item=>item.root===second.root),1);
+    return changed;
+  };
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    assert.equal(options.projectUri,second.root);
+    f.projects.push({id:'gradle-independent',uri:pathToFileURL(second.root).href,root:second.root,
+      name:path.basename(second.root),tool:'gradle',buildFingerprint:M.buildFingerprint(second.root),libraries:[]});
+    return f.workbench.getSnapshot();
+  };
+  assert.equal((await f.service.linkProject('gradle',{fsPath:second.file})).status,'linked');
+  const selected=f.service.getModel('gradle').roots.find(item=>item.root===second.root);
+  f.answers.push(undefined);
+  assert.equal(await f.service.unlinkProject('gradle',selected),null);
+  assert.equal(f.vscode.workspace.workspaceFolders.length,2);
+  assert.equal(f.calls.folderUpdates.length,1);
+  const unlinked=await f.handlers.get(command('gradle','unlinkProject'))(selected);
+  assert.equal(unlinked.status,'unlinked');
+  assert.equal(unlinked.affectedProjects,1);
+  assert.deepEqual(f.calls.folderUpdates.at(-1),{index:1,count:1,folders:[]});
+  assert.equal(f.vscode.workspace.workspaceFolders.length,1);
+  assert.deepEqual(f.service.getModel('gradle').roots.map(item=>item.root),[f.gradle]);
+  assert.deepEqual(fs.readFileSync(second.file),source);
+  assert.equal(f.calls.reload.length,1,'unlink does not execute the build');
+  assert.deepEqual(f.stored.get('rocketbrain.java.gradle.recentlyUnlinked.v1'),
+    [{root:second.root,file:second.file}]);
+  f.service.dispose();
+  const reopened=registerBuildToolWindows(f.vscode,f.workbench,{appendLine(){}},f.context);
+  const relinked=await reopened.relinkProject('gradle');
+  assert.equal(relinked.status,'linked');
+  assert.equal(f.vscode.workspace.workspaceFolders.length,2);
+  assert.deepEqual(reopened.getModel('gradle').roots.map(item=>item.root),[f.gradle,second.root]);
+  assert.equal(f.calls.reload.length,2);
+  assert.deepEqual(f.stored.get('rocketbrain.java.gradle.recentlyUnlinked.v1'),[]);
+  reopened.dispose();
+});
+
+test('Gradle Unlink refuses the original workspace root and stale review without changing folders',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  await assert.rejects(f.service.unlinkProject('gradle',f.service.getModel('gradle').roots[0]),
+    /separate Gradle workspace folder/);
+  f.vscode.workspace.workspaceFolders.push({uri:f.vscode.Uri.file(second.root),name:'second'});
+  f.projects.push({id:'gradle-independent',uri:pathToFileURL(second.root).href,root:second.root,
+    name:path.basename(second.root),tool:'gradle',buildFingerprint:M.buildFingerprint(second.root),libraries:[]});
+  f.service.refreshView();
+  const selected=f.service.getModel('gradle').roots.find(item=>item.root===second.root);
+  const originalWarning=f.vscode.window.showWarningMessage;
+  f.vscode.window.showWarningMessage=async (...args) => {
+    const answer=await originalWarning(...args);
+    f.vscode.workspace.workspaceFolders[1].name='changed';
+    f.vscode.workspace.workspaceFolders.reverse();
+    return answer;
+  };
+  await assert.rejects(f.service.unlinkProject('gradle',selected),/workspace changed during review/);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.projects.length,3);
+  f.service.dispose();
+});
+
+test('Gradle Unlink reports an unconfirmed model when refresh fails after folder removal',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  f.vscode.workspace.workspaceFolders.push({uri:f.vscode.Uri.file(second.root),name:'second'});
+  f.projects.push({id:'gradle-independent',uri:pathToFileURL(second.root).href,root:second.root,
+    name:path.basename(second.root),tool:'gradle',buildFingerprint:M.buildFingerprint(second.root),libraries:[]});
+  f.service.refreshView();
+  f.workbench.awaitWorkspaceReset=async()=>false;
+  const result=await f.service.unlinkProject('gradle',
+    f.service.getModel('gradle').roots.find(item=>item.root===second.root));
+  assert.equal(result.status,'detached-unconfirmed');
+  assert.equal(f.vscode.workspace.workspaceFolders.length,1);
+  assert.equal(f.calls.reload.length,0);
+  assert.match(f.calls.warnings.at(-1),/model is unconfirmed/);
+  assert.equal(f.stored.has('rocketbrain.java.gradle.recentlyUnlinked.v1'),false);
+  f.service.dispose();
+});
+
+test('Gradle Link refuses a selected build file through a junction ancestor',async t => {
+  const f=fixture(t), second=secondGradleRoot(f), alias=path.join(f.parent,'linked-gradle-alias');
+  try { fs.symlinkSync(second.root,alias,process.platform === 'win32' ? 'junction' : 'dir'); }
+  catch (problem) {
+    if (['EPERM','EACCES'].includes(problem.code)) { f.service.dispose(); t.skip('Link creation is unavailable.'); return; }
+    throw problem;
+  }
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:path.join(alias,'build.gradle')}),
+    /symbolic link or junction/);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.calls.reload.length,0);
+  f.service.dispose();
 });
 
 test('cancelled and invalid Gradle links do not attach a folder or execute a build',async t => {

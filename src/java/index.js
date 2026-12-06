@@ -773,7 +773,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       void context.workspaceState?.update(sourceFallbackKey, undefined);
     }
   }));
-  api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
+  api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output,context);
   subscriptions.push(api.buildToolWindows);
   if (desktop) {
     const completionRequest = async (method, parameters, token) => {
