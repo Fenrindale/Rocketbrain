@@ -7778,6 +7778,7 @@
     },
     {
       "id": "DG-003",
+      "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "providers": ["sqlite", "duckdb"], "observedCatalogKinds": ["table", "view"], "viewOptionsFilterOnly": true, "pairedInstalledProviderGates": 0 },
       "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2, HSQLDB, Derby, CockroachDB and Firebird have differing bounded central paths. Amazon DynamoDB now has a bounded local-only, read-only named source route. MongoDB has a separate setup. LocalDB has a setup-only draft with no connection. Basic 21 families have generic user-JDBC entry only; 15 Complete families have no named setup route. None has paired installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
@@ -10802,6 +10803,7 @@
     },
     {
       "id": "DG-095",
+      "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "selectedSavedProviders": ["sqlite", "duckdb"], "filterTablesAndViewsOnly": true, "otherCategoriesForTheseProviders": false, "pairedInstalledScreenGates": 0 },
       "currentSourceCandidate084": {
         "state": "partial-source-placement-installed-input-pending",
         "scope": "The extra Explorer plus button was removed and the new PostgreSQL draft label matches one observed original screen. Data Sources and Drivers now opens in a separate Code OSS auxiliary window with the existing draft session, close cancellation and busy-close veto. This is not a proven native OS modal; the numeric loopback host, URL and password lifetime still differ from the observed original screen.",

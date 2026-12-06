@@ -451,8 +451,21 @@ class SchemaTree {
       Object.assign(root, this.catalogBinding());
       return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...dynamoDbLocal];
     }
-    if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
-    if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
+    if (parent.kind === 'sqlite-profile') {
+      const children = this.sqliteSource?.getChildren(parent) || [];
+      const hidden = new Set(this.schemaCatalog?.savedProviderHiddenKindsFor?.(parent) || []);
+      const visible = items => items.filter(item => item.kind !== 'sqlite-object' ||
+        !hidden.has(item.objectTarget?.object?.kind));
+      return typeof children?.then === 'function' ? children.then(visible) : visible(children);
+    }
+    if (parent.kind?.startsWith('duckdb-')) {
+      const children = this.duckDbSource?.getChildren(parent) || [];
+      if (parent.kind !== 'duckdb-schema') return children;
+      const hidden = new Set(this.schemaCatalog?.savedProviderHiddenKindsFor?.(parent) || []);
+      const visible = items => items.filter(item => item.kind !== 'duckdb-kind' ||
+        !hidden.has(item.catalogTarget?.kind));
+      return typeof children?.then === 'function' ? children.then(visible) : visible(children);
+    }
     if (parent.kind === 'sqlserver-profile' || parent.kind === 'sqlserver-object') {
       return this.sqlServerSource?.getChildren(parent) || [];
     }

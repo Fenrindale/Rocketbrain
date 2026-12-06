@@ -17350,6 +17350,7 @@ class RocketbrainWorkbench {
 		this.closeToolWindowMenu?.();
 		await this.extensions.activateByEvent('onCommand:rocketbrain.schemaCatalog.viewOptions');
 		type ViewSnapshot = { active: boolean; offer: unknown; kinds: { kind: string; label: string }[];
+			capabilities?: string[]; inactiveReason?: string;
 			options: { hiddenKinds: string[]; groupSchemaObjects: boolean; allNamespaces: boolean;
 				showEmptyGroups: boolean; commentsInsteadOfDetails: boolean; schemaRefreshTime: boolean } };
 		const command = 'rocketbrain.schemaCatalog.viewOptions';
@@ -17443,22 +17444,24 @@ class RocketbrainWorkbench {
 				row.append(parent, child); menu.append(row);
 			};
 			if (snapshot.active) {
-				add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
+				const supports = (name: string) => !snapshot.capabilities || snapshot.capabilities.includes(name);
+				if (supports('filterKinds')) add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
 					key: 'filterKind', kind: kind.kind,
 					value: !draftHiddenKinds.has(kind.kind) })));
-				add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
+				if (supports('groupSchemaObjects')) add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
 					value: snapshot.options.groupSchemaObjects }]);
-				add('Show Elements', 'elements', [
+				if (supports('showElements')) add('Show Elements', 'elements', [
 					{ label: 'All Namespaces', key: 'allNamespaces', value: snapshot.options.allNamespaces },
 					{ label: 'Empty Groups', key: 'showEmptyGroups', value: snapshot.options.showEmptyGroups }]);
-				add('Node Details', 'details', [
+				if (supports('nodeDetails')) add('Node Details', 'details', [
 					{ label: 'Comments Instead of Details', key: 'commentsInsteadOfDetails',
 						value: snapshot.options.commentsInsteadOfDetails },
 					{ label: 'Schema Refresh Time', key: 'schemaRefreshTime',
 						value: snapshot.options.schemaRefreshTime }]);
 			} else {
 				const info = this.element('div', 'rb-database-view-options-info');
-				info.textContent = 'Connect a MySQL/MariaDB data source to configure this explorer.';
+				info.textContent = snapshot.inactiveReason ||
+					'Connect a MySQL/MariaDB data source to configure this explorer.';
 				menu.append(info);
 			}
 		};

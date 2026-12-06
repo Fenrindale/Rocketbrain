@@ -6321,6 +6321,32 @@ test('Database Explorer toolbar View Options opens anchored functional submenus'
   assert.deepEqual(options.hiddenKinds, ['table'], 'Escape discards an unapplied Filter change');
 });
 
+test('saved read-only provider View Options shows only its observed Filter category', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
+    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
+      assert.equal(request.operation, 'snapshot');
+      return { active: true, offer: { engine: 'sqlite' },
+        kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }],
+        capabilities: ['filterKinds'],
+        options: { hiddenKinds: [], groupSchemaObjects: false, allNamespaces: false,
+          showEmptyGroups: false, commentsInsteadOfDetails: false, schemaRefreshTime: false } };
+    } }
+  });
+  await flush();
+  const pane = workbench.part('workbench.parts.sidebar')
+    .querySelectorAll('.monaco-pane-view .pane-header')[0];
+  const action = pane.children.find(child => child.className === 'actions').children[0];
+  pane.listeners.get('click')({ target: action, preventDefault() {}, stopImmediatePropagation() {} });
+  await flush(); await flush();
+  const menu = workbench.root.children.find(child =>
+    child.className.includes('rb-database-view-options-menu'));
+  assert.ok(menu);
+  assert.deepEqual(menu.children.map(row => row.children[0].textContent), ['Filter']);
+  assert.deepEqual(menu.children[0].children[1].children.map(row => row.children[0].textContent),
+    ['Tables', 'Views']);
+});
+
 test('DataGrip Explorer Options toggles its view toolbar without hiding the tool window', async () => {
   const first = createWorkbench('datagrip', false, 1, [], {
     sidebarPaneTitles: ['Database Explorer'],
