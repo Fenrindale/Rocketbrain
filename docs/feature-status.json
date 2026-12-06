@@ -3,6 +3,25 @@
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01480SourceCandidate": {
+    "date": "2026-12-06",
+    "status": "draft-source-only-no-installer",
+    "baseDesktopVersion": "0.147.0",
+    "baseExtensionVersion": "0.297.0",
+    "branch": "codex/enterprise-import-148",
+    "sourceChanges": [
+      "GitHub Enterprise Cloud with data residency SSH clone accepts the tenant username in the repository list, direct Clone screen and backend validation",
+      "Named GHE.com sources require the tenant SSH username while generic Repository URL retains SSH config username omission"
+    ],
+    "cloneTestsPassed": 60,
+    "baseline216RowStatusesChanged": 0,
+    "enterpriseRemoteLiveRetestPassed": false,
+    "existingEnterpriseFixtureRemoteCategory": "GHE.com HTTPS",
+    "reportedHttpsFailureExplainedBySshChange": false,
+    "pairedOriginalAndInstalledAccepted": 0,
+    "installedPackageProduced": false,
+    "evidence": ["docs/enterprise-ghe-cloud-ssh-148.md", "docs/ghe-https-import-readonly-audit-148.md", "test/git-clone.test.js", "test/git-clone-vscode.test.js", "test/desktop-workbench.test.js"]
+  },
   "desktop01470SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",

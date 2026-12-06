@@ -121,6 +121,31 @@ test('GitHub Enterprise SSH preference lists only server-matched SSH remotes and
   } finally { app.registration.dispose(); }
 });
 
+test('Enterprise Cloud SSH preference accepts its tenant user and rejects other SSH users', async () => {
+  const app = harness({ cloneUsingSsh: true,
+    fetch: async url => ({ ok: true, status: 200, json: async () =>
+      String(url).endsWith('/user') ? { login: 'tester' } : [
+        { full_name: 'team/project', clone_url: 'https://octocorp.ghe.com/team/project.git',
+          ssh_url: 'octocorp@octocorp.ghe.com:team/project.git' },
+        { full_name: 'team/url', clone_url: 'https://octocorp.ghe.com/team/url.git',
+          ssh_url: 'ssh://octocorp@octocorp.ghe.com/team/url.git' },
+        { full_name: 'team/other', clone_url: 'https://octocorp.ghe.com/team/other.git',
+          ssh_url: 'git@octocorp.ghe.com:team/other.git' },
+        { full_name: 'team/outside', clone_url: 'https://octocorp.ghe.com/team/outside.git',
+          ssh_url: 'octocorp@outside.ghe.com:team/outside.git' }
+      ] }) });
+  try {
+    const account = { provider: 'githubEnterprise', server: 'https://octocorp.ghe.com' };
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      ...account, token: 'fixture-secret', rememberToken: false })).status, 'connected');
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.deepEqual(listed.repositories, [
+      { name: 'team/project', url: 'octocorp@octocorp.ghe.com:team/project.git' },
+      { name: 'team/url', url: 'ssh://octocorp@octocorp.ghe.com/team/url.git' }
+    ]);
+  } finally { app.registration.dispose(); }
+});
+
 test('Clone uses the application Git executable and Test checks the unsaved selected path', async () => {
   const clones = [], tests = [];
   const configured = String.raw`C:\Program Files\Git\bin\git.exe`;

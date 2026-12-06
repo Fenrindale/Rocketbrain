@@ -8707,7 +8707,10 @@ test('Enterprise tab clones a direct HTTPS or SSH URL through Git credentials wi
   for (const [url, server] of [
     ['https://ghe.example.invalid/team/project.git', 'https://ghe.example.invalid'],
     ['git@ghe.example.invalid:team/project.git', 'https://ghe.example.invalid'],
-    ['ssh://git@ghe.example.invalid/team/project.git', 'https://ghe.example.invalid']
+    ['ssh://git@ghe.example.invalid/team/project.git', 'https://ghe.example.invalid'],
+    ['ssh://ghe.example.invalid/team/project.git', 'https://ghe.example.invalid'],
+    ['octocorp@octocorp.ghe.com:team/project.git', 'https://octocorp.ghe.com'],
+    ['ssh://octocorp@octocorp.ghe.com/team/project.git', 'https://octocorp.ghe.com']
   ]) {
     const remote = field('Enterprise repository URL');
     remote.value = url; remote.listeners.get('input')();
@@ -8720,7 +8723,9 @@ test('Enterprise tab clones a direct HTTPS or SSH URL through Git credentials wi
     assert.equal(clones.at(-1).accountId, undefined);
   }
   for (const invalid of ['https://user@ghe.example.invalid/team/project.git',
-    'https://ghe.example.invalid/team/project.git?token=fixture', 'http://ghe.example.invalid/team/project.git']) {
+    'https://ghe.example.invalid/team/project.git?token=fixture', 'http://ghe.example.invalid/team/project.git',
+    'git@octocorp.ghe.com:team/project.git',
+    'ssh://octocorp.ghe.com/team/project.git']) {
     const remote = field('Enterprise repository URL');
     remote.value = invalid; remote.listeners.get('input')();
     assert.equal(action('Clone').disabled, true, invalid);
