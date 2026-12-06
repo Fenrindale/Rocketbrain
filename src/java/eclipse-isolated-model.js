@@ -1,0 +1,184 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+const { reviewEclipseWorkspaceSelection, eclipseXml, eclipseChild } = require('./project-import');
+
+const STORAGE_NAME = 'eclipse-isolated-models';
+const XML = value => String(value).replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
+const same = (left, right) => process.platform === 'win32'
+  ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
+  : path.normalize(left) === path.normalize(right);
+const inside = (root, child) => {
+  const relative = path.relative(root, child);
+  return relative && relative !== '..' && !relative.startsWith('..' + path.sep) &&
+    !path.isAbsolute(relative);
+};
+const one = (nodes, name) => {
+  if (nodes.length !== 1) throw Error(`An isolated Eclipse model needs one ${name}.`);
+  return nodes[0];
+};
+const children = (node, name) => (node?.children || []).filter(child => child.name === name);
+
+function verifyIsolatableProject(plan) {
+  const current = reviewEclipseWorkspaceSelection(plan.review, [plan.project.relative]);
+  const project = one(current.projects, 'reviewed Eclipse project');
+  if (project.projectReferences.length) {
+    throw Error('Isolated Eclipse models with project references need a reviewed multi-project mapping.');
+  }
+  if (project.sourceRoots.some(source => source.relative === '.')) {
+    throw Error('The Eclipse project root cannot be linked as a Java source directory.');
+  }
+  if (fs.existsSync(path.join(project.root, '.settings'))) {
+    throw Error('Eclipse project-specific settings need separate isolated model review.');
+  }
+  const descriptor = eclipseXml(project.projectFile, 'projectDescription');
+  const buildSpec = eclipseChild(descriptor, 'buildSpec');
+  const builders = children(buildSpec, 'buildCommand');
+  const builder = builders[0];
+  const argumentsNode = builder && eclipseChild(builder, 'arguments');
+  const naturesNode = eclipseChild(descriptor, 'natures');
+  const projectsNode = eclipseChild(descriptor, 'projects');
+  const allowedDescriptionChildren = new Set(['name', 'comment', 'projects', 'buildSpec', 'natures']);
+  if (builders.length !== 1 ||
+      buildSpec?.children.length !== 1 ||
+      eclipseChild(builder, 'name')?.text.trim() !== 'org.eclipse.jdt.core.javabuilder' ||
+      builder.children.length !== 2 || !argumentsNode || argumentsNode.children.length ||
+      builder.children.some(child => child.name !== 'name' && child.name !== 'arguments') ||
+      eclipseChild(descriptor, 'linkedResources') ||
+      !projectsNode || projectsNode.children.length ||
+      descriptor.children.some(child => !allowedDescriptionChildren.has(child.name))) {
+    throw Error('Custom Eclipse builders, linked resources and project references need separate model review.');
+  }
+  const natures = children(naturesNode, 'nature').map(item => item.text.trim());
+  if (naturesNode?.children.length !== 1 || natures.length !== 1 ||
+      natures[0] !== 'org.eclipse.jdt.core.javanature') {
+    throw Error('An isolated Eclipse model currently supports one Java nature.');
+  }
+  const classpath = eclipseXml(project.classpathFile, 'classpath');
+  const entries = children(classpath, 'classpathentry');
+  if (entries.length !== classpath.children.length || entries.length > 256) {
+    throw Error('The Eclipse classpath contains entries outside this isolated model.');
+  }
+  const sourceEntries = [], libraryEntries = [];
+  let jre = 0, output = 0;
+  for (const entry of entries) {
+    const { kind, path: entryPath, ...extra } = entry.attributes;
+    if (Object.keys(extra).length) throw Error('An Eclipse classpath entry has unsupported attributes.');
+    if (kind === 'src') {
+      const source = project.sourceRoots.find(item => item.relative === entryPath);
+      if (!source || sourceEntries.includes(source)) throw Error('An Eclipse source entry changed during review.');
+      const attrs = entry.children;
+      const test = attrs.length ? one(attrs, 'source attributes') : undefined;
+      if (test && (test.name !== 'attributes' || test.children.length !== 1 ||
+          test.children[0].name !== 'attribute' ||
+          test.children[0].attributes.name !== 'test' ||
+          test.children[0].attributes.value !== 'true' ||
+          Object.keys(test.children[0].attributes).length !== 2)) {
+        throw Error('Eclipse source include, exclude and custom attributes need separate model review.');
+      }
+      sourceEntries.push(source);
+    } else if (kind === 'lib') {
+      const library = project.libraries.find(item => item.relative === entryPath);
+      if (!library || entry.children.length || libraryEntries.includes(library)) {
+        throw Error('An Eclipse library entry changed during review.');
+      }
+      if (library.kind === 'file' && !/\.(?:jar|zip)$/i.test(library.relative)) {
+        throw Error('An isolated Eclipse library file must be a JAR or ZIP.');
+      }
+      libraryEntries.push(library);
+    } else if (kind === 'con') {
+      if (entryPath !== 'org.eclipse.jdt.launching.JRE_CONTAINER' ||
+          entry.children.length) throw Error('An Eclipse container needs separate model review.');
+      jre++;
+    } else if (kind === 'output') {
+      if (entryPath !== 'bin' || entry.children.length) {
+        throw Error('An Eclipse output entry needs separate model review.');
+      }
+      output++;
+    } else throw Error('An Eclipse classpath entry needs separate model review.');
+  }
+  if (sourceEntries.length !== project.sourceRoots.length ||
+      libraryEntries.length !== project.libraries.length || jre !== 1 || output !== 1) {
+    throw Error('The Eclipse source, library, JRE or output declaration is incomplete.');
+  }
+  return { review: current, project, sourceEntries, libraryEntries };
+}
+
+function reviewEclipseIsolatedModel(review, relative) {
+  const selected = reviewEclipseWorkspaceSelection(review, [relative]);
+  const plan = Object.freeze({ review, project: selected.projects[0] });
+  verifyIsolatableProject(plan);
+  return plan;
+}
+
+function physicalDestination(storageRoot, originalRoot) {
+  if (typeof storageRoot !== 'string' || !path.isAbsolute(storageRoot)) {
+    throw Error('Choose an absolute app-data directory outside the Eclipse workspace.');
+  }
+  const storage = path.resolve(storageRoot);
+  let ancestor = storage;
+  while (!fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) throw Error('The isolated Eclipse model storage cannot be resolved.');
+    ancestor = parent;
+  }
+  const physical = path.resolve(fs.realpathSync.native(ancestor), path.relative(ancestor, storage));
+  if (same(physical, originalRoot) || inside(originalRoot, physical) || inside(physical, originalRoot)) {
+    throw Error('The isolated Eclipse model storage must stay outside the original workspace.');
+  }
+  return storage;
+}
+
+function createEclipseIsolatedModel(plan, storageRoot) {
+  const current = verifyIsolatableProject(plan);
+  const original = current.review.root;
+  const storage = physicalDestination(storageRoot, original);
+  fs.mkdirSync(storage, { recursive: true });
+  const physicalStorage = fs.realpathSync.native(storage);
+  physicalDestination(physicalStorage, original);
+  const base = path.join(physicalStorage, STORAGE_NAME);
+  fs.mkdirSync(base, { recursive: true });
+  const shadowRoot = fs.mkdtempSync(path.join(base, 'model-'));
+  const projectRoot = path.join(shadowRoot, 'project');
+  fs.mkdirSync(projectRoot);
+  const projectName = 'rb-eclipse-' + crypto.createHash('sha256')
+    .update(current.project.root + '\0' + current.review.reviewId).digest('hex').slice(0, 16);
+  const links = [
+    ...current.sourceEntries.map((item, index) => ({ name: `src${index}`, kind: 'src',
+      type: 2, path: path.join(current.project.root, ...item.relative.split('/')), test: item.role === 'test source' })),
+    ...current.libraryEntries.map((item, index) => ({ name: `lib${index}${item.kind === 'file' ? path.extname(item.relative).toLowerCase() : ''}`,
+      kind: 'lib', type: item.kind === 'file' ? 1 : 2,
+      path: path.join(current.project.root, ...item.relative.split('/')) }))
+  ];
+  const projectXml = ['<?xml version="1.0" encoding="UTF-8"?>', '<projectDescription>',
+    `  <name>${projectName}</name>`, '  <comment>Rocketbrain isolated Eclipse Java model</comment>',
+    '  <projects></projects>',
+    '  <buildSpec><buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand></buildSpec>',
+    '  <natures><nature>org.eclipse.jdt.core.javanature</nature></natures>',
+    '  <linkedResources>',
+    ...links.map(link => `    <link><name>${link.name}</name><type>${link.type}</type><locationURI>${XML(pathToFileURL(link.path).href)}</locationURI></link>`),
+    '  </linkedResources>', '</projectDescription>', ''].join('\n');
+  const classpathXml = ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>',
+    ...links.map(link => link.kind === 'src'
+      ? `  <classpathentry kind="src" path="${link.name}">${link.test
+        ? '<attributes><attribute name="test" value="true"/></attributes>' : ''}</classpathentry>`
+      : `  <classpathentry kind="lib" path="${link.name}"/>`),
+    '  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>',
+    '  <classpathentry kind="output" path="bin"/>', '</classpath>', ''].join('\n');
+  fs.writeFileSync(path.join(projectRoot, '.project'), projectXml, { flag: 'wx' });
+  fs.writeFileSync(path.join(projectRoot, '.classpath'), classpathXml, { flag: 'wx' });
+  const record = Object.freeze({ version: 1, reviewId: current.review.reviewId,
+    originalRoot: original, originalProject: current.project.root,
+    sourceRoots: current.sourceEntries.map(item => path.join(current.project.root, ...item.relative.split('/'))),
+    libraryPaths: current.libraryEntries.map(item => path.join(current.project.root, ...item.relative.split('/'))),
+    shadowRoot, projectRoot, projectName });
+  fs.writeFileSync(path.join(shadowRoot, 'model.json'), JSON.stringify(record, null, 2) + '\n',
+    { flag: 'wx' });
+  return record;
+}
+
+module.exports = { reviewEclipseIsolatedModel, createEclipseIsolatedModel };

@@ -502,4 +502,4 @@ function reviewExistingSourcesConfiguration(review, input) {
 
 module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration, reviewEclipseWorkspace, verifyEclipseWorkspaceReview,
-  reviewEclipseWorkspaceSelection };
+  reviewEclipseWorkspaceSelection, eclipseXml, eclipseChild };
