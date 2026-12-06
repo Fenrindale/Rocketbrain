@@ -633,6 +633,7 @@
   }
   function closeCellEditor() {
     const returnFocus = editingCell?.position;
+    closeValueEditorExpressionMenu();
     editingCell = null;
     const editor = $('cell-editor'), dialog = $('cell-value-dialog');
     editor.hidden = true;
@@ -2274,6 +2275,61 @@
     return choices;
   }
 
+  function closeValueEditorExpressionMenu(restoreFocus = false) {
+    const menu = $('cell-expression-menu');
+    menu.hidden = true;
+    menu.replaceChildren();
+    if (restoreFocus && $('cell-value-dialog').open) $('cell-value').focus();
+  }
+
+  function setValueEditorExpression(expression) {
+    if (!editingCell || !$('cell-value-dialog').open) return;
+    const alreadyExpression = editingCell.expression;
+    editingCell.expression = expression !== false;
+    if (typeof expression === 'string') $('cell-value').value = expression;
+    else if (!alreadyExpression && editingCell.expression) $('cell-value').value = '';
+    $('cell-null').checked = false;
+    showCellMode(editingCell.mode);
+    cellError();
+    closeValueEditorExpressionMenu(true);
+  }
+
+  function renderValueEditorExpressionMenu(presets = false) {
+    const menu = $('cell-expression-menu');
+    menu.replaceChildren();
+    const add = (label, action, submenu = false) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = label;
+      button.setAttribute('role', 'menuitem'); button.tabIndex = -1;
+      if (submenu) button.setAttribute('aria-haspopup', 'menu');
+      button.onclick = action;
+      menu.append(button);
+    };
+    if (presets) {
+      add('‹ Back', () => renderValueEditorExpressionMenu());
+      for (const [label, expression] of expressionChoices(editingCell.column))
+        add(label, () => setValueEditorExpression(expression));
+    } else {
+      add('Edit as SQL Expression', () => setValueEditorExpression(true));
+      if (expressionChoices(editingCell.column).length)
+        add('Set SQL Expression ▸', () => renderValueEditorExpressionMenu(true), true);
+      if (editingCell.expression) add('Convert to Literal', () => setValueEditorExpression(false));
+    }
+    menu.hidden = false;
+    menu.firstElementChild?.focus({ preventScroll: true });
+  }
+
+  function openValueEditorExpressionMenu(event) {
+    const dialog = $('cell-value-dialog'), menu = $('cell-expression-menu');
+    if (!dialog.open || !editingCell || editingCell.id !== current()?.id ||
+        editingCell.modelId !== current()?.result?.edit?.modelId) return;
+    event.preventDefault(); event.stopPropagation();
+    renderValueEditorExpressionMenu();
+    const rect = dialog.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(event.clientX - rect.left, dialog.clientWidth - menu.offsetWidth - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(event.clientY - rect.top, dialog.clientHeight - menu.offsetHeight - 4)) + 'px';
+  }
+
   function openCellMenu(cell, left, top) {
     if (cellPositions.get(cell)?.mode !== 'grid' || editingCell || $('result-cell-tools').hidden) return;
     setGridTabCell(cell);
@@ -3856,6 +3912,7 @@
   $('cell-null').onchange = () => { if (editingCell) showCellMode(editingCell.mode); cellError(); };
   $('cell-sql-expression').onclick = () => {
     if (!editingCell) return;
+    closeValueEditorExpressionMenu();
     editingCell.expression = !editingCell.expression;
     $('cell-null').checked = false;
     if (editingCell.expression) $('cell-value').value = '';
@@ -3910,6 +3967,9 @@
   };
   $('cell-editor').onkeydown = event => {
     if (event.isComposing || event.defaultPrevented) return;
+    if (event.key === 'Escape' && !$('cell-expression-menu').hidden && plainKey(event)) {
+      event.preventDefault(); event.stopPropagation(); closeValueEditorExpressionMenu(true); return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -3919,7 +3979,18 @@
       if (!event.repeat) $('cell-editor').requestSubmit();
     }
   };
-  $('cell-value-dialog').oncancel = event => { event.preventDefault(); $('cancel-cell').click(); };
+  $('cell-value-dialog').oncontextmenu = event => {
+    if (event.target === $('cell-value') || event.target === $('cell-sql-expression'))
+      openValueEditorExpressionMenu(event);
+  };
+  $('cell-value-dialog').onpointerdown = event => {
+    if (!$('cell-expression-menu').contains(event.target)) closeValueEditorExpressionMenu();
+  };
+  $('cell-value-dialog').oncancel = event => {
+    event.preventDefault();
+    if (!$('cell-expression-menu').hidden) closeValueEditorExpressionMenu(true);
+    else $('cancel-cell').click();
+  };
   $('add-row').onclick = () => {
     const record = current(), item = draft(record), layout = resultLayout(record);
     item.inserts.push({ id: `new-${++item.next}`, values: {} });

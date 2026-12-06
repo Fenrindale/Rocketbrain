@@ -324,7 +324,25 @@ test('cell context and Value Editor expose SQL expression mode, same-type range 
     await page.locator('#cell-value-dialog').waitFor({ state: 'visible' });
     await page.locator('#cell-sql-expression').click();
     assert.equal(await page.locator('#cell-sql-expression').getAttribute('aria-pressed'), 'true');
+    const expressionMenu = page.getByRole('menu', { name: 'Value Editor SQL expression actions' });
+    await page.locator('#cell-value').fill("CONCAT(value_text, '_menu')");
+    await page.locator('#cell-value').click({ button: 'right' });
+    await expressionMenu.getByRole('menuitem', { name: 'Convert to Literal' }).click();
+    assert.equal(await page.locator('#cell-sql-expression').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#cell-value').inputValue(), "CONCAT(value_text, '_menu')");
+    await page.locator('#cell-value').click({ button: 'right' });
+    await expressionMenu.getByRole('menuitem', { name: 'Edit as SQL Expression' }).click();
+    assert.equal(await page.locator('#cell-sql-expression').getAttribute('aria-pressed'), 'true');
+    await page.locator('#cell-value').click({ button: 'right' });
+    await expressionMenu.getByRole('menuitem', { name: 'Set SQL Expression' }).click();
+    await expressionMenu.getByRole('menuitem', { name: 'Generate UUID' }).click();
+    assert.equal(await page.locator('#cell-value').inputValue(), 'UUID()');
+    await page.locator('#cell-value').click({ button: 'right' });
+    await expressionMenu.getByRole('menuitem', { name: 'Edit as SQL Expression' }).press('Escape');
+    assert.equal(await page.locator('#cell-value-dialog').isVisible(), true);
+    assert.equal(await expressionMenu.isHidden(), true);
     await page.locator('#cancel-cell').click();
+    assert.equal(await page.locator('#grid td.sql-expression').count(), 1);
     assert.deepEqual(errors, []);
   });
 
