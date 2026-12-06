@@ -9,12 +9,32 @@
     "baseDesktopVersion": "0.146.0",
     "branch": "codex/source-147-integrate",
     "pullRequest": "https://github.com/Fenrindale/Rocketbrain/pull/55",
-    "sourceChanges": ["New Module JDT refresh recognizes the reviewed physical child despite Windows path casing differences"],
-    "focusedTestsPassed": 21,
+    "sourceChanges": [
+      "New Module JDT refresh recognizes the reviewed physical child despite Windows path casing differences",
+      "Editor Tabs Left and Right placement changes the Code OSS editor group and vertical tab controls",
+      "Editor tab limit defaults to 10 per group and Close unchanged uses opening order"
+    ],
+    "newModuleFocusedTestsPassed": 21,
     "baseline216RowStatusesChanged": 0,
     "pairedOriginalAndInstalledAccepted": 0,
     "installedPackageProduced": false,
-    "evidence": ["src/java/new-module-vscode.js", "test/new-module-vscode.test.js"]
+    "evidence": [
+      "src/java/new-module-vscode.js", "test/new-module-vscode.test.js",
+      "docs/editor-tabs-core-layout-gap-145.md", "docs/editor-tab-limit-source-candidate-147.md"
+    ]
+  },
+  "editorTabLimitSourceCandidate": {
+    "date": "2026-12-06",
+    "status": "source-tested-original-and-installed-input-pending",
+    "baselineDesktopVersion": "0.146.0",
+    "defaultLimit": 10,
+    "perEditorGroup": true,
+    "closeUnchanged": "source-tested-opening-order-and-legacy-MRU-fallback",
+    "closeUnused": "disabled-modification-frequency-not-implemented",
+    "singleTabHidesTabs": true,
+    "originalInstalledInputPairs": 0,
+    "installedPackageProduced": false,
+    "evidence": "docs/editor-tab-limit-source-candidate-147.md"
   },
   "desktop01460SourceRound": {
     "date": "2026-12-06",

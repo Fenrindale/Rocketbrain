@@ -16335,8 +16335,14 @@ class RocketbrainWorkbench {
 							(configuration.inspect<string>('workbench.editor.showTabs')?.userValue ??
 								configuration.inspect<string>('workbench.editor.showTabs')?.defaultValue)
 						: undefined;
+					const tabLimit = field.key === 'rocketbrain.workbench.editorTabPlacement'
+						? Number(configuration.getValue?.<number>('workbench.editor.limit.value') ??
+							configuration.inspect<number>('workbench.editor.limit.value')?.defaultValue ?? 10)
+						: undefined;
 					const effective = field.key === 'rocketbrain.workbench.editorTabPlacement' && !drafts.has(draftKey)
-						? nativeTabs === 'none' ? 'none' : ['bottom', 'left', 'right'].includes(String(current)) && nativeTabs === 'multiple' ? current : 'top'
+						? current === 'none' || nativeTabs === 'none' && tabLimit !== 1 ? 'none'
+							: ['bottom', 'left', 'right'].includes(String(current)) &&
+								(nativeTabs === 'multiple' || tabLimit === 1) ? current : 'top'
 						: field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
 							? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
 							: current;
@@ -16480,6 +16486,10 @@ class RocketbrainWorkbench {
 					message = 'Search preview maximum must be a whole number between 1 and 10000.';
 					updateFooter(); return false;
 				}
+				if (draft.field.key === 'workbench.editor.limit.value' && !Number.isInteger(number)) {
+					message = 'Tab limit must be a whole number between 1 and 10000.';
+					updateFooter(); return false;
+				}
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||
 					(draft.field.min !== undefined && number < draft.field.min) ||
 					(draft.field.max !== undefined && number > draft.field.max)) {
@@ -16499,6 +16509,15 @@ class RocketbrainWorkbench {
 			}
 			busy = true; message = 'Applying changes…'; updateFooter();
 			let applied = 0, failed = 0, pluginApplied = 0;
+			const selectedTabLimitDraft = [...drafts.values()].find(draft => draft.field.key === 'workbench.editor.limit.value');
+			const selectedTabLimit = Number(selectedTabLimitDraft?.value ??
+				configuration.getValue?.<number>('workbench.editor.limit.value') ??
+				configuration.inspect<number>('workbench.editor.limit.value')?.defaultValue ?? 10);
+			const selectedTabPlacementDraft = [...drafts.values()].find(draft =>
+				draft.field.key === 'rocketbrain.workbench.editorTabPlacement');
+			const selectedTabPlacement = String(selectedTabPlacementDraft?.value ??
+				configuration.getValue?.<string>('rocketbrain.workbench.editorTabPlacement') ??
+				configuration.inspect<string>('rocketbrain.workbench.editorTabPlacement')?.defaultValue ?? 'top');
 			const importerDrafts = [...drafts].filter(([, draft]) => importerSettingKeys.includes(draft.field.key));
 			if (importerDrafts.length) {
 				try {
@@ -16528,7 +16547,7 @@ class RocketbrainWorkbench {
 					}
 					if (draft.field.key === 'rocketbrain.workbench.editorTabPlacement') {
 						const nativeKey = 'workbench.editor.showTabs';
-						const nativeValue = value === 'none' ? 'none' : 'multiple';
+					const nativeValue = value === 'none' || selectedTabLimit === 1 ? 'none' : 'multiple';
 						const firstKey = value === 'none' ? nativeKey : draft.field.key;
 						const secondKey = value === 'none' ? draft.field.key : nativeKey;
 						const firstValue = value === 'none' ? nativeValue : value;
@@ -16541,7 +16560,41 @@ class RocketbrainWorkbench {
 							catch (rollbackError) { throw new Error(`Tab placement could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
 							throw error;
 						}
-					} else if (draft.field.source === 'layout') {
+				} else if (draft.field.key === 'workbench.editor.limit.value') {
+					const enabledKey = 'workbench.editor.limit.enabled';
+					const limitKeys = ['workbench.editor.limit.perEditorGroup',
+						'workbench.editor.limit.excludeDirty', 'workbench.editor.limit.value',
+						'workbench.editor.showTabs'] as const;
+					const limitValues = [true, false, value,
+						selectedTabLimit === 1 || selectedTabPlacement === 'none' ? 'none' : 'multiple'] as const;
+					const oldEnabled = configuration.inspect(enabledKey)?.userValue;
+					const oldValues = limitKeys.map(key => configuration.inspect(key)?.userValue);
+					const completed: number[] = [];
+					let disabled = false;
+					try {
+						await configuration.updateValue(enabledKey, false, ConfigurationTarget.USER);
+						disabled = true;
+						for (let i = 0; i < limitKeys.length; i++) {
+							await configuration.updateValue(limitKeys[i], limitValues[i], ConfigurationTarget.USER);
+							completed.push(i);
+						}
+						await configuration.updateValue(enabledKey, true, ConfigurationTarget.USER);
+					} catch (error) {
+						if (disabled) {
+							try { await configuration.updateValue(enabledKey, false, ConfigurationTarget.USER); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be disabled for restoration: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						for (const i of completed.reverse()) {
+							try { await configuration.updateValue(limitKeys[i], oldValues[i], ConfigurationTarget.USER); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						if (disabled) {
+							try { await configuration.updateValue(enabledKey, oldEnabled, ConfigurationTarget.USER); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						throw error;
+					}
+				} else if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}

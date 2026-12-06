@@ -19,6 +19,8 @@ const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacement
 const { tabsPath: sideTabsPath, titlePath: sideTitlePath,
   patchSourceGroup: patchEditorSideGroupSource, patchSourceTabs: patchEditorSideTabsSource,
   patchSourceTitle: patchEditorSideTitleSource, patchCompiled: patchEditorSideCompiled } = require('./editor-tab-side-placement.cjs');
+const { sourcePath: editorTabLimitPath, patchSource: patchEditorTabLimitSource,
+  patchCompiled: patchEditorTabLimitCompiled } = require('./editor-tab-limit-policy.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
@@ -283,6 +285,7 @@ function installSourcePatch(checkout) {
   const editorTabPlacementFile = path.join(checkout, editorTabPlacementPath);
   const sideTabsFile = path.join(checkout, sideTabsPath);
   const sideTitleFile = path.join(checkout, sideTitlePath);
+  const editorTabLimitFile = path.join(checkout, editorTabLimitPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
@@ -305,6 +308,7 @@ function installSourcePatch(checkout) {
   const editorTabPlacement = fs.readFileSync(editorTabPlacementFile, 'utf8').replaceAll('\r\n', '\n');
   const sideTabs = fs.readFileSync(sideTabsFile, 'utf8').replaceAll('\r\n', '\n');
   const sideTitle = fs.readFileSync(sideTitleFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorTabLimit = fs.readFileSync(editorTabLimitFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
@@ -346,6 +350,7 @@ function installSourcePatch(checkout) {
   const editorTabPlacementPatched = patchEditorSideGroupSource(patchEditorTabPlacementSource(editorTabPlacement));
   const sideTabsPatched = patchEditorSideTabsSource(sideTabs);
   const sideTitlePatched = patchEditorSideTitleSource(sideTitle);
+  const editorTabLimitPatched = patchEditorTabLimitSource(editorTabLimit);
   const welcomePatched = removeWelcomeRegistration(welcome);
   const { listPatched, actionListPatched } = patchSourceLists(list, actions);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
@@ -368,6 +373,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(editorTabPlacementFile, editorTabPlacementPatched);
   fs.writeFileSync(sideTabsFile, sideTabsPatched);
   fs.writeFileSync(sideTitleFile, sideTitlePatched);
+  fs.writeFileSync(editorTabLimitFile, editorTabLimitPatched);
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
@@ -456,13 +462,14 @@ function patchCompiledWorkbench(appRoot) {
   const editorTabClosePatched = patchEditorTabCloseCompiled(nativeTogglePatched);
   const editorTabPlacementPatched = patchEditorTabPlacementCompiled(editorTabClosePatched);
   const editorSidePatched = patchEditorSideCompiled(editorTabPlacementPatched);
-  fs.writeFileSync(entry, editorSidePatched);
+  const editorTabLimitPatched = patchEditorTabLimitCompiled(editorSidePatched);
+  fs.writeFileSync(entry, editorTabLimitPatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(editorSidePatched),
-    productChecksum: digest(editorSidePatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(editorTabLimitPatched),
+    productChecksum: digest(editorTabLimitPatched, 'base64').replace(/=+$/, ''),
   };
 }
 

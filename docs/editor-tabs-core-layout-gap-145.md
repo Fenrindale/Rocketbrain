@@ -4,8 +4,8 @@
 
 | 요구 동작 | 현재 경로 | 구현에 필요한 변경 |
 | --- | --- | --- |
-| 탭 위치 Top/Bottom/Left/Right/None | `desktop/workbench/rocketbrainSettingsCatalog.ts`의 Editor Tabs 폼은 `workbench.editor.showTabs`의 Top/None만 노출한다. Code OSS `src/vs/workbench/browser/workbench.contribution.ts`는 `multiple/single/none`만 지원한다. `EditorGroupView.layout`은 제목 높이를 항상 편집기 위에서 빼고 편집기 `top`에 더한다. | 편집기 그룹의 제목·본문 치수와 탭 컨트롤을 위치별로 재배치한다. 측면 배치에는 가로 탭 폭·스크롤·드래그 지점·키보드 탐색도 함께 바꿔야 한다. CSS 순서만 바꾸면 편집기 레이아웃 좌표가 어긋난다. |
-| 탭 수 제한과 초과 시 Close unchanged/Close unused | Code OSS의 설정 스키마와 EditorGroupModel에 탭 제한 정책이 없다. 기존 preview/pinned/sticky, dirty, editor group과 SQL/테이블 사용자 편집기를 모두 다뤄야 한다. | 정상 열기 후 후보 선정·닫기 승인·수정 문서 보존·그룹별 제한·재시작 저장을 코어 열기 흐름에 통합한다. 단순히 탭 DOM을 숨기거나 열고 나서 임의 파일을 닫는 처리는 결과가 다르다. |
+| 탭 위치 Top/Bottom/Left/Right/None | 0.146 후보는 Top/Bottom/None만 코어에 연결했다. Code OSS 원본 `src/vs/workbench/browser/workbench.contribution.ts`는 `multiple/single/none`만 지원한다. `EditorGroupView.layout`은 제목 높이를 항상 편집기 위에서 빼고 편집기 `top`에 더한다. | 0.147 소스 후보는 편집기 그룹의 제목·본문 치수와 탭 컨트롤을 좌우 배치에 맞게 재배치했다. 가로 탭 폭·스크롤·드래그 지점·키보드 탐색까지 패치했으며 실제 렌더링은 아직 확인해야 한다. |
+| 탭 수 제한과 초과 시 Close unchanged/Close unused | 고정 Code OSS에는 `workbench.editor.limit.*` 설정과 `EditorsObserver`의 실제 제한이 있다. 기존 preview/sticky, dirty, editor group과 SQL/테이블 사용자 편집기를 함께 다뤄야 한다. | 기본 10개·그룹별 제한을 활성화하고 원본의 초과 시 닫기 정책을 코어의 후보 선정에 연결한다. `isPinned`는 일반 비미리보기 탭까지 가리키므로 명시적 Pin은 sticky로 판정한다. |
 | 현재 탭을 닫은 뒤 왼쪽/오른쪽/최근 탭 선택 | Code OSS `EditorGroupModel.doCloseEditor`의 `focusRecentEditorAfterClose`는 최근 사용 탭 또는 오른쪽 우선(마지막일 때 왼쪽) 두 동작만 제공한다. | 원본에서 세 선택의 실제 활성·최근 탭 순서를 관찰한 뒤 모델의 다음 편집기 선택을 세 경로로 분리한다. |
 
 원본 도움말의 **None** 설명은 새 파일이 현재 편집기에 열린다고 쓰지만, [JetBrains의 모드별 설명](https://support.jetbrains.com/hc/en-us/articles/40502122449554-Editor-hidden-tabs-Tab-placement-None-in-Distraction-free-Zen-mode)은 일반 모드에서는 탭 수 제한을 유지하고 Zen/Distraction-free에서만 None을 제한 1로 취급한다고 구분한다. 원본 설치본에서 일반 모드·Zen 모드 각각 파일 세 개를 열고 닫아 실제 정책을 확정해야 한다.
@@ -26,8 +26,12 @@
 
 세로 분기는 마지막 탭·추가 탭 표시 상태를 갱신하고 가로 연결형 탭의 라벨·행 상태를 해제한다. 드래그 중 탭 목록은 기본 Code OSS CSS보다 높은 우선순위로 가로 스크롤을 막고 세로 스크롤만 허용한다.
 
-이 후속 절편은 헤드리스 경로의 레이아웃·스크롤·드래그·설정 저장 검사를 거친 뒤 별도 버전으로 통합한다. 현재 구현에서는 Code OSS Breadcrumbs와 헤더가 세로 탭 목록 아래에 놓인다. 원본 GUI와 설치본에 실제 입력을 보낼 수 없어 이 위치의 원본 일치 여부, 픽셀 위치, 세로 스크롤바·드래그 중 자동 스크롤의 실제 렌더링은 수락되지 않았다. 0.146.0 후보에는 포함하지 않았다.
+이 후속 절편은 헤드리스 경로의 레이아웃·스크롤·드래그·설정 저장 검사를 거쳐 0.147 통합 소스 후보에 포함된다. 현재 구현에서는 Code OSS Breadcrumbs와 헤더가 세로 탭 목록 아래에 놓인다. 원본 GUI와 설치본에 실제 입력을 보낼 수 없어 이 위치의 원본 일치 여부, 픽셀 위치, 세로 스크롤바·드래그 중 자동 스크롤의 실제 렌더링은 수락되지 않았다. 0.146.0 후보에는 포함하지 않았다.
 
 Top과 Side 사이에서 탭 컨트롤을 다시 만들 때는 포커스가 있던 탭, Breadcrumbs 항목, 헤더 액션 또는 편집기 도구 모음 버튼의 식별 값과 영역 내 순서를 기록한 뒤 같은 영역의 새 항목으로 돌려놓는다. 원래 활성 탭이 아닌 버튼을 누르고 있던 경우까지 헤드리스로 재현했다. `rocketbrain.workbench.editorTabPlacement`는 현재 application 범위여서 Java와 Database 모드가 값을 공유한다. IntelliJ IDEA와 DataGrip 원본의 설정 분리 여부는 잠금 해제 후 별도로 관찰해야 하며, 이 공유 정책은 원본과의 동등성으로 인정하지 않는다.
 
-2차 소스 검토에서 고정 Code OSS CSS의 제목 위치, 탭 목록 높이, 드래그 삽입선 규칙이 좌우 탭 규칙보다 우선하는 결함을 확인했다. 편집기 영역·방향별 선택자의 우선순위를 높이고 고정 원본 선택자와 비교하는 시험을 추가했다. 실제 세로 목록 높이와 드래그 표시의 설치본 렌더링은 아직 확인하지 않았다.
+2차 소스 검토에서 고정 Code OSS CSS의 제목 위치, 탭 목록 높이, 드래그 삽입선 규칙이 좌우 탭 규칙보다 우선하는 결함을 확인했다. 편집기 영역·방향별 선택자의 우선순위를 높이고 고정 원본 선택자와 비교하는 시험을 추가했다. 실제 세로 목록 높이와 드래그 표시의 설치본 렌더링은 아직 확인하지 않았다. 이 절편은 0.147 통합 소스 후보에 포함되지만, 원본·설치본 수락은 여전히 0건이다.
+
+## 탭 수 제한 조사 정정과 0.147 소스 후보
+
+초기 조사에서 Code OSS에 탭 제한이 없다고 적은 것은 오류였다. [0.147 소스 후보](editor-tab-limit-source-candidate-147.md)는 기존 코어 제한을 기본 10개·그룹별로 활성화하고 Close unchanged를 열림 순서로 구현한다. 구버전 저장 상태에는 열림 순서가 없어 첫 세션에는 MRU 역순을 대용으로 사용한다. 설정 화면에서 사용자·현재 프로젝트 범위를 구분한다. Close unused는 원본의 수정 빈도 기준을 재현하지 못해 비활성화한다. 원본/설치본 동일 입력 수락은 0건이다.

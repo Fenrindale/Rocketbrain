@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-06 **0.147 소스 초안**: New Module 뒤 JDT가 동일한 자식 폴더를 Windows 경로 대소문자만 다르게 보고해도 생성 완료로 판정한다. 다른 프로젝트 경로는 완료 근거로 받아들이지 않는다. 관련 시험 **21/21**이 통과했고 [초안 PR #55](https://github.com/Fenrindale/Rocketbrain/pull/55)에만 반영했다. 설치본 패키지와 원본 동일 입력 수락은 아직 없다.
+2026-12-06 **0.147 통합 소스 후보**: New Module 뒤 JDT의 자식 폴더 경로 대소문자 차이를 처리하고, Editor Tabs의 Left/Right 코어 배치와 기본 10개·그룹별 탭 제한, Close unchanged 정책을 연결했다. New Module 집중 시험 **21/21**과 탭 관련 헤드리스 시험을 통과했다. Close unused는 수정 빈도 기준이 구현되지 않아 비활성화했다. [초안 PR #55](https://github.com/Fenrindale/Rocketbrain/pull/55)는 소스 후보이며 0.147 설치본과 원본·설치본 동일 입력 수락은 아직 없다. 아래 216행 집계와 배포 버전은 변경하지 않는다. [좌우 탭 근거](editor-tabs-core-layout-gap-145.md) · [탭 제한 근거](editor-tab-limit-source-candidate-147.md)
 
 2026-12-06 **Desktop 0.146.0·내장 확장 0.296.0 격리 설치 후보**: Java Ctrl+클릭 경로의 제한된 진단, Project 루트의 검토 후 Maven·Gradle New Module 생성과 Java 재동기화, Editor Tabs의 Top/Bottom/None 코어 배치를 연결했다. 집중 시험 **59/59**, 확장 빌드, VSIX 41파일·설치본 해시 검사가 통과했다. 원본 New Module 마법사와 탭 위치·Ctrl+클릭의 실제 설치본 동작은 아직 동일 입력으로 대조하지 않았다. 216행은 **구현 181·부분 17·미구현 6·호스트 제공 12**이며 제품 동등성 점수가 아니다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선정 키맵 **0/400**, 별도 팝업 **0/14**다. [소스 범위](desktop-01460-source-status-20261206.md) · [설치 후보](desktop-01460-package-candidate-20261206.md) · [New Module 범위](new-module-backend-146.md) · [P0 소스 감사 보충](p0-source-audit-delta-146.md)
 

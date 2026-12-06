@@ -3449,6 +3449,13 @@
           "scope": "application",
           "description": "Editor | General | Editor Tabs: when chosen, activate the left, right, or most recently used editor after closing the active editor tab. The initial value preserves the existing editor close behavior."
         },
+        "rocketbrain.workbench.editorTabLimitPolicy": {
+          "type": "string",
+          "enum": ["close-unchanged"],
+          "default": "close-unchanged",
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: close the first unmodified tab in opening order when the tab limit is exceeded. Close unused remains unavailable."
+        },
         "rocketbrain.workbench.editorTabPlacement": {
           "type": "string",
           "enum": ["top", "bottom", "left", "right", "none"],
