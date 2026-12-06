@@ -10,7 +10,7 @@ const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration, reviewEclipseWorkspace,
   reviewEclipseWorkspaceSelection } = require('./project-import');
 const { inspectJdk } = require('./new-project-core');
-const { existingSourceLibraries, prepareExistingSourcesProject,
+const { existingSourceLibraries, inspectExistingIdeaMetadata, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
 const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
@@ -1613,6 +1613,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       const frameworkScan = !verified.available.length &&
         (!verified.existingSources?.nestedBuildFile || verified.netBeansAnt)
         ? scanExistingSourcesFrameworks(verified) : { candidates: [], incomplete: false };
+      const existingMetadata = inspectExistingIdeaMetadata(verified.root);
       try {
         config = await vscode.commands.executeCommand(EXISTING_SOURCES_CONFIGURATION_COMMAND,
           { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length
@@ -1620,6 +1621,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           libraryCandidates: libraries.map(item => ({ relative: item.relative, size: item.size })),
           sdkChoices, frameworkCandidates: frameworkScan.candidates,
           frameworkScanIncomplete: frameworkScan.incomplete, reviewId: verified.reviewId,
+          existingMetadata: { paths: existingMetadata.paths, fingerprint: existingMetadata.fingerprint },
           ...((verified.available.length || verified.existingSources?.nestedBuildFile && !verified.netBeansAnt) && {
             creationBlocker: 'This folder has an existing build model. Choose its external model import path.'
           }) });
@@ -1639,7 +1641,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
             same(item.path, config.sdk?.path || ''));
           if (!sdk) throw Error('Choose a configured Java SDK again.');
           const choices = { moduleName: config.moduleName, libraries: config.libraries,
-            modules: config.modules, output: config.output, sdk, frameworks: config.frameworks };
+            modules: config.modules, output: config.output, sdk, frameworks: config.frameworks,
+            replaceExistingMetadata: config.replaceExistingMetadata,
+            existingMetadataFingerprint: config.existingMetadataFingerprint };
           const plan = await prepareExistingSourcesProject(review, selection.configuration, choices);
           const trust = await projectTrustChoice(plan.root);
           if (trust?.status === 'cancelled' || trust?.status === 'safe-mode') {

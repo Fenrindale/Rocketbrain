@@ -4822,11 +4822,13 @@ class RocketbrainWorkbench {
 		sdkChoices?: { name: string; path: string }[];
 		frameworkCandidates?: { id: 'spring'; label: 'Spring'; files: { relative: string;
 			kind: 'spring-configuration-java' | 'spring-beans-xml'; sha256: string }[]; incomplete: boolean }[];
-		frameworkScanIncomplete?: boolean; reviewId?: string; creationBlocker?: string }):
+		frameworkScanIncomplete?: boolean; reviewId?: string; creationBlocker?: string;
+		existingMetadata?: { paths: string[]; fingerprint: string } }):
 		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[];
 			create?: boolean; libraries?: string[]; moduleName?: string; output?: string;
 			modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
-			sdk?: { name: string; path: string }; frameworks?: string[] } |
+			sdk?: { name: string; path: string }; frameworks?: string[];
+			replaceExistingMetadata?: boolean; existingMetadataFingerprint?: string } |
 			{ status: 'back' | 'cancelled' }> {
 		const physicalPath = typeof request?.path === 'string' && request.path.length <= 4096 &&
 			(isWindows ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : request.path.startsWith('/'));
@@ -4837,6 +4839,7 @@ class RocketbrainWorkbench {
 		const frameworkCandidates = request.frameworkCandidates || [];
 		const frameworkScanIncomplete = request.frameworkScanIncomplete === true ||
 			frameworkCandidates.some(candidate => candidate.incomplete === true);
+		const existingMetadata = request.existingMetadata;
 		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
 			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
 			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
@@ -4848,6 +4851,11 @@ class RocketbrainWorkbench {
 					(item.moduleRoot.startsWith('/') || /^[a-z]:/i.test(item.moduleRoot) ||
 						item.moduleRoot.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..'))))) ||
 			new Set(roots.map(item => item.relative)).size !== roots.length ||
+			(existingMetadata !== undefined && (!Array.isArray(existingMetadata.paths) ||
+				existingMetadata.paths.length > 64 || existingMetadata.paths.some(name =>
+					typeof name !== 'string' || name.length > 256 ||
+					name.toLowerCase() !== '.idea' && !/^[^\\/]+\.iml$/i.test(name)) ||
+				!/^([a-f0-9]{64})$/.test(existingMetadata.fingerprint))) ||
 			(advanced && (!Array.isArray(libraryCandidates) || libraryCandidates.length > 32 ||
 				libraryCandidates.some(item => !item || typeof item.relative !== 'string' ||
 					item.relative.length > 256 || !Number.isSafeInteger(item.size) || item.size < 0) ||
@@ -4897,7 +4905,9 @@ class RocketbrainWorkbench {
 		format.value = 'directory'; formatLabel.append(formatCaption, format); fields.append(formatLabel);
 		const warning = this.element('p', 'rb-existing-sources-warning');
 		warning.textContent = advanced && request.creationBlocker ? request.creationBlocker :
-			'Existing project metadata is reviewed before project files are created.';
+			existingMetadata?.paths.length ?
+				'Existing IntelliJ project metadata was found. Review replacement before creating.' :
+				'Existing project metadata is reviewed before project files are created.';
 		details.append(fields, warning);
 		const sources = this.element('section', 'rb-existing-sources-config-page');
 		sources.setAttribute('aria-label', 'Source roots'); sources.hidden = true;
@@ -5104,6 +5114,8 @@ class RocketbrainWorkbench {
 			status, actions); backdrop.append(dialog); this.root.append(backdrop);
 		return new Promise(resolve => {
 			let done = false;
+			let replaceExistingMetadata = false;
+			let closeMetadataReview: (() => void) | undefined;
 			addSdk.addEventListener('click', () => {
 				if (done || !request.reviewId) return;
 				void this.commands.executeCommand<{ name: string; path: string } | undefined>(
@@ -5142,11 +5154,43 @@ class RocketbrainWorkbench {
 				libraries?: string[]; moduleName?: string; output?: string;
 				modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
 				sdk?: { name: string; path: string };
-				frameworks?: string[] } | { status: 'back' | 'cancelled' }) => {
+				frameworks?: string[]; replaceExistingMetadata?: boolean;
+				existingMetadataFingerprint?: string } | { status: 'back' | 'cancelled' }) => {
 				if (done) return;
-				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+				done = true; closeMetadataReview?.(); this.closeDialog = undefined;
+				backdrop.remove(); previous?.focus?.(); resolve(result);
 			};
 			this.closeDialog = () => finish({ status: 'cancelled' });
+			const promptMetadataReplacement = () => new Promise<'yes' | 'no' | 'cancel'>(settle => {
+				const cover = this.element('div', 'rb-clone-backdrop rb-existing-metadata-backdrop');
+				const review = this.element('div', 'rb-existing-sources-dialog rb-existing-metadata-dialog');
+				review.setAttribute('role', 'alertdialog'); review.setAttribute('aria-modal', 'true');
+				review.setAttribute('aria-label', 'Existing project metadata');
+				const heading = this.element('h2', 'rb-existing-sources-title');
+				heading.textContent = 'Existing project metadata';
+				const message = this.element('p', 'rb-existing-sources-description');
+				message.textContent = 'The selected folder already contains ' + existingMetadata!.paths.join(', ') +
+					'. Replace this active IntelliJ metadata? Rocketbrain keeps a recovery copy in the project folder. Source files are not changed by this step.';
+				const buttons = this.element('div', 'rb-existing-sources-actions');
+				const choose = (label: string, value: 'yes' | 'no' | 'cancel') => {
+					const button = this.element('button', 'rb-clone-button');
+					button.type = 'button'; button.textContent = label;
+					button.addEventListener('click', () => close(value));
+					buttons.append(button);
+					return button;
+				};
+				const yes = choose('Yes', 'yes'); choose('No', 'no'); choose('Cancel', 'cancel');
+				const close = (value: 'yes' | 'no' | 'cancel') => {
+					if (!closeMetadataReview) return;
+					closeMetadataReview = undefined; cover.remove(); settle(value);
+				};
+				closeMetadataReview = () => close('cancel');
+				review.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('cancel'); }
+				});
+				review.append(heading, message, buttons); cover.append(review); this.root.append(cover);
+				yes.focus();
+			});
 			const showError = (message: string) => { status.textContent = message; status.hidden = false; };
 			const clearError = () => { status.textContent = ''; status.hidden = true; };
 			back.addEventListener('click', () => {
@@ -5154,7 +5198,8 @@ class RocketbrainWorkbench {
 				if (currentPage === 0) finish({ status: 'back' });
 				else showPage(currentPage - 1);
 			});
-			next.addEventListener('click', () => {
+			next.addEventListener('click', async () => {
+				if (done || closeMetadataReview) return;
 				clearError();
 				if (currentPage === pages.length - 1) {
 					if (advanced && request.creationBlocker) { showError(request.creationBlocker); return; }
@@ -5173,7 +5218,10 @@ class RocketbrainWorkbench {
 							}),
 							sdk: sdkChoices[Number(sdkSelect.value)],
 							frameworks: frameworkCheckboxes.filter(input => input.checked && !input.disabled)
-								.map(input => input.value) }) });
+								.map(input => input.value),
+							...(replaceExistingMetadata && existingMetadata && {
+								replaceExistingMetadata: true,
+								existingMetadataFingerprint: existingMetadata.fingerprint }) }) });
 					return;
 				}
 				if (currentPage === 1 && advanced && !checkboxes.some(input => input.checked)) {
@@ -5234,6 +5282,19 @@ class RocketbrainWorkbench {
 					showError('Choose an absolute project location.'); location.focus(); return;
 				}
 				if (moduleName.value === request.name) moduleName.value = name.value;
+				const sameLocation = (value: string) => value.replace(/[\\/]+/g, '/').replace(/\/+$/, '')
+					.toLowerCase() === request.path.replace(/[\\/]+/g, '/').replace(/\/+$/, '').toLowerCase();
+				if (advanced && existingMetadata?.paths.length && sameLocation(location.value)) {
+					if (format.value !== 'directory') {
+						showError('Choose directory-based format to replace the existing .idea and .iml metadata.');
+						format.focus(); return;
+					}
+					const decision = await promptMetadataReplacement();
+					if (done) return;
+					if (decision === 'cancel') { finish({ status: 'cancelled' }); return; }
+					if (decision === 'no') { replaceExistingMetadata = false; name.focus(); return; }
+					replaceExistingMetadata = true;
+				} else replaceExistingMetadata = false;
 				showPage(1);
 			});
 			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));

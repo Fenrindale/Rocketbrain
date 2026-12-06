@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { reviewProjectSelection, reviewExistingSourcesConfiguration } = require('./project-import');
 const { existingSourceLibraries, prepareExistingSourcesProject,
-  createExistingSourcesProject } = require('./existing-sources-create');
+  inspectExistingIdeaMetadata, createExistingSourcesProject } = require('./existing-sources-create');
+const { createFixtureSet } = require('../../scripts/create-public-import-fixtures');
 
 function fixture(t, format = 'directory') {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-existing-create-'));
@@ -55,6 +56,124 @@ test('existing Java sources create one real JDT project with reviewed roots, lib
   assert.deepEqual(metadata.sourceRoots, ['src/main/java']);
   assert.equal(reviewProjectSelection(f.root).available[0].model, 'eclipse');
   assert.equal(fs.readdirSync(f.root).some(name => name.startsWith('.rocketbrain-import-')), false);
+});
+
+test('public IntelliJ collision requires Yes and keeps a recoverable copy of .idea and .iml', async t => {
+  const f = fixture(t), inputs = path.join(f.base, 'public-import-inputs');
+  createFixtureSet(inputs);
+  const root = path.join(inputs, 'existing-source-collision', 'reference', 'project');
+  const plain = path.join(inputs, 'existing-source-plain', 'reference', 'project');
+  const review = reviewProjectSelection(root);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'PublicSource', location: root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  const choices = { moduleName: 'PublicSource', libraries: [], sdk: f.choices.sdk, frameworks: [] };
+  const before = Object.fromEntries(['.idea/misc.xml', '.idea/modules.xml', 'legacy.iml',
+    'src/main/java/fixture/imports/Hello.java'].map(relative =>
+    [relative, fs.readFileSync(path.join(root, relative))]));
+  const metadata = inspectExistingIdeaMetadata(root);
+  assert.deepEqual(metadata.paths, ['.idea', 'legacy.iml']);
+  assert.deepEqual(inspectExistingIdeaMetadata(plain).paths, []);
+  await assert.rejects(prepareExistingSourcesProject(review, configuration, choices),
+    error => error.code === 'metadata-confirmation-required');
+  const declined = await createExistingSourcesProject(review, configuration, choices, 'not-approved');
+  assert.equal(declined.code, 'metadata-confirmation-required');
+  assert.deepEqual(fs.readFileSync(path.join(root, 'legacy.iml')), before['legacy.iml']);
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+  const accepted = { ...choices, replaceExistingMetadata: true,
+    existingMetadataFingerprint: metadata.fingerprint };
+  const fileConfiguration = reviewExistingSourcesConfiguration(review, {
+    name: 'PublicSource', location: root, format: 'file', sourceRoots: ['src/main/java']
+  });
+  await assert.rejects(prepareExistingSourcesProject(review, fileConfiguration, accepted),
+    error => error.code === 'metadata-format');
+  const plan = await prepareExistingSourcesProject(review, configuration, accepted);
+  const result = await createExistingSourcesProject(review, configuration, accepted, plan.reviewId);
+  assert.equal(result.status, 'created');
+  assert.match(fs.readFileSync(path.join(root, '.idea', 'misc.xml'), 'utf8'), /JavaSE-25/);
+  assert.match(fs.readFileSync(path.join(root, '.idea', 'modules.xml'), 'utf8'), /PublicSource\.iml/);
+  assert.match(fs.readFileSync(path.join(root, 'PublicSource.iml'), 'utf8'), /src\/main\/java/);
+  assert.notDeepEqual(fs.readFileSync(path.join(root, '.idea', 'misc.xml')), before['.idea/misc.xml']);
+  assert.equal(fs.existsSync(path.join(root, 'legacy.iml')), false);
+  assert.ok(result.previousMetadataPath?.startsWith(root + path.sep));
+  for (const relative of ['.idea/misc.xml', '.idea/modules.xml', 'legacy.iml']) {
+    assert.deepEqual(fs.readFileSync(path.join(result.previousMetadataPath, relative)), before[relative]);
+  }
+  assert.deepEqual(fs.readFileSync(path.join(root,
+    'src/main/java/fixture/imports/Hello.java')),
+  before['src/main/java/fixture/imports/Hello.java']);
+});
+
+test('changed IntelliJ metadata and partial creation failures restore the original files', async t => {
+  const f = fixture(t), inputs = path.join(f.base, 'public-import-inputs');
+  createFixtureSet(inputs);
+  const root = path.join(inputs, 'existing-source-collision', 'rocketbrain', 'project');
+  const review = reviewProjectSelection(root);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'PublicSource', location: root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  const choices = { moduleName: 'PublicSource', libraries: [], sdk: f.choices.sdk, frameworks: [] };
+  const metadata = inspectExistingIdeaMetadata(root);
+  const stale = { ...choices, replaceExistingMetadata: true,
+    existingMetadataFingerprint: metadata.fingerprint };
+  fs.appendFileSync(path.join(root, '.idea', 'misc.xml'), '<!-- changed -->\n');
+  await assert.rejects(prepareExistingSourcesProject(review, configuration, stale),
+    error => error.code === 'review-changed');
+  let current = { ...stale,
+    existingMetadataFingerprint: inspectExistingIdeaMetadata(root).fingerprint };
+  const original = fs.readFileSync(path.join(root, '.idea', 'misc.xml'));
+  let plan = await prepareExistingSourcesProject(review, configuration, current);
+  fs.appendFileSync(path.join(root, '.idea', 'modules.xml'), '<!-- changed after plan -->\n');
+  const stalePlan = await createExistingSourcesProject(review, configuration, current, plan.reviewId);
+  assert.equal(stalePlan.code, 'review-changed');
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+  current = { ...current, existingMetadataFingerprint: inspectExistingIdeaMetadata(root).fingerprint };
+  plan = await prepareExistingSourcesProject(review, configuration, current);
+  const link = fs.linkSync;
+  try {
+    fs.linkSync = (source, target) => {
+      if (target.endsWith('.classpath')) throw Object.assign(Error('injected link failure'), { code: 'EIO' });
+      return link(source, target);
+    };
+    const failed = await createExistingSourcesProject(review, configuration, current, plan.reviewId);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.code, 'EIO');
+  } finally { fs.linkSync = link; }
+  assert.deepEqual(fs.readFileSync(path.join(root, '.idea', 'misc.xml')), original);
+  assert.equal(fs.existsSync(path.join(root, 'legacy.iml')), true);
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+  assert.equal(fs.existsSync(path.join(root, '.rocketbrain')), false);
+  assert.equal(fs.existsSync(path.join(root, 'PublicSource.iml')), false);
+  assert.equal(fs.readdirSync(root).some(name => name.startsWith('.rocketbrain-import-')), false);
+
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = (source, target) => {
+      if (path.basename(target).startsWith('.rocketbrain-previous-')) {
+        throw Object.assign(Error('injected backup commit failure'), { code: 'EIO' });
+      }
+      return rename(source, target);
+    };
+    const failed = await createExistingSourcesProject(review, configuration, current, plan.reviewId);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.code, 'EIO');
+  } finally { fs.renameSync = rename; }
+  assert.deepEqual(fs.readFileSync(path.join(root, '.idea', 'misc.xml')), original);
+  assert.equal(fs.existsSync(path.join(root, 'legacy.iml')), true);
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+  assert.equal(fs.existsSync(path.join(root, '.rocketbrain')), false);
+  assert.equal(fs.existsSync(path.join(root, 'PublicSource.iml')), false);
+});
+
+test('unsafe or oversized IntelliJ metadata is rejected before creation', async t => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, '.idea'), 'not a directory');
+  assert.throws(() => inspectExistingIdeaMetadata(f.root), error => error.code === 'metadata-unsafe');
+  fs.unlinkSync(path.join(f.root, '.idea'));
+  fs.mkdirSync(path.join(f.root, '.idea'));
+  fs.writeFileSync(path.join(f.root, '.idea', 'large.xml'), 'x');
+  fs.truncateSync(path.join(f.root, '.idea', 'large.xml'), 64 * 1024 * 1024 + 1);
+  assert.throws(() => inspectExistingIdeaMetadata(f.root), error => error.code === 'metadata-limit');
 });
 
 test('file-based source import writes its selected format without replacing source files', async t => {

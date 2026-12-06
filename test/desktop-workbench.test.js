@@ -7764,6 +7764,49 @@ test('existing-sources configuration keeps Name, Location and Format through Bac
   assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
 });
 
+test('existing-sources collision asks Yes, No or Cancel before advancing the wizard', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\source-app', name: 'source-app', creation: true,
+    sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
+    libraryCandidates: [], sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }],
+    existingMetadata: { paths: ['.idea', 'legacy.iml'], fingerprint: 'a'.repeat(64) } };
+  const dialog = () => descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const popup = () => descendants(workbench.root).find(element =>
+    element.attributes.get('aria-label') === 'Existing project metadata');
+  const action = (root, label) => descendants(root).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const page = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  action(dialog(), 'Next').click(); await flush();
+  assert.equal(popup().attributes.get('role'), 'alertdialog');
+  assert.match(descendants(popup()).find(element => /legacy\.iml/.test(element.textContent))?.textContent, /recovery copy/);
+  action(popup(), 'No').click(); await flush();
+  assert.equal(popup(), undefined);
+  assert.notEqual(page('Project name and location').hidden, true);
+  const format = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Format');
+  format.value = 'file'; action(dialog(), 'Next').click(); await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(descendants(dialog()).some(element => /Choose directory-based format/.test(element.textContent)));
+  format.value = 'directory';
+  action(dialog(), 'Next').click(); await flush();
+  action(popup(), 'Yes').click(); await flush();
+  assert.equal(page('Source roots').hidden, false);
+  for (let index = 0; index < 4; index++) action(dialog(), 'Next').click();
+  action(dialog(), 'Create').click();
+  const chosen = await pending;
+  assert.equal(chosen.replaceExistingMetadata, true);
+  assert.equal(chosen.existingMetadataFingerprint, 'a'.repeat(64));
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush(); action(dialog(), 'Next').click(); await flush();
+  action(popup(), 'Cancel').click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(popup(), undefined);
+});
+
 test('existing-sources creation reviews libraries, module, SDK and frameworks with Back preserving choices', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
