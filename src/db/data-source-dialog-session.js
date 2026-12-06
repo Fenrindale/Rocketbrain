@@ -129,7 +129,7 @@ function editMysqlProfile(row,patch){
  return profile;
 }
 
-function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
+function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,clipboardProfile,
  jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,
  templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
@@ -319,6 +319,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const chosen=current();
   return {
    section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
+   clipboardImport:!!clipboardProfile && selected === clipboardProfileId && chosen?.created===true,
    restricted:!isTrusted(),busy,appliedChanges,
    customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
    lastApply:lastApply?clone(lastApply):null,
@@ -934,6 +935,25 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return snapshot();
  }
 
+ let clipboardProfileId = null;
+ if(clipboardProfile){
+  if(!isTrusted())throw dialogFail('Trust this workspace before importing a data source.');
+  if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
+  if(!['mysql','mariadb'].includes(clipboardProfile.provider))
+   throw dialogFail('Only a local MySQL or MariaDB clipboard data source is supported.');
+  const id=randomUUID(),taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+  let name=clipboardProfile.name,number=2;
+  while(taken.has(name.toLocaleLowerCase())){
+   const suffix=` [${number++}]`;name=clipboardProfile.name.slice(0,120-suffix.length).trimEnd()+suffix;
+  }
+  const profile=normalizeProfile({id,name,group:clipboardProfile.group||'',
+   host:clipboardProfile.host,port:clipboardProfile.port,user:clipboardProfile.user,
+   database:clipboardProfile.database,provider:clipboardProfile.provider,
+   tls:{mode:'disabled'}},{allowUnconfigured:true});
+  drafts.set(id,{profile,engine:profile.provider,created:true,dirty:true,
+   passwordPolicy:'never',hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]});
+  engineLabels.set(id,profile.provider);selected=id;clipboardProfileId=id;
+ }
  if(selectedId&&!existing(selectedId))selected=null;
  if(!selectedId&&!selected&&!engine)selected=savedRows()[0]?.id||null;
  if(startDuplicate){

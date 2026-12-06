@@ -402,6 +402,7 @@ interface DataSourceDialogState {
 	selectedDriverId?: string | null;
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	customJdbcRouteAvailable?: boolean;
+	clipboardImport?: boolean;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
@@ -2060,8 +2061,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean }) =>
 			this.openDataSourcesAndDrivers(options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
+			this.openDataSourcesAndDrivers({ importFromClipboard: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
 			this.openDataSourcesAndDrivers({ startAdd: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.allDataSourcesMenu', () =>
@@ -2799,7 +2802,7 @@ class RocketbrainWorkbench {
 		document.defaultView?.requestAnimationFrame(() => menu.focus());
 	}
 
-	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean } = {}): Promise<void> {
+	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		let state: DataSourceDialogState | undefined;
 		try {
@@ -3495,6 +3498,11 @@ class RocketbrainWorkbench {
 				}
 			} else if (state.selected) {
 				const profile = state.selected.profile;
+				if (state.clipboardImport) {
+					const review = this.element('p', 'rb-datasources-note');
+					review.textContent = 'Review the imported connection settings and enter the password locally. Apply or OK saves this data source; Cancel discards it.';
+					content.append(review);
+				}
 				const postgreSql = state.selected.engine === 'postgresql';
 				const sqlite = state.selected.engine === 'sqlite';
 				const duckdb = state.selected.engine === 'duckdb';

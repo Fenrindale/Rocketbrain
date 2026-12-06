@@ -781,8 +781,9 @@ test('a mid-batch failure reports the already applied count and leaves remaining
 
 test('extension command bridge opens, mutates, applies, and closes one dialog session',async()=>{
  const commands=new Map(),state=new Map();
+ let clipboardText='<not-a-data-source/>';
  const noOp=()=>({dispose(){}});
- const vscode={workspace:{isTrusted:true},
+ const vscode={workspace:{isTrusted:true},env:{clipboard:{readText:async()=>clipboardText}},
   EventEmitter:class{event=noOp;fire(){}dispose(){}},
   TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
   commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
@@ -807,6 +808,21 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   assert.equal(basic.problem,null);
   await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:basic.sessionId,action:'cancel'});
+  await assert.rejects(vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',
+   {importFromClipboard:true}),/Copy a DataGrip data source XML snippet/);
+  assert.equal(api.list().length,0);
+  clipboardText='<data-source source="LOCAL" name="Imported" ' +
+   'uuid="00000000-0000-4000-8000-000000000143"><driver-ref>mysql.8</driver-ref>' +
+   '<jdbc-url>jdbc:mysql://localhost:3306/app</jdbc-url><user-name>dev</user-name></data-source>';
+  const preview=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',
+   {importFromClipboard:true});
+  assert.equal(preview.clipboardImport,true);
+  assert.equal(preview.selected.profile.name,'Imported');
+  assert.equal(preview.selected.hasSavedPassword,false);
+  assert.equal(api.list().length,0);
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:preview.sessionId,action:'cancel'});
+  assert.equal(api.list().length,0);
   const opened=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',{engine:'mysql'});
   assert.equal(typeof opened.sessionId,'string');
   const id=opened.selectedId;

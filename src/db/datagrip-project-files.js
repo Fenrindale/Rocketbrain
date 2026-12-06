@@ -43,11 +43,12 @@ function xmlDocument(bytes, onTag, onText, onClose) {
   parser.write(source).close();
 }
 
-function parseDataSources(bytes) {
+function parseDataSources(bytes, { clipboard = false } = {}) {
   const rows = [];
   const identifiers = new Set();
   let skipped = 0, foundComponent = false, inSourcesComponent = false, root;
   let current, field = null, fieldText = '';
+  const sourceLevel = clipboard ? 0 : 2;
   const fields = new Set(['driver-ref', 'jdbc-url', 'user-name']);
   const supportedChildren = new Set(['database-info', 'case-sensitivity', 'driver-ref',
     'synchronize', 'jdbc-driver', 'jdbc-url', 'secret-storage', 'user-name',
@@ -55,9 +56,13 @@ function parseDataSources(bytes) {
   xmlDocument(bytes, (tag, stack) => {
     if (!stack.length) {
       root = tag.name;
-      if (root !== 'project') throw fail('Choose a DataGrip project dataSources.xml file.');
+      if (root !== (clipboard ? 'data-source' : 'project')) {
+        throw fail(clipboard ? 'Copy a DataGrip data source XML snippet.' :
+          'Choose a DataGrip project dataSources.xml file.');
+      }
+      if (clipboard) { foundComponent = true; inSourcesComponent = true; }
     }
-    if (field && stack.length >= 4) {
+    if (field && stack.length >= sourceLevel + 2) {
       throw fail('A DataGrip data source field has an unsupported nested element.');
     }
     if (stack.length === 1 && tag.name === 'component' &&
@@ -65,31 +70,31 @@ function parseDataSources(bytes) {
       foundComponent = true;
       inSourcesComponent = true;
     }
-    if (inSourcesComponent && stack.length === 2 && tag.name === 'data-source') {
+    if (inSourcesComponent && stack.length === sourceLevel && tag.name === 'data-source') {
       if (rows.length + skipped >= MAX_SOURCES) {
         throw fail('The DataGrip project has too many data sources to import.');
       }
       current = { attrs: tag.attributes, fields: {}, unsupported: false };
-    } else if (current && stack.length === 3 && tag.name && fields.has(tag.name)) {
+    } else if (current && stack.length === sourceLevel + 1 && tag.name && fields.has(tag.name)) {
       if (Object.hasOwn(current.fields, tag.name)) {
         throw fail('The DataGrip data source has duplicate connection fields.');
       }
       field = tag.name;
       fieldText = '';
-    } else if (current && stack.length === 3 && !supportedChildren.has(tag.name)) {
+    } else if (current && stack.length === sourceLevel + 1 && !supportedChildren.has(tag.name)) {
       current.unsupported = true;
     }
   }, (value, stack) => {
-    if (field && stack.length === 4) {
+    if (field && stack.length === sourceLevel + 2) {
       fieldText += value;
       if (fieldText.length > 2048) throw fail('A DataGrip data source field exceeds the supported limit.');
     }
   }, (tag, stack) => {
-    if (current && field && stack.length === 4 && tag.name === field) {
+    if (current && field && stack.length === sourceLevel + 2 && tag.name === field) {
       current.fields[field] = fieldText.trim();
       field = null; fieldText = '';
     }
-    if (current && stack.length === 3 && tag.name === 'data-source') {
+    if (current && stack.length === sourceLevel + 1 && tag.name === 'data-source') {
       const { attrs, fields: values, unsupported } = current;
       current = null;
       const id = typeof attrs.uuid === 'string' ? attrs.uuid.toLowerCase() : '';
@@ -119,6 +124,18 @@ function parseDataSources(bytes) {
   });
   if (!foundComponent) throw fail('The DataGrip data source XML has an unsupported project structure.');
   return { profiles: rows, skipped, sourceHash: createHash('sha256').update(bytes).digest('hex') };
+}
+
+// Accepts the same credential-free LOCAL XML subset as project dataSources.xml, as one root element.
+function parseDataSourceSnippet(value) {
+  if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value, 'utf8') > 256 * 1024) {
+    throw fail('Copy one DataGrip data source XML snippet (up to 256 KiB).');
+  }
+  const result = parseDataSources(Buffer.from(value, 'utf8'), { clipboard: true });
+  if (result.profiles.length !== 1 || result.skipped) {
+    throw fail('The copied data source must be a supported, local MySQL or MariaDB connection.');
+  }
+  return result.profiles[0];
 }
 
 function inspectForest(bytes) {
@@ -167,4 +184,4 @@ async function readDataGripProjectFiles(projectRoot, fileSystem = fs) {
   return { ...sources, forest };
 }
 
-module.exports = { readDataGripProjectFiles, parseDataSources, inspectForest };
+module.exports = { readDataGripProjectFiles, parseDataSources, parseDataSourceSnippet, inspectForest };

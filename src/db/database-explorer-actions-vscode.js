@@ -328,7 +328,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     if (context && !['column', 'catalogSchema'].includes(context.kind)) add('Query Console', newConsole);
     add('Data Source', () => execute('rocketbrain.connections.add'));
-    if (getMode() === 'datagrip') add('Workspace Data Source', () => execute('rocketbrain.db.workspace.create'));
+    if (getMode() === 'datagrip') {
+      add('Import from Clipboard', () => execute('rocketbrain.desktop.importDataSourceFromClipboard'));
+      add('Workspace Data Source', () => execute('rocketbrain.db.workspace.create'));
+    }
     add('JDBC Driver', () => execute('rocketbrain.jdbc.addDriver'));
     const picked = await vscode.window.showQuickPick(choices, { title: 'New', placeHolder: 'Choose an object to create' });
     return picked?.action(selected);

@@ -1910,6 +1910,7 @@
       { "command": "rocketbrain.db.explorer.runFunction", "title": "Run Function", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.explorer.runProcedure", "title": "Run Procedure", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.explorer.newObject", "title": "New", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(add)" },
+      { "command": "rocketbrain.desktop.importDataSourceFromClipboard", "title": "Paste Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.explorer.newDatabase", "title": "Database", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlWritable" },
       { "command": "rocketbrain.db.explorer.newSchema", "title": "Schema", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlWritable" },
       { "command": "rocketbrain.db.explorer.newView", "title": "View", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlWritable" },
@@ -2280,6 +2281,7 @@
       { "id": "rocketbrain.db.sqlScriptsMenu", "label": "SQL Scripts" },
       { "id": "rocketbrain.db.schemaToolsMenu", "label": "Schema Snapshots and Dependencies" },
       { "id": "rocketbrain.db.explorer.newObjectMenu", "label": "New" },
+      { "id": "rocketbrain.db.explorer.copyPasteMenu", "label": "Copy/Paste" },
       { "id": "rocketbrain.db.explorer.diagnosticsMenu", "label": "Diagnostics" },
       { "id": "rocketbrain.db.explorer.objectActionsMenu", "label": "Object Actions" },
       { "id": "rocketbrain.db.explorer.diagramsMenu", "label": "Diagrams" },
@@ -2317,6 +2319,9 @@
         { "command": "rocketbrain.db.explorer.newIndex", "when": "(viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
         { "command": "rocketbrain.db.explorer.newPrimaryKey", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@4" },
         { "command": "rocketbrain.db.explorer.newForeignKey", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@5" }
+      ],
+      "rocketbrain.db.explorer.copyPasteMenu": [
+        { "command": "rocketbrain.desktop.importDataSourceFromClipboard", "when": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip", "group": "paste@1" }
       ],
       "rocketbrain.db.explorer.objectActionsMenu": [
         { "command": "rocketbrain.db.explorer.drop", "when": "(viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "danger@1" }
@@ -3092,6 +3097,7 @@
         { "command": "rocketbrain.db.explorer.duplicateSource", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@3" },
         { "command": "rocketbrain.db.explorer.selectSchema", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@4" },
         { "command": "rocketbrain.db.explorer.removeSource", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@5" },
+        { "submenu": "rocketbrain.db.explorer.copyPasteMenu", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip", "group": "copy@2" },
         { "submenu": "rocketbrain.db.explorer.newObjectMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfileActive || viewItem == rocketbrain.database || viewItem == rocketbrain.schema || viewItem == rocketbrain.catalogSchema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.explorer.modifyTable", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@2" },
         { "submenu": "rocketbrain.db.explorer.objectActionsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
@@ -3134,6 +3140,7 @@
       { "command": "rocketbrain.db.files.deleteConsole", "key": "delete", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected" },
       { "command": "rocketbrain.desktop.projectStructureDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == intellij && (!inputFocus || editorTextFocus) && !inQuickOpen && !terminalFocus" },
       { "command": "rocketbrain.desktop.dataSourcesDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == datagrip && !inputFocus && !inQuickOpen && !terminalFocus && !(listFocus && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected)" },
+      { "command": "rocketbrain.desktop.importDataSourceFromClipboard", "key": "ctrl+v", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.databases && listFocus && !inputFocus && !inQuickOpen" },
       { "command": "rocketbrain.contextActions", "key": "ctrl+shift+f8 a", "mac": "cmd+shift+f8 a", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.searchEverywhere", "key": "ctrl+shift+f8 s", "mac": "cmd+shift+f8 s", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.recentFiles", "key": "ctrl+shift+f8 r", "mac": "cmd+shift+f8 r", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && workspaceFolderCount > 0" },

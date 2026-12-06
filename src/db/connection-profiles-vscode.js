@@ -8,6 +8,7 @@ const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
+const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
 const { providers, userJdbcEntryAvailable } = require('./data-source-provider-catalog');
@@ -550,12 +551,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      rocketbrainDialogStatus:userJdbc?'user-jdbc-entry':rocketbrainDialogStatus};
    })};
  });
- command('rocketbrain.connections.dialogOpen',options=>{
+ command('rocketbrain.connections.dialogOpen',async options=>{
   if(closed)throw Error('Connection management is closed.');
   if(dialogSessions.size>=8)throw Error('Close an existing Data Sources and Drivers dialog first.');
+  let clipboardProfile;
+  if(options?.importFromClipboard){
+   trusted();
+   clipboardProfile=parseDataSourceSnippet(await vscode.env.clipboard.readText());
+  }
   const session=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
-   selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
+   selectedId:clipboardProfile?undefined:options?.selectedId,
+   engine:clipboardProfile?undefined:options?.engine,
+   startDuplicate:clipboardProfile?false:options?.startDuplicate,
+   clipboardProfile,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
    sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,templateAdapter,

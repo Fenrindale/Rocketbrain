@@ -10,6 +10,7 @@ const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover,
   patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 const { registerDataGripFileScopes, COMMANDS: fileScopeCommands } = require('../src/db/scopes-vscode');
 
@@ -11515,6 +11516,34 @@ test('File Data Sources and the Windows settings chord route to the central dial
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.connections.dialogOpen' &&
     event[2]?.startAdd === true));
+});
+
+test('DataGrip Paste Data Source opens a review draft in Data Sources and Drivers', async () => {
+  let session;
+  const saved = [];
+  const manager = { list: () => saved, async test() {},
+    async save() { assert.fail('Opening review must not save.'); }, async remove() {} };
+  const copied = parseDataSourceSnippet('<data-source source="LOCAL" name="Orders" ' +
+    'uuid="00000000-0000-4000-8000-000000000143"><driver-ref>mysql.8</driver-ref>' +
+    '<jdbc-url>jdbc:mysql://localhost:3306/orders</jdbc-url><user-name>dev</user-name></data-source>');
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      assert.equal(options.importFromClipboard, true);
+      session = createDataSourceDialogSession(manager, { clipboardProfile: copied });
+      return { sessionId: 'clipboard-review', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.importDataSourceFromClipboard');
+  const backdrop = dataSourcesBackdrop(workbench);
+  assert.ok(backdrop);
+  const content = backdrop.children[0].querySelector('.rb-datasources-body').children[2];
+  assert.match(content.children.map(child => child.textContent).join(' '), /Review the imported connection settings/);
+  assert.equal(session.snapshot().selected.profile.name, 'Orders');
+  assert.equal(saved.length, 0);
+  backdrop.children[0].children[0].children[1].click();
+  await flush();
+  assert.equal(saved.length, 0);
 });
 
 test('Invalidate Caches dialog keeps Cancel, Just Restart, and current-project Java cache review separate', async () => {
