@@ -1432,14 +1432,16 @@ test('IntelliJ Window menu cycles only open project windows in both directions',
       queries.push(options);
       return [
         { id: 2, title: 'Billing', workspace: { id: 'billing' } },
-        { id: 4, title: 'Welcome' },
+        { id: 4, title: 'DataGrip', workspace: { id: 'database' } },
         { id: 5, title: 'Orders', workspace: { id: 'orders' } },
         { id: 9, title: 'Inventory', workspace: { id: 'inventory' } },
+        { id: 10, title: 'Welcome' },
       ];
     },
     async focusWindow(options) { focused.push(options.targetWindowId); },
   };
-  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService });
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: projectModeChannel(new Map([[2, 'java'], [4, 'database'], [9, 'java']])) });
   const menu = workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
     row.item.group === '4_project_windows').map(row => row.item.command.title);
   assert.deepEqual(menu, ['Next Project Window', 'Previous Project Window', 'Switch Project Window…']);
@@ -1467,7 +1469,8 @@ test('IntelliJ Window chooser focuses a selected project and leaves cancel or th
     ]; },
     async focusWindow(options) { focused.push(options.targetWindowId); },
   };
-  const settings = { nativeHostService, pick: 'Billing' };
+  const settings = { nativeHostService, pick: 'Billing',
+    BroadcastChannel: projectModeChannel(new Map([[8, 'java']])) };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), true);
   assert.deepEqual(focused, [8]);
@@ -1481,6 +1484,56 @@ test('IntelliJ Window chooser focuses a selected project and leaves cancel or th
   const database = createWorkbench('datagrip', false, 1, [], { nativeHostService });
   assert.equal(await database.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), false);
   assert.deepEqual(focused, [8]);
+});
+
+test('IntelliJ Window switching excludes unknown and stale project modes', async () => {
+  const focused = [];
+  const nativeHostService = { windowId: 1,
+    async getWindows() { return [
+      { id: 1, title: 'Current', workspace: { id: 'current' } },
+      { id: 2, title: 'Database', workspace: { id: 'database' } },
+      { id: 3, title: 'Unknown', workspace: { id: 'unknown' } },
+      { id: 4, title: 'Stale', workspace: { id: 'stale' } },
+    ]; },
+    async focusWindow(options) { focused.push(options.targetWindowId); },
+  };
+  const BaseChannel = projectModeChannel(new Map([[2, 'database']]));
+  class StaleChannel extends BaseChannel {
+    postMessage(message) {
+      super.postMessage(message);
+      if (message.kind === 'request' && message.targetWindowId === 4) {
+        queueMicrotask(() => this.onmessage?.({ data: { kind: 'response',
+          nonce: 'previous-request', windowId: 4, mode: 'java' } }));
+      }
+    }
+  }
+  const settings = { nativeHostService, BroadcastChannel: StaleChannel, pick: 'Unknown' };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), false);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), false);
+  assert.deepEqual(workbench.events.find(event => event[0] === 'pick'),
+    ['pick', 'Switch to project window', ['Current']]);
+  assert.deepEqual(focused, []);
+});
+
+test('IntelliJ Window chooser rechecks project mode before focusing a selected window', async () => {
+  const focused = [], modes = new Map([[8, 'java']]);
+  let requests = 0;
+  const nativeHostService = { windowId: 3,
+    async getWindows() { return [
+      { id: 3, title: 'Current', workspace: { id: 'current' } },
+      { id: 8, title: 'Billing', workspace: { id: 'billing' } },
+    ]; },
+    async focusWindow(options) { focused.push(options.targetWindowId); },
+  };
+  const BroadcastChannel = projectModeChannel(modes, id => {
+    if (id === 8 && ++requests === 2) modes.set(8, 'database');
+  });
+  const workbench = createWorkbench('intellij', false, 1, [],
+    { nativeHostService, BroadcastChannel, pick: 'Billing' });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), false);
+  assert.equal(requests, 2);
+  assert.deepEqual(focused, []);
 });
 
 function projectModeChannel(modes, onRequest = () => {}) {

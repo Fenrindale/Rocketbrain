@@ -8020,6 +8020,13 @@ class RocketbrainWorkbench {
 			.filter(window => !!window.workspace);
 	}
 
+	private async openJavaProjectWindows(): Promise<IOpenedMainWindow[]> {
+		const windows = await this.openProjectWindows();
+		const modes = await Promise.all(windows.map(window => window.id === this.nativeHost.windowId
+			? Promise.resolve(this.currentMode()) : this.queryProjectWindowMode(window.id)));
+		return windows.filter((_, index) => modes[index] === 'java');
+	}
+
 	private onProjectModeMessage(message: unknown): void {
 		if (!message || typeof message !== 'object') return;
 		const candidate = message as { kind?: string; nonce?: string; targetWindowId?: number;
@@ -8096,19 +8103,18 @@ class RocketbrainWorkbench {
 
 	private async switchAdjacentProjectWindow(direction: 1 | -1): Promise<boolean> {
 		if (this.currentMode() !== 'java') return false;
-		const windows = await this.openProjectWindows();
+		const windows = await this.openJavaProjectWindows();
 		if (!windows.length) return false;
 		const current = windows.findIndex(window => window.id === this.nativeHost.windowId);
 		if (current >= 0 && windows.length === 1) return false;
 		const next = current < 0 ? (direction === 1 ? 0 : windows.length - 1) :
 			(current + direction + windows.length) % windows.length;
-		await this.nativeHost.focusWindow({ targetWindowId: windows[next].id });
-		return true;
+		return this.focusJavaProjectWindow(windows[next].id);
 	}
 
 	private async pickProjectWindow(): Promise<boolean> {
 		if (this.currentMode() !== 'java') return false;
-		const windows = await this.openProjectWindows();
+		const windows = await this.openJavaProjectWindows();
 		if (!windows.length) return false;
 		const selected = await this.quickInput.pick(windows.map(window => ({
 			label: window.title || window.filename || 'Project Window',
@@ -8116,7 +8122,14 @@ class RocketbrainWorkbench {
 			windowId: window.id,
 		})), { placeHolder: 'Switch to project window' });
 		if (!selected || selected.windowId === this.nativeHost.windowId) return false;
-		await this.nativeHost.focusWindow({ targetWindowId: selected.windowId });
+		return this.focusJavaProjectWindow(selected.windowId);
+	}
+
+	private async focusJavaProjectWindow(windowId: number): Promise<boolean> {
+		if (this.currentMode() !== 'java' ||
+			!(await this.openProjectWindows()).some(window => window.id === windowId) ||
+			(await this.queryProjectWindowMode(windowId)) !== 'java' || this.currentMode() !== 'java') return false;
+		await this.nativeHost.focusWindow({ targetWindowId: windowId });
 		return true;
 	}
 
