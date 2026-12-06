@@ -53,13 +53,19 @@
 | Apply / OK | 문서는 OK로 생성 후 Explorer에 나타남을 확정한다. Apply·Cancel의 ClickHouse별 상태 세부는 문서만으로 미확정 | Apply는 Test 성공 없이도 유효한 초안과 승인된 JAR을 저장할 수 있음. OK는 저장 후 닫음. 저장은 암호를 보관하지 않음. Cancel/Escape는 대화상자 종료 | 원본에서 Test 전후 Apply/OK 활성 조건, Apply 후 상태, Cancel의 취소 범위를 관찰. [원본](https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html), [저장](../src/db/data-source-dialog-session.js#L884), [OK](../src/db/data-source-dialog-session.js#L1001), [암호 미보관](../src/db/clickhouse-dialog-adapter.js#L234), [버튼](../desktop/workbench/rocketbrainTitlebar.ts#L4544) |
 | Explorer에서 다시 열기 | 데이터 소스가 Explorer에 표시되고 스키마를 선택할 수 있음 | 현재 정책은 매 재연결마다 암호 입력. 선택한 단일 DB만 관찰 | 원본 Never/For session/Until restart/Forever 각각의 재연결 프롬프트, `N of M` 반영 시점을 관찰. [원본](https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html), [암호](../src/db/connection-profiles-vscode.js#L1135), [단일 DB](../src/db/clickhouse-dialog-adapter.js#L169) |
 
-## 5. 다음 구현 우선순위
+## 5. 공급자 기능 관문: Projections (P0)
+
+이 항목은 연결 설정 탭 바깥이지만, **ClickHouse를 DataGrip과 동등한 공급자로 판정하기 위한 필수 관문**이다. [DataGrip 2026.3 ClickHouse의 DBMS-specific features](https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html)는 projection을 테이블 아래 `projections` 그룹으로 표시하고, 더블클릭하면 읽기 전용 DDL을 연다고 명시한다. SQL의 projection 이름에서 `Ctrl+B`는 정의로 이동, `Alt+F7`은 사용처 찾기, `Shift` 두 번은 이름 검색으로 이어진다.
+
+현재 Rocketbrain ClickHouse 트리는 프로필 바로 아래에 테이블·뷰를 놓고 객체 아래에는 컬럼만 만든다([트리 소스](../src/db/clickhouse-profile-tree.js#L28)). ClickHouse 어댑터도 관찰 객체의 테이블 종류와 컬럼만 다루며 projection 메타데이터·DDL·참조 색인을 수집하지 않는다([어댑터](../src/db/clickhouse-dialog-adapter.js#L169)). 따라서 **projection 그룹, 읽기 전용 DDL, Ctrl+B, Alt+F7, Shift 두 번 연계는 모두 미구현**으로 남긴다. SQL 파서의 `projection` 변수는 SELECT 목록을 뜻하며 ClickHouse projection 기능의 구현 근거가 아니다([SQL 검증](../src/db/clickhouse-dialog-adapter.js#L18)). 원본·설치본 키 입력 결과는 아직 관찰하지 않았다.
+
+## 6. 다음 구현 우선순위
 
 1. **General 연결 모델**: `No auth`, `URL only`, `default`의 URL 직접 수정·추가 설정, 빈 암호 삭제 동작, IPv6·데이터베이스 이름 범위를 드라이버 입력과 함께 설계한다. URL의 민감 정보 저장·로그 노출 경고도 같은 흐름에 둔다.
 2. **드라이버와 시험 피드백**: ClickHouse에서 Driver 선택/교체, 누락 파일 다운로드 및 버전·JAR 관리, Test Connection의 자세한 성공·실패·통신 정보 복사와 저장 후 상태를 잇는다. 로컬 JAR 승인과 서버 신뢰 확인은 그대로 검토 흐름에 포함한다.
 3. **Schemas 범위와 연결 탭**: 추가 DB/스키마 선택부터 Explorer `N of M`과 새로고침을 완결하고, SSH/SSL, Options, Advanced의 ClickHouse 적용 항목을 원본 화면에서 조건별로 확정한 뒤 구현한다. 트랜잭션처럼 ClickHouse에서 의미가 달라지는 항목은 서버·드라이버 동작을 따로 검증한다.
 
-## 6. 판정 보류
+## 7. 판정 보류
 
 - 공식 공통 참조가 나열한 모든 Options·SSH/SSL·Advanced 제어가 **ClickHouse 2026.3 화면에 실제로 모두 나타나는지**는 미확인이다.
 - ClickHouse 안내의 단계별 문장 순서와 **실제 필드의 픽셀 순서**가 같은지는 미확인이다.
