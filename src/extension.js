@@ -22,7 +22,11 @@ async function activate(context) {
     }
   }
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
-  if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode);
+  const globalProfileState = desktop && context.globalState?.get && context.globalState?.update
+    ? require('./db/datagrip-global-profile-state').createDataGripGlobalProfileState(context.globalState)
+    : undefined;
+  if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode,
+    { globalProfileState, getGlobalProfiles: () => activeDbConnections });
   if (desktop) require('./jetbrains-keymap-import').registerJetBrainsKeymapImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
@@ -96,7 +100,7 @@ async function activate(context) {
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
-    {database,desktop,jdbc,sqlite,duckdb,profileState,getJavaHome,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
+    {database,desktop,jdbc,sqlite,duckdb,profileState,globalProfileState,getJavaHome,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   if (profileState.sourceImport) {
     const { imported, skipped, forestPresent } = profileState.sourceImport;

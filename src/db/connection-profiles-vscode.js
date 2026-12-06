@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID,randomBytes}=require('node:crypto');
 const {createConnectionProfiles,normalizeProfile,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential}=require('./connection-profiles');
+const {createScopedConnectionProfiles}=require('./scoped-connection-profiles');
 const {MysqlService}=require('./mysql');
 const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = require('./openbao-credential');
 const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
@@ -270,9 +271,16 @@ async function reviewSessionModeChange(vscode, database, previous, next) {
 }
 function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,duckdb,getMode=()=>undefined,
  profileState=context.workspaceState,
+ globalProfileState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
+ const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
+ const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
+ const globalManager=desktop&&globalProfileState
+  ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
+ const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
+  global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
+ const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const firebirdConsoles=new Map();
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
