@@ -1101,6 +1101,53 @@ test('Java System Settings saves the project window policy from its expected tre
   assert.deepEqual(writes, [[key, 'thisWindow', 2]]);
 });
 
+test('Java System Settings project directory stages Browse, validates, saves, and reopens at application scope', async () => {
+  const key = 'rocketbrain.java.newProject.defaultParent', stored = new Map(), writes = [], picks = [];
+  const configurationService = {
+    keys: () => ({ default: [key, 'rocketbrain.java.openProjectIn', 'window.restoreWindows'] }),
+    inspect: selected => ({ defaultValue: selected === key ? '' : selected === 'window.restoreWindows' ? 'all' : 'ask',
+      userValue: stored.get(selected), workspaceValue: undefined }),
+    getValue: selected => stored.get(selected),
+    async updateValue(selected, value, target) { writes.push([selected, value, target]); stored.set(selected, value); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService,
+    fileDialogService: { async showOpenDialog(options) {
+      picks.push(options); return [{ fsPath: 'C:\\SelectedProjects' }];
+    } } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const all = () => descendants(dialog());
+  const field = () => all().find(item => item.attributes.get('aria-label') === 'Default project directory');
+  const button = label => all().find(item => item.tag === 'button' && item.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
+  assert.deepEqual(all().filter(item => item.className === 'rb-settings-section-heading').map(item => item.textContent),
+    ['Project']);
+  assert.equal(field().value, '');
+  button('Browse…').click(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(picks)), [{ title: 'Default project directory',
+    canSelectFiles: false, canSelectFolders: true, canSelectMany: false }]);
+  assert.equal(field().value, 'C:\\SelectedProjects');
+  button('Cancel').click();
+  assert.deepEqual(writes, [], 'Cancel must discard the selected folder');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
+  assert.equal(field().value, '');
+  field().value = 'relative/projects'; field().listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [], 'a relative path must not be stored');
+  field().value = 'C:\\SavedProjects'; field().listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, 'C:\\SavedProjects', 2]], 'the directory persists at application scope');
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
+  assert.equal(field().value, 'C:\\SavedProjects', 'reopening reads the saved value');
+  button('Cancel').click();
+  const database = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await database.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-datagrip' });
+  assert.equal(descendants(database.root.querySelector('.rb-settings-backdrop')?.children[0])
+    .some(item => item.attributes.get('aria-label') === 'Default project directory'), false,
+  'the Java default must not silently change DataGrip project creation');
+});
+
 test('System Settings stages one app-wide startup restore setting across Java and DataGrip', async () => {
   const key = 'window.restoreWindows', user = new Map(), writes = [];
   const configurationService = {
@@ -12099,6 +12146,7 @@ test('Settings for New Projects keeps a separate application scope and initializ
   const stored = new Map();
   const writes = [];
   const reviews = [];
+  const pickerParents = [];
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()].map(key => prefix + key) }),
     inspect: key => ({ defaultValue: defaults.get(key.slice(prefix.length)), userValue: stored.get(key),
@@ -12117,6 +12165,7 @@ test('Settings for New Projects keeps a separate application scope and initializ
   });
   const workbench = createWorkbench('intellij', false, 1, [], { configurationService, externalCommands: {
     'rocketbrain.java.newProject.defaults': newProjectDefaults,
+    'rocketbrain.java.newProject.pickParent': parent => { pickerParents.push(parent); return undefined; },
     'rocketbrain.java.newProject.review': request => {
       reviews.push(request); return { status: 'ready', reviewId: 'new-project-review' };
     },
@@ -12167,6 +12216,9 @@ test('Settings for New Projects keeps a separate application scope and initializ
   assert.equal(wizardField('Build system').value, 'gradle');
   assert.equal(wizardField('Gradle DSL').value, 'groovy');
   assert.equal(wizardField('Location').value, 'C:\\NewProjects\\untitled');
+  descendants(wizard).find(item => item.tag === 'button' && item.textContent === 'Browse').click();
+  await flush();
+  assert.deepEqual(pickerParents, ['C:\\NewProjects']);
   assert.equal(wizardField('GroupId').value, 'com.example');
   assert.equal(wizardCheck('Create Git repository').checked, true);
   assert.equal(wizardCheck('Add sample code').checked, false);

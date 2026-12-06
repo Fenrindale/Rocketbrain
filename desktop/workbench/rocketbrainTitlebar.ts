@@ -6186,7 +6186,7 @@ class RocketbrainWorkbench {
 				location.classList.add('rb-new-project-location');
 				const locationControl = this.element('div', 'rb-new-project-path');
 				const pickLocation = makeButton('Browse', () => { void this.commands.executeCommand<string | undefined>(
-					'rocketbrain.java.newProject.pickParent').then(parent => {
+					'rocketbrain.java.newProject.pickParent', state.parent).then(parent => {
 						if (!closed && parent) { state.parent = parent; state.locationEdited = false; editedDefaults.add('parent'); updateLocation(); location.value = state.location; updateCreateButton(); }
 					}).catch(error => { state.error = String(error); setStatus(); }); });
 				pickLocation.setAttribute('aria-label', 'Choose project location');
@@ -17149,6 +17149,17 @@ class RocketbrainWorkbench {
 						if (!picked?.[0] || closed) return;
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the Git executable.'; updateFooter(); }); });
+					row.append(label, control, browse, description);
+				} else if (page.id === 'system-settings-java' && field.key === 'rocketbrain.java.newProject.defaultParent') {
+					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
+					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse default project directory');
+					browse.disabled = control.disabled;
+					browse.addEventListener('click', () => { void (async () => {
+						const picked = await fileDialog.showOpenDialog({ title: 'Default project directory',
+							canSelectFiles: false, canSelectFolders: true, canSelectMany: false });
+						if (!picked?.[0] || closed) return;
+						control.value = picked[0].fsPath; saveDraft();
+					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
 				} else row.append(label, control, description);
 				content.append(row);

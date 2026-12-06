@@ -116,7 +116,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Choose how to open a second or subsequent DataGrip project.',
 			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
 				{ value: 'thisWindow', label: 'Current window' }] },
-	], note: 'The default project directory is not available yet. Startup restore is shared by Java and DataGrip.' },
+	], note: 'Startup restore is shared by Java and DataGrip. Java project directory defaults do not affect DataGrip projects.' },
 	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java', fields: [
 		{ key: 'window.restoreWindows', label: 'Reopen projects on startup', kind: 'checkbox',
 			section: 'Project', source: 'application', toggleValues: { enabled: 'all', disabled: 'none' },
@@ -125,7 +125,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Choose how to open a second or subsequent Java project.',
 			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
 				{ value: 'thisWindow', label: 'Current window' }] },
-	], note: 'The default project directory is not available yet. Startup restore is shared by Java and DataGrip.' },
+		{ key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
+			section: 'Project', source: 'application',
+			description: 'Initial directory for File > Open and new Java projects. Leave blank to use IdeaProjects or your home directory.' },
+	], note: 'Startup restore is shared by Java and DataGrip. The default project directory applies to Java projects.' },
 	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
 		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',
 			source: 'application', description: 'Notify when a newer Rocketbrain Desktop release is available.' },

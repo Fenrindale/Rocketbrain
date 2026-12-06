@@ -16,6 +16,7 @@ const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
 const { reviewEclipseIsolatedModel, hasEclipseMetadata } = require('./eclipse-isolated-model');
 const { reviewBuildImportSettings } = require('./build-import-settings');
+const { existingProjectDirectoryUri } = require('./project-directory-default');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const REVIEW_PENDING_MODEL_COMMAND = 'rocketbrain.java.reviewPendingImportModel';
@@ -1528,10 +1529,13 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   async function openProject(argument) {
     const selected = argument?.repairMissingRecent === true ? undefined :
       argument?.resourceUri || argument?.uri || argument;
+    const defaultUri = argument?.repairMissingRecent === true ? undefined :
+      existingProjectDirectoryUri(vscode);
     const picked = selected || (await window.showOpenDialog({
       title: argument?.repairMissingRecent === true ? 'Locate Recent Project' : 'Open File or Project',
       openLabel: 'Select Folder',
-      canSelectFiles: argument?.repairMissingRecent !== true, canSelectFolders: true, canSelectMany: false
+      canSelectFiles: argument?.repairMissingRecent !== true, canSelectFolders: true, canSelectMany: false,
+      ...(defaultUri && { defaultUri })
     }))?.[0];
     if (!picked) return { status: 'cancelled', step: 'selection' };
     if (typeof picked !== 'string' && (picked.scheme !== 'file' || !picked.fsPath)) {

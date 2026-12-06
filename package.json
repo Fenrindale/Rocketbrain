@@ -4618,7 +4618,7 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "Parent directory initially shown when creating a new project. Leave blank to use IdeaProjects or the home directory."
+          "description": "Initial directory for File > Open and new Java projects. Leave blank to use IdeaProjects or the home directory for new projects."
         },
         "rocketbrain.java.newProject.defaultBuildSystem": {
           "type": "string",
