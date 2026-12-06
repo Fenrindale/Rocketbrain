@@ -8723,7 +8723,8 @@ test('Enterprise tab clones a direct HTTPS or SSH URL through Git credentials wi
   }
   for (const invalid of ['https://user@ghe.example.invalid/team/project.git',
     'https://ghe.example.invalid/team/project.git?token=fixture', 'http://ghe.example.invalid/team/project.git',
-    'git@octocorp.ghe.com:team/project.git']) {
+    'git@octocorp.ghe.com:team/project.git',
+    'ssh://octocorp.ghe.com/team/project.git']) {
     const remote = field('Enterprise repository URL');
     remote.value = invalid; remote.listeners.get('input')();
     assert.equal(action('Clone').disabled, true, invalid);

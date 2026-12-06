@@ -6182,7 +6182,8 @@ class RocketbrainWorkbench {
 			};
 			try {
 				const url = new URL(remote);
-				if (url.username && !(url.protocol === 'ssh:' && allowedSshUser(url.username, url.hostname)) ||
+				if ((url.protocol === 'ssh:' ? !allowedSshUser(url.username, url.hostname) :
+					Boolean(url.username)) ||
 					url.password || url.search || url.hash || !url.hostname || url.pathname === '/') return undefined;
 				if (url.protocol === 'https:') return url.origin;
 				if (url.protocol === 'ssh:') return new URL(`https://${url.hostname}`).origin;

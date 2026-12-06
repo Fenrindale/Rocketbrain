@@ -51,8 +51,8 @@ function validateCloneRequest(input) {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(remote)) {
     remoteUrl = new URL(remote);
     if (!['https:', 'http:', 'ssh:', 'git:', 'file:'].includes(remoteUrl.protocol) ||
-        (remoteUrl.username && !(remoteUrl.protocol === 'ssh:' &&
-          allowedSshUser(remoteUrl.username, remoteUrl.hostname))) ||
+        (remoteUrl.protocol === 'ssh:' ? !allowedSshUser(remoteUrl.username, remoteUrl.hostname) :
+          Boolean(remoteUrl.username)) ||
         remoteUrl.password || remoteUrl.hash || remoteUrl.search) {
       throw Error('Use a supported repository URL without embedded credentials.');
     }

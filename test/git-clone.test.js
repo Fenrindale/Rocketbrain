@@ -421,6 +421,9 @@ test('account URL, destination, depth and progress validation are explicit', () 
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise',
     server: 'https://octocorp.ghe.com',
     url: 'git@octocorp.ghe.com:team/repo.git', destination }), /HTTPS or SSH/);
+  assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise',
+    server: 'https://octocorp.ghe.com',
+    url: 'ssh://octocorp.ghe.com/team/repo.git', destination }), /without embedded credentials/);
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
     url: 'ssh://user:secret@ghe.example.invalid/team/repo.git', destination }), /without embedded credentials/);
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
