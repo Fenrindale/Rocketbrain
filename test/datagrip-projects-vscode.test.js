@@ -15,7 +15,7 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
   let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], trust: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
+  const calls = { opened: [], trust: [], attached: [], created: [], removed: [], initialized: [], pickTitles: [], dialogOptions: [],
     errors: [], information: [], gitOpened: [], detachWarnings: [] };
   const defaultDirectories = [];
   const defaultProject = withDefaultProject ? {
@@ -108,6 +108,14 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       calls.created.push(value);
       if (files.has(value)) throw Object.assign(Error('exists'), { code: 'EEXIST' });
       files.add(value);
+    },
+    async rmdir(value) {
+      calls.removed.push(value);
+      if (!files.has(value)) throw Object.assign(Error('missing'), { code: 'ENOENT' });
+      if ([...files].some(file => file.startsWith(value + path.sep))) {
+        throw Object.assign(Error('not empty'), { code: 'ENOTEMPTY' });
+      }
+      files.delete(value);
     }
   };
   const api = registerDataGripProjects(context, vscode, { fileSystem, defaultProject,
@@ -229,6 +237,36 @@ test('New Project creates one empty directory only after a valid location, name 
   assert.deepEqual(ui.calls.created, [path.join(root, 'fresh')]);
   assert.equal(ui.calls.opened[0].args[1].forceNewWindow, true);
   assert.deepEqual(ui.api.recentUris(), [path.join(root, 'fresh')]);
+});
+
+test('New Project trust and window cancellation remove only the new empty folder', async () => {
+  const destination = path.join(root, 'fresh');
+  const declined = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['thisWindow'], trustResults: ['cancelled'] });
+  assert.equal((await declined.api.newProject()).state, 'cancelled');
+  assert.deepEqual(declined.calls.created, [destination]);
+  assert.deepEqual(declined.calls.removed, [destination]);
+  assert.equal(declined.files.has(destination), false);
+  assert.deepEqual(declined.calls.opened, []);
+  assert.deepEqual(declined.api.recentUris(), []);
+  assert.equal(declined.context.globalState.get('rocketbrain.desktop.lastMode'), undefined);
+  assert.deepEqual(declined.vscode.workspace.workspaceFolders.map(folder => folder.uri.fsPath), [root]);
+
+  const windowCancelled = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['newWindow'], openFolderResult: false });
+  assert.equal((await windowCancelled.api.newProject()).state, 'cancelled');
+  assert.deepEqual(windowCancelled.calls.removed, [destination]);
+  assert.equal(windowCancelled.files.has(destination), false);
+  assert.deepEqual(windowCancelled.api.recentUris(), []);
+  assert.equal(windowCancelled.context.globalState.get('rocketbrain.desktop.lastMode'), undefined);
+
+  const withContent = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: root,
+    toString: () => root }]], inputs: ['fresh'], picks: ['newWindow'], openFolderResult: false,
+    onOpenFolder() { withContent.files.add(path.join(destination, 'note.sql')); } });
+  assert.equal((await withContent.api.newProject()).state, 'cancelled');
+  assert.deepEqual(withContent.calls.removed, [destination]);
+  assert.equal(withContent.files.has(destination), true, 'a directory containing new user content is retained');
+  assert.equal(withContent.files.has(path.join(destination, 'note.sql')), true);
 });
 
 test('Recent Projects reuses the same placement flow and missing folders never open', async () => {

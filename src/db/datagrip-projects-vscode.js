@@ -180,7 +180,18 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       if (error?.code === 'EEXIST') throw Error('A file or directory with this project name already exists.');
       throw error;
     }
-    return openProjectUri(destination, placement);
+    const result = await openProjectUri(destination, placement);
+    if (result?.state === 'cancelled') {
+      // Only this call's newly created, still-empty directory may be removed.
+      // A file added while the trust or window dialog was open must survive.
+      try { await fileSystem.rmdir(destination.fsPath); }
+      catch (error) {
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error?.code)) {
+          throw Error(`The project was cancelled, but its new folder could not be removed: ${error.message}`);
+        }
+      }
+    }
+    return result;
   }
 
   async function openProject() {
