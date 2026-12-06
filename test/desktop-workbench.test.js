@@ -8509,6 +8509,9 @@ test('File > New opens the existing-sources branch dialog and keeps Cancel local
   const menu = () => workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
     row.item.command?.id === 'rocketbrain.java.projectFromExistingSources');
   assert.equal(menu()?.item.command?.title, 'Project from Existing Sources…');
+  const moduleMenu = workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
+    row.item.command?.id === 'rocketbrain.java.moduleFromExistingSources');
+  assert.equal(moduleMenu?.item.command?.title, 'Module from Existing Sources…');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const request = { path: 'C:\\Projects\\source-app', models: [
     { file: 'pom.xml', model: 'maven', label: 'Maven' },

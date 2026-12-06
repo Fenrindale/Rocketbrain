@@ -7,6 +7,7 @@ const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { registerProjectStructure } = require('../src/java/project-structure-vscode');
+const { reviewImlModule, readRecordedModules, recordImlModule } = require('../src/java/existing-iml-module');
 
 function fixture(tool = 'java') {
   const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-project-structure-')));
@@ -56,6 +57,24 @@ test('Project Structure stages a general Java Sources Root and applies only afte
   assert.equal(f.requests.filter(([name]) => name === 'java.project.addToSourcePath').length, 1);
   f.registration.dispose();
   assert.equal(f.commands.size, 0);
+});
+
+test('Project Structure reopens recorded .iml descriptors without presenting them as JDT modules', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const module = path.join(f.workspace, 'external-module');
+  fs.mkdirSync(path.join(module, 'src'), { recursive: true });
+  const file = path.join(module, 'external-module.iml');
+  fs.writeFileSync(file, '<module type="JAVA_MODULE"><component name="NewModuleRootManager">' +
+    '<content url="file://$MODULE_DIR$"><sourceFolder url="file://$MODULE_DIR$/src"/>' +
+    '</content></component></module>');
+  recordImlModule({ root: f.projectRoot, name: 'project' }, reviewImlModule(file),
+    readRecordedModules(f.projectRoot).revision, [{ root: f.projectRoot, name: 'project' }]);
+  const opened = await f.run('open');
+  assert.equal(opened.projects.length, 1);
+  assert.deepEqual(opened.projects[0].recordedModules.map(row => [row.name, row.state]),
+    [['external-module', 'descriptor-current']]);
+  assert.equal(opened.projects[0].recordedModules[0].file, file);
+  f.registration.dispose();
 });
 
 test('Project Structure rejects stale and build-managed edits before Java mutation', async t => {

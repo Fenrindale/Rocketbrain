@@ -589,6 +589,10 @@ interface ProjectStructureDialogState {
 		libraries: { name: string; path: string | null; kind: string | null }[];
 		facets?: { id: string; name: string; files: { relative: string; kind: string }[];
 			scanIncomplete: boolean }[];
+		recordedModules?: { file: string; name: string; contentRoots: string[];
+			sourceRoots: { path: string; scope: 'main' | 'test' }[];
+			state: 'descriptor-current' | 'descriptor-changed' | 'descriptor-unavailable' }[];
+		recordedModulesProblem?: string | null;
 		editableSources: boolean; revision: string; artifactRevision: string; artifacts: RocketbrainArtifact[] }[];
 	restricted: boolean; problem: string | null;
 }
@@ -1340,6 +1344,7 @@ class RocketbrainWorkbench {
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
+	private moduleFromExistingSourcesMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
 	private projectOpenMenuItem: { dispose(): void } | undefined;
 	private findUsagesMenuItem: { dispose(): void } | undefined;
@@ -2031,6 +2036,7 @@ class RocketbrainWorkbench {
 			this.findUsagesMenuItem?.dispose();
 			this.projectImportMenuItem?.dispose();
 			this.projectFromExistingSourcesMenuItem?.dispose();
+			this.moduleFromExistingSourcesMenuItem?.dispose();
 			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
@@ -9752,6 +9758,14 @@ class RocketbrainWorkbench {
 						remove.disabled = remove.disabled || !root || root.generated || root.scope === 'test';
 						controls.append(add, remove); content.append(controls);
 						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
+						if (project.recordedModulesProblem) content.append(note('Recorded .iml modules: ' + project.recordedModulesProblem));
+						if (project.recordedModules?.length) {
+							content.append(note('Recorded .iml descriptors · these source and class paths are not indexed by the Java engine.'));
+							for (const module of project.recordedModules) {
+								content.append(field(module.name + (module.state === 'descriptor-current' ? '' : ' · ' + module.state),
+									module.file));
+							}
+						}
 					} else if (moduleTab === 'Dependencies') {
 						content.append(field('Module SDK', project.jdk || 'Not reported by the Java engine'));
 						const list = this.element('div', 'rb-project-structure-dependencies');
@@ -10699,6 +10713,11 @@ class RocketbrainWorkbench {
 		this.projectFromExistingSourcesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(fileNewMenu, {
 			group: 'project', order: 2,
 			command: { id: 'rocketbrain.java.projectFromExistingSources', title: 'Project from Existing Sources…' },
+		}) : undefined;
+		this.moduleFromExistingSourcesMenuItem?.dispose();
+		this.moduleFromExistingSourcesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(fileNewMenu, {
+			group: 'project', order: 3,
+			command: { id: 'rocketbrain.java.moduleFromExistingSources', title: 'Module from Existing Sources…' },
 		}) : undefined;
 		this.projectStructureMenuItem?.dispose();
 		this.projectStructureMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {

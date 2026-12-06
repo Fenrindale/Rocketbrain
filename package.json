@@ -101,6 +101,7 @@
     "onCommand:rocketbrain.java.projectTemplates.delete",
     "onCommand:rocketbrain.java.openProject",
     "onCommand:rocketbrain.java.projectFromExistingSources",
+    "onCommand:rocketbrain.java.moduleFromExistingSources",
     "onCommand:rocketbrain.java.existingSources.pickSdk",
     "onView:rocketbrain.project",
     "onView:rocketbrain.docker",
@@ -1581,6 +1582,13 @@
         "title": "Project from Existing Sources…",
         "category": "Project",
         "icon": "$(folder-opened)"
+      },
+      {
+        "command": "rocketbrain.java.moduleFromExistingSources",
+        "title": "Module from Existing Sources…",
+        "category": "Project",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0",
+        "icon": "$(file-code)"
       },
       {
         "command": "rocketbrain.java.reviewSourceRoots",
