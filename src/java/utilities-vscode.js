@@ -7,6 +7,8 @@ const {
   validIdentifier, checkPackage, writeTemplateFile, contained, physicalDirectory
 } = require('./file-templates');
 const { runJavaScratch } = require('./scratch-engine');
+const { SCRATCH_NAME, storagePaths, regularScratch, migrateLegacyScratchFiles } =
+  require('./scratch-storage');
 
 const COMMANDS = Object.freeze({
   newFile: 'rocketbrain.java.newFileFromTemplate',
@@ -15,7 +17,6 @@ const COMMANDS = Object.freeze({
 });
 const SOURCE_SEARCH_EXCLUDE = '**/{.git,.gradle,.metadata,node_modules,target,build,dist,out}/**';
 const BUILD_FILES = '**/{pom.xml,build.gradle,build.gradle.kts}';
-const SCRATCH_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const INITIAL_SCRATCH = '// Enter Java statements or expressions here. Run with Rocketbrain: Run Java Scratch.\n';
 
 function localUri(uri) {
@@ -108,14 +109,23 @@ function defaultPackage(vscode, source, contextUri) {
 
 function registerJavaUtilities(context, vscode, { java }) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java Scratch');
-  const baseStorage = (context.storageUri || context.globalStorageUri).fsPath;
-  const scratchDirectory = path.join(baseStorage, 'java-scratch');
-  const runDirectory = path.join(baseStorage, 'java-scratch-runs');
+  const { scratchDirectory, legacyDirectory, runDirectory } = storagePaths(context);
   const scratchProjects = new Map();
   let activeRun, disposed = false, disposal;
+  let migrationQueue = Promise.resolve();
 
   function trusted() {
     if (!vscode.workspace.isTrusted || disposed) throw Error('Trust the workspace before creating Java files or running scratch code.');
+  }
+
+  const sameFile = (left, right) => path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase();
+  const isOpen = file => (vscode.workspace.textDocuments || []).some(document =>
+    localUri(document.uri) && sameFile(document.uri.fsPath, file) && !document.isClosed);
+  function migrateScratches() {
+    const work = migrationQueue.then(() => migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
+      isOpen, assertTrusted: trusted }));
+    migrationQueue = work.catch(() => {});
+    return work;
   }
 
   function choicesFor(source) {
@@ -211,9 +221,17 @@ function registerJavaUtilities(context, vscode, { java }) {
   async function openScratch({ name } = {}) {
     trusted();
     if (typeof name !== 'string' || !SCRATCH_NAME.test(name)) throw Error('Use a scratch name with letters, digits, underscores or hyphens.');
+    await migrateScratches();
+    await fs.mkdir(path.dirname(scratchDirectory), { recursive: true });
+    await physicalDirectory(path.dirname(scratchDirectory));
     await fs.mkdir(scratchDirectory, { recursive: true });
     await physicalDirectory(scratchDirectory);
-    const file = path.join(scratchDirectory, name + '.jsh');
+    let file = path.join(scratchDirectory, name + '.jsh');
+    const oldFile = legacyDirectory && path.join(legacyDirectory, name + '.jsh');
+    if (oldFile && isOpen(oldFile)) {
+      try { if (await regularScratch(oldFile)) file = oldFile; }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
     const origin = vscode.window.activeTextEditor?.document.uri;
     const workspace = localUri(origin) && vscode.workspace.getWorkspaceFolder(origin);
     trusted();
@@ -238,11 +256,13 @@ function registerJavaUtilities(context, vscode, { java }) {
   }
 
   async function scratchDocument(uri) {
-    if (!localUri(uri) || path.relative(scratchDirectory, path.dirname(uri.fsPath)) ||
+    const directory = localUri(uri) && [scratchDirectory, legacyDirectory].find(candidate =>
+      candidate && sameFile(candidate, path.dirname(uri.fsPath)));
+    if (!directory ||
         !uri.fsPath.endsWith('.jsh') || !SCRATCH_NAME.test(path.basename(uri.fsPath, '.jsh'))) {
       throw Error('Open a Rocketbrain Java scratch file first.');
     }
-    await physicalDirectory(scratchDirectory);
+    await physicalDirectory(directory);
     if (!(await fs.lstat(uri.fsPath)).isFile() || path.relative(await fs.realpath(uri.fsPath), uri.fsPath)) {
       throw Error('A Java scratch must be a physical file in scratch storage.');
     }
@@ -372,7 +392,7 @@ function registerJavaUtilities(context, vscode, { java }) {
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => activeRun?.cancel()));
   }
   return {
-    createFile, openScratch, runScratch,
+    createFile, openScratch, runScratch, migrateScratches,
     dispose() {
       if (disposal) return disposal;
       disposed = true;
