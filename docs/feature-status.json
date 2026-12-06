@@ -1,8 +1,51 @@
 {
-  "version": "0.289.0",
+  "version": "0.290.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01400SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.140.0",
+    "candidateDesktopVersion": "0.140.0",
+    "candidateExtensionVersion": "0.290.0",
+    "sourceChanges": [
+      "reviewed root .idea/.iml collision Yes/No/Cancel, replacement and recovery",
+      "Maven Importing JDK and VM options reach the shared JDT/m2e process",
+      "Gradle tool window Link Project reaches reviewed multi-root JDT import",
+      "real Gradle/JDT source-set, language level, dependency and definition proof",
+      "real JDT Eclipse .project mutation before the import command identified"
+    ],
+    "granularImportContractSourceUpdates": ["IMPX-138-001", "IMPX-138-007", "IMPX-138-015", "IMPX-138-016", "IMPX-138-024"],
+    "baseline216RowStatusesChanged": 0,
+    "integratedFocusedSourceTestsPassed": 391,
+    "realGradleJdtModelTestsPassed": 1,
+    "realMavenImporterJdtTestsPassed": 1,
+    "mavenImporterStandaloneProcessParity": false,
+    "eclipseAlternateMetadataLocationImplemented": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "fd90a3fb7ac98cfafeb42a531083b9e7d89e60eac5a3fdccf8f1c182ef872038",
+      "installerSha256": "dabf832c6427b1c4924b01d017301e443dda23c5c7d41d4a9f2fb6d7ed85e53a",
+      "workbenchSha256": "9cae45ae7fc816e0ea22e4e1b4ac73681b11788dc3ae32bb4be38da96822bbb2",
+      "registeredDesktopVersionUnchanged": "0.59.0"
+    },
+    "evidence": [
+      "docs/desktop-01400-source-status-20261206.md",
+      "docs/desktop-01400-package-candidate-20261206.md",
+      "docs/gradle-link-140.md",
+      "docs/gradle-source-set-140.md",
+      "docs/eclipse-import-metadata-isolation-140.md",
+      "docs/idea-maven-importer-jdk-architecture-129.md"
+    ]
+  },
   "census139Round": {
     "date": "2026-12-06",
     "kind": "requirements-and-public-fixture-preparation",
@@ -2718,11 +2761,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.133.0",
-    "extensionVersion": "0.284.0",
-    "scope": "idea-file-nesting-javadoc-context-action-datagrip-copy-directory-contract-awaiting-installed-input-comparison",
+    "desktopVersion": "0.140.0",
+    "extensionVersion": "0.290.0",
+    "scope": "reviewed-existing-source-metadata-replacement-maven-importer-jvm-gradle-link-and-real-source-set-proof-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn140": true,
     "historicalCarryForwardFieldsNotRecheckedIn132Patch2": true,
     "historicalCarryForwardFieldsNotRecheckedIn132Patch1": true,
     "historicalCarryForwardFieldsNotRecheckedIn132": true,
