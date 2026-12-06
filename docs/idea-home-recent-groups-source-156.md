@@ -6,4 +6,12 @@ Rocketbrain Java Home은 같은 위치의 최근 프로젝트 항목 우클릭�
 
 `test/desktop-workbench.test.js`의 Home 집중 소스 시험 5건은 기본 최근 목록, 이동된 경로 복구, 그룹 저장·검색·전체 열기, 취소·해제·제거, 최근 목록 50건 이후와 그룹 구성원 100건 이후의 복원을 검사했다. 실제 IntelliJ 원본 화면과 Rocketbrain 설치본에서 같은 위치·입력·결과를 비교한 수락 건수는 **0건**이다. 따라서 P0-SCREEN-044 전체를 완료로 판정하지 않는다.
 
-남은 경로: Home의 SVG 사용자 지정 프로젝트 아이콘, Window 메뉴·단축키를 통한 프로젝트 창 전환, 재시작 시 열린 프로젝트 복원 정책, 원본과 설치본의 실제 메뉴 배치·팝업·결과 대조.
+Window 메뉴의 다음·이전 프로젝트 창 키와 선택 목록은 [별도 소스 경로](idea-window-switch-source-157.md)로 연결했다. 원본과 설치본의 같은 입력 수락은 아직 없다.
+
+Home의 SVG 사용자 지정 프로젝트 아이콘도 [별도 소스 경로](idea-home-project-icons-source-157.md)로 연결했다.
+
+Window 메뉴의 열린 Java 프로젝트 직접 항목도 [창 전환 소스 경로](idea-window-switch-source-157.md)에 연결했다.
+
+재시작 때 열린 프로젝트를 복원하는 설정은 [호스트 정책 경로](idea-startup-restore-source-157.md)에 연결했다. 이 설정은 Java와 DataGrip에 공통으로 적용되며 실제 설치본 재시작 결과는 미검증이다.
+
+남은 경로: 원본과 설치본의 실제 메뉴 배치·팝업·결과 대조, Java와 DataGrip을 구분한 복원 정책의 호스트 경계.

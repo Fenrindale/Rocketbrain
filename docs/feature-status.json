@@ -1,5 +1,5 @@
 {
-  "version": "0.298.0",
+  "version": "0.299.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
@@ -29,6 +29,39 @@
     "selectedWindowsSummaryKeyPairs": 400,
     "fullInstalledDefaultKeymapDenominator": null,
     "evidence": "docs/census-closure-status-151.md"
+  },
+  "source157Cohort": {
+    "date": "2026-12-06",
+    "status": "source-tested-original-and-installed-input-pending",
+    "branch": "codex/source-149-integrate",
+    "candidateDesktopVersion": "0.149.0",
+    "candidateExtensionVersion": "0.299.0",
+    "sourceChanges": [
+      "IntelliJ Home recent project groups with persistence, search, open all and move/remove actions",
+      "IntelliJ Home local SVG project icon choice, review, apply, delete and bounded PNG persistence",
+      "IntelliJ Project New Java Class direct action and fully qualified name creation",
+      "DataGrip Explorer Delete distinguishes source removal from table or view drop",
+      "ClickHouse central Test, Apply, Explorer, read-only SELECT, transaction-free JDBC worker and JDBC V2 table types",
+      "IntelliJ Window next, previous and direct open project entries limited to live verified Java project windows",
+      "IntelliJ File Close Project, Close All Projects and Close Other Projects with live mode checks",
+      "Shared Java and DataGrip startup project restore setting connected to Code OSS window restore policy"
+    ],
+    "clickhouseActualJdkWorkerTestPassed": 1,
+    "workbenchTestsPassedBeforeFinalIntegration": 376,
+    "baseline216RowStatusesChanged": 0,
+    "canonicalP0PairedAccepted": 0,
+    "providerPairedAccepted": 0,
+    "installedGuiInputAccepted": 0,
+    "realClickhouseServerVerified": false,
+    "clickhouseProjectionNavigationImplemented": false,
+    "evidence": ["docs/p0-source-audit-delta-156.md",
+      "docs/idea-home-recent-groups-source-156.md",
+      "docs/idea-home-project-icons-source-157.md",
+      "docs/idea-project-close-source-157.md",
+      "docs/idea-window-switch-source-157.md",
+      "docs/idea-startup-restore-source-157.md",
+      "docs/datagrip-clickhouse-central-source-156.md",
+      "docs/datagrip-clickhouse-settings-ledger-156.md"]
   },
   "source149Cohort": {
     "date": "2026-12-06",
