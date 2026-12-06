@@ -7825,7 +7825,7 @@ test('existing-sources collision asks Yes, No or Cancel before advancing the wiz
   const request = { path: 'C:\\Projects\\source-app', name: 'source-app', creation: true,
     sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
     libraryCandidates: [], sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }],
-    existingMetadata: { paths: ['.idea', 'legacy.iml'], fingerprint: 'a'.repeat(64) } };
+    existingMetadata: { paths: ['.idea', 'legacy.iml', 'api/nested.iml'], fingerprint: 'a'.repeat(64) } };
   const dialog = () => descendants(workbench.root).find(element =>
     element.className.split(' ').includes('rb-existing-sources-config-dialog'));
   const popup = () => descendants(workbench.root).find(element =>
@@ -7838,6 +7838,7 @@ test('existing-sources collision asks Yes, No or Cancel before advancing the wiz
   action(dialog(), 'Next').click(); await flush();
   assert.equal(popup().attributes.get('role'), 'alertdialog');
   assert.match(descendants(popup()).find(element => /legacy\.iml/.test(element.textContent))?.textContent, /recovery copy/);
+  assert.match(descendants(popup()).find(element => /nested\.iml/.test(element.textContent))?.textContent, /api\/nested\.iml/);
   action(popup(), 'No').click(); await flush();
   assert.equal(popup(), undefined);
   assert.notEqual(page('Project name and location').hidden, true);
