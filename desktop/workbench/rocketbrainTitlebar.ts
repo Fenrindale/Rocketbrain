@@ -8083,7 +8083,10 @@ class RocketbrainWorkbench {
 			if (stillOpen) return false;
 			closedAny = true;
 		}
-		if (unverified) this.notifications.warn('Some project windows could not be verified and were left open.');
+		if (unverified) {
+			this.notifications.warn('Some project windows could not be verified and were left open.');
+			if (includeCurrent) return false;
+		}
 		if (includeCurrent) {
 			await this.closeCurrentProject();
 			return !unverified;

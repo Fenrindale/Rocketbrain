@@ -1578,7 +1578,7 @@ test('Close All Projects excludes DataGrip, unknown, and already closed windows'
   const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService, BroadcastChannel,
     externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current']) } });
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeAllProjects'), false);
-  assert.deepEqual(operations, [['close-window', 2], ['close-current']]);
+  assert.deepEqual(operations, [['close-window', 2]]);
   assert.deepEqual(windows.map(window => window.id), [5, 7, 9]);
   assert.equal(workbench.events.some(event => event[0] === 'warn' &&
     event[1] === 'Some project windows could not be verified and were left open.'), true);
