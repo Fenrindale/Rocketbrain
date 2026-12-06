@@ -166,6 +166,26 @@ test('data sources and driver descriptions can each be selected without the othe
   assert.deepEqual(driverOnly.globalProfileState.listDrivers().map(item => item.id), ['mysql.8']);
 });
 
+test('malformed Code Style remains unavailable while a valid database ZIP component can apply', async t => {
+  const f = await fixture(t, 'Style independent');
+  t.after(() => f.manager.dispose());
+  await fs.writeFile(f.file, zip([
+    { name: 'codestyles/Default.xml', data: '<code_scheme><option>' },
+    { name: 'options/dataSources.xml', data: sourceXml('Style independent') },
+  ]));
+  const preview = await f.importer.chooseArchiveComponentsAndPreview();
+  assert.deepEqual(preview.components.map(item => [item.id, item.supported]),
+    [['code-style', false], ['global-data-sources', true]]);
+  assert.match(preview.components[0].note, /Code Style XML is invalid or unsupported/);
+  await assert.rejects(f.importer.applyArchiveComponents(preview.token, ['code-style']),
+    /supported component/);
+  assert.equal(f.globalStorage.writes(), 0);
+  const applied = await f.importer.applyArchiveComponents(preview.token, ['global-data-sources']);
+  assert.equal(applied.sources, 1);
+  assert.equal(f.globalStorage.writes(), 1);
+  assert.deepEqual(f.manager.list().map(row => row.profile.name), ['Style independent']);
+});
+
 test('component preview discloses skipped provider and driver file without importing them', async t => {
   const f = await fixture(t, 'Supported MySQL');
   t.after(() => f.manager.dispose());

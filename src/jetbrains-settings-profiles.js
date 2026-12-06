@@ -231,9 +231,15 @@ async function readCodeStylesFromZip(bytes) {
   const schemes = await readXmlSchemesFromZip(bytes, schemePath, 'code style');
   const selected = schemes.get('default.xml') ||
     (schemes.size === 1 ? schemes.values().next().value : null);
-  return selected
-    ? { entries: parseGlobalCodeStyleXml(selected.bytes), scheme: selected.name }
-    : { entries: [], scheme: null };
+  if (!selected) return { entries: [], scheme: null };
+  try {
+    return { entries: parseGlobalCodeStyleXml(selected.bytes), scheme: selected.name };
+  } catch (error) {
+    // A valid ZIP can still contain one unusable component. Keep archive
+    // validation errors separate so unrelated components remain selectable.
+    error.code = 'ROCKETBRAIN_CODE_STYLE_XML';
+    throw error;
+  }
 }
 
 async function readKeymapsFromZip(bytes) {
@@ -313,7 +319,15 @@ async function readZipComponentPreview(file, fileSystem = fs) {
   const bytes = await fileSystem.readFile(file);
   if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
   const kinds = await listZipComponentKinds(bytes);
-  const style = kinds.has('code-style') ? await readCodeStylesFromZip(bytes) : { entries: [] };
+  let style = { entries: [] };
+  let codeStyleUnavailable = false;
+  if (kinds.has('code-style')) {
+    try { style = await readCodeStylesFromZip(bytes); }
+    catch (error) {
+      if (error.code !== 'ROCKETBRAIN_CODE_STYLE_XML') throw error;
+      codeStyleUnavailable = true;
+    }
+  }
   const database = kinds.has('global-data-sources') || kinds.has('drivers')
     ? await readDataGripZipComponents(bytes) : { sources: [], drivers: [], unsupported: [] };
   const labels = new Map([
@@ -334,7 +348,9 @@ async function readZipComponentPreview(file, fileSystem = fs) {
         id === 'drivers' && database.drivers.length > 0,
       note: id === 'code-style' && style.entries.length > 0
         ? 'Only the default indent style and width can be imported.'
-        : id === 'code-style' ? 'No single default code style could be selected.'
+        : id === 'code-style' ? codeStyleUnavailable
+          ? 'The Code Style XML is invalid or unsupported. Other components can be imported separately.'
+          : 'No single default code style could be selected.'
           : id === 'global-data-sources' ? database.sources.length
             ? `${database.sources.length} credential-free MySQL/MariaDB sources; credentials and unsupported connection options are not imported.${skipped(id)}`
             : `No supported credential-free MySQL/MariaDB global source was found.${skipped(id)}`
