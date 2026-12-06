@@ -658,7 +658,7 @@ test('New offers package only under a source root and creates only the selected 
   assert.equal(h.contextKeys.get('rocketbrain.project.directorySelected'), true);
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
   assert.deepEqual((await newActions(h.project, sourceRoot)).map(item => item.kind),
-    ['package', 'file', 'directory', 'template']);
+    ['javaClass', 'package', 'file', 'directory', 'template']);
   h.selection.push(items => items.find(item => item.kind === 'package'));
   h.selection.push(() => 'org.sample');
   const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
@@ -678,6 +678,26 @@ test('New offers package only under a source root and creates only the selected 
   assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind),
     ['file', 'directory', 'module']);
   assert.equal(root.nodeKind, 'sourceRoot');
+});
+
+test('Project New offers Java Class at the selected source root and forwards its direct action', async t => {
+  const h = await host(t);
+  h.project.setViewMode('packages');
+  const [sourceRoot] = await h.project.getChildren();
+  h.projectView.activeItem = sourceRoot;
+  const calls = [];
+  h.commands.set('rocketbrain.java.newFileFromTemplate', async request => {
+    calls.push(request);
+    return { uri: uri(path.join(h.source, 'Example.java')) };
+  });
+  h.selection.push(items => items.find(item => item.kind === 'javaClass'));
+  const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
+  assert.equal(created.uri.fsPath, path.join(h.source, 'Example.java'));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].resourceUri.fsPath, h.source);
+  assert.equal(calls[0].contextValue, 'rocketbrain.project.directory');
+  assert.equal(calls[0].directJavaClass, true);
+  assert.deepEqual(h.errors, []);
 });
 
 test('Project root New menu routes Module through the existing Alt+Insert/context command', async t => {

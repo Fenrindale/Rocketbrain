@@ -107,6 +107,15 @@ function defaultPackage(vscode, source, contextUri) {
   try { return checkPackage(value); } catch { return ''; }
 }
 
+function javaClassName(value, basePackage) {
+  if (typeof value !== 'string' || !value || value.length > 421) return null;
+  const parts = value.split('.');
+  if (!parts.every(validIdentifier)) return null;
+  const packageName = parts.length > 1 ? parts.slice(0, -1).join('.') : basePackage;
+  try { checkPackage(packageName); } catch { return null; }
+  return { name: parts.at(-1), packageName };
+}
+
 function registerJavaUtilities(context, vscode, { java }) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java Scratch');
   const scratchChanges = new vscode.EventEmitter();
@@ -171,7 +180,7 @@ function registerJavaUtilities(context, vscode, { java }) {
     return { ...result, uri, projectTool:source.tool,copyrightProfile:profile?.name??null };
   }
 
-  async function createInteractive(contextUri) {
+  async function createInteractive(contextUri, { directJavaClass = false } = {}) {
     const sources = await sourceRoots(vscode, java);
     if (!sources.length) throw Error('Open a workspace with a local Java source folder.');
     const active = localUri(contextUri) ? contextUri : vscode.window.activeTextEditor?.document.uri;
@@ -182,25 +191,38 @@ function registerJavaUtilities(context, vscode, { java }) {
       picked: localUri(active) && contained(source.path, active.fsPath), source
     }));
     choices.sort((a, b) => Number(b.picked) - Number(a.picked));
-    const target = await vscode.window.showQuickPick(choices, { title: 'Java File Template · Source Root' });
+    const target = directJavaClass ? choices.filter(item => localUri(contextUri) &&
+      !item.source.create && contained(item.source.path, contextUri.fsPath))
+      .sort((a, b) => b.source.path.length - a.source.path.length)[0] :
+      await vscode.window.showQuickPick(choices, { title: 'Java File Template · Source Root' });
+    if (directJavaClass && !target) throw Error('Select a Java source or test directory to create a class.');
     if (!target) return;
     const {templates,profiles,defaultProfile}=choicesFor(target.source);
-    const choice = await vscode.window.showQuickPick(templates.map(template => ({
+    const choice = directJavaClass ? {template:templates.find(template => template.name === 'Java class')} :
+      await vscode.window.showQuickPick(templates.map(template => ({
       label: template.name, template
     })), { title: 'Java File Template · Type' });
+    if (directJavaClass && !choice.template) throw Error('Java class template is not available in this source root.');
     if (!choice) return;
-    const name = await vscode.window.showInputBox({
-      title: 'Java File Template · Type Name', prompt: 'Enter a Java type name',
-      validateInput: value => validIdentifier(value) ? undefined : 'Enter a valid type name without the .java extension.'
+    const basePackage = defaultPackage(vscode, target.source, contextUri);
+    const enteredName = await vscode.window.showInputBox({
+      title: directJavaClass ? 'New Java Class' : 'Java File Template · Type Name',
+      prompt: directJavaClass ? 'Enter a class name or fully qualified class name' : 'Enter a Java type name',
+      validateInput: value => directJavaClass ?
+        (javaClassName(value, basePackage) ? undefined : 'Enter a valid Java class or fully qualified name.') :
+        (validIdentifier(value) ? undefined : 'Enter a valid type name without the .java extension.')
     });
-    if (name === undefined) return;
-    const packageName = await vscode.window.showInputBox({
-      title: 'Java File Template · Package', value: defaultPackage(vscode, target.source, contextUri),
+    if (enteredName === undefined) return;
+    const parsed = directJavaClass ? javaClassName(enteredName, basePackage) : null;
+    if (directJavaClass && !parsed) throw Error('Enter a valid Java class or fully qualified name.');
+    const name = parsed?.name ?? enteredName;
+    const packageName = directJavaClass ? parsed.packageName : await vscode.window.showInputBox({
+      title: 'Java File Template · Package', value: basePackage,
       validateInput: value => { try { checkPackage(value); } catch (error) { return error.message; } }
     });
     if (packageName === undefined) return;
-    let profile;
-    if(profiles.length) {
+    let profile = directJavaClass ? defaultProfile : undefined;
+    if(!directJavaClass && profiles.length) {
       const items=[{label:'No copyright header'},...profiles.map(profile=>({label:profile.name,profile}))];
       if(defaultProfile)items.sort((a,b)=>Number(b.profile===defaultProfile)-Number(a.profile===defaultProfile));
       const selection=await vscode.window.showQuickPick(items,{title:'Java File Template · Copyright Profile'});
@@ -400,7 +422,7 @@ function registerJavaUtilities(context, vscode, { java }) {
         throw Error('Choose a local directory in the Project view.');
       }
       await physicalDirectory(folder.fsPath);
-      return createInteractive(folder);
+      return createInteractive(folder, { directJavaClass: value.directJavaClass === true });
     }),
     command(COMMANDS.openScratch, value => value?.name ? openScratch(value) : openInteractiveScratch()),
     command(COMMANDS.runScratch, value => value?.uri ? runScratch(value) : runInteractiveScratch())

@@ -112,6 +112,7 @@ async function newActions(project, item) {
   const roots = await project.availableSourceRoots({ includeFallback: false });
   if (roots.some(root => inside(root.fsPath, item.resourceUri.fsPath))) {
     actions.unshift({ label: 'Package', kind: 'package' });
+    actions.unshift({ label: 'Java Class', kind: 'javaClass' });
     actions.push({ label: 'Java File from Template', kind: 'template' });
   }
   return actions;
@@ -335,6 +336,13 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     });
     if (picked.kind === 'template') return vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
       { resourceUri: selected.resourceUri, contextValue: 'rocketbrain.project.directory' });
+    if (picked.kind === 'javaClass') {
+      const created = await vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
+        { resourceUri: selected.resourceUri, contextValue: 'rocketbrain.project.directory',
+          directJavaClass: true });
+      if (created && isCurrent()) project.refresh();
+      return created;
+    }
     if (picked.kind === 'package') {
       const name = await vscode.window.showInputBox({ title: 'New Package',
         prompt: 'Enter a package name relative to the selected source directory',
