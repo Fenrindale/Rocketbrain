@@ -14405,7 +14405,7 @@ class RocketbrainWorkbench {
 			{ label: 'Commit…', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit',
 				enabled: trusted && hasRepository },
 			{ label: 'Update Project…', command: 'git.pull', enabled: trusted && hasRepository },
-			{ label: 'Push…', command: 'rocketbrain.editor.pushChanges', enabled: trusted && hasRepository },
+			{ label: 'Push…', command: 'git.push', enabled: trusted && hasRepository },
 			{ label: 'New Tag…', command: 'rocketbrain.vcs.tag.new', enabled: trusted && hasRepository },
 			{ label: 'Open Source Control', command: 'workbench.view.scm', enabled: trusted && hasRepository },
 			...(mode === 'java' ? [

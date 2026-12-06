@@ -11745,6 +11745,27 @@ test('Alt+Backtick VCS Operations opens before Git exists and reaches version co
   }
 });
 
+test('VCS Operations Push dispatches the Git provider command in both modes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const pushes = [];
+    const workbench = createWorkbench(mode, false, 1, [], {
+      externalCommands: { 'git.push': () => pushes.push(mode) }
+    });
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    assert.ok(popup);
+    const push = descendants(popup).find(item => item.tag === 'button' && item.textContent === 'Push…');
+    assert.equal(push.disabled, false);
+    push.click();
+    await flush();
+    assert.deepEqual(pushes, [mode]);
+    assert.equal(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'git.push').length, 1);
+    assert.equal(workbench.events.some(([, id]) => id === 'rocketbrain.editor.pushChanges'), false);
+  }
+});
+
 test('DataGrip virtual default routes VCS Operations to project creation without enabling Git', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const popupOf = workbench => descendants(workbench.root).find(item =>

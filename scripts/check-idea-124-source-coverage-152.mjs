@@ -36,13 +36,29 @@ const evidence = {
   '113':['partial',[],['src/desktop-surround-selection.js'],['test/desktop-surround-selection.test.js'],'Selected Java/SQL surround options exist; original popup contents and placement remain unpaired.'],
   '127':['partial',[],['desktop/workbench/rocketbrainArtifacts.ts','src/java/project-artifacts.js'],['test/java-project-artifacts.test.js'],'Artifact panel and build model exist; complete official artifact type and output-layout matrix is not evidenced.'],
   '115':['partial',['rocketbrain.docker.compose','rocketbrain.docker.buildImage'],['src/docker/workbench.js','src/docker/vscode.js'],['test/docker-workbench.test.js'],'Docker and Compose routes exist; official Java web Docker target and gutter run/debug path are not evidenced.'],
-  '118':['partial',[],['desktop/workbench/rocketbrainTitlebar.ts'],['test/desktop-workbench.test.js'],'Main menu and toolbar surfaces exist; user action add/reorder/icon configuration is not evidenced.'],
+  '118':['partial',[],['desktop/workbench/rocketbrainTitlebar.ts','desktop/workbench/rocketbrainSettingsCatalog.ts'],['test/desktop-workbench.test.js'],'Add, remove, reorder, restore and icon edits are covered by source tests; the full original action catalog and installed UI placement are unpaired.'],
   '114':['partial',['rocketbrain.kubernetes.connect'],['src/infra/kubernetes-vscode.js'],['test/kubernetes-explorer.test.js'],'Kubernetes explorer exists; Pod remote debugger handoff is not evidenced.'],
 };
 
-// Generic Code OSS/editor capability or external-provider behavior cannot be
-// decided from the Rocketbrain-specific route inventory alone.
-const unknown = new Set('014 016 023 037 053 054 055 056 057 058 061 062 063 068 069 070 071 072 077 078 082 086 090 091 092 093 094 095 104 106 107 108 109 110 111 116 117 120 121 122 123 124 131 133'.split(' '));
+// A missing classification needs an individual, reproducible negative route
+// search. Everything else without a positive rule remains not-reviewed.
+const negativeChecks = {
+  '019': { terms: 'generate test data|test data generator|data generator', scopes: ['package.json','desktop/workbench/rocketbrainTitlebar.ts','src/java','src/db'],
+    gap: 'No dedicated test-data-generator route was found by this scoped search; similarly named SQL generation is a different flow.' },
+  '105': { terms: 'full.?line completion|fullLineCompletion|local model completion', scopes: ['package.json','desktop/workbench/rocketbrainTitlebar.ts','src/java','src/ai'],
+    gap: 'No explicit Full Line Completion route was found by this scoped search; generic completion remains outside this finding.' },
+  '129': { terms: 'copy refactor|copy class|copy package|copy directory|copyClass|copyPackage', scopes: ['package.json','desktop/workbench/rocketbrainTitlebar.ts','src/java','src/project-window-vscode.js'],
+    gap: 'No Copy refactoring route for Java classes/packages was found by this scoped search; Copy Path and Copy Reference are separate actions.' }
+};
+
+function searchableFiles(scope) {
+  const target = path.join(root, scope);
+  if (fs.statSync(target).isFile()) return [target];
+  return fs.readdirSync(target, { withFileTypes: true }).flatMap(entry => {
+    const relative = path.join(scope, entry.name);
+    return entry.isDirectory() ? searchableFiles(relative) : /\.(?:js|ts)$/u.test(entry.name) ? [path.join(root, relative)] : [];
+  });
+}
 
 const commandSet = new Set(manifest.contributes.commands.map(item => item.command));
 function entrySurfaces(commands, files) {
@@ -95,10 +111,10 @@ const matrix = {
   flows: contracts.map(contract => {
     const suffix = contract.id.slice(-3);
     const rule = evidence[suffix];
+    const negative = negativeChecks[suffix];
     const [status, commands, implementations, tests, gap] = rule ||
-      [unknown.has(suffix) ? 'unknown' : 'missing', [], [], [], unknown.has(suffix)
-        ? 'Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.'
-        : 'No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.'];
+      [negative ? 'missing' : 'not-reviewed', [], [], [], negative?.gap ||
+        'No individual command, desktop entry, implementation and test route audit has been completed for this flow.'];
     const sourcePages = contract.sourcePages.map(page => ({ url: page.url, markdownBodySha256: page.markdownBodySha256 }));
     const commandRegistrations = commands.map(command => ({ command, file: commandSet.has(command) ? 'package.json' :
       implementations.find(file => fs.readFileSync(path.join(root, file), 'utf8').includes(command)) || null }));
@@ -108,12 +124,13 @@ const matrix = {
       sourceStatus: status, commandIds: commands,
       commandRegistrations,
       entrySurfaces: entrySurfaces(commands, implementations), implementations, tests,
+      negativeEvidence: negative ? { terms: negative.terms, scopes: negative.scopes } : null,
       routeProbe: sourcePages.map(page => page.url.split('/').pop().replace(/\.html$/u, '')),
       gap, originalAppObserved: false, rocketbrainInstalledObserved: false, pairedAccepted: false
     };
   })
 };
-matrix.counts = Object.fromEntries(['implemented-scope','partial','missing','unknown'].map(status =>
+matrix.counts = Object.fromEntries(['implemented-scope','partial','missing','unknown','not-reviewed'].map(status =>
   [status, matrix.flows.filter(item => item.sourceStatus === status).length]));
 
 if (process.argv.includes('--write')) {
@@ -131,7 +148,7 @@ if (process.argv.includes('--write')) {
     for (const file of route.evidence) assert.ok(fs.existsSync(path.join(root, file)));
   }
   for (const flow of actual.flows) {
-    assert.ok(['implemented-scope','partial','missing','unknown'].includes(flow.sourceStatus));
+    assert.ok(['implemented-scope','partial','missing','unknown','not-reviewed'].includes(flow.sourceStatus));
     assert.ok(flow.sourcePages.length && flow.sourcePages.every(page => /^https:\/\//u.test(page.url) && /^[0-9a-f]{64}$/u.test(page.markdownBodySha256)));
     assert.equal(flow.pairedAccepted, false);
     assert.equal(flow.originalAppObserved, false);
@@ -154,6 +171,15 @@ if (process.argv.includes('--write')) {
     }
     if (flow.sourceStatus === 'implemented-scope')
       assert.ok(flow.entrySurfaces.length && flow.implementations.length && flow.tests.length, `${flow.id}: insufficient implemented-scope evidence`);
+    if (flow.sourceStatus === 'missing') {
+      assert.ok(flow.negativeEvidence?.terms && flow.negativeEvidence.scopes.length, `${flow.id}: missing individual negative search`);
+      const pattern = new RegExp(flow.negativeEvidence.terms, 'iu');
+      for (const scope of flow.negativeEvidence.scopes)
+        for (const file of searchableFiles(scope))
+          assert.equal(pattern.test(fs.readFileSync(file, 'utf8')), false, `${flow.id}: route term found in ${path.relative(root, file)}`);
+    }
+    if (flow.sourceStatus === 'not-reviewed')
+      assert.equal(flow.negativeEvidence, null, `${flow.id}: unevaluated flow has a negative classification`);
   }
   console.log(`IDEA source coverage valid: ${actual.flows.length} flows; ${JSON.stringify(actual.counts)}; paired acceptance 0`);
 }

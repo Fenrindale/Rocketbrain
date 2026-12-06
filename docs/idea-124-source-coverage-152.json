@@ -87,6 +87,7 @@
         "test/java-create-test.test.js",
         "test/desktop-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "create-tests"
       ],
@@ -151,6 +152,7 @@
         "test/project-window.test.js",
         "test/project-compare.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "comparing-files-and-folders"
       ],
@@ -217,6 +219,7 @@
       "tests": [
         "test/cache-recovery-vscode.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "repair-ide",
         "invalidate-caches"
@@ -269,6 +272,7 @@
         "test/java-run-tools.test.js",
         "test/desktop-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "using-services-tool-window"
       ],
@@ -314,6 +318,7 @@
         "test/desktop-updater.test.js",
         "test/desktop-updater-native.cjs"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "update"
       ],
@@ -366,6 +371,7 @@
       "tests": [
         "test/idea-directory-mappings-vscode.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "enabling-version-control"
       ],
@@ -409,6 +415,7 @@
       "tests": [
         "test/java-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "running-anything"
       ],
@@ -453,6 +460,7 @@
         "test/datagrip-projects-vscode.test.js",
         "test/desktop-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "open-close-and-move-projects"
       ],
@@ -489,6 +497,7 @@
       "tests": [
         "test/desktop-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "file-cache-conflict"
       ],
@@ -508,16 +517,17 @@
           "markdownBodySha256": "9a7356ad47fdb62f8bfebbc10ee4d249cdfbd7826a66daf719ccad51a302c785"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "type-migration"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -563,6 +573,7 @@
         "test/java-encapsulate-fields-vscode.test.js",
         "test/java-encapsulate-fields.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "encapsulate-fields"
       ],
@@ -605,6 +616,7 @@
       "tests": [
         "test/java-structural-search.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "creating-custom-inspections"
       ],
@@ -624,16 +636,17 @@
           "markdownBodySha256": "5c320b92eba253309c622a8bcd7c95ee545fe2e9751a789345dc6ce8b99f0e82"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "analyzing-external-stacktraces"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -649,16 +662,17 @@
           "markdownBodySha256": "ef234b16b7f8875e4b90fec83649f7714e7e90885f73b1d932ccbc75c8ed0724"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "altering-the-program-s-execution-flow"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -674,16 +688,17 @@
           "markdownBodySha256": "17a60e06a6f4bfdaaeefa66b243c5ad9287060bbd3565402028500aef1a8db12"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "using-patches"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -699,16 +714,17 @@
           "markdownBodySha256": "f83dc90294c983fe07f164b1c346574481fe18d4b22beb7ee829b11af274b535"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "convert-to-instance-method"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -724,16 +740,17 @@
           "markdownBodySha256": "bcc99e928cd1e87420286b8aa5e552449a074890d85660b0f31e3cfdeede09a5"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "extract-into-class-refactorings"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -749,16 +766,17 @@
           "markdownBodySha256": "762c2a5cd46385e4729287d7954a9032cb2df770a6d6916b8a10df5da3901e77"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "extract-superclass"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -774,16 +792,17 @@
           "markdownBodySha256": "99e65c67383c8ae0247b50077cf1d8b543f8e9f3796ae1a6ebca2fd92e9ff543"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "make-method-static"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -799,16 +818,17 @@
           "markdownBodySha256": "36e0e6988c50f966945b12f62a5074745f5b1dd5b218264951a0596b12f4be7a"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "accessibility"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -824,16 +844,17 @@
           "markdownBodySha256": "9d92446cd7754d041b227bb2a9e41a5fd24ef9d81276bc8309c1b61726bbb185"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "notifications"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -861,19 +882,20 @@
           "markdownBodySha256": "95776143cae48d5c228a5566e4d449ebc017c242a71b799cc825afca2596f99f"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "hard-coded-string-literals",
         "internationalization-and-localization",
         "properties-files",
         "resource-bundle"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -907,6 +929,7 @@
       "tests": [
         "test/project-file-types.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "creating-and-registering-file-types"
       ],
@@ -937,6 +960,7 @@
       "tests": [
         "test/project-scopes.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "configuring-scopes-and-file-colors"
       ],
@@ -956,16 +980,17 @@
           "markdownBodySha256": "160da7c6ba93a5c2b4978338cb6e987c91b679a1b01a2c8c76b58a57c91e94f7"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "speed-search-in-the-tool-windows"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -981,16 +1006,17 @@
           "markdownBodySha256": "591c5ceb2de137b50d8a05770d4b299fc3c4985a9447f095b8e954adbac3fc11"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "set-up-GPG-commit-signing"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1029,6 +1055,7 @@
       "tests": [
         "test/git-tool-windows.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "use-tags-to-mark-specific-commits"
       ],
@@ -1052,17 +1079,18 @@
           "markdownBodySha256": "391cd701cf02cb4dc04deb8f3fda5426473fa3be02b00d8b9203cb073280e17e"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "referencing-xml-schemas-and-dtds",
         "working-with-xml"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1078,16 +1106,17 @@
           "markdownBodySha256": "759947679fc3bff71212b12f04353e1306da6989322bd616edd0bcc7b8c95b21"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "yaml"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1137,6 +1166,7 @@
       "tests": [
         "test/java-bytecode-viewer.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "bytecode-viewer"
       ],
@@ -1156,16 +1186,17 @@
           "markdownBodySha256": "5a11ef82566e44cfaca4042b3c479f5e4d02dcca90e0dd7031e3405092420f5c"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "analyze-objects-in-the-jvm-heap"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1198,6 +1229,7 @@
       "tests": [
         "test/java-introduce-parameter.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "extract-parameter"
       ],
@@ -1240,6 +1272,7 @@
       "tests": [
         "test/java-inspections.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "find-and-replace-code-duplicates"
       ],
@@ -1259,16 +1292,17 @@
           "markdownBodySha256": "008cd0638b162d3a7772e56e9c0135a1de2d10343f11cd5dfa111e7e0d9cf98e"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "maven-refactorings"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1327,6 +1361,7 @@
       "tests": [
         "test/desktop-bookmarks.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "bookmarks"
       ],
@@ -1357,6 +1392,7 @@
       "tests": [
         "test/java-javadoc-actions.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "javadocs"
       ],
@@ -1376,16 +1412,17 @@
           "markdownBodySha256": "56e4d41d27a73a64ce33ee003e3cff9bf14037e04627de21b643b4822bfdf88c"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "sticky-lines"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1401,16 +1438,17 @@
           "markdownBodySha256": "74f56bab25c4d87560649e5f3d360a0d0c653cca23e1d0d376e0a6f8d41b36da"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "saving-and-reverting-changes"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1430,17 +1468,18 @@
           "markdownBodySha256": "fda02ee854cc94c3594f74623ed5bf8792f77782a789295831d6667e502baf0f"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "encoding",
         "configuring-line-endings-and-line-separators"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1488,6 +1527,7 @@
       "tests": [
         "test/java-implement-override.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "implementing-methods-of-an-interface",
         "overriding-methods-of-a-superclass"
@@ -1518,6 +1558,7 @@
       "tests": [
         "test/desktop-surround-selection.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "surrounding-blocks-of-code-with-language-constructs"
       ],
@@ -1537,16 +1578,17 @@
           "markdownBodySha256": "3b8db899c91fd0cbfe796ba8ecc8823d65e7a9e142c5a7271e27d99beffca3ae"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "restore-default-settings"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1566,17 +1608,18 @@
           "markdownBodySha256": "cf69fe04c31c8f74bf37cf0198af7af071578baf5b5c52421e97d3059aaae2f5"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "ssl-certificates",
         "settings-tools-server-certificates"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1592,16 +1635,17 @@
           "markdownBodySha256": "0cc58c6636f84fcae948cc8155a12556885813ae308a23e9057bc6af502e5852"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "files-without-project"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1617,16 +1661,17 @@
           "markdownBodySha256": "249f8f759e1f5fc6b1ac08ff902e5e2419d9e725ce5286b4545adaf76974cb3e"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "configure-project-settings"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1683,6 +1728,7 @@
       "tests": [
         "test/java-project-artifacts.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "working-with-artifacts",
         "artifacts",
@@ -1714,10 +1760,19 @@
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": {
+        "terms": "copy refactor|copy class|copy package|copy directory|copyClass|copyPackage",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/project-window-vscode.js"
+        ]
+      },
       "routeProbe": [
         "copy-dialog"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No Copy refactoring route for Java classes/packages was found by this scoped search; Copy Path and Copy Reference are separate actions.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1733,16 +1788,17 @@
           "markdownBodySha256": "1bc5c2eb85bc7b00b6f9d64b230251746d0aee90243e4864268d43d35717563e"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "settings-http-proxy"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1758,16 +1814,17 @@
           "markdownBodySha256": "00e98789455b95e356d817e2a825b444b2d1fa93f59c49d684c94af45be204fd"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "reference-ide-settings-password-safe"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1783,16 +1840,17 @@
           "markdownBodySha256": "4ff9770be4b77c7b5a73c7ba9ea27017915ba38228cdceb48e92ec8d16549f79"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "settings-tools-startup-tasks"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1808,16 +1866,17 @@
           "markdownBodySha256": "ce7605e7ab2e87359ad3a8a38fdf5a4fc9f35a327dc3e45ba30f7ec30634a2cd"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "flyway"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1833,16 +1892,17 @@
           "markdownBodySha256": "3eeb792d5f8aaa92f3cf7d891810d025e342ba345057aa7d4df04306f1150d8d"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "liquibase"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1858,16 +1918,17 @@
           "markdownBodySha256": "fdeb0993ddc6cf382f3e846e071a135c4352fe75a5370faf37b91a2bf446eb1a"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "spring-modulith"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1883,16 +1944,17 @@
           "markdownBodySha256": "ba74340c5fe6356f06d31c05d99dc45c54e9781de03c075389562ae6f70b0691"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "message-queues"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1912,17 +1974,18 @@
           "markdownBodySha256": "46d401e76d09cabab2e10b3c6b59336bb6f03f847388dd802e22ed1479b623d8"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "github-actions",
         "gitlab-ci-cd"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1938,16 +2001,17 @@
           "markdownBodySha256": "e17140f06b361d5aef7a7ba685da89fa8c77edcbb4b1cb2ea7dece7dc4155a10"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "adding-support-for-frameworks-and-technologies"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1963,16 +2027,17 @@
           "markdownBodySha256": "9cec1cef5bab89d5359bb804acf72f45a6bd290e3b22b65f30d48d0041a1bff7"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "scheduled-tasks"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -1988,16 +2053,17 @@
           "markdownBodySha256": "a589b9f071005529204027378bdc1cd1465f629dc0828a5a9af52b8c8bb745f0"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "thymeleaf"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2013,16 +2079,17 @@
           "markdownBodySha256": "1d788e7394f1484fef8b5fdcb1c64c39ff21cb9acf45ca9385bcb0a2f99c7854"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "json"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2073,6 +2140,7 @@
       "tests": [
         "test/docker-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "deploying-a-web-app-into-an-app-server-container",
         "docker-tutorial-tomcat-debug",
@@ -2104,16 +2172,18 @@
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [
-        "desktop/workbench/rocketbrainTitlebar.ts"
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "desktop/workbench/rocketbrainSettingsCatalog.ts"
       ],
       "tests": [
         "test/desktop-workbench.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "customize-actions-menus-and-toolbars",
         "menus-and-toolbars-appearance-settings"
       ],
-      "gap": "Main menu and toolbar surfaces exist; user action add/reorder/icon configuration is not evidenced.",
+      "gap": "Add, remove, reorder, restore and icon edits are covered by source tests; the full original action catalog and installed UI placement are unpaired.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2129,16 +2199,17 @@
           "markdownBodySha256": "bd739b470ae307a9b4b77b68035d0f944b4b743416ea87f06a9550021478c827"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "replace-constructor-with-builder"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2154,16 +2225,17 @@
           "markdownBodySha256": "626b0f6b3657cd06a508b96dcdbff70eeb8c0e054f4022c89cd1d253797e1fdb"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "monitor-debugger-overhead"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2179,16 +2251,17 @@
           "markdownBodySha256": "e62d7c37ae4ca07c2a113cee1b56e0f38f5f6d7425ba4b92d848e7f2537adab7"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "ide-scripting-console"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2204,16 +2277,17 @@
           "markdownBodySha256": "8601935b3dff5ea7887cac220de7367fcb3e2f1a3f2b4264a40d97be16da9a54"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "invert-boolean-refactoring"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2229,16 +2303,17 @@
           "markdownBodySha256": "be5f468ff763427bd777b04f63f87ce3cdae89a6ae49015c0a58d0c563c57132"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "migrate"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2254,16 +2329,17 @@
           "markdownBodySha256": "99adebe089b812a416f946b3f6f38af8a423a569b9be3ce8ec4293f9da9ca0ed"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "replace-constructor-with-factory-method"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2279,16 +2355,17 @@
           "markdownBodySha256": "16cc4b5a2fcc42263770b2c19f195d9042e69c04717c25a5356ec61af4300c26"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "replace-inheritance-with-delegation"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2304,16 +2381,17 @@
           "markdownBodySha256": "f9284fd9c4a7b6e693319ecc7cd643fb5b0290113aac0f9eabc8a355bfcbcd66"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "use-interface-where-possible"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2329,16 +2407,17 @@
           "markdownBodySha256": "6ff27518906b976a4c383aee5d2ee8b9124d30d606f67de1ad10d93e72fa2a67"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "export-files-to-html"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2354,16 +2433,17 @@
           "markdownBodySha256": "539505aeb6285fd472019e1fa16b680e71511fc91e8eaf4fefbf4312415eafcc"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "print"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2379,16 +2459,17 @@
           "markdownBodySha256": "1f21c94984220aa6a7a43b0e4acc41dd213c4ee3d0b7ca53ec4902f4d4f7e4e7"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "language-and-region"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2404,16 +2485,17 @@
           "markdownBodySha256": "e921631905be32c054fcbd96719b8eb91498f2a41bea6888120f0b8d7695e3f3"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "absolute-path-variables"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2429,16 +2511,17 @@
           "markdownBodySha256": "18f5c7398a45b5b6871900cf81d926da397031a5a07df573c8a1262cd59f38bb"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "exporting-an-intellij-idea-project-to-eclipse"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2474,12 +2557,13 @@
           "markdownBodySha256": "77f15029f627c1ec342a3417f0cf5c1ece08a958f17ff222a8493f8e2e061e06"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "command-line-differences-viewer",
         "command-line-formatter",
@@ -2488,7 +2572,7 @@
         "opening-files-from-command-line",
         "command-line-code-inspector"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2504,16 +2588,17 @@
           "markdownBodySha256": "04eb7fe5528c1c3c4b895e55ea373f75557963a0c7b16e82cc9af2bb5f103bfc"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "generating-dtd"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2529,16 +2614,17 @@
           "markdownBodySha256": "7f0bdbc2cd38e55e704bf7e0446a4c799362330dcc543e137f4ce29bcb9e7165"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "validating-web-content-files"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2554,16 +2640,17 @@
           "markdownBodySha256": "3a386fdb1d28fdc10adc890ac5fec392c8fc59f76681de43fe8b41977b84a4ca"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "copyright"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2579,16 +2666,17 @@
           "markdownBodySha256": "289f9e48b24713c893e32eef067d77f2cf5b2c613a351da29a162f771afed8af"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "fork-github-projects"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2604,16 +2692,17 @@
           "markdownBodySha256": "e794ac6a7b8b96fff3cd4cbae8c8b290e4191e793f652ecc618c687dbe8b0a07"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "handling-issues"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2633,17 +2722,18 @@
           "markdownBodySha256": "08849c4f4987b36f8b294ad605a9f425e6d4ec6aabd9330754fac27ea2412361"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "share-code-with-gists",
         "share-code-with-gitlab-snippets"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2663,17 +2753,18 @@
           "markdownBodySha256": "dee7745e40b6370853deb7b843a9ae55bc04d5e5304112824eb52ecf3ff93a2f"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "generating-instance-document-from-xml-schema",
         "generating-xml-schema-from-instance-document"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2689,16 +2780,17 @@
           "markdownBodySha256": "db46ad9e7061d4606818fa3a4b657f66c0fb7111adc314f157f19d70675027ac"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "command-completion"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2714,16 +2806,17 @@
           "markdownBodySha256": "02d7aed4c361f6facff98833503d642c7d5c9114c91417498a95b13a0f05f30f"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "using-macros-in-the-editor"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2739,16 +2832,17 @@
           "markdownBodySha256": "21c3eb3b6c83e649080bdf631544ea1ab247ce076506570ad297e7bdc33483f0"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "regex-search-and-replace-inspections"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2764,16 +2858,17 @@
           "markdownBodySha256": "31ee2f91f19dfada187e77ca95b6bdeea16858cc3e699673ef30d083d5b3813c"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "completing-punctuation"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2789,16 +2884,17 @@
           "markdownBodySha256": "d8d7fadc7997b9cc86f1063e0c189a7afce78f8bb97ab86a5f177dd3584e127c"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "jakarta-data"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2814,16 +2910,17 @@
           "markdownBodySha256": "7ef8e4fc6d54568f271dee135b193ec21571359f4f909dbd20a1a1416ac8c8ee"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "bazel"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2839,16 +2936,17 @@
           "markdownBodySha256": "1a44c4c16abb802ae3a3cd3dfe1b61049cf88f9eb1414a239fa0b35e76b4149a"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "workspaces"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2872,18 +2970,19 @@
           "markdownBodySha256": "94b8e929ebd96f5e00bb74a447cad03ef2f1804c6da27c2562180198def83215"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "ui-test-automation",
         "playwright",
         "selenium"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2899,16 +2998,17 @@
           "markdownBodySha256": "e2c96eca90ed8f3139215a7acd083ec1dc94bed0cef15646d3b5d9d77577530c"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "test-management-systems"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2930,10 +3030,19 @@
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": {
+        "terms": "generate test data|test data generator|data generator",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/db"
+        ]
+      },
       "routeProbe": [
         "generate-test-data"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No dedicated test-data-generator route was found by this scoped search; similarly named SQL generation is a different flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2957,18 +3066,19 @@
           "markdownBodySha256": "d6b09884a55c9f9acdd6ab725b36f72f79751a00e3925515a73a64e25e8c8a5c"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "using-mercurial-integration",
         "using-perforce-integration",
         "using-subversion-integration"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -2984,16 +3094,17 @@
           "markdownBodySha256": "03383f1899537bbb7a13add080def2a33a189a93dab1c412530de1ca84b07197"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "debug-graalvm-native"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3009,16 +3120,17 @@
           "markdownBodySha256": "f1fac0c41f6830bf3d25f853ab6bc1b3ac542fb103c9d8efeda91028630c5cd0"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "agentic-debugging"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3042,18 +3154,19 @@
           "markdownBodySha256": "7e38fcca2caf9db0037e970a2436f36c07a592adfe1876f0f72d5a7017932176"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "proofreading",
         "spellchecking",
         "grammar"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3069,16 +3182,17 @@
           "markdownBodySha256": "d01bd7e49fb2fbd67aa50f8308c64d1fccf961d2f502475920db5cde8af3cdb2"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "ktor"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3094,16 +3208,17 @@
           "markdownBodySha256": "2ebf1c41e0384cd10af838865954520b91dc3d1ca4cd91619bee3818a6cedac0"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "exposed"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3127,18 +3242,19 @@
           "markdownBodySha256": "799e8c7c553aaf8df0cfe13a1bc4fcde446e72e9290484718431b921668149c5"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "terraform",
         "opentofu",
         "terragrunt"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3162,18 +3278,19 @@
           "markdownBodySha256": "e494b8e122ead990a3364d8834925a9093422d87314f38e55d260b7533df1d7c"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "adding-gant-scripts",
         "gant",
         "running-gant-targets"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3189,16 +3306,17 @@
           "markdownBodySha256": "a52230f405900e62be995bcb89b3edc51928afacde103ee269eb3a6dde9332d5"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "language-servers"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3214,16 +3332,17 @@
           "markdownBodySha256": "d3ec8ee559d0f10db71dfc43c8bac39908a1bb28fda64309e969322ac097b9cb"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "textmate"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3239,16 +3358,17 @@
           "markdownBodySha256": "94b7e5c194bdd5f4a039d35cb097e01338187dc4054795ae9d2e136b207f3ea5"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "shebang-scripts"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3284,12 +3404,13 @@
           "markdownBodySha256": "1e934b5812f48b431bfa0f36282b218a7f3036be8623b7fa3020b19686304532"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "using-bower-package-manager",
         "using-grunt-task-runner",
@@ -3298,7 +3419,7 @@
         "vite",
         "using-webpack"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3338,12 +3459,13 @@
           "markdownBodySha256": "af217b7ff1760566c62c65fcfe6bf0f6d011cdb6d60e5ecaae5aa8d1c7a44ff9"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "closure-linter",
         "eslint",
@@ -3353,7 +3475,7 @@
         "prettier",
         "using-stylelint-code-quality-tool"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3393,12 +3515,13 @@
           "markdownBodySha256": "611c6b32e70c8d4ed984bc50dc48292903140c1b98c91d9d73f8ccf1230c9ac0"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "running-unit-tests-on-jest",
         "running-tests-on-jstestdriver",
@@ -3408,7 +3531,7 @@
         "test-react-applications",
         "vitest"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3424,16 +3547,17 @@
           "markdownBodySha256": "e3aea1232ba965486064422fd2e08d94b40d6ce2a6a38b1ca5b59684dbb4982e"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "next"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3449,16 +3573,17 @@
           "markdownBodySha256": "9359037d80ce36e5a104d27184ccbdb43625aea9a8bf1f9c97c69f086494a0da"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "nuxt"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3474,16 +3599,17 @@
           "markdownBodySha256": "d958489e48c0858daee948c92f8bae432e8c7910ced70178689dea262580db44"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "tailwind-css"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3499,16 +3625,17 @@
           "markdownBodySha256": "9db4834394131910e5a73a31fd62ba5d83deefc7f5a73e7510116e6e8dd90579"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "presentation-assistant"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3524,16 +3651,17 @@
           "markdownBodySha256": "465d7471587e43e39e134bb3cbc5ce50142c5384425cfb918ffe62aba8797216"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "markdown"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3549,16 +3677,17 @@
           "markdownBodySha256": "7fbea62d62285f8d5dea5c0ebaca747cf191636993be437a27af37d303fafaa5"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "shell-scripts"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3574,16 +3703,17 @@
           "markdownBodySha256": "b3490d5eabb3fa82187d506193f83f3e44bb2363bd8363948e8f1735d89d3e1e"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "xml-refactorings"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3605,10 +3735,19 @@
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": {
+        "terms": "full.?line completion|fullLineCompletion|local model completion",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/ai"
+        ]
+      },
       "routeProbe": [
         "full-line-code-completion"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No explicit Full Line Completion route was found by this scoped search; generic completion remains outside this finding.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3647,6 +3786,7 @@
       "tests": [
         "test/kubernetes-explorer.test.js"
       ],
+      "negativeEvidence": null,
       "routeProbe": [
         "debugging-in-kubernetes"
       ],
@@ -3674,18 +3814,19 @@
           "markdownBodySha256": "3dcb64bb035569b2109984f8f9955ef7cfbfd0ba9db3d9bbb5ceae64105d365c"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "live-editing",
         "live-editing-in-node-js-applications",
         "viewing-actual-html-dom"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3701,16 +3842,17 @@
           "markdownBodySha256": "db23c7db1650d49f76c9d7c972bad979379c2ae5bcbf618aec3eda92dc06c857"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "transpiling-sass-less-and-scss-to-css"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3726,16 +3868,17 @@
           "markdownBodySha256": "e5c9e3688c8b5fc4b16d132f7fac8e72d0f87f534d048cdc20c241c7a8e7b178"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "view-images-in-ide"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3751,16 +3894,17 @@
           "markdownBodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "feature-trainer"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3776,16 +3920,17 @@
           "markdownBodySha256": "500ff8dfa50ff3e92ad41991a8c759a41e286ca60648ee3320b9f2b5d9dece29"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "http-client-cli"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3805,17 +3950,18 @@
           "markdownBodySha256": "ac1b52450942034d80b568094db03bfce6103ab8528690be243f174e2d64b98a"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "gui-designer",
         "design-gui-using-swing"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3831,16 +3977,17 @@
           "markdownBodySha256": "713c05a8d44f64466a8af5b2264f687523fe2836d3d521fbcaa4d56480ec3b7b"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "text-direction"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3856,16 +4003,17 @@
           "markdownBodySha256": "3ced936ba7861d1071435ad61dd7d448e894d2d7506e99c987711c59b25f1d13"
         }
       ],
-      "sourceStatus": "missing",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "creating-and-managing-projects"
       ],
-      "gap": "No direct Rocketbrain-specific command, native route, implementation and focused test were established for this distinct contract.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3885,17 +4033,18 @@
           "markdownBodySha256": "057f622c57a93db560f55c76c7a96aeb8d4b66e16074504869a1703a658ccf6c"
         }
       ],
-      "sourceStatus": "unknown",
+      "sourceStatus": "not-reviewed",
       "commandIds": [],
       "commandRegistrations": [],
       "entrySurfaces": [],
       "implementations": [],
       "tests": [],
+      "negativeEvidence": null,
       "routeProbe": [
         "compressing-css",
         "minifying-javascript"
       ],
-      "gap": "Generic Code OSS or external-provider behavior requires a separate source and desktop route audit.",
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
@@ -3904,7 +4053,8 @@
   "counts": {
     "implemented-scope": 1,
     "partial": 24,
-    "missing": 55,
-    "unknown": 44
+    "missing": 3,
+    "unknown": 0,
+    "not-reviewed": 96
   }
 }
