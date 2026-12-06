@@ -5,6 +5,23 @@ const { test } = require('node:test');
 const { setImmediate: tick } = require('node:timers/promises');
 const { registerJavaRunTools, runViewId, servicesViewId } = require('../src/java/run-tools');
 
+test('Java Run and Services providers have actual panel views in the packaged extension', () => {
+  const manifest = require('../package.json');
+  const panels = new Set(manifest.contributes.viewsContainers.panel.map(container => container.id));
+  for (const [id, containerId] of [[runViewId, 'rocketbrain-java-run'],
+    [servicesViewId, 'rocketbrain-db-services-panel']]) {
+    assert.ok(panels.has(containerId), `${id} needs a panel container`);
+    const declared = Object.entries(manifest.contributes.views)
+      .flatMap(([container, views]) => views.filter(view => view.id === id)
+        .map(view => ({ ...view, container })));
+    assert.equal(declared.length, 1, `${id} must have one contributed view`);
+    assert.equal(declared[0].container, containerId);
+    assert.equal(declared[0].type, 'webview');
+    assert.match(declared[0].when, /rocketbrain\.workspaceMode/);
+    assert.ok(manifest.activationEvents.includes(`onView:${id}`));
+  }
+});
+
 function event() {
   const handlers = new Set();
   return { subscribe(handler) { handlers.add(handler); return { dispose: () => handlers.delete(handler) }; },

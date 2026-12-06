@@ -1,6 +1,6 @@
 # Extract Routine 공급자 범위 점검
 
-기준: Rocketbrain `0a09bcb3` 소스와 2026-12-06에 확인한 공개 문서. 원본 DataGrip 2026.3 화면과 Rocketbrain 설치본은 이번 점검에서 조작하지 않았다.
+기준: Rocketbrain 0.152 통합 소스와 2026-12-06에 확인한 공개 문서. 원본 DataGrip 2026.3 화면과 Rocketbrain 설치본은 이번 점검에서 조작하지 않았다.
 
 ## 원본 동작과 DBMS 범위
 
@@ -13,10 +13,10 @@
 
 | 영역 | 확인 결과 |
 | --- | --- |
-| SQL 리팩터링 명령 | [`sql-refactoring-vscode.js`](../src/db/sql-refactoring-vscode.js)에 Refactor This, Change Signature, Introduce Variable/Parameter만 등록된다. 기존 `sql-routine-refactoring.js`의 “extraction”은 이미 정의된 루틴의 식을 변수·매개변수로 빼는 기능이다. 선택한 `SELECT`를 새 테이블 함수로 만들지 않는다. |
+| SQL 리팩터링 명령 | [`sql-refactoring-vscode.js`](../src/db/sql-refactoring-vscode.js)에 Refactor This, Change Signature, Introduce Variable/Parameter, 제한된 Subquery as CTE가 등록된다. 기존 `sql-routine-refactoring.js`의 “extraction”은 이미 정의된 루틴의 식을 변수·매개변수로 빼는 기능이다. 선택한 `SELECT`를 새 테이블 함수로 만들지 않는다. |
 | 키 입력 | [`keyboard-defaults.cjs`](../desktop/keyboard-defaults.cjs)의 `Ctrl+Alt+M`은 Java Extract Method에만 연결되어 있다. SQL 편집기에는 Extract Routine 명령·키가 없다. |
 | PostgreSQL 편집·실행 | [`jdbc-vscode.js`](../src/db/jdbc-vscode.js)는 `rocketbrain-jdbc` 편집기를 사용하지만 SQL 리팩터링은 `sql` 언어 편집기에만 등록된다. [`postgresql-jdbc.js`](../src/db/postgresql-jdbc.js)는 일반 쿼리를 읽기 전용으로 제한하고 `CREATE`를 거부한다. 따라서 함수 생성 SQL과 치환된 호출을 이 경로에서 검증·실행할 수 없다. |
-| CTE 추출 | `Subquery as CTE`도 이 소스 기준으로 별도의 명령·키·변환기가 없다. 테이블 함수 추출과 분리해서 수용해야 한다. |
+| CTE 추출 | [`sql-subquery-cte.js`](../src/db/sql-subquery-cte.js)가 최상위 `SELECT`의 제한된 파생 테이블을 CTE로 바꾸며 별도 메뉴에 연결된다. 이는 테이블 함수 추출과 다른 기능이고 원본·설치본 대조는 남아 있다. |
 
 ## 수용 기준과 다음 관찰
 

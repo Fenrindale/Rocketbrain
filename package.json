@@ -106,6 +106,8 @@
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
     "onView:rocketbrain.dbServices",
+    "onView:rocketbrain.java.runTool",
+    "onView:rocketbrain.java.servicesTool",
     "onView:rocketbrain.todo.view",
     "onView:rocketbrain.schemaCatalog",
     "onCommand:rocketbrain.schemaCatalog.viewOptions",
@@ -2058,6 +2060,12 @@
     "views": {
       "rocketbrain-java-run": [
         {
+          "id": "rocketbrain.java.runTool",
+          "name": "Run",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        },
+        {
           "id": "rocketbrain.java.testResults",
           "name": "Test Results",
           "type": "webview",
@@ -2234,6 +2242,12 @@
         }
       ],
       "rocketbrain-db-services-panel": [
+        {
+          "id": "rocketbrain.java.servicesTool",
+          "name": "Services",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        },
         {
           "id": "rocketbrain.dbServices",
           "name": "Services",
