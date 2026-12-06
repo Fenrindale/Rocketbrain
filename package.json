@@ -545,6 +545,7 @@
       { "command": "rocketbrain.db.openObjectSource", "title": "Open Database Object Source", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.sql.openTableData", "title": "Open Referenced Table Data", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == sql && rocketbrain.sqlToolbarActiveCatalog" },
       { "command": "rocketbrain.sql.refactorThis", "title": "Refactor This…", "category": "SQL", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorReadonly" },
+      { "command": "rocketbrain.sql.extractSubqueryAsCte", "title": "Subquery as CTE…", "category": "SQL", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorReadonly" },
       { "command": "rocketbrain.sql.changeRoutineSignature", "title": "Change Signature…", "category": "SQL", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorReadonly" },
       { "command": "rocketbrain.sql.introduceRoutineVariable", "title": "Introduce Variable…", "category": "SQL", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHasSelection && !editorReadonly" },
       { "command": "rocketbrain.sql.introduceRoutineParameter", "title": "Introduce Parameter…", "category": "SQL", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHasSelection && !editorReadonly" },
@@ -2282,6 +2283,7 @@
       { "id": "rocketbrain.java.refactorMenu", "label": "Refactor" },
       { "id": "rocketbrain.java.testsMenu", "label": "Java Tests" },
       { "id": "rocketbrain.sql.queryMenu", "label": "Query" },
+      { "id": "rocketbrain.sql.refactorMenu", "label": "Refactor" },
       { "id": "rocketbrain.sql.explainMenu", "label": "Explain", "icon": "$(graph)" },
       { "id": "rocketbrain.sql.sessionMenu", "label": "SQL Session" },
       { "id": "rocketbrain.idea.code", "label": "Code" },
@@ -2470,6 +2472,13 @@
         { "command": "rocketbrain.sql.previewDdl", "when": "rocketbrain.sqlToolbarActiveCatalog && !rocketbrain.profileConsole", "group": "analysis@2" },
         { "command": "rocketbrain.sql.manageVirtualSchemas", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.profileConsole && rocketbrain.mysqlConnected", "group": "analysis@3" }
       ],
+      "rocketbrain.sql.refactorMenu": [
+        { "command": "rocketbrain.sql.refactorThis", "group": "refactor@1" },
+        { "command": "rocketbrain.sql.extractSubqueryAsCte", "group": "refactor@2" },
+        { "command": "rocketbrain.sql.introduceRoutineVariable", "when": "editorHasSelection", "group": "refactor@3" },
+        { "command": "rocketbrain.sql.introduceRoutineParameter", "when": "editorHasSelection", "group": "refactor@4" },
+        { "command": "rocketbrain.sql.changeRoutineSignature", "group": "refactor@5" }
+      ],
       "rocketbrain.sql.explainMenu": [
         { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
         { "command": "rocketbrain.sql.measurePlan", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@2" }
@@ -2554,6 +2563,7 @@
         { "command": "rocketbrain.bookmarks.toggle", "when": "rocketbrain.bookmarks.available", "group": "navigation@10" },
         { "command": "rocketbrain.bookmarks.assign", "when": "rocketbrain.bookmarks.available", "group": "navigation@11" },
         { "submenu": "rocketbrain.sql.queryMenu", "when": "editorLangId == sql", "group": "rocketbrainSql@1" },
+        { "submenu": "rocketbrain.sql.refactorMenu", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && editorLangId == sql && !editorReadonly", "group": "refactor" },
         { "submenu": "rocketbrain.sql.sessionMenu", "when": "editorLangId == sql && (rocketbrain.mysqlConnected || rocketbrain.profileConsole) && isWorkspaceTrusted", "group": "rocketbrainSql@2" },
         { "submenu": "rocketbrain.java.navigateMenu", "when": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)", "group": "navigation@5" },
         { "submenu": "rocketbrain.java.refactorMenu", "when": "isWorkspaceTrusted && resourceScheme == file && editorLangId == java", "group": "refactor" },

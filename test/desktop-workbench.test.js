@@ -2960,7 +2960,11 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
   assert.equal(ids(refactor).includes('rocketbrain.java.encapsulateFields'), false);
   assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
+  assert.ok(ids(refactor).includes('rocketbrain.sql.extractSubqueryAsCte'));
   assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
+  const cte = menu(refactor).find(item => item.command?.id === 'rocketbrain.sql.extractSubqueryAsCte');
+  await workbench.commands.executeCommand(cte.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.extractSubqueryAsCte'));
   const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
   await workbench.commands.executeCommand(sqlFormat.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.format'));

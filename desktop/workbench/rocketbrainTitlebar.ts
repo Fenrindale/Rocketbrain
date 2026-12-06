@@ -10756,7 +10756,8 @@ class RocketbrainWorkbench {
 			action(codeMenu, '2_generate', 0, 'rocketbrain.database.generateFromCodeMenu', 'Generate…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.sql.refactorThis', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'rocketbrain.sql.changeRoutineSignature', 'Change Routine Signature…');
-			action(refactorMenu, '1_refactor', 2, 'rocketbrain.db.files.copyItem', 'Copy…');
+			action(refactorMenu, '1_refactor', 2, 'rocketbrain.sql.extractSubqueryAsCte', 'Subquery as CTE…');
+			action(refactorMenu, '1_refactor', 3, 'rocketbrain.db.files.copyItem', 'Copy…');
 			action(toolsMenu, '1_database', 0, 'rocketbrain.desktop.dataSourcesDialog', 'Data Sources…');
 			action(toolsMenu, '1_database', 1, 'rocketbrain.sql.analyze', 'Analyze Current SQL…');
 		}
