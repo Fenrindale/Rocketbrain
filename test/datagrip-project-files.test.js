@@ -85,8 +85,8 @@ test('DataGrip XML rejects malformed, duplicate, oversized and linked source met
     await fs.writeFile(path.join(idea, 'dataSources.xml'), invalid);
     await assert.rejects(createDataGripProjectProfileState({ projectRoot: project,
       storageDirectory, workspaceState }), /DataGrip|XML|data source/i);
-    await assert.rejects(fs.lstat(path.join(storageDirectory, 'datagrip-project-sources')),
-      { code: 'ENOENT' });
+    const storageFiles = await fs.readdir(path.join(storageDirectory, 'datagrip-project-sources'));
+    assert.equal(storageFiles.filter(name => name.endsWith('.json')).length, 0);
   }
   await fs.writeFile(path.join(idea, 'dataSources.xml'), document(
     source(2, 'Safe', 'jdbc:mysql://localhost:3306/safe')));
@@ -127,6 +127,11 @@ test('legacy and existing Rocketbrain records take precedence over matching Data
   assert.equal(reopened.sourceImport, null);
   assert.deepEqual(reopened.get('rocketbrain.database.profiles.v1').map(item => item.profile.name),
     ['Retained', 'XML new']);
+  await fs.writeFile(xmlPath, '<project><broken>');
+  const reopenedAfterXmlEdit = await createDataGripProjectProfileState(settings);
+  assert.equal(reopenedAfterXmlEdit.sourceImport, null);
+  assert.deepEqual(reopenedAfterXmlEdit.get('rocketbrain.database.profiles.v1'),
+    reopened.get('rocketbrain.database.profiles.v1'));
 });
 
 test('only exact, credential-free single-endpoint JDBC URLs become usable profiles', () => {

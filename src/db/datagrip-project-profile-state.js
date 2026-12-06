@@ -183,8 +183,6 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     } catch { throw fail('The project directory is unavailable. Open it before loading its data sources.'); }
   }
   const identity = canonical ? 'project:' + (process.platform === 'win32' ? canonical.toLowerCase() : canonical) : 'default';
-  const sourceFiles = canonical ? await readDataGripProjectFiles(canonical, fileSystem) :
-    { profiles: [], skipped: 0, forest: { present: false, supported: false } };
   const scopeId = sha256(identity);
   const markerKey = migrationKey + '.' + scopeId;
   const directory = path.join(path.resolve(storageDirectory), 'datagrip-project-sources');
@@ -262,6 +260,8 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       if (contents !== undefined) {
         values = checkedRecord(contents, identity, scopeId);
       } else {
+        const sourceFiles = canonical ? await readDataGripProjectFiles(canonical, fileSystem) :
+          { profiles: [], skipped: 0, forest: { present: false, supported: false } };
         if (checkedMarker(marker()) === 'complete') {
           throw fail('The project data source record is missing. Restore it before opening connections.');
         }
