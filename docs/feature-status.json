@@ -28,8 +28,8 @@
     "registeredDesktopReplaced": false,
     "isolatedPackage": {
       "vsixFilesVerified": 41,
-      "vsixSha256": "e3279a65202fe0dbaeca63c506c708c1e0822afcfa72dd73c5c0bf07b5670048",
-      "installerSha256": "74074b481008904dd46ff4dbcf9db1bc8774d2211fe5d0ed8b1c9c8f399bf2fa",
+      "vsixSha256": "ed888820790d2a109c679ca99c82756a4de88001e532d01eaffd1c4451822940",
+      "installerSha256": "66cb3b287eb6ace805dfab699599b72a79edbaf383fb77c647b448bd82588104",
       "workbenchSha256": "8bf4ba897760a61ae88e17d4f47f6f58ece4e03f6a7bd9957273cd934cdf2638"
     },
     "evidence": [

@@ -24,7 +24,8 @@ function normalizeDynamoDbLocalProfile(value) {
 
 function dynamoDbLocalUrl(profile) {
   const p = normalizeDynamoDbLocalProfile(profile);
-  return `http://${p.host === '::1' ? '[::1]' : p.host}:${p.port}`;
+  const numericLoopback = p.host === 'localhost' ? '127.0.0.1' : p.host === '::1' ? '[::1]' : p.host;
+  return `http://${numericLoopback}:${p.port}`;
 }
 
 // DynamoDB Local accepts placeholder Signature V4 headers; the endpoint is

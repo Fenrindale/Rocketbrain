@@ -7,7 +7,7 @@ const { createServer } = require('node:http');
 const { providers } = require('../src/db/data-source-provider-catalog');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { createDynamoDbLocalDialogAdapter, normalizeDynamoDbLocalProfile,
-  selectTable, storageKey, localRequest } = require('../src/db/dynamodb-local-dialog-adapter');
+  selectTable, storageKey, localRequest, dynamoDbLocalUrl } = require('../src/db/dynamodb-local-dialog-adapter');
 
 const profile = () => ({ id: randomUUID(), name: 'Local fixture', host: '127.0.0.1',
   port: 8000, region: 'us-east-1', connectionType: 'default', authMode: 'no-auth' });
@@ -26,6 +26,8 @@ test('DynamoDB is a named, explicitly local-only central provider', () => {
   assert.throws(() => normalizeDynamoDbLocalProfile({ ...profile(), host: 'dynamodb.us-east-1.amazonaws.com' }), /loopback/);
   assert.throws(() => normalizeDynamoDbLocalProfile({ ...profile(), authMode: 'aws-profile' }), /AWS Profile/);
   assert.throws(() => normalizeDynamoDbLocalProfile({ ...profile(), connectionType: 'url-only' }), /default/);
+  assert.equal(dynamoDbLocalUrl({ ...profile(), host: 'localhost' }), 'http://127.0.0.1:8000');
+  assert.equal(dynamoDbLocalUrl({ ...profile(), host: '::1' }), 'http://[::1]:8000');
   assert.equal(selectTable('SELECT * FROM "Orders";', ['Orders']), 'SELECT * FROM "Orders"');
   assert.throws(() => selectTable('DELETE FROM "Orders"', ['Orders']), /SELECT/);
   assert.throws(() => selectTable('SELECT * FROM "Missing"', ['Orders']), /observed/);
