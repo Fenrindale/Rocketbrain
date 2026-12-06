@@ -38,10 +38,9 @@ function normalizedServer(value) {
   return url.origin;
 }
 
-function allowedSshUser(username, hostname, provider) {
+function allowedSshUser(username, hostname) {
   const tenant = /^([a-z0-9-]+)\.ghe\.com$/i.exec(hostname)?.[1];
-  return provider === 'githubEnterprise' && tenant ?
-    username.toLowerCase() === tenant.toLowerCase() : username === 'git';
+  return tenant ? username.toLowerCase() === tenant.toLowerCase() : username === 'git';
 }
 
 function validateCloneRequest(input) {
@@ -53,7 +52,7 @@ function validateCloneRequest(input) {
     remoteUrl = new URL(remote);
     if (!['https:', 'http:', 'ssh:', 'git:', 'file:'].includes(remoteUrl.protocol) ||
         (remoteUrl.username && !(remoteUrl.protocol === 'ssh:' &&
-          allowedSshUser(remoteUrl.username, remoteUrl.hostname, input.provider))) ||
+          allowedSshUser(remoteUrl.username, remoteUrl.hostname))) ||
         remoteUrl.password || remoteUrl.hash || remoteUrl.search) {
       throw Error('Use a supported repository URL without embedded credentials.');
     }
@@ -84,7 +83,7 @@ function validateCloneRequest(input) {
       /^([a-z0-9-]+)\.ghe\.com$/i.test(new URL(server).hostname);
     if ((remoteUrl && !['https:', 'ssh:'].includes(remoteUrl.protocol)) ||
         cloudTenant && remoteUrl?.protocol === 'ssh:' && !remoteUrl.username ||
-        !remoteHost || scp && !allowedSshUser(scp[1], scp[2], input.provider) ||
+        !remoteHost || scp && !allowedSshUser(scp[1], scp[2]) ||
         remoteHost.toLowerCase() !== new URL(server).hostname.toLowerCase() ||
         (remoteUrl?.protocol === 'https:' && remoteUrl.origin.toLowerCase() !== server.toLowerCase())) {
       throw Error('Use an HTTPS or SSH repository URL on the selected account server.');
