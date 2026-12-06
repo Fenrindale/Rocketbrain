@@ -412,6 +412,7 @@ const newBindings = [
   ['alt+0', 'workbench.view.scm', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+d', 'rocketbrain.desktop.showSelectedChange', versionControl + ' && focusedView == workbench.scm && listFocus && !inputFocus'],
   ['ctrl+d', 'compareSelected', workspace + ' && explorerViewletFocus && listFocus && listMultiSelection && !inputFocus'],
+  ['ctrl+d', 'rocketbrain.project.compareSelected', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && listMultiSelection && !inputFocus'],
   ['ctrl+alt+shift+down', 'workbench.action.editor.nextChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['ctrl+alt+shift+up', 'workbench.action.editor.previousChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['f7', 'workbench.action.compareEditor.nextChange', diffEditor],

@@ -1949,7 +1949,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
     });
     publishTableSelection();
-    const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
+    const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true });
     if (desktop) context.subscriptions.push(require('./project-window-vscode')
       .registerProjectWindow(context, vscode, { project, projectView }));
     command(SELECT_IN, selectInProject(vscode, project, projectView));

@@ -6,6 +6,7 @@ const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
 const { normalizeScopes } = require('./project-scopes');
 const {normalizeFileNesting} = require('./project-file-nesting');
+const { createProjectCompare } = require('./project-compare-vscode');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -30,7 +31,12 @@ const COMMANDS = Object.freeze({
   activate: 'rocketbrain.project.activateFile',
   openLibraryEntry: 'rocketbrain.project.openLibraryEntry',
   revealUri: 'rocketbrain.project.revealUri',
-  context: 'rocketbrain.project.contextMenu'
+  context: 'rocketbrain.project.contextMenu',
+  compareSelected: 'rocketbrain.project.compareSelected',
+  compareWith: 'rocketbrain.project.compareWith',
+  compareFileWithEditor: 'rocketbrain.project.compareFileWithEditor',
+  compareWithClipboard: 'rocketbrain.project.compareWithClipboard',
+  blankDiff: 'rocketbrain.project.openBlankDiff'
 });
 const VIEWS = Object.freeze([
   { id: 'project', label: 'Project' },
@@ -123,6 +129,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
+  const compare = createProjectCompare(vscode, { project, projectView, isDisposed: () => disposed });
   let previewUri, previewItem, previewToken, previewGeneration = 0;
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
@@ -438,11 +445,17 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   async function contextMenu(item) {
     const selected = requireCurrent(current(item));
     const isDirectory = selected.contextValue === 'rocketbrain.project.directory';
+    const twoSelected = projectView.selection?.length === 2 && projectView.selection.some(item =>
+      item.resourceUri?.toString() === selected.resourceUri.toString());
     const actions = [
       ...(isDirectory ? [{ label: 'New…', command: COMMANDS.newItem }] :
         [{ label: 'Open', command: COMMANDS.open },
           { label: 'Open in Right Split', command: COMMANDS.openRight },
           { label: 'Preview', command: COMMANDS.preview }]),
+      ...(twoSelected ? [{ label: isDirectory ? 'Compare Directories' : 'Compare Files',
+        command: COMMANDS.compareSelected }] : []),
+      { label: isDirectory ? 'Compare With Directory…' : 'Compare With File…', command: COMMANDS.compareWith },
+      ...(!isDirectory ? [{ label: 'Compare File with Editor', command: COMMANDS.compareFileWithEditor }] : []),
       { label: 'Copy Path', command: 'rocketbrain.project.copyPath' },
       { label: 'Copy Reference', command: 'rocketbrain.project.copyReference' },
       { label: 'Reveal in Explorer', command: 'revealFileInOS' },
@@ -476,6 +489,11 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.openLibraryEntry, openLibraryEntry);
   command(COMMANDS.revealUri, revealUri);
   command(COMMANDS.context, contextMenu);
+  command(COMMANDS.compareSelected, compare.compareSelected);
+  command(COMMANDS.compareWith, compare.compareWith);
+  command(COMMANDS.compareFileWithEditor, compare.compareFileWithEditor);
+  command(COMMANDS.compareWithClipboard, compare.compareWithClipboard);
+  command(COMMANDS.blankDiff, compare.openBlankDiff);
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));
@@ -499,6 +517,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   const api = { chooseView, selectView, cycleView, options, saveScopes, newItem, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
+      compare.dispose();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected', false);
       for (const subscription of subscriptions) subscription.dispose(); } };

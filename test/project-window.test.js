@@ -765,3 +765,147 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   assert.equal(viewList.key, 'alt+down');
   assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
 });
+
+test('Project context Compare Files opens the selected pair; Compare With cancellation is inert', async t => {
+  const h = await host(t);
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  const first = await h.project.findPath(uri(h.file)), second = await h.project.findPath(uri(other));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  h.selection.push(items => {
+    assert.ok(items.some(item => item.label === 'Compare Files'));
+    assert.ok(items.some(item => item.label === 'Compare With File…'));
+    return items.find(item => item.label === 'Compare Files');
+  });
+  await h.commands.get(COMMANDS.context)(first);
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath), [h.file, other]);
+  assert.equal(native[0][3].preview, false);
+
+  h.vscode.window.showOpenDialog = async options => {
+    assert.equal(options.canSelectFiles, true);
+    return undefined;
+  };
+  h.selection.push(items => items.find(item => item.label === 'Compare With File…'));
+  await h.commands.get(COMMANDS.context)(first);
+  assert.equal(native.length, 1, 'cancelled picker must not open a diff');
+  h.projectView.selection = [first];
+  assert.equal(await h.commands.get(COMMANDS.compareSelected)(), null);
+  assert.match(h.errors.at(-1), /exactly two/);
+  assert.equal(native.length, 1);
+});
+
+test('Project Compare Directories context opens top list, paired lower preview and guarded native file diff', async t => {
+  const h = await host(t);
+  const left = path.join(h.root, 'compare-left'), right = path.join(h.root, 'compare-right');
+  await Promise.all([fs.mkdir(left), fs.mkdir(right)]);
+  await Promise.all([fs.writeFile(path.join(left, 'value.txt'), 'old value'),
+    fs.writeFile(path.join(right, 'value.txt'), 'new value')]);
+  const first = await h.project.findPath(uri(left)), second = await h.project.findPath(uri(right));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const panels = [], native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  h.vscode.window.createWebviewPanel = (kind, title, column, options) => {
+    const posted = []; let receive, disposed;
+    const panel = { kind, title, column, options, posted, closed: false,
+      webview: { cspSource: 'vscode-webview:', html: '', postMessage: async message => { posted.push(message); return true; },
+        onDidReceiveMessage: listener => { receive = listener; return { dispose() {} }; } },
+      onDidDispose: listener => { disposed = listener; return { dispose() {} }; },
+      send: message => receive(message),
+      dispose() { this.closed = true; disposed?.(); } };
+    panels.push(panel); return panel;
+  };
+  h.selection.push(items => items.find(item => item.label === 'Compare Directories'));
+  await h.commands.get(COMMANDS.context)(first);
+  const panel = panels[0];
+  assert.equal(panel.kind, 'rocketbrain.directoryCompare');
+  assert.match(panel.webview.html, /id="file-list"/);
+  assert.match(panel.webview.html, /id="detail"/);
+  await panel.send({ kind: 'ready' });
+  const snapshot = panel.posted.at(-1);
+  assert.equal(snapshot.value.rows[0].status, 'different');
+  assert.equal(snapshot.value.rows[0].path, 'value.txt');
+  await panel.send({ kind: 'preview', path: 'value.txt' });
+  assert.deepEqual([panel.posted.at(-1).left.text, panel.posted.at(-1).right.text], ['old value', 'new value']);
+  await panel.send({ kind: 'openDiff', path: 'value.txt' });
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath),
+    [path.join(left, 'value.txt'), path.join(right, 'value.txt')]);
+  await fs.writeFile(path.join(left, 'value.txt'), 'changed after snapshot');
+  await panel.send({ kind: 'openDiff', path: 'value.txt' });
+  assert.equal(native.length, 1);
+  assert.match(panel.posted.at(-1).message, /changed/);
+  await panel.send({ kind: 'close' });
+  assert.equal(panel.closed, true);
+});
+
+test('Compare entries are placed in Project and editor contexts with Project-only Ctrl+D', () => {
+  const manifest = require('../package.json');
+  const items = manifest.contributes.menus['view/item/context'];
+  for (const id of [COMMANDS.compareSelected, COMMANDS.compareWith, COMMANDS.compareFileWithEditor]) {
+    assert.ok(items.some(item => item.command === id && item.when.includes('view == rocketbrain.project')));
+  }
+  assert.ok(manifest.contributes.menus['editor/context'].some(item =>
+    item.command === COMMANDS.compareWithClipboard && item.when.includes('resourceScheme == file')));
+  const key = manifest.contributes.keybindings.find(item => item.command === COMMANDS.compareSelected);
+  assert.equal(key.key, 'ctrl+d');
+  assert.match(key.when, /focusedView == rocketbrain\.project && listFocus && listMultiSelection/);
+  const defaults = require('node:fs').readFileSync(require('node:path').join(__dirname,
+    '..', 'desktop', 'keyboard-defaults.cjs'), 'utf8');
+  assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareSelected'.*focusedView == rocketbrain\.project/);
+  const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname,
+    '..', 'src', 'database-workbench.js'), 'utf8');
+  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true \}\)/);
+});
+
+test('editor Compare with Clipboard and Open Blank Diff preserve empty-clipboard outcome', async t => {
+  const h = await host(t);
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id.startsWith('workbench.files.action.compare')) { native.push([id, ...args]); return true; }
+    return execute(id, ...args);
+  };
+  const info = [];
+  h.vscode.window.showInformationMessage = async message => info.push(message);
+  h.vscode.window.activeTextEditor = { document: { uri: uri(h.file) } };
+  h.vscode.env = { clipboard: { readText: async () => '' } };
+  await h.commands.get(COMMANDS.compareWithClipboard)();
+  assert.match(info[0], /clipboard has no text/);
+  assert.equal(native.length, 0);
+  h.vscode.env.clipboard.readText = async () => 'copied text';
+  await h.commands.get(COMMANDS.compareWithClipboard)();
+  assert.equal(native[0][0], 'workbench.files.action.compareWithClipboard');
+  await h.commands.get(COMMANDS.blankDiff)();
+  assert.equal(native[1][0], 'workbench.files.action.compareNewUntitledTextFiles');
+});
+
+test('Project Ctrl+D route with two selected files dispatches the Project compare command', async t => {
+  const h = await host(t);
+  const secondPath = path.join(h.packagePath, 'Second.java');
+  await fs.writeFile(secondPath, 'class Second {}');
+  const first = await h.project.findPath(uri(h.file));
+  const second = await h.project.findPath(uri(secondPath));
+  h.projectView.activeItem = first;
+  h.projectView.selection = [first, second];
+  const binding = require('../package.json').contributes.keybindings.find(item =>
+    item.key === 'ctrl+d' && item.when.includes('focusedView == rocketbrain.project'));
+  assert.equal(binding.command, COMMANDS.compareSelected);
+  assert.match(binding.when, /listMultiSelection/);
+  const native = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'vscode.diff') { native.push(args); return true; }
+    return execute(id, ...args);
+  };
+  await h.commands.get(binding.command)();
+  assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath), [h.file, secondPath]);
+  assert.equal(h.quickPicks.length, 0);
+  assert.equal(h.errors.length, 0);
+});
