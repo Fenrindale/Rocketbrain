@@ -52,12 +52,14 @@ function checkedRecord(raw) {
           'verifiedAt', 'observed'].includes(key)) ||
         !Number.isInteger(row.revision) || row.revision < 1 ||
         typeof row.rememberPassword !== 'boolean' ||
-        !['never', 'forSession', 'untilRestart', 'forever'].includes(row.passwordPolicy) ||
+        row.passwordPolicy !== undefined &&
+          !['never', 'forSession', 'untilRestart', 'forever'].includes(row.passwordPolicy) ||
         row.verifiedAt !== null && typeof row.verifiedAt !== 'string' ||
         row.observed !== null && (typeof row.observed !== 'object' || Array.isArray(row.observed))) {
       throw Error('A global database profile record is invalid. Restore it before importing.');
     }
     const profile = normalizeProfile(row.profile, { allowUnconfigured: true });
+    if (row.passwordPolicy === undefined) row.passwordPolicy = row.rememberPassword ? 'forever' : 'never';
     if (ids.has(profile.id.toLowerCase())) throw Error('The global database profile IDs are duplicated.');
     ids.add(profile.id.toLowerCase());
   }

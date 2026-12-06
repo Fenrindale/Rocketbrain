@@ -13668,6 +13668,44 @@ test('late manual ZIP preview is discarded after Cancel without changing first-r
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
 });
 
+test('manual database ZIP Apply holds its staged dialog until the global save finishes', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.database.v1', 'true']]);
+  let finishApply;
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
+        token: 'database-zip', source: 'settings.zip', entries: [],
+        components: [
+          { id: 'global-data-sources', label: 'Database: global data sources', supported: true,
+            note: 'One source requires local credentials.' },
+          { id: 'drivers', label: 'Database: drivers', supported: true,
+            note: 'One driver description.' },
+        ],
+      }),
+      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': (_token, components) => {
+        assert.deepEqual([...components], ['global-data-sources', 'drivers']);
+        return new Promise(resolve => { finishApply = resolve; });
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await flush();
+  assert.ok(button('☑ Database: global data sources'));
+  assert.ok(button('☑ Database: drivers'));
+  button('OK').click(); await flush();
+  assert.equal(typeof finishApply, 'function');
+  assert.equal(button('Cancel'), undefined);
+  assert.equal(button('OK'), undefined);
+  finishApply({ count: 2, sources: 1, drivers: 1,
+    requiresCredentials: true, components: ['global-data-sources', 'drivers'] });
+  await flush();
+  assert.ok(button('Done'));
+  assert.ok(descendants(workbench.firstRun).some(item =>
+    item.textContent?.includes('Enter connection credentials locally and use Test Connection')));
+});
+
 test('manual ZIP cancel reports a rollback failure after the dialog closes', async () => {
   const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
   let rejectApply;

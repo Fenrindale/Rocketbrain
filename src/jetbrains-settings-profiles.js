@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const yauzl = require('yauzl');
 const { SaxesParser } = require('saxes');
+const { readDataGripZipComponents } = require('./jetbrains-datagrip-zip');
 
 const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
@@ -313,18 +314,34 @@ async function readZipComponentPreview(file, fileSystem = fs) {
   if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
   const kinds = await listZipComponentKinds(bytes);
   const style = kinds.has('code-style') ? await readCodeStylesFromZip(bytes) : { entries: [] };
+  const database = kinds.has('global-data-sources') || kinds.has('drivers')
+    ? await readDataGripZipComponents(bytes) : { sources: [], drivers: [], unsupported: [] };
   const labels = new Map([
     ['code-style', 'Code Style'], ['keymap', 'Keymaps'], ['colors', 'Color Schemes'],
     ['templates', 'Live Templates'], ['global-data-sources', 'Database: global data sources'],
-    ['drivers', 'Database drivers'], ['plugins', 'Plugins'], ['other', 'Other settings'],
+    ['drivers', 'Database: drivers'], ['plugins', 'Plugins'], ['other', 'Other settings'],
   ]);
-  return { fingerprint: sha(bytes), source: path.basename(file), entries: style.entries,
+  const skipped = id => {
+    const entries = database.unsupported.filter(item => item.component === id);
+    if (!entries.length) return '';
+    const reasons = [...new Set(entries.map(item => item.reason))];
+    return ` ${entries.length} skipped: ${reasons.join('; ')}.`;
+  };
+  return { fingerprint: sha(bytes), source: path.basename(file), entries: style.entries, database,
     components: [...labels].filter(([id]) => kinds.has(id)).map(([id, label]) => ({
-      id, label, supported: id === 'code-style' && style.entries.length > 0,
+      id, label, supported: id === 'code-style' && style.entries.length > 0 ||
+        id === 'global-data-sources' && database.sources.length > 0 ||
+        id === 'drivers' && database.drivers.length > 0,
       note: id === 'code-style' && style.entries.length > 0
         ? 'Only the default indent style and width can be imported.'
         : id === 'code-style' ? 'No single default code style could be selected.'
-          : 'This component is present but cannot be imported in this flow.',
+          : id === 'global-data-sources' ? database.sources.length
+            ? `${database.sources.length} credential-free MySQL/MariaDB sources; credentials and unsupported connection options are not imported.${skipped(id)}`
+            : `No supported credential-free MySQL/MariaDB global source was found.${skipped(id)}`
+            : id === 'drivers' ? database.drivers.length
+              ? `${database.drivers.length} built-in driver descriptions; no JAR is extracted or approved.${skipped(id)}`
+              : `No supported built-in driver description was found.${skipped(id)}`
+              : 'This component is present but cannot be imported in this flow.',
     })) };
 }
 

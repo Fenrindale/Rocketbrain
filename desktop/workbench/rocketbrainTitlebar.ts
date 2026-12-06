@@ -1238,9 +1238,11 @@ class RocketbrainWorkbench {
 	private firstRunView: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' | 'manual-zip' | 'manual-components' | 'manual-applied' = 'choices';
 	private manualZipPreview: { token: string; source: string; components: { id: string; label: string; supported: boolean; note: string }[]; entries: { key: string; label: string; value: unknown; changed: boolean }[] } | undefined;
 	private manualZipSelected = new Set<string>();
+	private manualZipApplying = false;
+	private manualZipApplyingDatabase = false;
 	private manualZipMessage = '';
 	private manualZipSequence = 0;
-	private manualZipApplied: { source: string; count: number; components: string[] } | undefined;
+	private manualZipApplied: { source: string; count: number; components: string[]; sources?: number; drivers?: number; requiresCredentials?: boolean } | undefined;
 	private firstRunJetBrainsPreview: { token: string; source: string;
 		entries: { key: string; label: string; value: unknown; previous?: unknown; changed: boolean }[];
 		excluded: string } | undefined;
@@ -8047,6 +8049,7 @@ class RocketbrainWorkbench {
 	}
 
 	private async chooseManualSettingsZip(): Promise<void> {
+		if (this.manualZipApplying) return;
 		const overlay = this.firstRunOverlay;
 		const sequence = ++this.manualZipSequence;
 		this.discardManualZipPreview();
@@ -8062,7 +8065,9 @@ class RocketbrainWorkbench {
 			if (typeof preview.token !== 'string' || !Array.isArray(preview.components) ||
 				!Array.isArray(preview.entries)) throw new Error('The settings ZIP preview was unavailable.');
 			this.manualZipPreview = preview;
-			this.manualZipSelected = new Set(preview.components.filter(item => item.supported).map(item => item.id));
+			const supported = preview.components.filter(item => item.supported).map(item => item.id);
+			const database = supported.filter(id => id === 'global-data-sources' || id === 'drivers');
+			this.manualZipSelected = new Set(database.length ? database : supported);
 			this.renderFirstRun('manual-components');
 		} catch (error) {
 			if (this.firstRunOverlay !== overlay || sequence !== this.manualZipSequence) return;
@@ -8074,19 +8079,27 @@ class RocketbrainWorkbench {
 	private async applyManualSettingsZip(): Promise<void> {
 		const overlay = this.firstRunOverlay;
 		const preview = this.manualZipPreview;
-		if (!preview || !this.manualZipSelected.size) return;
+		if (!preview || !this.manualZipSelected.size || this.manualZipApplying) return;
+		this.manualZipApplying = true;
+		this.manualZipApplyingDatabase = !this.manualZipSelected.has('code-style');
+		this.renderFirstRun('manual-components');
 		try {
-			const result = await this.commands.executeCommand<{ count: number; components: string[] }>(
+			const result = await this.commands.executeCommand<{ count: number; components: string[]; sources?: number; drivers?: number; requiresCredentials?: boolean }>(
 				'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents',
 				preview.token, [...this.manualZipSelected]);
+			this.manualZipApplying = false;
+			this.manualZipApplyingDatabase = false;
 			if (this.firstRunOverlay !== overlay || this.manualZipPreview !== preview) return;
 			this.manualZipApplied = { source: preview.source, count: result?.count ?? 0,
-				components: result?.components ?? [] };
+				components: result?.components ?? [], sources: result?.sources,
+				drivers: result?.drivers, requiresCredentials: result?.requiresCredentials };
 			this.manualZipPreview = undefined;
 			this.manualZipSelected.clear();
 			this.manualZipMessage = '';
 			this.renderFirstRun('manual-applied');
 		} catch (error) {
+			this.manualZipApplying = false;
+			this.manualZipApplyingDatabase = false;
 			if (this.firstRunOverlay !== overlay || this.manualZipPreview !== preview) {
 				if (String(error).includes('could not be restored')) this.notifications.error(error);
 				return;
@@ -8137,19 +8150,22 @@ class RocketbrainWorkbench {
 			const preview = this.manualZipPreview;
 			if (preview) {
 				const detail = this.element('p', 'rb-first-run-detail');
-				detail.textContent = `From ${preview.source}: select the supported components to import.`;
+				detail.textContent = this.manualZipApplying ? 'Applying selected settings…' :
+					`From ${preview.source}: select the supported components to import. Apply Code Style separately from database components.`;
 				main.append(detail);
 				const list = this.element('div', 'rb-first-run-preview');
 				for (const component of preview.components) {
 					const selected = this.manualZipSelected.has(component.id);
 					const line = this.firstRunButton(`${selected ? '☑' : '☐'} ${component.label}` +
 						(component.supported ? '' : ' (unavailable)'), 'rb-first-run-preview-item', () => {
+							if (component.id === 'code-style' && !selected) this.manualZipSelected.clear();
+							else if (component.id !== 'code-style') this.manualZipSelected.delete('code-style');
 							if (selected) this.manualZipSelected.delete(component.id);
 							else this.manualZipSelected.add(component.id);
 							this.renderFirstRun('manual-components');
 						});
 					line.setAttribute('aria-pressed', selected ? 'true' : 'false');
-					line.disabled = !component.supported;
+					line.disabled = !component.supported || this.manualZipApplying;
 					list.append(line);
 					const note = this.element('p', 'rb-first-run-detail');
 					note.textContent = component.note;
@@ -8167,13 +8183,21 @@ class RocketbrainWorkbench {
 				error.textContent = this.manualZipMessage;
 				main.append(error);
 			}
-			const cancel = this.firstRunButton('Cancel', 'rb-first-run-link', () => this.closeFirstRun());
-			first = cancel;
-			actions.append(cancel, this.firstRunButton('Choose Another ZIP…', 'rb-first-run-link', () => this.chooseManualSettingsZip()));
-			if (this.manualZipSelected.size) actions.append(this.firstRunButton('OK', 'rb-first-run-source', () => this.applyManualSettingsZip()));
+			if (!this.manualZipApplyingDatabase) {
+				const cancel = this.firstRunButton('Cancel', 'rb-first-run-link', () => this.closeFirstRun());
+				first = cancel;
+				actions.append(cancel);
+				if (!this.manualZipApplying) {
+					actions.append(this.firstRunButton('Choose Another ZIP…', 'rb-first-run-link', () => this.chooseManualSettingsZip()));
+					if (this.manualZipSelected.size) actions.append(this.firstRunButton('OK', 'rb-first-run-source', () => this.applyManualSettingsZip()));
+				}
+			}
 		} else if (view === 'manual-applied') {
 			const detail = this.element('p', 'rb-first-run-detail');
-			detail.textContent = `${this.manualZipApplied?.count ?? 0} supported editor settings were imported from ${this.manualZipApplied?.source ?? 'the selected ZIP'}. Other components were not imported. No restart is required for these settings.`;
+			const applied = this.manualZipApplied;
+			detail.textContent = applied?.sources !== undefined || applied?.drivers !== undefined
+				? `${applied.sources ?? 0} global data sources and ${applied.drivers ?? 0} driver descriptions were imported from ${applied.source}. ${applied.requiresCredentials ? 'Enter connection credentials locally and use Test Connection. ' : ''}Driver JARs were not imported. No restart is required.`
+				: `${applied?.count ?? 0} supported editor settings were imported from ${applied?.source ?? 'the selected ZIP'}. Other components were not imported.`;
 			main.append(detail);
 			const done = this.firstRunButton('Done', 'rb-first-run-source', () => this.closeFirstRun());
 			first = done;
@@ -8366,6 +8390,7 @@ class RocketbrainWorkbench {
 	}
 
 	private closeFirstRun(): void {
+		if (this.manualZipApplyingDatabase) return;
 		const manualFocus = this.manualFirstRunFocus;
 		this.manualZipSequence++;
 		this.firstRunJetBrainsPreviewSequence++;
