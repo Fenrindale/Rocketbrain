@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { reviewEclipseWorkspaceSelection, eclipseXml, eclipseChild } = require('./project-import');
+const { reviewEclipseWorkspace, reviewEclipseWorkspaceSelection,
+  eclipseXml, eclipseChild } = require('./project-import');
 
 const STORAGE_NAME = 'eclipse-isolated-models';
 const XML = value => String(value).replace(/[&<>"']/g, char =>
@@ -181,4 +182,55 @@ function createEclipseIsolatedModel(plan, storageRoot) {
   return record;
 }
 
-module.exports = { reviewEclipseIsolatedModel, createEclipseIsolatedModel };
+function hasEclipseMetadata(workspaceRoots) {
+  if (!Array.isArray(workspaceRoots) || workspaceRoots.length !== 1) return false;
+  const root = workspaceRoots[0];
+  if (typeof root !== 'string' || !path.isAbsolute(root)) return false;
+  const metadata = directory =>
+    (fs.existsSync(path.join(directory, '.project')) ||
+      fs.existsSync(path.join(directory, '.classpath'))) &&
+    !['pom.xml', 'build.gradle', 'build.gradle.kts'].some(name =>
+      fs.existsSync(path.join(directory, name)));
+  if (metadata(root)) return true;
+  try {
+    return fs.readdirSync(root, { withFileTypes: true }).some(entry =>
+      entry.isDirectory() && !entry.isSymbolicLink() && metadata(path.join(root, entry.name)));
+  } catch { return false; }
+}
+
+function validEclipseIsolatedModel(record, storageRoot, workspaceRoots) {
+  try {
+    if (record?.version !== 1 || record.mode !== 'isolated' || typeof record.root !== 'string' ||
+        !Array.isArray(workspaceRoots) || workspaceRoots.length !== 1 ||
+        !same(record.root, fs.realpathSync.native(workspaceRoots[0])) ||
+        !Array.isArray(record.sourceRoots) || !Array.isArray(record.libraryPaths)) return false;
+    const root = fs.realpathSync.native(record.root);
+    const original = fs.realpathSync.native(record.originalRoot);
+    const project = fs.realpathSync.native(record.originalProject);
+    if (!same(root, original) && !same(root, project)) return false;
+    const storage = fs.realpathSync.native(storageRoot);
+    const shadow = fs.realpathSync.native(record.shadowRoot);
+    const shadowProject = fs.realpathSync.native(record.projectRoot);
+    if (!inside(storage, shadow) || !inside(shadow, shadowProject) ||
+        same(original, shadow) || inside(original, shadow) || inside(shadow, original)) return false;
+    for (const name of ['.project', '.classpath']) {
+      const file = path.join(shadowProject, name);
+      if (!fs.lstatSync(file).isFile() || !same(fs.realpathSync.native(file), file)) return false;
+    }
+    const review = reviewEclipseWorkspace(original);
+    const relative = path.relative(original, project);
+    const plan = reviewEclipseIsolatedModel(review, relative);
+    if (review.reviewId !== record.reviewId ||
+        !same(plan.project.root, project) ||
+        record.projectName !== 'rb-eclipse-' + crypto.createHash('sha256')
+          .update(project + '\0' + review.reviewId).digest('hex').slice(0, 16)) return false;
+    const sourceRoots = plan.project.sourceRoots.map(item => path.join(project, ...item.relative.split('/')));
+    const libraries = plan.project.libraries.map(item => path.join(project, ...item.relative.split('/')));
+    return sourceRoots.length === record.sourceRoots.length && libraries.length === record.libraryPaths.length &&
+      sourceRoots.every((item, index) => same(item, record.sourceRoots[index])) &&
+      libraries.every((item, index) => same(item, record.libraryPaths[index]));
+  } catch { return false; }
+}
+
+module.exports = { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
+  hasEclipseMetadata, validEclipseIsolatedModel };

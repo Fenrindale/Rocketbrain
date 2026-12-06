@@ -9,7 +9,7 @@ const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration, reviewEclipseWorkspace,
   verifyEclipseWorkspaceReview, reviewEclipseWorkspaceSelection } = require('./project-import');
-const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
+const { registerProjectImport: registerProjectImportHost, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
   EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
   EXISTING_SOURCES_PICK_SDK_COMMAND,
   ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
@@ -18,6 +18,14 @@ const { registerJavaWorkbench } = require('./workbench');
 const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers,
   collectProjects } = require('./workbench-model');
 const workbenchFixture = require('../../test/java-workbench-fixture');
+
+// The older import fixtures exercise the explicit original-files path. The
+// isolated model has separate product tests with a real reviewed shadow.
+function registerProjectImport(vscode, options) {
+  return registerProjectImportHost(vscode, { ...options,
+    java: { ...options.java, prepareOriginalEclipseModel: options.java?.prepareOriginalEclipseModel ||
+      (async root => ({ status: 'prepared', root })) } });
+}
 
 function fixture(t, files = ['pom.xml'], { conventionalSources = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-project-import-'));
@@ -60,7 +68,12 @@ function fakeVscode(root, options = {}) {
         ? options.configure?.(...args) : options.executeCommand?.(...args); } },
     window: {
       async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [vscode.Uri.file(root)]; },
-      async showQuickPick(items, config) { return options.quickPick === undefined ? items[0] : options.quickPick(items, config); },
+      async showQuickPick(items, config) {
+        if (config?.title === 'Eclipse Project Files' && !options.isolatedEclipse) {
+          return items.find(item => item.kind === 'original');
+        }
+        return options.quickPick === undefined ? items[0] : options.quickPick(items, config);
+      },
       async showWarningMessage(_text, _opts, ...actions) {
         calls.push(['warning', _text]);
         return options.warning ? options.warning(_text, actions) : actions.includes('Continue') ? 'Continue' : undefined;

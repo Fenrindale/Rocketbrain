@@ -113,15 +113,15 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     if (job === 'download' && cancelEnabled) available.push('cancel');
     if (trusted && !job) {
       available.push('pick-jdk', 'pick-engine', 'download');
-      if (configured && enabled && canStart() && ['error', 'running'].includes(state.state)) available.push('restart');
+      if (configured && enabled && canStart() && ['error', 'running', 'eclipse-isolated'].includes(state.state)) available.push('restart');
       if (!enabled) available.push('enable-java');
       if (engine.configuredJdk && detectJdk()) available.push('use-detected');
     }
-    const active = state.state === 'running' || state.state === 'starting';
+    const active = ['running', 'starting', 'eclipse-isolated'].includes(state.state);
     const hasProject = Boolean(vscode.workspace.workspaceFolders?.length);
     const step = !hasProject ? 'project' : !engine.jdk ? 'jdk' : !engine.serverPath ? 'engine' : 'ready';
     const completedSteps = [hasProject && 'project', engine.jdk && 'jdk', engine.serverPath && 'engine',
-      state.state === 'running' && state.ready && 'ready'].filter(Boolean);
+      active && state.ready && 'ready'].filter(Boolean);
     let status, detail;
     if (job === 'download') {
       status = 'Installing Java Engine'; detail = progress;

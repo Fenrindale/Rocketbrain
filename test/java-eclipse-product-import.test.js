@@ -1,0 +1,134 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { reviewEclipseWorkspace } = require('../src/java/project-import');
+const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
+  hasEclipseMetadata, validEclipseIsolatedModel } = require('../src/java/eclipse-isolated-model');
+const { registerProjectImport, EXISTING_SOURCES_CHOICE_COMMAND } =
+  require('../src/java/project-import-vscode');
+
+function fixture(t, { customBuilder = false } = {}) {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-eclipse-product-')));
+  t.after(() => {
+    assert.equal(path.dirname(base), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(base), /^rb-eclipse-product-/);
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const workspace = path.join(base, 'original');
+  const project = path.join(workspace, 'app');
+  fs.mkdirSync(path.join(project, 'src', 'example'), { recursive: true });
+  const projectFile = path.join(project, '.project');
+  const classpathFile = path.join(project, '.classpath');
+  fs.writeFileSync(projectFile, '<projectDescription><name>app</name><comment></comment>' +
+    '<projects></projects><buildSpec><buildCommand><name>' +
+    (customBuilder ? 'example.CustomBuilder' : 'org.eclipse.jdt.core.javabuilder') +
+    '</name><arguments></arguments></buildCommand></buildSpec>' +
+    '<natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+  fs.writeFileSync(classpathFile, '<classpath><classpathentry kind="src" path="src"/>' +
+    '<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>' +
+    '<classpathentry kind="output" path="bin"/></classpath>');
+  fs.writeFileSync(path.join(project, 'src', 'example', 'Helper.java'),
+    'package example; class Helper { static int answer() { return 42; } }\n');
+  return { base, workspace, project, projectFile, classpathFile };
+}
+
+test('separate Eclipse model is valid only for the reviewed original and app storage', t => {
+  const f = fixture(t);
+  const before = [f.projectFile, f.classpathFile].map(file => fs.readFileSync(file));
+  const plan = reviewEclipseIsolatedModel(reviewEclipseWorkspace(f.workspace), 'app');
+  const storage = path.join(f.base, 'app-data');
+  const record = { ...createEclipseIsolatedModel(plan, storage), root: f.project, mode: 'isolated' };
+  assert.equal(hasEclipseMetadata([f.project]), true);
+  assert.equal(hasEclipseMetadata([f.workspace]), true);
+  assert.equal(validEclipseIsolatedModel(record, storage, [f.project]), true);
+  assert.equal(validEclipseIsolatedModel(record, storage, [f.workspace]), false);
+  for (const [index, file] of [f.projectFile, f.classpathFile].entries()) {
+    assert.deepEqual(fs.readFileSync(file), before[index]);
+  }
+  fs.writeFileSync(f.classpathFile, '<classpath/>');
+  assert.equal(validEclipseIsolatedModel(record, storage, [f.project]), false);
+});
+
+test('Project from Existing Sources opens one Eclipse project with separate files', async t => {
+  const f = fixture(t);
+  const before = [f.projectFile, f.classpathFile].map(file => fs.readFileSync(file));
+  const commands = new Map(), opened = [], prepared = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: {
+      async showQuickPick(items, options) {
+        assert.equal(options.title, 'Eclipse Project Files');
+        return items.find(item => item.kind === 'isolated');
+      },
+      async showWarningMessage(message) { throw Error('Unexpected warning: ' + message); },
+      async showErrorMessage(message) { throw Error('Unexpected error: ' + message); }
+    },
+    commands: {
+      registerCommand(name, action) { commands.set(name, action); return { dispose() { commands.delete(name); } }; },
+      async executeCommand(name, value) {
+        if (name === EXISTING_SOURCES_CHOICE_COMMAND) {
+          return { branch: 'external', file: '.project', model: 'eclipse' };
+        }
+        if (name === 'rocketbrain.desktop.projectTrustDialog') {
+          return { status: 'trusted', path: f.project };
+        }
+        if (name === 'vscode.openFolder') { opened.push(value.fsPath); return true; }
+        throw Error('Unexpected command: ' + name);
+      }
+    }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { async prepareEclipseIsolatedModel(plan, root) {
+      assert.equal(root, f.project);
+      const record = { ...createEclipseIsolatedModel(plan, path.join(f.base, 'app-data')),
+        root, mode: 'isolated' };
+      assert.equal(validEclipseIsolatedModel(record, path.join(f.base, 'app-data'), [root]), true);
+      prepared.push(record);
+      return { sourceRoots: record.sourceRoots.length, libraries: record.libraryPaths.length };
+    } },
+    workspaceRoots: () => [], configuredJdks: () => [], autoResume: false,
+    async resyncProject() { throw Error('The original Eclipse project must not be synchronized.'); }
+  });
+  t.after(() => importer.dispose());
+  const result = await importer.projectFromExistingSources({ uri: vscode.Uri.file(f.project) });
+  assert.equal(result.status, 'opened');
+  assert.equal(result.model, 'eclipse-isolated');
+  assert.deepEqual(opened, [f.project]);
+  assert.equal(prepared.length, 1);
+  for (const [index, file] of [f.projectFile, f.classpathFile].entries()) {
+    assert.deepEqual(fs.readFileSync(file), before[index]);
+  }
+});
+
+test('unsupported Eclipse builder stops before creating the shadow or opening the project', async t => {
+  const f = fixture(t, { customBuilder: true });
+  const actions = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+    workspace: { isTrusted: true },
+    window: { async showQuickPick(items) { return items[0]; },
+      async showWarningMessage(message) { actions.push(message); } },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === EXISTING_SOURCES_CHOICE_COMMAND) {
+          return { branch: 'external', file: '.project', model: 'eclipse' };
+        }
+        throw Error('No project should open: ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { async prepareEclipseIsolatedModel() { throw Error('The shadow must not be created.'); } },
+    workspaceRoots: () => [], configuredJdks: () => [], autoResume: false,
+    async resyncProject() { throw Error('JDT must not see the original Eclipse project.'); }
+  });
+  t.after(() => importer.dispose());
+  const result = await importer.projectFromExistingSources({ uri: vscode.Uri.file(f.project) });
+  assert.equal(result.status, 'unsupported');
+  assert.equal(result.step, 'eclipse-isolated-model');
+  assert.match(actions[0], /Custom Eclipse builders/);
+});

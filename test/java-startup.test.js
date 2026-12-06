@@ -379,6 +379,31 @@ test('native definition requested during startup delegates once to the real prov
   assert.equal(starts, 1);
 });
 
+test('a separate Java engine returns its definition directly after start and on later clicks', async () => {
+  let definition, ready = false, starts = 0, requests = 0;
+  const target = [{ uri: 'file:///Original.java' }];
+  const document = { version: 1, isClosed: false };
+  const position = { line: 0, character: 4 };
+  const token = { isCancellationRequested: false };
+  registerJavaDefinitionStartup({ languages: {
+    registerDefinitionProvider(_selector, provider) { definition = provider.provideDefinition; }
+  } }, {
+    async start() { starts++; ready = true; },
+    provider: () => ready && { direct: true, provideDefinition(source, at, cancellation) {
+      assert.equal(source, document);
+      assert.equal(at, position);
+      assert.equal(cancellation, token);
+      requests++;
+      return target;
+    } },
+    isAvailable: () => true
+  });
+  assert.equal(await definition(document, position, token), target);
+  assert.equal(await definition(document, position, token), target);
+  assert.equal(starts, 1);
+  assert.equal(requests, 2);
+});
+
 test('native definition abandons requests when setup is missing or source changes during startup', async () => {
   const document = { version: 1 };
   const token = { isCancellationRequested: false };

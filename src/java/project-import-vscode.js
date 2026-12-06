@@ -14,6 +14,7 @@ const { existingSourceLibraries, inspectExistingIdeaMetadata, prepareExistingSou
   createExistingSourcesProject } = require('./existing-sources-create');
 const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
+const { reviewEclipseIsolatedModel } = require('./eclipse-isolated-model');
 const { reviewBuildImportSettings } = require('./build-import-settings');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
@@ -1296,6 +1297,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       }
       if (!vscode.workspace.isTrusted) return { status: 'trust-needed', root: record.root };
       try {
+        if (typeof java.prepareOriginalEclipseModel === 'function') {
+          await java.prepareOriginalEclipseModel(record.root);
+        }
         const result = await runEclipseWorkspaceImport(record);
         if (result.status !== 'imported' && result.status !== 'trust-needed' &&
             result.status !== 'opened') {
@@ -1352,6 +1356,21 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return { status: 'cancelled', step: 'eclipse-projects', root: review.root };
     }
     const names = (Array.isArray(picked) ? picked : [picked]).map(item => item.project?.relative);
+    const location = await window.showQuickPick([
+      { label: 'Keep project files in a separate directory', kind: 'isolated',
+        description: 'Preserve the original Eclipse .project and .classpath files' },
+      { label: 'Create module files near .classpath files', kind: 'original',
+        description: 'The Java engine can update the original Eclipse project metadata' }
+    ], { title: 'Eclipse Project Files', placeHolder: 'Choose where the Java model is stored' });
+    if (!location) return { status: 'cancelled', step: 'eclipse-location', root: review.root };
+    if (location.kind === 'isolated') {
+      if (names.length !== 1) {
+        await window.showWarningMessage('Separate project files currently support one Eclipse Java project at a time.');
+        return { status: 'unsupported', step: 'eclipse-projects', root: review.root };
+      }
+      return importIsolatedEclipse(review, names[0], review.root, argument);
+    }
+    if (location.kind !== 'original') throw Error('Choose an Eclipse project file location again.');
     const plan = reviewEclipseWorkspaceSelection(review, names);
     const detail = plan.projects.map(project => `${project.name} (${project.relative}): ` +
       `${project.sourceRoots.map(item => `${item.relative} [${item.role}]`).join(', ') || 'no source roots'}, ` +
@@ -1383,6 +1402,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const record = { version: 1, root: plan.root, reviewId: plan.reviewId,
       selected: names, completed: 0, sourceRootsObserved: 0,
       createdAt: now(), state: 'open-requested' };
+    if (typeof java.prepareOriginalEclipseModel !== 'function') {
+      throw Error('The original Eclipse model route is unavailable. Update Rocketbrain before importing.');
+    }
     await pendingState.update(eclipsePendingKey(plan.root), record);
     if (!workspaceRoots().some(root => same(root, plan.root))) {
       const choice = await projectWindowChoice(plan.root, argument,
@@ -1392,14 +1414,17 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return { status: 'cancelled', step: 'window', root: plan.root };
       }
       try {
+        await java.prepareOriginalEclipseModel(plan.root);
         const opened = await vscode.commands.executeCommand('vscode.openFolder',
           vscode.Uri.file(plan.root), { forceNewWindow: choice.newWindow });
         if (opened === false) {
           await pendingState.update(eclipsePendingKey(plan.root), undefined);
+          await java.cancelEclipseIsolatedModel?.(plan.root);
           return { status: 'cancelled', step: 'open-folder', root: plan.root };
         }
       } catch (error) {
         await pendingState.update(eclipsePendingKey(plan.root), undefined);
+        await java.cancelEclipseIsolatedModel?.(plan.root);
         throw error;
       }
       return { status: 'opened', root: plan.root, requiresContinuation: true,
@@ -1408,7 +1433,62 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (!vscode.workspace.isTrusted) {
       return { status: 'trust-needed', root: plan.root, selected: names };
     }
+    await java.prepareOriginalEclipseModel(plan.root);
     return resumeEclipseWorkspaceImport({ manual: true });
+  }
+
+  async function importIsolatedEclipse(review, relative, openRoot, argument) {
+    if (pendingState?.get(eclipsePendingKey(review.root)) ||
+        pendingState?.get(pendingKey(openRoot))) {
+      throw Error('Finish or cancel the pending Eclipse import before choosing separate project files.');
+    }
+    let plan;
+    try { plan = reviewEclipseIsolatedModel(review, relative); }
+    catch (error) {
+      await window.showWarningMessage('This Eclipse project needs a separate import review: ' + error.message);
+      return { status: 'unsupported', step: 'eclipse-isolated-model', root: openRoot,
+        message: error.message };
+    }
+    const trust = await projectTrustChoice(openRoot);
+    if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: openRoot };
+    if (trust?.status === 'safe-mode') {
+      if (workspaceRoots().some(root => same(root, openRoot))) {
+        return { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
+      }
+      const safeWindow = await projectWindowChoice(openRoot, argument,
+        'Preview the Eclipse project without Java import');
+      if (!safeWindow) return { status: 'cancelled', step: 'window', root: openRoot };
+      const opened = await vscode.commands.executeCommand('vscode.openFolder',
+        vscode.Uri.file(openRoot), { forceNewWindow: safeWindow.newWindow });
+      return opened === false ? { status: 'cancelled', step: 'open-folder', root: openRoot } :
+        { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
+    }
+    if (!vscode.workspace.isTrusted && trust?.status !== 'trusted') {
+      return { status: 'trust-needed', root: openRoot };
+    }
+    const windowChoice = await projectWindowChoice(openRoot, argument,
+      'Open the Eclipse project with its separate Java model');
+    if (!windowChoice) return { status: 'cancelled', step: 'window', root: openRoot };
+    if (typeof java.prepareEclipseIsolatedModel !== 'function') {
+      throw Error('The separate Eclipse Java engine is unavailable. Update Rocketbrain before importing.');
+    }
+    // Recheck the source model immediately before writing the shadow project.
+    plan = reviewEclipseIsolatedModel(review, relative);
+    const prepared = await java.prepareEclipseIsolatedModel(plan, openRoot);
+    if (!workspaceRoots().some(root => same(root, openRoot))) {
+      let opened;
+      try { opened = await vscode.commands.executeCommand('vscode.openFolder',
+        vscode.Uri.file(openRoot), { forceNewWindow: windowChoice.newWindow }); }
+      catch (error) { await java.cancelEclipseIsolatedModel(openRoot); throw error; }
+      if (opened === false) {
+        await java.cancelEclipseIsolatedModel(openRoot);
+        return { status: 'cancelled', step: 'open-folder', root: openRoot };
+      }
+      return { status: 'opened', root: openRoot, model: 'eclipse-isolated',
+        requiresContinuation: true, sourceRoots: prepared.sourceRoots };
+    }
+    return { status: 'imported', root: openRoot, model: 'eclipse-isolated',
+      sourceRoots: prepared.sourceRoots, libraries: prepared.libraries };
   }
 
   async function openProject(argument) {
@@ -1586,10 +1666,38 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ...(model && { model: { file: model.file, model: model.model, digest: model.digest } }),
         review: verified };
       if (choice.branch === 'external') {
-        const result = await importProject({ uri: vscode.Uri.file(verified.root),
-          ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
-        undefined, { reviewedModel: { reviewId: verified.reviewId,
-          file: model.file, model: model.model, digest: model.digest } });
+        if (model.model === 'eclipse') {
+          const location = await window.showQuickPick([
+            { label: 'Keep project files in a separate directory', kind: 'isolated',
+              description: 'Preserve the original Eclipse .project and .classpath files' },
+            { label: 'Create module files near .classpath files', kind: 'original',
+              description: 'The Java engine can update the original Eclipse project metadata' }
+          ], { title: 'Eclipse Project Files', placeHolder: 'Choose where the Java model is stored' });
+          if (!location) return { status: 'cancelled', step: 'eclipse-location', root: verified.root };
+          if (location.kind === 'isolated') {
+            const eclipseReview = reviewEclipseWorkspace(path.dirname(verified.root));
+            return importIsolatedEclipse(eclipseReview, path.basename(verified.root),
+              verified.root, argument);
+          }
+          if (location.kind !== 'original') throw Error('Choose an Eclipse project file location again.');
+          if (typeof java.prepareOriginalEclipseModel !== 'function') {
+            throw Error('The original Eclipse model route is unavailable. Update Rocketbrain before importing.');
+          }
+          await java.prepareOriginalEclipseModel(verified.root);
+        }
+        let result;
+        try {
+          result = await importProject({ uri: vscode.Uri.file(verified.root),
+            ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
+          undefined, { reviewedModel: { reviewId: verified.reviewId,
+            file: model.file, model: model.model, digest: model.digest } });
+        } catch (error) {
+          if (model.model === 'eclipse') await java.cancelEclipseIsolatedModel?.(verified.root);
+          throw error;
+        }
+        if (model.model === 'eclipse' && ['cancelled', 'unsupported', 'error'].includes(result?.status)) {
+          await java.cancelEclipseIsolatedModel?.(verified.root);
+        }
         return { ...result, branch: 'external', model: model.model };
       }
       let config;

@@ -30,6 +30,12 @@ const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
+const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
+  hasEclipseMetadata, validEclipseIsolatedModel } = require('./eclipse-isolated-model');
+const { createHash } = require('node:crypto');
+const samePath = (left, right) => process.platform === 'win32'
+  ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
+  : path.normalize(left) === path.normalize(right);
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
@@ -40,6 +46,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const localStorage = resolveJavaStorage(context, vscode);
   const sourceFallbackStorage = path.join(localStorage.workspacePath, 'source-fallback');
   const sourceFallbackKey = 'rocketbrain.gradleSourceFallback';
+  const eclipseStorage = path.join(localStorage.globalPath, 'eclipse-isolated');
+  const eclipseKey = root => 'rocketbrain.eclipseIsolated.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
   let sourceFallbackRecord = context.workspaceState?.get?.(sourceFallbackKey);
   const workspacePaths = () => (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
   const managedEngine = path.join(localStorage.globalPath, 'java-engine');
@@ -56,6 +65,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   };
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let sourceFallbackClient, sourceFallbackStarting, sourceFallbackError;
+  let eclipseClient, eclipseStarting;
   let workspaceMode, setup, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
@@ -175,7 +185,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     analysisStatus.hide();
     const indexing = (next === 'starting' || next === 'running') && definitionReadiness && !definitionReadiness.isReady;
-    const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
+    const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' :
+      next === 'eclipse-isolated' ? 'Ready' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
       next === 'configuration-required' ? 'Setup' : next;
     status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) Rocketbrain Java · ${label}`;
     status.tooltip = navigationFeedback?.message || (indexing ?
@@ -227,6 +238,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       await debuggerController?.stopSessions();
     }
     const previous = client; client = undefined; lastSettings = undefined;
+    const previousEclipse = eclipseClient; eclipseClient = undefined;
+    if (previousEclipse) await previousEclipse.stop();
     definitionReadiness?.stop();
     definitionReadiness = undefined;
     if (previous) await previous.stop(5000).catch(error => {
@@ -256,7 +269,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   }
   async function startNow(override, restoreSavedFallback = true) {
-    if (disposed || client) return { ...state };
+    if (disposed || client || eclipseClient) return { ...state };
     if (!javaModeActive()) return { ...state, message: 'Switch to Java mode to start the Java engine.' };
     if (containerOwner) {
       update('container', 'The managed container Java session owns editor navigation and diagnostics.');
@@ -265,6 +278,46 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const config = vscode.workspace.getConfiguration('rocketbrain.java');
     if (!config.get('enabled', true)) { update('disabled', 'Enable rocketbrain.java.enabled to start Java support.'); return { ...state }; }
     if (!vscode.workspace.isTrusted) { update('restricted', 'Java project import requires a trusted workspace.'); return { ...state }; }
+    const eclipseRoot = workspacePaths().length === 1 && hasEclipseMetadata(workspacePaths())
+      ? workspacePaths()[0] : undefined;
+    const eclipseChoice = eclipseRoot && context.globalState?.get?.(eclipseKey(eclipseRoot));
+    if (eclipseRoot && eclipseChoice?.mode !== 'original') {
+      const root = eclipseRoot;
+      const record = eclipseChoice;
+      if (!record || !validEclipseIsolatedModel(record, eclipseStorage, workspacePaths())) {
+        update('eclipse-review-required', 'Review the Eclipse project in Project from Existing Sources. ' +
+          'The original Eclipse metadata is protected from automatic Java import.');
+        return { ...state };
+      }
+      const { javaHome, serverPath, problems } = enginePaths();
+      if (!javaHome || !serverPath) {
+        update('configuration-required', desktop ? problems.join(' ') || 'Open Java Setup to configure the engine.' :
+          'Configure the Java engine before opening the isolated Eclipse project.');
+        return { ...state };
+      }
+      if (!eclipseStarting) eclipseStarting = (async () => {
+        const service = createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
+          storagePath: path.join(eclipseStorage, 'jdt', path.basename(record.shadowRoot)),
+          projectJdks: config.get('projectJdks', []) });
+        try {
+          await service.start();
+          if (disposed || !hasEclipseMetadata(workspacePaths()) ||
+              !validEclipseIsolatedModel(record, eclipseStorage, workspacePaths())) {
+            await service.stop();
+            throw Error('The reviewed Eclipse project changed during Java startup.');
+          }
+          eclipseClient = service;
+          update('eclipse-isolated', 'Eclipse Java source navigation is ready. ' +
+            'The original .project and .classpath remain outside the Java engine workspace.');
+        } catch (error) {
+          await service.stop().catch(() => {});
+          update('error', error.message);
+          throw error;
+        }
+      })().finally(() => { eclipseStarting = undefined; });
+      await eclipseStarting;
+      return { ...state };
+    }
     const usableSourceFallback = Boolean(sourceFallbackRecord &&
       canRestoreSourceFallback(sourceFallbackRecord));
     if (sourceFallbackRecord && !usableSourceFallback) {
@@ -491,6 +544,45 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { ...state };
   }
   const api = {
+    async prepareEclipseIsolatedModel(plan, root) {
+      if (!context.globalState?.update) throw Error('Eclipse project storage is unavailable.');
+      if (vscode.debug.activeDebugSession) throw Error('Stop the Java debugger before switching project models.');
+      const reviewed = reviewEclipseIsolatedModel(plan.review, plan.project.relative);
+      const openedRoot = path.resolve(root);
+      if (!samePath(openedRoot, reviewed.review.root) && !samePath(openedRoot, reviewed.project.root)) {
+        throw Error('Open the reviewed Eclipse project or its workspace directory.');
+      }
+      if (workspacePaths().some(item => samePath(path.resolve(item), openedRoot))) {
+        await serial(() => stopNow(true));
+      }
+      const created = createEclipseIsolatedModel(reviewed, eclipseStorage);
+      const record = { ...created, root: openedRoot, mode: 'isolated' };
+      if (!validEclipseIsolatedModel(record, eclipseStorage, [openedRoot])) {
+        throw Error('The separate Eclipse Java model did not match the reviewed original.');
+      }
+      await context.globalState.update(eclipseKey(openedRoot), record);
+      if (workspacePaths().some(item => samePath(path.resolve(item), openedRoot)) &&
+          javaModeActive() && vscode.workspace.isTrusted) await serial(startNow);
+      return { status: 'prepared', root: openedRoot, sourceRoots: record.sourceRoots.length,
+        libraries: record.libraryPaths.length };
+    },
+    async prepareOriginalEclipseModel(root) {
+      if (!context.globalState?.update || typeof root !== 'string' || !path.isAbsolute(root)) {
+        throw Error('An absolute Eclipse workspace and project storage are required.');
+      }
+      if (workspacePaths().some(item => samePath(path.resolve(item), path.resolve(root)))) {
+        await serial(() => stopNow(true));
+      }
+      await context.globalState.update(eclipseKey(root), { version: 1, mode: 'original', root });
+      return { status: 'prepared', root };
+    },
+    async cancelEclipseIsolatedModel(root) {
+      if (!context.globalState?.update) return;
+      if (workspacePaths().some(item => samePath(path.resolve(item), path.resolve(root)))) {
+        await serial(() => stopNow(true));
+      }
+      await context.globalState.update(eclipseKey(root), undefined);
+    },
     getSourceFallback: () => sourceFallbackRecord ? { root: sourceFallbackRecord.root,
       sourceRoots: sourceFallbackRecord.sourceRoots.length,
       completeness: sourceFallbackRecord.completeness } : null,
@@ -601,7 +693,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }),
     getState: () => ({ ...state, projectAnalysis: projectAnalysis.snapshot(),
       definitionProblem: navigationFeedback?.message,
-      ready: state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
+      ready: state.state === 'eclipse-isolated' && Boolean(eclipseClient) ||
+        state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
       indexingPending: (state.state === 'starting' || state.state === 'running') && Boolean(definitionReadiness && !definitionReadiness.isReady),
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
@@ -657,13 +750,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (state.state === 'error' && Date.now() < definitionRetryAt) return false;
       try {
         await api.start();
+        if (eclipseClient) return true;
         return Boolean(await definitionReadiness?.wait(token));
       } catch (error) {
         definitionRetryAt = Date.now() + 10000;
         throw error;
       }
     },
-    provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
+    provider: document => eclipseClient ? { direct: true,
+      provideDefinition: (source, position, token) => eclipseClient.definition(source, position, token)
+    } : client?.getFeature('textDocument/definition')?.getProvider(document),
     isAvailable: () => !definitionAvailability()
   }));
   const refactoringRequest=async(method,params,cancellation)=>{

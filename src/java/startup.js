@@ -79,7 +79,11 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
       onAttempt('request');
       if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
       if (!isAvailable()) { onAttempt('unavailable', unavailableReason()); return; }
-      if (provider(document)) { onAttempt('provider-ready'); return; }
+      const existing = provider(document);
+      if (existing) {
+        onAttempt('provider-ready');
+        return existing.direct === true ? existing.provideDefinition(document, position, token) : undefined;
+      }
       const version = document.version;
       try {
         if (await start(token) === false) { onAttempt('startup-incomplete'); return; }

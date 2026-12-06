@@ -12,6 +12,7 @@ const projectAnalysis = require('../src/java/project-analysis-core');
 const definitionFeedback = require('../src/java/definition-feedback');
 const mavenImportSettings = require('../src/java/maven-import-settings');
 const sourceFallback = require('../src/java/gradle-source-fallback');
+const eclipseIsolated = require('../src/java/eclipse-isolated-model');
 
 for (const failureCause of ['missing cache classpath', 'changed Gradle descriptor', 'source-only engine fails']) {
 test(`saved source index (${failureCause}) preserves or restores ordinary import`, async t => {
@@ -81,6 +82,7 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
   }
   const importsMap = new Map([
     ['node:path', path],
+    ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
@@ -102,6 +104,7 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({
       javaHome: 'C:\\fixture-jdk', selectedAutomatically: false }) }],
     ['./gradle-source-fallback', sourceFallback],
+    ['./eclipse-isolated-model', eclipseIsolated],
     ['./gradle-source-fallback-client', { createGradleSourceFallbackClient: () => ({
       async start() {
         fallbackStarts++;
