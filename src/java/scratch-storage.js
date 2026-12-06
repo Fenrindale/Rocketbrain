@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { constants } = require('node:fs');
+const { createReadStream } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { physicalDirectory } = require('./file-templates');
 
@@ -25,6 +26,23 @@ async function regularScratch(file) {
   const info = await fs.lstat(file);
   return info.isFile() && !info.isSymbolicLink() &&
     path.relative(await fs.realpath(file), file) === '';
+}
+
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+async function removeUnchangedRaceCopy(source, destination) {
+  try {
+    const [sourceBefore, copyBefore] = await Promise.all([fs.stat(source), fs.stat(destination)]);
+    if (sourceBefore.size !== copyBefore.size || await digest(source) !== await digest(destination)) return;
+    const copyAfter = await fs.stat(destination);
+    if (copyAfter.size === copyBefore.size && copyAfter.mtimeMs === copyBefore.mtimeMs) {
+      await fs.unlink(destination);
+    }
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
 async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
@@ -76,9 +94,20 @@ async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
     }
     // Keep the old file as a backup. The marker avoids reimporting it after
     // the global copy is edited or intentionally deleted.
-    assertTrusted();
-    await fs.writeFile(marker, JSON.stringify({ version: 1, copy: path.basename(destination) }) + '\n',
-      { encoding: 'utf8', flag: 'wx' });
+    try {
+      assertTrusted();
+      await fs.writeFile(marker, JSON.stringify({ version: 1, copy: path.basename(destination) }) + '\n',
+        { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if (error.code !== 'EEXIST') {
+        await removeUnchangedRaceCopy(source, destination);
+        throw error;
+      }
+      const info = await fs.lstat(marker);
+      if (!info.isFile() || info.isSymbolicLink()) throw Error('Java scratch migration marker is not a plain file.');
+      await removeUnchangedRaceCopy(source, destination);
+      continue;
+    }
     copied.push({ source, destination });
   }
   return copied;

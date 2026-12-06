@@ -93,6 +93,36 @@ test('legacy migration defers open files and rejects unsafe source entries', asy
   assert.deepEqual(await fs.readdir(scratchDirectory), ['Open.jsh']);
 });
 
+test('simultaneous windows converge on one migrated global scratch', async t => {
+  const { globalRoot, workspaceA } = await fixture(t);
+  const scratchDirectory = path.join(globalRoot, 'java-scratch');
+  const legacyDirectory = path.join(workspaceA, 'java-scratch');
+  await fs.mkdir(legacyDirectory);
+  await fs.writeFile(path.join(legacyDirectory, 'Race.jsh'), 'class Race {}\n');
+  const results = await Promise.all(Array.from({ length: 5 }, () =>
+    migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory })));
+  assert.equal(results.flat().length, 1);
+  assert.deepEqual(await fs.readdir(scratchDirectory), ['Race.jsh']);
+  assert.equal(await fs.readFile(path.join(legacyDirectory, 'Race.jsh'), 'utf8'), 'class Race {}\n');
+});
+
+test('a failed marker write removes only the unfinished copy and can retry', async t => {
+  const { globalRoot, workspaceA } = await fixture(t);
+  const scratchDirectory = path.join(globalRoot, 'java-scratch');
+  const legacyDirectory = path.join(workspaceA, 'java-scratch');
+  await fs.mkdir(legacyDirectory);
+  await fs.writeFile(path.join(legacyDirectory, 'Crash.jsh'), 'class Crash {}\n');
+  let checks = 0;
+  await assert.rejects(migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
+    assertTrusted() { if (++checks === 3) throw Error('Workspace trust changed'); }
+  }), /Workspace trust changed/);
+  assert.deepEqual(await fs.readdir(scratchDirectory), []);
+  assert.equal(await fs.readFile(path.join(legacyDirectory, 'Crash.jsh'), 'utf8'), 'class Crash {}\n');
+  const retried = await migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory });
+  assert.equal(retried.length, 1);
+  assert.deepEqual(await fs.readdir(scratchDirectory), ['Crash.jsh']);
+});
+
 test('scratch paths keep run artifacts scoped while moving documents to global storage', async t => {
   const { globalRoot, workspaceA } = await fixture(t);
   assert.deepEqual(storagePaths({ globalStorageUri: uri(globalRoot), storageUri: uri(workspaceA) }), {
