@@ -321,7 +321,8 @@ test('Gradle Unlink keeps source files, removes only the reviewed secondary fold
   };
   f.workbench.resyncProject=async options => {
     f.calls.reload.push(options);
-    assert.equal(options.projectUri,second.root);
+    assert.equal(fs.realpathSync.native(options.projectUri).toLowerCase(),
+      fs.realpathSync.native(second.root).toLowerCase());
     f.projects.push({id:'gradle-independent',uri:pathToFileURL(second.root).href,root:second.root,
       name:path.basename(second.root),tool:'gradle',buildFingerprint:M.buildFingerprint(second.root),libraries:[]});
     return f.workbench.getSnapshot();
