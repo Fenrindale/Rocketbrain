@@ -55,20 +55,25 @@ function accountHeaders(account, token) {
 
 function repositorySshUrl(item, account) {
   const url = String(item?.ssh_url || '').trim();
+  const serverHost = new URL(account.server).hostname;
+  const sshUser = /^([a-z0-9-]+)\.ghe\.com$/i.exec(serverHost)?.[1] || 'git';
   let host;
+  let username;
   let repositoryPath;
-  const scp = /^git@([^:\s/]+):([^?#\s]+)$/.exec(url);
+  const scp = /^([^@\s]+)@([^:\s/]+):([^?#\s]+)$/.exec(url);
   if (scp) {
-    [, host, repositoryPath] = scp;
+    [, username, host, repositoryPath] = scp;
   } else {
     let parsed;
     try { parsed = new URL(url); } catch { return undefined; }
-    if (parsed.protocol !== 'ssh:' || parsed.username !== 'git' || parsed.password ||
+    if (parsed.protocol !== 'ssh:' || parsed.password ||
         parsed.search || parsed.hash) return undefined;
+    username = parsed.username;
     host = parsed.hostname;
     repositoryPath = parsed.pathname.slice(1);
   }
-  if (host.toLowerCase() !== new URL(account.server).hostname.toLowerCase() ||
+  if (!username || host.toLowerCase() !== serverHost.toLowerCase() ||
+      username.toLowerCase() !== sshUser.toLowerCase() ||
       !/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repositoryPath)) return undefined;
   return url;
 }

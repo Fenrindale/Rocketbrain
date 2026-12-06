@@ -6176,16 +6176,20 @@ class RocketbrainWorkbench {
 		const usingEnterpriseGit = () => state.provider === 'githubEnterprise' && state.enterpriseGitMode;
 		const enterpriseGitServer = (): string | undefined => {
 			const remote = state.enterpriseGitRemote.trim();
+			const allowedSshUser = (username: string, hostname: string) => {
+				const tenant = /^([a-z0-9-]+)\.ghe\.com$/i.exec(hostname)?.[1];
+				return tenant ? username.toLowerCase() === tenant.toLowerCase() : username === 'git';
+			};
 			try {
 				const url = new URL(remote);
-				if (url.username && !(url.protocol === 'ssh:' && url.username === 'git') ||
+				if (url.username && !(url.protocol === 'ssh:' && allowedSshUser(url.username, url.hostname)) ||
 					url.password || url.search || url.hash || !url.hostname || url.pathname === '/') return undefined;
 				if (url.protocol === 'https:') return url.origin;
 				if (url.protocol === 'ssh:') return new URL(`https://${url.hostname}`).origin;
 			} catch { /* SCP-style Git remotes are parsed below. */ }
-			const scp = /^git@([^:\s]+):([^\s?#]+)$/.exec(remote);
-			if (scp) {
-				try { return new URL(`https://${scp[1]}`).origin; } catch { return undefined; }
+			const scp = /^([^@\s]+)@([^:\s]+):([^\s?#]+)$/.exec(remote);
+			if (scp && allowedSshUser(scp[1], scp[2])) {
+				try { return new URL(`https://${scp[2]}`).origin; } catch { return undefined; }
 			}
 			return undefined;
 		};

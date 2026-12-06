@@ -38,6 +38,11 @@ function normalizedServer(value) {
   return url.origin;
 }
 
+function allowedSshUser(username, hostname) {
+  const tenant = /^([a-z0-9-]+)\.ghe\.com$/i.exec(hostname)?.[1];
+  return tenant ? username.toLowerCase() === tenant.toLowerCase() : username === 'git';
+}
+
 function validateCloneRequest(input) {
   if (!input || !providers.has(input.provider)) throw Error('Choose a repository source.');
   const remote = String(input.url || '').trim();
@@ -46,7 +51,8 @@ function validateCloneRequest(input) {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(remote)) {
     remoteUrl = new URL(remote);
     if (!['https:', 'http:', 'ssh:', 'git:', 'file:'].includes(remoteUrl.protocol) ||
-        (remoteUrl.username && !(remoteUrl.protocol === 'ssh:' && remoteUrl.username === 'git')) ||
+        (remoteUrl.username && !(remoteUrl.protocol === 'ssh:' &&
+          allowedSshUser(remoteUrl.username, remoteUrl.hostname))) ||
         remoteUrl.password || remoteUrl.hash || remoteUrl.search) {
       throw Error('Use a supported repository URL without embedded credentials.');
     }
@@ -71,10 +77,11 @@ function validateCloneRequest(input) {
     throw Error('Use GitHub Enterprise for a custom GitHub server.');
   }
   if (input.provider !== 'url' && server) {
-    const scpHost = !remoteUrl && /^([^@\s]+)@([^:\s]+):(.+)$/.exec(remote)?.[2];
-    const remoteHost = remoteUrl?.hostname || scpHost;
+    const scp = !remoteUrl && /^([^@\s]+)@([^:\s]+):(.+)$/.exec(remote);
+    const remoteHost = remoteUrl?.hostname || scp?.[2];
     if ((remoteUrl && !['https:', 'ssh:'].includes(remoteUrl.protocol)) ||
-        !remoteHost || remoteHost.toLowerCase() !== new URL(server).hostname.toLowerCase() ||
+        !remoteHost || scp && !allowedSshUser(scp[1], scp[2]) ||
+        remoteHost.toLowerCase() !== new URL(server).hostname.toLowerCase() ||
         (remoteUrl?.protocol === 'https:' && remoteUrl.origin.toLowerCase() !== server.toLowerCase())) {
       throw Error('Use an HTTPS or SSH repository URL on the selected account server.');
     }
