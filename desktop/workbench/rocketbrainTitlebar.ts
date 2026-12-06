@@ -16336,7 +16336,7 @@ class RocketbrainWorkbench {
 								configuration.inspect<string>('workbench.editor.showTabs')?.defaultValue)
 						: undefined;
 					const effective = field.key === 'rocketbrain.workbench.editorTabPlacement' && !drafts.has(draftKey)
-						? nativeTabs === 'none' ? 'none' : current === 'bottom' && nativeTabs === 'multiple' ? 'bottom' : 'top'
+						? nativeTabs === 'none' ? 'none' : ['bottom', 'left', 'right'].includes(String(current)) && nativeTabs === 'multiple' ? current : 'top'
 						: field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
 							? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
 							: current;

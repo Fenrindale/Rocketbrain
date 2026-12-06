@@ -3,6 +3,18 @@
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "editorSideTabsSourceCandidate": {
+    "date": "2026-12-06",
+    "status": "draft-pr-source-tested-installed-input-pending",
+    "baseDesktopVersion": "0.146.0",
+    "branch": "codex/editor-side-tabs-147",
+    "pullRequest": "https://github.com/Fenrindale/Rocketbrain/pull/54",
+    "tabCoreTestsPassed": 9,
+    "desktopWorkbenchTestsPassed": 364,
+    "pairedOriginalAndInstalledAccepted": 0,
+    "installedPackageProduced": false,
+    "evidence": ["docs/editor-tabs-core-layout-gap-145.md", "test/editor-tab-side-placement.test.js"]
+  },
   "desktop01460SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
