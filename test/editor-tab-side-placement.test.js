@@ -94,18 +94,63 @@ test('side placement computes editor bounds and preserves the native top path', 
   group.layout(800, 500, 10, 20);
   assert.equal(group.horizontalLayouts, 1);
   assert.equal(group.element.classList.contains('tabs-right'), false);
-  let recreated = 0, reopened = 0, refocused = 0;
+  let recreated = 0, reopened = 0;
   group.model = { getEditors: () => ['A'] };
   group.titleControl.updateOptions = () => { recreated++; };
   group.titleControl.openEditors = editors => { assert.deepEqual(editors, ['A']); reopened++; };
-  group.titleContainer.contains = () => true;
-  group.titleContainer.querySelector = () => ({ focus: () => { refocused++; } });
+  group.titleContainer.contains = () => false;
   placement = 'left';
   group.relayout();
   assert.equal(recreated, 1);
   assert.equal(reopened, 1);
-  assert.equal(refocused, 1);
   assert.equal(group.element.classList.contains('tabs-left'), true);
+});
+
+test('Top and Side transitions retain tab, Breadcrumbs, header, and editor toolbar focus', () => {
+  const { Group } = runtime();
+  for (const [oldPlacement, placement] of [['top', 'left'], ['right', 'top']]) {
+    for (const kind of ['tab', 'breadcrumbs', 'header', 'toolbar']) {
+      const doc = { activeElement: null };
+      const selector = kind === 'tab' ? '[role="tab"]' : kind === 'breadcrumbs'
+        ? '.breadcrumbs-below-tabs' : kind === 'toolbar' ? '.editor-toolbars' : '.editor-group-header-actions';
+      let phase = 'old';
+      const attributes = label => ({ getAttribute: key => key === 'aria-label' ? label : null });
+      const makeRegion = (phaseLabel, focusedName) => {
+        const region = { matches: candidate => candidate === selector, ...attributes(null) };
+        const first = { ...attributes('Other action'), closest: () => region };
+        const focused = { ...attributes(focusedName), closest: () => region,
+          focus() { doc.activeElement = this; } };
+        const items = kind === 'tab' ? [] : phaseLabel === 'old' ? [first, focused] : [focused, first];
+        region.querySelectorAll = query => query === '[tabindex], button, [role="button"], a[href]' ? items : [];
+        region.closest = () => region;
+        region.focus = () => { doc.activeElement = region; };
+        return { region, focused };
+      };
+      const old = makeRegion('old', `${kind} target`);
+      const next = makeRegion('new', `${kind} target`);
+      doc.activeElement = kind === 'tab' ? old.region : old.focused;
+      const title = {
+        ownerDocument: doc,
+        contains: element => element === old.region || element === old.focused,
+        querySelectorAll: query => query === selector ? [phase === 'old' ? old.region : next.region] : [],
+        querySelector: () => next.region,
+      };
+      const group = new Group();
+      group.lastLayout = { width: 800, height: 500, top: 0, left: 0 };
+      group.layout = () => {};
+      group.titleContainer = title;
+      group.element = { classList: classes() };
+      if (oldPlacement === 'right') group.element.classList.add('tabs-right');
+      group.groupsView = { partOptions: { showTabs: 'multiple' }, configurationService: {
+        getValue: key => key === placementKey ? placement : undefined,
+      } };
+      group.model = { getEditors: () => [] };
+      group.titleControl = { updateOptions: () => { phase = 'new'; doc.activeElement = null; }, openEditors() {} };
+      group.relayout();
+      assert.equal(doc.activeElement, kind === 'tab' ? next.region : next.focused,
+        `${oldPlacement} to ${placement} must restore ${kind} focus`);
+    }
+  }
 });
 
 test('vertical native tabs use Y scrolling, active reveal, DnD halves and orientation', () => {
