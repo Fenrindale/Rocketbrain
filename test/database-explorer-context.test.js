@@ -901,7 +901,8 @@ test('Explorer New on SQLite demo retains global source and driver choices', asy
   f.database.selectedDatabaseExplorerItem = () => demo;
   f.state.pickLabel = 'Data Source';
   await f.actions.newObject();
-  assert.deepEqual(f.state.picks.map(item => item.label), ['Data Source', 'Workspace Data Source', 'JDBC Driver']);
+  assert.deepEqual(f.state.picks.map(item => item.label),
+    ['Data Source', 'Import from Clipboard', 'Workspace Data Source', 'JDBC Driver']);
   assert.equal(f.calls[0][0], 'rocketbrain.connections.add');
   f.state.pickLabel = 'JDBC Driver';
   await f.actions.newObject();

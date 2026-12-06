@@ -6,6 +6,7 @@ const { validateCreateSql } = require('./confirm-create');
 const { generatePojoSource, writePojoSource, validatePojoBatch,
   preflightPojoSources, writePojoSources } = require('./pojo-source');
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
+const { serializeDataSourceSnippet } = require('./datagrip-project-files');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -36,6 +37,7 @@ const commands = Object.freeze({
   rename: 'rocketbrain.db.explorer.rename',
   drop: 'rocketbrain.db.explorer.drop',
   copyReference: 'rocketbrain.db.explorer.copyReference',
+  copyDataSource: 'rocketbrain.db.explorer.copyDataSource',
   importData: 'rocketbrain.db.explorer.importData',
   diagram: 'rocketbrain.db.explorer.diagram',
   diagramPopup: 'rocketbrain.db.explorer.diagramPopup',
@@ -397,6 +399,18 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (activeContext.column) parts.push(activeContext.column.name);
     return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', ...parts));
   }
+  async function copyDataSource(item) {
+    if (getMode() !== 'datagrip') throw Error('Copy Data Source is available in Database mode.');
+    trusted();
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(capture(selected), 'profile');
+    const xml = serializeDataSourceSnippet(context.row);
+    const latest = requireKind(capture(selected), 'profile');
+    if (latest.row.revision !== context.row.revision) {
+      throw Error('This data source changed while copying. Select it again.');
+    }
+    return vscode.env.clipboard.writeText(xml);
+  }
   async function importData(item) {
     const context = requireKind(active(item, { writable: true }), 'table');
     if (context.table.kind !== 'table') throw Error('Choose a table to import rows.');
@@ -508,13 +522,22 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     runFunction, runProcedure, newObject,
     newDatabase, newSchema, newView, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
-    copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,
+    copyReference, copyDataSource, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,
     generateIntrospectorDiagnostics };
 }
 
 function registerDatabaseExplorerActions(context, vscode, dependencies) {
   const actions = createDatabaseExplorerActions(vscode, dependencies);
   const subscriptions = [];
+  if (typeof dependencies.database?.onDidChangeDatabaseTreeSelection === 'function') {
+    const publishProfileSelection = () => {
+      const selected = dependencies.database.selectedDatabaseExplorerItem?.();
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.profileSelected',
+        selected?.kind === 'profile');
+    };
+    subscriptions.push(dependencies.database.onDidChangeDatabaseTreeSelection(publishProfileSelection));
+    publishProfileSelection();
+  }
   for (const [key, command] of Object.entries(commands)) {
     subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
       try { return await actions[key](item, ...(key === 'generatePojos' ? [selectedItems] : [])); }

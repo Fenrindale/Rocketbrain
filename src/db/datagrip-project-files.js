@@ -5,7 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { SaxesParser } = require('saxes');
 const { normalizeProfile } = require('./connection-profiles');
-const { parseMysqlJdbcEndpoint } = require('./mysql-jdbc-endpoint');
+const { mysqlJdbcEndpointUrl, parseMysqlJdbcEndpoint } = require('./mysql-jdbc-endpoint');
 
 const MAX_XML_BYTES = 1024 * 1024;
 const MAX_SOURCES = 32;
@@ -138,6 +138,57 @@ function parseDataSourceSnippet(value) {
   return result.profiles[0];
 }
 
+function xmlText(value) {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.codePointAt(index);
+    if (code > 0xffff) index++;
+    if (!(code === 9 || code === 10 || code === 13 ||
+      code >= 0x20 && code <= 0xd7ff || code >= 0xe000 && code <= 0xfffd ||
+      code >= 0x10000 && code <= 0x10ffff)) {
+      throw fail('A data source field contains a character that XML cannot represent.');
+    }
+  }
+  return value.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;')
+    .replace(/"/gu, '&quot;').replace(/'/gu, '&apos;');
+}
+
+// Export only fields that this parser can restore without changing connection behavior.
+function serializeDataSourceSnippet(row) {
+  const profile = row?.profile;
+  if (!profile || row.scope !== undefined && row.scope !== 'project' ||
+      row.id !== undefined && row.id !== profile.id ||
+      !['mysql', 'mariadb'].includes(profile.provider) ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(profile.id || '') ||
+      profile.connectionType !== undefined && profile.connectionType !== 'default' ||
+      profile.jdbcUrl !== undefined || profile.transport !== undefined || profile.auth !== undefined ||
+      profile.ssh != null || profile.tls?.mode !== 'disabled' ||
+      Object.keys(profile.tls).length !== 1 ||
+      profile.color !== undefined && profile.color !== 'none' ||
+      profile.comment || profile.writeProtection !== undefined ||
+      profile.sessionLifecycle !== undefined || profile.sessionControl !== undefined) {
+    throw fail('This data source has settings that cannot be preserved by the supported clipboard XML format.');
+  }
+  let normalized;
+  try { normalized = normalizeProfile(profile); }
+  catch { throw fail('This data source is not a complete, canonical MySQL or MariaDB connection.'); }
+  for (const key of ['id', 'name', 'group', 'host', 'port', 'user', 'database', 'provider']) {
+    if (profile[key] !== normalized[key] && !(key === 'group' && profile[key] === undefined && normalized[key] === '')) {
+      throw fail('This data source has fields that would change during clipboard export.');
+    }
+  }
+  const url = mysqlJdbcEndpointUrl(normalized);
+  const xml = `<data-source source="LOCAL" name="${xmlText(normalized.name)}"` +
+    `${normalized.group ? ` group="${xmlText(normalized.group)}"` : ''} uuid="${normalized.id}">` +
+    `<driver-ref>${normalized.provider === 'mysql' ? 'mysql.8' : 'mariadb'}</driver-ref>` +
+    `<jdbc-url>${xmlText(url)}</jdbc-url><user-name>${xmlText(normalized.user)}</user-name>` +
+    '</data-source>';
+  const restored = parseDataSourceSnippet(xml);
+  for (const key of ['id', 'name', 'group', 'host', 'port', 'user', 'database', 'provider']) {
+    if (restored[key] !== normalized[key]) throw fail('The data source XML cannot restore the same connection.');
+  }
+  return xml;
+}
+
 function inspectForest(bytes) {
   let root;
   xmlDocument(bytes, (tag, stack) => {
@@ -184,4 +235,5 @@ async function readDataGripProjectFiles(projectRoot, fileSystem = fs) {
   return { ...sources, forest };
 }
 
-module.exports = { readDataGripProjectFiles, parseDataSources, parseDataSourceSnippet, inspectForest };
+module.exports = { readDataGripProjectFiles, parseDataSources, parseDataSourceSnippet,
+  serializeDataSourceSnippet, inspectForest };

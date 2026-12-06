@@ -1923,6 +1923,7 @@
       { "command": "rocketbrain.db.explorer.rename", "title": "Rename Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.drop", "title": "Drop…", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected" },
       { "command": "rocketbrain.db.explorer.copyReference", "title": "Copy Reference", "category": "Database Explorer" },
+      { "command": "rocketbrain.db.explorer.copyDataSource", "title": "Copy Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.explorer.importData", "title": "Import Data to Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.diagram", "title": "Show Diagram", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.diagramPopup", "title": "Show Diagram Popup", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
@@ -2321,6 +2322,7 @@
         { "command": "rocketbrain.db.explorer.newForeignKey", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@5" }
       ],
       "rocketbrain.db.explorer.copyPasteMenu": [
+        { "command": "rocketbrain.db.explorer.copyDataSource", "when": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip", "group": "copy@1" },
         { "command": "rocketbrain.desktop.importDataSourceFromClipboard", "when": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip", "group": "paste@1" }
       ],
       "rocketbrain.db.explorer.objectActionsMenu": [
@@ -3141,6 +3143,7 @@
       { "command": "rocketbrain.desktop.projectStructureDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == intellij && (!inputFocus || editorTextFocus) && !inQuickOpen && !terminalFocus" },
       { "command": "rocketbrain.desktop.dataSourcesDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == datagrip && !inputFocus && !inQuickOpen && !terminalFocus && !(listFocus && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected)" },
       { "command": "rocketbrain.desktop.importDataSourceFromClipboard", "key": "ctrl+v", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.databases && listFocus && !inputFocus && !inQuickOpen" },
+      { "command": "rocketbrain.db.explorer.copyDataSource", "key": "ctrl+c", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.databases && listFocus && rocketbrain.db.explorer.profileSelected && !inputFocus && !inQuickOpen" },
       { "command": "rocketbrain.contextActions", "key": "ctrl+shift+f8 a", "mac": "cmd+shift+f8 a", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.searchEverywhere", "key": "ctrl+shift+f8 s", "mac": "cmd+shift+f8 s", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.recentFiles", "key": "ctrl+shift+f8 r", "mac": "cmd+shift+f8 r", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && workspaceFolderCount > 0" },
