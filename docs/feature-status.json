@@ -1,8 +1,52 @@
 {
-  "version": "0.290.0",
+  "version": "0.291.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01410SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.141.0",
+    "candidateDesktopVersion": "0.141.0",
+    "candidateExtensionVersion": "0.291.0",
+    "sourceChanges": [
+      "reviewed nested IntelliJ .iml collision replacement and rollback",
+      "Gradle linked-project Unlink and Relink with physical-path identity",
+      "bounded Eclipse isolated shadow JDT model prototype; not wired into product import",
+      "DataGrip same-profile SQL console file persistence",
+      "bounded MySQL/MariaDB DataGrip .idea/dataSources.xml first-open import"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "integratedFocusedSourceTestsPassed": 68,
+    "desktopFilteredWorkbenchTestsPassed": 66,
+    "realEclipseIsolatedJdtModelTestsPassed": 1,
+    "eclipseIsolatedModelProductWired": false,
+    "datagripProjectXmlSupportedProviders": ["mysql", "mariadb"],
+    "datagripProjectXmlFolderLayoutImported": false,
+    "datagripGlobalZipImportImplemented": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "277bf8aa7865e45de4683f1ad376009f209b07629bc3ad01579f93ec0742bcf1",
+      "installerSha256": "89d52e2cb2021d6e51535ad74da8afa3281787ce50b094420499e8c7f00c0c69",
+      "workbenchSha256": "b958eb182de5a1de453b9db7f7065a469e3d724e3d2356052f0f395c5ab1f5ea",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "publicCiStatusAtCandidateCreation": "pending-final-source-push",
+    "evidence": [
+      "docs/desktop-01410-source-status-20261206.md",
+      "docs/desktop-01410-package-candidate-20261206.md",
+      "docs/import-open-lifecycle-audit-141.md",
+      "docs/datagrip-project-xml-first-open-141.md",
+      "docs/eclipse-isolated-model-141.md"
+    ]
+  },
   "desktop01400SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
@@ -2761,11 +2805,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.140.0",
-    "extensionVersion": "0.290.0",
-    "scope": "reviewed-existing-source-metadata-replacement-maven-importer-jvm-gradle-link-and-real-source-set-proof-awaiting-paired-installed-input",
+    "desktopVersion": "0.141.0",
+    "extensionVersion": "0.291.0",
+    "scope": "nested-module-metadata-gradle-unlink-datagrip-project-xml-and-console-persistence-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn141": true,
     "historicalCarryForwardFieldsNotRecheckedIn140": true,
     "historicalCarryForwardFieldsNotRecheckedIn132Patch2": true,
     "historicalCarryForwardFieldsNotRecheckedIn132Patch1": true,
