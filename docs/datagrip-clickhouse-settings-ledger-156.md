@@ -63,7 +63,7 @@
 | --- | --- | --- |
 | 테이블 하위 `projections` 그룹 | 소스·헤드리스 시험 구현 | 실제 서버/설치본에서 하위 노드·권한 오류·복수 projection 확인 |
 | 더블클릭 → 읽기 전용 DDL | projection 노드의 열기 명령과 읽기 전용 문서는 소스·헤드리스 시험 구현. `system.projections.query`로 정의 조각만 표시하며 전체 `CREATE TABLE`과 추가 설정을 복원하지 않음 | 설치본에서 더블클릭 입력 자체와 원본의 문서 형식·표시 위치 대조, 실서버 정의 확인 |
-| SQL 이름 `Ctrl+B` → 정의 | **미구현** | SQL 편집기의 projection 식별자 인식과 탐색기 정의 연계 |
+| SQL 이름 `Ctrl+B` → 정의 | **소스 연결·설치본 미검증** | 저장된 ClickHouse 콘솔의 명시적 `ALTER/CREATE TABLE … PROJECTION 이름`에서 현재 소스·관찰 테이블의 읽기 전용 정의로 이동한다. 다른 SQL 문맥·실제 키 입력은 미검증. [범위](datagrip-clickhouse-projection-ctrlb-source-159.md) |
 | `Alt+F7` → 사용처 | **미구현** | projection 참조 색인 및 결과 팝업 |
 | `Shift` 두 번 → 이름 검색 | **미구현** | projection 이름을 통합 검색 색인에 포함 |
 
