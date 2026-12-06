@@ -1428,19 +1428,20 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         await pendingState.update(eclipsePendingKey(plan.root), undefined);
         return { status: 'cancelled', step: 'window', root: plan.root };
       }
+      let prepared, opened;
       try {
-        await java.prepareOriginalEclipseModel(plan.root);
-        const opened = await vscode.commands.executeCommand('vscode.openFolder',
+        prepared = await java.prepareOriginalEclipseModel(plan.root);
+        opened = await vscode.commands.executeCommand('vscode.openFolder',
           vscode.Uri.file(plan.root), { forceNewWindow: choice.newWindow });
-        if (opened === false) {
-          await pendingState.update(eclipsePendingKey(plan.root), undefined);
-          await java.cancelEclipseIsolatedModel?.(plan.root);
-          return { status: 'cancelled', step: 'open-folder', root: plan.root };
-        }
       } catch (error) {
         await pendingState.update(eclipsePendingKey(plan.root), undefined);
-        await java.cancelEclipseIsolatedModel?.(plan.root);
+        if (prepared) await java.restoreEclipseModel(plan.root, prepared.previous);
         throw error;
+      }
+      if (opened === false) {
+        await pendingState.update(eclipsePendingKey(plan.root), undefined);
+        await java.restoreEclipseModel(plan.root, prepared.previous);
+        return { status: 'cancelled', step: 'open-folder', root: plan.root };
       }
       return { status: 'opened', root: plan.root, requiresContinuation: true,
         selected: names };
@@ -1494,9 +1495,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       let opened;
       try { opened = await vscode.commands.executeCommand('vscode.openFolder',
         vscode.Uri.file(openRoot), { forceNewWindow: windowChoice.newWindow }); }
-      catch (error) { await java.cancelEclipseIsolatedModel(openRoot); throw error; }
+      catch (error) { await java.restoreEclipseModel(openRoot, prepared.previous); throw error; }
       if (opened === false) {
-        await java.cancelEclipseIsolatedModel(openRoot);
+        await java.restoreEclipseModel(openRoot, prepared.previous);
         return { status: 'cancelled', step: 'open-folder', root: openRoot };
       }
       return { status: 'opened', root: openRoot, model: 'eclipse-isolated',

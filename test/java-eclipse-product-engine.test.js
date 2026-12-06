@@ -117,6 +117,10 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal(await definition(document, { line: 0, character: 0 },
       { isCancellationRequested: false }), target);
     assert.equal(requests, 1);
+    const isolatedChoice = await java.prepareEclipseIsolatedModel(plan, root);
+    assert.equal(isolatedChoice.previous.mode, 'isolated');
+    await java.restoreEclipseModel(root, isolatedChoice.previous);
+    assert.equal(java.getState().state, 'eclipse-isolated');
     const originalChoice = await java.prepareOriginalEclipseModel(root);
     assert.equal(originalChoice.previous.mode, 'isolated');
     assert.equal(java.getState().state, 'stopped');
@@ -124,8 +128,8 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal(java.getState().state, 'eclipse-isolated');
     assert.equal(mainStarts, 0);
     assert.equal((await java.restart()).state, 'eclipse-isolated');
-    assert.equal(shadows, 3);
-    assert.equal(stops, 2);
+    assert.equal(shadows, 5);
+    assert.equal(stops, 4);
     assert.equal(mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
@@ -134,7 +138,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
   const reopened = loaded.exports.registerJavaFeatures(context, vscode);
   try {
     assert.equal((await reopened.start()).state, 'eclipse-isolated');
-    assert.equal(shadows, 4);
+    assert.equal(shadows, 6);
     assert.equal(mainStarts, 0);
     const document = { languageId: 'java', uri: uri(path.join(javaRoot, 'Usage.java')),
       version: 1, isClosed: false };
@@ -149,7 +153,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.ok(shadowText.includes(declared));
     fs.writeFileSync(shadowProject, shadowText.replace(declared, outside));
     assert.equal((await reopened.restart()).state, 'eclipse-review-required');
-    assert.equal(shadows, 4, 'changed linked resources must stop before another JDT launch');
+    assert.equal(shadows, 6, 'changed linked resources must stop before another JDT launch');
     assert.equal(mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);

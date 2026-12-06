@@ -576,6 +576,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (workspacePaths().some(item => samePath(path.resolve(item), openedRoot))) {
         await serial(() => stopNow(true));
       }
+      const previous = context.globalState.get?.(eclipseKey(openedRoot));
       const created = createEclipseIsolatedModel(reviewed, eclipseStorage);
       const record = { ...created, root: openedRoot, mode: 'isolated' };
       if (!validEclipseIsolatedModel(record, eclipseStorage, [openedRoot])) {
@@ -584,7 +585,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       await context.globalState.update(eclipseKey(openedRoot), record);
       if (workspacePaths().some(item => samePath(path.resolve(item), openedRoot)) &&
           javaModeActive() && vscode.workspace.isTrusted) await serial(startNow);
-      return { status: 'prepared', root: openedRoot, sourceRoots: record.sourceRoots.length,
+      return { status: 'prepared', root: openedRoot, previous,
+        sourceRoots: record.sourceRoots.length,
         libraries: record.libraryPaths.length };
     },
     async prepareOriginalEclipseModel(root) {

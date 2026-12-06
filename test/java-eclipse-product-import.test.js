@@ -200,3 +200,89 @@ test('Eclipse original location does not persist before final review or in Safe 
     assert.deepEqual(opened, trustStatus === 'trusted' ? [] : [f.project]);
   }
 });
+
+test('cancelled or failed Eclipse folder opening restores the prior model choice', async t => {
+  for (const location of ['original', 'isolated']) {
+    for (const opening of ['cancel', 'error', 'success']) {
+      const f = fixture(t);
+      const prior = { version: 1, mode: location === 'original' ? 'isolated' : 'original',
+        root: f.project, marker: `${location}-${opening}` };
+      let current = prior, restores = 0, prepares = 0;
+      const stored = new Map();
+      const pendingState = { get: key => stored.get(key),
+        async update(key, value) { if (value === undefined) stored.delete(key);
+          else stored.set(key, value); } };
+      const vscode = {
+        Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+        workspace: { isTrusted: true,
+          getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+        window: {
+          async showQuickPick(items, options) {
+            if (options.title === 'Eclipse Project Files') {
+              return items.find(item => item.kind === location);
+            }
+            return items[0];
+          },
+          async showWarningMessage(message) {
+            if (message === 'Review Eclipse workspace import') return 'Continue';
+            throw Error('Unexpected warning: ' + message);
+          }
+        },
+        commands: {
+          registerCommand() { return { dispose() {} }; },
+          async executeCommand(name) {
+            if (name === 'rocketbrain.desktop.projectTrustDialog') {
+              return { status: 'trusted', path: f.project };
+            }
+            if (name === 'vscode.openFolder') {
+              if (opening === 'cancel') return false;
+              if (opening === 'error') throw Error('Folder opening failed');
+              return true;
+            }
+            throw Error('Unexpected command: ' + name);
+          }
+        }
+      };
+      const java = {
+        async prepareOriginalEclipseModel(root) {
+          assert.equal(root, f.project);
+          prepares++;
+          current = { version: 1, mode: 'original', root };
+          return { status: 'prepared', root, previous: prior };
+        },
+        async prepareEclipseIsolatedModel(_plan, root) {
+          assert.equal(root, f.project);
+          prepares++;
+          current = { version: 1, mode: 'isolated', root };
+          return { status: 'prepared', root, previous: prior,
+            sourceRoots: 1, libraries: 0 };
+        },
+        async restoreEclipseModel(root, previous) {
+          assert.equal(root, f.project);
+          assert.strictEqual(previous, prior);
+          restores++;
+          current = previous;
+        }
+      };
+      const importer = registerProjectImport(vscode, { java,
+        workspaceRoots: () => [], configuredJdks: () => [], pendingState,
+        autoResume: false, async resyncProject() {
+          throw Error('Folder opening must finish before Java synchronization.');
+        } });
+      t.after(() => importer.dispose());
+      const operation = importer.openProject({ uri: vscode.Uri.file(f.projectFile) });
+      if (opening === 'error') await assert.rejects(operation, /Folder opening failed/);
+      else {
+        const result = await operation;
+        assert.equal(result.status, opening === 'cancel' ? 'cancelled' : 'opened');
+      }
+      assert.equal(prepares, 1);
+      assert.equal(restores, opening === 'success' ? 0 : 1);
+      if (opening === 'success') assert.equal(current.mode, location);
+      else {
+        assert.strictEqual(current, prior);
+        assert.equal(stored.size, 0);
+      }
+    }
+  }
+});
