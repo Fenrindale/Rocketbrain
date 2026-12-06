@@ -3,6 +3,17 @@
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "observationHarness154": {
+    "date": "2026-12-06",
+    "status": "headless-verified-original-and-installed-input-pending",
+    "exactAfterWindowIdentity": true,
+    "ctrlClickRequiresRecentSealedControlHover": true,
+    "focusedSyntheticTestsPassed": 23,
+    "originalInstalledInputAccepted": 0,
+    "rocketbrainInstalledInputAccepted": 0,
+    "evidence": ["docs/clean-room-cli-paired-observation.md",
+      "docs/java-ctrl-click-installed-settings-audit-154.md"]
+  },
   "censusAudit151": {
     "date": "2026-12-06",
     "status": "requirements-census-and-installed-pairing-incomplete",

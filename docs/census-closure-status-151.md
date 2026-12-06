@@ -14,7 +14,7 @@
 | [키맵 범위](keymap-complete-scope-audit-20261202.md) | 400개는 공식 Windows 요약표에서 선정한 집합. 전체 설치본 기본 키맵 분모는 미확정 | Settings → Keymap의 전체 할당·포커스·마우스 입력을 조사하고 원본/설치본에서 재생 |
 | [DataGrip 공급자](datagrip-provider-stages-139.md) | 51개 공급자의 설정·탐색·SQL·그리드는 별개 단계 | DBMS별 단계와 지원 범위를 실제 서버·설치본으로 확인. JDBC 연결만으로 공급자 완료 처리하지 않음 |
 
-우선 수락 순서는 사용자가 직접 보고한 `IDEA-015` Java Ctrl+클릭, `IMP-017`~`IMP-024` Enterprise 가져오기, `IDEA-001` 프로젝트/메인 화면, `DG-003` 공급자 단계, `DG-095`·`DG-096` DataGrip 화면·입력이다. [등록본과 새 후보의 Ctrl+클릭 정적 비교](java-ctrl-click-headless-audit-151.md)는 실패 원인 확정이나 설치본 수락이 아니다.
+우선 수락 순서는 사용자가 직접 보고한 `IDEA-015` Java Ctrl+클릭, `IMP-017`~`IMP-024` Enterprise 가져오기, `IDEA-001` 프로젝트/메인 화면, `DG-003` 공급자 단계, `DG-095`·`DG-096` DataGrip 화면·입력이다. [등록본과 새 후보의 Ctrl+클릭 정적 비교](java-ctrl-click-headless-audit-151.md)와 [등록본 사용자 설정 점검](java-ctrl-click-installed-settings-audit-154.md)은 실패 원인 확정이나 설치본 수락이 아니다.
 
 현재 원장에 연결할 세부 계약은 [Enterprise Clone 9개 분기](idea-enterprise-clone-contracts-152.md), [DataGrip 팝업·탐색기 8개 분기](datagrip-popup-and-explorer-contract-delta-152.md), [IntelliJ 화면·탐색 7개 관문](idea-ui-official-contract-delta-152.md)에 제안으로 기록했다. 소스의 [Enterprise 실복제·JDT 검사](source-149-enterprise-headless-20261206.md)는 설치본 화면 관문을 수락하지 않는다.
 
