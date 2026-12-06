@@ -327,6 +327,74 @@
 
 .monaco-workbench.rb-workbench .rb-home-recent-path { font-size: 11px; }
 
+.monaco-workbench.rb-workbench .rb-home-group {
+	display: flex;
+	flex-direction: column;
+}
+.monaco-workbench.rb-workbench .rb-home-group-header {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.monaco-workbench.rb-workbench :is(.rb-home-group-toggle, .rb-home-group-more) {
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-home-group-toggle {
+	flex: 1;
+	min-width: 0;
+	padding: 7px 8px;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-home-group-more { padding: 4px 9px; }
+.monaco-workbench.rb-workbench :is(.rb-home-group-toggle, .rb-home-group-more):hover {
+	background: var(--vscode-list-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-home-group-members { padding-left: 14px; }
+.monaco-workbench.rb-workbench .rb-home-group-members[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-home-recent-menu { width: 218px; }
+.monaco-workbench.rb-workbench .rb-home-group-dialog {
+	width: min(440px, 100%);
+	height: auto;
+	min-height: 0;
+	padding: 22px;
+	gap: 15px;
+}
+.monaco-workbench.rb-workbench .rb-home-group-dialog h2 { margin: 0; font-size: 17px; }
+.monaco-workbench.rb-workbench .rb-home-group-name {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 8px;
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font: inherit;
+}
+.monaco-workbench.rb-workbench .rb-home-group-error {
+	min-height: 16px;
+	margin: 0;
+	color: var(--vscode-errorForeground);
+}
+.monaco-workbench.rb-workbench .rb-home-group-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.monaco-workbench.rb-workbench .rb-home-group-footer button {
+	padding: 7px 14px;
+	border: 1px solid var(--rb-border);
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+	cursor: pointer;
+}
+
 .monaco-workbench.rb-workbench .rb-home-settings-footer {
 	position: absolute;
 	left: 0;

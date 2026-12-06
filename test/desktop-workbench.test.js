@@ -4965,6 +4965,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
+    dispose: () => instance.dispose(),
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
@@ -10024,6 +10025,147 @@ test('Home repairs a moved local recent project only after the replacement opens
   assert.equal(entries[0].label, 'Orders');
   assert.equal(descendants(workbench.homeSidebar)
     .find(element => element.className === 'rb-home-recent-path').textContent, 'C:\\new\\orders');
+});
+
+test('IntelliJ Home groups recent projects from their context menu and opens every group member in a new window', async () => {
+  const uri = name => ({ scheme: 'file', fsPath: `C:\\Projects\\${name}`, path: `/C:/Projects/${name}`,
+    toString: () => `file:///C:/Projects/${name}` });
+  const first = uri('Orders'), second = uri('Billing'), third = uri('Inventory');
+  const profileStorage = new Map();
+  const opened = [];
+  const options = { profileStorage, recentProjects: [
+    { folderUri: first, label: 'Orders' }, { folderUri: second, label: 'Billing' },
+    { folderUri: third, label: 'Inventory' }],
+    externalCommands: { 'rocketbrain.java.openProject': argument => { opened.push(argument); return { status: 'opened' }; } } };
+  const workbench = createWorkbench('intellij', false, 0, [], options);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const project = label => descendants(workbench.homeSidebar)
+    .find(element => element.className === 'rb-home-recent-name' && element.textContent === label)?.parentElement;
+  const menuButton = label => descendants(descendants(workbench.root)
+    .find(element => element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+    .find(element => element.tag === 'button' && element.textContent === label);
+  const context = label => project(label).listeners.get('contextmenu')({ clientX: 300, clientY: 240,
+    preventDefault() {}, stopPropagation() {} });
+  await flush();
+  context('Orders');
+  menuButton('New Project Group').click(); await flush();
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-home-group-dialog');
+  assert.equal(dialog.attributes.get('aria-label'), 'Create New Project Group');
+  const name = dialog.querySelector('.rb-home-group-name');
+  name.value = 'Services';
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  assert.equal(descendants(workbench.root).some(element => element.className === 'rb-clone-dialog rb-home-group-dialog'), false);
+  assert.equal(descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group').attributes.get('aria-label'), 'Services');
+  context('Orders');
+  assert.equal(menuButton('Move to Group'), undefined, 'a group member has no empty destination submenu');
+  context('Billing');
+  menuButton('Move to Group').click(); await flush();
+  menuButton('Services').click(); await flush();
+  const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.homeRecentGroups.v1'));
+  assert.equal(saved.length, 1);
+  assert.deepEqual(saved[0].projectKeys, ['|file:///C:/Projects/Orders', '|file:///C:/Projects/Billing']);
+  assert.equal(descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-members').children.length, 2);
+  descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-more')
+    .listeners.get('click')({ clientX: 350, clientY: 220 });
+  menuButton('All Projects in Group').click();
+  await flush(); await flush();
+  assert.deepEqual(opened.map(value => [value.uri.fsPath, value.openInNewWindow]), [
+    [first.fsPath, true], [second.fsPath, true] ]);
+  const restored = createWorkbench('intellij', false, 0, [], options);
+  await flush();
+  assert.equal(descendants(restored.homeSidebar).find(element => element.className === 'rb-home-group-members').children.length, 2);
+  const search = descendants(restored.homeSidebar).find(element => element.className === 'rb-home-search');
+  search.value = 'Services'; search.listeners.get('input')();
+  assert.equal(descendants(restored.homeSidebar).find(element => element.className === 'rb-home-group-members').children.length, 2,
+    'Searching a group name shows all its recent members');
+  search.value = 'Billing'; search.listeners.get('input')();
+  assert.equal(descendants(restored.homeSidebar).find(element => element.className === 'rb-home-group-members').children.length, 1);
+});
+
+test('IntelliJ Home group cancellation and ungroup leave recent project history intact', async () => {
+  const folderUri = { scheme: 'file', fsPath: 'C:\\Projects\\Orders', path: '/C:/Projects/Orders',
+    toString: () => 'file:///C:/Projects/Orders' };
+  const profileStorage = new Map();
+  let entries = [{ folderUri, label: 'Orders' }];
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    profileStorage, workspacesService: {
+      onDidChangeRecentlyOpened: () => ({ dispose() {} }),
+      getRecentlyOpened: async () => ({ workspaces: entries, files: [] }),
+      removeRecentlyOpened: async uris => { entries = entries.filter(entry => !uris.includes(entry.folderUri)); },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await flush();
+  const recent = () => descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-recent');
+  const context = () => recent().listeners.get('contextmenu')({ clientX: 50, clientY: 75,
+    preventDefault() {}, stopPropagation() {} });
+  const item = label => descendants(descendants(workbench.root)
+    .find(element => element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+    .find(element => element.tag === 'button' && element.textContent === label);
+  context(); item('New Project Group').click(); await flush();
+  let dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-home-group-dialog');
+  assert.equal(workbench.root.ownerDocument.activeElement, dialog.querySelector('.rb-home-group-name'));
+  dialog.querySelector('.rb-home-group-name').value = 'Team';
+  descendants(dialog).find(element => element.textContent === 'Cancel').click();
+  assert.equal(profileStorage.has('rocketbrain.workbench.homeRecentGroups.v1'), false);
+  assert.equal(workbench.root.ownerDocument.activeElement,
+    descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-search'));
+  context(); item('New Project Group').click(); await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-home-group-dialog');
+  dialog.querySelector('.rb-home-group-name').value = 'Team';
+  descendants(dialog).find(element => element.textContent === 'OK').click();
+  assert.equal(descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group').attributes.get('aria-label'), 'Team');
+  descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-more')
+    .listeners.get('click')({ clientX: 350, clientY: 220 });
+  item('Ungroup Projects').click(); await flush();
+  assert.equal(descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group'), undefined);
+  assert.equal(recent().querySelector('.rb-home-recent-name').textContent, 'Orders');
+  assert.deepEqual(JSON.parse(profileStorage.get('rocketbrain.workbench.homeRecentGroups.v1')), []);
+  context();
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {} });
+  assert.equal(workbench.root.ownerDocument.activeElement, recent());
+  context(); item('Remove from Recent Projects').click(); await flush(); await flush();
+  assert.deepEqual(entries, []);
+  assert.equal(recent(), undefined);
+  const another = createWorkbench('intellij', false, 0, [], {
+    recentProjects: [{ folderUri, label: 'Orders' }] });
+  await flush();
+  descendants(another.homeSidebar).find(element => element.className === 'rb-home-recent')
+    .listeners.get('contextmenu')({ clientX: 50, clientY: 75, preventDefault() {}, stopPropagation() {} });
+  descendants(descendants(another.root).find(element =>
+    element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+    .find(element => element.textContent === 'New Project Group').click();
+  await flush();
+  assert.ok(descendants(another.root).some(element => element.className === 'rb-clone-dialog rb-home-group-dialog'));
+  another.dispose();
+  assert.equal(descendants(another.root).some(element => element.className === 'rb-clone-dialog rb-home-group-dialog'), false);
+});
+
+test('IntelliJ Home retains grouped recent projects past the first 50 and restores over 100 members', async () => {
+  const recentProjects = Array.from({ length: 101 }, (_, index) => {
+    const name = `Project${index + 1}`;
+    const folderUri = { scheme: 'file', fsPath: `C:\\Projects\\${name}`, path: `/C:/Projects/${name}`,
+      toString: () => `file:///C:/Projects/${name}` };
+    return { folderUri, label: name };
+  });
+  const profileStorage = new Map([['rocketbrain.workbench.homeRecentGroups.v1', JSON.stringify([{
+    name: 'Services', expanded: true,
+    projectKeys: recentProjects.map(entry => `|${entry.folderUri.toString()}`),
+  }])]]);
+  const opened = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, recentProjects,
+    externalCommands: { 'rocketbrain.java.openProject': argument => { opened.push(argument); return { status: 'opened' }; } } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await flush();
+  assert.equal(descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-members').children.length, 101);
+  descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-more')
+    .listeners.get('click')({ clientX: 350, clientY: 220 });
+  descendants(descendants(workbench.root).find(element =>
+    element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+    .find(element => element.textContent === 'All Projects in Group').click();
+  for (let index = 0; index < 3; index++) await flush();
+  assert.equal(opened.length, 101);
+  assert.equal(opened.at(-1).uri.fsPath, recentProjects.at(-1).folderUri.fsPath);
+  assert.ok(opened.every(argument => argument.openInNewWindow === true));
 });
 
 test('empty Java Home quick actions open Markdown, file, terminal, Plugins, and Theme routes', async () => {

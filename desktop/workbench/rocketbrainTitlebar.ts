@@ -134,6 +134,43 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 ];
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
+const homeRecentGroupsStorageKey = 'rocketbrain.workbench.homeRecentGroups.v1';
+interface HomeRecentProject {
+	label: string;
+	path: string;
+	uri: URI;
+	remoteAuthority?: string;
+	workspaceFile: boolean;
+}
+interface HomeRecentGroup {
+	name: string;
+	projectKeys: string[];
+	expanded: boolean;
+}
+function homeRecentKey(recent: HomeRecentProject): string {
+	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
+}
+function readHomeRecentGroups(raw: string | null | undefined): HomeRecentGroup[] {
+	if (!raw) return [];
+	try {
+		const saved: unknown = JSON.parse(raw);
+		if (!Array.isArray(saved)) return [];
+		const names = new Set<string>();
+		const assigned = new Set<string>();
+		return saved.slice(0, 500).flatMap((item): HomeRecentGroup[] => {
+			if (!item || typeof item !== 'object') return [];
+			const group = item as Partial<HomeRecentGroup>;
+			const name = typeof group.name === 'string' ? group.name.trim() : '';
+			const normalized = name.toLocaleLowerCase();
+			if (!name || name.length > 80 || names.has(normalized) || !Array.isArray(group.projectKeys)) return [];
+			names.add(normalized);
+			const keys = [...new Set(group.projectKeys.filter((key): key is string =>
+				typeof key === 'string' && key.length > 1 && key.length <= 2048 && !assigned.has(key)))].slice(0, 500);
+			for (const key of keys) assigned.add(key);
+			return [{ name, projectKeys: keys, expanded: group.expanded !== false }];
+		});
+	} catch { return []; }
+}
 const projectRemovedFromSidebarStorageKey = 'rocketbrain.workbench.projectRemovedFromSidebar.v1';
 const projectViews = [
 	{ id: 'project', label: 'Project' },
@@ -1249,7 +1286,10 @@ class RocketbrainWorkbench {
 	private databaseQuickStart: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
-	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string; workspaceFile: boolean }[] = [];
+	private homeRecents: HomeRecentProject[] = [];
+	private homeRecentGroups: HomeRecentGroup[] = [];
+	private closeHomeRecentMenu: (() => void) | undefined;
+	private closeHomeRecentGroupDialog: (() => void) | undefined;
 	private homeRefresh = 0;
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
@@ -1519,6 +1559,8 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
+		try { this.homeRecentGroups = readHomeRecentGroups(layoutStorage?.getItem(homeRecentGroupsStorageKey)); }
+		catch { this.homeRecentGroups = []; }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
@@ -1847,6 +1889,8 @@ class RocketbrainWorkbench {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
 			this.closeMainGearMenu?.();
+			this.closeHomeRecentMenu?.();
+			this.closeHomeRecentGroupDialog?.();
 			this.root.classList.remove('rb-workbench');
 			this.root.classList.remove('rb-main-menu-hamburger');
 			this.root.classList.remove('rb-main-menu-merge');
@@ -7897,7 +7941,7 @@ class RocketbrainWorkbench {
 		try {
 			const opened = await this.workspaces.getRecentlyOpened();
 			if (this.disposed || refresh !== this.homeRefresh) return;
-			this.homeRecents = opened.workspaces.slice(0, 50).map(recent => {
+			this.homeRecents = opened.workspaces.slice(0, 500).map(recent => {
 				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
 				const path = uri.fsPath || uri.path;
 				const name = path.split(/[\\/]/).filter(Boolean).at(-1) || uri.toString();
@@ -7913,16 +7957,16 @@ class RocketbrainWorkbench {
 		}
 	}
 
-	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
+	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean },
+		newWindow = false): Promise<void> {
 		return this.hostService.openWindow([
 			recent.workspaceFile ? { workspaceUri: recent.uri } : { folderUri: recent.uri }
-		], { remoteAuthority: recent.remoteAuthority || null });
+		], { remoteAuthority: recent.remoteAuthority || null, ...(newWindow && { forceNewWindow: true }) });
 	}
 
-	private async openHomeRecent(recent: { label: string; path: string; uri: URI;
-		remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
+	private async openHomeRecent(recent: HomeRecentProject, newWindow = false): Promise<void> {
 		if (recent.remoteAuthority) {
-			await this.openRemoteRecentProject(recent);
+			await this.openRemoteRecentProject(recent, newWindow);
 			return;
 		}
 		if (recent.uri.scheme !== 'file') {
@@ -7930,14 +7974,14 @@ class RocketbrainWorkbench {
 			return;
 		}
 		if (recent.workspaceFile) {
-			await this.commands.executeCommand('vscode.openFolder', recent.uri);
+			await this.commands.executeCommand('vscode.openFolder', recent.uri, ...(newWindow ? [true] : []));
 			return;
 		}
 		const first = await this.commands.executeCommand<{ status?: string; root?: string }>(
-			'rocketbrain.java.openProject', { uri: recent.uri, origin: 'recent' });
+			'rocketbrain.java.openProject', { uri: recent.uri, origin: 'recent', ...(newWindow && { openInNewWindow: true }) });
 		if (first?.status !== 'missing') return;
 		const replacement = await this.commands.executeCommand<{ status?: string; root?: string }>(
-			'rocketbrain.java.openProject', { repairMissingRecent: true });
+			'rocketbrain.java.openProject', { repairMissingRecent: true, ...(newWindow && { openInNewWindow: true }) });
 		if (!replacement || !['opened', 'imported'].includes(replacement.status || '') ||
 			typeof replacement.root !== 'string') return;
 		const newUri = URI.file(replacement.root);
@@ -7945,8 +7989,192 @@ class RocketbrainWorkbench {
 		const unchanged = isWindows
 			? newUri.toString().toLowerCase() === recent.uri.toString().toLowerCase()
 			: newUri.toString() === recent.uri.toString();
-		if (!unchanged) await this.workspaces.removeRecentlyOpened([recent.uri]);
+		if (!unchanged) {
+			await this.workspaces.removeRecentlyOpened([recent.uri]);
+			const oldKey = homeRecentKey(recent);
+			for (const group of this.homeRecentGroups) {
+				group.projectKeys = group.projectKeys.map(key => key === oldKey ? `|${newUri.toString()}` : key);
+			}
+			this.saveHomeRecentGroups();
+		}
 		await this.refreshHomeRecents();
+	}
+
+	private saveHomeRecentGroups(): void {
+		try { this.layoutStorage?.setItem(homeRecentGroupsStorageKey, JSON.stringify(this.homeRecentGroups)); }
+		catch { /* Groups remain usable in this window when storage is unavailable. */ }
+		this.renderHomeRecents();
+	}
+
+	private moveHomeRecentToGroup(recent: HomeRecentProject, target?: HomeRecentGroup): void {
+		const key = homeRecentKey(recent);
+		for (const group of this.homeRecentGroups) {
+			group.projectKeys = group.projectKeys.filter(item => item !== key);
+		}
+		if (target) target.projectKeys.push(key);
+		this.saveHomeRecentGroups();
+	}
+
+	private showHomeRecentMenu(point: { x: number; y: number },
+		items: { label: string; run: () => void | Promise<void> }[], returnFocus?: HTMLElement): void {
+		this.closeHomeRecentMenu?.();
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-home-recent-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Recent project actions');
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeHomeRecentMenu === close) this.closeHomeRecentMenu = undefined;
+			if (returnFocus && (this.root.contains(returnFocus) || this.homeSidebar?.contains(returnFocus))) returnFocus.focus();
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button')];
+				const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+				buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+			}
+		};
+		for (const item of items) {
+			const button = this.element('button', 'rb-tool-window-context-item');
+			button.type = 'button'; button.setAttribute('role', 'menuitem');
+			button.textContent = item.label;
+			button.addEventListener('click', () => {
+				close();
+				void Promise.resolve().then(item.run).catch(error => this.notifications.error(error));
+			});
+			menu.append(button);
+		}
+		menu.style.left = `${Math.max(8, Math.min(point.x, window.innerWidth - 226))}px`;
+		menu.style.top = `${Math.max(8, Math.min(point.y, window.innerHeight - items.length * 30 - 12))}px`;
+		this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeHomeRecentMenu = close;
+		(menu.firstElementChild as HTMLElement | null)?.focus();
+	}
+
+	private createHomeRecentGroup(recent: HomeRecentProject): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-home-group-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-home-group-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Create New Project Group');
+		const title = this.element('h2', ''); title.textContent = 'Create New Project Group';
+		const input = this.element('input', 'rb-home-group-name');
+		input.type = 'text'; input.maxLength = 80; input.placeholder = 'Group name';
+		input.setAttribute('aria-label', 'Group name');
+		const error = this.element('p', 'rb-home-group-error'); error.setAttribute('role', 'status');
+		const footer = this.element('div', 'rb-home-group-footer');
+		const ok = this.element('button', ''); ok.type = 'button'; ok.textContent = 'OK';
+		const cancel = this.element('button', ''); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const close = () => {
+			backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined;
+			if (this.closeHomeRecentGroupDialog === close) this.closeHomeRecentGroupDialog = undefined;
+			if (previous && this.root.contains(previous)) previous.focus();
+			else this.homeSearch?.focus();
+		};
+		const create = () => {
+			const name = input.value.trim();
+			if (!name) { error.textContent = 'Enter a group name.'; return; }
+			if (this.homeRecentGroups.some(group => group.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+				error.textContent = 'A project group with this name already exists.'; return;
+			}
+			const group: HomeRecentGroup = { name, projectKeys: [], expanded: true };
+			this.homeRecentGroups.push(group);
+			this.moveHomeRecentToGroup(recent, group);
+			close();
+		};
+		ok.addEventListener('click', create);
+		cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'Enter' && event.target === input) { event.preventDefault(); create(); }
+			else if (event.key === 'Tab') {
+				const fields = [input, ok, cancel];
+				const index = fields.findIndex(field => field === document.activeElement);
+				if (index >= 0 && (event.shiftKey ? index === 0 : index === fields.length - 1)) {
+					event.preventDefault(); fields[event.shiftKey ? fields.length - 1 : 0].focus();
+				}
+			}
+		});
+		backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) close(); });
+		footer.append(ok, cancel); dialog.append(title, input, error, footer); backdrop.append(dialog);
+		this.root.append(backdrop); this.closeDialog = close; this.closeHomeRecentGroupDialog = close; input.focus();
+	}
+
+	private showHomeProjectMenu(recent: HomeRecentProject, point: { x: number; y: number },
+		returnFocus?: HTMLElement): void {
+		const key = homeRecentKey(recent);
+		const current = this.homeRecentGroups.find(group => group.projectKeys.includes(key));
+		const items: { label: string; run: () => void | Promise<void> }[] = [
+			{ label: 'New Project Group', run: () => this.createHomeRecentGroup(recent) },
+		];
+		if (this.homeRecentGroups.some(group => group !== current)) {
+			items.push({ label: 'Move to Group', run: () => {
+				this.showHomeRecentMenu(point, [
+					{ label: 'Back', run: () => this.showHomeProjectMenu(recent, point, returnFocus) },
+					...this.homeRecentGroups.filter(group => group !== current).map(group => ({
+						label: group.name, run: () => this.moveHomeRecentToGroup(recent, group)
+					})),
+				], returnFocus);
+			} });
+		}
+		if (current) items.push({ label: 'Ungroup', run: () => this.moveHomeRecentToGroup(recent) });
+		items.push({ label: 'Remove from Recent Projects', run: async () => {
+			await this.workspaces.removeRecentlyOpened([recent.uri]);
+			this.moveHomeRecentToGroup(recent);
+			await this.refreshHomeRecents();
+		} });
+		this.showHomeRecentMenu(point, items, returnFocus);
+	}
+
+	private showHomeGroupMenu(group: HomeRecentGroup, point: { x: number; y: number },
+		returnFocus?: HTMLElement): void {
+		const items: { label: string; run: () => void | Promise<void> }[] = [
+			{ label: 'All Projects in Group', run: async () => {
+				const projects = group.projectKeys.map(key => this.homeRecents.find(recent => homeRecentKey(recent) === key))
+					.filter((recent): recent is HomeRecentProject => !!recent);
+				for (const project of projects) await this.openHomeRecent(project, true);
+			} },
+		];
+		const otherGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+		if (otherGroups.length) items.push({ label: 'Move Projects to Group', run: () => {
+			this.showHomeRecentMenu(point, [
+				{ label: 'Back', run: () => this.showHomeGroupMenu(group, point, returnFocus) },
+				...otherGroups.map(target => ({ label: target.name, run: () => {
+					for (const key of group.projectKeys) {
+						if (!target.projectKeys.includes(key)) target.projectKeys.push(key);
+					}
+					this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+					this.saveHomeRecentGroups();
+				} })),
+			], returnFocus);
+		} });
+		items.push({ label: 'Ungroup Projects', run: () => {
+			this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+			this.saveHomeRecentGroups();
+		} });
+		items.push({ label: 'Remove from Recent Projects', run: async () => {
+			const opened = await this.workspaces.getRecentlyOpened();
+			const selected = opened.workspaces.filter(recent => {
+				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
+				return group.projectKeys.includes(`${recent.remoteAuthority || ''}|${uri.toString()}`);
+			}).map(recent => 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath);
+			if (selected.length) await this.workspaces.removeRecentlyOpened(selected);
+			this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+			this.saveHomeRecentGroups();
+			await this.refreshHomeRecents();
+		} });
+		this.showHomeRecentMenu(point, items, returnFocus);
 	}
 
 	private renderHomeRecents(): void {
@@ -7954,9 +8182,9 @@ class RocketbrainWorkbench {
 		if (!list) return;
 		while (list.firstElementChild) list.firstElementChild.remove();
 		const query = this.homeSearch?.value.trim().toLocaleLowerCase() || '';
-		const matches = this.homeRecents.filter(recent =>
-			`${recent.label} ${recent.path}`.toLocaleLowerCase().includes(query));
-		for (const recent of matches) {
+		const matches = (recent: HomeRecentProject) =>
+			`${recent.label} ${recent.path}`.toLocaleLowerCase().includes(query);
+		const appendProject = (recent: HomeRecentProject, parent: HTMLElement) => {
 			const button = this.element('button', 'rb-home-recent');
 			button.type = 'button';
 			button.title = recent.remoteAuthority ? `${recent.path} · Open from Recent Projects` : recent.path;
@@ -7971,9 +8199,42 @@ class RocketbrainWorkbench {
 					.catch(error => this.notifications.error(error))
 					.finally(() => { button.disabled = false; });
 			});
-			list.append(button);
+			button.addEventListener('contextmenu', event => {
+				event.preventDefault(); event.stopPropagation();
+				this.showHomeProjectMenu(recent, { x: event.clientX, y: event.clientY }, button);
+			});
+			parent.append(button);
+		};
+		const grouped = new Set<string>();
+		for (const group of this.homeRecentGroups) {
+			const members = group.projectKeys.map(key => this.homeRecents.find(recent => homeRecentKey(recent) === key))
+				.filter((recent): recent is HomeRecentProject => !!recent);
+			for (const recent of members) grouped.add(homeRecentKey(recent));
+			const visible = query && !group.name.toLocaleLowerCase().includes(query)
+				? members.filter(matches) : members;
+			if (query && !visible.length) continue;
+			const section = this.element('section', 'rb-home-group');
+			section.setAttribute('aria-label', group.name);
+			const header = this.element('div', 'rb-home-group-header');
+			const toggle = this.element('button', 'rb-home-group-toggle'); toggle.type = 'button';
+			toggle.textContent = `${query || group.expanded ? '▾' : '▸'} ${group.name} (${members.length})`;
+			toggle.setAttribute('aria-expanded', String(!!query || group.expanded));
+			const children = this.element('div', 'rb-home-group-members');
+			children.hidden = !query && !group.expanded;
+			toggle.addEventListener('click', () => {
+				group.expanded = !group.expanded; this.saveHomeRecentGroups();
+			});
+			const more = this.element('button', 'rb-home-group-more'); more.type = 'button';
+			more.textContent = '⋯'; more.setAttribute('aria-label', `${group.name} group options`);
+			more.addEventListener('click', event => this.showHomeGroupMenu(group,
+				{ x: event.clientX, y: event.clientY }, more));
+			header.append(toggle, more);
+			for (const recent of visible) appendProject(recent, children);
+			section.append(header, children); list.append(section);
 		}
-		if (!matches.length) {
+		const ungrouped = this.homeRecents.filter(recent => !grouped.has(homeRecentKey(recent)) && matches(recent));
+		for (const recent of ungrouped) appendProject(recent, list);
+		if (!list.children.length) {
 			const empty = this.element('p', 'rb-home-empty');
 			empty.textContent = query ? 'No matching projects' : 'No recent projects';
 			list.append(empty);
