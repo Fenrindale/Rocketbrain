@@ -340,8 +340,9 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   });
 }
 
-// A session owns exactly one JVM and JDBC connection. Requests are serialized,
-// read-only, bounded, and rolled back by the worker before the next request.
+// A session owns exactly one JVM and JDBC connection. Requests are serialized
+// and bounded. Transactional drivers are rolled back before the next request;
+// ClickHouse is auto-commit only and requires a least-privilege database account.
 async function openJdbcSession({ javaHome, profile, credential, signal }) {
   if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');

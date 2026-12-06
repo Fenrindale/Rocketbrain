@@ -42,7 +42,7 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                     DatabaseMetaData metadata = connection.getMetaData();
                     readOnly(connection, metadata);
                     try { catalog(connection, metadata); }
-                    finally { connection.rollback(); }
+                    finally { rollbackReadOnly(connection, metadata); }
                     while (true) {
                         String operation = in.readLine();
                         if (operation == null) break;
@@ -63,11 +63,11 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                         } catch (Exception | LinkageError error) {
                             emit("E", "JDBC0");
                         } finally {
-                            try { connection.rollback(); }
+                            try { rollbackReadOnly(connection, metadata); }
                             catch (SQLException error) { break; }
                         }
                     }
-                    connection.rollback();
+                    rollbackReadOnly(connection, metadata);
                 }
             }
         } catch (SQLException error) {

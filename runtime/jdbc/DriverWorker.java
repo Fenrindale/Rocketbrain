@@ -211,8 +211,21 @@ class DriverWorker {
         return "postgresql".equals(metadata.getDatabaseProductName().toLowerCase(Locale.ROOT));
     }
 
+    static boolean isClickHouse(DatabaseMetaData metadata) throws SQLException {
+        return "clickhouse".equals(metadata.getDatabaseProductName().toLowerCase(Locale.ROOT));
+    }
+
+    static void rollbackReadOnly(Connection connection, DatabaseMetaData metadata) throws SQLException {
+        // ClickHouse JDBC v2 is auto-commit only and rejects rollback().
+        if (!isClickHouse(metadata)) connection.rollback();
+    }
+
     static void readOnly(Connection connection, DatabaseMetaData metadata) throws Exception {
         String product = metadata.getDatabaseProductName().toLowerCase(Locale.ROOT);
+        // ClickHouse JDBC v2 treats setReadOnly as a hint and rejects
+        // setAutoCommit(false). The ClickHouse dialog restricts its console
+        // syntax; use a least-privilege database account as well.
+        if (product.equals("clickhouse")) return;
         // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver.
         // The host accepts one bounded SELECT and rolls this transaction back.
         if (product.equals("microsoft sql server")) {
@@ -360,7 +373,7 @@ class DriverWorker {
                 }
                 emit("D", Boolean.toString(rows > maxRows));
             } finally { ACTIVE.set(null); }
-        } finally { connection.rollback(); }
+        } finally { rollbackReadOnly(connection, metadata); }
     }
 
     private static SQLException planScope() {
