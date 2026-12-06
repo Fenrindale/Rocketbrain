@@ -89,7 +89,9 @@ class ProjectTree {
     this.specialFilesChanges = undefined;
     this.javaScratchSource = undefined;
     this.javaScratchChanges = undefined;
+    this.javaScratchMigrationWarned = false;
     this.activateCommand = 'vscode.open';
+    this.specialActivateCommand = 'rocketbrain.project.activateSpecial';
     this.libraryOpenCommand = 'rocketbrain.project.openLibraryEntry';
     this.libraryIndex = new Map();
     this.memberState = new Map();
@@ -128,6 +130,7 @@ class ProjectTree {
   setJavaScratchSource(source) {
     this.javaScratchChanges?.dispose();
     this.javaScratchSource = source;
+    this.javaScratchMigrationWarned = false;
     this.javaScratchChanges = source?.onDidChangeScratch?.(() => {
       if (!this.disposed) this.events.fire();
     });
@@ -140,6 +143,8 @@ class ProjectTree {
     row.id = 'rocketbrain.project.specialFiles';
     row.kind = 'special';
     row.nodeKind = 'specialFiles';
+    row.viewMode = 'project';
+    row.specialFilesProvider = this.specialFilesProvider;
     row.contextValue = 'rocketbrain.dbFiles.special';
     row.parent = parent;
     return row;
@@ -148,28 +153,49 @@ class ProjectTree {
   specialFilesChild(row, parent) {
     const item = Object.assign(new this.vscode.TreeItem(row.label, row.collapsibleState), row);
     item.nodeKind = 'specialFiles';
+    item.viewMode = 'project';
+    item.specialFilesProvider = parent.specialFilesProvider;
     item.parent = parent;
-    if (item.command?.arguments?.[0] === row) {
-      item.command = { ...item.command, arguments: [item, ...item.command.arguments.slice(1)] };
-    }
+    if (['file', 'console'].includes(item.kind) && item.resourceUri) item.command = {
+      command: this.specialActivateCommand, title: 'Open Scratch or Console', arguments: [item]
+    };
     return item;
   }
 
   async specialFilesChildren(parent) {
-    const rows = (await this.specialFilesProvider?.getChildren(parent) || [])
+    const active = () => !this.disposed && this.viewMode === 'project' &&
+      this.options.scratchesAndConsoles && this.specialFilesProvider &&
+      parent?.specialFilesProvider === this.specialFilesProvider;
+    if (!active()) return [];
+    const rows = (await this.specialFilesProvider.getChildren(parent) || [])
       .map(row => this.specialFilesChild(row, parent));
+    if (!active()) return [];
     if (parent.kind !== 'scratches' || !this.javaScratchSource) return rows;
+    if (this.vscode.workspace.isTrusted && this.javaScratchSource.migrateScratches) {
+      try { await this.javaScratchSource.migrateScratches(); }
+      catch (error) {
+        if (!this.javaScratchMigrationWarned) {
+          this.javaScratchMigrationWarned = true;
+          void Promise.resolve(this.vscode.window.showWarningMessage?.(
+            'Java scratch files could not be copied to shared storage: ' + error.message)).catch(() => {});
+        }
+      }
+    }
+    if (!active()) return [];
     const scratchUris = await this.javaScratchSource.listScratchFiles();
+    if (!active()) return [];
     const javaRows = scratchUris.map(uri => {
       const row = new this.vscode.TreeItem(path.basename(uri.fsPath),
         this.vscode.TreeItemCollapsibleState.None);
       row.id = uri.toString();
       row.kind = 'file';
       row.nodeKind = 'specialFiles';
+      row.viewMode = 'project';
+      row.specialFilesProvider = parent.specialFilesProvider;
       row.contextValue = 'rocketbrain.project.javaScratch';
       row.resourceUri = uri;
       row.parent = parent;
-      row.command = { command: 'vscode.open', title: 'Open Java Scratch', arguments: [uri] };
+      row.command = { command: this.specialActivateCommand, title: 'Open Java Scratch', arguments: [row] };
       return row;
     });
     return [...rows, ...javaRows].sort((left, right) => String(left.label).localeCompare(String(right.label)));

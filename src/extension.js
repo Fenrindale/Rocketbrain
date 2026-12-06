@@ -140,7 +140,7 @@ async function activate(context) {
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
-  if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.provider);
+  if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
     { getMode: () => workspaceMode });
   require('./db/todo-vscode').registerDataGripTodo(context, vscode,

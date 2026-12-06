@@ -102,10 +102,11 @@ test('MariaDB Until restart survives disconnect and host reload but expires at a
 });
 
 test('dedicated console retains a successful For session credential but not a failed one', async () => {
-  let failOpen = true, openedPassword;
-  const f = fixture({ async openProfileConsole(config) {
+  let failOpen = true, openedPassword, openedOptions;
+  const f = fixture({ async openProfileConsole(config, options) {
     if (failOpen) throw Error('connection rejected');
     openedPassword = config.password;
+    openedOptions = options;
     return { opened: true };
   } });
   const manager = f.manager();
@@ -118,8 +119,10 @@ test('dedicated console retains a successful For session credential but not a fa
   assert.equal(await manager.availablePassword(saved.id), false);
   failOpen = false;
   assert.deepEqual(await manager.openDedicatedConsole({ id: saved.id, revision: saved.revision,
-    password: 'console-pass' }), { opened: true });
+    password: 'console-pass', right: true, preview: true }), { opened: true });
   assert.equal(openedPassword, 'console-pass');
+  assert.equal(openedOptions.right, true);
+  assert.equal(openedOptions.preview, true);
   assert.equal(await manager.availablePassword(saved.id), true);
   assert.equal(f.secretValues.size, 0);
   assert.equal(JSON.stringify([...f.stateValues]).includes('console-pass'), false);

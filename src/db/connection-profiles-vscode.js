@@ -456,7 +456,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
  let showCatalog;
  async function chooseSession(value) {
-  if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId };
+  if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId,
+   ...(value.right === true ? { right: true } : {}), ...(value.preview === true ? { preview: true } : {}) };
   const byId = new Map(manager.list().map(row => [row.id, row.profile]));
   const choices = listSessions().filter(session => byId.has(session.profileId)).map(session => ({
    label: byId.get(session.profileId).name + ' · SQL console ' + session.id.split('-').at(-1),
@@ -1268,7 +1269,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const credentials=await pass(selected);
   if(!credentials)return;
   return manager.openDedicatedConsole({id:selected.id,revision:selected.revision,...credentials,
-   ...(value?.fileUri && {fileUri:value.fileUri})});
+   ...(value?.fileUri && {fileUri:value.fileUri}), ...(value?.right === true && {right:true}),
+   ...(value?.preview === true && {preview:true})});
  });
  command('rocketbrain.connections.revealSession',async value=>{
   trusted();

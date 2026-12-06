@@ -30,6 +30,15 @@ const COMMANDS = Object.freeze({
   previewDismissed: 'rocketbrain.project.previewDismissed',
   open: 'rocketbrain.project.openSelected',
   openRight: 'rocketbrain.project.openInRightSplit',
+  openSpecial: 'rocketbrain.project.openSpecial',
+  previewSpecial: 'rocketbrain.project.previewSpecial',
+  openSpecialRight: 'rocketbrain.project.openSpecialRight',
+  activateSpecial: 'rocketbrain.project.activateSpecial',
+  newSpecial: 'rocketbrain.project.newSpecial',
+  renameSpecialConsole: 'rocketbrain.project.renameSpecialConsole',
+  duplicateSpecialConsole: 'rocketbrain.project.duplicateSpecialConsole',
+  moveSpecialConsole: 'rocketbrain.project.moveSpecialConsole',
+  deleteSpecialConsole: 'rocketbrain.project.deleteSpecialConsole',
   activate: 'rocketbrain.project.activateFile',
   openLibraryEntry: 'rocketbrain.project.openLibraryEntry',
   revealUri: 'rocketbrain.project.revealUri',
@@ -175,11 +184,24 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   const publishSelection = () => {
     const item = projectView.activeItem;
     const current = projectView.visible && item?.viewMode === project.viewMode;
+    const special = current && project.viewMode === 'project' &&
+      project.options.scratchesAndConsoles && item?.nodeKind === 'specialFiles';
+    const specialFile = special && ['file', 'console'].includes(item.kind) && localUri(item.resourceUri);
+    const specialFolder = special && ['scratches', 'consoles', 'consoleSource', 'consoleDirectory'].includes(item.kind);
+    const comparable = projectView.visible && projectView.selection?.length === 2 &&
+      projectView.selection.every(row => row.viewMode === project.viewMode &&
+        ['rocketbrain.project.file', 'rocketbrain.project.directory'].includes(row.contextValue) &&
+        localUri(row.resourceUri) && project.containingFolder(row.resourceUri));
     if (previewUri && (!current || item.resourceUri?.toString() !== previewUri.toString())) closePreview();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected',
       Boolean(current && item.contextValue === 'rocketbrain.project.directory'));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected',
       Boolean(current && ['rocketbrain.project.file', 'rocketbrain.project.libraryEntry'].includes(item.contextValue)));
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFileSelected', Boolean(specialFile));
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialConsoleSelected',
+      Boolean(specialFile && item.kind === 'console'));
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFolderSelected', Boolean(specialFolder));
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.comparableSelection', Boolean(comparable));
   };
 
   async function chooseView() {
@@ -232,6 +254,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const picked = group === 'sortBy' ? choices.at(-1) : await vscode.window.showQuickPick(choices, { title });
     if (!picked || disposed) return;
     if (picked.name === 'fileNesting') return vscode.commands.executeCommand('rocketbrain.desktop.projectFileNestingDialog');
+    const before = project.getState();
     if (picked.name === 'sortBy') {
       const selected = await vscode.window.showQuickPick([
         { label: 'Name', id: 'name' }, { label: 'Type', id: 'type' },
@@ -241,7 +264,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       if (!selected || disposed) return;
       project.setOption('sortBy', selected.id);
     } else project.setOption(picked.name, !project.options[picked.name]);
-    await persist();
+    try { await persist(); }
+    catch (error) { project.restoreState(before); throw error; }
     return project.getState();
   }
   function optionState() {
@@ -343,6 +367,60 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       preview: options.preview === true, preserveFocus: options.preserveFocus === true,
       ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
     });
+  }
+  async function selectedSpecial(item, kinds = ['file', 'console']) {
+    const candidate = item?.nodeKind === 'specialFiles' ? item : projectView.activeItem;
+    if (disposed || !projectView.visible || candidate?.nodeKind !== 'specialFiles' ||
+        candidate.viewMode !== 'project' || project.viewMode !== 'project' ||
+        !project.options.scratchesAndConsoles || !kinds.includes(candidate.kind) ||
+        (['file', 'console'].includes(candidate.kind) && !localUri(candidate.resourceUri)) ||
+        (candidate.resourceUri && !localUri(candidate.resourceUri)) || !candidate.parent) {
+      throw Error('Select a current scratch file or database console in Project.');
+    }
+    const siblings = await project.specialFilesChildren(candidate.parent);
+    const selected = siblings.find(row => row.id === candidate.id && row.kind === candidate.kind &&
+      row.resourceUri?.toString() === candidate.resourceUri?.toString());
+    if (!selected || disposed || project.viewMode !== 'project' ||
+        !project.options.scratchesAndConsoles) throw Error('The Project item changed before opening.');
+    return selected;
+  }
+  async function openSpecial(item, options = {}) {
+    const selected = await selectedSpecial(item);
+    if (selected.kind === 'console') {
+      return vscode.commands.executeCommand('rocketbrain.db.files.openConsole', selected, options);
+    }
+    const stat = await fs.lstat(selected.resourceUri.fsPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Choose a plain scratch file.');
+    const document = await vscode.workspace.openTextDocument(selected.resourceUri);
+    if (disposed || project.viewMode !== 'project' || !project.options.scratchesAndConsoles ||
+        document.isClosed) throw Error('The scratch file changed before opening.');
+    return vscode.window.showTextDocument(document, {
+      preview: options.preview === true,
+      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+    });
+  }
+  async function activateSpecial(item) {
+    const selected = await selectedSpecial(item);
+    const now = Date.now(), key = selected.resourceUri.toString();
+    const doubleClick = activation?.key === key && now - activation.time <= 600;
+    activation = { key, time: now };
+    if (!project.options.openSingleClick && !doubleClick) return;
+    return openSpecial(selected, { preview: project.options.previewTab && !doubleClick });
+  }
+  async function newSpecial(item) {
+    const selected = await selectedSpecial(item, ['scratches', 'consoles', 'consoleSource', 'consoleDirectory']);
+    const choices = selected.kind === 'scratches' ? [
+      { label: 'Java Scratch File', command: 'rocketbrain.java.openScratch' },
+      { label: 'Scratch File...', command: 'rocketbrain.db.files.newScratch' }
+    ] : [
+      { label: 'Query Console', command: 'rocketbrain.db.files.newConsole' },
+      ...(['consoleSource', 'consoleDirectory'].includes(selected.kind) ?
+        [{ label: 'Directory', command: 'rocketbrain.db.files.newDirectory' }] : [])
+    ];
+    const picked = await vscode.window.showQuickPick(choices, { title: 'New', placeHolder: selected.label });
+    if (!picked || disposed || project.viewMode !== 'project' || !project.options.scratchesAndConsoles) return;
+    await selectedSpecial(selected, ['scratches', 'consoles', 'consoleSource', 'consoleDirectory']);
+    return vscode.commands.executeCommand(picked.command, selected);
   }
   async function openLibraryEntry(item, options = {}) {
     if (disposed || !projectView.visible || item?.nodeKind !== 'libraryEntry' ||
@@ -451,12 +529,48 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     }
     return { uri };
   }
+  async function previewSpecial(item) {
+    const selected = await selectedSpecial(item);
+    const uri = selected.resourceUri;
+    if (previewUri?.toString() !== uri.toString()) closePreview();
+    const generation = ++previewGeneration;
+    const stat = await fs.lstat(uri.fsPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Preview requires a plain local file.');
+    if (stat.size > PREVIEW_MAX_BYTES) throw Error('This file is too large for the preview. Open it in the editor.');
+    const document = await vscode.workspace.openTextDocument(uri);
+    await selectedSpecial(selected);
+    if (disposed || generation !== previewGeneration || document.isClosed ||
+        (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) {
+      throw Error('The Project item changed before previewing.');
+    }
+    const text = document.getText();
+    if (Buffer.byteLength(text, 'utf8') > PREVIEW_MAX_BYTES || text.includes('\0') ||
+        text.split('\n').length > PREVIEW_MAX_LINES) throw Error('This file cannot be shown in the preview.');
+    previewUri = uri;
+    previewItem = selected;
+    previewToken = generation;
+    try {
+      const shown = await vscode.commands.executeCommand('rocketbrain.desktop.projectSpacePreview',
+        { key: uri.toString(), token: generation, title: selected.label, text });
+      if (shown !== true) throw Error('The Project preview window is unavailable.');
+    } catch (error) {
+      if (generation === previewGeneration) closePreview();
+      throw error;
+    }
+    if (disposed || generation !== previewGeneration || project.viewMode !== 'project' ||
+        !project.options.scratchesAndConsoles || !projectView.visible ||
+        (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) {
+      if (generation === previewGeneration) closePreview();
+      return null;
+    }
+    return { uri };
+  }
   async function previewOpen() {
     const selected = previewItem, uri = previewUri;
     if (!selected || !uri || disposed || !projectView.visible ||
         (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) return null;
     closePreview();
-    return open(selected);
+    return selected.nodeKind === 'specialFiles' ? openSpecial(selected) : open(selected);
   }
   function previewDismissed(request) {
     if (previewUri?.toString() !== request?.key || previewToken !== request?.token) return false;
@@ -510,6 +624,31 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.previewDismissed, previewDismissed);
   command(COMMANDS.open, open);
   command(COMMANDS.openRight, item => open(item, { right: true }));
+  command(COMMANDS.openSpecial, openSpecial);
+  command(COMMANDS.previewSpecial, previewSpecial);
+  command(COMMANDS.openSpecialRight, item => openSpecial(item, { right: true }));
+  command(COMMANDS.activateSpecial, activateSpecial);
+  command(COMMANDS.newSpecial, newSpecial);
+  command(COMMANDS.renameSpecialConsole, async item => {
+    const selected = await selectedSpecial(item);
+    if (selected.kind !== 'console') throw Error('Select a database console in Project.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.renameConsole', selected);
+  });
+  command(COMMANDS.duplicateSpecialConsole, async item => {
+    const selected = await selectedSpecial(item);
+    if (selected.kind !== 'console') throw Error('Select a database console in Project.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.duplicateConsole', selected);
+  });
+  command(COMMANDS.moveSpecialConsole, async item => {
+    const selected = await selectedSpecial(item);
+    if (selected.kind !== 'console') throw Error('Select a database console in Project.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.moveConsole', selected);
+  });
+  command(COMMANDS.deleteSpecialConsole, async item => {
+    const selected = await selectedSpecial(item);
+    if (selected.kind !== 'console') throw Error('Select a database console in Project.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.deleteConsole', selected);
+  });
   command(COMMANDS.activate, activate);
   command(COMMANDS.openLibraryEntry, openLibraryEntry);
   command(COMMANDS.revealUri, revealUri);
@@ -537,6 +676,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     languages: await vscode.languages.getLanguages() }));
   command(COMMANDS.fileTypesReplace, request => fileTypes.replaceAll(request));
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
+  if (projectView.onDidChangeSelection) subscriptions.push(projectView.onDidChangeSelection(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));
   publishSelection();
@@ -563,6 +703,10 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       fileTypes.dispose();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected', false);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFileSelected', false);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialConsoleSelected', false);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFolderSelected', false);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.comparableSelection', false);
       for (const subscription of subscriptions) subscription.dispose(); } };
   context.subscriptions?.push(api);
   return api;
