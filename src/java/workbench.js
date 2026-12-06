@@ -684,7 +684,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    }
   }});
  subscriptions.push(importer);
- subscriptions.push(registerModuleFromExisting(vscode,{workspaceRoots:roots,chooseProject,refresh,output}));
+ subscriptions.push(registerModuleFromExisting(vscode,{workspaceRoots:roots,chooseProject,refresh,
+  resyncProject,awaitWorkspaceReset:()=>workspaceReset,configuredJdks:()=>config().get('projectJdks',[])||[],
+  java,output}));
  subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses}));
  if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,

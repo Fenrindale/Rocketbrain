@@ -60,12 +60,12 @@ function createdSourceFacets(project, workspaceRoots) {
   return [];
 }
 
-function publicProject(project, workspaceRoots = []) {
+function publicProject(project, workspaceRoots = [], projects = []) {
   const artifactStore = readArtifactStore(project, workspaceRoots);
   let recordedModules = [], recordedModulesProblem = null;
   try {
     const root = physicalWorkspacePath(project.root, workspaceRoots);
-    recordedModules = displayedRecordedModules(root);
+    recordedModules = displayedRecordedModules(root, projects);
   } catch (error) { recordedModulesProblem = error.message; }
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
@@ -104,7 +104,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       snapshot = getSnapshot();
       problem = error instanceof Error ? error.message : String(error);
     }
-    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots())), restricted: !vscode.workspace.isTrusted,
+    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots(), snapshot.projects)), restricted: !vscode.workspace.isTrusted,
       problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
         sourceRoots: 'general-java-only', libraries: 'observed',
         facets: 'created-source-metadata-only', artifacts: false } };
@@ -182,7 +182,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!after || confirmed !== (request.action === 'add')) {
       return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
     }
-    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots())), restricted: false,
+    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots(), refreshed.projects)), restricted: false,
       problem: null }, projectUri: project.uri };
     } finally { applying = false; }
   }
@@ -196,7 +196,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!project) throw Error('The selected Java module is no longer imported.');
     const saved = saveArtifact(project, workspaceRoots(), request, revision(project));
     return { status: 'applied', artifact: saved.artifact,
-      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots())), restricted: false, problem: null } };
+      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots(), snapshot.projects)), restricted: false, problem: null } };
     } finally { artifactOperation = false; }
   }
 

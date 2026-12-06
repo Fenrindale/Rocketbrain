@@ -591,7 +591,8 @@ interface ProjectStructureDialogState {
 			scanIncomplete: boolean }[];
 		recordedModules?: { file: string; name: string; contentRoots: string[];
 			sourceRoots: { path: string; scope: 'main' | 'test' }[];
-			state: 'descriptor-current' | 'descriptor-changed' | 'descriptor-unavailable' }[];
+			state: 'descriptor-current' | 'descriptor-changed' | 'descriptor-unavailable';
+			indexedByJavaEngine: boolean }[];
 		recordedModulesProblem?: string | null;
 		editableSources: boolean; revision: string; artifactRevision: string; artifacts: RocketbrainArtifact[] }[];
 	restricted: boolean; problem: string | null;
@@ -9760,9 +9761,10 @@ class RocketbrainWorkbench {
 						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
 						if (project.recordedModulesProblem) content.append(note('Recorded .iml modules: ' + project.recordedModulesProblem));
 						if (project.recordedModules?.length) {
-							content.append(note('Recorded .iml descriptors · these source and class paths are not indexed by the Java engine.'));
+							content.append(note('Modules imported from .iml'));
 							for (const module of project.recordedModules) {
-								content.append(field(module.name + (module.state === 'descriptor-current' ? '' : ' · ' + module.state),
+								content.append(field(module.name + (module.state === 'descriptor-current' ? '' : ' · ' + module.state) +
+									(module.indexedByJavaEngine ? ' · Java engine indexed' : ' · Java engine not confirmed'),
 									module.file));
 							}
 						}

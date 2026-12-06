@@ -35,6 +35,24 @@ function moduleUrl(directory, url) {
   return physical;
 }
 
+function moduleJar(directory, url) {
+  const prefix = 'jar://$MODULE_DIR$/';
+  if (typeof url !== 'string' || !url.startsWith(prefix) || !url.endsWith('!/'))
+    throw Error('Only local module JAR libraries can be imported from this .iml.');
+  const relative = url.slice(prefix.length, -2);
+  const segments = relative.split('/');
+  if (!segments.length || segments.some(part => !part || part === '.' || part === '..' ||
+      part.includes('\\') || part.includes('%') || part.includes('\0')) ||
+      path.extname(relative).toLowerCase() !== '.jar')
+    throw Error('The .iml library path is unsupported.');
+  const file = path.resolve(directory, ...segments), stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024 * 1024 ||
+      !same(file, fs.realpathSync.native(file)) ||
+      !file.toLowerCase().startsWith(directory.toLowerCase() + path.sep))
+    throw Error('Use a physical JAR inside the module directory, at most 64 MiB.');
+  return file;
+}
+
 function reviewImlModule(selected) {
   if (typeof selected !== 'string' || !path.isAbsolute(selected) || selected.length > 4096 ||
       path.extname(selected).toLowerCase() !== '.iml') throw Error('Choose one local .iml module file.');
@@ -51,7 +69,7 @@ function reviewImlModule(selected) {
   if (xml.includes('\ufffd') || /<!\s*(?:DOCTYPE|ENTITY)/iu.test(xml))
     throw Error('The .iml file has unsupported encoding or XML entities.');
   const parser = new SaxesParser({ xmlns: false });
-  const stack = [], contents = [], sources = [];
+  const stack = [], contents = [], sources = [], orders = [];
   let nodes = 0, component = false, module = false;
   parser.on('opentag', tag => {
     if (++nodes > 512 || stack.length > 24) throw Error('The .iml XML exceeds the review limit.');
@@ -69,11 +87,28 @@ function reviewImlModule(selected) {
     }
     if (component && tag.name === 'sourceFolder' && parent === 'content') {
       if (sources.length >= 64) throw Error('Review at most 64 module source roots.');
+      if (tag.attributes.type && tag.attributes.type !== 'java-source')
+        throw Error('This .iml source folder type needs a separate import path.');
       const source = moduleUrl(directory, tag.attributes.url);
       if (!contents.some(content => same(content, source) ||
           source.toLowerCase().startsWith(content.toLowerCase() + path.sep)))
         throw Error('A source root is outside the declared .iml content root.');
       sources.push({ path: source, scope: tag.attributes.isTestSource === 'true' ? 'test' : 'main' });
+    }
+    if (component && tag.name === 'orderEntry' && parent === 'component') {
+      if (orders.length >= 48) throw Error('Review at most 48 .iml classpath entries.');
+      const type = tag.attributes.type;
+      if (!['sourceFolder', 'inheritedJdk', 'jdk', 'module-library', 'module'].includes(type))
+        throw Error(`The .iml classpath entry ${String(type).slice(0, 40)} needs a separate import path.`);
+      orders.push({ type, name: tag.attributes['module-name'] || tag.attributes.jdkName || null,
+        libraryRoots: [] });
+    }
+    if (component && tag.name === 'root' && parent === 'CLASSES' &&
+        stack.at(-2) === 'library' && stack.at(-3) === 'orderEntry' &&
+        orders.at(-1)?.type === 'module-library') {
+      const roots = orders.at(-1).libraryRoots;
+      if (roots.length >= 32) throw Error('Review at most 32 local JARs in one .iml library.');
+      roots.push(moduleJar(directory, tag.attributes.url));
     }
     stack.push(tag.name);
   });
@@ -85,7 +120,20 @@ function reviewImlModule(selected) {
   if (!module || !contents.length) throw Error('This .iml has no supported physical Java content root.');
   if (new Set(sources.map(source => source.path.toLowerCase())).size !== sources.length)
     throw Error('The .iml repeats a source root.');
+  const jdkOrders = orders.filter(order => order.type === 'inheritedJdk' || order.type === 'jdk');
+  if (jdkOrders.length > 1 || orders.filter(order => order.type === 'sourceFolder').length > 1 ||
+      orders.some(order => order.type === 'module-library' && !order.libraryRoots.length))
+    throw Error('The .iml has ambiguous Java SDK or local library entries.');
+  const dependencies = orders.filter(order => order.type === 'module').map(order => order.name);
+  if (dependencies.some(name => !namePattern.test(name || '')) ||
+      new Set(dependencies.map(name => name.toLowerCase())).size !== dependencies.length)
+    throw Error('The .iml module dependencies are ambiguous.');
+  const libraries = orders.flatMap(order => order.libraryRoots);
+  if (libraries.length > 32 || new Set(libraries.map(value => value.toLowerCase())).size !== libraries.length ||
+      libraries.reduce((total, library) => total + fs.statSync(library).size, 0) > 128 * 1024 * 1024)
+    throw Error('The .iml local JAR list exceeds 32 entries or 128 MiB.');
   return { file, name, directory, contentRoots: contents, sourceRoots: sources,
+    libraries, dependencies, sdk: jdkOrders[0]?.type === 'jdk' ? jdkOrders[0].name : 'inherited',
     descriptorHash: hash(bytes) };
 }
 
@@ -181,15 +229,21 @@ function recordImlModule(project, descriptor, expectedStoreRevision, projects) {
   }
 }
 
-function displayedRecordedModules(root) {
+function displayedRecordedModules(root, projects = []) {
   const { rows } = readRecordedModules(root);
   return rows.map(row => {
-    let state = 'descriptor-current';
+    let state = 'descriptor-current', indexedByJavaEngine = false;
     try {
       const current = reviewImlModule(row.file);
       if (current.descriptorHash !== row.descriptorHash) state = 'descriptor-changed';
+      else indexedByJavaEngine = projects.some(project => same(project.root, current.directory) &&
+        project.tool === 'eclipse' && project.natures?.includes('org.eclipse.jdt.core.javanature') &&
+        current.sourceRoots.every(source => project.sourceRoots?.some(item =>
+          !item.unavailable && same(item.path, source.path))) &&
+        current.libraries.every(library => project.libraries?.some(item =>
+          !item.unavailable && typeof item.path === 'string' && same(item.path, library))));
     } catch { state = 'descriptor-unavailable'; }
-    return { ...row, state };
+    return { ...row, state, indexedByJavaEngine };
   });
 }
 
