@@ -96,6 +96,15 @@ test('bounded .iml review records only physical local source paths', t => {
   fs.writeFileSync(f.file, f.xml.replace('</component>',
     '<orderEntry type="library" name="unresolved" level="project"/></component>'));
   assert.throws(() => reviewImlModule(f.file), /separate import path/);
+  fs.writeFileSync(f.file, f.xml.replace('</content>',
+    '<excludeFolder url="file://$MODULE_DIR$/generated"/></content>'));
+  assert.throws(() => reviewImlModule(f.file), /source exclusions/);
+  fs.writeFileSync(f.file, f.xml.replace('name="NewModuleRootManager"',
+    'name="NewModuleRootManager" inherit-compiler-output="false"'));
+  assert.throws(() => reviewImlModule(f.file), /custom compiler output/);
+  fs.writeFileSync(f.file, f.xml.replace('<content ',
+    '<output url="file://$MODULE_DIR$/out"/><content '));
+  assert.throws(() => reviewImlModule(f.file), /output paths/);
 });
 
 test('File > New .iml review keeps cancellation local and imports an indexed module without moving files', async t => {

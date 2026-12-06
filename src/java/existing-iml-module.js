@@ -80,7 +80,13 @@ function reviewImlModule(selected) {
     }
     const parent = stack.at(-1);
     if (tag.name === 'component' && parent === 'module' &&
-        tag.attributes.name === 'NewModuleRootManager') component = true;
+        tag.attributes.name === 'NewModuleRootManager') {
+      if (tag.attributes['inherit-compiler-output'] === 'false')
+        throw Error('This .iml uses a custom compiler output path. Import its build model instead.');
+      component = true;
+    }
+    if (component && ['excludeFolder', 'excludePattern', 'output', 'output-test'].includes(tag.name))
+      throw Error('This .iml uses source exclusions or output paths that require a separate classpath review.');
     if (component && tag.name === 'content' && parent === 'component') {
       if (contents.length >= 16) throw Error('Review at most 16 module content roots.');
       contents.push(moduleUrl(directory, tag.attributes.url));
