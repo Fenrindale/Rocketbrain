@@ -1,8 +1,32 @@
 {
-  "version": "0.287.0",
+  "version": "0.288.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01370SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-implementation-paired-installed-input-pending",
+    "candidateDesktopVersion": "0.137.0",
+    "candidateExtensionVersion": "0.288.0",
+    "sourceChanges": [
+      "Project unknown-file association popup and file context entry",
+      "File > File Properties association entry and Settings > Editor > File Types review page",
+      "23 deduplicated DataGrip and 30 deduplicated IntelliJ official UI flow review rows"
+    ],
+    "additionalOfficialFlowReviewRows": 53,
+    "canonicalScreenDenominatorIncrease": 0,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "baseline216RowStatusesChanged": 0,
+    "evidence": [
+      "docs/desktop-01370-file-type-association-source.md",
+      "docs/datagrip-visual-flow-review-137.json",
+      "docs/idea-visual-flow-review-137.json",
+      "docs/ui-paired-next-input-plan-137.md"
+    ]
+  },
   "desktop01360SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
