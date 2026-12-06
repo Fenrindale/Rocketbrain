@@ -166,6 +166,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const saved=existing(id);
   if(!saved)return null;
   return {profile:clone(saved.profile),revision:saved.revision,engine:legacyProvider(saved),created:false,dirty:false,
+   scope:saved.scope||'project',
    passwordPolicy:saved.passwordPolicy||(saved.hasSavedPassword?'forever':'never'),hasSavedPassword:saved.hasSavedPassword,
    hasAvailablePassword:saved.hasAvailablePassword===true,
    driverStatus:saved.driverStatus,test:null,problems:[]};
@@ -216,6 +217,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
    profile:row.profile,revision:row.revision,engine:legacyProvider(row),created:false,dirty:false,
+   scope:row.scope||'project',
    hasSavedPassword:row.hasSavedPassword,hasAvailablePassword:row.hasAvailablePassword===true,
    passwordPolicy:row.passwordPolicy||(row.hasSavedPassword?'forever':'never'),
    driverStatus:row.driverStatus,test:null,problems:[]});
@@ -264,6 +266,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const duplicateFrom=['mysql','mariadb','mysql-family'].includes(source.engine)
    ?(saved?{id:saved.id,revision:saved.revision}:source.duplicateFrom):null;
   const row={profile,engine:source.engine,created:true,dirty:true,
+   scope:source.scope||'project',
    passwordPolicy:duplicateFrom?source.passwordPolicy:'never',hasSavedPassword:false,
    hasAvailablePassword:duplicateFrom&&source.hasAvailablePassword===true,
    duplicateFrom,test:null,problems:[]};
@@ -324,6 +327,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
+    scope:row.scope||'project',
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
     pendingRemoval:false,...(row.driverStatus&&{driverStatus:row.driverStatus})})),
@@ -354,6 +358,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    ],
    schemaSelection:schemaSelection(),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
+    scope:chosen.scope||'project',
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
     hasAvailablePassword:chosen.hasAvailablePassword===true,
@@ -879,23 +884,30 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       ...(row.selectedVersion&&{selectedVersion:row.selectedVersion})});
      driverDrafts.delete(id);selectedDriverId=saved.id;appliedChanges++;batchApplied++;
     }
-    for(const [id,row] of drafts){
+    // A duplicate refers to the saved source revision; persist it before an
+    // edited source changes that revision in the same Apply batch.
+    const orderedDrafts=[...drafts].sort((a,b)=>
+     Number(Boolean(b[1].duplicateFrom))-Number(Boolean(a[1].duplicateFrom)));
+    for(const [id,row] of orderedDrafts){
      if(!row.dirty){drafts.delete(id);continue;}
      const customJdbc=row.engine==='custom-jdbc';
      const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
+     const password=credential.password===undefined&&row.duplicateFrom&&row.passwordPolicy!=='never'
+      ?credentials[row.duplicateFrom.id]?.password:credential.password;
      const duplicateSource=row.duplicateFrom&&existing(row.duplicateFrom.id);
      const sourcePolicy=duplicateSource&&(duplicateSource.passwordPolicy||
       (duplicateSource.hasSavedPassword?'forever':'never'));
      const copied=duplicateSource&&row.passwordPolicy===sourcePolicy&&
-      credential.password===undefined&&typeof registry.get(row.engine).duplicate==='function';
+      password===undefined&&typeof registry.get(row.engine).duplicate==='function';
      const result=copied
       ?await registry.get(row.engine).duplicate({id:row.duplicateFrom.id,
        revision:row.duplicateFrom.revision,profile})
       :await registry.get(row.engine).save({profile,expectedRevision:row.revision,
+      ...(row.duplicateFrom&&{duplicateSourceId:row.duplicateFrom.id}),
       rebindDriver:customJdbc&&row.rebindDriver===true,
       rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
-      password:credential.password,openBaoToken:credential.openBaoToken,
+      password,openBaoToken:credential.openBaoToken,
       ...(sessionModeChanges.some(change=>change.id===id)&&{sessionModeApply:modeDecisions[id]}),
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
@@ -951,7 +963,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const profile=normalizeProfile({id,name,group:clipboardProfile.group||'',
    host:clipboardProfile.host,port:clipboardProfile.port,user:clipboardProfile.user,
    database:clipboardProfile.database,provider:clipboardProfile.provider,
-   tls:{mode:'disabled'}},{allowUnconfigured:true});
+   tls:{mode:'disabled'},sessionControl:'single-shared'},{allowUnconfigured:true});
   drafts.set(id,{profile,engine:profile.provider,created:true,dirty:true,
    passwordPolicy:'never',hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]});
   engineLabels.set(id,profile.provider);selected=id;clipboardProfileId=id;

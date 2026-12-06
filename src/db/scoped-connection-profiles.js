@@ -34,6 +34,17 @@ function createScopedConnectionProfiles({ project, global, activeProfile = () =>
   }
 
   const route = method => request => managerFor(request)[method](request);
+  function save(request) {
+    if (!request?.duplicateSourceId) return managerFor(request).save(request);
+    const { duplicateSourceId, ...input } = request;
+    const sourceOwner = owner(duplicateSourceId);
+    if (!sourceOwner) throw Error('The original data source no longer exists. Reopen the dialog.');
+    const destinationOwner = owner(input.profile?.id);
+    if (destinationOwner && destinationOwner !== sourceOwner) {
+      throw Error('The duplicate data source ID belongs to a different scope. Reopen the dialog.');
+    }
+    return sourceOwner.save(input);
+  }
   const datasetProfileSource = {
     list() {
       listings();
@@ -46,7 +57,7 @@ function createScopedConnectionProfiles({ project, global, activeProfile = () =>
 
   return {
     list,
-    save: route('save'),
+    save,
     test: route('test'),
     connect: route('connect'),
     remove: route('remove'),

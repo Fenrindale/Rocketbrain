@@ -51,9 +51,21 @@ test('one local MySQL or MariaDB DataGrip snippet is parsed without credentials'
     source('Orders', 'jdbc:mysql://dev:secret@localhost:3306/orders'),
     source('Orders', 'jdbc:mysql://localhost:3306/orders?password=secret'),
     source().replace('source="LOCAL"', 'source="GLOBAL"'),
+    source().replace('<driver-ref>mysql.8</driver-ref>',
+      '<driver-ref>mysql.8</driver-ref><jdbc-driver>com.acme.CustomDriver</jdbc-driver>'),
+    source().replace('<driver-ref>mysql.8</driver-ref>',
+      '<driver-ref>mysql.custom</driver-ref>'),
+    source().replace('<user-name>dev</user-name>',
+      '<user-name>dev</user-name><schema-mapping><schema name="private"/></schema-mapping>'),
+    source().replace('<user-name>dev</user-name>',
+      '<user-name>dev</user-name><working-dir>/other</working-dir>'),
     '<!DOCTYPE data-source [<!ENTITY leak SYSTEM "file:///secret">]>' + source(),
     'x'.repeat(256 * 1024 + 1)
   ]) assert.throws(() => parseDataSourceSnippet(invalid), /DataGrip|copied|Copy|XML|source/i);
+  const standard = source().replace('<driver-ref>mysql.8</driver-ref>',
+    '<driver-ref>mysql.8</driver-ref><jdbc-driver>com.mysql.cj.jdbc.Driver</jdbc-driver>')
+    .replace('<user-name>dev</user-name>', '<user-name>dev</user-name><schema-mapping/>');
+  assert.equal(parseDataSourceSnippet(standard).provider, 'mysql');
 });
 
 test('Copy Data Source XML restores only canonical MySQL/MariaDB fields and never includes saved passwords', () => {
@@ -63,6 +75,7 @@ test('Copy Data Source XML restores only canonical MySQL/MariaDB fields and neve
   ]) {
     const profile = parseDataSourceSnippet(source().replace('mysql.8', driver)
       .replace('jdbc:mysql://localhost:3306/orders', url));
+    profile.sessionControl = 'single-shared';
     profile.name = 'Orders & <North> "Q"';
     profile.group = 'Team & Partners';
     const xml = serializeDataSourceSnippet({ id: profile.id, profile, scope: 'project',
@@ -87,7 +100,7 @@ test('Copy Data Source refuses lossy settings and invalid XML text before writin
     { ...profile, auth: { kind: 'password-free' } },
     { ...profile, transport: { kind: 'unix-socket', address: '/tmp/mysql.sock' } },
     { ...profile, connectionType: 'url-only', jdbcUrl: 'jdbc:mysql://localhost:3306/orders' },
-    { ...profile, sessionControl: 'single-shared' },
+    { ...profile, sessionControl: 'dedicated' },
     { ...profile, sessionLifecycle: { runLifetime: 'manual' } },
     { ...profile, writeProtection: { connectionReadOnly: true, tables: [] } },
     { ...profile, password: 'must-stay-private' },
@@ -97,8 +110,8 @@ test('Copy Data Source refuses lossy settings and invalid XML text before writin
     assert.throws(() => serializeDataSourceSnippet({ id: candidate.id, scope: 'project',
       profile: candidate }), /data source|XML|clipboard|canonical/i);
   }
-  assert.throws(() => serializeDataSourceSnippet({ id: profile.id, scope: 'global', profile }),
-    /cannot be preserved/);
+  assert.equal(parseDataSourceSnippet(serializeDataSourceSnippet({ id: profile.id,
+    scope: 'global', profile })).provider, 'mysql');
 });
 
 test('clipboard review creates a new password-free draft; Cancel preserves sources, Apply survives restart', async () => {
@@ -113,6 +126,7 @@ test('clipboard review creates a new password-free draft; Cancel preserves sourc
   assert.equal(preview.selected.profile.name, 'Orders [2]');
   assert.notEqual(preview.selectedId, UUID);
   assert.equal(preview.selected.passwordPolicy, 'never');
+  assert.equal(preview.selected.profile.sessionControl, 'single-shared');
   assert.equal(preview.selected.hasSavedPassword, false);
   await cancelled.dispatch({ action: 'cancel' });
   assert.equal(store.list().length, 1);
@@ -186,8 +200,9 @@ test('Database Explorer Copy Data Source writes one safe XML snippet from the se
   assert.equal(copied.length, 1);
   selected.profileRevision = row.revision;
   row.scope = 'global';
-  await assert.rejects(actions.copyDataSource(), /cannot be preserved/);
-  assert.equal(copied.length, 1);
+  await actions.copyDataSource();
+  assert.equal(copied.length, 2);
+  assert.equal(parseDataSourceSnippet(copied[1]).name, profile.name);
   const manifest = require('../package.json').contributes;
   assert.ok(manifest.menus['rocketbrain.db.explorer.copyPasteMenu'].some(item =>
     item.command === 'rocketbrain.db.explorer.copyDataSource'));

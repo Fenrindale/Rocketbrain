@@ -24,7 +24,7 @@ function manager(initial=[]){
   async save(request){calls.push({type:'save',profile:structuredClone(request.profile),
    rememberPassword:request.rememberPassword,passwordPolicy:request.passwordPolicy,
    verify:request.verify,password:request.password,
-   expectedRevision:request.expectedRevision});
+   expectedRevision:request.expectedRevision,duplicateSourceId:request.duplicateSourceId});
    if(request.profile.name===api.failOnSaveName)throw Object.assign(Error('Could not save this data source.'),{code:'ROCKETBRAIN_PROFILE'});
    const old=rows.get(request.profile.id);
    if(old&&old.revision!==request.expectedRevision)throw Object.assign(Error('The profile edit is stale.'),{code:'ROCKETBRAIN_PROFILE'});
@@ -564,6 +564,57 @@ test('removing the original and applying its staged duplicate fails before eithe
  assert.equal(state.lastApply.applied,0);
  assert.equal(profiles.list().length,1);
  assert.equal(profiles.calls.length,0);
+});
+
+test('a duplicate of an edited saved source applies before the source revision changes',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ await dialog.dispatch({action:'edit',values:{name:'Local dev renamed'}});
+ const duplicate=await dialog.dispatch({action:'duplicate'});
+ assert.equal(duplicate.selected.profile.name,'Local dev renamed [2]');
+ const state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(state.lastApply.applied,2);
+ assert.equal(state.lastApply.partial,false);
+ assert.equal(profiles.calls[0].type,'duplicate');
+ assert.equal(profiles.calls[1].type,'save');
+ assert.equal(profiles.list().length,2);
+});
+
+test('a duplicate of a pending password edit uses that new password for both staged sources',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ await dialog.dispatch({action:'edit',values:{name:'Local dev renamed'}});
+ const copy=await dialog.dispatch({action:'duplicate'});
+ const state=await dialog.dispatch({action:'apply',credentialsById:{
+  [saved.id]:{password:'new-project-secret'}}});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.calls.filter(call=>call.type==='duplicate').length,0);
+ const saves=profiles.calls.filter(call=>call.type==='save');
+ assert.deepEqual(saves.map(call=>call.profile.id),[copy.selectedId,saved.id]);
+ assert.deepEqual(saves.map(call=>call.password),['new-project-secret','new-project-secret']);
+ assert.equal(JSON.stringify(state).includes('new-project-secret'),false);
+});
+
+test('a global source copy with changed password policy keeps its source scope on Apply',async()=>{
+ const profile=base();
+ const saved={id:profile.id,profile,revision:1,scope:'global',
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ assert.equal(dialog.snapshot().selected.scope,'global');
+ const staged=await dialog.dispatch({action:'duplicate'});
+ assert.equal(staged.selected.scope,'global');
+ assert.equal(staged.dataSources.at(-1).scope,'global');
+ await dialog.dispatch({action:'passwordPolicy',value:'never'});
+ const applied=await dialog.dispatch({action:'apply'});
+ assert.equal(applied.problem,null);
+ assert.equal(profiles.calls.at(-1).type,'save');
+ assert.equal(profiles.calls.at(-1).duplicateSourceId,saved.id);
 });
 
 test('numbered duplicate reserves suffix space within the 120-character profile name limit',async()=>{

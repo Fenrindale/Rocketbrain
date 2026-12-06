@@ -49,7 +49,8 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
   let skipped = 0, foundComponent = false, inSourcesComponent = false, root;
   let current, field = null, fieldText = '';
   const sourceLevel = clipboard ? 0 : 2;
-  const fields = new Set(['driver-ref', 'jdbc-url', 'user-name']);
+  const fields = new Set(['driver-ref', 'jdbc-driver', 'jdbc-url', 'user-name']);
+  const settingsRequiringEmptyValue = new Set(['schema-mapping', 'working-dir']);
   const supportedChildren = new Set(['database-info', 'case-sensitivity', 'driver-ref',
     'synchronize', 'jdbc-driver', 'jdbc-url', 'secret-storage', 'user-name',
     'schema-mapping', 'working-dir']);
@@ -65,6 +66,10 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
     if (field && stack.length >= sourceLevel + 2) {
       throw fail('A DataGrip data source field has an unsupported nested element.');
     }
+    if (current && stack.length > sourceLevel + 1 &&
+        settingsRequiringEmptyValue.has(stack[sourceLevel + 1])) {
+      current.unsupported = true;
+    }
     if (stack.length === 1 && tag.name === 'component' &&
         tag.attributes.name === 'DataSourceManagerImpl') {
       foundComponent = true;
@@ -79,12 +84,20 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
       if (Object.hasOwn(current.fields, tag.name)) {
         throw fail('The DataGrip data source has duplicate connection fields.');
       }
+      if (Object.keys(tag.attributes).length) current.unsupported = true;
       field = tag.name;
       fieldText = '';
+    } else if (current && stack.length === sourceLevel + 1 &&
+        settingsRequiringEmptyValue.has(tag.name) && Object.keys(tag.attributes).length) {
+      current.unsupported = true;
     } else if (current && stack.length === sourceLevel + 1 && !supportedChildren.has(tag.name)) {
       current.unsupported = true;
     }
   }, (value, stack) => {
+    if (current && stack.length === sourceLevel + 2 &&
+        settingsRequiringEmptyValue.has(stack[sourceLevel + 1]) && value.trim()) {
+      current.unsupported = true;
+    }
     if (field && stack.length === sourceLevel + 2) {
       fieldText += value;
       if (fieldText.length > 2048) throw fail('A DataGrip data source field exceeds the supported limit.');
@@ -112,7 +125,13 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
       try { endpoint = parseMysqlJdbcEndpoint(values['jdbc-url']); }
       catch { skipped++; return; }
       const driver = String(values['driver-ref'] || '').toLowerCase();
-      if (!driver.startsWith(endpoint.provider)) { skipped++; return; }
+      const expectedDriver = endpoint.provider === 'mysql' ? 'mysql.8' : 'mariadb';
+      const expectedClass = endpoint.provider === 'mysql'
+        ? 'com.mysql.cj.jdbc.Driver' : 'org.mariadb.jdbc.Driver';
+      if (driver !== expectedDriver ||
+          values['jdbc-driver'] !== undefined && values['jdbc-driver'] !== expectedClass) {
+        skipped++; return;
+      }
       try {
         rows.push(normalizeProfile({ id, name: attrs.name, group: attrs.group || '',
           host: endpoint.host, port: endpoint.port, user: values['user-name'],
@@ -155,7 +174,7 @@ function xmlText(value) {
 // Export only fields that this parser can restore without changing connection behavior.
 function serializeDataSourceSnippet(row) {
   const profile = row?.profile;
-  if (!profile || row.scope !== undefined && row.scope !== 'project' ||
+  if (!profile || row.scope !== undefined && !['project', 'global'].includes(row.scope) ||
       row.id !== undefined && row.id !== profile.id ||
       !['mysql', 'mariadb'].includes(profile.provider) ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(profile.id || '') ||
@@ -165,7 +184,8 @@ function serializeDataSourceSnippet(row) {
       Object.keys(profile.tls).length !== 1 ||
       profile.color !== undefined && profile.color !== 'none' ||
       profile.comment || profile.writeProtection !== undefined ||
-      profile.sessionLifecycle !== undefined || profile.sessionControl !== undefined) {
+      profile.sessionLifecycle !== undefined ||
+      profile.sessionControl !== undefined && profile.sessionControl !== 'single-shared') {
     throw fail('This data source has settings that cannot be preserved by the supported clipboard XML format.');
   }
   let normalized;

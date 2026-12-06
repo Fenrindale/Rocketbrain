@@ -64,6 +64,25 @@ test('new and legacy JSON sources stay project scoped; change events merge and d
   assert.equal(global.listeners.size, 0);
 });
 
+test('a staged copy with changed credentials stays in its original global scope', () => {
+  const project = fakeManager(['project-id']), global = fakeManager(['global-id']);
+  const manager = createScopedConnectionProfiles({ project, global });
+  const request = { profile: { id: 'new-copy-id' }, duplicateSourceId: 'global-id',
+    password: 'new-secret', passwordPolicy: 'forever' };
+  assert.equal(manager.save(request), 'save');
+  assert.deepEqual(project.calls, []);
+  assert.equal(global.calls[0][0], 'save');
+  assert.equal(global.calls[0][1].duplicateSourceId, undefined);
+  assert.equal(global.calls[0][1].password, 'new-secret');
+  assert.throws(() => manager.save({ ...request, duplicateSourceId: 'missing-id' }),
+    /original data source no longer exists/);
+  assert.deepEqual(project.calls, []);
+
+  const collision = createScopedConnectionProfiles({
+    project: fakeManager(['new-copy-id']), global: fakeManager(['global-id']) });
+  assert.throws(() => collision.save(request), /different scope/);
+});
+
 test('duplicate IDs and mixed-scope federated queries fail before an ambiguous operation', () => {
   const project = fakeManager(['same']), global = fakeManager(['same']);
   const ambiguous = createScopedConnectionProfiles({ project, global });
