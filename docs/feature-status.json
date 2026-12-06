@@ -1,8 +1,44 @@
 {
-  "version": "0.293.0",
+  "version": "0.294.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01440SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.144.0",
+    "candidateExtensionVersion": "0.294.0",
+    "sourceChanges": [
+      "Eclipse original and isolated model choices restore the previous selection when opening fails",
+      "isolated Eclipse JDT definitions include returned JDK module and reviewed classpath JAR virtual classes"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "baseline216RowStatuses": { "implemented": 181, "partial": 17, "notImplemented": 6, "hostProvided": 12 },
+    "javaImportRegressionTestsPassed": 131,
+    "realEclipseJdtTestsPassed": 1,
+    "realMySqlMariaDbChecksInheritedFrom143": true,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "a9690bde1e7751f78cec9817e31687ee388c5c1f3288b5b1499da7934c83c0d6",
+      "installerSha256": "6f7bdcdd962a0f25a7045f1a7e8c54397bbc46422560c5c52dc7192677d950bb",
+      "workbenchSha256": "bf3a542d5ed59119e4e894857e03f2b63d78802f2dec004015a627f8f91cf9c8",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "publicCiStatusAtCandidateCreation": "pending-final-source-push",
+    "evidence": [
+      "docs/desktop-01440-source-status-20261206.md",
+      "docs/desktop-01440-package-candidate-20261206.md",
+      "test/java-eclipse-product-import.test.js",
+      "test/java-eclipse-isolated-model.integration.test.js"
+    ]
+  },
   "desktop01430SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
@@ -2902,11 +2938,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.143.0",
-    "extensionVersion": "0.293.0",
-    "scope": "datagrip-source-duplicate-clipboard-and-single-eclipse-isolated-import-awaiting-paired-installed-input",
+    "desktopVersion": "0.144.0",
+    "extensionVersion": "0.294.0",
+    "scope": "eclipse-import-rollback-and-reviewed-jdk-jar-definition-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn144": true,
     "historicalCarryForwardFieldsNotRecheckedIn143": true,
     "historicalCarryForwardFieldsNotRecheckedIn142": true,
     "historicalCarryForwardFieldsNotRecheckedIn141": true,
@@ -4081,6 +4118,11 @@
       "delivery": "owned-client-and-jdt",
       "scope": "JDT의 선언·타입·구현·가장 가까운 상위 메서드를 소스에서 연다. 여러 대상은 이름·위치로 선택하고 JDK 소스를 정확한 범위로 표시한다. Kotlin은 컴파일러가 확인한 타입별 확장 함수 선언을 연다. Java Projects에서 엔진 설치와 시작 상태를 확인한다. Java·Kotlin 소스 우클릭 Navigate에서 정의와 관련 탐색을 연다. Desktop 0.28.1 격리 설치본에서 17모듈 Gradle 8.4 프로젝트의 시작 중 첫 Ctrl+클릭 한 번으로 준비 뒤 선언을 열고, 준비 후 링크·팝업·Ctrl+클릭·Ctrl+B·뒤로 가기·JDK 정의 열기를 확인했다. Database 모드의 Spring Maven 프로젝트에서도 Java Ctrl+호버·클릭으로 선언을 열었다. Gradle 가져오기 JVM은 래퍼 호환성에 따라 별도로 고른다.",
       "remaining": ["등록 0.59 설치본에서 사용자가 보고한 모든 Ctrl+클릭 실패를 같은 프로필·프로젝트로 재현하고 원인을 수정한다. 최신 후보와 원본 IntelliJ의 같은 입력·대상·팝업을 비교한다. 오버로드·다중 후보·다른 언어의 전체 흐름도 확인한다."],
+      "desktop01440Source": {
+        "scope": "Single isolated Eclipse Java project definitions reached original source, JDK String, and a reviewed local JAR class in a real JDT session; class content was read only for returned JDT definitions.",
+        "sameInputOriginalAndInstalledVerified": false,
+        "evidence": ["src/java/gradle-source-fallback-client.js", "test/java-eclipse-isolated-model.integration.test.js", "docs/desktop-01440-source-status-20261206.md"]
+      },
       "desktop01020ReadOnlyAudit": { "evidence": "docs/java-ctrl-click-user-profile-102-audit.md", "reportedUserFailureResolved": false, "sameInputPairedOriginalAndInstalled": false },
       "verification": {
         "state": "desktop-0.41.0-installed-bounded-navigation",
