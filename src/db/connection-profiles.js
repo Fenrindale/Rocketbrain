@@ -104,7 +104,7 @@ function normalizeProfile(value,{allowUnconfigured=false}={}){
  }
  const {host}=route;
  const color=value.color||'none';if(!['none','red','orange','yellow','green','blue','purple'].includes(color))throw fail('Choose a supported connection color.');
- const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
+ const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128,allowUnconfigured),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
  const comment=normalizeProfileComment(value.comment);
  if(comment)p.comment=comment;
  if(value.provider!==undefined)p.provider=value.provider;
@@ -250,6 +250,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   return stored??'';
  }
  async function prepare(profile,pass,signal,{forceReadOnly=false,clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint}={}){
+  if(!profile.user)throw fail('Enter the database user in this imported data source before connecting.');
   const credential = credentialFor(profile.ssh?.authentication, sshCredential);
   if(profile.transport&&!profile.transport.address)throw fail('Edit this profile and enter the local socket path or pipe name before connecting.');
   if(usesRdsIam(profile)&&(!profile.auth.source||!profile.tls.caPath))throw fail('Select the local AWS credential source and RDS CA bundle before connecting.');
