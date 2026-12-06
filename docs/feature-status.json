@@ -1,8 +1,52 @@
 {
-  "version": "0.291.0",
+  "version": "0.292.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01420SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.142.0",
+    "candidateDesktopVersion": "0.142.0",
+    "candidateExtensionVersion": "0.292.0",
+    "sourceChanges": [
+      "reviewed DataGrip settings ZIP global MySQL/MariaDB profiles and driver-description selection",
+      "project and global data source list composition across workspaces",
+      "invalid global database settings isolated from Java and project database startup",
+      "invalid Code Style XML does not block a valid database ZIP component",
+      "driver descriptions stored only; not wired to Data Sources and Drivers"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "integratedFocusedSourceTestsPassed": 128,
+    "integratedPreReviewWorkbenchTestsPassed": 359,
+    "postReviewZipWorkbenchTestsPassed": 5,
+    "realDataGrip2026ZipVerified": false,
+    "globalDriverDescriptionsUsedByConnectionDialog": false,
+    "globalStateCrossProcessAtomicityVerified": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "da7c0691d662a6ee800c3c7c37a8eca08d8bc375b68f80c0826ec1113e5c137b",
+      "installerSha256": "b33f5ad6449c9da9b4cc45100f2e239dda1f663b358fa1dda609b90bd86ba3d0",
+      "workbenchSha256": "34bb9b810765be75e7ba687ddcca74f7c238fe5734d02ab18518fbb87fbf303e",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "publicCiStatusAtCandidateCreation": "pending-final-source-push",
+    "evidence": [
+      "docs/desktop-01420-source-status-20261206.md",
+      "docs/desktop-01420-package-candidate-20261206.md",
+      "docs/datagrip-settings-zip-parser-142.md",
+      "docs/datagrip-settings-zip-application-142.md",
+      "docs/java-ctrl-click-01410-static-and-paired-gates.md",
+      "docs/desktop-01410-paired-java-navigation-cli-plan.md"
+    ]
+  },
   "desktop01410SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
@@ -2805,11 +2849,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.141.0",
-    "extensionVersion": "0.291.0",
-    "scope": "nested-module-metadata-gradle-unlink-datagrip-project-xml-and-console-persistence-awaiting-paired-installed-input",
+    "desktopVersion": "0.142.0",
+    "extensionVersion": "0.292.0",
+    "scope": "datagrip-global-settings-zip-and-robust-activation-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn142": true,
     "historicalCarryForwardFieldsNotRecheckedIn141": true,
     "historicalCarryForwardFieldsNotRecheckedIn140": true,
     "historicalCarryForwardFieldsNotRecheckedIn132Patch2": true,
