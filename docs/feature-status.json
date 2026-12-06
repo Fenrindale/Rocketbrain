@@ -1,8 +1,47 @@
 {
-  "version": "0.295.0",
+  "version": "0.296.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01460SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.146.0",
+    "candidateExtensionVersion": "0.296.0",
+    "sourceChanges": [
+      "Java Ctrl-click renderer and definition path expose bounded privacy-safe diagnostic phases",
+      "Project root New Module reviews and creates a static Maven or Gradle child then checks Java resync",
+      "Editor Tabs Top, Bottom, and None affect the Code OSS editor group rather than only Settings labels"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "baseline216RowStatuses": { "implemented": 181, "partial": 17, "notImplemented": 6, "hostProvided": 12 },
+    "combinedFocusedTestsPassed": 59,
+    "desktopWorkbenchAndFocusedTestsPassedBeforeModuleUiWiring": 385,
+    "realEnterpriseLargeProjectHeadlessInheritedFrom145": true,
+    "registeredDesktopVersionObserved": "0.59.0",
+    "registeredDesktopReplaced": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "66650b8d52937e2d7dc6ac24e8ea9aea365c67a54ea8069d60f9eeb74c40c63e",
+      "installerSha256": "1fa8ea00e823fc665dd823c1c60fef357ae32fdf254ba5372ee773e1194fccf7",
+      "workbenchSha256": "288fda6db06fea892c67965c7b4e3ec755de22de28931e5685f8ed737afb63aa",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "evidence": [
+      "docs/desktop-01460-source-status-20261206.md",
+      "docs/desktop-01460-package-candidate-20261206.md",
+      "docs/new-module-backend-146.md",
+      "docs/editor-tabs-core-layout-gap-145.md",
+      "docs/java-navigation-paired-input-145.md",
+      "test/new-module-vscode.test.js",
+      "test/desktop-java-navigation-trace.test.js",
+      "test/editor-tab-placement.test.js"
+    ]
+  },
   "desktop01450SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
@@ -3747,6 +3786,12 @@
         "evidence": "docs/idea-project-options-source-090.md",
         "installedInputVerified": false,
         "originalProductParityVerified": false
+      },
+      "desktop01460EditorTabs": {
+        "scope": "Top, Bottom, and None tab placement changes the pinned Code OSS editor group and Settings. Left and Right and original Breadcrumbs placement remain open.",
+        "evidence": "docs/editor-tabs-core-layout-gap-145.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       }
     },
     {
@@ -5997,6 +6042,12 @@
       "desktop01450EnterpriseLive": {
         "scope": "Current GHE Cloud remote shallow clone matched HEAD and a large Gradle project returned 15 JDT projects, 44 source roots and one method definition in a headless run.",
         "evidence": "docs/enterprise-live-clone-import-headless-145.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
+      },
+      "desktop01460NewModule": {
+        "scope": "Project root New Module reviews and applies static Maven or Gradle child declarations and checks a Java resync. Original wizard pages and installed interaction remain open.",
+        "evidence": "docs/new-module-backend-146.md",
         "installedInputVerified": false,
         "originalProductParityVerified": false
       },

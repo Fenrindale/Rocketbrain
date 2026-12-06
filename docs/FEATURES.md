@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-06 **Desktop 0.146.0·내장 확장 0.296.0 격리 설치 후보**: Java Ctrl+클릭 경로의 제한된 진단, Project 루트의 검토 후 Maven·Gradle New Module 생성과 Java 재동기화, Editor Tabs의 Top/Bottom/None 코어 배치를 연결했다. 집중 시험 **59/59**, 확장 빌드, VSIX 41파일·설치본 해시 검사가 통과했다. 원본 New Module 마법사와 탭 위치·Ctrl+클릭의 실제 설치본 동작은 아직 동일 입력으로 대조하지 않았다. 216행은 **구현 181·부분 17·미구현 6·호스트 제공 12**이며 제품 동등성 점수가 아니다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선정 키맵 **0/400**, 별도 팝업 **0/14**다. [소스 범위](desktop-01460-source-status-20261206.md) · [설치 후보](desktop-01460-package-candidate-20261206.md) · [New Module 범위](new-module-backend-146.md)
+
 2026-12-06 **Desktop 0.145.0·내장 확장 0.295.0 격리 설치 후보**: Editor Tabs의 탭 닫기 후 활성 탭 선택을 Code OSS 코어까지 연결하고, DataGrip LocalDB의 별도 설정 초안·로컬 인스턴스 조회를 추가했다. LocalDB 연결·저장은 미지원이다. 통합 집중 시험 **42/42**, Workbench **362/362**, 입력 없는 관찰 하네스 **10/10**, VSIX 41파일·설치본 해시 검사가 통과했다. 현재 소스의 대형 Enterprise 실원격 헤드리스 Clone·JDT 시험 **1/1**도 통과했으며 설치본 화면 수락은 아니다. 216행 기능표는 **구현 181·부분 17·미구현 6·호스트 제공 12**이며 제품 동등성 점수가 아니다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선정 키맵 **0/400**, 별도 팝업 **0/14**다. [소스 범위](desktop-01450-source-status-20261206.md) · [설치 후보](desktop-01450-package-candidate-20261206.md) · [등록본 Ctrl+클릭 조사](java-ctrl-click-registered-versus-isolated-145.md) · [Project New Module 결손](idea-new-module-wizard-gap-145.md)
 
 2026-12-06 **LocalDB 설정 초안 소스 작업**: 중앙 연결창에서 SQL Server LocalDB를 별도 항목으로 열고 Windows 인스턴스 조회·Default/URL only·인증 입력 배치를 연결했다. **실제 연결·저장·탐색은 미지원**이며, 원본·설치본 동일 입력 공급자 관문 **0/357**을 유지한다. [범위와 근거](datagrip-localdb-setup-only-145.md)
