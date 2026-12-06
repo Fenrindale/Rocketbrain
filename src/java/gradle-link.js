@@ -32,7 +32,7 @@ function reviewGradleLink(selection, folders, snapshot) {
   if (BUILD_FILES.filter(name => fs.existsSync(path.join(review.root, name))).length !== 1) {
     throw M.fail('Choose a Gradle root with one active build.gradle or build.gradle.kts file.');
   }
-  const roots = M.workspaceRoots(folders);
+  const roots = M.workspaceRoots(folders).map(root => fs.realpathSync.native(root));
   if (!roots.length) throw M.fail('Open a local project before linking another Gradle project.');
   const insideWorkspace = roots.some(root => M.inside(root, review.root));
   if (!insideWorkspace && roots.some(root => M.inside(review.root, root))) {
@@ -41,7 +41,14 @@ function reviewGradleLink(selection, folders, snapshot) {
   if (!insideWorkspace && roots.length >= M.LIMITS.projects) {
     throw M.fail(`Open at most ${M.LIMITS.projects} local workspace folders.`);
   }
-  const existing = snapshot?.projects?.find(item => item.root === review.root);
+  const existing = snapshot?.projects?.find(item => {
+    try {
+      const root = fs.realpathSync.native(item.root);
+      return process.platform === 'win32'
+        ? root.toLowerCase() === review.root.toLowerCase() : root === review.root;
+    }
+    catch { return item.root === review.root; }
+  });
   if (existing) throw M.fail(existing.tool === 'gradle'
     ? 'This Gradle project is already linked.'
     : 'This root is already imported with another Java project model.');

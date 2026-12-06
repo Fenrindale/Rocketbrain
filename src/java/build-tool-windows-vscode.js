@@ -14,6 +14,13 @@ const WINDOWS = Object.freeze({
 const command = (tool,action) => `rocketbrain.java.${tool}.${action}`;
 const ACTIONS = Object.freeze(['refresh','reload','reloadAll','discoverTasks','runTask','dependencies','openBuildFile']);
 const GRADLE_ACTIONS = Object.freeze(['linkProject','unlinkProject','relinkProject']);
+const samePhysical = (left,right) => {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  try {
+    const a = fs.realpathSync.native(left), b = fs.realpathSync.native(right);
+    return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  } catch { return false; }
+};
 
 function registerBuildToolWindows(vscode, workbench, output, context) {
   let disposed = false;
@@ -352,7 +359,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     }
     try {
       if (folderAdded) {
-        if (!await folderEvent.promise || !roots().includes(link.review.root)) {
+        if (!await folderEvent.promise || !roots().some(root => samePhysical(root,link.review.root))) {
           throw M.fail('The new workspace folder was not observed. Inspect the workspace before retrying.');
         }
         if (await workbench.awaitWorkspaceReset?.() === false) {
@@ -367,12 +374,12 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
         expectedModel:'gradle',allowProjectExecution:true,cancellation
       }));
       refreshView();
-      const observed = result.projects?.some(item => item.root === link.review.root && item.tool === 'gradle');
+      const observed = result.projects?.some(item => samePhysical(item.root,link.review.root) && item.tool === 'gradle');
       if (!observed) throw M.fail('The Java engine did not report the linked Gradle root. Inspect Java output and refresh the project model.');
-      const previous = recentlyUnlinked.findIndex(item => item.root === link.review.root);
+      const previous = recentlyUnlinked.findIndex(item => samePhysical(item.root,link.review.root));
       if (previous >= 0) { recentlyUnlinked.splice(previous,1); await saveUnlinked(); }
       return {status:'linked',root:link.review.root,project:result.projects.find(item =>
-        item.root === link.review.root && item.tool === 'gradle')};
+        samePhysical(item.root,link.review.root) && item.tool === 'gradle')};
     } catch (problem) {
       refreshView();
       if (!folderAdded) throw problem;
@@ -390,7 +397,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (!original || models.gradle.nodes.get(node.id) !== node) {
       throw M.fail('The selected Gradle project changed. Refresh the tool window.');
     }
-    const before = roots(), index = before.indexOf(original.root);
+    const before = roots(), index = before.findIndex(root => samePhysical(root,original.root));
     if (index < 1 || before.some((root,i) => i !== index && M.inside(original.root,root))) {
       throw M.fail('Unlink from this window currently supports a separate Gradle workspace folder. ' +
         'Keep the original workspace open and select a separately linked Gradle root.');
@@ -423,7 +430,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     catch (problem) { folderEvent.cancel(); throw problem; }
     if (!removed) { folderEvent.cancel(); throw M.fail('The Gradle workspace folder could not be removed.'); }
     try {
-      if (!await folderEvent.promise || roots().includes(original.root)) {
+      if (!await folderEvent.promise || roots().some(root => samePhysical(root,original.root))) {
         throw M.fail('The workspace folder removal was not observed.');
       }
       if (await workbench.awaitWorkspaceReset?.() === false) {
