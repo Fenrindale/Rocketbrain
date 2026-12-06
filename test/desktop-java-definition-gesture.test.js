@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { transformSync } = require('esbuild');
-const { patchJavaDefinitionGesture } = require('../desktop/patch-workbench.cjs');
+const { patchJavaDefinitionGesture, patchJavaNavigationGestureTrace } = require('../desktop/patch-workbench.cjs');
 
 class Emitter {
   listeners = new Set();
@@ -23,12 +23,12 @@ class Disposable {
   _register(value) { return value; }
 }
 
-function loadPinnedGesture() {
+function loadPinnedGesture(record = () => {}) {
   const pinned = path.join(__dirname, 'fixtures/code-oss-click-link-gesture.ts');
   const source = fs.readFileSync(pinned, 'utf8').replaceAll('\r\n', '\n');
   assert.equal(createHash('sha256').update(source).digest('hex'),
     '382393020ac114bd001cb47b356751074a9ea3e19661d43ab2e237e15b2ca55a');
-  const patched = patchJavaDefinitionGesture(source);
+  const patched = patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(source));
   const code = transformSync(patched, { loader: 'ts', format: 'cjs', target: 'es2022' }).code;
   const module = { exports: {} };
   const dependencies = {
@@ -43,7 +43,8 @@ function loadPinnedGesture() {
     if (!entry) throw Error(`Unexpected pinned gesture dependency: ${name}`);
     return entry[1];
   };
-  vm.runInNewContext('(function(require,module,exports){' + code + '\n})', {})(
+  vm.runInNewContext('(function(require,module,exports){' + code + '\n})',
+    { __rocketbrainRecordJavaNavigation: record })(
     localRequire, module, module.exports);
   return module.exports.ClickLinkGesture;
 }
@@ -114,4 +115,21 @@ test('pinned Java definition gesture keeps Ctrl+click after language and editor 
   fixture.setModifier('altKey');
   click('ctrl');
   assert.equal(clicks.length, 4, 'changing editor.multiCursorModifier cannot remove Java Ctrl+click');
+});
+
+test('renderer trace records only Java Ctrl gesture phases', () => {
+  const phases = [];
+  const Gesture = loadPinnedGesture(phase => phases.push(phase));
+  const fixture = editorFixture();
+  new Gesture(fixture.editor);
+  const event = mouse('ctrl');
+  fixture.fire('mouseMove', event);
+  fixture.fire('mouseDown', event);
+  fixture.fire('mouseUp', event);
+  assert.deepEqual(phases, ['ctrl-hover', 'ctrl-down', 'ctrl-up', 'gesture-execute']);
+  fixture.setLanguage('sql');
+  fixture.fire('mouseMove', event);
+  fixture.fire('mouseDown', event);
+  fixture.fire('mouseUp', event);
+  assert.equal(phases.length, 4);
 });

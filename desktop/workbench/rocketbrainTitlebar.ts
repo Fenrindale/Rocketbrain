@@ -61,6 +61,30 @@ import { IOverlayWebview, IWebviewService } from '../contrib/webview/browser/web
 const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorkingCopyHistoryService);
 
 // BEGIN ROCKETBRAIN WORKBENCH
+// Navigation events cross the editor renderer and extension host. Keep only
+// fixed phase names here; source locations and identifiers must never enter it.
+const javaNavigationPhases = new Set([
+	'ctrl-hover', 'ctrl-down', 'ctrl-up', 'gesture-execute', 'gesture-rejected',
+	'provider-unregistered', 'definition-command', 'definition-cancelled',
+	'definition-results', 'definition-empty', 'definition-error',
+	'editor-open-attempt', 'editor-opened', 'editor-open-missing',
+]);
+const javaNavigationEvents: { phase: string; at: number }[] = [];
+let lastJavaNavigationHover = 0;
+(globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: unknown) => void })
+	.__rocketbrainRecordJavaNavigation = (phase: unknown) => {
+		if (typeof phase !== 'string' || !javaNavigationPhases.has(phase)) { return; }
+		const at = Date.now();
+		if (phase === 'ctrl-hover' && at - lastJavaNavigationHover < 750) { return; }
+		if (phase === 'ctrl-hover') { lastJavaNavigationHover = at; }
+		if (javaNavigationEvents.length === 64) { javaNavigationEvents.shift(); }
+		javaNavigationEvents.push({ phase, at });
+	};
+CommandsRegistry.registerCommand('rocketbrain.desktop.javaNavigationTrace', (_accessor, clear: boolean = false) => {
+	const events = javaNavigationEvents.map(event => ({ ...event }));
+	if (clear) { javaNavigationEvents.length = 0; lastJavaNavigationHover = 0; }
+	return { schemaVersion: 1, events };
+});
 interface IntentionTextEdit {
 	resource: { toString(): string; path?: string };
 	textEdit?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string };

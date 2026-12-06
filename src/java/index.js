@@ -23,6 +23,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
+const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
@@ -1108,6 +1109,21 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     vscode.commands.registerCommand('rocketbrain.java.start', () => api.start().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.restart', () => api.restart().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.status', api.getState),
+    vscode.commands.registerCommand('rocketbrain.java.navigationDiagnostics', async () => {
+      let lines, rendererEvents = 0;
+      try {
+        const trace = await vscode.commands.executeCommand('rocketbrain.desktop.javaNavigationTrace', true);
+        lines = formatJavaNavigationTrace(trace);
+        rendererEvents = lines.length;
+      } catch {
+        lines = ['definition renderer trace unavailable'];
+      }
+      const safeEngine = /^[a-z-]{1,32}$/.test(state.state) ? state.state : 'unknown';
+      output.appendLine(`definition diagnostic snapshot; engine ${safeEngine}; mode ${workspaceMode === 'datagrip' ? 'database' : workspaceMode === 'intellij' ? 'java' : 'unknown'}`);
+      for (const line of lines.length ? lines : ['definition renderer no events']) output.appendLine(line);
+      output.show();
+      return { rendererEvents, engine: safeEngine };
+    }),
     vscode.commands.registerCommand('rocketbrain.java.stopSourceFallback', async () => {
       if (!sourceFallbackRecord) return { status: 'inactive' };
       const answer = await vscode.window.showWarningMessage('Detach the source-only Java index?',

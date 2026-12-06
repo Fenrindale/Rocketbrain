@@ -194,6 +194,7 @@
       { "command": "rocketbrain.desktop.vcsOperationsPopup", "title": "VCS Operations", "category": "Git", "enablement": "rocketbrain.workspaceMode == datagrip || (workspaceFolderCount > 0 && rocketbrain.workspaceMode == intellij)" },
       { "command": "rocketbrain.desktop.newProjectDialog", "title": "New Project", "category": "File" },
       { "command": "rocketbrain.java.setup", "title": "Java Setup", "category": "Rocketbrain" },
+      { "command": "rocketbrain.java.navigationDiagnostics", "title": "Show Java Navigation Diagnostics", "category": "Help" },
       { "command": "rocketbrain.desktop.checkForUpdates", "title": "Check for Desktop Updates", "category": "Rocketbrain", "enablement": "rocketbrain.desktopUpdaterAvailable" },
       { "command": "rocketbrain.mode.intellij", "title": "Switch to IntelliJ IDEA Mode", "category": "Rocketbrain" },
       { "command": "rocketbrain.mode.datagrip", "title": "Switch to DataGrip Mode", "category": "Rocketbrain" },
