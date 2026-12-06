@@ -1425,6 +1425,64 @@ test('Window and tab context menus reopen Editor Tabs after the tab strip is hid
   assert.equal(control(bottom).value, 'bottom');
 });
 
+test('IntelliJ Window menu cycles only open project windows in both directions', async () => {
+  const focused = [], queries = [];
+  const nativeHostService = { windowId: 5,
+    async getWindows(options) {
+      queries.push(options);
+      return [
+        { id: 2, title: 'Billing', workspace: { id: 'billing' } },
+        { id: 4, title: 'Welcome' },
+        { id: 5, title: 'Orders', workspace: { id: 'orders' } },
+        { id: 9, title: 'Inventory', workspace: { id: 'inventory' } },
+      ];
+    },
+    async focusWindow(options) { focused.push(options.targetWindowId); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService });
+  const menu = workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.group === '4_project_windows').map(row => row.item.command.title);
+  assert.deepEqual(menu, ['Next Project Window', 'Previous Project Window', 'Switch Project Window…']);
+  const bindings = require('../package.json').contributes.keybindings;
+  assert.deepEqual(bindings.filter(row => ['rocketbrain.desktop.nextProjectWindow',
+    'rocketbrain.desktop.previousProjectWindow'].includes(row.command)).map(row => [row.key, row.when]), [
+    ['ctrl+alt+]', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+    ['ctrl+alt+[', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+  ]);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previousProjectWindow'), true);
+  nativeHostService.windowId = 9;
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), true);
+  assert.deepEqual(focused, [9, 2, 2]);
+  assert.ok(queries.every(options => options.includeAuxiliaryWindows === false));
+});
+
+test('IntelliJ Window chooser focuses a selected project and leaves cancel or the current window alone', async () => {
+  const focused = [];
+  const nativeHostService = { windowId: 3,
+    async getWindows() { return [
+      { id: 3, title: 'Orders', workspace: { id: 'orders' } },
+      { id: 7, title: 'Welcome' },
+      { id: 8, title: 'Billing', filename: 'C:\\Projects\\Billing', workspace: { id: 'billing' } },
+    ]; },
+    async focusWindow(options) { focused.push(options.targetWindowId); },
+  };
+  const settings = { nativeHostService, pick: 'Billing' };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), true);
+  assert.deepEqual(focused, [8]);
+  assert.deepEqual(workbench.events.find(event => event[0] === 'pick'),
+    ['pick', 'Switch to project window', ['Orders', 'Billing']]);
+  settings.pick = 'Orders';
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), false);
+  settings.pick = 'Cancel';
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), false);
+  assert.deepEqual(focused, [8]);
+  const database = createWorkbench('datagrip', false, 1, [], { nativeHostService });
+  assert.equal(await database.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), false);
+  assert.deepEqual(focused, [8]);
+});
+
 test('Editor Tabs restores the prior placement when native tab visibility rejects Apply', async () => {
   const placementKey = 'rocketbrain.workbench.editorTabPlacement';
   const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top']]);
@@ -4631,6 +4689,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const statusbarIdentifier = () => {};
   const textFileIdentifier = () => {};
   const fileIdentifier = () => {};
+  const nativeHostIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
@@ -4696,6 +4755,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     Es: statusbarIdentifier,
     _n: textFileIdentifier,
     Ce: fileIdentifier,
+    pe: serviceId => {
+      assert.equal(serviceId, 'nativeHostService');
+      return nativeHostIdentifier;
+    },
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -4955,6 +5018,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       onDidRevert: () => ({ dispose() {} }), onDidRemove: () => ({ dispose() {} }),
       onDidSaveError: () => ({ dispose() {} }) } },
     settings.fileService ?? { onDidFilesChange: () => ({ dispose() {} }) },
+    settings.nativeHostService ?? { windowId: settings.windowId ?? 1,
+      async getWindows() { return []; },
+      async focusWindow(options) { events.push(['focus-window', options.targetWindowId]); } },
   );
 
   const header = title.querySelector('.rb-workbench-header');

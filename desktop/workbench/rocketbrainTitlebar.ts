@@ -15,6 +15,8 @@ import type { IContextKey } from '../../platform/contextkey/common/contextkey.js
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
+import { INativeHostService } from '../../platform/native/common/native.js';
+import type { IOpenedMainWindow } from '../../platform/window/common/window.js';
 import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
 import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../platform/registry/common/platform.js';
@@ -1178,6 +1180,15 @@ MenuRegistry.appendMenuItems([
 	{ id: windowMenu, item: { group: '1_tool_windows', order: 0, submenu: activeToolWindowMenu, title: 'Active Tool Window' } },
 	{ id: windowMenu, item: { group: '2_editor_tabs', order: 0, submenu: editorTabsMenu, title: 'Editor Tabs' } },
 	{ id: windowMenu, item: { group: '3_layouts', order: 0, submenu: layoutsMenu, title: 'Layouts' } },
+	{ id: windowMenu, item: { group: '4_project_windows', order: 0,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.nextProjectWindow', title: 'Next Project Window' } } },
+	{ id: windowMenu, item: { group: '4_project_windows', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.previousProjectWindow', title: 'Previous Project Window' } } },
+	{ id: windowMenu, item: { group: '4_project_windows', order: 2,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.switchProjectWindow', title: 'Switch Project Window…' } } },
 	{ id: editorTabsMenu, item: { group: 'settings', order: 0,
 		command: { id: 'rocketbrain.desktop.configureEditorTabs', title: 'Configure Editor Tabs…' } } },
 	{ id: MenuId.EditorTitleContext, item: { group: '9_configuration', order: 0,
@@ -1413,6 +1424,7 @@ class RocketbrainWorkbench {
 		@IStatusbarService private readonly statusbar: IStatusbarService,
 		@ITextFileService private readonly textFiles: ITextFileService,
 		@IFileService private readonly fileService: IFileService,
+		@INativeHostService private readonly nativeHost: INativeHostService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -1936,6 +1948,12 @@ class RocketbrainWorkbench {
 		this.updateViewingModeMenu();
 		this.disposables.add({ dispose: () => this.clearViewingModeMenu() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.nextProjectWindow',
+			() => this.switchAdjacentProjectWindow(1)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.previousProjectWindow',
+			() => this.switchAdjacentProjectWindow(-1)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchProjectWindow',
+			() => this.pickProjectWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.mode', () =>
@@ -7964,6 +7982,37 @@ class RocketbrainWorkbench {
 				this.renderHomeRecents();
 			}
 		}
+	}
+
+	private async openProjectWindows(): Promise<IOpenedMainWindow[]> {
+		return (await this.nativeHost.getWindows({ includeAuxiliaryWindows: false }))
+			.filter(window => !!window.workspace);
+	}
+
+	private async switchAdjacentProjectWindow(direction: 1 | -1): Promise<boolean> {
+		if (this.currentMode() !== 'java') return false;
+		const windows = await this.openProjectWindows();
+		if (!windows.length) return false;
+		const current = windows.findIndex(window => window.id === this.nativeHost.windowId);
+		if (current >= 0 && windows.length === 1) return false;
+		const next = current < 0 ? (direction === 1 ? 0 : windows.length - 1) :
+			(current + direction + windows.length) % windows.length;
+		await this.nativeHost.focusWindow({ targetWindowId: windows[next].id });
+		return true;
+	}
+
+	private async pickProjectWindow(): Promise<boolean> {
+		if (this.currentMode() !== 'java') return false;
+		const windows = await this.openProjectWindows();
+		if (!windows.length) return false;
+		const selected = await this.quickInput.pick(windows.map(window => ({
+			label: window.title || window.filename || 'Project Window',
+			description: window.id === this.nativeHost.windowId ? 'Current Window' : window.filename,
+			windowId: window.id,
+		})), { placeHolder: 'Switch to project window' });
+		if (!selected || selected.windowId === this.nativeHost.windowId) return false;
+		await this.nativeHost.focusWindow({ targetWindowId: selected.windowId });
+		return true;
 	}
 
 	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean },
