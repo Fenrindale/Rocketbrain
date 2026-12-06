@@ -7,6 +7,7 @@ const { checkPackage } = require('./java/file-templates');
 const { normalizeScopes } = require('./project-scopes');
 const {normalizeFileNesting} = require('./project-file-nesting');
 const { createProjectCompare } = require('./project-compare-vscode');
+const { createProjectFileTypes } = require('./project-file-types-vscode');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -36,7 +37,9 @@ const COMMANDS = Object.freeze({
   compareWith: 'rocketbrain.project.compareWith',
   compareFileWithEditor: 'rocketbrain.project.compareFileWithEditor',
   compareWithClipboard: 'rocketbrain.project.compareWithClipboard',
-  blankDiff: 'rocketbrain.project.openBlankDiff'
+  blankDiff: 'rocketbrain.project.openBlankDiff',
+  associateFileType: 'rocketbrain.project.associateFileType',
+  fileTypesSettings: 'rocketbrain.project.fileTypesSettings'
 });
 const VIEWS = Object.freeze([
   { id: 'project', label: 'Project' },
@@ -130,6 +133,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
   const compare = createProjectCompare(vscode, { project, projectView, isDisposed: () => disposed });
+  const fileTypes = createProjectFileTypes(context, vscode, { isDisposed: () => disposed });
   let previewUri, previewItem, previewToken, previewGeneration = 0;
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
@@ -311,7 +315,13 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
       return selected;
     }
     const uri = selected.resourceUri, mode = project.viewMode;
-    const document = await vscode.workspace.openTextDocument(uri);
+    const activeSelection = projectView.activeItem?.resourceUri?.toString();
+    const checked = () => !disposed && mode === project.viewMode && projectView.visible &&
+      Boolean(project.containingFolder(uri)) &&
+      (!activeSelection || projectView.activeItem?.resourceUri?.toString() === activeSelection);
+    const resolved = await fileTypes.resolveProjectOpen(uri, () => vscode.workspace.openTextDocument(uri), checked);
+    if (resolved.kind !== 'document') return resolved;
+    const document = resolved.document;
     if (disposed || mode !== project.viewMode || !project.containingFolder(uri) || document.isClosed) {
       throw Error('The Project file changed before opening.');
     }
@@ -456,6 +466,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
         command: COMMANDS.compareSelected }] : []),
       { label: isDirectory ? 'Compare With Directory…' : 'Compare With File…', command: COMMANDS.compareWith },
       ...(!isDirectory ? [{ label: 'Compare File with Editor', command: COMMANDS.compareFileWithEditor }] : []),
+      ...(!isDirectory ? [{ label: 'Associate with File Type…', command: COMMANDS.associateFileType }] : []),
       { label: 'Copy Path', command: 'rocketbrain.project.copyPath' },
       { label: 'Copy Reference', command: 'rocketbrain.project.copyReference' },
       { label: 'Reveal in Explorer', command: 'revealFileInOS' },
@@ -494,6 +505,19 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.compareFileWithEditor, compare.compareFileWithEditor);
   command(COMMANDS.compareWithClipboard, compare.compareWithClipboard);
   command(COMMANDS.blankDiff, compare.openBlankDiff);
+  command(COMMANDS.associateFileType, item => {
+    const selected = item?.resourceUri ? requireCurrent(current(item)) : undefined;
+    const uri = selected?.resourceUri || vscode.window.activeTextEditor?.document?.uri;
+    if (!localUri(uri)) throw Error('Select a local Project or editor file.');
+    const key = uri.toString(), mode = project.viewMode;
+    const activeSelection = projectView.activeItem?.resourceUri?.toString();
+    return fileTypes.associationDialog(uri, { check: () => !disposed &&
+      (selected ? projectView.visible && mode === project.viewMode &&
+        Boolean(project.containingFolder(uri)) && selected.resourceUri.toString() === key &&
+        (!activeSelection || projectView.activeItem?.resourceUri?.toString() === activeSelection) :
+        vscode.window.activeTextEditor?.document?.uri?.toString() === key) });
+  });
+  command(COMMANDS.fileTypesSettings, () => fileTypes.settingsDialog(() => !disposed));
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));
@@ -518,6 +542,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
       compare.dispose();
+      fileTypes.dispose();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected', false);
       for (const subscription of subscriptions) subscription.dispose(); } };

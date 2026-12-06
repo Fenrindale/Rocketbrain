@@ -800,6 +800,74 @@ test('Project context Compare Files opens the selected pair; Compare With cancel
   assert.equal(native.length, 1);
 });
 
+test('Project unknown file opens file type modal, and its context item reopens the association', async t => {
+  const h = await host(t);
+  const file = path.join(h.root, 'unrecognized.zzcase');
+  await fs.writeFile(file, 'fixture');
+  const item = await h.project.findPath(uri(file));
+  h.projectView.activeItem = item;
+  let associations = {}, dialogs = 0;
+  h.vscode.workspace.getConfiguration = section => {
+    assert.equal(section, 'files');
+    return { get: () => associations, inspect: () => ({ globalValue: associations }),
+      async update(key, next) { assert.equal(key, 'associations'); associations = next; } };
+  };
+  h.vscode.languages = { async getLanguages() { return ['plaintext', 'java']; },
+    async setTextDocumentLanguage(document, languageId) { document.languageId = languageId; return document; } };
+  h.vscode.workspace.openTextDocument = async value => ({ uri: value, isClosed: false,
+    languageId: 'plaintext', getText: () => 'fixture' });
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.promptForm') {
+      dialogs++;
+      assert.equal(args[0].title, 'Register New File Type Association');
+      return dialogs === 1 ? { action: 'ok', values: { filePattern: '*.zzcase', openAs: 'ide', language: 'java' } } :
+        { action: 'cancel', values: {} };
+    }
+    return execute(id, ...args);
+  };
+  await h.commands.get(COMMANDS.open)(item);
+  assert.equal(dialogs, 1);
+  assert.equal(associations['*.zzcase'], 'java');
+  assert.equal(h.opened.at(-1).document.languageId, 'java');
+  await h.commands.get(COMMANDS.open)(item);
+  assert.equal(dialogs, 1, 'saved extension pattern must skip the unknown-type modal on reopen');
+  h.selection.push(actions => {
+    assert.ok(actions.some(action => action.label === 'Associate with File Type…'));
+    return actions.find(action => action.label === 'Associate with File Type…');
+  });
+  await h.commands.get(COMMANDS.context)(item);
+  assert.equal(dialogs, 2);
+  assert.equal(associations['*.zzcase'], 'java', 'cancelling a manual change must keep the previous association');
+});
+
+test('Project file type dialog does not save after selection moves to another file', async t => {
+  const h = await host(t);
+  const file = path.join(h.root, 'stale.zzcase');
+  await fs.writeFile(file, 'fixture');
+  const selected = await h.project.findPath(uri(file));
+  const other = await h.project.findPath(uri(h.file));
+  h.projectView.activeItem = selected;
+  let changes = 0;
+  h.vscode.workspace.getConfiguration = () => ({ get: () => ({}), inspect: () => ({ globalValue: {} }),
+    async update() { changes++; } });
+  h.vscode.languages = { async getLanguages() { return ['plaintext', 'java']; },
+    async setTextDocumentLanguage(document) { return document; } };
+  h.vscode.workspace.openTextDocument = async value => ({ uri: value, isClosed: false,
+    languageId: 'plaintext', getText: () => 'fixture' });
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.promptForm') {
+      h.projectView.activeItem = other;
+      return { action: 'ok', values: { filePattern: '*.zzcase', openAs: 'ide', language: 'java' } };
+    }
+    return execute(id, ...args);
+  };
+  assert.deepEqual(await h.commands.get(COMMANDS.open)(selected), { kind: 'cancelled' });
+  assert.equal(changes, 0);
+  assert.equal(h.opened.length, 0);
+});
+
 test('Project Compare Directories context opens top list, paired lower preview and guarded native file diff', async t => {
   const h = await host(t);
   const left = path.join(h.root, 'compare-left'), right = path.join(h.root, 'compare-right');
