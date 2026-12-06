@@ -288,6 +288,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const firebirdConsoles=new Map(),clickhouseConsoles=new Map(),dynamoDbLocalConsoles=new Map();
+ const clickhouseProjectionDocuments=new Map(),clickhouseProjectionScheme='rocketbrain-clickhouse-projection';
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
@@ -462,6 +463,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   cockroachConsoles.delete(document.uri.toString());
   firebirdConsoles.delete(document.uri.toString());
   clickhouseConsoles.delete(document.uri.toString());
+  if(document.uri.scheme===clickhouseProjectionScheme)
+   clickhouseProjectionDocuments.delete(document.uri.path.split('/')[1]);
   dynamoDbLocalConsoles.delete(document.uri.toString());
  })||{dispose(){}});
  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
@@ -471,6 +474,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter}));
  database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter}));
  database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter}));
+ subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(clickhouseProjectionScheme,{
+  provideTextDocumentContent(uri){
+   if(closed||!vscode.workspace.isTrusted)return '-- ClickHouse projection definition unavailable.';
+   return clickhouseProjectionDocuments.get(uri.path.split('/')[1])||
+    '-- ClickHouse projection definition expired. Reopen it from Database Explorer.';
+  }
+ })||{dispose(){}});
  database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
  let showCatalog;
  async function chooseSession(value) {
@@ -1389,6 +1399,21 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return result==='Close Profile Session';
   });
  });
+ command('rocketbrain.clickhouse.openProjection',async target=>{
+  trusted();
+  const definition=await clickhouseAdapter.projectionDefinition(target?.projectionTarget||target);
+  const id=randomUUID();
+  const fileName=String(target?.projectionName||'projection').replace(/[^A-Za-z0-9._-]/gu,'_').slice(0,60)||'projection';
+  while(clickhouseProjectionDocuments.size>=32)
+   clickhouseProjectionDocuments.delete(clickhouseProjectionDocuments.keys().next().value);
+  clickhouseProjectionDocuments.set(id,definition);
+  const uri=vscode.Uri.parse(clickhouseProjectionScheme+':/'+id+'/'+fileName+'.sql');
+  try{
+   const document=await vscode.workspace.openTextDocument(uri);
+   await vscode.window.showTextDocument(document,{preview:false});
+   return uri.toString();
+  }catch(error){clickhouseProjectionDocuments.delete(id);throw error;}
+ });
  command('rocketbrain.connections.test',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;const result=await manager.test({profile:r.profile,...credentials});await vscode.window.showInformationMessage('Verified '+result.database+' · '+result.serverVersion+(result.tls?' · TLS':'')+(result.transport?' · '+transportLabel(result.transport):''));return result;});
  command('rocketbrain.connections.reviewTlsTrust',async value=>{
   trusted();const row=await choose(value);if(!row)return;
@@ -1706,6 +1731,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
    sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
+   clickhouseProjectionDocuments.clear();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};

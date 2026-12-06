@@ -67,6 +67,9 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
           'SELECT * FROM fixture.' + row.name);
       const target = { profileId: saved.id, revision: saved.revision, connectionId: opened.connectionId,
         objectIndex: 0, object: opened.objects[0] };
+      assert.deepEqual(await adapter.listProjections(target), [{ name: 'by_day', type: 'Normal' }]);
+      assert.match(await adapter.projectionDefinition({ ...target, projectionName: 'by_day' }),
+        /PROJECTION "by_day" \(\nSELECT id ORDER BY day\n\)/);
       assert.deepEqual((await adapter.objectRequest(target).load()).rows, [['7']]);
       assert.deepEqual((await adapter.querySaved({ connectionId: opened.connectionId,
         sql: 'SELECT id FROM fixture.events;' })).rows, [['7']]);

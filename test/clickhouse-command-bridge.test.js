@@ -15,13 +15,23 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     approved: { jar, sha256: 'a'.repeat(64), size: 1200, driverClass,
       libraries: [], classpathFingerprint: 'b'.repeat(64) } };
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), dialogs = [], documents = [], published = [];
+  const commands = new Map(), dialogs = [], documents = [], published = [], errors = [], contentProviders = new Map();
+  const openOptions = [];
   let passwordPrompts = 0;
   const noop = () => ({ dispose() {} });
   let tree, queryRunner, focused, opened, tableRequest, disconnected = false;
   const vscode = {
+    Uri: { parse: value => ({ scheme: value.split(':')[0], path: value.slice(value.indexOf(':') + 1),
+      toString: () => value }) },
     workspace: { isTrusted: true, onDidCloseTextDocument: noop,
-      async openTextDocument({ language, content }) {
+      registerTextDocumentContentProvider(scheme, provider) { contentProviders.set(scheme, provider); return noop(); },
+      async openTextDocument(input) {
+        if (input.scheme === 'rocketbrain-clickhouse-projection') {
+          const document = { uri: input, getText: () => contentProviders.get(input.scheme)
+            .provideTextDocumentContent(input) };
+          documents.push(document); return document;
+        }
+        const { language, content } = input;
         assert.equal(language, 'sql');
         const document = { uri: { toString: () => 'untitled:clickhouse-' + documents.length },
           languageId: language, getText: () => content };
@@ -38,8 +48,9 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       } },
     window: { registerTreeDataProvider: noop, createTreeView: () => ({ visible: true,
       onDidChangeActiveItem: noop, onDidChangeVisibility: noop, dispose() {} }),
+      async showErrorMessage(message) { errors.push(message); },
       async showInputBox() { passwordPrompts++; return ''; },
-      async showTextDocument(document) { this.activeTextEditor = {
+      async showTextDocument(document, options) { openOptions.push(options); this.activeTextEditor = {
         document, selection: { isEmpty: true } }; } }
   };
   const context = { subscriptions: [], workspaceState: {
@@ -73,6 +84,12 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       assert.equal(request.connectionId, opened.connectionId);
       return { columns: [{ name: 'ID' }], rows: [['1']], truncated: false };
     };
+    adapter.describeObject = async () => ({ columns: [{ name: 'id', typeName: 'UInt64' }] });
+    adapter.listProjections = async () => [{ name: 'by_day', type: 'Normal' }];
+    adapter.projectionDefinition = async target => {
+      assert.equal(target.projectionName, 'by_day');
+      return '-- Read-only projection definition\nPROJECTION "by_day" (SELECT id ORDER BY day)\n';
+    };
     adapter.closeSaved = () => { disconnected = true; opened = undefined; };
     focused = tree.getChildren()[0];
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.editSelectedSource', focused), 'central-dialog');
@@ -96,6 +113,16 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
       { handled: true, result: 'bottom-result' });
     assert.equal(published[0].source, 'ClickHouse fixture');
+    const table = children.find(node => node.kind === 'clickhouse-object');
+    const tableChildren = await tree.getChildren(table);
+    const group = tableChildren.find(node => node.kind === 'clickhouse-projections');
+    const projection = tree.getChildren(group)[0];
+    const definitionUri = await vscode.commands.executeCommand(projection.command.command,
+      ...projection.command.arguments);
+    assert.deepEqual(errors, []);
+    assert.match(definitionUri, /^rocketbrain-clickhouse-projection:\//);
+    assert.match(documents.at(-1).getText(), /PROJECTION "by_day"/);
+    assert.deepEqual(openOptions.at(-1), { preview: false });
     await vscode.commands.executeCommand('rocketbrain.clickhouse.disconnect');
     assert.equal(disconnected, true);
   } finally { await api.dispose(); }

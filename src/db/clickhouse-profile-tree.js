@@ -51,14 +51,52 @@ function createClickHouseProfileTree(vscode, { adapter }) {
           return node;
         })];
       }
+      if (parent.kind === 'clickhouse-projections') {
+        if (parent.connectionId !== opened.connectionId) return [];
+        return parent.projections.map((projection, index) => {
+          const node = item(projection.name, parent.id + ':' + index, 'clickhouse-projection', None);
+          node.parent = parent;
+          node.profileId = opened.profileId;
+          node.contextValue = 'rocketbrain.clickhouseProjection';
+          node.iconPath = new vscode.ThemeIcon('symbol-structure');
+          node.description = projection.type;
+          node.projectionTarget = { ...parent.objectTarget, projectionName: projection.name };
+          node.command = { command: 'rocketbrain.clickhouse.openProjection',
+            title: 'Open Projection Definition', arguments: [node.projectionTarget] };
+          return node;
+        });
+      }
       if (parent.kind !== 'clickhouse-object') return [];
-      return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {
-        const node = item(column.name, parent.id + ':column:' + index, 'clickhouse-column', None);
-        node.parent = parent;
-        node.iconPath = new vscode.ThemeIcon('symbol-field');
-        node.description = column.typeName + (column.nullable === false ? ' · NOT NULL' : '');
-        return node;
-      }));
+      return Promise.all([
+        adapter.describeObject(parent.objectTarget),
+        adapter.listProjections(parent.objectTarget).then(projections => ({ projections }),
+          () => ({ unavailable: true }))
+      ]).then(([detail, result]) => {
+        const columns = detail.columns.map((column, index) => {
+          const node = item(column.name, parent.id + ':column:' + index, 'clickhouse-column', None);
+          node.parent = parent;
+          node.iconPath = new vscode.ThemeIcon('symbol-field');
+          node.description = column.typeName + (column.nullable === false ? ' · NOT NULL' : '');
+          return node;
+        });
+        if (result.unavailable) {
+          const unavailable = item('Projections unavailable', parent.id + ':projections-unavailable',
+            'clickhouse-projections-unavailable', None);
+          unavailable.parent = parent;
+          unavailable.tooltip = 'Projection metadata could not be read. Check access to system.projections and the table name.';
+          return [...columns, unavailable];
+        }
+        if (!result.projections.length) return columns;
+        const group = item('projections', parent.id + ':projections', 'clickhouse-projections', Collapsed);
+        group.parent = parent;
+        group.profileId = opened.profileId;
+        group.connectionId = opened.connectionId;
+        group.objectTarget = parent.objectTarget;
+        group.projections = result.projections;
+        group.contextValue = 'rocketbrain.clickhouseProjections';
+        group.iconPath = new vscode.ThemeIcon('symbol-structure');
+        return [...columns, group];
+      });
     }
   };
 }
