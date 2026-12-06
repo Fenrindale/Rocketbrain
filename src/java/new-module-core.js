@@ -26,7 +26,7 @@ const samePath = (left, right) => process.platform === 'win32'
   ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
   : path.resolve(left) === path.resolve(right);
 const coded = error => error?.code === 'cancelled' ? 'cancelled' :
-  ['destination-exists', 'review-required', 'parent-changed', 'lock-held',
+  ['destination-exists', 'review-required', 'parent-changed', 'model-changed', 'lock-held',
     'unsupported-parent', 'invalid-request'].includes(error?.code) ? error.code : 'apply-failed';
 
 async function physicalDirectory(directory, io) {
@@ -197,7 +197,28 @@ async function prepare(input, io) {
     modelFingerprint, rootBuildHash,
     updatedHash: hash(change.updated), files: files.map(([file, content]) => [file, hash(content)]) }));
   return { root, name, model, dsl, target, parentFile, parentStat, original, change,
-    files, directories, reviewId };
+    files, directories, modelFingerprint, rootBuildHash, reviewId };
+}
+
+async function assertReviewedModelUnchanged(prepared, io) {
+  const { root, model, dsl, modelFingerprint, rootBuildHash } = prepared;
+  try {
+    if (model === 'maven' && modelFingerprint !== undefined &&
+        verifiedModuleGraph(root, 'maven', [root])?.fingerprint !== modelFingerprint) {
+      throw fail('model-changed', 'An existing Maven reactor member changed after review.');
+    }
+    if (model === 'gradle') {
+      const buildFile = path.join(root, dsl === 'kotlin' ? 'build.gradle.kts' : 'build.gradle');
+      await physicalFile(buildFile, io);
+      if (hash(readUtf8(await io.readFile(buildFile))) !== rootBuildHash ||
+          gradleStaticReview(root, [root])?.fingerprint !== modelFingerprint) {
+        throw fail('model-changed', 'The Gradle root or a declared project changed after review.');
+      }
+    }
+  } catch (error) {
+    if (error.code === 'model-changed') throw error;
+    throw fail('model-changed', 'The reviewed build model became unavailable or changed.');
+  }
 }
 
 function refreshPlan(prepared, graph) {
@@ -293,6 +314,8 @@ async function createNewModule(input, options = {}) {
         hash(await io.readFile(backup)) !== hash(original)) {
       throw fail('parent-changed', 'The parent build changed after review.');
     }
+    await assertReviewedModelUnchanged(prepared, io);
+    if (options.signal?.aborted) throw fail('cancelled', 'Module creation cancelled.');
     try { await io.lstat(target); throw fail('destination-exists', 'The module folder now exists.'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     await io.rename(stagePath, target);

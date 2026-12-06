@@ -197,6 +197,61 @@ test('changing the root Gradle build invalidates the settings review', async t =
   await assert.rejects(fs.stat(path.join(root, 'orders')), { code: 'ENOENT' });
 });
 
+test('an existing Maven member changed while staging prevents the parent commit', async t => {
+  const parent = maven.replace('  <packaging>pom</packaging>',
+    '  <packaging>pom</packaging>\n  <modules><module>users</module></modules>');
+  const child = maven.replace('  <groupId>dev.example</groupId>',
+    '  <parent><groupId>dev.example</groupId><artifactId>parent</artifactId><version>1.0.0</version><relativePath>../pom.xml</relativePath></parent>')
+    .replace('  <artifactId>parent</artifactId>\n  <version>1.0.0</version>\n  <packaging>pom</packaging>',
+      '  <artifactId>users</artifactId>');
+  const root = await fixture(t, { 'pom.xml': parent, 'users/pom.xml': child });
+  const input = { root, name: 'orders' }, review = await reviewNewModule(input);
+  assert.equal(review.status, 'ready');
+  const changed = child.replace('<artifactId>users</artifactId>',
+    '<artifactId>users</artifactId>\n  <!-- concurrent edit -->');
+  const result = await createNewModule(input, { reviewId: review.reviewId,
+    fs: { ...fs, copyFile: async (...args) => {
+      await fs.copyFile(...args);
+      await fs.writeFile(path.join(root, 'users', 'pom.xml'), changed);
+    } } });
+  assert.equal(result.code, 'model-changed');
+  assert.equal(await fs.readFile(path.join(root, 'pom.xml'), 'utf8'), parent);
+  assert.equal(await fs.readFile(path.join(root, 'users', 'pom.xml'), 'utf8'), changed);
+  await assert.rejects(fs.stat(path.join(root, 'orders')), { code: 'ENOENT' });
+});
+
+test('a Gradle root build changed while staging prevents the settings commit', async t => {
+  const settings = 'rootProject.name = "parent"\n';
+  const root = await fixture(t, { 'settings.gradle.kts': settings,
+    'build.gradle.kts': 'plugins { java }\n' });
+  const input = { root, name: 'orders' }, review = await reviewNewModule(input);
+  assert.equal(review.status, 'ready');
+  const result = await createNewModule(input, { reviewId: review.reviewId,
+    fs: { ...fs, copyFile: async (...args) => {
+      await fs.copyFile(...args);
+      await fs.appendFile(path.join(root, 'build.gradle.kts'), '// concurrent edit\n');
+    } } });
+  assert.equal(result.code, 'model-changed');
+  assert.equal(await fs.readFile(path.join(root, 'settings.gradle.kts'), 'utf8'), settings);
+  await assert.rejects(fs.stat(path.join(root, 'orders')), { code: 'ENOENT' });
+});
+
+test('a declared Gradle child changed while staging prevents the settings commit', async t => {
+  const settings = 'rootProject.name = "parent"\ninclude(":users")\n';
+  const root = await fixture(t, { 'settings.gradle.kts': settings,
+    'build.gradle.kts': 'plugins { java }\n', 'users/build.gradle.kts': 'plugins { java }\n' });
+  const input = { root, name: 'orders' }, review = await reviewNewModule(input);
+  assert.equal(review.status, 'ready');
+  const result = await createNewModule(input, { reviewId: review.reviewId,
+    fs: { ...fs, copyFile: async (...args) => {
+      await fs.copyFile(...args);
+      await fs.appendFile(path.join(root, 'users', 'build.gradle.kts'), '// concurrent edit\n');
+    } } });
+  assert.equal(result.code, 'model-changed');
+  assert.equal(await fs.readFile(path.join(root, 'settings.gradle.kts'), 'utf8'), settings);
+  await assert.rejects(fs.stat(path.join(root, 'orders')), { code: 'ENOENT' });
+});
+
 test('unsupported Maven and dynamic Gradle parents do not expose a creation review', async t => {
   const jar = await fixture(t, { 'pom.xml': maven.replace('<packaging>pom</packaging>',
     '<packaging>jar</packaging>') });
