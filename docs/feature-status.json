@@ -16,7 +16,7 @@
     "baseline216RowStatusesChanged": 0,
     "baseline216RowStatuses": { "implemented": 181, "partial": 17, "notImplemented": 6, "hostProvided": 12 },
     "combinedFocusedTestsPassed": 59,
-    "desktopWorkbenchAndFocusedTestsPassedBeforeModuleUiWiring": 385,
+    "desktopWorkbenchTestsPassed": 363,
     "realEnterpriseLargeProjectHeadlessInheritedFrom145": true,
     "registeredDesktopVersionObserved": "0.59.0",
     "registeredDesktopReplaced": false,
