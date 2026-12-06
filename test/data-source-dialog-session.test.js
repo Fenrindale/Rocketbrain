@@ -233,7 +233,7 @@ test('failed profile Apply leaves a staged schema selection uncommitted',async()
  assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source');
 });
 
-test('51 documented provider tiers remain separate from bounded central routes',()=>{
+test('51 documented provider tiers remain separate from bounded and setup-only central routes',()=>{
  const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
   .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
  assert.equal(providers.length,51);
@@ -242,7 +242,8 @@ test('51 documented provider tiers remain separate from bounded central routes',
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite','Firebird']);
+  ['Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server',
+   'Microsoft SQL Server LocalDB','MySQL','Oracle','PostgreSQL','SQLite','Firebird']);
  assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
  assert.equal(providerFor('CockroachDB').rocketbrainDialogStatus,'cockroach-default-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
@@ -252,6 +253,7 @@ test('51 documented provider tiers remain separate from bounded central routes',
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');
  assert.equal(providerFor('Microsoft SQL Server').rocketbrainDialogStatus,'sqlserver-default-central');
+ assert.equal(providerFor('Microsoft SQL Server LocalDB').rocketbrainDialogStatus,'localdb-setup-only');
  assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'oracle-jdbc-central');
 });
 

@@ -20,6 +20,7 @@ const { duckDbObjectTableRequest } = require('./duckdb-object-data');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
 const { sqliteObjectTableRequest } = require('./sqlite-object-data');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
+const { createLocalDbSetupAdapter } = require('./localdb-setup');
 const { createSqlServerProfileTree } = require('./sqlserver-profile-tree');
 const { createOracleDialogAdapter } = require('./oracle-dialog-adapter');
 const { createOracleProfileTree } = require('./oracle-profile-tree');
@@ -307,6 +308,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:plan.jar+'\nSHA-256 '+plan.sha256+'\nDriver class '+plan.driverClass+
     '\nUse a local artifact you trust. The JVM uses your account permissions and entered credentials.'},
    'Approve Exact JAR')==='Approve Exact JAR'});
+ const localDbAdapter=createLocalDbSetupAdapter({isTrusted:()=>vscode.workspace.isTrusted});
  const oracleAdapter=createOracleDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
@@ -542,6 +544,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       (dialogAdapter!=='sqlite'||sqliteAdapter)&&
       (dialogAdapter!=='duckdb'||duckDbAdapter)&&
       (dialogAdapter!=='sqlserver'||sqlServerAdapter)&&
+      (dialogAdapter!=='localdb'||localDbAdapter)&&
       (dialogAdapter!=='oracle'||oracleAdapter)&&
       (dialogAdapter!=='h2'||h2Adapter)&&
       (dialogAdapter!=='hsqldb'||hsqldbAdapter)&&
@@ -550,6 +553,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       (dialogAdapter!=='firebird'||firebirdAdapter)),
      rocketbrainDialogStatus:userJdbc?'user-jdbc-entry':rocketbrainDialogStatus};
    })};
+ });
+ command('rocketbrain.connections.localDbInstances',async()=>{
+  trusted();
+  return localDbAdapter.discover();
  });
  command('rocketbrain.connections.dialogOpen',async options=>{
   if(closed)throw Error('Connection management is closed.');
@@ -567,7 +574,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    clipboardProfile,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
-   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,templateAdapter,
+   sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,templateAdapter,
    schemaCatalog,database
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
@@ -1514,6 +1521,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  }
  publishProfiles();
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
+  localDbSetupAdapter:localDbAdapter,
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,

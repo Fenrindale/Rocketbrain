@@ -2888,6 +2888,7 @@ class RocketbrainWorkbench {
 		let auxiliaryUnloaded = false, cancelWhenIdle = false;
 		const auxiliaryListeners = new DisposableStore();
 		let localError = '', pendingPolicy: string | undefined;
+		let localDbDiscovery: { available: boolean; instances: string[]; reason?: string } | undefined;
 		let pendingPatch: Record<string, unknown> = {}, pendingDriverPatch: Record<string, unknown> = {};
 		let driverTestOwner: string | null = null, driverTestUrl = '', driverTestUser = '', driverTestPassword = '';
 		let dialogAddButton: HTMLButtonElement | undefined;
@@ -2904,6 +2905,7 @@ class RocketbrainWorkbench {
 			resolveSessionModeReview?.(null);
 			dismissTrustReview?.();
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
+			localDbDiscovery = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			templateOverlay?.remove(); templateOverlay = undefined;
 			this.closeDialog = undefined; auxiliaryListeners.dispose(); backdrop.remove();
@@ -3507,6 +3509,7 @@ class RocketbrainWorkbench {
 				const sqlite = state.selected.engine === 'sqlite';
 				const duckdb = state.selected.engine === 'duckdb';
 				const sqlServer = state.selected.engine === 'sqlserver';
+				const localDb = state.selected.engine === 'localdb';
 				const oracle = state.selected.engine === 'oracle';
 				const h2 = state.selected.engine === 'h2';
 				const hsqldb = state.selected.engine === 'hsqldb';
@@ -3526,7 +3529,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -3697,6 +3700,85 @@ class RocketbrainWorkbench {
 							})(); },
 								false, !saved || saved.created || saved.dirty || busy));
 						}
+					} else if (localDb) {
+						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', 'jTDS (setup pending)', () => {}, 'text',
+							[{ value: 'jTDS (setup pending)', label: 'jTDS (setup pending)' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						for (const choice of [{ value: 'default', label: 'default' }, { value: 'url-only', label: 'URL only' }]) {
+							const button = makeButton(choice.label, () => { void (async () => {
+								if (await flush()) await command('edit', { values: { connectionType: choice.value } });
+							})(); });
+							button.setAttribute('aria-pressed', String(connectionType === choice.value));
+							button.classList.toggle('rb-datasources-selected', connectionType === choice.value);
+							choices.append(button);
+						}
+						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						if (connectionType === 'default') {
+							const instances = localDbDiscovery?.instances || [];
+							const current = String(profile.instance || 'MSSQLLocalDB');
+							const options = instances.length ? [...new Set([current, ...instances])].map(value =>
+								({ value, label: value })) : undefined;
+							const instance = makeField('Instance', current, value => { pendingPatch.instance = value; }, 'text', options);
+							const discover = makeButton('Find instances', () => { void (async () => {
+								if (!await flush()) return;
+								try {
+									localDbDiscovery = await this.commands.executeCommand<{
+										available: boolean; instances: string[]; reason?: string
+									}>('rocketbrain.connections.localDbInstances');
+								} catch { localDbDiscovery = { available: false, instances: [], reason: 'LocalDB discovery failed.' }; }
+								render();
+							})(); }, false, state.restricted || busy);
+							row(instance, discover);
+							if (localDbDiscovery) {
+								const result = this.element('p', 'rb-datasources-note');
+								result.textContent = localDbDiscovery.available ?
+									`${instances.length} local instance${instances.length === 1 ? '' : 's'} found.` :
+									localDbDiscovery.reason || 'LocalDB discovery is unavailable.';
+								general.append(result);
+							}
+						}
+						const authentication = makeField('Authentication', String(profile.authMode || 'windows'), value => {
+							pendingPatch.authMode = value; void flush();
+						}, 'text', [
+							{ value: 'user-password', label: 'User & Password' },
+							{ value: 'windows', label: 'Windows credentials' },
+							{ value: 'kerberos', label: 'Kerberos' },
+							{ value: 'no-auth', label: 'No auth' },
+							{ value: 'domain', label: 'Domain credentials' }
+						]);
+						row(authentication);
+						if (profile.authMode === 'user-password' || profile.authMode === 'domain') row(profileField('User', 'user'));
+						if (profile.authMode === 'domain') row(profileField('Domain', 'domain'));
+						if (profile.authMode === 'user-password' || profile.authMode === 'domain') {
+							const password = makeField('Password', '', () => {}, 'password');
+							const input = password.children[1] as HTMLInputElement | undefined;
+							if (input) { input.disabled = true; input.title = 'Connection setup is pending; no password is collected.'; }
+							row(password);
+						}
+						if (connectionType === 'default') row(profileField('Database', 'database'));
+						const url = profileField('URL', 'jdbcUrl');
+						const urlInput = url.children[1] as HTMLInputElement | undefined;
+						if (urlInput && connectionType === 'default') {
+							urlInput.readOnly = true;
+							urlInput.placeholder = 'Available after named-pipe driver setup';
+						}
+						row(url);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'LocalDB uses a local named pipe, not SQL Server TCP. The default URL remains blank until the instance pipe and driver are resolved. This is a setup preview: Test and Apply are unavailable. URL only must not contain credentials.';
+						general.append(note); fields.append(general);
 					} else if (sqlServer || oracle) {
 						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
 						const general = this.element('div', 'rb-datasources-general');
@@ -4134,9 +4216,9 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = customJdbc ?
+						note.textContent = localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
 							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
 							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
@@ -4169,9 +4251,10 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-						} else if (sqlServer || oracle || h2 || hsqldb || derby || firebird || customJdbc) {
+					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
+						note.textContent = localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
+							customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
 								h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' :
 								hsqldb ? 'HSQLDB SSH and TLS settings are unavailable in this connection route.' : derby ?
 								'Apache Derby SSH and TLS settings are unavailable in this connection route.' : sqlServer ?
@@ -4210,7 +4293,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-						if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !customJdbc && !mysqlSchema) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !customJdbc && !mysqlSchema) field('Database', 'database');
 						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -4252,6 +4335,7 @@ class RocketbrainWorkbench {
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
+							localDb ? 'LocalDB schema selection needs a connected, reviewed named-pipe route.' :
 							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
 						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
@@ -4274,7 +4358,11 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 							note.textContent = 'Test and Apply inspect and request approval for the exact local Oracle JDBC JAR. No driver is downloaded automatically.';
 						fields.append(note);
-					} else if (customJdbc) {
+					} else if (localDb) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'LocalDB requires a reviewed jTDS driver and, for Windows credentials, a reviewed native authentication library. No driver is executed or downloaded from this setup preview.';
+						fields.append(note);
+						} else if (customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);

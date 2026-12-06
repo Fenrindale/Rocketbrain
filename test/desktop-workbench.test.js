@@ -14649,3 +14649,49 @@ test('central Firebird General form and CockroachDB TLS fields render in their i
   assert.ok(input('Root CA file'), 'verified TLS must reveal its root CA field');
   button('Cancel').click(); await flush();
 });
+
+test('LocalDB setup shows a distinct named-instance form and keeps Test and Apply unavailable', async () => {
+  const manager = { list: () => [], async test() { throw Error('unexpected Test'); },
+    async save() { throw Error('unexpected Save'); }, async remove() {} };
+  const adapter = { list: () => [], normalize: profile => structuredClone(profile),
+    async test() { throw Error('LocalDB connection unavailable'); },
+    async save() { throw Error('LocalDB connection unavailable'); }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, localDbAdapter: adapter });
+      return { sessionId: 'localdb-setup-test', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.localDbInstances'() {
+      return { available: true, instances: ['MSSQLLocalDB', 'ReviewedInstance'] };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    { engine: 'Microsoft SQL Server LocalDB' });
+  await flush();
+  assert.equal(session.snapshot().selected.engine, 'localdb');
+  assert.equal(input('Instance').value, 'MSSQLLocalDB');
+  assert.equal(input('Authentication').value, 'windows');
+  assert.equal(input('Host'), undefined);
+  assert.equal(input('Port'), undefined);
+  assert.equal(input('URL').value, '');
+  assert.equal(input('URL').readOnly, true);
+  assert.equal(button('Test Connection').disabled, true);
+  assert.equal(button('Apply').disabled, true);
+  assert.equal(button('OK').disabled, true);
+  button('Find instances').click(); await flush(); await flush();
+  assert.equal(input('Instance').tag, 'select');
+  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('2 local instances found')));
+  button('URL only').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.connectionType, 'url-only');
+  assert.notEqual(input('URL').readOnly, true);
+  assert.equal(input('Instance'), undefined);
+  button('Cancel').click(); await flush();
+  assert.equal(manager.list().length, 0);
+});
