@@ -45,6 +45,9 @@
     "pairedInstalledSelectedKeymapPairsAccepted": 0,
     "pairedInstalledSeparatePopupGatesAccepted": 0,
     "baseline216RowStatusesChanged": 0,
+    "offlineSourceTestsRerun": { "total": 4119, "passed": 3796, "skipped": 323, "failed": 0 },
+    "firstLocalOfflineAttempt": "exit-1-micronaut-restart-assertion-not-reproduced-in-20-isolated-runs-or-full-rerun-cause-unconfirmed",
+    "publicCiAtSourceHead": "passed-10-of-10-at-8d77af48",
     "isolatedPackage": {
       "vsixFilesVerified": 41,
       "vsixSha256": "3359c02dad60a46eefacb5b4cfdd3b0bf40ffc94d41bab57100396e366ae773e",
