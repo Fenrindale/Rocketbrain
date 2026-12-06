@@ -293,10 +293,11 @@
 }
 
 .monaco-workbench.rb-workbench .rb-home-recent {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 2px;
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	grid-template-rows: auto auto;
+	column-gap: 9px;
+	row-gap: 2px;
 	padding: 8px;
 	border: 0;
 	border-radius: 4px;
@@ -306,6 +307,19 @@
 	text-align: left;
 	cursor: pointer;
 }
+
+.monaco-workbench.rb-workbench .rb-home-recent-icon {
+	grid-column: 1;
+	grid-row: 1 / 3;
+	align-self: center;
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+	font-size: 24px;
+}
+
+.monaco-workbench.rb-workbench .rb-home-recent-name { grid-column: 2; grid-row: 1; }
+.monaco-workbench.rb-workbench .rb-home-recent-path { grid-column: 2; grid-row: 2; }
 
 .monaco-workbench.rb-workbench .rb-home-recent:hover {
 	background: var(--vscode-list-hoverBackground);
@@ -388,6 +402,48 @@
 	gap: 8px;
 }
 .monaco-workbench.rb-workbench .rb-home-group-footer button {
+	padding: 7px 14px;
+	border: 1px solid var(--rb-border);
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+	cursor: pointer;
+}
+
+.monaco-workbench.rb-workbench .rb-home-icon-dialog {
+	width: min(440px, 100%);
+	height: auto;
+	min-height: 0;
+	padding: 22px;
+	gap: 15px;
+}
+.monaco-workbench.rb-workbench .rb-home-icon-dialog h2 { margin: 0; font-size: 17px; }
+.monaco-workbench.rb-workbench .rb-home-icon-preview {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 88px;
+	height: 88px;
+	border: 1px solid var(--rb-border);
+	border-radius: 4px;
+}
+.monaco-workbench.rb-workbench .rb-home-icon-image { width: 64px; height: 64px; object-fit: contain; }
+.monaco-workbench.rb-workbench .rb-home-icon-placeholder {
+	padding: 6px;
+	color: var(--vscode-descriptionForeground);
+	text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-home-icon-error {
+	min-height: 16px;
+	margin: 0;
+	color: var(--vscode-errorForeground);
+}
+.monaco-workbench.rb-workbench .rb-home-icon-footer {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.monaco-workbench.rb-workbench .rb-home-icon-footer button {
 	padding: 7px 14px;
 	border: 1px solid var(--rb-border);
 	background: var(--vscode-button-secondaryBackground);

@@ -4601,7 +4601,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       requestAnimationFrame(callback) { callback(); return 1; }, cancelAnimationFrame() {}, localStorage: {
       getItem: key => profileStorage.get(key) ?? null,
       setItem: (key, value) => profileStorage.set(key, value),
-    }, BroadcastChannel: settings.BroadcastChannel,
+    }, BroadcastChannel: settings.BroadcastChannel, DOMParser: settings.DOMParser, Image: settings.Image,
       setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
       addEventListener(name, listener) { windowListeners.set(name, listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
@@ -4664,6 +4664,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       });
       if (tag === 'input') Object.setPrototypeOf(element, MockInputElement.prototype);
       if (tag === 'button') Object.setPrototypeOf(element, MockButtonElement.prototype);
+      if (tag === 'canvas' && settings.canvas) Object.assign(element, settings.canvas);
       return element;
     },
   };
@@ -10250,6 +10251,123 @@ test('Home repairs a moved local recent project only after the replacement opens
   assert.equal(entries[0].label, 'Orders');
   assert.equal(descendants(workbench.homeSidebar)
     .find(element => element.className === 'rb-home-recent-path').textContent, 'C:\\new\\orders');
+});
+
+function projectIconBrowser(png, drawn) {
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  return {
+    DOMParser: class {
+      parseFromString(svg) {
+        const names = [...(svg.match(/<svg\s+([^>]+)>/)?.[1] ?? '').matchAll(/([\w:-]+)="([^"]*)"/g)]
+          .map(match => ({ name: match[1], value: match[2], prefix: match[1].includes(':') ? 'xlink' : null }));
+        const children = svg.includes('<script') ? [{ localName: 'script', namespaceURI: svgNamespace,
+          attributes: [], children: [] }] : [{ localName: 'path', namespaceURI: svgNamespace,
+          attributes: [{ name: 'd', value: 'M0 0 L64 64', prefix: null }], children: [] }];
+        const root = { localName: 'svg', namespaceURI: svgNamespace, attributes: names, children, outerHTML: svg,
+          getAttribute(name) { return names.find(attribute => attribute.name === name)?.value ?? null; } };
+        return { documentElement: root, getElementsByTagName: () => [] };
+      }
+    },
+    Image: class {
+      naturalWidth = 64; naturalHeight = 64;
+      set src(value) { this.source = value; queueMicrotask(() => this.onload?.()); }
+    },
+    canvas: { getContext: () => ({ drawImage: () => drawn.push('draw') }), toDataURL: () => png },
+  };
+}
+
+test('IntelliJ Home project icon stages SVG selection and deletion, then restores a PNG icon on restart', async () => {
+  const folderUri = { scheme: 'file', fsPath: 'C:\\Projects\\Orders', path: '/C:/Projects/Orders',
+    toString: () => 'file:///C:/Projects/Orders' };
+  const iconUri = { scheme: 'file', fsPath: 'C:\\Icons\\orders.svg', path: '/C:/Icons/orders.svg' };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M0 0 L64 64"/></svg>';
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+  const profileStorage = new Map(), drawn = [], reads = [];
+  const options = { profileStorage, recentProjects: [{ folderUri, label: 'Orders' }],
+    ...projectIconBrowser(png, drawn),
+    fileDialogService: { async showOpenDialog(settings) {
+      assert.equal(settings.filters[0].extensions[0], 'svg');
+      assert.equal(settings.availableFileSystems[0], 'file');
+      return [iconUri];
+    } },
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile(uri, options) {
+      reads.push([uri, options.limits.size]);
+      return { value: { byteLength: Buffer.byteLength(svg), toString: () => svg } };
+    } },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const workbench = createWorkbench('intellij', false, 0, [], options);
+  await flush();
+  const recent = () => descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-recent');
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-home-icon-dialog');
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const menuItem = label => descendants(descendants(workbench.root)
+    .find(element => element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+    .find(element => element.tag === 'button' && element.textContent === label);
+  const open = () => { recent().listeners.get('contextmenu')({ clientX: 20, clientY: 20,
+    preventDefault() {}, stopPropagation() {} }); menuItem('Set Custom Project Icon').click(); };
+  open(); await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Set Custom Project Icon');
+  button('Choose SVG…').click(); await flush(); await flush();
+  assert.equal(descendants(dialog()).find(element => element.className === 'rb-home-icon-image')?.src, png,
+    descendants(dialog()).find(element => element.className === 'rb-home-icon-error')?.textContent);
+  assert.equal(profileStorage.has('rocketbrain.workbench.homeRecentIcons.v1'), false);
+  button('Cancel').click();
+  assert.equal(profileStorage.has('rocketbrain.workbench.homeRecentIcons.v1'), false);
+  open(); await flush(); button('Choose SVG…').click(); await flush(); await flush();
+  button('OK').click();
+  assert.deepEqual(reads.map(([, limit]) => limit), [256 * 1024, 256 * 1024]);
+  assert.equal(drawn.length, 2);
+  assert.deepEqual(JSON.parse(profileStorage.get('rocketbrain.workbench.homeRecentIcons.v1')),
+    [['|file:///C:/Projects/Orders', png]]);
+  assert.equal(recent().children[0].tag, 'img');
+  assert.equal(recent().children[0].src, png);
+  const restored = createWorkbench('intellij', false, 0, [], options);
+  await flush();
+  assert.equal(descendants(restored.homeSidebar).find(element => element.className === 'rb-home-recent').children[0].src, png);
+  open(); await flush(); button('Delete').click(); button('Cancel').click();
+  assert.equal(recent().children[0].src, png);
+  open(); await flush(); button('Delete').click(); button('OK').click();
+  assert.deepEqual(JSON.parse(profileStorage.get('rocketbrain.workbench.homeRecentIcons.v1')), []);
+  assert.equal(recent().children[0].tag, 'span');
+});
+
+test('IntelliJ Home rejects active or oversized SVG project icons without saving them', async () => {
+  const folderUri = { scheme: 'file', fsPath: 'C:\\Projects\\Orders', path: '/C:/Projects/Orders',
+    toString: () => 'file:///C:/Projects/Orders' };
+  const iconUri = { scheme: 'file', path: '/C:/Icons/orders.svg' };
+  const profileStorage = new Map(), drawn = [];
+  let svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script/></svg>';
+  let bytes = Buffer.byteLength(svg);
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage,
+    recentProjects: [{ folderUri, label: 'Orders' }], ...projectIconBrowser(
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', drawn),
+    fileDialogService: { async showOpenDialog() { return [iconUri]; } },
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile() {
+      return { value: { byteLength: bytes, toString: () => svg } };
+    } },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const recent = () => descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-recent');
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-home-icon-dialog');
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const open = () => { recent().listeners.get('contextmenu')({ clientX: 20, clientY: 20,
+    preventDefault() {}, stopPropagation() {} });
+    descendants(descendants(workbench.root).find(element => element.className === 'rb-tool-window-context-menu rb-home-recent-menu'))
+      .find(element => element.textContent === 'Set Custom Project Icon').click(); };
+  await flush(); open(); await flush();
+  button('Choose SVG…').click(); await flush(); await flush();
+  assert.equal(descendants(dialog()).find(element => element.className === 'rb-home-icon-error').textContent,
+    'Choose a static SVG icon smaller than 256 KB.');
+  assert.equal(drawn.length, 0);
+  button('Cancel').click();
+  svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'; bytes = 256 * 1024 + 1;
+  open(); await flush(); button('Choose SVG…').click(); await flush(); await flush();
+  assert.equal(descendants(dialog()).find(element => element.className === 'rb-home-icon-error').textContent,
+    'Choose a static SVG icon smaller than 256 KB.');
+  button('OK').click();
+  assert.deepEqual(JSON.parse(profileStorage.get('rocketbrain.workbench.homeRecentIcons.v1')), []);
+  assert.equal(drawn.length, 0);
 });
 
 test('IntelliJ Home groups recent projects from their context menu and opens every group member in a new window', async () => {

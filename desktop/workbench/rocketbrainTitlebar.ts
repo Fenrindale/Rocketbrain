@@ -137,6 +137,18 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
 const homeRecentGroupsStorageKey = 'rocketbrain.workbench.homeRecentGroups.v1';
+const homeRecentIconsStorageKey = 'rocketbrain.workbench.homeRecentIcons.v1';
+const homeProjectIconMaxFileBytes = 256 * 1024;
+const homeProjectIconMaxDataUrlLength = 24 * 1024;
+const homeProjectIconMaxSaved = 100;
+const homeProjectIconPngPattern = /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/;
+const homeProjectIconSvgElements = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
+	'polyline', 'polygon', 'text', 'tspan', 'defs', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc']);
+const homeProjectIconSvgAttributes = new Set(['xmlns', 'width', 'height', 'viewBox', 'x', 'y', 'x1', 'y1',
+	'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'fill-rule', 'fill-opacity',
+	'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-opacity',
+	'opacity', 'transform', 'offset', 'stop-color', 'stop-opacity', 'font-size', 'font-family',
+	'font-weight', 'text-anchor', 'id', 'gradientUnits', 'gradientTransform', 'fx', 'fy']);
 interface HomeRecentProject {
 	label: string;
 	path: string;
@@ -151,6 +163,21 @@ interface HomeRecentGroup {
 }
 function homeRecentKey(recent: HomeRecentProject): string {
 	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
+}
+function readHomeRecentIcons(raw: string | null | undefined): Map<string, string> {
+	const icons = new Map<string, string>();
+	if (!raw || raw.length > 3_000_000) return icons;
+	try {
+		const saved: unknown = JSON.parse(raw);
+		if (!Array.isArray(saved)) return icons;
+		for (const entry of saved.slice(0, homeProjectIconMaxSaved)) {
+			if (!Array.isArray(entry) || typeof entry[0] !== 'string' || entry[0].length > 1024 ||
+				typeof entry[1] !== 'string' || entry[1].length > homeProjectIconMaxDataUrlLength ||
+				!homeProjectIconPngPattern.test(entry[1])) continue;
+			icons.set(entry[0], entry[1]);
+		}
+	} catch { /* Ignore damaged saved icon data. */ }
+	return icons;
 }
 function readHomeRecentGroups(raw: string | null | undefined): HomeRecentGroup[] {
 	if (!raw) return [];
@@ -1310,6 +1337,7 @@ class RocketbrainWorkbench {
 	private homeSearch: HTMLInputElement | undefined;
 	private homeRecents: HomeRecentProject[] = [];
 	private homeRecentGroups: HomeRecentGroup[] = [];
+	private homeRecentIcons = new Map<string, string>();
 	private closeHomeRecentMenu: (() => void) | undefined;
 	private closeHomeRecentGroupDialog: (() => void) | undefined;
 	private homeRefresh = 0;
@@ -1598,6 +1626,8 @@ class RocketbrainWorkbench {
 		this.layoutStorage = layoutStorage;
 		try { this.homeRecentGroups = readHomeRecentGroups(layoutStorage?.getItem(homeRecentGroupsStorageKey)); }
 		catch { this.homeRecentGroups = []; }
+		try { this.homeRecentIcons = readHomeRecentIcons(layoutStorage?.getItem(homeRecentIconsStorageKey)); }
+		catch { this.homeRecentIcons = new Map(); }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
@@ -2166,6 +2196,8 @@ class RocketbrainWorkbench {
 			(_, request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }) =>
 				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeProjectIconDialog',
+			(accessor, key: string) => this.openHomeProjectIconDialog(key, accessor.get(IFileDialogService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveProjectTemplateDialog', () =>
 			this.openSaveProjectTemplateDialog()));
@@ -8168,6 +8200,12 @@ class RocketbrainWorkbench {
 		if (!unchanged) {
 			await this.workspaces.removeRecentlyOpened([recent.uri]);
 			const oldKey = homeRecentKey(recent);
+			const oldIcon = this.homeRecentIcons.get(oldKey);
+			if (oldIcon) {
+				this.homeRecentIcons.delete(oldKey);
+				this.homeRecentIcons.set(`|${newUri.toString()}`, oldIcon);
+				this.saveHomeRecentIcons();
+			}
 			for (const group of this.homeRecentGroups) {
 				group.projectKeys = group.projectKeys.map(key => key === oldKey ? `|${newUri.toString()}` : key);
 			}
@@ -8179,6 +8217,15 @@ class RocketbrainWorkbench {
 	private saveHomeRecentGroups(): void {
 		try { this.layoutStorage?.setItem(homeRecentGroupsStorageKey, JSON.stringify(this.homeRecentGroups)); }
 		catch { /* Groups remain usable in this window when storage is unavailable. */ }
+		this.renderHomeRecents();
+	}
+
+	private saveHomeRecentIcons(): void {
+		while (this.homeRecentIcons.size > homeProjectIconMaxSaved) {
+			this.homeRecentIcons.delete(this.homeRecentIcons.keys().next().value!);
+		}
+		try { this.layoutStorage?.setItem(homeRecentIconsStorageKey, JSON.stringify([...this.homeRecentIcons])); }
+		catch { this.notifications.warn('The project icon could not be saved for the next session.'); }
 		this.renderHomeRecents();
 	}
 
@@ -8287,12 +8334,130 @@ class RocketbrainWorkbench {
 		this.root.append(backdrop); this.closeDialog = close; this.closeHomeRecentGroupDialog = close; input.focus();
 	}
 
+	private async readHomeProjectIcon(uri: URI): Promise<string> {
+		if (uri.scheme !== 'file' || !uri.path.toLocaleLowerCase().endsWith('.svg')) throw new Error('Choose a local SVG file.');
+		const file = await this.fileService.readFile(uri, { limits: { size: homeProjectIconMaxFileBytes } });
+		if (file.value.byteLength > homeProjectIconMaxFileBytes) throw new Error('The SVG icon exceeds 256 KB.');
+		const svg = file.value.toString();
+		if (!svg || /<!|<\?(?!xml\b)/i.test(svg)) throw new Error('The SVG icon contains unsupported XML.');
+		const window = this.root.ownerDocument.defaultView!;
+		const parsed = new window.DOMParser().parseFromString(svg, 'image/svg+xml');
+		const root = parsed.documentElement;
+		if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+			parsed.getElementsByTagName('parsererror').length) throw new Error('Choose a valid SVG icon.');
+		const nodes: Element[] = [root];
+		for (let index = 0; index < nodes.length; index++) {
+			const node = nodes[index];
+			if (nodes.length > 512 || node.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+				!homeProjectIconSvgElements.has(node.localName)) throw new Error('The SVG icon contains unsupported elements.');
+			for (const attribute of node.attributes) {
+				if (!homeProjectIconSvgAttributes.has(attribute.name) || attribute.prefix ||
+					(attribute.name === 'xmlns' && attribute.value !== 'http://www.w3.org/2000/svg') ||
+					(attribute.name !== 'xmlns' && /[\u0000-\u001f]|url\s*\(|(?:https?|javascript|data|file):|@import/i.test(attribute.value))) {
+					throw new Error('The SVG icon contains unsupported attributes.');
+				}
+			}
+			for (const child of node.children) nodes.push(child);
+		}
+		for (const name of ['width', 'height']) {
+			const value = root.getAttribute(name);
+			if (value && (!/^\d+(?:\.\d+)?(?:px)?$/.test(value) ||
+				Number.parseFloat(value) < 1 || Number.parseFloat(value) > 4096)) {
+				throw new Error('The SVG icon has unsupported dimensions.');
+			}
+		}
+		const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(root.outerHTML)}`;
+		const image = new window.Image();
+		await new Promise<void>((resolve, reject) => {
+			const timeout = window.setTimeout(() => reject(new Error('The SVG icon could not be decoded.')), 3000);
+			image.onload = () => { window.clearTimeout(timeout); resolve(); };
+			image.onerror = () => { window.clearTimeout(timeout); reject(new Error('The SVG icon could not be decoded.')); };
+			image.src = source;
+		});
+		if (image.naturalWidth < 1 || image.naturalHeight < 1 ||
+			image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error('The SVG icon has unsupported dimensions.');
+		const canvas = this.root.ownerDocument.createElement('canvas');
+		canvas.width = 64; canvas.height = 64;
+		const context = canvas.getContext('2d');
+		if (!context) throw new Error('The project icon preview is unavailable.');
+		const scale = Math.min(64 / image.naturalWidth, 64 / image.naturalHeight);
+		const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+		context.drawImage(image, (64 - width) / 2, (64 - height) / 2, width, height);
+		const png = canvas.toDataURL('image/png');
+		if (png.length > homeProjectIconMaxDataUrlLength || !homeProjectIconPngPattern.test(png)) {
+			throw new Error('The SVG icon is too complex.');
+		}
+		return png;
+	}
+
+	private openHomeProjectIconDialog(key: string, fileDialog: IFileDialogService): void {
+		if (this.closeDialog || this.disposed || !this.homeRecents.some(recent => homeRecentKey(recent) === key)) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-home-icon-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-home-icon-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Set Custom Project Icon');
+		const title = this.element('h2', ''); title.textContent = 'Set Custom Project Icon';
+		const preview = this.element('div', 'rb-home-icon-preview');
+		const error = this.element('p', 'rb-home-icon-error'); error.setAttribute('role', 'status');
+		const footer = this.element('div', 'rb-home-icon-footer');
+		const choose = this.element('button', ''); choose.type = 'button'; choose.textContent = 'Choose SVG…';
+		const remove = this.element('button', ''); remove.type = 'button'; remove.textContent = 'Delete';
+		const ok = this.element('button', ''); ok.type = 'button'; ok.textContent = 'OK';
+		const cancel = this.element('button', ''); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		let staged = this.homeRecentIcons.get(key);
+		let closed = false;
+		const render = () => {
+			const child = staged ? this.element('img', 'rb-home-icon-image') : this.element('span', 'rb-home-icon-placeholder');
+			if (staged) { (child as HTMLImageElement).src = staged; (child as HTMLImageElement).alt = ''; }
+			else child.textContent = 'No custom icon';
+			preview.replaceChildren(child);
+			remove.disabled = !staged;
+		};
+		const close = () => {
+			closed = true; backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined;
+			if (previous && this.root.contains(previous)) previous.focus(); else this.homeSearch?.focus();
+		};
+		choose.addEventListener('click', async () => {
+			if (closed || choose.disabled) return;
+			choose.disabled = true; error.textContent = '';
+			try {
+				const picked = await fileDialog.showOpenDialog({ title: 'Choose SVG Project Icon',
+					canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+					filters: [{ name: 'SVG Images', extensions: ['svg'] }], availableFileSystems: ['file'] });
+				if (!picked?.[0] || closed) return;
+				staged = await this.readHomeProjectIcon(picked[0]);
+				if (!closed) render();
+			} catch {
+				if (!closed) error.textContent = 'Choose a static SVG icon smaller than 256 KB.';
+			} finally { if (!closed) choose.disabled = false; }
+		});
+		remove.addEventListener('click', () => { staged = undefined; error.textContent = ''; render(); });
+		ok.addEventListener('click', () => {
+			if (staged) { this.homeRecentIcons.delete(key); this.homeRecentIcons.set(key, staged); }
+			else this.homeRecentIcons.delete(key);
+			this.saveHomeRecentIcons(); close();
+		});
+		cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'Enter' && event.target === dialog) { event.preventDefault(); ok.click(); }
+		});
+		backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) close(); });
+		footer.append(choose, remove, ok, cancel); dialog.append(title, preview, error, footer);
+		backdrop.append(dialog); this.root.append(backdrop); this.closeDialog = close; render(); choose.focus();
+	}
+
 	private showHomeProjectMenu(recent: HomeRecentProject, point: { x: number; y: number },
 		returnFocus?: HTMLElement): void {
 		const key = homeRecentKey(recent);
 		const current = this.homeRecentGroups.find(group => group.projectKeys.includes(key));
 		const items: { label: string; run: () => void | Promise<void> }[] = [
 			{ label: 'New Project Group', run: () => this.createHomeRecentGroup(recent) },
+			{ label: 'Set Custom Project Icon', run: () => this.commands.executeCommand(
+				'rocketbrain.desktop.homeProjectIconDialog', key) },
 		];
 		if (this.homeRecentGroups.some(group => group !== current)) {
 			items.push({ label: 'Move to Group', run: () => {
@@ -8364,11 +8529,16 @@ class RocketbrainWorkbench {
 			const button = this.element('button', 'rb-home-recent');
 			button.type = 'button';
 			button.title = recent.remoteAuthority ? `${recent.path} · Open from Recent Projects` : recent.path;
+			const iconData = this.homeRecentIcons.get(homeRecentKey(recent));
+			const icon = iconData ? this.element('img', 'rb-home-recent-icon') :
+				this.element('span', 'codicon codicon-folder rb-home-recent-icon');
+			if (iconData) { (icon as HTMLImageElement).src = iconData; (icon as HTMLImageElement).alt = ''; }
+			else icon.setAttribute('aria-hidden', 'true');
 			const label = this.element('span', 'rb-home-recent-name');
 			label.textContent = recent.label;
 			const path = this.element('span', 'rb-home-recent-path');
 			path.textContent = recent.path;
-			button.append(label, path);
+			button.append(icon, label, path);
 			button.addEventListener('click', () => {
 				button.disabled = true;
 				void this.openHomeRecent(recent)
