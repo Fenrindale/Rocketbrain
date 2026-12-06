@@ -24,13 +24,14 @@ class EventEmitter {
 class Tree { refresh() {} dispose() {} }
 
 function workstation(folder, values) {
-  const routes = new Map(), providers = new Map(), errors = [], warnings = [], editors = [];
+  const routes = new Map(), providers = new Map(), errors = [], warnings = [], editors = [], shownOptions = [];
   const active = new EventEmitter(), closed = new EventEmitter();
   const state = { get: (key, fallback) => values.get(key) ?? fallback, async update(key, value) { values.set(key, structuredClone(value)); } };
   const uri = address => ({ scheme: address.protocol.slice(0, -1), path: decodeURIComponent(address.pathname),
     fsPath: address.protocol === 'file:' ? fileURLToPath(address) : undefined, toString: () => address.href });
   const vscode = {
     EventEmitter, FileChangeType: { Created: 1, Changed: 2, Deleted: 3 }, FileType: { Directory: 2, File: 1 },
+    ViewColumn: { Beside: 2 },
     StatusBarAlignment: { Left: 1 }, ProgressLocation: { Notification: 1 },
     Uri: { file: file => uri(pathToFileURL(file)), parse: value => uri(new URL(value)),
       from: value => uri(new URL(value.scheme + ':' + value.path)) },
@@ -67,9 +68,11 @@ function workstation(folder, values) {
       registerTreeDataProvider: noop, registerWebviewViewProvider: noop,
       tabGroups: { onDidChangeTabs: noop, get all() { return editors.filter(editor => !editor.document.isClosed)
         .map(editor => ({ viewColumn: editor.viewColumn, tabs: [{ input: { uri: editor.document.uri } }] })); } },
-      async showTextDocument(document) {
+      async showTextDocument(document, options) {
+        shownOptions.push(options);
         let editor = editors.find(item => item.document === document);
         if (!editor) { editor = { document, viewColumn: editors.length + 1, selection: { isEmpty: true, active: 0 } }; editors.push(editor); }
+        if (options?.viewColumn) editor.viewColumn = options.viewColumn;
         this.activeTextEditor = editor;
         active.fire(editor);
         return editor;
@@ -81,7 +84,7 @@ function workstation(folder, values) {
   };
   const context = { workspaceState: state, subscriptions: [],
     globalStorageUri: uri(pathToFileURL(path.join(folder, 'global-storage'))) };
-  return { vscode, context, errors, warnings, async run(id, ...args) {
+  return { vscode, context, errors, warnings, shownOptions, async run(id, ...args) {
     assert.ok(routes.has(id));
     return vscode.commands.executeCommand(id, ...args);
   }, close(document) {

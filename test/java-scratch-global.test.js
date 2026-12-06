@@ -20,12 +20,18 @@ async function fixture(t) {
 }
 
 const uri = fsPath => ({ scheme: 'file', fsPath });
+class EventEmitter {
+  event = () => ({ dispose() {} });
+  fire() {}
+  dispose() {}
+}
 
 test('Java scratch uses global storage across two workspaces and retains its contents', async t => {
   const { globalRoot, workspaceA, workspaceB } = await fixture(t);
   async function openIn(workspaceRoot) {
     const shown = [];
     const vscode = {
+      EventEmitter,
       Uri: { file: uri },
       workspace: { isTrusted: true, textDocuments: [], getWorkspaceFolder: () => undefined,
         openTextDocument: async file => ({ uri: file }) },
@@ -82,6 +88,7 @@ test('opening a legacy scratch selects its migrated copy in the current workspac
   await fs.writeFile(path.join(legacyDirectory, 'Old.jsh'), 'System.out.println(7);\n');
   const shown = [];
   const vscode = {
+    EventEmitter,
     Uri: { file: uri },
     workspace: { isTrusted: true, textDocuments: [], getWorkspaceFolder: () => undefined,
       openTextDocument: async file => ({ uri: file }) },
