@@ -1,8 +1,51 @@
 {
-  "version": "0.292.0",
+  "version": "0.293.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01430SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.143.0",
+    "candidateExtensionVersion": "0.293.0",
+    "sourceChanges": [
+      "DataGrip same-scope MySQL/MariaDB duplicate retains bounded credential policy",
+      "DataGrip local MySQL/MariaDB clipboard Copy and Paste review rejects lossy connection settings",
+      "single pure Eclipse Java project imports through reviewed isolated JDT model",
+      "Eclipse metadata blocks automatic Java import in multi-root workspaces",
+      "Open Project and Import Project Eclipse selections reach location review"
+    ],
+    "baseline216RowStatusesChanged": 1,
+    "baseline216RowStatuses": { "implemented": 181, "partial": 17, "notImplemented": 6, "hostProvided": 12 },
+    "focusedSourceTestsPassed": 53,
+    "javaImportRegressionTestsPassed": 123,
+    "realEclipseIsolatedJdtTestsPassed": 1,
+    "localOfflineFirstRun": { "passed": 3892, "failed": 1, "skipped": 326,
+      "failure": "Quick Definition VM fixture omitted new Eclipse detection import" },
+    "quickDefinitionFixtureAfterFixPassed": 1,
+    "realMySqlMariaDbRecheckedThisRound": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "608c6f5364653a8f59a0a369baada2dd03e96e328ddeeab62c904d10a1cb2d22",
+      "installerSha256": "4a0950c47c19b94d9238900ffb422ebbb479ea66a4696716c2d6256aa90ed9a3",
+      "workbenchSha256": "bf3a542d5ed59119e4e894857e03f2b63d78802f2dec004015a627f8f91cf9c8",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "publicCiStatusAtCandidateCreation": "pending-final-source-push",
+    "evidence": [
+      "docs/desktop-01430-source-status-20261206.md",
+      "docs/desktop-01430-package-candidate-20261206.md",
+      "docs/datagrip-duplicate-and-clipboard-143.md",
+      "docs/p0-acceptance-delta-143.md"
+    ]
+  },
   "desktop01420SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
@@ -2849,11 +2892,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.142.0",
-    "extensionVersion": "0.292.0",
-    "scope": "datagrip-global-settings-zip-and-robust-activation-awaiting-paired-installed-input",
+    "desktopVersion": "0.143.0",
+    "extensionVersion": "0.293.0",
+    "scope": "datagrip-source-duplicate-clipboard-and-single-eclipse-isolated-import-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn143": true,
     "historicalCarryForwardFieldsNotRecheckedIn142": true,
     "historicalCarryForwardFieldsNotRecheckedIn141": true,
     "historicalCarryForwardFieldsNotRecheckedIn140": true,
