@@ -19,7 +19,7 @@ const IMPORT_BUDGET_MS=180000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
 const COMMANDS=['refresh','resync','build','tasks','runTask','configureRun','configureSpringRun','run','debug','startRunGroup','stop','deleteRunConfiguration','exportSharedRun','importSharedRun','reviewRuntimes','changeRuntime','revealProjectDependency','revealBuildOutput','mavenResolution','sourceTarget','openSource'].map(n=>'rocketbrain.java.workbench.'+n);
 const ALLOWED=new Set(['java.project.getAll','java.project.getSettings','java.project.getClasspaths','java.project.changeImportedProjects','vscode.java.resolveMainClass']);
-function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null;const active=new Map(),pendingStarts=new Map(),operations=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
+function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null,workspaceReset=Promise.resolve(true);const active=new Map(),pendingStarts=new Map(),operations=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
  const trusted=()=>{if(disposed||!vscode.workspace.isTrusted)throw M.fail('Trust the local workspace before using Java project tools.');};
  const track=fn=>{const p=Promise.resolve().then(fn);operations.add(p);void p.finally(()=>operations.delete(p)).catch(()=>{});return p;};
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
@@ -684,12 +684,12 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   }});
  subscriptions.push(importer);
  subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses}));
- if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();void stop().then(()=>onWorkspaceReset?.({ok:true}),error=>{output.appendLine('Java Projects workspace reset: '+error.message);return onWorkspaceReset?.({ok:false});}).catch(error=>output.appendLine('Java Projects workspace reset callback: '+error.message));}));
+ if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);
  refreshTree();let disposing;return{onDidChange:changed.event,
-  sourceFallbackDetached:()=>importer.sourceFallbackDetached(),
+  sourceFallbackDetached:()=>importer.sourceFallbackDetached(),awaitWorkspaceReset:()=>workspaceReset,
   runConfigurationForSession:session=>[...active.values()].find(record=>record.session===session)?.configurationId,
   sourceTarget:{inspect:options=>track(()=>sourceTarget.inspect(options)),
   show:(id,cancellation)=>track(()=>sourceTarget.show(id,cancellation)),openBuild:(id,index,cancellation)=>track(()=>sourceTarget.openBuild(id,index,cancellation)),

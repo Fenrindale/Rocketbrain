@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const M = require('./workbench-model');
 const {TOOLS, descriptor, buildWindowModel} = require('./build-tool-window-model');
+const {reviewBuildImportSettings} = require('./build-import-settings');
+const {reviewGradleLink, verifyGradleLink} = require('./gradle-link');
 
 const WINDOWS = Object.freeze({
   maven: Object.freeze({view:'rocketbrain.mavenProjects',container:'rocketbrain-maven-tools',title:'Maven'}),
@@ -11,6 +13,7 @@ const WINDOWS = Object.freeze({
 });
 const command = (tool,action) => `rocketbrain.java.${tool}.${action}`;
 const ACTIONS = Object.freeze(['refresh','reload','reloadAll','discoverTasks','runTask','dependencies','openBuildFile']);
+const GRADLE_ACTIONS = Object.freeze(['linkProject']);
 
 function registerBuildToolWindows(vscode, workbench, output) {
   let disposed = false;
@@ -79,6 +82,25 @@ function registerBuildToolWindows(vscode, workbench, output) {
     return vscode.window.withProgress ? vscode.window.withProgress({
       location:vscode.ProgressLocation?.Notification || 15,title,cancellable:true
     },(_progress,cancellation)=>work(cancellation)) : work(undefined);
+  }
+  function nextWorkspaceChange() {
+    if (!vscode.workspace.onDidChangeWorkspaceFolders) {
+      return {promise:Promise.resolve(true),cancel(){}};
+    }
+    let complete;
+    const promise = new Promise(resolve => {
+      let settled = false, subscription, timer;
+      complete = observed => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        subscription?.dispose();
+        resolve(observed);
+      };
+      subscription = vscode.workspace.onDidChangeWorkspaceFolders(() => complete(true));
+      timer = setTimeout(() => complete(false),5000);
+    });
+    return {promise,cancel:()=>complete(false)};
   }
   async function refreshProjects() {
     check();
@@ -239,8 +261,112 @@ function registerBuildToolWindows(vscode, workbench, output) {
     const uri = vscode.Uri.file(node.descriptor);
     return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri),{preview:true});
   }
+  async function linkProject(_tool,arg) {
+    check();
+    const selected = (typeof arg === 'string' ? arg : arg?.uri?.fsPath || arg?.fsPath) ||
+      (await vscode.window.showOpenDialog({title:'Link Gradle Project',openLabel:'Link',
+        canSelectFiles:true,canSelectFolders:false,canSelectMany:false,
+        filters:{'Gradle build files':['gradle','kts']}}))?.[0]?.fsPath;
+    if (!selected) return null;
+    const link = reviewGradleLink(selected,vscode.workspace.workspaceFolders || [],snapshot());
+    const config = vscode.workspace.getConfiguration?.('rocketbrain.java');
+    const setting = key => config?.get(key,key === 'gradleDistribution' ? 'wrapper' : '') ||
+      (key === 'gradleDistribution' ? 'wrapper' : '');
+    const currentSettings = {
+      gradleDistribution:setting('gradleDistribution'),
+      gradleImportHome:setting('gradleDistribution') === 'local'
+        ? setting('gradleImportHome') || setting('gradleHome') : '',
+      gradleJavaHome:setting('gradleJavaHome'),gradleUserHome:setting('gradleUserHome')
+    };
+    if (typeof vscode.commands.executeCommand === 'function') {
+      let choice;
+      try {
+        choice = await vscode.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog',{
+          path:link.review.root,model:'gradle',distribution:currentSettings.gradleDistribution,
+          gradleHome:currentSettings.gradleImportHome,javaHome:currentSettings.gradleJavaHome,
+          userHome:currentSettings.gradleUserHome
+        });
+      } catch (problem) {
+        if (!/command .* not found|not a registered command/i.test(String(problem?.message || problem))) throw problem;
+      }
+      if (choice?.status === 'cancelled' || choice?.status === 'back') return null;
+      if (choice !== undefined) {
+        const selectedSettings = await reviewBuildImportSettings('gradle',choice);
+        const normalized = value => value && fs.existsSync(value) ? fs.realpathSync.native(value) : value;
+        if (Object.keys(currentSettings).some(key =>
+          normalized(currentSettings[key]) !== normalized(selectedSettings[key]))) {
+          throw M.fail('This Gradle link uses the current workspace-wide import settings. ' +
+            'Change Gradle settings for the workspace, then link this project again.');
+        }
+      }
+    }
+    verifyGradleLink(link,vscode.workspace.workspaceFolders || [],snapshot());
+    const detail = [
+      `Build file: ${link.model.path}`,
+      `Project root: ${link.review.root}`,
+      `Gradle distribution: ${currentSettings.gradleDistribution === 'local' ? 'local Gradle' : 'project wrapper'}`,
+      `Gradle JVM: ${currentSettings.gradleJavaHome || 'workspace default'}`,
+      `Gradle user home: ${currentSettings.gradleUserHome || 'default'}`,
+      `Reviewed local modules: ${link.model.moduleReview?.members.length || 0}`,
+      link.insideWorkspace ? 'The selected root is inside the open workspace.' :
+        'The selected root will be added as another workspace folder.',
+      'Linking asks the Java engine to import this build. Gradle configuration may execute and the Java engine may write project metadata.'
+    ].join('\n');
+    const approved = await vscode.window.showWarningMessage('Import Module from Gradle',
+      {modal:true,detail},'Link Project');
+    if (approved !== 'Link Project') return null;
+    verifyGradleLink(link,vscode.workspace.workspaceFolders || [],snapshot());
+    let folderAdded = false;
+    let folderEvent;
+    if (!link.insideWorkspace) {
+      if (typeof vscode.workspace.updateWorkspaceFolders !== 'function') {
+        throw M.fail('This host cannot add a second local workspace folder.');
+      }
+      folderEvent = nextWorkspaceChange();
+      try {
+        folderAdded = vscode.workspace.updateWorkspaceFolders(vscode.workspace.workspaceFolders.length,0,{
+          uri:vscode.Uri.file(link.review.root),name:link.review.name
+        });
+      } catch (problem) {
+        folderEvent.cancel();
+        throw problem;
+      }
+      if (!folderAdded) {
+        folderEvent.cancel();
+        throw M.fail('The Gradle project folder could not be added to this workspace.');
+      }
+    }
+    try {
+      if (folderAdded) {
+        if (!await folderEvent.promise || !roots().includes(link.review.root)) {
+          throw M.fail('The new workspace folder was not observed. Inspect the workspace before retrying.');
+        }
+        if (await workbench.awaitWorkspaceReset?.() === false) {
+          throw M.fail('The Java workbench could not finish resetting after the folder change.');
+        }
+      }
+      const result = await withProgress(`Link ${link.review.name}`,cancellation=>workbench.resyncProject({
+        projectUri:link.review.root,configurationFile:link.model.path,
+        expectedDescriptorDigest:link.model.digest,expectedFingerprint:link.review.fingerprint,
+        expectedModuleFingerprint:link.model.moduleGraph?.fingerprint,
+        expectedModuleReviewFingerprint:!link.model.moduleGraph ? link.model.moduleReview?.fingerprint : undefined,
+        expectedModel:'gradle',allowProjectExecution:true,cancellation
+      }));
+      refreshView();
+      const observed = result.projects?.some(item => item.root === link.review.root && item.tool === 'gradle');
+      if (!observed) throw M.fail('The Java engine did not report the linked Gradle root. Inspect Java output and refresh the project model.');
+      return {status:'linked',root:link.review.root,project:result.projects.find(item =>
+        item.root === link.review.root && item.tool === 'gradle')};
+    } catch (problem) {
+      refreshView();
+      if (!folderAdded) throw problem;
+      await vscode.window.showWarningMessage('The Gradle folder was added, but its Java model is unconfirmed. ' +
+        `${problem.message} The folder remains open so you can inspect Java output before retrying.`);
+      return {status:'attached-unconfirmed',root:link.review.root,error:problem.message};
+    }
+  }
   const action = {refresh:refreshProjects,reload:reloadOne,reloadAll,discoverTasks:discover,
-    runTask,dependencies,openBuildFile};
+    runTask,dependencies,openBuildFile,linkProject};
   for (const tool of TOOLS) {
     const changed = new vscode.EventEmitter();
     changes[tool] = changed;
@@ -272,7 +398,7 @@ function registerBuildToolWindows(vscode, workbench, output) {
     if (view.onDidChangeVisibility) subscriptions.push(view.onDidChangeVisibility(event => {
       if (event.visible) refreshView();
     }));
-    for (const name of ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),arg => {
+    for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),arg => {
       if (busy.has(tool)) return Promise.resolve(null);
       busy.add(tool);
       return Promise.resolve().then(() => action[name](tool,arg)).catch(async problem => {
@@ -287,8 +413,8 @@ function registerBuildToolWindows(vscode, workbench, output) {
     if (/^(?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$/.test(path.basename(document.uri.fsPath || ''))) refreshView();
   }));
   refreshView();
-  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,
+  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,linkProject,
     getModel:tool=>models[tool],dispose(){if (disposed) return; disposed=true;for(const item of subscriptions)item.dispose();}};
 }
 
-module.exports = {WINDOWS,ACTIONS,command,registerBuildToolWindows};
+module.exports = {WINDOWS,ACTIONS,GRADLE_ACTIONS,command,registerBuildToolWindows};

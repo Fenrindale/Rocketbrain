@@ -34,7 +34,7 @@ function fixture(t) {
     libraries:[{id:tool+'-lib',name:tool+'-library.jar',path:path.join(parent,'cache',tool+'-library.jar'),kind:'classpath'}]});
   const projects = [project(maven,'maven'),project(gradle,'gradle')];
   const tasks = new Map();
-  const calls = {refresh:[],reload:[],discover:[],run:[],inspect:[],show:[],open:[],warnings:[],errors:[]};
+  const calls = {refresh:[],reload:[],discover:[],run:[],inspect:[],show:[],open:[],warnings:[],errors:[],folderUpdates:[]};
   const workbench = {
     getSnapshot(){return {projects:structuredClone(projects)};},
     getTreeChildren(id){const entries=tasks.get(id)||[];return [{id:id+':tasks',kind:'group',children:entries}];},
@@ -48,25 +48,29 @@ function fixture(t) {
     mavenResolution:{async inspect(options){calls.inspect.push(options);return {id:'review-1'};},
       async showReport(id){calls.show.push(id);}}
   };
-  const handlers = new Map(), views = new Map(), answers = [];
+  const handlers = new Map(), views = new Map(), answers = [], selectedFiles = [];
   class EventEmitter {listeners=[];event=fn=>{this.listeners.push(fn);return {dispose(){}};};
     fire(value){for(const listener of this.listeners)listener(value);}dispose(){this.listeners=[];}}
   const vscode = {EventEmitter,TreeItem:class {constructor(label,state){this.label=label;this.collapsibleState=state;}},
-    TreeItemCollapsibleState:{None:0,Collapsed:1},Uri:{file(file){return {scheme:'file',fsPath:file};}},
+    TreeItemCollapsibleState:{None:0,Collapsed:1},Uri:{file(file){return {scheme:'file',fsPath:file,
+      toString(){return pathToFileURL(file).href;}};}},
     ProgressLocation:{Notification:15},
     workspace:{isTrusted:true,workspaceFolders:[{uri:{scheme:'file',fsPath:workspace,
       toString:()=>pathToFileURL(workspace).href},name:'workspace'}],
+      updateWorkspaceFolders(index,count,...folders){calls.folderUpdates.push({index,count,folders});
+        this.workspaceFolders.splice(index,count,...folders);return true;},
       async openTextDocument(uri){calls.open.push(uri);return {uri};}},
     window:{createTreeView(id,{treeDataProvider}){const view={selection:[],provider:treeDataProvider,
       async reveal(node){this.revealed=node;},dispose(){}};views.set(id,view);return view;},
       async showQuickPick(items){return items[0];},
+      async showOpenDialog(){return selectedFiles.length ? selectedFiles.shift() : undefined;},
       async showWarningMessage(message,_options,choice){calls.warnings.push(message);return answers.length?answers.shift():choice;},
       async showErrorMessage(message){calls.errors.push(message);},
       async showTextDocument(document){return document;},
       async withProgress(_options,run){return run({}, {isCancellationRequested:false});}},
     commands:{registerCommand(id,handler){handlers.set(id,handler);return {dispose(){handlers.delete(id);}};}}};
   const service=registerBuildToolWindows(vscode,workbench,{appendLine(){}});
-  return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,vscode,service};
+  return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,selectedFiles,vscode,service};
 }
 
 function twoMavenFixture(t) {
@@ -258,4 +262,181 @@ test('edited Maven POM reaches the Java resync service through the Reload Projec
   await windows.reloadOne('maven',root);
   assert.equal(host.requests.filter(item=>item.name==='java.project.changeImportedProjects').length,1);
   assert.equal(workbench.getSnapshot().projects[0].buildFingerprint,M.buildFingerprint(project.root));
+});
+
+function secondGradleRoot(f) {
+  const root=path.join(f.parent,'independent-gradle');
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root,'settings.gradle'),"rootProject.name = 'independent-gradle'\n");
+  fs.writeFileSync(path.join(root,'build.gradle'),"plugins { id 'java' }\n");
+  return {root,file:path.join(root,'build.gradle')};
+}
+
+test('Gradle Link Project adds a reviewed independent root and shows both observed builds after reopening the view',async t => {
+  const f=fixture(t), second=secondGradleRoot(f), original=M.buildFingerprint(second.root);
+  const oldWarning=f.vscode.window.showWarningMessage;
+  f.vscode.window.showWarningMessage=async (...args) => {
+    assert.equal(f.calls.folderUpdates.length,0);
+    assert.equal(f.calls.reload.length,0);
+    return oldWarning(...args);
+  };
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    assert.equal(f.vscode.workspace.workspaceFolders.length,2);
+    assert.equal(options.allowProjectExecution,true);
+    assert.equal(options.expectedDescriptorDigest,M.hash(fs.readFileSync(second.file,'utf8')));
+    f.projects.push({id:'gradle-independent',uri:pathToFileURL(second.root).href,root:second.root,
+      name:path.basename(second.root),tool:'gradle',buildFingerprint:M.buildFingerprint(second.root),libraries:[]});
+    return f.workbench.getSnapshot();
+  };
+  f.selectedFiles.push([f.vscode.Uri.file(second.file)]);
+  const linked=await f.handlers.get(command('gradle','linkProject'))();
+  assert.equal(linked.status,'linked');
+  assert.deepEqual(f.service.getModel('gradle').roots.map(item=>item.root),[f.gradle,second.root]);
+  assert.equal(f.calls.folderUpdates.length,1);
+  assert.match(f.calls.warnings.at(-1),/Import Module from Gradle/);
+  assert.equal(M.buildFingerprint(second.root),original);
+  assert.equal(f.calls.reload.length,1);
+  f.service.dispose();
+  const reopened=registerBuildToolWindows(f.vscode,f.workbench,{appendLine(){}});
+  assert.deepEqual(reopened.getModel('gradle').roots.map(item=>item.root),[f.gradle,second.root]);
+  await assert.rejects(reopened.linkProject('gradle',{fsPath:second.file}),/already linked/);
+  assert.equal(f.calls.folderUpdates.length,1);
+  assert.equal(f.calls.reload.length,1);
+  reopened.dispose();
+});
+
+test('cancelled and invalid Gradle links do not attach a folder or execute a build',async t => {
+  const f=fixture(t), second=secondGradleRoot(f), original=M.buildFingerprint(second.root);
+  assert.equal(await f.service.linkProject('gradle'),null);
+  f.answers.push(undefined);
+  assert.equal(await f.service.linkProject('gradle',{fsPath:second.file}),null);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.calls.reload.length,0);
+  assert.equal(M.buildFingerprint(second.root),original);
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:path.join(second.root,'settings.gradle')}),
+    /Choose build.gradle or build.gradle.kts/);
+  fs.writeFileSync(path.join(second.root,'build.gradle.kts'),'plugins { java }');
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:second.file}),/one active/);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.calls.reload.length,0);
+  f.service.dispose();
+});
+
+test('Gradle link rejects a changed descriptor after final approval before adding the folder',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  const warning=f.vscode.window.showWarningMessage;
+  f.vscode.window.showWarningMessage=async (...args) => {
+    const answer=await warning(...args);
+    if (answer==='Link Project') fs.appendFileSync(second.file,'\n// changed while reviewing');
+    return answer;
+  };
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:second.file}),/project files or source directories changed/);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.calls.reload.length,0);
+  f.service.dispose();
+});
+
+test('Gradle link does not silently change workspace-wide import settings',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  f.vscode.commands.executeCommand=async id => {
+    assert.equal(id,'rocketbrain.desktop.buildImportSettingsDialog');
+    return {status:'continue',distribution:'wrapper',javaHome:'',userHome:f.parent};
+  };
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:second.file}),/current workspace-wide import settings/);
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.calls.reload.length,0);
+  f.service.dispose();
+});
+
+test('a second Gradle build already inside the workspace imports without a duplicate workspace folder',async t => {
+  const f=fixture(t), root=path.join(f.workspace,'independent-inside');
+  fs.mkdirSync(root);
+  const file=path.join(root,'build.gradle');
+  fs.writeFileSync(file,"plugins { id 'java' }\n");
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    f.projects.push({id:'gradle-inside',uri:pathToFileURL(root).href,root,
+      name:'independent-inside',tool:'gradle',buildFingerprint:M.buildFingerprint(root),libraries:[]});
+    return f.workbench.getSnapshot();
+  };
+  const result=await f.service.linkProject('gradle',{fsPath:file});
+  assert.equal(result.status,'linked');
+  assert.equal(f.calls.folderUpdates.length,0);
+  assert.equal(f.service.getModel('gradle').roots.length,2);
+  f.service.dispose();
+});
+
+test('a rejected workspace-folder update never requests Gradle import',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  f.vscode.workspace.updateWorkspaceFolders=()=>false;
+  await assert.rejects(f.service.linkProject('gradle',{fsPath:second.file}),/could not be added/);
+  assert.equal(f.calls.reload.length,0);
+  assert.equal(f.vscode.workspace.workspaceFolders.length,1);
+  f.service.dispose();
+});
+
+test('a failed Gradle engine import leaves an attached folder clearly unconfirmed for inspection',async t => {
+  const f=fixture(t), second=secondGradleRoot(f);
+  f.workbench.resyncProject=async options => {f.calls.reload.push(options);throw Error('Java engine stopped');};
+  const result=await f.service.linkProject('gradle',{fsPath:second.file});
+  assert.equal(result.status,'attached-unconfirmed');
+  assert.equal(f.vscode.workspace.workspaceFolders.length,2);
+  assert.match(f.calls.warnings.at(-1),/model is unconfirmed/);
+  assert.equal(f.service.getModel('gradle').roots.length,1);
+  f.service.dispose();
+});
+
+test('Gradle Link Project reaches Java workbench import and verifies two JDT-observed Gradle roots',async t => {
+  const primary=workbenchFixture.fixture(t,{tool:'gradle'}), host=workbenchFixture.fakeVscode(primary);
+  const second=path.join(primary.parent,'second-independent-build');
+  fs.mkdirSync(path.join(second,'src','main','java'),{recursive:true});
+  fs.writeFileSync(path.join(second,'settings.gradle'),"rootProject.name = 'second-independent-build'\n");
+  const secondFile=path.join(second,'build.gradle');
+  fs.writeFileSync(secondFile,"plugins { id 'java' }\n");
+  const secondUri=pathToFileURL(second).href, observed=[primary.uri];
+  const firstDigest=M.hash(fs.readFileSync(path.join(primary.root,'build.gradle')));
+  const secondDigest=M.hash(fs.readFileSync(secondFile));
+  const originalRequest=host.java.requestWorkspaceCommand;
+  host.java.requestWorkspaceCommand=async (name,args,...rest) => {
+    if (name==='java.project.getAll') {host.requests.push({name,args});return [...observed];}
+    if (name==='java.project.changeImportedProjects') {
+      host.requests.push({name,args});
+      assert.equal(args[0][0],pathToFileURL(secondFile).href);
+      observed.push(secondUri);
+      return null;
+    }
+    if (name==='java.project.getSettings') {
+      const root=args[0]===secondUri?second:primary.root;
+      host.requests.push({name,args});
+      return {'org.eclipse.jdt.ls.core.sourcePaths':[path.join(root,'src','main','java')],
+        'org.eclipse.jdt.ls.core.vm.location':primary.javaHome,
+        'org.eclipse.jdt.ls.core.outputPath':path.join(root,'build','classes','java','main'),
+        'org.eclipse.jdt.ls.core.natureIds':['org.eclipse.buildship.core.gradleprojectnature'],
+        'org.eclipse.jdt.core.compiler.compliance':'25'};
+    }
+    if (name==='java.project.getClasspaths') {
+      host.requests.push({name,args});
+      return {projectRoot:args[0],classpaths:[],modulepaths:[]};
+    }
+    return originalRequest(name,args,...rest);
+  };
+  host.vscode.Uri.file=file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
+  host.vscode.workspace.updateWorkspaceFolders=(index,count,...entries)=>{
+    host.vscode.workspace.workspaceFolders.splice(index,count,...entries);
+    host.foldersChanged.fire({added:entries,removed:[]});return true;
+  };
+  host.vscode.window.showWarningMessage=async (_message,_options,action)=>action;
+  const workbench=registerJavaWorkbench(host.context,host.vscode,host.java,host.output,{runner:host.runner});
+  t.after(()=>workbench.dispose());
+  await workbench.refresh();
+  const windows=registerBuildToolWindows(host.vscode,workbench,host.output);
+  t.after(()=>windows.dispose());
+  assert.deepEqual(windows.getModel('gradle').roots.map(item=>item.root),[primary.root]);
+  const linked=await windows.linkProject('gradle',{fsPath:secondFile});
+  assert.equal(linked.status,'linked');
+  assert.deepEqual(windows.getModel('gradle').roots.map(item=>item.root),[primary.root,second]);
+  assert.equal(host.requests.filter(item=>item.name==='java.project.changeImportedProjects').length,1);
+  assert.equal(M.hash(fs.readFileSync(path.join(primary.root,'build.gradle'))),firstDigest);
+  assert.equal(M.hash(fs.readFileSync(secondFile)),secondDigest);
 });
