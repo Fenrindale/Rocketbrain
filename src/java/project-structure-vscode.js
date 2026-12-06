@@ -5,10 +5,15 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath } = require('./workbench-model');
+const { readArtifactStore, saveArtifact, buildArtifact } = require('./project-artifacts');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const PICK = 'rocketbrain.java.projectStructure.pickSourceRoot';
 const APPLY = 'rocketbrain.java.projectStructure.apply';
+const ARTIFACT_SAVE = 'rocketbrain.java.projectStructure.saveArtifact';
+const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
+const MAIN_CLASSES = 'rocketbrain.java.projectStructure.mainClasses';
+const PICK_MANIFEST = 'rocketbrain.java.projectStructure.pickManifestDirectory';
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
 const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
@@ -55,6 +60,7 @@ function createdSourceFacets(project, workspaceRoots) {
 }
 
 function publicProject(project, workspaceRoots = []) {
+  const artifactStore = readArtifactStore(project, workspaceRoots);
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
@@ -66,13 +72,15 @@ function publicProject(project, workspaceRoots = []) {
     libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
       path: library.path || null, kind: library.kind || null })),
     facets: createdSourceFacets(project, workspaceRoots),
-    editableSources: editable(project), revision: revision(project)
+    editableSources: editable(project), revision: revision(project),
+    artifacts: artifactStore.artifacts, artifactRevision: artifactStore.revision
   };
 }
 
-function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output }) {
+function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses }) {
   const subscriptions = [];
   let applying = false;
+  let artifactOperation = false;
   const trusted = () => {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before changing Java project structure.');
   };
@@ -172,7 +180,57 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     } finally { applying = false; }
   }
 
-  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply]]) {
+  async function saveArtifactCommand(request) {
+    if (artifactOperation) throw Error('Finish the current artifact operation before changing another.');
+    artifactOperation = true;
+    try {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const saved = saveArtifact(project, workspaceRoots(), request, revision(project));
+    return { status: 'applied', artifact: saved.artifact,
+      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots())), restricted: false, problem: null } };
+    } finally { artifactOperation = false; }
+  }
+
+  async function buildArtifactCommand(request) {
+    if (artifactOperation) throw Error('Finish the current artifact operation before building.');
+    artifactOperation = true;
+    try {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const artifact = readArtifactStore(project, workspaceRoots()).artifacts.find(item => item.id === request?.artifactId);
+    if (!artifact) throw Error('The JAR artifact is no longer defined. Reopen Project Structure.');
+    const built = await buildArtifact(project, workspaceRoots(), artifact);
+    output?.appendLine('Built JAR artifact: ' + built.file);
+    return built;
+    } finally { artifactOperation = false; }
+  }
+
+  async function mainClassesCommand(request) {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    return mainClasses ? (await mainClasses({ projectUri: project.uri })).map(row => row.mainClass) : [];
+  }
+
+  async function pickManifestDirectory(request) {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project) throw Error('The selected Java module is no longer imported.');
+    const picked = (await vscode.window.showOpenDialog({ title: 'Directory for META-INF/MANIFEST.MF',
+      openLabel: 'Select Directory', canSelectFiles: false, canSelectFolders: true,
+      canSelectMany: false, defaultUri: vscode.Uri.file(project.root) }))?.[0];
+    if (!picked) return null;
+    const directory = physicalWorkspacePath(picked.fsPath, workspaceRoots());
+    if (!inside(project.root, directory)) throw Error('Choose a manifest directory inside this module.');
+    return { directory };
+  }
+
+  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply],
+    [ARTIFACT_SAVE, saveArtifactCommand], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+    [PICK_MANIFEST, pickManifestDirectory]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
   }
   return { dispose() { for (const item of subscriptions) item.dispose(); } };

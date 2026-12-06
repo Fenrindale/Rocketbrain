@@ -28,6 +28,8 @@ import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
+import { createArtifactPanel } from './rocketbrainArtifacts.js';
+import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
@@ -486,7 +488,7 @@ interface ProjectStructureDialogState {
 		libraries: { name: string; path: string | null; kind: string | null }[];
 		facets?: { id: string; name: string; files: { relative: string; kind: string }[];
 			scanIncomplete: boolean }[];
-		editableSources: boolean; revision: string }[];
+		editableSources: boolean; revision: string; artifactRevision: string; artifacts: RocketbrainArtifact[] }[];
 	restricted: boolean; problem: string | null;
 }
 
@@ -2052,6 +2054,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectFileNestingDialog', () =>
 			this.openProjectFileNestingDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.buildArtifactsDialog', () => this.openBuildArtifacts()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
@@ -8658,7 +8661,7 @@ class RocketbrainWorkbench {
 		let closed = false, working = false, error = '', message = '';
 		const finish = () => {
 			if (closed) return;
-			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+			closed = true; artifactPanel.dispose(); this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
 		};
 		const button = (label: string, onClick: () => void, primary = false) => {
 			const control = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
@@ -8675,6 +8678,10 @@ class RocketbrainWorkbench {
 			row.append(caption, text); return row;
 		};
 		const current = () => state?.projects.find(project => project.uri === selectedUri) || state?.projects[0];
+		const artifactPanel = createArtifactPanel(this, dialog, this.commands,
+			() => state?.projects || [], () => Boolean(state?.restricted || working || pending),
+			model => { state = model; }, (value, failed) => { if (failed) error = value; else { error = ''; message = value; } },
+			() => { if (!closed) render(); });
 		const render = () => {
 			navigation.replaceChildren(); content.replaceChildren(); actions.replaceChildren();
 			const project = current();
@@ -8732,7 +8739,7 @@ class RocketbrainWorkbench {
 							message = 'Source files will remain on disk.'; render();
 						});
 						const root = project.sourceRoots.find(item => item.path === selectedSource);
-						add.disabled = remove.disabled = !project.editableSources || state.restricted || working;
+						add.disabled = remove.disabled = !project.editableSources || state.restricted || working || artifactPanel.hasPending();
 						remove.disabled = remove.disabled || !root || root.generated || root.scope === 'test';
 						controls.append(add, remove); content.append(controls);
 						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
@@ -8767,7 +8774,7 @@ class RocketbrainWorkbench {
 							file.relative));
 						if (facet.scanIncomplete) content.append(note('The framework scan reached its review limit.'));
 					}
-				} else content.append(note('Artifact configuration is not available in this dialog yet.'));
+				} else artifactPanel.render(content);
 			}
 			if (pending) {
 				const staged = this.element('div', 'rb-project-structure-pending');
@@ -8776,7 +8783,7 @@ class RocketbrainWorkbench {
 				content.append(staged);
 			}
 			const apply = button('Apply', () => { void applyChange(false); });
-			apply.disabled = !pending || working || Boolean(state?.restricted);
+			apply.disabled = (!pending && !artifactPanel.hasPending()) || working || Boolean(state?.restricted);
 			const ok = button('OK', () => { void applyChange(true); }, true);
 			ok.disabled = working;
 			const cancel = button('Cancel', finish); cancel.disabled = working;
@@ -8798,6 +8805,11 @@ class RocketbrainWorkbench {
 		};
 		const applyChange = async (closeAfter: boolean) => {
 			if (closed || working) return;
+			if (!pending && artifactPanel.hasPending()) {
+				const applied = await artifactPanel.apply();
+				if (applied && closeAfter) finish();
+				return;
+			}
 			if (!pending) { if (closeAfter) finish(); return; }
 			working = true; error = ''; render();
 			try {
@@ -8831,6 +8843,32 @@ class RocketbrainWorkbench {
 				state = result; selectedUri = result.projects[0]?.uri || ''; render();
 				document.defaultView?.requestAnimationFrame(() => navigation.querySelector<HTMLElement>('.rb-project-structure-tree-item')?.focus() || close.focus());
 			}).catch(failure => { if (!closed) { error = failure instanceof Error ? failure.message : String(failure); render(); } });
+	}
+
+	private async openBuildArtifacts(): Promise<void> {
+		try {
+			const model = await this.commands.executeCommand<ProjectStructureDialogState>('rocketbrain.java.projectStructure.open');
+			const artifacts = model?.projects.flatMap(project => (project.artifacts || []).map(artifact => ({
+				projectUri: project.uri, name: artifact.name, projectName: project.name, artifactId: artifact.id
+			}))) || [];
+			if (!artifacts.length) {
+				this.openProjectStructure();
+				return;
+			}
+			const selected = await this.quickInput.pick(artifacts.map(artifact => ({
+				label: artifact.name, description: artifact.projectName, artifact
+			})), { placeHolder: 'Build Artifacts · select a JAR artifact' });
+			if (!selected) return;
+			const action = await this.quickInput.pick([
+				{ label: 'Build', id: 'build' }, { label: 'Edit…', id: 'edit' }
+			], { placeHolder: selected.artifact.name });
+			if (!action) return;
+			if (action.id === 'edit') { this.openProjectStructure(); return; }
+			const result = await this.commands.executeCommand<{ file: string }>('rocketbrain.java.projectStructure.buildArtifact', {
+				projectUri: selected.artifact.projectUri, artifactId: selected.artifact.artifactId
+			});
+			if (result?.file) this.notifications.info('Built JAR artifact: ' + result.file);
+		} catch (error) { this.notifications.error(error); }
 	}
 
 	private openRunConfigurations(options?: { selectedId?: string }): void {
@@ -9716,6 +9754,7 @@ class RocketbrainWorkbench {
 			action(refactorMenu, '3_extract', 1, 'rocketbrain.java.inlineMethod', 'Inline Method…');
 			action(buildMenu, '1_build', 0, 'rocketbrain.java.workbench.build', 'Build Project');
 			action(buildMenu, '1_build', 1, 'rocketbrain.java.workbench.rebuildProject', 'Rebuild Project');
+			action(buildMenu, '1_build', 2, 'rocketbrain.desktop.buildArtifactsDialog', 'Build Artifacts…');
 			action(buildMenu, '2_sync', 0, 'rocketbrain.java.workbench.resync', 'Synchronize Project');
 			action(buildMenu, '2_sync', 1, 'rocketbrain.java.workbench.tasks', 'Build Tasks…');
 			action(toolsMenu, '1_analysis', 0, 'rocketbrain.java.inspectProject', 'Inspect Code…');

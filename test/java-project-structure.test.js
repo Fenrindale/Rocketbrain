@@ -115,3 +115,20 @@ test('Project Structure reads committed Spring support from created source-proje
     [{ relative: 'src/context.xml', kind: 'spring-beans-xml' }]);
   f.registration.dispose();
 });
+
+test('Project Structure registers artifact save, list, main-class browse and build commands', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const opened = await f.run('open');
+  assert.deepEqual(opened.projects[0].artifacts, []);
+  const created = await f.run('saveArtifact', { projectUri: f.uri,
+    modelRevision: opened.projects[0].revision, artifactRevision: opened.projects[0].artifactRevision,
+    artifact: { name: 'module', moduleUri: f.uri, mainClass: '', libraryMode: 'copy', includeTests: false,
+      manifestDirectory: f.projectRoot, outputDirectory: path.join(f.projectRoot, 'out', 'artifacts', 'module') } });
+  assert.equal(created.status, 'applied');
+  assert.equal((await f.run('open')).projects[0].artifacts[0].name, 'module');
+  assert.ok(f.commands.has('rocketbrain.java.projectStructure.mainClasses'));
+  await assert.rejects(() => f.run('buildArtifact', { projectUri: f.uri, artifactId: created.artifact.id }),
+    /compiled output directory is missing/);
+  f.registration.dispose();
+  assert.equal(f.commands.size, 0);
+});

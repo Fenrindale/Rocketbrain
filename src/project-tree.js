@@ -6,7 +6,7 @@ const yauzl = require('yauzl');
 const { normalizeScopes, scopeVisible } = require('./project-scopes');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 
-const HIDDEN = new Set(['.git', 'node_modules', 'dist', 'target', '.vscode-test']);
+const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
 const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFiles']);
 const DEFAULT_OPTIONS = Object.freeze({

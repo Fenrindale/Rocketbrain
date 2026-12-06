@@ -14,8 +14,9 @@ const hidden = uri(path.join(root.fsPath, 'target', 'Same.java'));
 
 function fixture() {
   const rows = new Map([
-    [root.fsPath, [['source', 2], ['alternate', 2], ['target', 2], ['.idea', 2]]],
+    [root.fsPath, [['source', 2], ['alternate', 2], ['target', 2], ['.idea', 2], ['.rocketbrain', 2]]],
     [path.join(root.fsPath, '.idea'), [['workspace.xml', 1]]],
+    [path.join(root.fsPath, '.rocketbrain'), [['artifacts.json', 1]]],
     [path.dirname(file.fsPath), [['Same.java', 1]]],
     [path.dirname(another.fsPath), [['Same.java', 1]]],
     [path.dirname(hidden.fsPath), [['Same.java', 1]]]
@@ -75,6 +76,8 @@ test('Project view exposes observed project settings and imported external libra
     .find(item => item.label === '.idea');
   assert.ok(settings, 'the Project view includes the .idea directory shown in the IDEA project capture');
   assert.deepEqual((await tree.getChildren(settings)).map(item => item.label), ['workspace.xml']);
+  assert.equal((await tree.getChildren((await tree.getChildren())[0])).some(item => item.label === '.rocketbrain'), false,
+    'project artifact metadata stays out of the default Project tree');
 
   const first = path.join(root.fsPath, 'lib', 'example.jar');
   const second = path.join(root.fsPath, 'lib', 'module.jar');

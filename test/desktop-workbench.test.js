@@ -8153,6 +8153,63 @@ test('Project Structure Dependencies shows imported classpath entries and select
   action('Cancel').click();
 });
 
+test('Artifacts + JAR wizard stages a module JAR; Cancel leaves it unsaved and Apply makes Build available', async () => {
+  const calls = [];
+  const project = { id: 'one', uri: 'file:///project', root: 'C:\\project', name: 'project', tool: 'java',
+    buildOnly: false, jdk: 'C:\\jdk', languageLevel: '21', outputRoots: ['C:\\project\\bin'],
+    sourceRoots: [], libraries: [{ name: 'api.jar', path: 'C:\\libs\\api.jar', kind: 'classpath' }],
+    editableSources: true, revision: 'model-1', artifactRevision: 'artifacts-1', artifacts: [] };
+  const model = () => ({ projects: [structuredClone(project)], restricted: false, problem: null });
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.projectStructure.open': model,
+    'rocketbrain.java.projectStructure.mainClasses': () => ['demo.Main'],
+    'rocketbrain.java.projectStructure.saveArtifact': request => {
+      calls.push(request);
+      const artifact = { ...request.artifact, id: '11111111-1111-1111-1111-111111111111' };
+      project.artifacts.push(artifact); project.artifactRevision = 'artifacts-2';
+      return { status: 'applied', artifact, model: model() };
+    },
+    'rocketbrain.java.projectStructure.buildArtifact': request => {
+      calls.push(['build', request]); return { file: 'C:\\project\\out\\artifacts\\project\\project.jar' };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const findDialog = () => descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
+  const button = (parent, label) => descendants(parent).find(element => element.tag === 'button' && element.textContent === label);
+  const field = (parent, label) => descendants(parent).find(element => element.attributes.get('aria-label') === label);
+  const openWizard = async () => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.projectStructureDialog'); await flush();
+    const dialog = findDialog(); button(dialog, 'Artifacts').click();
+    button(dialog, '+').click(); button(dialog, 'JAR ▸').click();
+    button(dialog, 'From modules with dependencies…').click();
+    const wizard = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Create JAR from Modules');
+    assert.ok(wizard);
+    assert.equal(field(wizard, 'Module').value, project.uri);
+    assert.equal(field(wizard, 'JAR files from libraries').value, 'copy');
+    assert.ok(field(wizard, 'Directory for META-INF/MANIFEST.MF'));
+    assert.ok(descendants(wizard).some(element => element.tag === 'input' && element.type === 'checkbox'));
+    return { dialog, wizard };
+  };
+  let { dialog, wizard } = await openWizard();
+  button(wizard, 'Cancel').click(); button(dialog, 'Cancel').click();
+  assert.equal(calls.length, 0, 'cancelling either dialog never calls the artifact save command');
+  ({ dialog, wizard } = await openWizard());
+  button(wizard, 'Browse…').click(); await flush(); await flush();
+  button(wizard, 'demo.Main').click();
+  assert.equal(field(wizard, 'Main class').children[0].value, 'demo.Main');
+  button(wizard, 'OK').click();
+  assert.equal(calls.length, 0, 'wizard OK is only a staged draft');
+  assert.equal(button(dialog, 'Apply').disabled, false);
+  button(dialog, 'Apply').click(); await flush(); await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].artifact.mainClass, 'demo.Main');
+  assert.ok(button(dialog, 'Build Artifact'));
+  button(dialog, 'Build Artifact').click(); await flush(); await flush();
+  assert.equal(calls[1][0], 'build');
+  button(dialog, 'Cancel').click();
+  assert.ok(workbench.menus.some(row => row.item.command?.id === 'rocketbrain.desktop.buildArtifactsDialog'));
+});
+
 test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configurations', async () => {
   const run = [], selected = [];
   const snapshot = { sessionId: 'shortcut-session', selectedId: null, restricted: false, busy: false,
