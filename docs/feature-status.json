@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01370SourceRound": {
     "date": "2026-12-06",
-    "status": "source-implementation-paired-installed-input-pending",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
     "candidateDesktopVersion": "0.137.0",
     "candidateExtensionVersion": "0.288.0",
     "sourceChanges": [
@@ -20,11 +20,19 @@
     "pairedInstalledSelectedKeymapPairsAccepted": 0,
     "pairedInstalledSeparatePopupGatesAccepted": 0,
     "baseline216RowStatusesChanged": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "fa3b6db5c5ef7c667ef4606d66d1918d8186eea1e917e65b1f390ffd91778344",
+      "installerSha256": "0e66ef05d3c1fa6c35ced3184490b935a628d17f564e86b6c38b2fe3fa98e5bf",
+      "workbenchSha256": "e22e1175766b01ae598b8afb6bee39cb01b4370ff58cefdb84d7544859fc9c51",
+      "registeredDesktopVersionUnchanged": "0.59.0"
+    },
     "evidence": [
       "docs/desktop-01370-file-type-association-source.md",
       "docs/datagrip-visual-flow-review-137.json",
       "docs/idea-visual-flow-review-137.json",
-      "docs/ui-paired-next-input-plan-137.md"
+      "docs/ui-paired-next-input-plan-137.md",
+      "docs/desktop-01370-package-candidate-20261206.md"
     ]
   },
   "desktop01360SourceRound": {
