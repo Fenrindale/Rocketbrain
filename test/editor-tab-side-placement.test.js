@@ -213,21 +213,57 @@ test('vertical native tabs use Y scrolling, active reveal, DnD halves and orient
   assert.ok(title.createEditorTabsControl() instanceof MultiTabs);
 });
 
-test('side drag scroll CSS outranks the pinned horizontal overflow rule on both axes', () => {
+test('side title, tab height, scroll axes and drop marker outrank pinned horizontal rules', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  const classesIn = selector => (selector.match(/\.[a-zA-Z][\w-]*/g) ?? []).length;
+  const selectorsFor = (markerIndex) => css.slice(css.lastIndexOf('}', markerIndex) + 1, css.indexOf('{', markerIndex))
+    .trim().split(/,(?![^()]*\))/).map(value => value.trim());
+  const titleMarker = '.editor-group-container.tabs-left > .title,';
+  const titleIndex = css.indexOf(titleMarker);
+  assert.ok(titleIndex >= 0);
+  const titleSelectors = selectorsFor(titleIndex);
+  const titleRule = css.slice(css.indexOf('{', titleIndex) + 1, css.indexOf('}', titleIndex));
+  const baseTitle = '.monaco-workbench .part.editor > .content .editor-group-container > .title';
+  assert.equal(titleSelectors.length, 2);
+  assert.ok(titleSelectors.every(selector => classesIn(selector) > classesIn(baseTitle)));
+  assert.match(titleRule, /position:\s*absolute\s*;/);
+  const baseHeight = '.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container';
+  const heightMarker = '.editor-group-container.tabs-left > .title .tabs-container,';
+  const heightIndex = css.indexOf(heightMarker);
+  assert.ok(heightIndex >= 0);
+  const heightSelectors = selectorsFor(heightIndex);
+  const heightRule = css.slice(css.indexOf('{', heightIndex) + 1, css.indexOf('}', heightIndex));
+  assert.equal(heightSelectors.length, 2);
+  assert.ok(heightSelectors.some(selector => selector.includes('.tabs-left')));
+  assert.ok(heightSelectors.some(selector => selector.includes('.tabs-right')));
+  assert.ok(heightSelectors.every(selector => classesIn(selector) > classesIn(baseHeight)));
+  assert.match(heightRule, /height:\s*100%\s*;/);
   const marker = '.editor-group-container.tabs-left > .title .tabs-container.scroll';
   const markerIndex = css.indexOf(marker);
   assert.ok(markerIndex >= 0);
-  const selectors = css.slice(css.lastIndexOf('}', markerIndex) + 1, css.indexOf('{', markerIndex)).trim().split(',').map(value => value.trim());
+  const selectors = selectorsFor(markerIndex);
   const rule = css.slice(css.indexOf('{', markerIndex) + 1, css.indexOf('}', markerIndex));
   const base = '.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container.scroll';
-  const classesIn = selector => (selector.match(/\.[a-zA-Z][\w-]*/g) ?? []).length;
   assert.equal(selectors.length, 2);
   assert.ok(selectors.some(selector => selector.includes('.tabs-left')));
   assert.ok(selectors.some(selector => selector.includes('.tabs-right')));
   assert.ok(selectors.every(selector => classesIn(selector) > classesIn(base)));
   assert.match(rule, /overflow-x:\s*hidden\s*!important/);
   assert.match(rule, /overflow-y:\s*auto\s*!important/);
+  const dropMarker = '.tab.drop-target-left::after,';
+  const dropIndex = css.lastIndexOf(dropMarker);
+  assert.ok(dropIndex >= 0);
+  const dropSelectors = selectorsFor(dropIndex);
+  const dropRule = css.slice(css.indexOf('{', dropIndex) + 1, css.indexOf('}', dropIndex));
+  const baseDrop = '.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.drop-target-left::after';
+  assert.equal(dropSelectors.length, 2);
+  assert.ok(dropSelectors.every(selector => classesIn(selector) > classesIn(baseDrop)));
+  assert.match(dropRule, /height:\s*2px\s*;/);
+  assert.match(dropRule, /width:\s*100%\s*;/);
+  const leftDropIndex = css.lastIndexOf('.tab.drop-target-left::after {');
+  assert.ok(leftDropIndex > dropIndex);
+  assert.ok(classesIn(selectorsFor(leftDropIndex)[0]) > classesIn(baseDrop));
+  assert.match(css.slice(css.indexOf('{', leftDropIndex) + 1, css.indexOf('}', leftDropIndex)), /top:\s*auto\s*;/);
 });
 
 test('side patch fails closed on compiled and source drift', () => {
