@@ -3540,6 +3540,7 @@ class RocketbrainWorkbench {
 				const derby = state.selected.engine === 'derby';
 				const cockroach = state.selected.engine === 'cockroach';
 				const firebird = state.selected.engine === 'firebird';
+				const dynamoDbLocal = state.selected.engine === 'dynamodb-local';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
@@ -3553,7 +3554,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -3994,6 +3995,32 @@ class RocketbrainWorkbench {
 							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
 							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
+					} else if (dynamoDbLocal) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line);
+						};
+						const driver = makeField('Driver', 'Amazon DynamoDB Local', () => {}, 'text',
+							[{ value: 'Amazon DynamoDB Local', label: 'Amazon DynamoDB Local' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						row(profileField('Region', 'region'));
+						const auth = makeField('Authentication', 'no-auth', () => {}, 'text',
+							[{ value: 'no-auth', label: 'Local dummy credentials' }]);
+						const authSelect = auth.children[1] as HTMLSelectElement | undefined;
+						if (authSelect) authSelect.disabled = true;
+						row(auth);
+						const endpoint = makeField('Endpoint', String(profile.jdbcUrl || ''), () => {});
+						const endpointInput = endpoint.children[1] as HTMLInputElement | undefined;
+						if (endpointInput) endpointInput.readOnly = true;
+						row(endpoint);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'DynamoDB Local on this computer. Test and Apply use the local endpoint. AWS Profile and cloud endpoints are not available. The console supports read-only PartiQL SELECT of observed tables.';
+						general.append(note); fields.append(general);
 					} else if (firebird) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
@@ -4240,9 +4267,10 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
+						note.textContent = dynamoDbLocal ? 'This local endpoint has no additional connection options.' :
+						localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
 							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
 							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
@@ -4275,9 +4303,10 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || customJdbc) {
+					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
+						note.textContent = dynamoDbLocal ? 'DynamoDB Local is restricted to this computer. SSH and TLS are unavailable in this route.' :
+						localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
 							customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
 								h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' :
 								hsqldb ? 'HSQLDB SSH and TLS settings are unavailable in this connection route.' : derby ?
@@ -4317,7 +4346,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !customJdbc && !mysqlSchema) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
 						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -4356,6 +4385,7 @@ class RocketbrainWorkbench {
 								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
 								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
 								firebird ? 'This Firebird Basic route shows JDBC metadata objects; schema selection is unavailable.' :
+								dynamoDbLocal ? 'DynamoDB Local tables are shown in Database Explorer. Schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
@@ -4385,6 +4415,10 @@ class RocketbrainWorkbench {
 					} else if (localDb) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'LocalDB requires a reviewed jTDS driver and, for Windows credentials, a reviewed native authentication library. No driver is executed or downloaded from this setup preview.';
+						fields.append(note);
+					} else if (dynamoDbLocal) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'This local route uses the DynamoDB HTTP API. AWS Profile, remote endpoints and JDBC driver settings are unavailable.';
 						fields.append(note);
 						} else if (customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -16335,8 +16369,14 @@ class RocketbrainWorkbench {
 							(configuration.inspect<string>('workbench.editor.showTabs')?.userValue ??
 								configuration.inspect<string>('workbench.editor.showTabs')?.defaultValue)
 						: undefined;
+					const tabLimit = field.key === 'rocketbrain.workbench.editorTabPlacement'
+						? Number(configuration.getValue?.<number>('workbench.editor.limit.value') ??
+							configuration.inspect<number>('workbench.editor.limit.value')?.defaultValue ?? 10)
+						: undefined;
 					const effective = field.key === 'rocketbrain.workbench.editorTabPlacement' && !drafts.has(draftKey)
-						? nativeTabs === 'none' ? 'none' : current === 'bottom' && nativeTabs === 'multiple' ? 'bottom' : 'top'
+						? current === 'none' || nativeTabs === 'none' && tabLimit !== 1 ? 'none'
+							: ['bottom', 'left', 'right'].includes(String(current)) &&
+								(nativeTabs === 'multiple' || tabLimit === 1) ? current : 'top'
 						: field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
 							? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
 							: current;
@@ -16367,7 +16407,17 @@ class RocketbrainWorkbench {
 				};
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
+				const workspaceOverride = fieldTarget === ConfigurationTarget.USER &&
+					(inspected?.workspaceValue !== undefined ||
+						field.key === 'workbench.editor.limit.value' &&
+							['workbench.editor.limit.enabled', 'workbench.editor.limit.perEditorGroup',
+								'workbench.editor.limit.excludeDirty', 'workbench.editor.showTabs']
+								.some(key => configuration.inspect(key)?.workspaceValue !== undefined) ||
+						field.key === 'rocketbrain.workbench.editorTabPlacement' &&
+							configuration.inspect('workbench.editor.showTabs')?.workspaceValue !== undefined);
+				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' :
+					workspaceOverride
+						? `${field.description || ''} Current project overrides this setting.` : field.description;
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
@@ -16480,6 +16530,10 @@ class RocketbrainWorkbench {
 					message = 'Search preview maximum must be a whole number between 1 and 10000.';
 					updateFooter(); return false;
 				}
+				if (draft.field.key === 'workbench.editor.limit.value' && !Number.isInteger(number)) {
+					message = 'Tab limit must be a whole number between 1 and 10000.';
+					updateFooter(); return false;
+				}
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||
 					(draft.field.min !== undefined && number < draft.field.min) ||
 					(draft.field.max !== undefined && number > draft.field.max)) {
@@ -16499,6 +16553,15 @@ class RocketbrainWorkbench {
 			}
 			busy = true; message = 'Applying changes…'; updateFooter();
 			let applied = 0, failed = 0, pluginApplied = 0;
+			const selectedTabLimitDraft = [...drafts.values()].find(draft => draft.field.key === 'workbench.editor.limit.value');
+			const selectedTabLimit = Number(selectedTabLimitDraft?.value ??
+				configuration.getValue?.<number>('workbench.editor.limit.value') ??
+				configuration.inspect<number>('workbench.editor.limit.value')?.defaultValue ?? 10);
+			const selectedTabPlacementDraft = [...drafts.values()].find(draft =>
+				draft.field.key === 'rocketbrain.workbench.editorTabPlacement');
+			const selectedTabPlacement = String(selectedTabPlacementDraft?.value ??
+				configuration.getValue?.<string>('rocketbrain.workbench.editorTabPlacement') ??
+				configuration.inspect<string>('rocketbrain.workbench.editorTabPlacement')?.defaultValue ?? 'top');
 			const importerDrafts = [...drafts].filter(([, draft]) => importerSettingKeys.includes(draft.field.key));
 			if (importerDrafts.length) {
 				try {
@@ -16528,7 +16591,7 @@ class RocketbrainWorkbench {
 					}
 					if (draft.field.key === 'rocketbrain.workbench.editorTabPlacement') {
 						const nativeKey = 'workbench.editor.showTabs';
-						const nativeValue = value === 'none' ? 'none' : 'multiple';
+					const nativeValue = value === 'none' || selectedTabLimit === 1 ? 'none' : 'multiple';
 						const firstKey = value === 'none' ? nativeKey : draft.field.key;
 						const secondKey = value === 'none' ? draft.field.key : nativeKey;
 						const firstValue = value === 'none' ? nativeValue : value;
@@ -16541,7 +16604,43 @@ class RocketbrainWorkbench {
 							catch (rollbackError) { throw new Error(`Tab placement could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
 							throw error;
 						}
-					} else if (draft.field.source === 'layout') {
+				} else if (draft.field.key === 'workbench.editor.limit.value') {
+					const enabledKey = 'workbench.editor.limit.enabled';
+					const limitKeys = ['workbench.editor.limit.perEditorGroup',
+						'workbench.editor.limit.excludeDirty', 'workbench.editor.limit.value',
+						'workbench.editor.showTabs'] as const;
+					const limitValues = [true, false, value,
+						value === 1 || selectedTabPlacement === 'none' ? 'none' : 'multiple'] as const;
+					const previousValue = (key: string) => draft.target === ConfigurationTarget.WORKSPACE
+						? configuration.inspect(key)?.workspaceValue : configuration.inspect(key)?.userValue;
+					const oldEnabled = previousValue(enabledKey);
+					const oldValues = limitKeys.map(previousValue);
+					const completed: number[] = [];
+					let disabled = false;
+					try {
+						await configuration.updateValue(enabledKey, false, draft.target);
+						disabled = true;
+						for (let i = 0; i < limitKeys.length; i++) {
+							await configuration.updateValue(limitKeys[i], limitValues[i], draft.target);
+							completed.push(i);
+						}
+						await configuration.updateValue(enabledKey, true, draft.target);
+					} catch (error) {
+						if (disabled) {
+							try { await configuration.updateValue(enabledKey, false, draft.target); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be disabled for restoration: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						for (const i of completed.reverse()) {
+							try { await configuration.updateValue(limitKeys[i], oldValues[i], draft.target); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						if (disabled) {
+							try { await configuration.updateValue(enabledKey, oldEnabled, draft.target); }
+							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
+						}
+						throw error;
+					}
+				} else if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}

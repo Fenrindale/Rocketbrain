@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.296.0",
+  "version": "0.297.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3449,12 +3449,27 @@
           "scope": "application",
           "description": "Editor | General | Editor Tabs: when chosen, activate the left, right, or most recently used editor after closing the active editor tab. The initial value preserves the existing editor close behavior."
         },
+        "rocketbrain.workbench.editorTabLimitPolicy": {
+          "type": "string",
+          "enum": ["close-unchanged"],
+          "default": "close-unchanged",
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: close the first unmodified tab in opening order when the tab limit is exceeded. Close unused remains unavailable."
+        },
         "rocketbrain.workbench.editorTabPlacement": {
           "type": "string",
-          "enum": ["top", "bottom", "none"],
+          "enum": ["top", "bottom", "left", "right", "none"],
           "default": "top",
           "scope": "application",
-          "description": "Editor | General | Editor Tabs: place editor tabs above or below the editor, or hide them. Left and right placement are not supported yet."
+          "description": "Editor | General | Editor Tabs: place editor tabs above, below, left, or right of the editor, or hide them."
+        },
+        "rocketbrain.workbench.editorSideTabWidth": {
+          "type": "integer",
+          "default": 220,
+          "minimum": 120,
+          "maximum": 480,
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: width in pixels of the left or right tab list."
         },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",

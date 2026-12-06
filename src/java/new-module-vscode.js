@@ -11,6 +11,21 @@ function newModuleDescriptor(review) {
     path.join(review.root, review.childBuildFile);
 }
 
+function isObservedModuleRoot(observed, expected) {
+  if (typeof observed !== 'string' || !path.isAbsolute(observed)) return false;
+  const left = path.resolve(observed), right = path.resolve(expected);
+  const same = (a, b) => process.platform === 'win32'
+    ? a.toLowerCase() === b.toLowerCase() : a === b;
+  // JDT reports physical paths. Keep the reviewed child identity exact, while
+  // accepting Windows' case-insensitive spelling of that same path.
+  if (!same(left, right)) return false;
+  try {
+    const stat = fs.lstatSync(left);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    return same(fs.realpathSync.native(left), fs.realpathSync.native(right));
+  } catch { return false; }
+}
+
 async function resyncNewModule(plan, review, workbench, cancellation) {
   if (!workbench || typeof workbench.resyncProject !== 'function') {
     throw Error('Java project import is unavailable. Run Import Project after the Java engine starts.');
@@ -27,7 +42,8 @@ async function resyncNewModule(plan, review, workbench, cancellation) {
     cancellation
   });
   const observed = result?.projects?.some(project =>
-    project.root === plan.expectedModulePath && !project.buildOnly && project.tool === plan.model);
+    isObservedModuleRoot(project.root, plan.expectedModulePath) &&
+    !project.buildOnly && project.tool === plan.model);
   if (!observed) throw Error('The Java engine did not report the new module. Run Import Project to retry.');
   return result;
 }

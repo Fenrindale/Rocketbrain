@@ -1451,6 +1451,37 @@ test('Editor Tabs restores the prior placement when native tab visibility reject
   assert.ok(host.root.querySelector('.rb-settings-backdrop'));
 });
 
+test('Editor Tabs stages left and right placement with side width and restores saved choices', async () => {
+  const placementKey = 'rocketbrain.workbench.editorTabPlacement';
+  const widthKey = 'rocketbrain.workbench.editorSideTabWidth';
+  const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top'], [widthKey, 220]]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = (host, label) => descendants(dialog(host)).find(element => element.attributes.get('aria-label') === label);
+  const button = (host, label) => descendants(dialog(host)).find(element => element.tag === 'button' && element.textContent === label);
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  await host.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  field(host, 'Tab placement').value = 'left'; field(host, 'Tab placement').listeners.get('change')();
+  field(host, 'Side tab width').value = '300'; field(host, 'Side tab width').listeners.get('input')();
+  button(host, 'Cancel').click();
+  assert.deepEqual(writes, []);
+  await host.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  field(host, 'Tab placement').value = 'right'; field(host, 'Tab placement').listeners.get('change')();
+  field(host, 'Side tab width').value = '300'; field(host, 'Side tab width').listeners.get('input')();
+  button(host, 'OK').click(); await flush();
+  assert.deepEqual(writes, [[placementKey, 'right', 2], ['workbench.editor.showTabs', 'multiple', 2], [widthKey, 300, 2]]);
+  const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  assert.equal(field(restored, 'Tab placement').value, 'right');
+  assert.equal(field(restored, 'Side tab width').value, '300');
+});
+
 test('Editor Tabs close selection stages Cancel, applies to the core setting and restores', async () => {
   const key = 'rocketbrain.workbench.editorTabCloseSelection';
   const defaults = new Map([[key, 'native']]);
@@ -1482,6 +1513,128 @@ test('Editor Tabs close selection stages Cancel, applies to the core setting and
   const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
   await restored.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
   assert.equal(field(restored).value, 'recent');
+});
+
+test('Editor Tabs limit stages a per-group core limit and keeps the unavailable policy disabled', async () => {
+  const defaults = new Map([
+    ['workbench.editor.limit.value', 10], ['workbench.editor.limit.enabled', true],
+    ['workbench.editor.limit.perEditorGroup', true], ['workbench.editor.limit.excludeDirty', false],
+    ['workbench.editor.showTabs', 'multiple'], ['rocketbrain.workbench.editorTabPlacement', 'top'],
+    ['rocketbrain.workbench.editorTabLimitPolicy', 'close-unchanged'],
+  ]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    getValue: key => user.get(key) ?? defaults.get(key),
+    async updateValue(key, value, target) { writes.push([key, value, target]);
+      if (value === undefined) user.delete(key); else user.set(key, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  const dialog = () => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  assert.equal(field('Tab limit').value, '10');
+  assert.equal(field('When tabs exceed the limit').value, 'close-unchanged');
+  assert.equal(field('When tabs exceed the limit').children[1].disabled, true);
+  field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  field('Tab limit').value = '2.5'; field('Tab limit').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, []);
+  field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [
+    ['workbench.editor.limit.enabled', false, 2],
+    ['workbench.editor.limit.perEditorGroup', true, 2],
+    ['workbench.editor.limit.excludeDirty', false, 2],
+    ['workbench.editor.limit.value', 3, 2],
+    ['workbench.editor.showTabs', 'multiple', 2],
+    ['workbench.editor.limit.enabled', true, 2],
+  ]);
+	field('Tab limit').value = '1'; field('Tab limit').listeners.get('input')();
+	button('Apply').click(); await flush();
+	assert.equal(user.get('workbench.editor.showTabs'), 'none');
+	assert.equal(field('Tab placement').value, 'top');
+	field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
+	button('Apply').click(); await flush();
+	assert.equal(user.get('workbench.editor.showTabs'), 'multiple');
+  const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  const restoredField = descendants(restored.root.querySelector('.rb-settings-backdrop')?.children[0])
+    .find(element => element.attributes.get('aria-label') === 'Tab limit');
+  assert.equal(restoredField.value, '3');
+});
+
+test('failed tab limit write restores the earlier core settings without enforcing an interim limit', async () => {
+  const defaults = new Map([
+    ['workbench.editor.limit.value', 10], ['workbench.editor.limit.enabled', true],
+    ['workbench.editor.limit.perEditorGroup', true], ['workbench.editor.limit.excludeDirty', false],
+  ]);
+  const user = new Map(), writes = [];
+  let failEnable = true;
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    getValue: key => user.get(key) ?? defaults.get(key),
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]);
+      if (key === 'workbench.editor.limit.enabled' && value === true && failEnable) {
+        failEnable = false; throw new Error('blocked');
+      }
+      if (value === undefined) user.delete(key); else user.set(key, value);
+    },
+  };
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = () => descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Tab limit');
+  const apply = () => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === 'Apply');
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  field().value = '3'; field().listeners.get('input')();
+  apply().click(); await flush();
+  assert.equal(user.size, 0);
+  assert.ok(writes.some(([key, value]) => key === 'workbench.editor.limit.value' && value === 3));
+  assert.equal(writes.at(-1)[0], 'workbench.editor.limit.enabled');
+  assert.equal(writes.at(-1)[1], undefined);
+  assert.ok(dialog());
+});
+
+test('Editor Tabs limit edits the current project override at workspace scope', async () => {
+  const defaults = new Map([
+    ['workbench.editor.limit.value', 10], ['workbench.editor.limit.enabled', true],
+    ['workbench.editor.limit.perEditorGroup', true], ['workbench.editor.limit.excludeDirty', false],
+    ['workbench.editor.showTabs', 'multiple'], ['rocketbrain.workbench.editorTabPlacement', 'top'],
+  ]);
+  const user = new Map(), workspace = new Map([['workbench.editor.limit.value', 2]]), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key), workspaceValue: workspace.get(key) }),
+    getValue: key => workspace.get(key) ?? user.get(key) ?? defaults.get(key),
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]);
+      const values = target === 5 ? workspace : user;
+      if (value === undefined) values.delete(key); else values.set(key, value);
+    },
+  };
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  assert.equal(field('Tab limit').value, '10');
+  const scope = field('Settings scope'); scope.value = '5'; scope.listeners.get('change')();
+  assert.equal(field('Tab limit').value, '2');
+  field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.equal(workspace.get('workbench.editor.limit.value'), 3);
+  assert.equal(user.has('workbench.editor.limit.value'), false);
+  assert.ok(writes.every(([, , target]) => target === 5));
 });
 
 test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {

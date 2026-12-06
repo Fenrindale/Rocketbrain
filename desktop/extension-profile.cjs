@@ -163,6 +163,10 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.layoutControl.enabled': false,
     'chat.disableAIFeatures': true,
     'extensions.ignoreRecommendations': true,
+    'workbench.editor.limit.enabled': true,
+    'workbench.editor.limit.value': 10,
+    'workbench.editor.limit.perEditorGroup': true,
+    'workbench.editor.limit.excludeDirty': false,
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
       'rocketbrain.desktop.toggleToolWindows',

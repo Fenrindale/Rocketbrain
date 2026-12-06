@@ -73,6 +73,33 @@ test('Project New Module reviews files, confirms, creates, and checks Maven JDT 
   assert.ok((await fs.stat(path.join(root, 'orders', 'pom.xml'))).isFile());
 });
 
+test('Project New Module accepts the same physical JDT child with Windows path casing', async t => {
+  const root = await fixture(t, { 'pom.xml': maven });
+  const child = path.join(root, 'orders');
+  const reportedRoot = process.platform === 'win32' ? child.toUpperCase() : child;
+  const h = host({ workbench: { async resyncProject() {
+    return { projects: [{ root: reportedRoot, tool: 'maven', buildOnly: false }] };
+  } } });
+  const result = await runNewModuleFlow(h.vscode, { root, isCurrent: () => true,
+    getJavaWorkbench: h.getJavaWorkbench, refreshProjectTree: h.refreshProjectTree });
+  assert.equal(result.status, 'created');
+  assert.equal(result.refreshStatus, 'completed');
+  assert.equal(h.events.warnings.length, 0);
+});
+
+test('Project New Module does not accept a different imported project as the child', async t => {
+  const root = await fixture(t, { 'pom.xml': maven });
+  const h = host({ workbench: { async resyncProject() {
+    return { projects: [{ root, tool: 'maven', buildOnly: false }] };
+  } } });
+  const result = await runNewModuleFlow(h.vscode, { root, isCurrent: () => true,
+    getJavaWorkbench: h.getJavaWorkbench, refreshProjectTree: h.refreshProjectTree });
+  assert.equal(result.status, 'created-refresh-required');
+  assert.equal(result.refreshStatus, 'failed');
+  assert.equal(h.events.warnings.length, 1);
+  assert.ok((await fs.stat(path.join(root, 'orders', 'pom.xml'))).isFile());
+});
+
 test('Project New Module cancellation and unsupported parent create no files', async t => {
   const root = await fixture(t, { 'pom.xml': maven });
   const h = host({ confirm: false, workbench: { resyncProject() {} } });

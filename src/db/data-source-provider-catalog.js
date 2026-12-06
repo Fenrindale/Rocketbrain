@@ -22,7 +22,7 @@ const documented = [
  ['TiDB','basic'],['TmaxTibero','basic'],['Trino','basic'],['YugabyteDB','basic']
 ];
 
-const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
+const executable = new Map([['Amazon DynamoDB','dynamodb-local'],['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
  ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],
  ['Microsoft SQL Server LocalDB','localdb'],['Oracle','oracle'],['H2','h2'],['HSQLDB','hsqldb'],['Apache Derby','derby'],['CockroachDB','cockroach'],['Firebird','firebird']]);
 const delegated = new Map([
@@ -34,7 +34,8 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
  id:`DG-VENDOR-${String(index+1).padStart(2,'0')}`,name,referenceTier,
  dialogAdapter:executable.get(name)||null,
  legacyCommand:delegated.get(name)||null,
- rocketbrainDialogStatus:name==='PostgreSQL'?'jdbc-central':name==='SQLite'?'sqlite-file-central':
+ rocketbrainDialogStatus:name==='Amazon DynamoDB'?'dynamodb-local-only':
+  name==='PostgreSQL'?'jdbc-central':name==='SQLite'?'sqlite-file-central':
   name==='DuckDB'?'duckdb-file-central':
   name==='Microsoft SQL Server'?'sqlserver-default-central':
   name==='Microsoft SQL Server LocalDB'?'localdb-setup-only':

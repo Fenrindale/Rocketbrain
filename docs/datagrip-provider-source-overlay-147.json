@@ -1,0 +1,31 @@
+{
+  "asOf": "2026-12-06",
+  "branch": "codex/source-147-integrate",
+  "baseDesktopVersion": "0.146.0",
+  "candidateDesktopVersion": "0.147.0",
+  "candidateExtensionVersion": "0.297.0",
+  "status": "isolated-package-produced-no-paired-installed-input",
+  "officialCatalogFamilies": 51,
+  "boundedCentralConnectionRoutes": 13,
+  "separateMongoDbRoute": 1,
+  "basicGenericUserJdbcEntries": 21,
+  "completeNamedSetupsUnavailable": 15,
+  "localDbSetupOnlyDraft": 1,
+  "pairedInstalledConnectionGatesAccepted": 0,
+  "pairedInstalledConnectionGatesTotal": 357,
+  "newRoute": {
+    "provider": "Amazon DynamoDB",
+    "scope": "DynamoDB Local loopback endpoint only",
+    "entryPoints": ["central Test and Apply", "Database Explorer", "table view", "read-only PartiQL SELECT", "read-only result grid"],
+    "officialDynamoDbLocalServerTested": true,
+    "awsProfileAuthentication": false,
+    "remoteEndpoints": false,
+    "writes": false,
+    "pairedInstalledInputVerified": false,
+    "evidence": "docs/dynamodb-local-provider-source-147.md"
+  },
+  "historicalAssessmentsPreserved": [
+    "docs/datagrip-provider-depth-recheck-135.json",
+    "docs/datagrip-provider-stages-139.json"
+  ]
+}
