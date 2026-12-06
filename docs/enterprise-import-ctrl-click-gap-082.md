@@ -1,5 +1,7 @@
 # Enterprise 프로젝트 가져오기·Java Ctrl+클릭 소스 갭 (0.82)
 
+> 이 문서는 0.82 당시의 소스 감사 기록이다. 현재 0.146 소스에서는 아래 첫 행의 “기존 Git 인증은 별도 Repository URL 탭에서만 사용”이라는 결손이 해소됐다. GitHub Enterprise 탭의 **Use existing Git credentials or SSH…**에서 URL·SSH 주소와 서버를 받고 `credentialMode: 'git'`로 복제 명령에 전달한다. [화면 경로](../desktop/workbench/rocketbrainTitlebar.ts), [복제 명령](../src/git/clone-vscode.js), [현재 기능표](feature-status.json)를 참조한다. 이 경로의 소스 시험과 대형 Enterprise 프로젝트의 헤드리스 Clone·JDT 시험은 통과했지만, 원본과 Rocketbrain 설치본의 같은 입력 수락은 아직 0건이다. 사용자에게 발생한 Enterprise 가져오기 실패와 Ctrl+클릭 전면 실패의 원인은 실제 실패 창에서 확인하지 못했다.
+
 2026-12-04 읽기 전용 감사. 0.80 이후 소스와 시험 경로를 확인했다. 아래는 사용자가 보고한 실패의 확정 원인이 아니라, 현재 경로에서 확인되는 결손과 검증 경계다.
 
 | 결손 | 진입 → 명령·설정·오류 경로 | 확인된 영향 |
