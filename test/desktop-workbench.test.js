@@ -10256,6 +10256,60 @@ test('Enterprise Clone shows safe account, list, search, and Git failure stages 
   assert.doesNotMatch(status().textContent, /secret-token|private\.example/);
 });
 
+test('Enterprise Clone replaces only the selected account token and retains the repository and destination', async () => {
+  const server = 'https://ghe.example.invalid', selectedId = 'a'.repeat(64);
+  const repository = { name: 'team/project', url: `${server}/team/project.git` };
+  const logins = [], clones = [];
+  let attempted = false;
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server, accountLabel: 'Team', accountId: selectedId }
+    ] }),
+    'rocketbrain.cloneListRepositories': () => ({ status: 'listed', repositories: [repository] }),
+    'rocketbrain.cloneAuthenticate': request => { logins.push(request);
+      return logins.length === 1 ? { status: 'failed', code: 'account-identity-mismatch' } :
+        { status: 'connected', accountLabel: 'Team', accountId: selectedId }; },
+    'rocketbrain.cloneRepository': request => { clones.push(request);
+      if (!attempted) { attempted = true; return { status: 'failed', code: 'authentication-failed',
+        diagnostic: { phase: 'git-clone', category: 'authentication' } }; }
+      return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  action('team/project').click();
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.ok(action('Replace token…'));
+  action('Replace token…').click();
+  assert.equal(field('Server').value, server);
+  field('Token').value = 'wrong-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush();
+  assert.equal(logins[0].accountId, selectedId);
+  const status = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.match(status.textContent, /This token belongs to another account/);
+  assert.equal(field('Token').value, '');
+  field('Token').value = 'replacement-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush(); await flush();
+  assert.equal(logins[1].accountId, selectedId);
+  assert.equal(logins[1].server, server);
+  assert.equal(field('Clone into').value, 'C:\\Projects\\project');
+  assert.equal(action('team/project').classList.contains('rb-clone-repository-selected'), true);
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones.length, 2);
+  assert.equal(clones[1].url, repository.url);
+  assert.equal(clones[1].destination, 'C:\\Projects\\project');
+  assert.equal(clones[1].accountId, selectedId);
+  assert.doesNotMatch(JSON.stringify(clones), /replacement-fixture-token|wrong-fixture-token/);
+});
+
 test('Enterprise Clone explains an SSO restricted repository list without showing its server header', async () => {
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
     'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),

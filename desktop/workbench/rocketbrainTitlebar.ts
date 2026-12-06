@@ -474,6 +474,7 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 	if (result.message && cloneSafeValidationMessages.has(result.message)) return result.message;
 	const simpleFailures: Record<string, string> = {
 		'authentication-required': 'Connect the account before browsing or cloning its repositories.',
+		'account-identity-mismatch': 'This token belongs to another account. Enter a token for the selected account or choose Add account.',
 		'token-required': 'Enter an access token for this account server.',
 		'browser-auth-unavailable': 'Browser sign-in is unavailable. Use a personal access token.',
 		'destination-exists': 'The destination already exists. Choose another folder.',
@@ -6716,6 +6717,9 @@ class RocketbrainWorkbench {
 			const token = useCli ? '' : state.token;
 			state.token = '';
 			const server = accountServer(provider);
+			const selectedIdentity = provider === 'githubEnterprise' ?
+				state.knownAccounts.find(account => account.provider === provider && account.server === server &&
+					account.accountId === state.selectedAccountIds[provider]) : undefined;
 			const generation = ++accountRequestGeneration;
 			state.busy = true;
 			state.authenticating = true;
@@ -6724,6 +6728,7 @@ class RocketbrainWorkbench {
 			render();
 			const result = await command('rocketbrain.cloneAuthenticate', {
 				provider, server: server || undefined,
+				...(selectedIdentity?.accountId && { accountId: selectedIdentity.accountId }),
 				token: token || undefined, rememberToken: !useCli && state.rememberToken,
 				...(useCli ? { authSource: 'cli' } : {})
 			});
@@ -7171,6 +7176,19 @@ class RocketbrainWorkbench {
 					addAccount.classList.add('rb-clone-add-account');
 					content.append(addAccount);
 					if (state.provider === 'githubEnterprise') {
+						const selectedId = state.selectedAccountIds.githubEnterprise;
+						if (selectedId && state.knownAccounts.some(account => account.provider === 'githubEnterprise' &&
+							account.server === accountServer('githubEnterprise') && account.accountId === selectedId)) {
+							const replaceToken = makeButton('Replace token…', () => {
+								invalidateAccountRequest();
+								state.connectedAccountIds.githubEnterprise = undefined;
+								state.token = '';
+								state.error = '';
+								state.info = 'Enter a new token for the selected account.';
+								render();
+							});
+							replaceToken.classList.add('rb-clone-link'); content.append(replaceToken);
+						}
 						const byGit = makeButton('Use existing Git credentials or SSH…', () => switchEnterpriseGitMode(true));
 						byGit.classList.add('rb-clone-link'); content.append(byGit);
 						const byUrl = makeButton('Use Repository URL…', () => switchProvider('url'));

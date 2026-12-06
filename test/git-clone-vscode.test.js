@@ -921,6 +921,49 @@ test('selected Enterprise identity supplies the clone token and a direct clone n
   } finally { app.registration.dispose(); }
 });
 
+test('replacing an Enterprise token requires the same selected identity and preserves other account secrets', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const firstId = accountId(provider, server, 'first-user');
+  const secondId = accountId(provider, server, 'second-user');
+  const firstScope = accountScope(provider, server, firstId);
+  const secondScope = accountScope(provider, server, secondId);
+  const secrets = new Map([[firstScope, 'old-fixture-token'], [secondScope, 'other-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v2', [
+    { id: firstId, provider, server, accountLabel: 'first-user' },
+    { id: secondId, provider, server, accountLabel: 'second-user' }
+  ]]]);
+  const clones = [];
+  const app = harness({ secrets, globalValues,
+    fetch: async (_url, init) => ({ ok: true, status: 200, json: async () => ({
+      login: init.headers.Authorization === 'Bearer replacement-fixture-token' ? 'first-user' : 'second-user'
+    }) }),
+    runClone: async (request, options) => { clones.push({ request, options });
+      return { status: 'cloned', destination: request.destination, opened: false }; }
+  });
+  try {
+    const mismatch = await app.execute('rocketbrain.cloneAuthenticate', { provider, server,
+      accountId: firstId, token: 'other-fixture-token', rememberToken: true });
+    assert.equal(mismatch.code, 'account-identity-mismatch');
+    assert.equal(secrets.get(firstScope), 'old-fixture-token');
+    assert.equal(secrets.get(secondScope), 'other-fixture-token');
+    const replaced = await app.execute('rocketbrain.cloneAuthenticate', { provider, server,
+      accountId: firstId, token: 'replacement-fixture-token', rememberToken: true });
+    assert.deepEqual(replaced, { status: 'connected', accountLabel: 'first-user', accountId: firstId });
+    assert.equal(secrets.get(firstScope), 'replacement-fixture-token');
+    assert.equal(secrets.get(secondScope), 'other-fixture-token');
+    const result = await app.execute('rocketbrain.cloneRepository', { provider, server,
+      accountId: firstId, credentialMode: 'account', url: `${server}/team/project.git`,
+      destination: path.join(os.tmpdir(), 'rocketbrain-replaced-token-fixture') });
+    assert.equal(result.status, 'cloned');
+    const header = Object.entries(clones[0].options.env).find(([key, value]) =>
+      /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic '))[1];
+    assert.ok(Buffer.from(header.slice('AUTHORIZATION: Basic '.length), 'base64')
+      .toString('utf8').endsWith(':replacement-fixture-token'));
+    assert.doesNotMatch(JSON.stringify(await app.execute('rocketbrain.cloneStatus')),
+      /replacement-fixture-token|other-fixture-token/);
+  } finally { app.registration.dispose(); }
+});
+
 test('failed Enterprise account removal restores the selected credential without touching another user', async () => {
   const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
   const alphaId = accountId(provider, server, 'alpha'), betaId = accountId(provider, server, 'beta');

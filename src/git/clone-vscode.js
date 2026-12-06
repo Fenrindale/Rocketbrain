@@ -567,7 +567,8 @@ function registerCloneRepository(context, vscode, options = {}) {
         throw error;
       }
       lastAuthenticated.set(`${account.provider}|${account.server}`, row.id);
-      return { status: 'connected', accountLabel };
+      return { status: 'connected', accountLabel,
+        ...(account.accountId && { accountId: row.id }) };
     } catch (error) {
       if (cancelled()) return cancelledResult();
       if (error?.code === 'account-selection-required') return accountError(error, operationPhase);
