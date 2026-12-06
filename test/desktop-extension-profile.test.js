@@ -179,7 +179,12 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   }
   assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
   assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
-  assert.ok(!shortcuts.some(([key]) => key === 'f4'));
+  const f4 = contributes.keybindings.filter(({ key }) => key === 'f4');
+  assert.deepEqual(f4.map(({ command }) => command),
+    ['rocketbrain.db.explorer.openSelectedDefaultConsole']);
+  assert.ok(f4[0].when.includes('rocketbrain.workspaceMode == datagrip'));
+  assert.ok(f4[0].when.includes('focusedView == rocketbrain.databases'));
+  assert.ok(f4[0].when.includes('rocketbrain.db.explorer.consoleSourceSelected'));
   assert.ok(shortcuts.every(([, command]) => command !== 'rocketbrain.searchEverywhere'));
   assert.ok(contributes.keybindings.every(rule =>
     !rule.when?.includes('rocketbrain.keyboardProfile.enabled') && !rule.key.startsWith('ctrl+k ')));
