@@ -46,9 +46,12 @@ function publicPath(name) {
   if (name === 'test/fixtures/acp-peer.mjs') return true;
   if (name === 'test/capture-exact-observation-state.test.mjs' ||
       name === 'test/control-hover-watchdog.test.mjs' ||
+      name === 'test/exact-observation-window-matcher.test.ps1' ||
       name === 'test/invoke-exact-window-input.test.mjs' ||
       name === 'test/list-exact-app-windows.test.mjs' ||
-      name === 'test/pair-installed-observations.test.mjs') return true;
+      name === 'test/pair-installed-observations.test.mjs' ||
+      name === 'test/verify-prior-control-hover.test.mjs' ||
+      name === 'test/verify-prior-control-hover.test.ps1') return true;
   if (name === 'test/helpers/desktop-java-import-uia.ps1') return true;
   if (name === 'test/helpers/desktop-native-key.ps1' || name === 'test/helpers/desktop-native-windows.ps1' ||
     name === 'test/helpers/desktop-profile-processes.ps1') return true;
