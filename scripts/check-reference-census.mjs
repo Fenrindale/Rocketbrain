@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkDatagrip75FlowMap } from './build-datagrip-75-flow-map-158.mjs';
+import { checkIdea124FlowMap } from './build-idea-124-flow-map-151.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = name => JSON.parse(readFileSync(path.join(root, 'docs', name), 'utf8'));
@@ -132,6 +133,7 @@ assert.equal(datagrip.vendorCoverage.length, vendors.length);
 assert.equal(vendors.filter(row => row.supportTier === 'complete').length, 29);
 assert.equal(vendors.filter(row => row.supportTier === 'basic').length, 22);
 assert.equal(ideaGaps.deduplication.candidateRecords, ideaGaps.candidates.length);
+checkIdea124FlowMap();
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements > 0);
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements <= ideaGaps.candidates.length);
 const ideaSourceUrls = new Set(ideaTopics.entries.map(row => row.url));

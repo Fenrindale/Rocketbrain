@@ -84,10 +84,10 @@ test('Ctrl+Enter query command delegates an attached SQL Server console before M
   }
 });
 
-test('an unbound provider default SQL file cannot fall through to the active MySQL runner', async () => {
+test('an unbound renamed provider SQL file cannot fall through to the active MySQL runner', async () => {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-provider-file-'));
   const file = path.join(folder, 'global-storage', 'provider-query-consoles', 'sqlserver',
-    '4cd0c83a-629e-4870-852b-98a12f8ca589', 'console.sql');
+    '4cd0c83a-629e-4870-852b-98a12f8ca589', 'renamed.sql');
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, 'SELECT 1;\n');
   const shell = workstation(folder, new Map());

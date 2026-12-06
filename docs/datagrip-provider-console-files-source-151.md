@@ -1,0 +1,9 @@
+# Provider query consoles in Files and Project · source pass
+
+DataGrip Files and IntelliJ Project now show saved PostgreSQL, custom JDBC, SQL Server, Oracle, and ClickHouse data sources under **Scratches and Consoles → Database Consoles** beside MySQL/MariaDB. Each source shows its stored default SQL file after F4 creates it. A removed source retains its files in Files as an offline, unassigned source; Project lists current saved sources only.
+
+Opening a provider file from either tree checks its provider, saved source ID, revision, and file path. It reconnects the selected source if needed, then binds the file to that provider's current query runner. A changed source or a file under another source is refused. A provider file opened directly from disk without this binding cannot fall through to the active MySQL runner, including after a rename.
+
+The file context menu offers Open, Rename, and Delete in Files and Project. Files also connects Shift+F6 and Delete. Rename and Delete save a dirty editor when possible, close its tabs, and release the old provider query binding before changing the file. Rename does not overwrite an existing file. A renamed file remains associated with the same source and can be opened from Files/Project. Pressing F4 after renaming the default file creates a new `console.sql` for that source. Duplicate, Move, arbitrary new provider consoles, and provider console directories are not yet exposed.
+
+Source tests exercise five provider tree routes, source revision and path isolation, orphan display, Project filtering, binding release on rename/delete, rename collision, renamed-file query routing, and refusal to run an unbound renamed file on MySQL. The original DataGrip/IntelliJ and installed Rocketbrain screens were not operated in this pass because Windows unlock had not been reported. Installed GUI and live-server acceptance remain open.

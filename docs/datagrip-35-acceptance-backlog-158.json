@@ -1,0 +1,3291 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "status": "official-source-acceptance-backlog-not-installed-acceptance",
+  "inputs": [
+    "docs/datagrip-75-flow-map-158.json",
+    "docs/datagrip-p0-topic-triage-20261202.json",
+    "docs/datagrip-official-topic-census-20261202.json",
+    "docs/datagrip-official-body-addendum-126.json",
+    "docs/datagrip-official-body-addendum-127.json"
+  ],
+  "interpretation": "Each row is an official-source test target. Unknown means the cited articles do not establish the result or exact location. Source hashes identify recorded HTML; they do not prove original or installed UI behavior. Persistence notes are not promoted to reopen outcomes.",
+  "counts": {
+    "flows": 35,
+    "directDbEditorProject": 17,
+    "projectAndApplicationUi": 14,
+    "optionalCommandLineTools": 4,
+    "officialSourcePages": 70,
+    "placementDocumented": 9,
+    "placementUnknown": 23,
+    "placementNotApplicable": 3,
+    "cancelDocumented": 7,
+    "errorDocumented": 9,
+    "successDocumented": 35,
+    "reopenDocumented": 3,
+    "exactOriginalPlacementObserved": 0,
+    "originalAppObserved": 0,
+    "rocketbrainInstalledObserved": 0,
+    "pairedAccepted": 0
+  },
+  "flows": [
+    {
+      "rank": 1,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-GRID-CELL-EXPRESSION",
+      "title": "Grid cell SQL expression mode and quick action popup",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-062",
+        "DG-063"
+      ],
+      "entryPoint": "Data editor cell context menu > SQL Expression",
+      "initialCondition": "Writable table cell and applicable DBMS expression semantics",
+      "userActions": [
+        {
+          "text": "Use the cell context menu to edit/set an SQL expression, then submit the grid change.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/cells.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "The cell and Value Editor show SQL expression mode; the Value Editor toggle is at its upper right.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/cells.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Value Editor mode toggle at upper right; expression icon in grid cell",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cells.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "On submit, the expression is sent within INSERT or UPDATE and evaluated by the database.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/cells.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/cells.html",
+          "officialHtmlSha256": "8def5abfc4a8764b815baed7e2ad7a3fbc51e36a0723ab365c107fc924237cfc"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 2,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-DROP-OBJECT",
+      "title": "Object Drop confirmation and generated SQL",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-078",
+        "DG-079",
+        "DG-081"
+      ],
+      "entryPoint": "Explorer object context > Object Actions | Drop or Delete",
+      "initialCondition": "Selected object and DB connection with sufficient privileges",
+      "userActions": [
+        {
+          "text": "Set SQL generation options, optionally edit the preview, then choose OK or Open query in console.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Confirm Drop dialog with qualification, IF EXISTS, CASCADE, reformat and editable Preview.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "OK executes the previewed DROP statements; the console button copies statements into a query console.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+          "officialHtmlSha256": "9d3bf343496b5dc5f2d5fc13a2d178f5ec25ea7ab01b9d8d3fe8af632ef080ce"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 3,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-PROJECT-ANALYSIS",
+      "title": "Project analysis readiness, progress, pause, and exclusions",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-094"
+      ],
+      "entryPoint": "Open/clone project, change plugins/branch or update files externally",
+      "initialCondition": "Project contains analyzable files",
+      "userActions": [
+        {
+          "text": "Click status-bar progress to inspect Processes; pause/resume only the analyzing phase.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Processes dialog with scanning and analyzing tasks and progress.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Progress control in the bottom status bar",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Scanning cannot pause or cancel; analysis can pause/resume but cannot cancel.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Status-bar progress clears when analysis completes and smart features become ready.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Exclusions affect future analysis; cache invalidation can restart analysis.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+          "officialHtmlSha256": "f5a6cc5e3faa2799522a57c11d2c5b106518b729264791f8d048677d1f10301c"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 4,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-SQL-EXTRACT-REFACTOR",
+      "title": "Extract SQL subquery as CTE or routine",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-036",
+        "DG-040"
+      ],
+      "entryPoint": "Selected SQL subquery > Refactor | Subquery as CTE or Extract Routine / Ctrl+Alt+M",
+      "initialCondition": "Supported SQL fragment selected in editable SQL source",
+      "userActions": [
+        {
+          "text": "Convert a subquery to a CTE or extract a selected query as a routine and choose its name/parameters.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Routine fields and optional Refactoring Preview; selected changes can be reviewed in the Find tool window.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "The selected SQL is transformed after the refactoring is applied.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html",
+          "officialHtmlSha256": "7682136d45ad07b7a9f4ca028613d5e0f1cb2fcf870ece96eaf6ed3f73f60664"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 5,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-SMART-KEYS",
+      "title": "Editor Smart Keys behavior and settings",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-096"
+      ],
+      "entryPoint": "Settings | Editor | General | Smart Keys",
+      "initialCondition": "Editor focus and relevant file type or context",
+      "userActions": [
+        {
+          "text": "Control closing tags, required attributes, paired-tag edits, quotes and CSS double-click selection.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html"
+          ]
+        },
+        {
+          "text": "Control comma insertion, pasted-fragment commas/escaping, quoted property names and colon placement.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html"
+          ]
+        },
+        {
+          "text": "Control table reformatting, table-cell navigation, list indentation/numbering, drag-and-drop links and emphasis style.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
+          ]
+        },
+        {
+          "text": "Set Home/End, pair insertion, CamelHumps, surround selection, multicaret, Enter, Backspace and paste/reformat behavior.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "HTML/CSS Smart Keys settings page.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html"
+          ]
+        },
+        {
+          "text": "JSON Smart Keys settings page.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html"
+          ]
+        },
+        {
+          "text": "Markdown Smart Keys settings; Plugins page if Markdown support is absent.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
+          ]
+        },
+        {
+          "text": "Smart Keys settings; second reformat can show a confirmation dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Typing or double-clicking follows selected HTML/XML/CSS options.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html"
+              ]
+            },
+            {
+              "text": "Typing and paste in JSON follow enabled assistance options.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html"
+              ]
+            },
+            {
+              "text": "Markdown typing, Enter, Tab, Shift+Enter and drag/drop follow selected options.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
+              ]
+            },
+            {
+              "text": "Editor input follows each selected smart-key rule.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Markdown plugin may request IDE restart after installation.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
+          ]
+        },
+        {
+          "text": "Settings persistence after restart is not stated in this article.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+          "officialHtmlSha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+          "officialHtmlSha256": "2e62e826b1d0a891bafb8dda94906e3b1b71c5271d83bfb92da3534a57316b2c"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+          "officialHtmlSha256": "07bab50b828da3ae020358b54b156a60f926fa97e718676b4d0f484042071e93"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+          "officialHtmlSha256": "6c98ce2fdfa35fd571c264bcb1d893e7de1330e8690950e65df40460e08c8af1"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 6,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-INLAY-HINTS",
+      "title": "Editor inlay hints",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-027",
+        "DG-039"
+      ],
+      "entryPoint": "Editor hint context menu or Settings | Editor | Inlay Hints",
+      "initialCondition": "SQL context that produces a supported hint",
+      "userActions": [
+        {
+          "text": "Show/hide hint categories and styles; SQL parameter and JOIN cardinality hints vary by context.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Hint context menu, intention popup, Inlay Hints settings and color-scheme settings.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Hints inline in the editor",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Enabled hints appear inline; SQL parameter hints work in query consoles rather than injected SQL.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Selected settings persist; exact restart behavior is unspecified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+          "officialHtmlSha256": "291e9a7ef40454758e4b9841fecf5da20c0ceae7324d50d7b17f602096e16258"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 7,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-CODE-FOLDING",
+      "title": "Code folding and default fold behavior",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "entryPoint": "Editor folding gutters and Settings | Editor | General | Code Folding",
+      "initialCondition": "Foldable source structure in an editor",
+      "userActions": [
+        {
+          "text": "Choose arrow visibility and which fragments fold when a file is first opened.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Code Folding settings page with Show code folding arrows and Fold by default.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Fold arrows in editor gutter",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Newly opened editor files use the selected folding and gutter-arrow behavior.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+          "officialHtmlSha256": "0a23e066f65014097e8db8e02c8e6a068927f021ce33a76f3b3bbac45009d12f"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 8,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-MULTICURSOR",
+      "title": "Multiple cursors and selection ranges",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-096"
+      ],
+      "entryPoint": "Editor mouse/keyboard Add Caret or selection actions",
+      "initialCondition": "Editable text area; default caret limit applies",
+      "userActions": [
+        {
+          "text": "Add/remove carets, select occurrences or rectangular ranges, then type/copy/paste at all carets.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Multiple carets and selections in the editor; no dialog for the core action.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Multiple carets in the editor",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Escape removes extra carets and leaves the primary caret.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Typing and compatible editor actions apply to each caret; overlapping selections merge.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "documented",
+          "result": "Column selection mode resets when its tab is reopened.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Column selection mode is per tab and resets when the tab is reopened.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html",
+          "officialHtmlSha256": "eb835faf7ffe7b3f5ec9f7578c5de7f53d00777abb5d628b6043dcb93467f966"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 9,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-STRUCTURAL-SEARCH",
+      "title": "Structural search and replace",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-038"
+      ],
+      "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
+      "initialCondition": "SQL code and a structural template with optional variables/modifiers",
+      "userActions": [
+        {
+          "text": "Define $variable$ count, reference, type, text/regex or Groovy script constraints.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html"
+          ]
+        },
+        {
+          "text": "Choose language, pattern variables, modifiers, SQL context/scope/target; Find, preview or replace matches.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+          ]
+        },
+        {
+          "text": "Choose language/template, variable modifiers, target and scripted constraints; preview then replace results.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Template picker and modifier editor; SQL context disambiguates expression, type and clause patterns.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html"
+          ]
+        },
+        {
+          "text": "Structural Search/Replace dialog and Find tool window with per-result/all-result replacement controls.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+          ]
+        },
+        {
+          "text": "Structural Search/Replace dialog, modifier panel and Find tool window.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "The syntax-aware search narrows results to matches satisfying variable constraints.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html"
+              ]
+            },
+            {
+              "text": "Syntax-aware matches highlight in editor; selected replacements alter the matched source.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+              ]
+            },
+            {
+              "text": "Template matches are found; selected replacement changes matching source.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Saved template sharing is covered by the structural search article, not this modifier reference.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html"
+          ]
+        },
+        {
+          "text": "Templates can be saved to IDE or project and shared as XML via clipboard.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+          "officialHtmlSha256": "59fef2ad1ee683269312ab7d523fb762fcfb783c90d68d644bf6cf2e592e4e39"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html",
+          "officialHtmlSha256": "8a0615623613c5c44ea51ecaf2e30921e475260706e83113596d8855f66531c5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+          "officialHtmlSha256": "88c2a364d69c4d29006bac70e41518f36b84ce449881629d95d1dd309564d176"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 10,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-CUSTOM-INSPECTIONS",
+      "title": "User-created code inspections",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034",
+        "DG-036"
+      ],
+      "entryPoint": "Settings | Editor | Inspections > Add Custom Inspection",
+      "initialCondition": "A structural search/replacement template and supported language context",
+      "userActions": [
+        {
+          "text": "Select a profile, add structural search or replace inspection, define template, name, tooltip and severity.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Custom inspection template dialog and Structural Search Inspection details dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "New inspection appears under Structural search and highlights matching code or suggests replacement.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Stored in the selected inspection profile; exact restart behavior is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html",
+          "officialHtmlSha256": "e22812f655c8348e2b6a5bac667f88d730885f683b45b0ce5d80047c5794a60a"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 11,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-INSPECTION-PROFILES",
+      "title": "Inspection profile create, scope, import/export, and sharing",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034"
+      ],
+      "entryPoint": "Settings | Editor | Inspections > profile actions",
+      "initialCondition": "Project or IDE inspection scheme selected",
+      "userActions": [
+        {
+          "text": "Duplicate or restore a profile, copy it between IDE/project levels, or import/export it.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Inspection profile dropdown, actions menu and import/export file picker.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Editor analysis uses the selected profile; project profile can be shared via VCS.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "IDE profiles live in configuration; project profiles under .idea/inspectionProfiles.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html",
+          "officialHtmlSha256": "3d23348f8a4fc4aff80f84b450be2a4b2836e569063d3f15990417694a857571"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 12,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-TODO",
+      "title": "TODO comment indexing and tool window",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034",
+        "DG-095"
+      ],
+      "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+      "initialCondition": "Project files contain matching TODO patterns",
+      "userActions": [
+        {
+          "text": "Name a filter and select the TODO patterns it includes.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html"
+          ]
+        },
+        {
+          "text": "Enter a TODO regular expression and choose icon, case sensitivity and visual style.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html"
+          ]
+        },
+        {
+          "text": "Enable multiline TODO comments; add, edit, remove regex patterns and filters with keyboard or buttons.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
+          ]
+        },
+        {
+          "text": "Switch Project, Current File, Scope Based or Default Changelist tabs; filter, preview, navigate and group TODO results.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html"
+          ]
+        },
+        {
+          "text": "Create multiline comments, custom regex patterns and filters; select filter in TODO tool window.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Add/Edit Filter dialog with Name and pattern checkboxes.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html"
+          ]
+        },
+        {
+          "text": "Add/Edit Pattern dialog with regex, icon, font, colors, error stripe and effects.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html"
+          ]
+        },
+        {
+          "text": "TODO settings with Patterns, Filters and Add/Edit dialogs.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
+          ]
+        },
+        {
+          "text": "TODO tool window with tabs, toolbar, source preview and item context menu.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html"
+          ]
+        },
+        {
+          "text": "Editor highlighting, TODO settings and TODO tool window.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Accepted filter becomes selectable for TODO results.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html"
+              ]
+            },
+            {
+              "text": "Accepted pattern defines which valid source comments are recognized as TODO items.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html"
+              ]
+            },
+            {
+              "text": "Saved patterns and filters change recognized TODO items and tool-window filtering.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
+              ]
+            },
+            {
+              "text": "Click/double-click/F4 opens the selected TODO comment in the editor.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html"
+              ]
+            },
+            {
+              "text": "Matching comments are indexed and shown in the selected TODO scope/filter.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Settings retention after restart is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
+          ]
+        },
+        {
+          "text": "Default Changelist tab requires VCS integration; stored toolbar state is unspecified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html"
+          ]
+        },
+        {
+          "text": "Settings retain custom patterns; exact restart behavior is not stated.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+          "officialHtmlSha256": "c9d0635dd8a170ef21e2779e1e1f57098cb2e757b0c8d0ff179f26a19d1df203"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+          "officialHtmlSha256": "f3f1857d242c097070613b3d7e11e44fce4320de504bdec1a15891e9d3180ae6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+          "officialHtmlSha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+          "officialHtmlSha256": "fa0573e0bc3d5e8fd2fe3d60d89c4dd585d1356bb61fee6469efde8360c811e4"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+          "officialHtmlSha256": "53e7123d1ce0d249061764f11d3735d9e7c514a70a853531b7b282f6a78f175f"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 13,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-STICKY-LINES",
+      "title": "Sticky editor lines",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-095"
+      ],
+      "entryPoint": "Editor sticky line context menu > Configure Sticky Lines",
+      "initialCondition": "Nested code structure with editor sticky-line setting enabled",
+      "userActions": [
+        {
+          "text": "Set maximum visible parent lines, disable globally/per language, or adjust colors.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Editor sticky lines and configuration settings; default maximum is five.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Sticky parent lines in the editor while scrolling",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Parent statement remains visible while scrolling; clicking the sticky line navigates to it.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Settings retention after restart is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
+          "officialHtmlSha256": "a14c0abcc2ebd816450cd7a6188dd945221fea4bc43c10f52366c50c3ab660be"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 14,
+      "lane": "direct-db-editor-project",
+      "id": "DG-CAND-SPELLCHECKING",
+      "title": "Built-in spelling inspection and dictionaries",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034"
+      ],
+      "entryPoint": "Misspelled editor word > Alt+Enter; Settings > Editor > Inspections/Spelling; Code > Analyze Code > Run Inspection by Name.",
+      "initialCondition": "Spelling inspection is enabled by default; project/global dictionaries can add accepted words.",
+      "userActions": [
+        {
+          "text": "Correct a typo, rename an identifier, accept/suppress a word, configure dictionaries, or run a scoped inspection.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Alt+Enter intention popup, spelling settings and Run Typo scope dialog; results open in Problems.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Ctrl+Z reverses an accidental dictionary addition.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Corrected text/identifier references change, accepted words stop highlighting, scoped findings appear in Problems.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Project dictionary files under .idea can be shared; restart behavior is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html",
+          "officialHtmlSha256": "a4fce165bde503ef9ed4057d0e5c834f9ddec66d78f7a3b1f2455cb916546ae1"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 15,
+      "lane": "direct-db-editor-project",
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "title": "Editor regular-expression check, explanation and fragment editing",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034",
+        "DG-036"
+      ],
+      "entryPoint": "Place caret on regular-expression fragment in editor and press Alt+Enter.",
+      "initialCondition": "A recognized regular-expression fragment is under the caret; optional AI explanation additionally requires a JetBrains AI license.",
+      "userActions": [
+        {
+          "text": "At a regular expression, press Alt+Enter and choose Check, Explain or Edit RegExp Fragment.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Intention list, check dialog with pattern above sample, explanation tooltip or split scratchpad tab.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Pattern above sample inside the check dialog; scratchpad in split editor tab",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "A sample that does not match shows a nonmatch indicator.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "The check shows match status; scratchpad edits synchronize to the original expression.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
+          "officialHtmlSha256": "a3dcc98dfb8f66e82dfb81ae03e908a26fec24943dc247c6b72955aabe475a5e"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 16,
+      "lane": "direct-db-editor-project",
+      "id": "DG-NEW-FILE-SAVE-ACTIONS",
+      "title": "File autosave and Actions on Save",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-094"
+      ],
+      "entryPoint": "Settings | Appearance & Behavior | System Settings and Tools | Actions on Save",
+      "initialCondition": "Modified project file and selected save trigger/action",
+      "userActions": [
+        {
+          "text": "Set idle/application-switch autosave triggers and reformat-on-save scope; use Undo or Local History to revert.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Autosave/Actions on Save settings; modified-tab marker is optional.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Eligible modified files are saved automatically or explicitly, and selected Actions on Save run.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Settings are applied to current or newly created projects as configured; exact restart result is not stated.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html",
+          "officialHtmlSha256": "a34f2b4693ae64c64ecb8bd591624a31a017c523d997821d94b9d87ffc409f25"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
+          "officialHtmlSha256": "2017e383f97beea6e377fa32bf382834195f5d4272c275d9873ab6eb4fc85038"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 17,
+      "lane": "direct-db-editor-project",
+      "id": "DG-CAND-CODE-STYLE-SCHEMES",
+      "title": "Code style schemes for SQL and other file types",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-040"
+      ],
+      "entryPoint": "Settings > Editor > Code Style > scheme or file type; choose Project or IDE scheme.",
+      "initialCondition": "An editable project is open; file type settings are available for the selected language.",
+      "userActions": [
+        {
+          "text": "Choose Project or IDE scheme, edit file-type formatting, or use the scheme actions list.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Code Style settings with scheme actions and a Preview pane on supported file-type pages.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Escape cancels a scheme Rename operation.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html"
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Selected scheme settings apply to generated, refactored and reformatted code.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+          "officialHtmlSha256": "e1c82bea85c7e32e498f763cbe3f8d0639a5e33b63b83bd315cc9f0c56ee5493"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+          "officialHtmlSha256": "cd15236fd7580f233ccb11ee45467ee647dea9306b5c406c02c7da76898a9b2e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+          "officialHtmlSha256": "cb31d6462b14b75b77fa911fe91ec578a4496e9cad079ef0d4e39474b8c4abad"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html",
+          "officialHtmlSha256": "62aa5b42a46723d313fc4609806697601cb0721c2b4473ec1b1c7736adf5f7f8"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 18,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-LIGHTEDIT",
+      "title": "LightEdit mode",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-094",
+        "DG-095"
+      ],
+      "entryPoint": "Open a single file from the shell or file manager without a project",
+      "initialCondition": "LightEdit launch path and file available",
+      "userActions": [
+        {
+          "text": "Edit and save without a project; Access full IDE opens the file in a project.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "LightEdit window, autosave status popup and project chooser when the file has no project.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Basic editing, line navigation, folding, encoding and reformatting remain available.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Autosave is selectable in the status bar; other persistence details are not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html",
+          "officialHtmlSha256": "60ec09c9956a6539709220893ffbfca1f4f9d5a8d9837c5e02b0c64c38c2a19a"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 19,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-FILE-SCOPES-COLORS",
+      "title": "Project file scopes and colors",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-095"
+      ],
+      "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
+      "initialCondition": "Project or attached files available for scope matching",
+      "userActions": [
+        {
+          "text": "Create local/shared scopes with include/exclude patterns; associate and order colors for tabs, Files and search.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html"
+          ]
+        },
+        {
+          "text": "Enable file colors in tabs, Files and search; add, remove and reorder scope/color associations.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html"
+          ]
+        },
+        {
+          "text": "Add local/shared file scopes, write patterns, include/exclude tree items, copy or reorder scopes.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Scope name dialog, pattern editor, scope/color list and custom color picker.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html"
+          ]
+        },
+        {
+          "text": "File Colors settings with Manage Scopes, color picker and local/shared association list.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html"
+          ]
+        },
+        {
+          "text": "Scopes settings with pattern editor, project tree and scope action toolbar.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "An invalid or empty scope pattern shows a syntax error and cannot be stored.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Applied scopes filter supported actions and color matching files; the last matching scope color wins.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html"
+              ]
+            },
+            {
+              "text": "Files in matched scopes show the configured colors in enabled UI areas.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html"
+              ]
+            },
+            {
+              "text": "Valid named scope can restrict supported search and visual file grouping.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Local scope settings stay in IDE configuration; shared scopes and colors are stored under .idea.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html"
+          ]
+        },
+        {
+          "text": "Shared associations are stored under .idea/fileColors.xml; local associations stay personal.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html"
+          ]
+        },
+        {
+          "text": "Local scopes stay personal; shared scopes are kept with project configuration.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+          "officialHtmlSha256": "734d794eb0d301445c1cb90ebc16f7dc35ffbc8b2a98aee849fbf34e63804046"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+          "officialHtmlSha256": "2a724b2029f6f51c2aadeeb8bbf0345ea48ea58cfc80147edec50bf57c5a64f8"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
+          "officialHtmlSha256": "34d82a9032f8637453c08d4915c58d4b5c05d80b646585c40c96a6b9d1899239"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 20,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-COMPOUND-RUN",
+      "title": "Run several configurations as a compound target",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-044",
+        "DG-045"
+      ],
+      "entryPoint": "Run/Debug Configurations > Compound configuration or Before Launch tasks",
+      "initialCondition": "Two or more runnable configurations/tasks",
+      "userActions": [
+        {
+          "text": "Add a Compound target for parallel configurations, or add ordered Before Launch tasks for sequential prerequisites.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Run/Debug Configurations dialog with Compound list and Before Launch task editor.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Compound targets launch without guaranteed order; Before Launch runs another configuration and waits for it.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Store as project file makes a compound configuration shareable; other persistence is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html",
+          "officialHtmlSha256": "2b17e1d90690723cc3371bd46ba7df0d75a1d952889103249a7316cacfb63b16"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 21,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-FOLDER-DIFF-SYNC",
+      "title": "Compare and synchronize folders",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-088"
+      ],
+      "entryPoint": "Select two folders in Files > Compare Directories / Ctrl+D, or launch diff with two paths",
+      "initialCondition": "Two accessible folders selected",
+      "userActions": [
+        {
+          "text": "Compare two selected folders, choose per-file copy/remove/no-op directions, then synchronize selected or all.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Diff Viewer for Folders lists files above a per-file diff pane.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "File list above a per-file diff pane inside the viewer",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "The chosen copy or removal operations update the destination folder.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html",
+          "officialHtmlSha256": "41b9cfdd60c9dffd36088bfa286238057f445a765888423571deabfc502a060e"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 22,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-EDITOR-MACROS",
+      "title": "Record and replay editor macros",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-096"
+      ],
+      "entryPoint": "Find Action > Start Macro Recording / Playback",
+      "initialCondition": "Editor focus and recordable actions",
+      "userActions": [
+        {
+          "text": "Record editor actions, name or leave temporary, play back, edit, bind shortcut or export settings.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Recording indicator, Enter Macro Name dialog, Macros popup and Edit Macros dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Recorded in-file editor actions replay at current caret.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Named macros can be exported with IDE settings; temporary macro lifetime is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html",
+          "officialHtmlSha256": "db9072f3740dabff393fe2f15a0a102667c72d8ab8956c992bbfe70acf28cca1"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 23,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-QUICK-LISTS",
+      "title": "User-defined action popup lists and shortcuts",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-096"
+      ],
+      "entryPoint": "Settings | Appearance & Behavior | Quick Lists",
+      "initialCondition": "Actions chosen for a list and a shortcut assigned",
+      "userActions": [
+        {
+          "text": "Create/rename/delete a list, add and reorder actions/separators; bind a shortcut in Keymap.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Quick Lists settings, Add Actions to Quick List dialog and resulting numbered action popup.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Invoking the assigned shortcut opens the configured action list at current focus.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Settings retention after restart is not specified in this article.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html",
+          "officialHtmlSha256": "2b61f23050657e4cb9273c83af5439519d3707a992dafea077b86990deefe096"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 24,
+      "lane": "project-and-application-ui",
+      "id": "DG-CAND-NOTIFICATIONS",
+      "title": "Notification display, history and routing",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-095"
+      ],
+      "entryPoint": "Settings > Appearance & Behavior > Notifications; View > Tool Windows > Notifications or its bar/status icon.",
+      "initialCondition": "An event group exists; tool-window balloon option requires that group to have a corresponding tool window.",
+      "userActions": [
+        {
+          "text": "Select event-group balloon mode, sound, location and Timeline visibility; dismiss/restore suggestions.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Notification balloon, event-group settings and Notifications tool window with Timeline.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "documented",
+        "result": "Balloon at bottom right by default; location is configurable",
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "A sticky balloon stays until closed; balloon display can be disabled.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+        },
+        "error": {
+          "status": "documented",
+          "result": "Errors and important suggestions carry a red notification indicator.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Events appear according to the selected popup mode and can be read in Timeline.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "documented",
+          "result": "Notification history is cleared when the project is reopened.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Timeline entries remain until cleared manually or project is reopened.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+          "officialHtmlSha256": "94f25a6a92784ae05b6b16c4ae270cc6a91f12e4b80fe1393edd6eddd4a97ca0"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 25,
+      "lane": "project-and-application-ui",
+      "id": "DG-CAND-LANGUAGE-REGION",
+      "title": "IDE display language and region",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-095"
+      ],
+      "entryPoint": "First launch region prompt; Settings > Appearance & Behavior > System Settings > Language and Region.",
+      "initialCondition": "Korean, Chinese and Japanese language packs are bundled/enabled by default; other languages require a separate plugin.",
+      "userActions": [
+        {
+          "text": "Choose UI language or region; Get More Languages opens a language-pack installation path.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Initial region prompt and Language/Region settings lists.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Available language packs change UI language; region changes service/proxy behavior where supported.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Language packs are plugins; exact restart requirement is not stated in this article.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
+          "officialHtmlSha256": "feb0a273dca2e4203473eb07fe670715a889b15fcc146057d6fb59b1cce5f7ec"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 26,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-PLUGIN-MANAGEMENT",
+      "title": "Plugin install, update, repository and project requirements",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [],
+      "entryPoint": "Settings | Plugins",
+      "initialCondition": "Plugin available in bundled, Marketplace, custom repository or local archive source",
+      "userActions": [
+        {
+          "text": "Search Marketplace/custom repositories, install disk archive, enable/disable/update, and configure required plugins.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html"
+          ]
+        },
+        {
+          "text": "Browse Installed, Bundled, Suggested and Marketplace; install from disk/repository, update, enable or disable.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html"
+          ]
+        },
+        {
+          "text": "Add, edit or remove a required plugin and optional minimum/maximum versions.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Plugins settings, plugin detail, archive picker, Custom Plugin Repositories and requirement notice.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html"
+          ]
+        },
+        {
+          "text": "Plugins settings, filters, repository, proxy, certificate and local archive dialogs.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html"
+          ]
+        },
+        {
+          "text": "Required Plugins settings and Add/Edit required plugin dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "Missing, disabled or outdated required plugins produce a project notification.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Installed/enabled plugin becomes available; an updated plugin may require IDE restart.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html"
+              ]
+            },
+            {
+              "text": "Installed/enabled plugins add their supported capabilities.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html"
+              ]
+            },
+            {
+              "text": "Project records required-plugin constraints for later availability checks.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Restart when prompted; required plugin list is stored in .idea/externalDependencies.xml.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html"
+          ]
+        },
+        {
+          "text": "Some plugin operations require restart; automatic update can apply on restart.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html"
+          ]
+        },
+        {
+          "text": "Required-plugin settings are project scoped; exact restart behavior is unspecified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+          "officialHtmlSha256": "074cb040e35c8d6ff0625bca4686b842576f45e41d1a235dd50cdcdf4c13479a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
+          "officialHtmlSha256": "9f66d6b896964dab7c3f4678f52dc4b40b23e7e98b6a3d8421ef3cfef41ae727"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+          "officialHtmlSha256": "8cc20a448cff6b9e6489f67a47ca73f7b286c280473b3f9ec3fdc6b4b9cd71a4"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+          "officialHtmlSha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+          "officialHtmlSha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 27,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-ACCESSIBILITY",
+      "title": "Accessibility setup, navigation and feedback",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
+      "initialCondition": "Screen reader/keyboard/vision settings chosen for the current OS",
+      "userActions": [
+        {
+          "text": "Enable screen-reader support or adjust zoom, contrast, sound, fonts and keyboard focus.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+          ]
+        },
+        {
+          "text": "Set UI zoom, contrast scrollbars, color adjustment, screen-reader announcements and event sounds.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "First-launch enable prompt; Accessibility settings; Zoom IDE popup.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+          ]
+        },
+        {
+          "text": "Accessibility settings with Vision, Screen reader mode and Sound signals sections.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Selected accessibility controls change UI appearance, focus behavior or event sounds.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+              ]
+            },
+            {
+              "text": "Saved settings change displayed UI and audible event behavior.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Settings are saved with OK; individual restart behavior is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+          "officialHtmlSha256": "ade5b33210a443b829dc6a3ce6c050bbd555d1c501369707e70f41572f3d3db0"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+          "officialHtmlSha256": "5353304a38a592d749503ef1d73d93bda9a5e99e11a6416d73aad4295e94b7f7"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 28,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-UPDATE-UX",
+      "title": "Standalone update notification, policy, and outcome",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [],
+      "entryPoint": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
+      "initialCondition": "Standalone installation and network/update source available",
+      "userActions": [
+        {
+          "text": "Choose automatic check channel, Check Now, or view/edit ignored updates.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html"
+          ]
+        },
+        {
+          "text": "Check, install, postpone or ignore an update; choose plugin update and What is New options.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Updates settings page with channel, Check Now and ignored-update list.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html"
+          ]
+        },
+        {
+          "text": "Toolbar update button and update choices, Updates settings page, What is New editor tab.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Postpone defers an update; Ignore suppresses it until removed from the ignored list.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+        },
+        "error": {
+          "status": "documented",
+          "result": "An offline IDE cannot fetch or apply a network update patch.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Page shows current version and whether a newer version is available.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html"
+              ]
+            },
+            {
+              "text": "Successful patch update normally replaces current installation after restart; separate install can be chosen.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Ignored updates remain on the list until removed; installation/restart behavior is covered elsewhere.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html"
+          ]
+        },
+        {
+          "text": "Update policy depends on standalone versus Toolbox or Snap installation.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/update.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+          "officialHtmlSha256": "05de61c2c9bc5a62e43bf11b171c255e63aa3f14de3eae38b5b4f91f4997c332"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
+          "officialHtmlSha256": "c92f661dc8999c127ee64c487bcc94d614234c2250c61778015a2e62a1841ad8"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 29,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-REPAIR-IDE",
+      "title": "Stepwise project and file cache repair",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-018",
+        "DG-019"
+      ],
+      "entryPoint": "Find Action > Repair IDE or Invalidate Caches",
+      "initialCondition": "Project/file cache symptoms or explicit maintenance request",
+      "userActions": [
+        {
+          "text": "Choose optional filesystem/Local History, VCS or embedded-browser cache deletion, then restart.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html"
+          ]
+        },
+        {
+          "text": "Refresh file system, rescan indexes, reopen/resync, then optionally drop indexes; stop after a successful step.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Invalidate Caches dialog with optional deletion choices and two restart actions.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html"
+          ]
+        },
+        {
+          "text": "Stepwise recovery notification with Everything Works Now, next step and More actions.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "documented",
+          "result": "Just Restart keeps caches; Everything Works Now ends the repair sequence.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+        },
+        "error": {
+          "status": "documented",
+          "result": "If a repair step fails, More offers cache invalidation and restart.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Invalidate and Restart removes selected caches after restart; caches rebuild when projects reopen.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html"
+              ]
+            },
+            {
+              "text": "Current project or selected-file caches are repaired without a full IDE restart in earlier steps.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "documented",
+          "result": "Selected cache invalidation takes effect after restart.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html"
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Deletion applies only after restart and covers all projects used in this IDE version.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html"
+          ]
+        },
+        {
+          "text": "Last optional invalidation/restart affects all projects; earlier repair is current-project scoped.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
+          "officialHtmlSha256": "18bc9d5ad3c4e349d2425d20360281cdf31972fc1fa5538937cd4b001c8a18d6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html",
+          "officialHtmlSha256": "586f5baa1c61690749c50768f751e721b57a8b6710f9b4b11402f8ba2bc6afb6"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 30,
+      "lane": "project-and-application-ui",
+      "id": "DG-CAND-HELP-DIAGNOSTICS",
+      "title": "Help diagnostics and support material collection",
+      "priority": "P1",
+      "adjacentBaselineRowIds": [
+        "DG-018",
+        "DG-019",
+        "DG-052"
+      ],
+      "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+      "initialCondition": "Offline help needs its plugin; AI docs need AI Assistant. Logs can be opened without these optional plugins.",
+      "userActions": [
+        {
+          "text": "Enable driver logging, set level/path or custom java.util.logging configuration, save and retry connection.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html"
+          ]
+        },
+        {
+          "text": "Generate three diagnostic files and click the completion notification link to open their directory.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html"
+          ]
+        },
+        {
+          "text": "Copy product info, locate IDE/SQL logs, and set diagnostic log categories.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+          ]
+        },
+        {
+          "text": "Enable diagnostic mode, rerun introspection, disable it and open the resulting log from notification.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "JDBC Log Settings dialog with Enabled, level, extra path, Browse and Custom configuration.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html"
+          ]
+        },
+        {
+          "text": "Diagnostic information collected notification; no input dialog is described.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html"
+          ]
+        },
+        {
+          "text": "About dialog, OS log directory, SQL log and Custom Debug Log Configuration dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+          ]
+        },
+        {
+          "text": "Data source Diagnostics menu and Diagnostic log stopped notification.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "A connection attempt writes a driver log to a location determined by driver logging capabilities.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html"
+              ]
+            },
+            {
+              "text": "Creates dataSource.txt, introspector.txt and model.xml for a metadata introspection issue.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html"
+              ]
+            },
+            {
+              "text": "Diagnostic files and settings become available for troubleshooting.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+              ]
+            },
+            {
+              "text": "Detailed timestamped introspection log is written for support review.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "SQL logs remain on disk until deleted/overwritten and rotate at a size threshold.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+          ]
+        },
+        {
+          "text": "Log remains on disk until removed; exact retention is unspecified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+          "officialHtmlSha256": "4236db8de9f232351bd85e2a76f6acd2a33d8568c1364ef321574d9a3d52664d"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+          "officialHtmlSha256": "0245d89ad4cb8a7af120dfb0d510428a93ee145a73b95262c2579d0de6e9c970"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+          "officialHtmlSha256": "9dc779bf0779c80a9791f3c63f7d54ccbef896bdfa33ed25721b4791be078c47"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+          "officialHtmlSha256": "4771e9840625a342611f6ce40eb3f00297554896ff0ba96b57e6a2671760f47d"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+          "officialHtmlSha256": "dcf003a06bf7964a4a8761cc437bdc98bca29abda45c423703e30ae444faf09d"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+          "officialHtmlSha256": "41cb74424fc1f2e084365da44ac7ff9b01a765e864df87e73da99f4490bedc4a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+          "officialHtmlSha256": "40c59042e07f18969fe518d9bb359f26f8690ef3f54c18883aa1fb077f9d6a9e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+          "officialHtmlSha256": "d16e85649340a51165deac49304687982658ac72a5d6fa3bc86fc4bee3973b27"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+          "officialHtmlSha256": "16b0660565744d4c5c37cbb2353de5ef0916a5b7157d108072c883fafc0897da"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 31,
+      "lane": "project-and-application-ui",
+      "id": "DG-NEW-PRINT-FILES",
+      "title": "File print workflow",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [],
+      "entryPoint": "File | Print on file, selected source or fragment",
+      "initialCondition": "Printable editor/document selection",
+      "userActions": [
+        {
+          "text": "Choose file/selection/directory, layout/header/footer/advanced options, then Print or system PDF output.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/print.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "DataGrip Print dialog followed by system Print dialog.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/print.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Selected code, database object source or directory files are printed or saved as PDF.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/print.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [
+        {
+          "text": "Output file persists; preference persistence is not specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/print.html"
+          ]
+        }
+      ],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/print.html",
+          "officialHtmlSha256": "faa28d683a72df9784131710b4bc61d3226c396636b980cc74d68962080989c6"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 32,
+      "lane": "optional-command-line-tools",
+      "id": "DG-NEW-CLI-DATA-SOURCE",
+      "title": "Data source list/manage CLI action protocol",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-003",
+        "DG-015"
+      ],
+      "entryPoint": "DataGrip launcher list/manage commands",
+      "initialCondition": "Launcher available; project and JSON action input supplied",
+      "userActions": [
+        {
+          "text": "Run dataSources list for a project, or pass ordered JSON actions to dataSources manage.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Terminal stdout or selected JSON output file; no in-app popup is specified.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "not-applicable-no-in-app-popup",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "A failed manage action has an error message in its corresponding JSON result.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "List emits dataSources JSON; manage emits a result for each action in input order.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+                "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+          "officialHtmlSha256": "1a326d5d9543cf7523413ca0edad96c9eff47d48b6f3fcd849d1e578fb4acec1"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+          "officialHtmlSha256": "d0d6ef9cd788fffb0fe5e9bb3cbd8fcb8067db2f62b19230fba08351d8592ded"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html",
+          "officialHtmlSha256": "90f36742f5a7d19a219b80e7118bafca1fbf71c2fa53bf6c841e9a257cbf5009"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 33,
+      "lane": "optional-command-line-tools",
+      "id": "DG-NEW-CLI-INSPECTION",
+      "title": "CLI code inspection execution",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-034"
+      ],
+      "entryPoint": "DataGrip launcher inspect command",
+      "initialCondition": "Project, profile and output destination supplied",
+      "userActions": [
+        {
+          "text": "Run inspect with project, inspection profile, output path and optional scope/format.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Background inspection writes a report; it can later be opened in the Problems offline view.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "not-applicable-no-in-app-popup",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "The headless inspector cannot run while another DataGrip instance is running.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "The report is written as XML, JSON or plain text.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html",
+          "officialHtmlSha256": "420f98e8fee97d8e240bd13718ae0598691b3e0da4350f78c4792be9188fb86d"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 34,
+      "lane": "optional-command-line-tools",
+      "id": "DG-NEW-CLI-FILE-TOOLS",
+      "title": "CLI diff, format, and merge tools",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [
+        "DG-040",
+        "DG-088"
+      ],
+      "entryPoint": "DataGrip launcher diff, merge and format commands",
+      "initialCondition": "Input files and supported file-type plugin; format may need a separate IDE instance",
+      "userActions": [
+        {
+          "text": "Invoke diff, merge or format with the documented input paths and options.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "Diff viewer or Merge dialog for interactive commands; formatter runs in the background.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "unknown-from-official-text",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "documented",
+          "result": "The formatter needs file-type support and cannot run beside another DataGrip instance.",
+          "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html"
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "Diff opens comparison; merge targets an output file; format updates eligible files or checks them in dry mode.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+                "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html",
+                "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+          "officialHtmlSha256": "0aa4c285c4b8d445a69585ee223b61683be4dc6e1b976f464aa07f3884983075"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+          "officialHtmlSha256": "73ef1fdae8893462b1bf374dc6133edf8c71d08d5983c9f229f9372bbd9519a8"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html",
+          "officialHtmlSha256": "a4f2beed286820daa570fcfa03e3773933963a9262b12ba012effd155caff969"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "rank": 35,
+      "lane": "optional-command-line-tools",
+      "id": "DG-NEW-GENERAL-CLI",
+      "title": "General command-line entry points",
+      "priority": "P2",
+      "adjacentBaselineRowIds": [],
+      "entryPoint": "DataGrip standalone launcher or Toolbox shell script",
+      "initialCondition": "Launcher on PATH or invoked by full path",
+      "userActions": [
+        {
+          "text": "Invoke the installed executable with a file or folder path and optional line/column.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html"
+          ]
+        }
+      ],
+      "visibleSurfaces": [
+        {
+          "text": "A project window or LightEdit window opens according to the target path.",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html"
+          ]
+        }
+      ],
+      "placement": {
+        "status": "not-applicable-no-in-app-popup",
+        "result": null,
+        "sourceUrl": null
+      },
+      "exactOriginalPlacementObserved": false,
+      "outcomes": {
+        "cancel": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "error": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        },
+        "success": {
+          "status": "documented",
+          "cases": [
+            {
+              "text": "An existing project folder opens as a project; a standalone file opens in LightEdit unless associated with an open project.",
+              "sourceUrls": [
+                "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html"
+              ]
+            }
+          ]
+        },
+        "reopen": {
+          "status": "unknown-from-official-text",
+          "result": null,
+          "sourceUrl": null
+        }
+      },
+      "persistenceNotes": [],
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+          "officialHtmlSha256": "4087bc99208f38375b7d79e03ad831028da5fc1c3142e83041fc249c795af3e5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html",
+          "officialHtmlSha256": "fe191772dc0cde621c8628d2c4bd2defe0671ba9027520b5b4b56c9101aa71a3"
+        }
+      ],
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    }
+  ]
+}

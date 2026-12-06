@@ -14,6 +14,10 @@
 | [키맵 범위](keymap-complete-scope-audit-20261202.md) | 400개는 공식 Windows 요약표에서 선정한 집합. 전체 설치본 기본 키맵 분모는 미확정 | Settings → Keymap의 전체 할당·포커스·마우스 입력을 조사하고 원본/설치본에서 재생 |
 | [DataGrip 공급자](datagrip-provider-stages-139.md) | 51개 공급자의 설정·탐색·SQL·그리드는 별개 단계 | DBMS별 단계와 지원 범위를 실제 서버·설치본으로 확인. JDBC 연결만으로 공급자 완료 처리하지 않음 |
 
+후속 [DataGrip 75페이지 대응표](datagrip-75-flow-map-158.md)는 공식 본문 75개를 고유 흐름 39개에 묶고, 별도 후보 3개를 합친 42개를 기존 96행에 대조했다. 기존 행에 세부 관문을 추가할 흐름 3개, 별도 세부 계약이 필요한 흐름 35개, 파일 유형·플러그인·객체 조건을 먼저 확인할 흐름 4개다. 이는 요구사항 분류만 진행한 결과이며 원본·설치본 같은 입력 수락은 여전히 0이다. 화면의 진입·배치·팝업·결과를 관찰한 뒤에만 세부 계약을 확정한다.
+
+[IntelliJ 124개 흐름 대응표](idea-124-flow-map-151.md)는 기존 134개 후보 기록에서 가져오기 변형 9개와 독립 기능이 아닌 수락 관문 1개를 구분했다. 남은 124개 중 기존 120행의 세부 흐름으로 직접 연결한 것은 1개, 별도 세부 계약이 필요한 것은 77개, 프로젝트·플러그인·외부 도구 조건이 필요한 것은 46개다. 공식 문서 1,275건의 본문 기록과 후보가 인용한 URL·해시를 연결했지만 원본 화면·설치본 수락은 0이다. 조건부 분류도 구현 범위에서 제외한다는 뜻이 아니다.
+
 우선 수락 순서는 사용자가 직접 보고한 `IDEA-015` Java Ctrl+클릭, `IMP-017`~`IMP-024` Enterprise 가져오기, `IDEA-001` 프로젝트/메인 화면, `DG-003` 공급자 단계, `DG-095`·`DG-096` DataGrip 화면·입력이다. [등록본과 새 후보의 Ctrl+클릭 정적 비교](java-ctrl-click-headless-audit-151.md)와 [등록본 사용자 설정 점검](java-ctrl-click-installed-settings-audit-154.md)은 실패 원인 확정이나 설치본 수락이 아니다.
 
 현재 원장에 연결할 세부 계약은 [Enterprise Clone 9개 분기](idea-enterprise-clone-contracts-152.md), [DataGrip 팝업·탐색기 8개 분기](datagrip-popup-and-explorer-contract-delta-152.md), [IntelliJ 화면·탐색 7개 관문](idea-ui-official-contract-delta-152.md)에 제안으로 기록했다. 소스의 [Enterprise 실복제·JDT 검사](source-149-enterprise-headless-20261206.md)는 설치본 화면 관문을 수락하지 않는다.

@@ -4,7 +4,7 @@
 
 Java Clone은 저장된 기본 프로젝트 위치를 사용하고, GitHub Enterprise Clone은 선택한 계정의 토큰 교체 후 저장소·대상 폴더·옵션을 유지한다. DataGrip Explorer의 F4는 선택한 저장 데이터 소스의 기본 SQL 콘솔을 열며, PostgreSQL·사용자 정의 JDBC·SQL Server·Oracle·ClickHouse에서도 같은 파일을 다시 연다. PostgreSQL·SQL Server·Oracle·ClickHouse는 중앙 설정 저장 후 마지막 저장 소스에 연결하고 실패하면 설정창에서 재시도한다. ClickHouse Projection은 제한된 메타데이터와 서버가 반환한 정의 조각을 읽기 전용으로 표시한다. 이 경로들의 정확한 범위와 남은 차이는 [F4](datagrip-explorer-f4-20261206.md), [저장 후 연결](datagrip-provider-apply-connect-source-158.md), [Projection](datagrip-clickhouse-settings-ledger-156.md), [Enterprise](idea-enterprise-token-retry-158.md)에 기록했다.
 
-통합 집중 시험 **78/78**(실제 JDK 작업자 시험 1건 포함), Workbench 시험 **389/389**, 확장 빌드, VSIX **41개 파일**의 내용·CRC, 공개 소스 점검 **5,086개 파일·실패 0**이 통과했다. [DataGrip 75페이지 대조](datagrip-75-flow-map-158.md)는 42개 후보 흐름 중 35개에 추가 세부 계약이 필요함을 기록하며, 같은 입력 수락을 늘리지 않는다. 216행의 넓은 기능 묶음 판정은 구현 181·부분 17·미구현 6·호스트 제공 12로 유지한다. 직전 0.149 소스의 공개 CI는 [PR #57](https://github.com/Fenrindale/Rocketbrain/pull/57)에서 **10/10 통과**했다. 0.150 소스의 공개 CI는 별도로 확인한다.
+통합 집중 시험 **78/78**(실제 JDK 작업자 시험 1건 포함), Workbench 시험 **389/389**, 확장 빌드, VSIX **41개 파일**의 내용·CRC, 공개 소스 점검 **5,086개 파일·실패 0**이 통과했다. [DataGrip 75페이지 대조](datagrip-75-flow-map-158.md)는 42개 후보 흐름 중 35개에 추가 세부 계약이 필요함을 기록하며, 같은 입력 수락을 늘리지 않는다. 216행의 넓은 기능 묶음 판정은 구현 181·부분 17·미구현 6·호스트 제공 12로 유지한다. 직전 0.149 소스의 공개 CI는 [PR #57](https://github.com/Fenrindale/Rocketbrain/pull/57)에서 **10/10 통과**했고, 0.150 소스의 공개 [PR #58](https://github.com/Fenrindale/Rocketbrain/pull/58)도 **10/10 통과**했다.
 
 | 산출물 | SHA-256 |
 | --- | --- |

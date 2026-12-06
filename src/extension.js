@@ -138,7 +138,7 @@ async function activate(context) {
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
-    { database, dbConnections, defaultProject: defaultDataGripProject,
+    { database, dbConnections, jdbc, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
   if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,

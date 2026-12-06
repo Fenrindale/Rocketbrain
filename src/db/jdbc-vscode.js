@@ -623,6 +623,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     assertCurrent();
     return openProviderDefaultConsole(context,vscode,{provider:'jdbc',
       profileId:source?.id||profile.id,content:'SELECT 1;\n',language,
+      fileUri:target.fileUri,right:target.right,preview:target.preview,
       assertCurrent,bind:document=>defaultConsoleBindings.set(document.uri.toString(),{assertCurrent})});
   });
   command('run', async () => {
@@ -716,6 +717,10 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     return show('table-columns.json', await progress('Inspecting JDBC Columns', signal => api.describe(selected.index, { signal })));
   });
   command('close', () => { api.close(); output.clear(); planPreviews.clear(); });
+  api.releaseDefaultConsoleBinding = uri => {
+    if (providerDefaultConsoleType(context,vscode,uri)==='jdbc')
+      defaultConsoleBindings.delete(uri.toString());
+  };
   return api;
 }
 

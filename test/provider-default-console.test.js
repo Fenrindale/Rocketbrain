@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { ensureDefaultConsole, openProviderDefaultConsole, providerDefaultConsoleType } =
+const { ensureDefaultConsole, openProviderDefaultConsole, providerDefaultConsoleType,
+  listProviderConsoleSources, listProviderConsoleFiles, assertProviderConsoleFile,
+  renameProviderConsole, deleteProviderConsole } =
   require('../src/db/provider-default-console');
 
 const id = '4cd0c83a-629e-4870-852b-98a12f8ca589';
@@ -112,5 +114,40 @@ test('provider console rejects path escapes and replaced files', async () => {
       { provider: 'oracle', profileId: id, content: '' }), /regular SQL file/);
     assert.equal(providerDefaultConsoleType(host.context, host.vscode,
       { scheme: 'file', fsPath: path.join(root, '..', 'console.sql') }), null);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('renamed provider file remains source scoped, opens without recreating default, and can be deleted', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-provider-console-'));
+  try {
+    const host = fixture(root);
+    const original = await ensureDefaultConsole(host.context, host.vscode,
+      { provider: 'jdbc', profileId: id, content: 'SELECT 1;\n' });
+    assert.deepEqual(await listProviderConsoleSources(host.context, host.vscode),
+      [{ provider: 'jdbc', profileId: id }]);
+    const collision = path.join(path.dirname(original.fsPath), 'saved.sql');
+    await fs.writeFile(collision, 'SELECT 99;\n');
+    await assert.rejects(renameProviderConsole(host.context, host.vscode,
+      { provider: 'jdbc', profileId: id, uri: original }, 'saved.sql'), { code: 'EEXIST' });
+    assert.equal(await fs.readFile(original.fsPath, 'utf8'), 'SELECT 1;\n');
+    assert.equal(await fs.readFile(collision, 'utf8'), 'SELECT 99;\n');
+    await fs.unlink(collision);
+    const renamed = await renameProviderConsole(host.context, host.vscode,
+      { provider: 'jdbc', profileId: id, uri: original }, 'saved.sql');
+    const uri = host.vscode.Uri.file(renamed);
+    assert.equal(providerDefaultConsoleType(host.context, host.vscode, uri), 'jdbc');
+    assert.deepEqual((await listProviderConsoleFiles(host.context, host.vscode,
+      { provider: 'jdbc', profileId: id })).map(row => row.name), ['saved.sql']);
+    await assert.rejects(assertProviderConsoleFile(host.context, host.vscode,
+      { provider: 'jdbc', profileId: 'a1e0b951-2515-4f48-9fea-894f97e15f23', uri }),
+    /another data source/);
+    await openProviderDefaultConsole(host.context, host.vscode, {
+      provider: 'jdbc', profileId: id, fileUri: uri, language: 'rocketbrain-jdbc',
+      content: 'SELECT 2;\n', assertCurrent() {} });
+    assert.equal(await fs.readFile(renamed, 'utf8'), 'SELECT 1;\n');
+    await assert.rejects(fs.stat(original.fsPath), { code: 'ENOENT' });
+    await deleteProviderConsole(host.context, host.vscode, { provider: 'jdbc', profileId: id, uri });
+    assert.deepEqual(await listProviderConsoleFiles(host.context, host.vscode,
+      { provider: 'jdbc', profileId: id }), []);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

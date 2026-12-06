@@ -8,7 +8,7 @@ const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
 const { isConsoleSource, openSelectedExplorerDefaultConsole } = require('./explorer-default-console');
-const { openProviderDefaultConsole } = require('./provider-default-console');
+const { openProviderDefaultConsole, providerDefaultConsoleType } = require('./provider-default-console');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
@@ -39,6 +39,7 @@ const { createFirebirdDialogAdapter } = require('./firebird-dialog-adapter');
 const { createFirebirdProfileTree } = require('./firebird-profile-tree');
 const { createClickHouseDialogAdapter } = require('./clickhouse-dialog-adapter');
 const { createClickHouseProfileTree } = require('./clickhouse-profile-tree');
+const { projectionAt, projectionTarget } = require('./clickhouse-projection-navigation');
 const { createDynamoDbLocalDialogAdapter } = require('./dynamodb-local-dialog-adapter');
 const { createDynamoDbLocalProfileTree } = require('./dynamodb-local-profile-tree');
 function connectionHtml(nonce){return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>body{font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:20px;max-width:900px}form{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:flex;flex-direction:column;gap:4px}input,select,button,textarea{font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:7px}fieldset,p,pre,.actions{grid-column:1/-1}fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px}button{cursor:pointer}[hidden]{display:none!important}pre{white-space:pre-wrap}h1{font-size:20px}.connection-tabs{display:flex;gap:6px;margin:12px 0}.connection-tabs button[aria-selected="true"]{border-bottom:2px solid var(--vscode-focusBorder)}#generalFields,#optionsFields{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-column:1/-1}#optionsFields h2{grid-column:1/-1;font-size:16px}</style></head><body><h1>Data Sources and Drivers · MySQL / MariaDB</h1><p>Profiles are stored in this workspace. A saved password goes into VS Code Secret Storage only after verification. The active catalog drives shared schema tools. Other saved profiles can keep dedicated SQL consoles and have their own read-only catalogs.</p><nav class="connection-tabs" aria-label="Data source settings"><button type="button" id="generalTab" aria-selected="true">General</button><button type="button" id="optionsTab" aria-selected="false">Options</button></nav><form id="form"><div id="generalFields"><label>Name<input id="name" required maxlength="120"></label><label>Group<input id="group" maxlength="80"></label><label>Color<select id="color"><option>none</option><option>red</option><option>orange</option><option>yellow</option><option>green</option><option>blue</option><option>purple</option></select></label><label>Transport<select id="transport"><option value="tcp">TCP/IP</option><option value="unix-socket">Unix socket</option><option value="named-pipe">Windows named pipe</option></select></label><fieldset id="tcpAddress"><legend>Network address</legend><label>Host<input id="host" required></label><label>Port<input id="port" type="number" min="1" max="65535" value="3306"></label></fieldset><label id="localAddress" hidden><span id="localAddressLabel">Socket path</span><input id="transportPath" required disabled maxlength="256" autocomplete="off" spellcheck="false"></label><label>User<input id="user" required></label><label>Schema<input id="database" required maxlength="64"></label><label id="authentication-field">Authentication<select id="authKind"><option value="password">Password</option><option value="password-free">No password</option><option value="openbao-kv2">OpenBao KV v2</option><option id="rds-auth-option" value="aws-rds-iam">AWS RDS IAM</option><option id="azure-auth-option" value="azure-mysql-entra">Azure MySQL · Microsoft Entra</option></select></label><p id="password-free-help" hidden>The server decides whether the selected database user can authenticate without a password.</p><label id="password-field">Password<input id="password" type="password" autocomplete="off"></label><label id="remember-field"><span>Remember password</span><input id="remember" type="checkbox"></label><fieldset id="iamSettings" hidden><legend>AWS RDS IAM</legend><label>Region<input id="awsRegion" maxlength="32"></label><label>Credential source<select id="awsSource"><option value="">Select credentials</option><option value="environment">AWS environment credentials</option><option value="profile">Named AWS CLI profile</option></select></label><label id="aws-profile-field">AWS CLI profile<input id="awsProfile" maxlength="128"></label></fieldset><fieldset id="azureSettings" hidden><legend>Azure CLI account</legend><label>User principal name<input id="azureAccount" required maxlength="254" autocomplete="off" spellcheck="false"></label><label>Tenant ID<input id="azureTenant" required maxlength="36" autocomplete="off" spellcheck="false"></label><label>Subscription ID<input id="azureSubscription" required maxlength="36" autocomplete="off" spellcheck="false"></label><p>Use an existing Azure CLI 2.54+ sign-in. Each new server connection requests a short-lived token for this account.</p></fieldset><fieldset id="openBaoSettings" hidden><legend>OpenBao KV v2 password reference</legend><label>OpenBao origin<input id="openBaoOrigin" type="url" required placeholder="https://bao.example.net"></label><label>Mount<input id="openBaoMount" required value="secret"></label><label>Relative secret path<input id="openBaoPath" required placeholder="database/team"></label><label>Password field<input id="openBaoField" required value="password"></label><label>Local CA PEM path<input id="openBaoCa" placeholder="Optional for trusted HTTPS" spellcheck="false"></label></fieldset><fieldset id="tlsSettings"><legend>Verified TLS</legend><label>Mode<select id="tls"><option value="disabled">Disabled</option><option value="verify">Verify CA and server identity</option></select></label><label>Certificate DNS name<input id="serverName" placeholder="Required for an IP connection"></label><label id="server-trust-field">Server trust source<select id="serverTrust"><option value="pem">PEM CA or system trust</option><option value="jks">JKS CA truststore</option></select></label><label id="ca-path-field">PEM CA certificate path<input id="caPath"></label><label id="trust-store-field" hidden>Local JKS truststore path<input id="trustStorePath" spellcheck="false"></label><label id="trust-passphrase-field" hidden>JKS truststore passphrase (this attempt only)<input id="trustStorePassphrase" type="password" autocomplete="off"></label><label id="client-identity-field">Client identity<select id="clientIdentity"><option value="none">None</option><option value="pem">PEM certificate and key</option><option value="encrypted-pem">PEM certificate and encrypted key</option><option value="pkcs12">PKCS#12 identity (.p12 / .pfx)</option></select></label><label id="client-cert-field">Client certificate path<input id="certPath"></label><label id="client-key-field">Client private-key path<input id="keyPath"></label><label id="client-pfx-field">PKCS#12 client identity path<input id="pfxPath"></label><label id="client-passphrase-field">Client key passphrase (this attempt only)<input id="clientPassphrase" type="password" autocomplete="off"></label></fieldset><fieldset id="sshSettings"><legend>SSH tunnel</legend><label><span>Enable SSH</span><input id="ssh" type="checkbox"></label><label>SSH host<input id="sshHost"></label><label>SSH port<input id="sshPort" type="number" value="22"></label><label>SSH user<input id="sshUser"></label><label id="ssh-known-hosts-field">Verified known_hosts path<input id="knownHostsPath"></label><label id="ssh-auth-field">SSH authentication<select id="sshAuth"><option value="default-agent">Default OpenSSH agent</option><option value="key-file">Private-key file</option><option value="selected-agent">Use one agent identity</option><option value="password">SSH password</option><option value="encrypted-key">Encrypted OpenSSH private key</option></select></label><label id="ssh-pin-field" hidden>Pinned SHA-256 host-key fingerprint<input id="sshHostFingerprint" maxlength="50" placeholder="SHA256:…" autocomplete="off" spellcheck="false"></label><label id="ssh-credential-field" hidden><span id="ssh-credential-label">SSH password (this attempt only)</span><input id="sshCredential" type="password" maxlength="4096" autocomplete="off"></label><label id="ssh-key-file-field" hidden>Private-key path<input id="privateKeyPath"></label><label id="ssh-agent-endpoint-field" hidden>Local agent pipe or socket<input id="sshAgentEndpoint" spellcheck="false" autocomplete="off"></label><label id="ssh-agent-key-field" hidden>OpenSSH Ed25519 public-key file<input id="sshAgentPublicKeyPath" spellcheck="false" autocomplete="off"></label></fieldset></div><div id="optionsFields" hidden><h2>Options</h2><fieldset><legend>Connection settings</legend><label>Session control<select id="sessionControl"><option value="legacy" disabled>Existing distribution</option><option value="single-shared">Single shared session</option><option value="shared-introspection">Two sessions: shared and introspection</option><option value="dedicated">Dedicated sessions</option></select></label></fieldset><fieldset><legend>Session lifecycle</legend><label style="grid-column:1/-1">Initialization SQL<textarea id="initialSql" rows="3" maxlength="2048" placeholder="SET SESSION time_zone = &apos;+00:00&apos;;" spellcheck="false"></textarea></label><label>Keep-alive interval (seconds)<input id="keepAliveSeconds" type="number" min="0" max="3600" value="0"></label><label>Idle disconnect (seconds)<input id="idleSeconds" type="number" min="0" max="86400" value="0"></label></fieldset><fieldset><legend>Write protection</legend><label><span>Lock this connection to read-only mode</span><input id="connectionReadOnly" type="checkbox"></label><label>Protected tables<textarea id="protectedTables" rows="3" maxlength="8400" placeholder="app.orders&#10;app.customers" spellcheck="false"></textarea><span>One schema.table per line</span></label></fieldset></div><p>Verify the SSH host key through a trusted source before setting its fingerprint or known_hosts file. Local transports use paths on the machine running this extension. Credentials and local paths are excluded from profile exports. Unsaved table edits and open transactions must be resolved before switching connections.</p><div class="actions"><button type="button" data-action="test">Test connection</button> <button type="button" data-action="save">Verify and save</button> <button type="button" data-action="connect">Save and connect</button></div><pre id="status" role="status"></pre></form><script nonce="${nonce}">
@@ -290,6 +291,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const firebirdConsoles=new Map(),clickhouseConsoles=new Map(),dynamoDbLocalConsoles=new Map();
+ const clickhouseNavigationBindings=new Map();
  const clickhouseProjectionDocuments=new Map(),clickhouseProjectionScheme='rocketbrain-clickhouse-projection';
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
@@ -465,6 +467,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   cockroachConsoles.delete(document.uri.toString());
   firebirdConsoles.delete(document.uri.toString());
   clickhouseConsoles.delete(document.uri.toString());
+  clickhouseNavigationBindings.delete(document.uri.toString());
   if(document.uri.scheme===clickhouseProjectionScheme)
    clickhouseProjectionDocuments.delete(document.uri.path.split('/')[1]);
   dynamoDbLocalConsoles.delete(document.uri.toString());
@@ -483,6 +486,44 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     '-- ClickHouse projection definition expired. Reopen it from Database Explorer.';
   }
  })||{dispose(){}});
+ function projectionDocument(definition,name){
+  const id=randomUUID();
+  const fileName=String(name||'projection').replace(/[^A-Za-z0-9._-]/gu,'_').slice(0,60)||'projection';
+  while(clickhouseProjectionDocuments.size>=32)
+   clickhouseProjectionDocuments.delete(clickhouseProjectionDocuments.keys().next().value);
+  clickhouseProjectionDocuments.set(id,definition);
+  return {id,uri:vscode.Uri.parse(clickhouseProjectionScheme+':/'+id+'/'+fileName+'.sql')};
+ }
+ subscriptions.push(vscode.languages?.registerDefinitionProvider?.([
+  {language:'sql',scheme:'untitled'}, {language:'sql',scheme:'file'}
+ ],{async provideDefinition(document,position,token){
+  const key=document?.uri?.toString();
+  const binding=clickhouseNavigationBindings.get(key);
+  if(!binding||closed||!vscode.workspace.isTrusted||document.languageId!=='sql'||
+     !['file','untitled'].includes(document.uri.scheme)||token?.isCancellationRequested)return;
+  const version=document.version;
+  const reference=projectionAt(document.getText(),document.offsetAt(position));
+  if(!reference)return;
+  const opened=clickhouseAdapter.session();
+  const current=()=>{
+   if(closed||!vscode.workspace.isTrusted||token?.isCancellationRequested||document.isClosed||
+      document.version!==version||clickhouseNavigationBindings.get(key)!==binding||
+      clickhouseConsoles.get(key)!==binding.connectionId||
+      !clickhouseAdapter.list().some(row=>row.id===binding.profileId&&row.revision===binding.revision))return false;
+   const session=clickhouseAdapter.session();
+   return session?.profileId===binding.profileId&&session.revision===binding.revision&&
+    session.connectionId===binding.connectionId;
+  };
+  if(!current())return;
+  const target=projectionTarget(reference,opened);
+  if(!target)return;
+  try{
+   const definition=await clickhouseAdapter.projectionDefinition(target);
+   if(!current())return;
+   const {uri}=projectionDocument(definition,reference.projectionName);
+   return new vscode.Location(uri,new vscode.Position(3,0));
+  }catch{return;}
+ }})||{dispose(){}});
  database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
  let showCatalog;
  async function chooseSession(value) {
@@ -500,7 +541,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const pass=async record=>promptProfileCredentials(vscode,{...record,
   hasAvailablePassword:await manager.availablePassword(record.id)});
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
- async function openScopedDefaultQuery(provider,target,adapter,session,content,consoles){
+ async function openScopedDefaultQuery(provider,target,adapter,session,content,consoles,onBind){
   trusted();
   const row=adapter.list().find(item=>item.id===target?.profileId&&item.revision===target?.revision);
   const opened=session();
@@ -518,7 +559,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   return openProviderDefaultConsole(context,vscode,{provider,profileId:row.id,language:'sql',
    content:typeof content==='function'?content(opened):content,
-   assertCurrent,bind:document=>consoles.set(document.uri.toString(),connectionId)});
+   fileUri:target.fileUri,right:target.right,preview:target.preview,
+   assertCurrent,bind:document=>{consoles.set(document.uri.toString(),connectionId);
+    onBind?.(document,{profileId:row.id,revision:row.revision,connectionId});}});
  }
  function oracleQueryContent(opened){
   const table=(opened.catalog?.objects||[]).find(object=>{
@@ -1216,12 +1259,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const content=clickhouseQueryContent(opened);
   const document=await vscode.workspace.openTextDocument({language:'sql',content});
   clickhouseConsoles.set(document.uri.toString(),opened.connectionId);
+  clickhouseNavigationBindings.set(document.uri.toString(),{profileId:opened.profileId,
+   revision:opened.revision,connectionId:opened.connectionId});
   await vscode.window.showTextDocument(document);
   return document.uri.toString();
  });
  command('rocketbrain.clickhouse.openDefaultQuery',target=>openScopedDefaultQuery(
   'clickhouse',target,clickhouseAdapter,()=>clickhouseAdapter.session(),
-  clickhouseQueryContent,clickhouseConsoles));
+  clickhouseQueryContent,clickhouseConsoles,(document,binding)=>
+   clickhouseNavigationBindings.set(document.uri.toString(),binding)));
  async function runClickHouseConsole(editor){
   const connectionId=editor&&clickhouseConsoles.get(editor.document.uri.toString());
   if(!connectionId)return {handled:false};
@@ -1457,12 +1503,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  command('rocketbrain.clickhouse.openProjection',async target=>{
   trusted();
   const definition=await clickhouseAdapter.projectionDefinition(target?.projectionTarget||target);
-  const id=randomUUID();
-  const fileName=String(target?.projectionName||'projection').replace(/[^A-Za-z0-9._-]/gu,'_').slice(0,60)||'projection';
-  while(clickhouseProjectionDocuments.size>=32)
-   clickhouseProjectionDocuments.delete(clickhouseProjectionDocuments.keys().next().value);
-  clickhouseProjectionDocuments.set(id,definition);
-  const uri=vscode.Uri.parse(clickhouseProjectionScheme+':/'+id+'/'+fileName+'.sql');
+  const {id,uri}=projectionDocument(definition,target?.projectionName);
   try{
    const document=await vscode.workspace.openTextDocument(uri);
    await vscode.window.showTextDocument(document,{preview:false});
@@ -1788,6 +1829,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  publishProfiles();
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
+  onDidChangeSources:events.event,
+  releaseProviderConsoleBinding(uri){
+   const provider=providerDefaultConsoleType(context,vscode,uri);
+   const consoles={sqlserver:sqlServerConsoles,oracle:oracleConsoles,clickhouse:clickhouseConsoles}[provider];
+   consoles?.delete(uri.toString());
+  },
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
@@ -1795,7 +1842,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
    sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
-   clickhouseProjectionDocuments.clear();
+   clickhouseProjectionDocuments.clear();clickhouseNavigationBindings.clear();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};
