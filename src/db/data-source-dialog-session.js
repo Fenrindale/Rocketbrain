@@ -33,7 +33,7 @@ const hsqldbEditable=new Set(['name','host','port','database','path','user','jar
 const derbyEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
 const cockroachEditable=new Set(['name','host','port','database','schema','user','jar','connectionType','authMode','tlsMode','ca']);
 const firebirdEditable=new Set(['name','host','port','database','user','jar','connectionType']);
-const clickhouseEditable=new Set(['name','host','port','database','user','jar','connectionType']);
+const clickhouseEditable=new Set(['name','host','port','database','user','authMode','jar','connectionType']);
 const dynamoDbLocalEditable=new Set(['name','host','port','region','connectionType','authMode']);
 const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
@@ -70,7 +70,7 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
  :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
    user:'SYSDBA',database:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='clickhouse'?{id,name:'New ClickHouse Data Source',host:'127.0.0.1',port:8123,
-   user:'default',database:'default',jar:'',connectionType:'default'}
+   user:'default',authMode:'user-password',database:'default',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null,
    sessionControl:'single-shared'};
@@ -771,6 +771,21 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     throw dialogFail('This ClickHouse route supports its default HTTP connection only.');
    if(row.engine==='clickhouse'&&Object.hasOwn(values,'jdbcUrl'))
     throw dialogFail('The ClickHouse JDBC URL is computed from the connection fields.');
+    if(row.engine==='clickhouse'){
+     const authMode=values.authMode??row.profile.authMode??'user-password';
+     if(!['user-password','no-auth'].includes(authMode))
+      throw dialogFail('Choose User & Password or No auth for ClickHouse.');
+     if(Object.hasOwn(values,'authMode')&&authMode==='no-auth'){
+      if(Object.hasOwn(values,'user')&&values.user!=='')
+       throw dialogFail('No auth does not use a ClickHouse user name.');
+      values.user='';
+     }
+     if(Object.hasOwn(values,'authMode')&&authMode==='user-password'&&
+        (row.profile.authMode??'user-password')==='no-auth'&&!Object.hasOwn(values,'user'))
+      values.user='default';
+     if(authMode==='no-auth'&&Object.hasOwn(values,'user')&&values.user!=='')
+      throw dialogFail('No auth does not use a ClickHouse user name.');
+    }
    if(row.engine==='dynamodb-local'){
     if(Object.hasOwn(values,'jdbcUrl'))throw dialogFail('The DynamoDB Local endpoint is computed from Host and Port.');
     if(values.connectionType&&values.connectionType!=='default')throw dialogFail('Only the default local endpoint is supported.');

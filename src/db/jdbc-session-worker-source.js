@@ -15,6 +15,8 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
             System.setErr(ignored);
             if (!"RBJDBCSESSION1".equals(in.readLine())) throw new Exception("Protocol mismatch");
             String sha = input(in), className = input(in), url = input(in), user = input(in), password = input(in);
+            String noAuth = input(in);
+            if (!"0".equals(noAuth) && !"1".equals(noAuth)) throw new Exception("Authentication mode invalid");
             int count = Integer.parseInt(input(in));
             if (count < 0 || count > 6) throw new Exception("Dependency count invalid");
             List<String> hashes = new ArrayList<>();
@@ -35,8 +37,10 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                 if (type.getClassLoader() != loader) throw new SQLException("Driver class ownership", "RB004");
                 Driver driver = type.getConstructor().newInstance();
                 var properties = new Properties();
-                properties.setProperty("user", user);
-                properties.setProperty("password", password);
+                if ("0".equals(noAuth)) {
+                    properties.setProperty("user", user);
+                    properties.setProperty("password", password);
+                }
                 try (Connection connection = driver.connect(url, properties)) {
                     if (connection == null) throw new SQLException("Driver rejected this URL", "08001");
                     DatabaseMetaData metadata = connection.getMetaData();

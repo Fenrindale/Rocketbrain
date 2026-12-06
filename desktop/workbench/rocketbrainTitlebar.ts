@@ -4205,16 +4205,29 @@ class RocketbrainWorkbench {
 						general.append(connectionRow);
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
 						row(profileField('Database', 'database'));
-						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
+						const authMode = clickhouse ? String(preserveDrafts && Object.hasOwn(pendingPatch, 'authMode') ?
+							pendingPatch.authMode : profile.authMode || 'user-password') : 'user-password';
+						const authentication = makeField('Authentication', authMode, value => {
+							if (!clickhouse) return;
+							pendingPatch.authMode = value;
+							if (value === 'no-auth') { pendingPatch.user = ''; passwords.delete(state!.selectedId || ''); }
+							void flush();
+						}, 'text', clickhouse ? [
+							{ value: 'user-password', label: 'User & Password' },
+							{ value: 'no-auth', label: 'No auth' }
+						] : [{ value: 'user-password', label: 'User & Password' }]);
 						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
+						if (authSelect && !clickhouse) authSelect.disabled = true;
 						row(authentication);
-						row(profileField('User', 'user'));
+						const userField = profileField('User', 'user');
+						if (clickhouse && authMode === 'no-auth') (userField.children[1] as HTMLInputElement).disabled = true;
+						row(userField);
 						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
+						const passwordField = profileField('Password', 'password', 'password');
+						if (clickhouse && authMode === 'no-auth') (passwordField.children[1] as HTMLInputElement).disabled = true;
+						row(passwordField, save);
 						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = true;

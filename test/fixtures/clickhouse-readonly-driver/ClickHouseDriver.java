@@ -82,7 +82,11 @@ public final class ClickHouseDriver implements Driver {
     }
 
     @Override public Connection connect(String url, Properties properties) throws SQLException {
-        if (!acceptsURL(url) || !"reader".equals(properties.getProperty("user"))) return null;
+        if (!acceptsURL(url)) return null;
+        boolean named = "reader".equals(properties.getProperty("user")) &&
+            "ephemeral".equals(properties.getProperty("password"));
+        boolean anonymous = !properties.containsKey("user") && !properties.containsKey("password");
+        if (!named && !anonymous) throw new SQLException("Unexpected JDBC authentication properties", "RB006");
         DatabaseMetaData metadata = proxy(DatabaseMetaData.class, (self, method, args) -> switch (method.getName()) {
             case "getDatabaseProductName" -> "ClickHouse";
             case "getDatabaseProductVersion" -> "25.1.1";

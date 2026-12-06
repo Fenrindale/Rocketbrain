@@ -16,6 +16,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       libraries: [], classpathFingerprint: 'b'.repeat(64) } };
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
   const commands = new Map(), dialogs = [], documents = [], published = [];
+  let passwordPrompts = 0;
   const noop = () => ({ dispose() {} });
   let tree, queryRunner, focused, opened, tableRequest, disconnected = false;
   const vscode = {
@@ -37,7 +38,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       } },
     window: { registerTreeDataProvider: noop, createTreeView: () => ({ visible: true,
       onDidChangeActiveItem: noop, onDidChangeVisibility: noop, dispose() {} }),
-      async showInputBox() { return ''; },
+      async showInputBox() { passwordPrompts++; return ''; },
       async showTextDocument(document) { this.activeTextEditor = {
         document, selection: { isEmpty: true } }; } }
   };
@@ -79,6 +80,10 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.duplicateSelectedSource', focused), 'central-dialog');
     assert.deepEqual(dialogs.at(-1), { selectedId: id, startDuplicate: true });
     assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.openSaved', focused), opened);
+    assert.equal(passwordPrompts, 1);
+    values.set(storageKey, { version: 1, profiles: [{ ...saved, user: '', authMode: 'no-auth' }] });
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.openSaved', focused), opened);
+    assert.equal(passwordPrompts, 1);
     focused = tree.getChildren()[0];
     const children = tree.getChildren(focused);
     assert.equal(children.find(node => node.kind === 'clickhouse-object').label, 'events');

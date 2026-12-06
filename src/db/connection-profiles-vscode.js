@@ -1137,8 +1137,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const row=clickhouseAdapter.list().find(item=>item.id===target?.profileId&&
    item.revision===(target.revision||target.profileRevision));
   if(!row)throw Error('The ClickHouse data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'ClickHouse Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved; leave empty for no password.'});
+  const password=row.profile.authMode==='no-auth'?'':await vscode.window.showInputBox({
+    title:'ClickHouse Password · '+row.profile.name,
+    password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved; leave empty for no password.'});
   if(password===undefined)return;
   return clickhouseAdapter.openSaved({id:row.id,revision:row.revision,password});
  });

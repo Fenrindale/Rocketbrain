@@ -753,6 +753,8 @@ class DriverWorker {
             List<String> hashes = new ArrayList<>();
             for (int i = 0; i < count; i++) hashes.add(input(in));
             String expectedDatabase = input(in), expectedSchema = input(in), logLevel = input(in);
+            String noAuth = input(in);
+            if (!"0".equals(noAuth) && !"1".equals(noAuth)) throw new Exception("Authentication mode invalid");
             observeCancel(in);
             Path jar = Path.of("driver.jar").toAbsolutePath();
             verifyJar(jar, sha);
@@ -771,8 +773,10 @@ class DriverWorker {
                 if (type.getClassLoader() != loader) throw new SQLException("Driver class ownership", "RB004");
                 Driver driver = type.getConstructor().newInstance();
                 var properties = new Properties();
-                properties.setProperty("user", user);
-                properties.setProperty("password", password);
+                if ("0".equals(noAuth)) {
+                    properties.setProperty("user", user);
+                    properties.setProperty("password", password);
+                }
                 if (!logLevel.isEmpty() && className.equals("com.mysql.cj.jdbc.Driver")) {
                     properties.setProperty("logger", "com.mysql.cj.log.Jdk14Logger");
                     properties.setProperty("profileSQL", "true");

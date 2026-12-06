@@ -125,13 +125,20 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
       throw fail('The ClickHouse endpoint did not select the requested database. Review the connection.');
     }
   }
+  function connectionCredential(profile, password) {
+    if (profile.authMode === 'no-auth') {
+      if (password !== undefined && password !== '') throw fail('No auth does not accept a ClickHouse password.');
+      return { url: clickhouseJdbcUrl(profile), user: '', password: '', authMode: 'no-auth' };
+    }
+    if (typeof password !== 'string') throw fail('Enter a ClickHouse password for this connection.');
+    return { url: clickhouseJdbcUrl(profile), user: profile.user, password };
+  }
   async function test({ profile, password }) {
     trusted();
     const reviewed = clickhouseProfile(profile);
-    if (typeof password !== 'string') throw fail('Enter a ClickHouse password for this test.');
+    const credential = connectionCredential(reviewed, password);
     const approved = await driver(reviewed);
     await sourceApproval(reviewed);
-    const credential = { url: clickhouseJdbcUrl(reviewed), user: reviewed.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
       credential, operation: 'catalog' });
     trusted();
@@ -153,11 +160,10 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The ClickHouse data source changed. Reopen Database Explorer.');
-    if (typeof password !== 'string') throw fail('Enter the ClickHouse password for this connection.');
+    const credential = connectionCredential(saved, password);
     const generation = ++connectGeneration;
     await sourceApproval(saved);
     if (generation !== connectGeneration) throw fail('A newer ClickHouse connection was requested. Reopen Database Explorer.');
-    const credential = { url: clickhouseJdbcUrl(saved), user: saved.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential, operation: 'catalog' });
     trusted();

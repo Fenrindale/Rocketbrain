@@ -27,10 +27,46 @@ test('ClickHouse central source creates a bounded HTTP JDBC URL without credenti
   const provider = providers.find(row => row.name === 'ClickHouse');
   assert.equal(provider.dialogAdapter, 'clickhouse');
   assert.equal(clickhouseJdbcUrl(profile()), 'jdbc:clickhouse://127.0.0.1:8123/fixture');
+  assert.equal(clickhouseProfile(profile()).authMode, 'user-password');
+  assert.equal(clickhouseProfile({ ...profile(), user: '', authMode: 'no-auth' }).user, '');
   for (const change of [
     { database: 'fixture?password=leak' }, { host: 'host/escape' },
-    { connectionType: 'url-only' }, { port: 70000 }
+    { connectionType: 'url-only' }, { port: 70000 },
+    { user: '', authMode: 'user-password' }, { user: 'default', authMode: 'no-auth' },
+    { authMode: 'unsupported' }
   ]) assert.throws(() => clickhouseProfile({ ...profile(), ...change }));
+});
+
+test('No auth Test, Apply and reconnect retain the mode without user or password', async () => {
+  const storage = state(), calls = [];
+  const run = async request => {
+    calls.push(request);
+    if (request.operation === 'catalog') return {
+      connection: { product: 'ClickHouse', catalog: 'fixture', version: '25.1' },
+      objects: [object], truncated: false
+    };
+    return { columns: [{ name: 'currentDatabase()' }], rows: [['fixture']], truncated: false };
+  };
+  const create = () => createClickHouseDialogAdapter({ state: storage,
+    getJavaHome: () => os.tmpdir(), inspect: approved, run,
+    approve: async () => true, approveSource: async () => true });
+  const anonymous = { ...profile(), user: '', authMode: 'no-auth' };
+  const first = create();
+  assert.equal((await first.test({ profile: anonymous })).database, 'fixture');
+  await assert.rejects(first.test({ profile: anonymous, password: 'unexpected' }), /No auth/);
+  assert.deepEqual(first.list(), []);
+  const saved = await first.save({ profile: anonymous });
+  assert.equal(storage.values.get(storageKey).profiles[0].authMode, 'no-auth');
+  assert.equal(storage.values.get(storageKey).profiles[0].user, '');
+  assert.equal(JSON.stringify(storage.values.get(storageKey)).includes('password'), false);
+  first.dispose();
+  const reopened = create();
+  assert.equal(reopened.list()[0].profile.authMode, 'no-auth');
+  assert.equal((await reopened.openSaved({ id: saved.id, revision: saved.revision })).connection.product,
+    'ClickHouse');
+  assert.ok(calls.every(call => call.credential.authMode === 'no-auth' &&
+    call.credential.user === '' && call.credential.password === ''));
+  reopened.dispose();
 });
 
 test('Test and Apply keep passwords transient; Connect verifies database and staleness', async () => {
@@ -97,7 +133,10 @@ test('central Test, Apply, Cancel, and reopen preserve ClickHouse source identit
   const adapter = {
     list: () => [...rows.values()].map(row => structuredClone(row)),
     normalize: clickhouseProfile,
-    async test({ profile: candidate }) { return { database: candidate.database, serverVersion: '25.1' }; },
+    async test({ profile: candidate, password }) {
+      assert.equal(password, candidate.authMode === 'no-auth' ? undefined : '');
+      return { database: candidate.database, serverVersion: '25.1' };
+    },
     async save({ profile: candidate, rememberPassword }) {
       assert.equal(rememberPassword, false);
       const row = { id: candidate.id, profile: clickhouseProfile(candidate), revision: randomUUID(),
@@ -120,4 +159,27 @@ test('central Test, Apply, Cancel, and reopen preserve ClickHouse source identit
   assert.equal(reopened.snapshot().selected.engine, 'clickhouse');
   assert.equal(reopened.snapshot().selected.profile.name, 'New ClickHouse Data Source');
   reopened.dispose();
+
+  const anonymous = createDataSourceDialogSession(mysql, { engine: 'ClickHouse', clickhouseAdapter: adapter });
+  view = await anonymous.dispatch({ action: 'edit', values: {
+    database: 'fixture', jar, authMode: 'no-auth' } });
+  assert.equal(view.selected.profile.authMode, 'no-auth');
+  assert.equal(view.selected.profile.user, '');
+  view = await anonymous.dispatch({ action: 'test' });
+  assert.equal(view.selected.test.ok, true);
+  await anonymous.dispatch({ action: 'apply' });
+  const anonymousId = [...rows.keys()].find(key => key !== id);
+  const anonymousReopen = createDataSourceDialogSession(mysql,
+    { selectedId: anonymousId, clickhouseAdapter: adapter });
+  assert.equal(anonymousReopen.snapshot().selected.profile.authMode, 'no-auth');
+  assert.equal(anonymousReopen.snapshot().selected.profile.user, '');
+  view = await anonymousReopen.dispatch({ action: 'edit', values: { authMode: 'user-password' } });
+  assert.equal(view.selected.profile.user, 'default');
+  view = await anonymousReopen.dispatch({ action: 'test', password: '' });
+  assert.equal(view.selected.test.ok, true);
+  await anonymousReopen.dispatch({ action: 'apply' });
+  const restored = createDataSourceDialogSession(mysql,
+    { selectedId: anonymousId, clickhouseAdapter: adapter });
+  assert.equal(restored.snapshot().selected.profile.authMode, 'user-password');
+  restored.dispose();
 });

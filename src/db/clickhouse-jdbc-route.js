@@ -14,9 +14,13 @@ const validDatabase = value => typeof value === 'string' &&
   /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u.test(value);
 
 function clickhouseProfile(input) {
+  const authMode = input?.authMode ?? 'user-password';
   if (!validId(input?.id) || typeof input.name !== 'string' || !input.name.trim() ||
       input.name.length > 120 || /[\x00-\x1f\x7f]/u.test(input.name) ||
-      typeof input.user !== 'string' || !input.user || input.user.length > 128 ||
+      !['user-password', 'no-auth'].includes(authMode) ||
+      typeof input.user !== 'string' || input.user.length > 128 ||
+      (authMode === 'user-password' && !input.user) ||
+      (authMode === 'no-auth' && input.user !== '') ||
       /[\x00-\x1f\x7f]/u.test(input.user) || !validJar(input.jar) ||
       input.connectionType !== 'default' || !validHost(input.host) ||
       !Number.isInteger(Number(input.port)) || Number(input.port) < 1 ||
@@ -25,7 +29,7 @@ function clickhouseProfile(input) {
   }
   return { id: input.id, name: input.name.trim(), host: input.host.toLowerCase(),
     port: Number(input.port), database: input.database, user: input.user,
-    jar: path.normalize(input.jar), connectionType: 'default' };
+    authMode, jar: path.normalize(input.jar), connectionType: 'default' };
 }
 
 function clickhouseJdbcUrl(input) {

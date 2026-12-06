@@ -76,12 +76,29 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
       assert.equal(endpointApprovals, 1);
       assert.equal(JSON.stringify(values.get(storageKey)).includes('ephemeral'), false);
 
+      const anonymousProfile = { ...profile, id: randomUUID(), name: 'Anonymous ClickHouse fixture',
+        user: '', authMode: 'no-auth' };
+      assert.equal((await adapter.test({ profile: anonymousProfile })).database, 'fixture');
+      const anonymousSaved = await adapter.save({ profile: anonymousProfile });
+      const anonymousOpened = await adapter.openSaved({ id: anonymousSaved.id,
+        revision: anonymousSaved.revision });
+      assert.equal(anonymousOpened.connection.product, 'ClickHouse');
+      assert.deepEqual((await adapter.querySaved({ connectionId: anonymousOpened.connectionId,
+        sql: 'SELECT id FROM fixture.events;' })).rows, [['7']]);
+      assert.equal(values.get(storageKey).profiles.find(row => row.id === anonymousSaved.id).authMode,
+        'no-auth');
+
       session = await openJdbcSession({ javaHome, profile: { ...plan, libraries: [] },
         credential: { url: 'jdbc:clickhouse://mock:8123/fixture', user: 'reader',
           password: 'ephemeral' } });
       assert.equal(session.catalog.connection.product, 'ClickHouse');
       assert.deepEqual((await session.run({ operation: 'query', sql: 'SELECT currentDatabase()' })).rows,
         [['fixture']]);
+      await session.close();
+      session = await openJdbcSession({ javaHome, profile: { ...plan, libraries: [] },
+        credential: { url: 'jdbc:clickhouse://mock:8123/fixture', user: '',
+          password: '', authMode: 'no-auth' } });
+      assert.equal(session.catalog.connection.product, 'ClickHouse');
     } finally {
       await session?.close();
       adapter?.dispose();
