@@ -1,8 +1,39 @@
 {
-  "version": "0.301.0",
-  "asOf": "2026-12-06",
+  "version": "0.302.0",
+  "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source160Cohort": {
+    "date": "2026-12-07",
+    "status": "source-integration-in-progress-original-and-installed-input-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.152.0",
+    "candidateExtensionVersion": "0.302.0",
+    "sourceChanges": [
+      "Value Editor exposes the existing reviewed SQL expression actions through its cell context menu",
+      "A bounded top-level derived SELECT can be reviewed and extracted as a CTE from SQL Refactor",
+      "Two to 16 selected MySQL or MariaDB tables/views can share one guarded Confirm Drop review",
+      "A bounded existing IntelliJ .iml module can join the current Java project only after JDT observes its source roots and local JARs",
+      "Java Run and Services webview providers are now declared in the packaged extension view manifest"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "canonicalP0PairedAccepted": 0,
+    "providerPairedAccepted": 0,
+    "selectedKeymapPairedAccepted": 0,
+    "popupPairedAccepted": 0,
+    "installedGuiInputAccepted": 0,
+    "installedPackageProduced": false,
+    "isolatedQaInstallVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/datagrip-grid-cell-expression-source-152.md",
+      "docs/datagrip-sql-subquery-cte-source-152.md",
+      "docs/confirm-drop-multi-01520-source.md",
+      "docs/idea-existing-iml-module-source-152.md",
+      "docs/java-run-services-view-registration-152.md",
+      "docs/datagrip-extract-routine-audit-153.md"
+    ]
+  },
   "source159Cohort": {
     "date": "2026-12-06",
     "status": "packaged-source-tested-original-and-installed-input-pending",
