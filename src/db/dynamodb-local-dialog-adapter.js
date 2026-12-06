@@ -39,7 +39,7 @@ async function localRequest(profile, action, body, { signal } = {}) {
   signal?.addEventListener('abort', abort, { once: true });
   try {
     const response = await fetch(dynamoDbLocalUrl(p), {
-      method: 'POST', signal: controller.signal,
+      method: 'POST', redirect: 'error', signal: controller.signal,
       headers: {
         'content-type': 'application/x-amz-json-1.0',
         'x-amz-target': 'DynamoDB_20120810.' + action,

@@ -3,10 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { createServer } = require('node:http');
 const { providers } = require('../src/db/data-source-provider-catalog');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { createDynamoDbLocalDialogAdapter, normalizeDynamoDbLocalProfile,
-  selectTable, storageKey } = require('../src/db/dynamodb-local-dialog-adapter');
+  selectTable, storageKey, localRequest } = require('../src/db/dynamodb-local-dialog-adapter');
 
 const profile = () => ({ id: randomUUID(), name: 'Local fixture', host: '127.0.0.1',
   port: 8000, region: 'us-east-1', connectionType: 'default', authMode: 'no-auth' });
@@ -29,6 +30,37 @@ test('DynamoDB is a named, explicitly local-only central provider', () => {
   assert.throws(() => selectTable('DELETE FROM "Orders"', ['Orders']), /SELECT/);
   assert.throws(() => selectTable('SELECT * FROM "Missing"', ['Orders']), /observed/);
   assert.throws(() => selectTable('SELECT * FROM "Orders"; DROP TABLE "Orders"', ['Orders']), /one PartiQL/);
+});
+
+test('invalid local draft remains editable and Test shows the specific validation error', async () => {
+  const adapter = createDynamoDbLocalDialogAdapter({ state: state() });
+  const manager = { list: () => [], test: async () => {}, save: async () => {}, remove: async () => {} };
+  const dialog = createDataSourceDialogSession(manager, { engine: 'dynamodb-local', dynamoDbLocalAdapter: adapter });
+  const edited = await dialog.dispatch({ action: 'edit', values: { host: 'aws.example.com' } });
+  assert.equal(edited.selected.profile.jdbcUrl, '');
+  const tested = await dialog.dispatch({ action: 'test' });
+  assert.equal(tested.selected.test.ok, false);
+  assert.match(tested.selected.problems[0].message, /loopback/);
+  adapter.dispose();
+});
+
+test('DynamoDB Local POST never follows a redirect from the selected endpoint', async () => {
+  let forwarded = 0;
+  const target = createServer((_request, response) => { forwarded++; response.end('{}'); });
+  await new Promise(resolve => target.listen(0, '127.0.0.1', resolve));
+  const redirect = createServer((_request, response) => {
+    response.writeHead(307, { location: `http://127.0.0.1:${target.address().port}/forward` });
+    response.end();
+  });
+  await new Promise(resolve => redirect.listen(0, '127.0.0.1', resolve));
+  try {
+    await assert.rejects(localRequest({ ...profile(), port: redirect.address().port }, 'ListTables', {}),
+      /unavailable/);
+    assert.equal(forwarded, 0);
+  } finally {
+    await Promise.all([new Promise(resolve => redirect.close(resolve)),
+      new Promise(resolve => target.close(resolve))]);
+  }
 });
 
 test('central Test is transient and Apply stores a local profile; explorer and grid reject stale targets', async () => {
