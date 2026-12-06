@@ -1101,6 +1101,39 @@ test('Java System Settings saves the project window policy from its expected tre
   assert.deepEqual(writes, [[key, 'thisWindow', 2]]);
 });
 
+test('System Settings stages one app-wide startup restore setting across Java and DataGrip', async () => {
+  const key = 'window.restoreWindows', user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [key, 'rocketbrain.java.openProjectIn', 'rocketbrain.datagrip.openProjectIn'] }),
+    inspect: selected => ({ defaultValue: selected === key ? 'all' : 'ask', userValue: user.get(selected) }),
+    getValue: selected => user.get(selected) ?? (selected === key ? 'all' : 'ask'),
+    async updateValue(selected, value, target) { writes.push([selected, value, target]); user.set(selected, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const field = (workbench) => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0])
+    .find(item => item.attributes.get('aria-label') === 'Reopen projects on startup');
+  const action = (workbench, label) => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0])
+    .find(item => item.tag === 'button' && item.textContent === label);
+  const java = createWorkbench('intellij', false, 1, [], { configurationService });
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
+  assert.equal(field(java).checked, true);
+  assert.equal(field(java).disabled, false);
+  field(java).checked = false; field(java).listeners.get('change')();
+  action(java, 'Cancel').click();
+  assert.deepEqual(writes.filter(([selected]) => selected === key), []);
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
+  assert.equal(field(java).checked, true);
+  field(java).checked = false; field(java).listeners.get('change')();
+  action(java, 'Apply').click(); await flush();
+  assert.deepEqual(writes.filter(([selected]) => selected === key), [[key, 'none', 2]]);
+  const database = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await database.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-datagrip' });
+  assert.equal(field(database).checked, false);
+  field(database).checked = true; field(database).listeners.get('change')();
+  action(database, 'Apply').click(); await flush();
+  assert.deepEqual(writes.filter(([selected]) => selected === key), [[key, 'none', 2], [key, 'all', 2]]);
+});
+
 test('Appearance settings stage View changes, Apply persists them, and View keeps the page in sync', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
