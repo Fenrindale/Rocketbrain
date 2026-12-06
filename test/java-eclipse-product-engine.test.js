@@ -128,6 +128,17 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
       version: 1, isClosed: false };
     assert.equal(await definition(document, { line: 0, character: 0 },
       { isCancellationRequested: false }), target);
+    const record = [...saved.values()].find(value => value?.mode === 'isolated');
+    const shadowProject = path.join(record.projectRoot, '.project');
+    const declared = pathToFileURL(path.join(root, 'src')).href;
+    const outside = pathToFileURL(base).href;
+    assert.notEqual(declared, outside);
+    const shadowText = fs.readFileSync(shadowProject, 'utf8');
+    assert.ok(shadowText.includes(declared));
+    fs.writeFileSync(shadowProject, shadowText.replace(declared, outside));
+    assert.equal((await reopened.restart()).state, 'eclipse-review-required');
+    assert.equal(shadows, 3, 'changed linked resources must stop before another JDT launch');
+    assert.equal(mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
     }

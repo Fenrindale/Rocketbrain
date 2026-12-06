@@ -44,11 +44,17 @@ test('separate Eclipse model is valid only for the reviewed original and app sto
   const record = { ...createEclipseIsolatedModel(plan, storage), root: f.project, mode: 'isolated' };
   assert.equal(hasEclipseMetadata([f.project]), true);
   assert.equal(hasEclipseMetadata([f.workspace]), true);
+  fs.writeFileSync(path.join(f.project, 'pom.xml'), '<project/>');
+  assert.equal(hasEclipseMetadata([f.project]), true,
+    'a build descriptor does not prove the Eclipse metadata can be changed safely');
+  fs.rmSync(path.join(f.project, 'pom.xml'));
   assert.equal(validEclipseIsolatedModel(record, storage, [f.project]), true);
   assert.equal(validEclipseIsolatedModel(record, storage, [f.workspace]), false);
   for (const [index, file] of [f.projectFile, f.classpathFile].entries()) {
     assert.deepEqual(fs.readFileSync(file), before[index]);
   }
+  fs.appendFileSync(path.join(record.projectRoot, '.classpath'), '<!-- changed after review -->');
+  assert.equal(validEclipseIsolatedModel(record, storage, [f.project]), false);
   fs.writeFileSync(f.classpathFile, '<classpath/>');
   assert.equal(validEclipseIsolatedModel(record, storage, [f.project]), false);
 });

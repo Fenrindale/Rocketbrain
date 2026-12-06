@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewEclipseWorkspace, reviewEclipseWorkspaceSelection,
   eclipseXml, eclipseChild } = require('./project-import');
 
@@ -172,11 +172,13 @@ function createEclipseIsolatedModel(plan, storageRoot) {
     '  <classpathentry kind="output" path="bin"/>', '</classpath>', ''].join('\n');
   fs.writeFileSync(path.join(projectRoot, '.project'), projectXml, { flag: 'wx' });
   fs.writeFileSync(path.join(projectRoot, '.classpath'), classpathXml, { flag: 'wx' });
+  const shadowProjectSha256 = crypto.createHash('sha256').update(projectXml, 'utf8').digest('hex');
+  const shadowClasspathSha256 = crypto.createHash('sha256').update(classpathXml, 'utf8').digest('hex');
   const record = Object.freeze({ version: 1, reviewId: current.review.reviewId,
     originalRoot: original, originalProject: current.project.root,
     sourceRoots: current.sourceEntries.map(item => path.join(current.project.root, ...item.relative.split('/'))),
     libraryPaths: current.libraryEntries.map(item => path.join(current.project.root, ...item.relative.split('/'))),
-    shadowRoot, projectRoot, projectName });
+    shadowRoot, projectRoot, projectName, shadowProjectSha256, shadowClasspathSha256 });
   fs.writeFileSync(path.join(shadowRoot, 'model.json'), JSON.stringify(record, null, 2) + '\n',
     { flag: 'wx' });
   return record;
@@ -186,11 +188,8 @@ function hasEclipseMetadata(workspaceRoots) {
   if (!Array.isArray(workspaceRoots) || workspaceRoots.length !== 1) return false;
   const root = workspaceRoots[0];
   if (typeof root !== 'string' || !path.isAbsolute(root)) return false;
-  const metadata = directory =>
-    (fs.existsSync(path.join(directory, '.project')) ||
-      fs.existsSync(path.join(directory, '.classpath'))) &&
-    !['pom.xml', 'build.gradle', 'build.gradle.kts'].some(name =>
-      fs.existsSync(path.join(directory, name)));
+  const metadata = directory => fs.existsSync(path.join(directory, '.project')) ||
+    fs.existsSync(path.join(directory, '.classpath'));
   if (metadata(root)) return true;
   try {
     return fs.readdirSync(root, { withFileTypes: true }).some(entry =>
@@ -198,7 +197,101 @@ function hasEclipseMetadata(workspaceRoots) {
   } catch { return false; }
 }
 
-function validEclipseIsolatedModel(record, storageRoot, workspaceRoots) {
+function linkedDestination(link) {
+  const uri = eclipseChild(link, 'locationURI')?.text.trim();
+  const location = eclipseChild(link, 'location')?.text.trim();
+  if (Boolean(uri) === Boolean(location)) return null;
+  if (uri) {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'file:' && !parsed.search && !parsed.hash
+      ? fs.realpathSync.native(fileURLToPath(parsed)) : null;
+  }
+  const local = process.platform === 'win32' && /^\/\/[A-Za-z]:\//.test(location)
+    ? fileURLToPath('file:///' + location.slice(2)) : location;
+  return path.isAbsolute(local) ? fs.realpathSync.native(local) : null;
+}
+
+function shadowContractMatches(record, projectFile, classpathFile, sourceRoles) {
+  const description = eclipseXml(projectFile, 'projectDescription');
+  if (Object.keys(description.attributes).length ||
+      description.children.some(child => !new Set(['name', 'comment', 'projects',
+        'buildSpec', 'natures', 'linkedResources', 'filteredResources']).has(child.name)) ||
+      eclipseChild(description, 'name')?.text.trim() !== record.projectName ||
+      eclipseChild(description, 'comment')?.text.trim() !== 'Rocketbrain isolated Eclipse Java model' ||
+      eclipseChild(description, 'projects')?.children.length) return false;
+  const build = eclipseChild(description, 'buildSpec');
+  const command = build?.children.length === 1 ? build.children[0] : null;
+  const argumentsNode = eclipseChild(command, 'arguments');
+  if (command?.name !== 'buildCommand' || command.children.length !== 2 ||
+      command.children.some(child => !['name', 'arguments'].includes(child.name)) ||
+      eclipseChild(command, 'name')?.text.trim() !== 'org.eclipse.jdt.core.javabuilder' ||
+      !argumentsNode || argumentsNode.children.length ||
+      eclipseChild(description, 'natures')?.children.length !== 1 ||
+      eclipseChild(eclipseChild(description, 'natures'), 'nature')?.text.trim() !==
+        'org.eclipse.jdt.core.javanature') return false;
+  const links = eclipseChild(description, 'linkedResources');
+  const expected = new Map([
+    ...record.sourceRoots.map((target, index) => [`src${index}`, { target, type: '2' }]),
+    ...record.libraryPaths.map((target, index) => [`lib${index}${
+      fs.statSync(target).isFile() ? path.extname(target).toLowerCase() : ''}`,
+    { target, type: fs.statSync(target).isFile() ? '1' : '2' }])
+  ]);
+  if (!links || links.children.length !== expected.size) return false;
+  for (const link of links.children) {
+    if (link.name !== 'link' || Object.keys(link.attributes).length ||
+        link.children.length !== 3 || link.children.some(child =>
+          !['name', 'type', 'locationURI', 'location'].includes(child.name))) return false;
+    const name = eclipseChild(link, 'name')?.text.trim();
+    const wanted = expected.get(name);
+    if (!wanted || eclipseChild(link, 'type')?.text.trim() !== wanted.type ||
+        !same(linkedDestination(link), fs.realpathSync.native(wanted.target))) return false;
+    expected.delete(name);
+  }
+  if (expected.size) return false;
+  const filtered = eclipseChild(description, 'filteredResources');
+  if (filtered) {
+    const filter = filtered.children.length === 1 ? filtered.children[0] : null;
+    const matcher = eclipseChild(filter, 'matcher');
+    if (filter?.name !== 'filter' || filter.children.length !== 4 ||
+        !/^\d+$/.test(eclipseChild(filter, 'id')?.text.trim() || '') ||
+        eclipseChild(filter, 'name')?.text.trim() ||
+        eclipseChild(filter, 'type')?.text.trim() !== '30' ||
+        matcher?.children.length !== 2 ||
+        eclipseChild(matcher, 'id')?.text.trim() !== 'org.eclipse.core.resources.regexFilterMatcher' ||
+        eclipseChild(matcher, 'arguments')?.text.trim() !==
+          'node_modules|\\.git|__CREATED_BY_JAVA_LANGUAGE_SERVER__') return false;
+  }
+  const classpath = eclipseXml(classpathFile, 'classpath');
+  const entries = classpath.children;
+  if (Object.keys(classpath.attributes).length ||
+      entries.length !== record.sourceRoots.length + record.libraryPaths.length + 2 ||
+      entries.some(entry => entry.name !== 'classpathentry')) return false;
+  for (const [index, entry] of entries.entries()) {
+    const { kind, path: entryPath, ...extra } = entry.attributes;
+    if (Object.keys(extra).length) return false;
+    if (index < record.sourceRoots.length) {
+      if (kind !== 'src' || entryPath !== `src${index}`) return false;
+      if (Boolean(entry.children.length) !== (sourceRoles[index] === 'test source')) return false;
+      const test = entry.children.length === 1 ? entry.children[0] : null;
+      if (entry.children.length && (test?.name !== 'attributes' || test.children.length !== 1 ||
+          test.children[0].name !== 'attribute' ||
+          test.children[0].attributes.name !== 'test' ||
+          test.children[0].attributes.value !== 'true' ||
+          Object.keys(test.children[0].attributes).length !== 2)) return false;
+    } else if (index < record.sourceRoots.length + record.libraryPaths.length) {
+      const library = record.libraryPaths[index - record.sourceRoots.length];
+      const name = `lib${index - record.sourceRoots.length}${
+        fs.statSync(library).isFile() ? path.extname(library).toLowerCase() : ''}`;
+      if (kind !== 'lib' || entryPath !== name || entry.children.length) return false;
+    } else if (index === entries.length - 2) {
+      if (kind !== 'con' || entryPath !== 'org.eclipse.jdt.launching.JRE_CONTAINER' ||
+          entry.children.length) return false;
+    } else if (kind !== 'output' || entryPath !== 'bin' || entry.children.length) return false;
+  }
+  return true;
+}
+
+function inspectEclipseIsolatedModel(record, storageRoot, workspaceRoots, checkDigests) {
   try {
     if (record?.version !== 1 || record.mode !== 'isolated' || typeof record.root !== 'string' ||
         !Array.isArray(workspaceRoots) || workspaceRoots.length !== 1 ||
@@ -213,9 +306,13 @@ function validEclipseIsolatedModel(record, storageRoot, workspaceRoots) {
     const shadowProject = fs.realpathSync.native(record.projectRoot);
     if (!inside(storage, shadow) || !inside(shadow, shadowProject) ||
         same(original, shadow) || inside(original, shadow) || inside(shadow, original)) return false;
-    for (const name of ['.project', '.classpath']) {
+    for (const [name, expected] of [['.project', record.shadowProjectSha256],
+      ['.classpath', record.shadowClasspathSha256]]) {
       const file = path.join(shadowProject, name);
-      if (!fs.lstatSync(file).isFile() || !same(fs.realpathSync.native(file), file)) return false;
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > 1024 * 1024 ||
+          !same(fs.realpathSync.native(file), file) ||
+          typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) return null;
     }
     const review = reviewEclipseWorkspace(original);
     const relative = path.relative(original, project);
@@ -223,14 +320,32 @@ function validEclipseIsolatedModel(record, storageRoot, workspaceRoots) {
     if (review.reviewId !== record.reviewId ||
         !same(plan.project.root, project) ||
         record.projectName !== 'rb-eclipse-' + crypto.createHash('sha256')
-          .update(project + '\0' + review.reviewId).digest('hex').slice(0, 16)) return false;
+          .update(project + '\0' + review.reviewId).digest('hex').slice(0, 16)) return null;
     const sourceRoots = plan.project.sourceRoots.map(item => path.join(project, ...item.relative.split('/')));
     const libraries = plan.project.libraries.map(item => path.join(project, ...item.relative.split('/')));
-    return sourceRoots.length === record.sourceRoots.length && libraries.length === record.libraryPaths.length &&
-      sourceRoots.every((item, index) => same(item, record.sourceRoots[index])) &&
-      libraries.every((item, index) => same(item, record.libraryPaths[index]));
-  } catch { return false; }
+    if (sourceRoots.length !== record.sourceRoots.length || libraries.length !== record.libraryPaths.length ||
+        !sourceRoots.every((item, index) => same(item, record.sourceRoots[index])) ||
+        !libraries.every((item, index) => same(item, record.libraryPaths[index])) ||
+        !shadowContractMatches(record, path.join(shadowProject, '.project'),
+          path.join(shadowProject, '.classpath'),
+          plan.project.sourceRoots.map(item => item.role))) return null;
+    const digests = Object.fromEntries([['.project', 'shadowProjectSha256'],
+      ['.classpath', 'shadowClasspathSha256']].map(([name, key]) => [key,
+      crypto.createHash('sha256').update(fs.readFileSync(path.join(shadowProject, name))).digest('hex')]));
+    if (checkDigests && Object.entries(digests).some(([key, value]) => record[key] !== value)) return null;
+    return digests;
+  } catch { return null; }
+}
+
+function validEclipseIsolatedModel(record, storageRoot, workspaceRoots) {
+  return Boolean(inspectEclipseIsolatedModel(record, storageRoot, workspaceRoots, true));
+}
+
+function refreshEclipseIsolatedModelDigests(record, storageRoot, workspaceRoots) {
+  const digests = inspectEclipseIsolatedModel(record, storageRoot, workspaceRoots, false);
+  if (!digests) throw Error('The isolated Eclipse model changed outside its reviewed source and library contract.');
+  return { ...record, ...digests };
 }
 
 module.exports = { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
-  hasEclipseMetadata, validEclipseIsolatedModel };
+  hasEclipseMetadata, validEclipseIsolatedModel, refreshEclipseIsolatedModelDigests };

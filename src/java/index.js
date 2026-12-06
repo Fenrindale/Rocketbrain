@@ -31,7 +31,8 @@ const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceS
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
 const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
-  hasEclipseMetadata, validEclipseIsolatedModel } = require('./eclipse-isolated-model');
+  hasEclipseMetadata, validEclipseIsolatedModel,
+  refreshEclipseIsolatedModelDigests } = require('./eclipse-isolated-model');
 const { createHash } = require('node:crypto');
 const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
@@ -239,7 +240,20 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     const previous = client; client = undefined; lastSettings = undefined;
     const previousEclipse = eclipseClient; eclipseClient = undefined;
-    if (previousEclipse) await previousEclipse.stop();
+    if (previousEclipse) {
+      await previousEclipse.stop();
+      const root = workspacePaths()[0];
+      const record = root && context.globalState?.get?.(eclipseKey(root));
+      if (record?.mode === 'isolated') {
+        try {
+          const refreshed = refreshEclipseIsolatedModelDigests(record, eclipseStorage, workspacePaths());
+          await context.globalState.update(eclipseKey(root), refreshed);
+        } catch (error) {
+          output.appendLine('Isolated Eclipse model retained for review: ' + error.message);
+          if (strict) throw error;
+        }
+      }
+    }
     definitionReadiness?.stop();
     definitionReadiness = undefined;
     if (previous) await previous.stop(5000).catch(error => {
@@ -301,11 +315,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           projectJdks: config.get('projectJdks', []) });
         try {
           await service.start();
-          if (disposed || !hasEclipseMetadata(workspacePaths()) ||
-              !validEclipseIsolatedModel(record, eclipseStorage, workspacePaths())) {
+          if (disposed || !hasEclipseMetadata(workspacePaths())) {
             await service.stop();
             throw Error('The reviewed Eclipse project changed during Java startup.');
           }
+          const refreshed = refreshEclipseIsolatedModelDigests(record, eclipseStorage, workspacePaths());
+          await context.globalState.update(eclipseKey(root), refreshed);
           eclipseClient = service;
           update('eclipse-isolated', 'Eclipse Java source navigation is ready. ' +
             'The original .project and .classpath remain outside the Java engine workspace.');

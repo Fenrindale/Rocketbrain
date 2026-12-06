@@ -10,7 +10,8 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { collectProjects } = require('../src/java/workbench-model');
 const { reviewEclipseWorkspace } = require('../src/java/project-import');
-const { reviewEclipseIsolatedModel, createEclipseIsolatedModel } = require('../src/java/eclipse-isolated-model');
+const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
+  validEclipseIsolatedModel, refreshEclipseIsolatedModelDigests } = require('../src/java/eclipse-isolated-model');
 const { StdioLsp, positionOf, until } = require('./helpers/stdio-lsp');
 
 const configFile = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
@@ -74,6 +75,8 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
     const review = reviewEclipseWorkspace(path.join(scratch, 'original'));
     const plan = reviewEclipseIsolatedModel(review, 'eclipse-project');
     const record = createEclipseIsolatedModel(plan, shadowStorage);
+    const saved = { ...record, root: original, mode: 'isolated' };
+    assert.equal(validEclipseIsolatedModel(saved, shadowStorage, [original]), true);
     const project = record.projectRoot;
     const shadowUri = pathToFileURL(record.shadowRoot).href;
     const settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]);
@@ -120,6 +123,9 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
       console.log(JSON.stringify({ shadowProject: true, sourceRoots: model.sourceRoots.length,
         localJar: true, definitionToOriginal: true, originalFilesPreserved: before.length }));
     } finally { await lsp.close(); }
+    const accepted = refreshEclipseIsolatedModelDigests(saved, shadowStorage, [original]);
+    assert.equal(validEclipseIsolatedModel(accepted, shadowStorage, [original]), true,
+      'JDT metadata formatting and filters must retain the reviewed linked-source contract.');
 
     const reopened = new StdioLsp(resolveLaunch({ javaHome, serverPath,
       storagePath: path.join(scratch, 'jdt') }));
@@ -157,4 +163,6 @@ test('real JDT models linked Eclipse source roots outside the original metadata 
       console.log(JSON.stringify({ reopened: true, definitionToOriginal: true,
         originalFilesPreserved: before.length }));
     } finally { await reopened.close(); }
+    const reopenedRecord = refreshEclipseIsolatedModelDigests(accepted, shadowStorage, [original]);
+    assert.equal(validEclipseIsolatedModel(reopenedRecord, shadowStorage, [original]), true);
   });
