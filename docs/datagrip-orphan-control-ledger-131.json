@@ -10644,7 +10644,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 12847
+            "line": 12853
           },
           {
             "file": "src/java/run-anything.js",
@@ -10697,7 +10697,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9468
+            "line": 9474
           }
         ]
       },
@@ -10902,7 +10902,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 12847
+            "line": 12853
           },
           {
             "file": "src/java/run-anything.js",
@@ -10955,7 +10955,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9468
+            "line": 9474
           }
         ]
       },
@@ -11160,7 +11160,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9352
+            "line": 9358
           }
         ]
       },
@@ -16478,7 +16478,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9468
+            "line": 9474
           },
           {
             "file": "src/java/shared-run-vscode.js",
