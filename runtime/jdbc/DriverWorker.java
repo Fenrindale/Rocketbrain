@@ -275,6 +275,8 @@ class DriverWorker {
         int rows = 0;
         boolean postgres = isPostgres(metadata);
         String[] types = postgres ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "PARTITIONED TABLE"}
+            : isClickHouse(metadata) ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "MEMORY TABLE", "LOG TABLE",
+                "REMOTE TABLE", "DICTIONARY", "SYSTEM TABLE", "TEMPORARY TABLE"}
             : new String[]{"TABLE", "BASE TABLE", "VIEW"};
         try (ResultSet tables = metadata.getTables(catalog, schema, "%", types)) {
             while (tables.next()) {

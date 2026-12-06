@@ -10,7 +10,10 @@ const driverClass = 'com.clickhouse.jdbc.ClickHouseDriver';
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_CLICKHOUSE_DIALOG' });
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
-const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
+// ClickHouse JDBC v2 assigns distinct JDBC table types to table engines.
+// Keep BASE TABLE for compatible legacy drivers.
+const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW', 'MEMORY TABLE',
+  'LOG TABLE', 'REMOTE TABLE', 'DICTIONARY', 'SYSTEM TABLE', 'TEMPORARY TABLE']);
 const identifier = '(?:"(?:[^"]|""){1,128}"|[A-Za-z_][A-Za-z0-9_$]{0,127})';
 const projection = `(?:\\*|${identifier}(?:\\s*,\\s*${identifier})*)`;
 const literal = "(?:'(?:[^']|'')*'|[+-]?\\d+(?:\\.\\d+)?|TRUE|FALSE|NULL)";

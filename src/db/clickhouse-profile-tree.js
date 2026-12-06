@@ -3,6 +3,9 @@
 function createClickHouseProfileTree(vscode, { adapter }) {
   const { Collapsed, None } = vscode.TreeItemCollapsibleState;
   const item = (label, id, kind, state) => Object.assign(new vscode.TreeItem(label, state), { id, kind });
+  const objectIcon = kind => kind === 'VIEW' || kind === 'MATERIALIZED VIEW' ? 'eye' :
+    kind === 'REMOTE TABLE' ? 'cloud' : kind === 'DICTIONARY' ? 'book' :
+      kind === 'SYSTEM TABLE' ? 'gear' : 'table';
   return {
     getChildren(parent) {
       if (!vscode.workspace.isTrusted) return [];
@@ -41,7 +44,7 @@ function createClickHouseProfileTree(vscode, { adapter }) {
           node.objectTarget = { profileId: opened.profileId, revision: opened.revision,
             connectionId: opened.connectionId, objectIndex: index, object: { ...object } };
           node.contextValue = 'rocketbrain.clickhouseObject';
-          node.iconPath = new vscode.ThemeIcon(object.kind === 'VIEW' ? 'eye' : 'table');
+          node.iconPath = new vscode.ThemeIcon(objectIcon(object.kind));
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
           node.command = { command: 'rocketbrain.clickhouse.openObject', title: 'Open Data',
             arguments: [node.objectTarget] };

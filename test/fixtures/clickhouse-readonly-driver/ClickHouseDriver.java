@@ -12,6 +12,8 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Properties;
 import java.util.logging.Logger;
 
@@ -29,19 +31,38 @@ public final class ClickHouseDriver implements Driver {
         return null;
     }
 
-    private static ResultSet result(String column, String value, boolean catalog) {
-        final int[] position = { 0 };
-        if (catalog) return proxy(ResultSet.class, (self, method, args) -> switch (method.getName()) {
-            case "next" -> ++position[0] == 1;
+    private static ResultSet tables(String[] requestedTypes) {
+        String[][] all = {
+            { "events", "TABLE" },
+            { "events_view", "VIEW" },
+            { "events_mv", "MATERIALIZED VIEW" },
+            { "cache", "MEMORY TABLE" },
+            { "events_log", "LOG TABLE" },
+            { "events_remote", "REMOTE TABLE" },
+            { "labels", "DICTIONARY" },
+            { "system_events", "SYSTEM TABLE" },
+            { "tmp_events", "TEMPORARY TABLE" }
+        };
+        var selected = new ArrayList<String[]>();
+        for (String[] row : all) {
+            if (requestedTypes == null || Arrays.asList(requestedTypes).contains(row[1])) selected.add(row);
+        }
+        final int[] position = { -1 };
+        return proxy(ResultSet.class, (self, method, args) -> switch (method.getName()) {
+            case "next" -> ++position[0] < selected.size();
             case "getString" -> switch (String.valueOf(args[0])) {
-                case "TABLE_CAT" -> null;
+                case "TABLE_CAT" -> "";
                 case "TABLE_SCHEM" -> "fixture";
-                case "TABLE_NAME" -> "events";
-                case "TABLE_TYPE" -> "TABLE";
+                case "TABLE_NAME" -> selected.get(position[0])[0];
+                case "TABLE_TYPE" -> selected.get(position[0])[1];
                 default -> null;
             };
             default -> primitive(method.getReturnType());
         });
+    }
+
+    private static ResultSet result(String column, String value) {
+        final int[] position = { 0 };
         ResultSetMetaData columns = proxy(ResultSetMetaData.class, (self, method, args) -> switch (method.getName()) {
             case "getColumnCount" -> 1;
             case "getColumnLabel" -> column;
@@ -67,7 +88,7 @@ public final class ClickHouseDriver implements Driver {
             case "getDatabaseProductVersion" -> "25.1.1";
             case "getDriverName" -> "ClickHouse JDBC fixture";
             case "getDriverVersion" -> "v2";
-            case "getTables" -> result(null, null, true);
+            case "getTables" -> tables((String[]) args[3]);
             default -> primitive(method.getReturnType());
         });
         return proxy(Connection.class, (self, method, args) -> switch (method.getName()) {
@@ -90,7 +111,7 @@ public final class ClickHouseDriver implements Driver {
                     value = "7";
                 } else throw new SQLException("Fixture query outside observed table", "42000");
                 yield proxy(PreparedStatement.class, (self2, method2, args2) ->
-                    method2.getName().equals("executeQuery") ? result(column, value, false) :
+                    method2.getName().equals("executeQuery") ? result(column, value) :
                         primitive(method2.getReturnType()));
             }
             default -> primitive(method.getReturnType());

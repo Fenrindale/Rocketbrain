@@ -8,7 +8,9 @@ const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 const { examineJdbcDriver, openJdbcSession } = require('../src/db/jdbc');
-const { createClickHouseDialogAdapter, storageKey } = require('../src/db/clickhouse-dialog-adapter');
+const { createClickHouseDialogAdapter, validateClickHouseSelect, storageKey } =
+  require('../src/db/clickhouse-dialog-adapter');
+const { createClickHouseProfileTree } = require('../src/db/clickhouse-profile-tree');
 
 // The real worker requires JDK 25. Keep CI without this fixture JDK functional.
 const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME;
@@ -40,7 +42,29 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
       const saved = await adapter.save({ profile });
       const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision,
         password: 'ephemeral' });
-      assert.deepEqual(opened.objects.map(row => row.name), ['events']);
+      assert.deepEqual(opened.objects.map(row => [row.name, row.kind]), [
+        ['events', 'TABLE'], ['events_view', 'VIEW'], ['events_mv', 'MATERIALIZED VIEW'],
+        ['cache', 'MEMORY TABLE'], ['events_log', 'LOG TABLE'],
+        ['events_remote', 'REMOTE TABLE'], ['labels', 'DICTIONARY'],
+        ['system_events', 'SYSTEM TABLE'], ['tmp_events', 'TEMPORARY TABLE']
+      ]);
+      const vscode = { workspace: { isTrusted: true },
+        TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+        TreeItem: class { constructor(label, collapsibleState) {
+          this.label = label; this.collapsibleState = collapsibleState;
+        } },
+        ThemeIcon: class { constructor(id) { this.id = id; } } };
+      const tree = createClickHouseProfileTree(vscode, { adapter });
+      const nodes = tree.getChildren(tree.getChildren()[0]).filter(node => node.kind === 'clickhouse-object');
+      assert.deepEqual(nodes.map(node => [node.label, node.objectTarget.object.kind]),
+        opened.objects.map(row => [row.name, row.kind]));
+      assert.equal(nodes.find(node => node.label === 'events_mv').iconPath.id, 'eye');
+      assert.equal(nodes.find(node => node.label === 'events_remote').iconPath.id, 'cloud');
+      assert.equal(nodes.find(node => node.label === 'labels').iconPath.id, 'book');
+      assert.equal(nodes.find(node => node.label === 'system_events').iconPath.id, 'gear');
+      for (const row of opened.objects)
+        assert.equal(validateClickHouseSelect('SELECT * FROM fixture.' + row.name, opened.objects),
+          'SELECT * FROM fixture.' + row.name);
       const target = { profileId: saved.id, revision: saved.revision, connectionId: opened.connectionId,
         objectIndex: 0, object: opened.objects[0] };
       assert.deepEqual((await adapter.objectRequest(target).load()).rows, [['7']]);
