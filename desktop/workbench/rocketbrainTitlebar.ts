@@ -350,10 +350,17 @@ interface DialogResult {
 	values: Record<string, string | boolean>;
 }
 
-interface ConfirmDropRequest {
+interface ConfirmDropTarget {
 	schema: string;
 	name: string;
 	kind: 'table' | 'view';
+}
+
+interface ConfirmDropRequest {
+	schema?: string;
+	name?: string;
+	kind?: 'table' | 'view';
+	targets?: ConfirmDropTarget[];
 	sql: string;
 	provider: string;
 }
@@ -2614,10 +2621,14 @@ class RocketbrainWorkbench {
 	}
 
 	private confirmDropDialog(request: ConfirmDropRequest): Promise<ConfirmDropResponse> {
-		if (this.disposed || this.closeDialog || !request || !['table', 'view'].includes(request.kind) ||
-			typeof request.schema !== 'string' || typeof request.name !== 'string' ||
-			!request.schema || !request.name || request.schema.length > 64 || request.name.length > 64 ||
-			typeof request.sql !== 'string' || request.sql.length > 4096) {
+		const targets = Array.isArray(request?.targets) ? request.targets : [request as ConfirmDropTarget];
+		if (this.disposed || this.closeDialog || !request || !Array.isArray(targets) ||
+			targets.length < 1 || targets.length > 16 || request.targets && targets.length < 2 ||
+			targets.some(target => !target || !['table', 'view'].includes(target.kind) ||
+				typeof target.schema !== 'string' || typeof target.name !== 'string' ||
+				!target.schema || !target.name || target.schema.length > 64 || target.name.length > 64 ||
+				target.schema !== targets[0].schema) ||
+			typeof request.sql !== 'string' || request.sql.length > targets.length * 4096) {
 			throw new Error('The Confirm Drop request is invalid or another dialog is open.');
 		}
 		const document = this.root.ownerDocument;
@@ -2635,7 +2646,9 @@ class RocketbrainWorkbench {
 		header.append(title, close);
 		const body = this.element('div', 'rb-confirm-drop-body');
 		const object = this.element('p', 'rb-confirm-drop-object');
-		object.textContent = `${request.kind === 'view' ? 'View' : 'Table'}: ${request.schema}.${request.name}`;
+		object.textContent = targets.length === 1 ?
+			`${targets[0].kind === 'view' ? 'View' : 'Table'}: ${targets[0].schema}.${targets[0].name}` :
+			`${targets.length} objects: ${targets.map(target => `${target.schema}.${target.name}`).join(', ')}`;
 		body.append(object);
 		const qualification = this.element('label', 'rb-confirm-drop-option');
 		const qualificationLabel = this.element('span', '');
@@ -2660,7 +2673,7 @@ class RocketbrainWorkbench {
 		previewHeading.append(previewLabel, openConsole); body.append(previewHeading);
 		const preview = this.element('textarea', 'rb-confirm-drop-preview');
 		preview.setAttribute('aria-label', 'Preview SQL');
-		preview.setAttribute('spellcheck', 'false'); preview.maxLength = 4096; preview.value = request.sql;
+		preview.setAttribute('spellcheck', 'false'); preview.maxLength = targets.length * 4096; preview.value = request.sql;
 		body.append(preview);
 		const note = this.element('p', 'rb-confirm-drop-note');
 		note.textContent = 'MySQL and MariaDB DROP commits on the server. Review the statement before clicking OK.';
@@ -2673,8 +2686,11 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`';
 		const regenerate = () => {
-			const name = qualify.value === 'always' ? `${quote(request.schema)}.${quote(request.name)}` : quote(request.name);
-			preview.value = `DROP ${request.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
+			preview.value = targets.map(target => {
+				const name = qualify.value === 'always' ?
+					`${quote(target.schema)}.${quote(target.name)}` : quote(target.name);
+				return `DROP ${target.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
+			}).join('\n');
 		};
 		qualify.addEventListener('change', regenerate);
 		ifExists.addEventListener('change', regenerate);

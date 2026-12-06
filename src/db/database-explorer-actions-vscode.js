@@ -1,7 +1,8 @@
 'use strict';
 
 const { qualifiedSqlName } = require('./object-reference');
-const { generatedDropSql, validateDropSql } = require('./confirm-drop');
+const { generatedDropSql, validateDropSql, generatedDropBatchSql,
+  validateDropBatchSql, maxDropTargets } = require('./confirm-drop');
 const { validateCreateSql } = require('./confirm-create');
 const { generatePojoSource, writePojoSource, validatePojoBatch,
   preflightPojoSources, writePojoSources } = require('./pojo-source');
@@ -355,23 +356,49 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   }
   async function drop(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const context = requireKind(active(selected, { object: true, writable: true }), 'table');
-    if (!['table', 'view'].includes(context.table.kind)) throw Error('Choose a current table or view.');
-    const target = { schema: context.catalog.database, name: context.table.name, kind: context.table.kind };
-    if (context.table.schema && context.table.schema !== target.schema) {
-      throw Error('The selected object belongs to another schema. Refresh Database Explorer.');
-    }
-    const response = await execute('rocketbrain.desktop.confirmDropDialog', {
-      ...target, sql: generatedDropSql(target), provider: context.row.profile.engine || 'mysql'
+    const selection = database.selectedDatabaseExplorerItems?.();
+    const items = Array.isArray(selection) && selection.length > 1 &&
+      (!item || selection.includes(item)) ? [...selection] : [selected];
+    if (items.length > maxDropTargets) throw Error('Choose at most 16 objects for Confirm Drop.');
+    const contexts = items.map(node => requireKind(active(node, { object: true, writable: true }), 'table'));
+    const context = contexts[0];
+    const targets = contexts.map(entry => {
+      if (!['table', 'view'].includes(entry.table.kind)) throw Error('Choose current tables or views.');
+      const target = { schema: entry.catalog.database, name: entry.table.name, kind: entry.table.kind };
+      if (entry.table.schema && entry.table.schema !== target.schema) {
+        throw Error('The selected object belongs to another schema. Refresh Database Explorer.');
+      }
+      if (entry.row.id !== context.row.id || entry.row.revision !== context.row.revision ||
+          entry.catalog.connection !== context.catalog.connection || entry.catalog.epoch !== context.catalog.epoch ||
+          entry.catalog.database !== context.catalog.database) {
+        throw Error('Confirm Drop requires objects from one current data source.');
+      }
+      return target;
     });
+    const multi = targets.length > 1;
+    const assertSource = () => {
+      if (multi) {
+        const current = database.selectedDatabaseExplorerItems?.();
+        if (!Array.isArray(current) || current.length !== items.length ||
+            items.some((node, index) => current[index] !== node)) {
+          throw Error('The Confirm Drop selection changed. Open the dialog again.');
+        }
+      }
+      for (const entry of contexts) entry.assertSource();
+    };
+    const response = await execute('rocketbrain.desktop.confirmDropDialog', multi ? {
+      targets, sql: generatedDropBatchSql(targets), provider: context.row.profile.engine || 'mysql'
+    } : { ...targets[0], sql: generatedDropSql(targets[0]),
+      provider: context.row.profile.engine || 'mysql' });
     if (!response || response.action === 'cancel') return { state: 'cancelled' };
     if (!['ok', 'console'].includes(response.action)) throw Error('Confirm Drop returned an unsupported action.');
-    validateDropSql(response.sql, target);
-    context.assertSource();
+    if (multi) validateDropBatchSql(response.sql, targets);
+    else validateDropSql(response.sql, targets[0]);
+    assertSource();
     if (response.action === 'console') {
       const uri = await execute('rocketbrain.db.files.newConsole', { profileId: context.row.id });
       if (!uri) return { state: 'cancelled' };
-      context.assertSource();
+      assertSource();
       const document = await vscode.workspace.openTextDocument(uri);
       if (document.getText() !== '') throw Error('The new query console is not empty. Review it before inserting SQL.');
       const editor = await vscode.window.showTextDocument(document, { preview: false });
@@ -380,11 +407,16 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       }
       return { state: 'opened-in-console', executedSql: false, uri: uri.toString() };
     }
-    const result = await database.applyCatalogDrop({ ...target, sql: response.sql,
+    const request = { sql: response.sql,
       connectionEpoch: context.catalog.epoch, catalogConnection: context.catalog.connection,
-      assertSource: context.assertSource });
-    if (result.state === 'applied') await vscode.window.showInformationMessage(`${context.table.kind === 'view' ? 'View' : 'Table'} dropped.`);
-    else await vscode.window.showWarningMessage('The server outcome is not verified. Refresh Database Explorer and inspect the object before retrying.');
+      assertSource };
+    const result = multi ? await database.applyCatalogDropBatch({ ...request, targets }) :
+      await database.applyCatalogDrop({ ...request, ...targets[0] });
+    if (result.state === 'applied') await vscode.window.showInformationMessage(multi ?
+      `${targets.length} objects dropped.` : `${context.table.kind === 'view' ? 'View' : 'Table'} dropped.`);
+    else await vscode.window.showWarningMessage(multi && result.state === 'partial' ?
+      `Only ${result.verifiedRemoved} of ${targets.length} selected objects were verified removed. Refresh Database Explorer and inspect the remaining objects before retrying.` :
+      'The server outcome is not verified. Refresh Database Explorer and inspect the objects before retrying.');
     return result;
   }
   async function copyReference(item) {

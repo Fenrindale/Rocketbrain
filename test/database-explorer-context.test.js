@@ -524,6 +524,56 @@ test('Confirm Drop is reached from Object Actions or Delete and never executes o
   assert.equal(applied, 0);
 });
 
+test('multi-selected MySQL table and view share one guarded Confirm Drop review', async () => {
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view', columns: [], indexes: [] });
+  const viewGroup = f.tree.getChildren(f.schema).find(node => node.objectKind === 'view');
+  const viewNode = f.tree.getChildren(viewGroup)[0];
+  const nodes = [f.tableNode, viewNode];
+  let selected = nodes, response = { action: 'cancel' }, applied = 0, inserted, changeSelectionOnDialog = false;
+  const uri = { toString: () => 'file:///batch-console.sql' };
+  f.database.selectedDatabaseExplorerItems = () => selected;
+  f.vscode.Position = class { constructor(line, character) { this.line = line; this.character = character; } };
+  f.vscode.workspace.openTextDocument = async () => ({ getText: () => '' });
+  f.vscode.window.showTextDocument = async () => ({ async edit(action) {
+    action({ insert(_position, sql) { inserted = sql; } }); return true;
+  } });
+  f.vscode.window.showInformationMessage = async () => {};
+  f.vscode.commands.executeCommand = async (command, ...args) => {
+    f.calls.push([command, ...args]);
+    if (command === 'rocketbrain.desktop.confirmDropDialog') {
+      if (changeSelectionOnDialog) selected = [f.tableNode];
+      return response;
+    }
+    if (command === 'rocketbrain.db.files.newConsole') return uri;
+  };
+  f.database.applyCatalogDropBatch = async request => {
+    applied++; request.assertSource();
+    assert.deepEqual(request.targets.map(target => target.name), ['orders', 'orders_view']);
+    return { state: 'applied' };
+  };
+  assert.equal((await f.actions.drop(f.tableNode)).state, 'cancelled');
+  const request = f.calls.find(call => call[0] === 'rocketbrain.desktop.confirmDropDialog')[1];
+  assert.deepEqual(request.targets.map(target => target.kind), ['table', 'view']);
+  assert.equal(request.sql, 'DROP TABLE `orders`;\nDROP VIEW `orders_view`;');
+  assert.equal(applied, 0);
+  response = { action: 'console', sql: request.sql };
+  assert.equal((await f.actions.drop(f.tableNode)).executedSql, false);
+  assert.equal(inserted, request.sql + '\n');
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: 'DROP TABLE `orders`;\nDROP VIEW `wrong`;' };
+  await assert.rejects(() => f.actions.drop(f.tableNode), /selected table or view/);
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: request.sql };
+  changeSelectionOnDialog = true;
+  await assert.rejects(() => f.actions.drop(f.tableNode), /selection changed/);
+  assert.equal(applied, 0);
+  changeSelectionOnDialog = false;
+  selected = nodes;
+  assert.equal((await f.actions.drop(f.tableNode)).state, 'applied');
+  assert.equal(applied, 1);
+});
+
 function menuMatchesNode(item, contextValue) {
   const selectors = [...(item.when || '').matchAll(/viewItem (?:== ([\w.]+)|=~ \/([^/]+)\/)/g)];
   return selectors.some(([, exact, pattern]) => exact === contextValue ||
