@@ -17,6 +17,18 @@
     "combinedFocusedTestsPassed": 42,
     "desktopWorkbenchTestsPassed": 362,
     "observationHarnessTestsPassed": 10,
+    "realEnterpriseLargeProjectHeadless": {
+      "passed": 1,
+      "skipped": 0,
+      "remoteHeadMatched": true,
+      "trackedJavaFiles": 5015,
+      "reviewedGradleMembers": 15,
+      "jdtGradleProjects": 15,
+      "jdtSourceRoots": 44,
+      "jdtMethodDefinitions": 1,
+      "temporaryCloneResidue": 0,
+      "sameInputInstalledVerified": false
+    },
     "registeredDesktopVersionObserved": "0.59.0",
     "registeredDesktopReplaced": false,
     "pairedInstalledP0ScreenGatesAccepted": 0,
@@ -41,7 +53,9 @@
       "docs/datagrip-localdb-setup-only-145.md",
       "docs/editor-tabs-core-layout-gap-145.md",
       "docs/java-ctrl-click-registered-versus-isolated-145.md",
-      "docs/idea-new-module-wizard-gap-145.md"
+      "docs/idea-new-module-wizard-gap-145.md",
+      "docs/enterprise-live-clone-import-headless-145.md",
+      "docs/java-navigation-paired-input-145.md"
     ]
   },
   "localDbSetupOnly145": {
@@ -5979,6 +5993,12 @@
         "status": "partial-source-wired-installed-flow-unverified",
         "basis": "Clone→신뢰→모델 선택→첫 JDT 가져오기·재개 경로가 소스에 있지만 Enterprise 인증과 다중 모듈 완료·Ctrl+클릭까지 같은 설치본에서 연속 수락하지 않았다.",
         "checklist": "docs/idea-project-import-audit-20261201.md"
+      },
+      "desktop01450EnterpriseLive": {
+        "scope": "Current GHE Cloud remote shallow clone matched HEAD and a large Gradle project returned 15 JDT projects, 44 source roots and one method definition in a headless run.",
+        "evidence": "docs/enterprise-live-clone-import-headless-145.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       },
       "desktop086Source": {
         "scope": "Owned Enterprise Gradle source index: 16/16 JDT source roots and one same-root method definition; full Gradle model pending.",
