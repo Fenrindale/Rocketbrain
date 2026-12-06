@@ -3593,7 +3593,8 @@ class RocketbrainWorkbench {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
 					item.textContent = provider.name;
 					item.setAttribute('aria-label', provider.name + ' driver');
-					item.disabled = showingProviders && !provider.dialogAdapter && !separateCommand(provider);
+					item.disabled = showingProviders && !provider.dialogAdapter && !separateCommand(provider) &&
+						provider.rocketbrainDialogStatus !== 'user-jdbc-entry';
 					item.classList.toggle('rb-datasources-selected', state.driverId === provider.id);
 					item.addEventListener('click', () => { void (async () => {
 						if (!await flush()) return;
@@ -3602,7 +3603,9 @@ class RocketbrainWorkbench {
 						} else { showingProviders = false; await command('driver', { id: provider.id }); }
 					})(); });
 					if (!provider.dialogAdapter) item.setAttribute('title', separateCommand(provider) ?
-						'Opens a separate setup; central Test and Apply are unavailable' : 'Central dialog connection is unavailable');
+						'Opens a separate setup; central Test and Apply are unavailable' :
+						provider.rocketbrainDialogStatus === 'user-jdbc-entry' ?
+						'Set up a local JDBC driver for this Basic provider' : 'Central dialog connection is unavailable');
 					list.append(item);
 				}
 				if (state.section === 'Drivers' && state.customDrivers?.length) {

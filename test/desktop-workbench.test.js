@@ -12448,6 +12448,7 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const driverAdapter = {
     list: () => [...drivers.values()].map(row => structuredClone(row)),
+    async test() { return { ok: true }; },
     normalize(profile) {
       if (!profile.name || !profile.jar || !profile.driverClass || !profile.urlTemplate.startsWith('jdbc:'))
         throw Object.assign(Error('Incomplete driver.'), { code: 'ROCKETBRAIN_JDBC_DRIVER_DIALOG' });
@@ -12461,6 +12462,7 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
   };
   const customJdbcAdapter = {
     list: () => [...sources.values()].map(row => structuredClone(row)),
+    async open() { return { close() {} }; },
     normalize(profile) {
       if (!profile.jdbcUrl.startsWith('jdbc:') || profile.jdbcUrl.includes('{'))
         throw Object.assign(Error('Complete the JDBC URL.'), { code: 'ROCKETBRAIN_JDBC_SOURCE' });
@@ -12492,9 +12494,13 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   const openBasic = async () => {
-    await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'); await flush();
-    button('Drivers').click(); await flush();
-    button('Amazon Athena').click(); await flush();
+    await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
+    const provider = button('Amazon Athena');
+    assert.ok(provider, 'the central Add list contains the Basic provider');
+    assert.equal(provider.disabled, false, 'the Basic provider opens its user-driver setup');
+    assert.equal(button('Amazon DocumentDB').disabled, true,
+      'a Complete provider without a dedicated route stays unavailable');
+    provider.click(); await flush();
     assert.equal(session.snapshot().driverId, 'DG-VENDOR-30');
     assert.equal(session.snapshot().customJdbcRouteAvailable, true);
     assert.equal(button('Create Data Source').disabled, false);
@@ -12506,7 +12512,7 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
   await openBasic();
   button('Create Data Source').click(); await flush();
   assert.equal(session.snapshot().selectedDriver.created, true);
-  assert.equal(session.snapshot().selectedDriver.profile.name, 'New JDBC Driver');
+  assert.equal(session.snapshot().selectedDriver.profile.name, 'Amazon Athena');
   assert.equal(session.snapshot().dataSources.length, 0);
   const cancelledName = input('Name'); cancelledName.value = 'Discard this driver';
   cancelledName.listeners.get('input')();
