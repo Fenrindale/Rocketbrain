@@ -23,6 +23,8 @@ jobs:
           cache: pnpm
       - name: Audit public tracked source
         run: node scripts/publication-audit.js --tracked
+      - name: Check P0 source recheck
+        run: node scripts/check-p0-source-recheck.js
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Run offline tests (external-runtime tests may skip)
