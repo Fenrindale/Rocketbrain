@@ -3,6 +3,32 @@
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "census139Round": {
+    "date": "2026-12-06",
+    "kind": "requirements-and-public-fixture-preparation",
+    "candidateDesktopVersionUnchanged": "0.138.0",
+    "candidateExtensionVersionUnchanged": "0.289.0",
+    "suppliedScreenshotDetailRows": 21,
+    "reviewedProviderFamilies": 16,
+    "reviewedProviderSourceStageCells": 96,
+    "publicImportFixtureScenarios": 5,
+    "publicImportFixtureFilesPerSide": 54,
+    "publicImportFixtureTotalFiles": 109,
+    "publicImportFixtureManifestSha256": "d4a238e7a9ad9070890ebe3a93e7b70b35fb4d8bf8837c451957ba76203e3deb",
+    "canonicalScreenDenominatorIncrease": 0,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "baseline216RowStatusesChanged": 0,
+    "integratedFixtureTestsPassed": 6,
+    "evidence": [
+      "docs/census-01390-status-20261206.md",
+      "docs/idea-user-screenshot-layout-acceptance-139.json",
+      "docs/datagrip-provider-stages-139.json",
+      "docs/idea-import-public-fixtures-139.md"
+    ]
+  },
   "desktop01380SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
