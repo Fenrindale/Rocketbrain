@@ -1,0 +1,150 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { patchCompiled, patchSourceGroup, patchSourceTabs, patchSourceTitle,
+  placementKey, widthKey } = require('../desktop/editor-tab-side-placement.cjs');
+
+const classAnchor = 'mI=I([m(6,W),m(7,ne),m(8,He),m(9,Te),m(10,Fe),m(11,vi),m(12,nt),m(13,yn),m(14,le),m(15,gs),m(16,Et),m(17,ce),m(18,sc),m(19,mi),m(20,yt),m(21,Ce),m(22,ye)],mI);';
+const compiledFixture = [
+  classAnchor,
+  't.setScrollPosition({scrollLeft:e.scrollLeft}),this.updateConnectedTabClipping(e.scrollLeft)',
+  'n.setScrollPosition({scrollLeft:n.getScrollPosition().scrollLeft-p.translationX})',
+  'else if([15,17,16,18,14,13].some(f=>h.equals(f)))',
+  'n.setScrollPosition({scrollLeft:i.scrollLeft})}));for(let p of[or.Tap,ae.DBLCLICK])',
+].join('\n');
+
+function runtime() {
+  const patched = patchCompiled(compiledFixture);
+  const start = patched.indexOf('(()=>{', patched.indexOf(classAnchor) + classAnchor.length);
+  const end = patched.indexOf('})();', start) + 5;
+  assert.ok(start >= 0 && end > start);
+  class MultiTabs {
+    create() { return {}; }
+    doLayoutTabs() { this.horizontalLayouts = (this.horizontalLayouts ?? 0) + 1; }
+    getTabDragOverLocation(event, tab) {
+      const rect = tab.getBoundingClientRect();
+      return event.clientX - rect.left <= rect.width / 2 ? 'left' : 'right';
+    }
+    getTabsScrollbarVisibility() { return 1; }
+    getTabsScrollbarSizing() { return 8; }
+    _register(value) { return value; }
+    clearConnectedTabClipping() { this.clippingCleared = true; }
+    getTabAndIndex() { return [this.activeTab, 0]; }
+  }
+  class TitleControl { createEditorTabsControl() { return 'native'; } }
+  class Group {
+    get titleHeight() { return { total: 35, offset: 35 }; }
+    layout() { this.horizontalLayouts = (this.horizontalLayouts ?? 0) + 1; }
+    relayout() { const { width, height, top, left } = this.lastLayout; this.layout(width, height, top, left); }
+    registerListeners() {}
+  }
+  class Dimension { constructor(width, height) { this.width = width; this.height = height; } }
+  class Scrollbar {
+    constructor(element, options) { this.element = element; this.options = options; this.position = { scrollTop: 0, scrollLeft: 0 }; this.dimensions = {}; }
+    onScroll(callback) { this.onScrollCallback = callback; return { dispose() {} }; }
+    updateOptions(options) { Object.assign(this.options, options); }
+    getScrollDimensions() { return this.dimensions; }
+    setScrollDimensions(value) { this.dimensions = value; }
+    getScrollPosition() { return this.position; }
+    setScrollPosition(value) { Object.assign(this.position, value); }
+  }
+  new Function('oC', 'C4e', 'mI', 'Gce', 'Pi', patched.slice(start, end))(
+    MultiTabs, TitleControl, Group, Scrollbar, Dimension);
+  return { MultiTabs, TitleControl, Group };
+}
+
+function classes() {
+  const values = new Set();
+  return { add: (...names) => names.forEach(name => values.add(name)),
+    remove: (...names) => names.forEach(name => values.delete(name)),
+    toggle: (name, on) => { if (on) values.add(name); else values.delete(name); },
+    contains: name => values.has(name) };
+}
+
+test('side placement computes editor bounds and preserves the native top path', () => {
+  const { Group } = runtime();
+  let placement = 'left', sideWidth = 220, pane;
+  const group = new Group();
+  group.groupsView = { partOptions: { showTabs: 'multiple' }, configurationService: { getValue: key =>
+    key === placementKey ? placement : key === widthKey ? sideWidth : undefined } };
+  group.element = { classList: classes(), insertBefore() {} };
+  group.titleContainer = { nextElementSibling: null, ownerDocument: { activeElement: null }, contains: () => false,
+    style: { removeProperty() {} } };
+  group.editorContainer = { style: { removeProperty() {} } };
+  group.editorPane = { minimumWidth: 100, layout: value => { pane = value; } };
+  group.titleControl = { layout: value => { group.titleDimensions = value; } };
+  group.progressBar = { getContainer: () => ({ style: {} }) };
+  group._contentRightInset = 0;
+  group.layout(800, 500, 10, 20);
+  assert.deepEqual(pane, { width: 580, height: 500, top: 10, left: 240 });
+  assert.equal(group.titleContainer.style.width, '220px');
+  assert.equal(group.editorContainer.style.marginLeft, '220px');
+  assert.equal(group.titleHeight.total, 0);
+  assert.equal(group.element.classList.contains('tabs-left'), true);
+  placement = 'right'; sideWidth = 300;
+  group.layout(800, 500, 10, 20);
+  assert.deepEqual(pane, { width: 500, height: 500, top: 10, left: 20 });
+  assert.equal(group.element.classList.contains('tabs-right'), true);
+  sideWidth = 900;
+  group.layout(250, 500, 10, 20);
+  assert.deepEqual(pane, { width: 100, height: 500, top: 10, left: 20 });
+  assert.equal(group.titleContainer.style.width, '150px');
+  placement = 'top';
+  group.layout(800, 500, 10, 20);
+  assert.equal(group.horizontalLayouts, 1);
+  assert.equal(group.element.classList.contains('tabs-right'), false);
+  let recreated = 0, reopened = 0, refocused = 0;
+  group.model = { getEditors: () => ['A'] };
+  group.titleControl.updateOptions = () => { recreated++; };
+  group.titleControl.openEditors = editors => { assert.deepEqual(editors, ['A']); reopened++; };
+  group.titleContainer.contains = () => true;
+  group.titleContainer.querySelector = () => ({ focus: () => { refocused++; } });
+  placement = 'left';
+  group.relayout();
+  assert.equal(recreated, 1);
+  assert.equal(reopened, 1);
+  assert.equal(refocused, 1);
+  assert.equal(group.element.classList.contains('tabs-left'), true);
+});
+
+test('vertical native tabs use Y scrolling, active reveal, DnD halves and orientation', () => {
+  const { MultiTabs, TitleControl } = runtime();
+  const configurationService = { getValue: key => key === placementKey ? 'left' : undefined };
+  const tabs = new MultiTabs();
+  tabs.groupsView = { partOptions: { showTabs: 'multiple' }, configurationService };
+  tabs.tabsContainer = { classList: classes(), clientHeight: 100, clientWidth: 220, scrollHeight: 300,
+    setAttribute(name, value) { this[name] = value; } };
+  tabs.tabsAndActionsContainer = { classList: classes() };
+  tabs.stickyTabsBackground = { style: {} };
+  tabs.tabsModel = { activeEditor: {} };
+  tabs.activeTab = { offsetTop: 160, offsetHeight: 30 };
+  tabs.create(tabs.tabsContainer);
+  assert.equal(tabs.tabsContainer['aria-orientation'], 'vertical');
+  const scrollbar = tabs.createTabsScrollbar(tabs.tabsContainer);
+  tabs.tabsScrollbar = scrollbar;
+  assert.equal(scrollbar.options.horizontal, 2);
+  assert.equal(scrollbar.options.vertical, 1);
+  assert.equal(scrollbar.options.scrollYToX, false);
+  scrollbar.onScrollCallback({ scrollTopChanged: true, scrollTop: 40 });
+  assert.equal(tabs.tabsContainer.scrollTop, 40);
+  tabs.doLayoutTabs({}, { forceRevealActiveTab: true });
+  assert.deepEqual(scrollbar.dimensions, { width: 220, scrollWidth: 220, height: 100, scrollHeight: 300 });
+  assert.equal(scrollbar.position.scrollTop, 90);
+  const tab = { getBoundingClientRect: () => ({ top: 10, height: 30, left: 100, width: 220 }) };
+  assert.equal(tabs.getTabDragOverLocation({ clientY: 20 }, tab), 'left');
+  assert.equal(tabs.getTabDragOverLocation({ clientY: 35 }, tab), 'right');
+  const title = new TitleControl();
+  title.groupsView = tabs.groupsView;
+  title.instantiationService = { createInstance: type => type === MultiTabs ? new MultiTabs() : undefined };
+  title.editorTabsControlDisposable = { add: value => value };
+  assert.ok(title.createEditorTabsControl() instanceof MultiTabs);
+});
+
+test('side patch fails closed on compiled and source drift', () => {
+  assert.throws(() => patchCompiled(compiledFixture + compiledFixture), /missing or repeated/);
+  assert.throws(() => patchCompiled('unrelated workbench'), /missing or repeated/);
+  assert.throws(() => patchSourceGroup('unrelated source'), /Unexpected original/);
+  assert.throws(() => patchSourceTabs('unrelated source'), /Unexpected original/);
+  assert.throws(() => patchSourceTitle('unrelated source'), /Unexpected original/);
+});

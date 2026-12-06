@@ -177,8 +177,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
 		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',
-			description: 'Place the tab strip above or below the editor, or hide it.',
-			options: [{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'none', label: 'None' }] },
+			description: 'Place the tab strip above, below, left, or right of the editor, or hide it.',
+			options: [{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' },
+				{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'none', label: 'None' }] },
+		{ key: 'rocketbrain.workbench.editorSideTabWidth', label: 'Side tab width', kind: 'number', source: 'application',
+			description: 'Width of the left or right editor tab list in pixels.', min: 120, max: 480 },
 		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
 			description: 'Arrange editor tabs in one row or multiple rows.',
 			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
@@ -197,7 +200,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			options: [{ value: 'left', label: 'The tab on the left' },
 				{ value: 'right', label: 'The tab on the right' },
 				{ value: 'recent', label: 'Most recently opened tab' }] },
-	], note: 'Left and right tab placement, tab limits, excess-tab closing policy, and database title options are not available yet.' },
+	], note: 'Tab limits, excess-tab closing policy, and database title options are not available yet.' },
 	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
 			description: 'Number of spaces displayed for a tab.' },

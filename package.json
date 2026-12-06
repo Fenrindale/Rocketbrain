@@ -3451,10 +3451,18 @@
         },
         "rocketbrain.workbench.editorTabPlacement": {
           "type": "string",
-          "enum": ["top", "bottom", "none"],
+          "enum": ["top", "bottom", "left", "right", "none"],
           "default": "top",
           "scope": "application",
-          "description": "Editor | General | Editor Tabs: place editor tabs above or below the editor, or hide them. Left and right placement are not supported yet."
+          "description": "Editor | General | Editor Tabs: place editor tabs above, below, left, or right of the editor, or hide them."
+        },
+        "rocketbrain.workbench.editorSideTabWidth": {
+          "type": "integer",
+          "default": 220,
+          "minimum": 120,
+          "maximum": 480,
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: width in pixels of the left or right tab list."
         },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",
