@@ -14959,7 +14959,7 @@ test('recent changes delivers a tracked working-tree pick as its own immutable c
   assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.desktop.compareRecentWorkingTreeChange', 'captured-working-tree-choice']);
 });
 
-test('central Firebird General form and CockroachDB TLS fields render in their intended tabs', async () => {
+test('central Firebird and ClickHouse General forms and CockroachDB TLS fields render in their intended tabs', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const adapter = { list: () => [], normalize: profile => structuredClone(profile),
     async test() {}, async save() {}, async remove() {} };
@@ -14967,7 +14967,7 @@ test('central Firebird General form and CockroachDB TLS fields render in their i
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.connections.dialogOpen'(options) {
       session = createDataSourceDialogSession(manager, { engine: options?.engine,
-        firebirdAdapter: adapter, cockroachAdapter: adapter });
+        firebirdAdapter: adapter, clickhouseAdapter: adapter, cockroachAdapter: adapter });
       return { sessionId: 'provider-form-test', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
@@ -14991,6 +14991,19 @@ test('central Firebird General form and CockroachDB TLS fields render in their i
   button('SSH/SSL').click(); await flush();
   assert.equal(input('Host'), undefined);
   assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('Firebird SSH and TLS settings are unavailable')));
+  button('Cancel').click(); await flush();
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'ClickHouse' });
+  await flush();
+  assert.equal(session.snapshot().selected.engine, 'clickhouse');
+  assert.equal(input('Driver').value, 'ClickHouse');
+  assert.equal(input('Host').value, '127.0.0.1');
+  assert.equal(input('Port').value, '8123');
+  assert.equal(input('Database').value, 'default');
+  assert.equal(input('User').value, 'default');
+  assert.ok(input('Password'));
+  button('SSH/SSL').click(); await flush();
+  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('ClickHouse SSH and TLS settings are unavailable')));
   button('Cancel').click(); await flush();
 
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'CockroachDB' });

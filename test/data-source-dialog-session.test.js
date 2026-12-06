@@ -242,10 +242,11 @@ test('51 documented provider tiers remain separate from bounded and setup-only c
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['Amazon DynamoDB','Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server',
+   ['Amazon DynamoDB','Apache Derby','ClickHouse','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server',
    'Microsoft SQL Server LocalDB','MySQL','Oracle','PostgreSQL','SQLite','Firebird']);
  assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
  assert.equal(providerFor('Amazon DynamoDB').rocketbrainDialogStatus,'dynamodb-local-only');
+  assert.equal(providerFor('ClickHouse').rocketbrainDialogStatus,'clickhouse-jdbc-central');
  assert.equal(providerFor('CockroachDB').rocketbrainDialogStatus,'cockroach-default-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');

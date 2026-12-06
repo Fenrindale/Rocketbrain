@@ -3584,6 +3584,7 @@ class RocketbrainWorkbench {
 				const derby = state.selected.engine === 'derby';
 				const cockroach = state.selected.engine === 'cockroach';
 				const firebird = state.selected.engine === 'firebird';
+				const clickhouse = state.selected.engine === 'clickhouse';
 				const dynamoDbLocal = state.selected.engine === 'dynamodb-local';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
@@ -3598,7 +3599,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -4065,15 +4066,16 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'DynamoDB Local on this computer. Test and Apply use the local endpoint. AWS Profile and cloud endpoints are not available. The console supports read-only PartiQL SELECT of observed tables.';
 						general.append(note); fields.append(general);
-					} else if (firebird) {
+					} else if (firebird || clickhouse) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
 							general.append(line); return line;
 						};
-						const driver = makeField('Driver', 'Firebird (Basic)', () => {}, 'text',
-							[{ value: 'Firebird (Basic)', label: 'Firebird (Basic)' }]);
+						const driverName = clickhouse ? 'ClickHouse' : 'Firebird (Basic)';
+						const driver = makeField('Driver', driverName, () => {}, 'text',
+							[{ value: driverName, label: driverName }]);
 						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
 						if (driverSelect) driverSelect.disabled = true;
 						row(driver);
@@ -4084,7 +4086,8 @@ class RocketbrainWorkbench {
 						const defaultMode = makeButton('default', () => {});
 						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
 						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = 'URL only and native or embedded Firebird connections are unavailable in this route.';
+						urlMode.title = clickhouse ? 'URL only is unavailable in this connection route.' :
+							'URL only and native or embedded Firebird connections are unavailable in this route.';
 						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices);
 						general.append(connectionRow);
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
@@ -4104,7 +4107,9 @@ class RocketbrainWorkbench {
 						if (urlInput) urlInput.readOnly = true;
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
+						note.textContent = clickhouse ?
+							'The HTTP JDBC connection uses a local JAR you approve. The console accepts simple SELECT of observed tables and views. Use a least-privilege database account.' :
+							'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
 						general.append(note); fields.append(general);
 					} else if (cockroach) {
 						const general = this.element('div', 'rb-datasources-general');
@@ -4311,7 +4316,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
+					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = dynamoDbLocal ? 'This local endpoint has no additional connection options.' :
 						localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
@@ -4347,7 +4352,7 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || dynamoDbLocal || customJdbc) {
+					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = dynamoDbLocal ? 'DynamoDB Local is restricted to this computer. SSH and TLS are unavailable in this route.' :
 						localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
@@ -4357,6 +4362,7 @@ class RocketbrainWorkbench {
 								'Apache Derby SSH and TLS settings are unavailable in this connection route.' : sqlServer ?
 							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
 								firebird ? 'Firebird SSH and TLS settings are unavailable in this connection route.' :
+								clickhouse ? 'ClickHouse SSH and TLS settings are unavailable in this connection route.' :
 								'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
 						} else if (cockroach) {
@@ -4390,7 +4396,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !clickhouse && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
 						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -4429,6 +4435,7 @@ class RocketbrainWorkbench {
 								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
 								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
 								firebird ? 'This Firebird Basic route shows JDBC metadata objects; schema selection is unavailable.' :
+								clickhouse ? 'The ClickHouse Explorer shows the selected database; additional database selection is unavailable.' :
 								dynamoDbLocal ? 'DynamoDB Local tables are shown in Database Explorer. Schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
@@ -4468,7 +4475,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);
-						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || firebird) {
+					} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || firebird || clickhouse) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
 						if (created) field('Driver JAR', 'jar');
 						else {
@@ -4478,7 +4485,8 @@ class RocketbrainWorkbench {
 						}
 						const browse = makeButton('Choose local JAR...', () => { void (async () => {
 							if (!await flush()) return;
-							const picked = await this.commands.executeCommand<string>(firebird ?
+							const picked = await this.commands.executeCommand<string>(clickhouse ?
+								'rocketbrain.connections.clickhousePickDriverJar' : firebird ?
 								'rocketbrain.connections.firebirdPickDriverJar' : h2 ?
 								'rocketbrain.connections.h2PickDriverJar' : hsqldb ?
 								'rocketbrain.connections.hsqldbPickDriverJar' : derby ?
@@ -4492,7 +4500,8 @@ class RocketbrainWorkbench {
 							note.textContent = h2 ?
 								'Test and Apply review the exact local H2 JDBC JAR and require approval. Driver downloads are unavailable.' : hsqldb ?
 								'Test and Apply review the exact local HSQLDB JDBC JAR and require approval. Driver downloads are unavailable.' : derby ?
-								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : firebird ?
+								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : clickhouse ?
+								'Test and Apply review the exact local ClickHouse JDBC JAR. No driver is downloaded automatically.' : firebird ?
 								'Test and Apply review the exact local Jaybird JAR. No driver is downloaded automatically.' : cockroach ?
 								'Test and Apply review the exact local PostgreSQL JDBC JAR for CockroachDB. Driver downloads are unavailable.' : sqlServer ?
 								'Test and Apply review the exact local Microsoft JDBC driver JAR and require approval. Existing profiles keep their approved JAR.' :

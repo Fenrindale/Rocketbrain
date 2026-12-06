@@ -1,0 +1,123 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { clickhouseProfile, clickhouseJdbcUrl } = require('../src/db/clickhouse-jdbc-route');
+const { createClickHouseDialogAdapter, validateClickHouseSelect, driverClass, storageKey } =
+  require('../src/db/clickhouse-dialog-adapter');
+const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { providers } = require('../src/db/data-source-provider-catalog');
+
+const jar = path.join(os.tmpdir(), 'clickhouse-jdbc-all-dependencies.jar');
+const profile = () => ({ id: randomUUID(), name: 'ClickHouse fixture', host: '127.0.0.1',
+  port: 8123, database: 'fixture', user: 'default', jar, connectionType: 'default' });
+function state() {
+  const values = new Map();
+  return { values, get: key => values.get(key),
+    async update(key, value) { values.set(key, structuredClone(value)); } };
+}
+const object = { catalog: 'fixture', schema: '', name: 'events', kind: 'TABLE' };
+const approved = async (file, requested) => ({ jar: file, driverClass: requested,
+  sha256: 'a'.repeat(64), classpathFingerprint: 'b'.repeat(64), size: 123, libraries: [] });
+
+test('ClickHouse central source creates a bounded HTTP JDBC URL without credentials', () => {
+  const provider = providers.find(row => row.name === 'ClickHouse');
+  assert.equal(provider.dialogAdapter, 'clickhouse');
+  assert.equal(clickhouseJdbcUrl(profile()), 'jdbc:clickhouse://127.0.0.1:8123/fixture');
+  for (const change of [
+    { database: 'fixture?password=leak' }, { host: 'host/escape' },
+    { connectionType: 'url-only' }, { port: 70000 }
+  ]) assert.throws(() => clickhouseProfile({ ...profile(), ...change }));
+});
+
+test('Test and Apply keep passwords transient; Connect verifies database and staleness', async () => {
+  const storage = state(), calls = [], warnings = [];
+  const run = async request => {
+    calls.push(request);
+    if (request.operation === 'catalog') return {
+      connection: { product: 'ClickHouse', catalog: 'fixture', version: '25.1' },
+      objects: [object, { ...object, catalog: 'other', schema: 'fixture', name: 'private' }], truncated: false
+    };
+    if (request.operation === 'describe') return { columns: [{ name: 'id', typeName: 'UInt64' }] };
+    if (request.sql === 'SELECT currentDatabase()')
+      return { columns: [{ name: 'currentDatabase()' }], rows: [['fixture']], truncated: false };
+    return { columns: [{ name: 'id' }], rows: [['1']], truncated: false };
+  };
+  const adapter = createClickHouseDialogAdapter({
+    state: storage, getJavaHome: () => os.tmpdir(), inspect: approved, run,
+    approve: async () => true, approveSource: async source => { warnings.push(source); return true; }
+  });
+  const draft = profile();
+  assert.equal((await adapter.test({ profile: draft, password: 'temporary' })).database, 'fixture');
+  assert.deepEqual(adapter.list(), []);
+  const saved = await adapter.save({ profile: draft });
+  assert.equal(storage.values.get(storageKey).profiles[0].approved.driverClass, driverClass);
+  assert.equal(JSON.stringify(storage.values.get(storageKey)).includes('temporary'), false);
+  const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
+  assert.deepEqual(opened.objects.map(row => row.name), ['events']);
+  const target = { profileId: saved.id, revision: saved.revision,
+    connectionId: opened.connectionId, objectIndex: 0, object: opened.objects[0] };
+  assert.equal((await adapter.objectRequest(target).load()).rows[0][0], '1');
+  assert.equal((await adapter.querySaved({ connectionId: opened.connectionId,
+    sql: 'SELECT id FROM fixture.events;' })).rows[0][0], '1');
+  assert.ok(calls.every(call => call.profile.driverClass === driverClass));
+  assert.ok(warnings[0].warning.includes('No verified TLS'));
+  adapter.closeSaved();
+  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
+    sql: 'SELECT * FROM events' }), /connection changed/);
+  adapter.dispose();
+});
+
+test('wrong selected database and unobserved or write SQL are rejected', async () => {
+  assert.equal(validateClickHouseSelect('SELECT id FROM fixture.events;', [object]),
+    'SELECT id FROM fixture.events');
+  for (const sql of ['DELETE FROM fixture.events', 'SELECT * FROM other.events',
+    'SELECT * FROM private', 'SELECT * FROM events; DROP TABLE events']) {
+    assert.throws(() => validateClickHouseSelect(sql, [object]));
+  }
+  const adapter = createClickHouseDialogAdapter({
+    state: state(), getJavaHome: () => os.tmpdir(), inspect: approved,
+    approve: async () => true, approveSource: async () => true,
+    run: async request => request.operation === 'catalog'
+      ? { connection: { product: 'ClickHouse' }, objects: [object], truncated: false }
+      : { columns: [{ name: 'currentDatabase()' }], rows: [['wrong']], truncated: false }
+  });
+  await assert.rejects(adapter.test({ profile: profile(), password: '' }), /requested database/);
+  adapter.dispose();
+});
+
+test('central Test, Apply, Cancel, and reopen preserve ClickHouse source identity', async () => {
+  const rows = new Map();
+  const mysql = { list: () => [], test() { assert.fail('MySQL backend called'); },
+    save() { assert.fail('MySQL backend called'); },
+    remove() { assert.fail('MySQL backend called'); } };
+  const adapter = {
+    list: () => [...rows.values()].map(row => structuredClone(row)),
+    normalize: clickhouseProfile,
+    async test({ profile: candidate }) { return { database: candidate.database, serverVersion: '25.1' }; },
+    async save({ profile: candidate, rememberPassword }) {
+      assert.equal(rememberPassword, false);
+      const row = { id: candidate.id, profile: clickhouseProfile(candidate), revision: randomUUID(),
+        engine: 'clickhouse', hasSavedPassword: false };
+      rows.set(row.id, row); return structuredClone(row);
+    }
+  };
+  const dialog = createDataSourceDialogSession(mysql, { engine: 'ClickHouse', clickhouseAdapter: adapter });
+  assert.equal(dialog.snapshot().selected.profile.port, 8123);
+  let view = await dialog.dispatch({ action: 'edit', values: { database: 'fixture', jar } });
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:clickhouse://127.0.0.1:8123/fixture');
+  view = await dialog.dispatch({ action: 'test', password: '' });
+  assert.equal(view.selected.test.ok, true);
+  assert.equal(rows.size, 0);
+  await dialog.dispatch({ action: 'apply' });
+  const id = [...rows.keys()][0];
+  await dialog.dispatch({ action: 'edit', values: { name: 'discarded' } });
+  assert.deepEqual(await dialog.dispatch({ action: 'cancel' }), { closed: true, applied: true });
+  const reopened = createDataSourceDialogSession(mysql, { selectedId: id, clickhouseAdapter: adapter });
+  assert.equal(reopened.snapshot().selected.engine, 'clickhouse');
+  assert.equal(reopened.snapshot().selected.profile.name, 'New ClickHouse Data Source');
+  reopened.dispose();
+});

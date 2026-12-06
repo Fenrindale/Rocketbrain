@@ -32,6 +32,7 @@ class SchemaTree {
   attachDerbySource(source) { this.derbySource = source; this.refresh(); }
   attachCockroachSource(source) { this.cockroachSource = source; this.refresh(); }
   attachFirebirdSource(source) { this.firebirdSource = source; this.refresh(); }
+  attachClickHouseSource(source) { this.clickhouseSource = source; this.refresh(); }
   attachDynamoDbLocalSource(source) { this.dynamoDbLocalSource = source; this.refresh(); }
   attachSchemaCatalog(catalog) {
     this.catalogChanges?.dispose();
@@ -434,14 +435,15 @@ class SchemaTree {
       const derby = this.derbySource?.getChildren() || [];
       const cockroach = this.cockroachSource?.getChildren() || [];
       const firebird = this.firebirdSource?.getChildren() || [];
+      const clickhouse = this.clickhouseSource?.getChildren() || [];
       const dynamoDbLocal = this.dynamoDbLocalSource?.getChildren() || [];
       const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
-        !jdbc.length && !sqlite.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length && !dynamoDbLocal.length;
+        !jdbc.length && !sqlite.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length && !clickhouse.length && !dynamoDbLocal.length;
       if (state.desktop) this.setQuickStartVisible(quickStart);
       if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...dynamoDbLocal];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -449,7 +451,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...dynamoDbLocal];
+      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal];
     }
     if (parent.kind === 'sqlite-profile') {
       const children = this.sqliteSource?.getChildren(parent) || [];
@@ -475,6 +477,7 @@ class SchemaTree {
     if (parent.kind === 'derby-profile' || parent.kind === 'derby-object') return this.derbySource?.getChildren(parent) || [];
     if (parent.kind === 'cockroach-profile' || parent.kind === 'cockroach-object') return this.cockroachSource?.getChildren(parent) || [];
     if (parent.kind === 'firebird-profile' || parent.kind === 'firebird-object') return this.firebirdSource?.getChildren(parent) || [];
+    if (parent.kind === 'clickhouse-profile' || parent.kind === 'clickhouse-object') return this.clickhouseSource?.getChildren(parent) || [];
     if (parent.kind === 'dynamodb-local-profile' || parent.kind === 'dynamodb-local-table') return this.dynamoDbLocalSource?.getChildren(parent) || [];
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
