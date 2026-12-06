@@ -3501,8 +3501,8 @@
     }
   },
   "summary": {
-    "implemented": 182,
-    "partial": 16,
+    "implemented": 181,
+    "partial": 17,
     "not-implemented": 6,
     "host-provided": 12,
     "unverified": 0,
@@ -5804,7 +5804,11 @@
       "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "Maven·Gradle 작업공간에서 프로젝트별 모델과 소스셋을 검토하고 기존 캐시를 보존한 채 새 JDT 색인으로 전환한다. 생성 소스가 동일하게 연결됐는지 확인한 뒤 전환을 확정한다.",
-      "remaining": [],
+      "remaining": [
+        "Maven importer 전용 JVM·VM 옵션과 Gradle 프로젝트별 설정을 원본과 같은 가져오기 결과로 확인해야 한다.",
+        "Eclipse 메타데이터 위치·원본 보존과 사용자 라이브러리·링크·테스트 경로 선택을 제품 화면에서 검증해야 한다.",
+        "Enterprise Clone 이후 신뢰·모델 선택·다중 모듈·첫 정의 이동·재시작을 원본과 설치본의 동일 입력으로 수락해야 한다."
+      ],
       "verification": {
         "state": "v0.156-vendor-runtime-coverage",
         "scopeProvenance": {
@@ -7857,11 +7861,26 @@
       "category": "연결·드라이버",
       "feature": "연결 복제·가져오기·공유",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "연결 프로필을 별도 ID의 편집 화면으로 복제하고 이름 충돌을 검토해 건너뛰거나 새 이름으로 가져온다. 공유 파일은 접속·세션 설정을 보존하며 자격 증명은 별도로 입력한다.",
-      "remaining": [],
+      "scope": "같은 프로젝트의 MySQL·MariaDB 데이터 소스는 별도 ID·비밀 저장 키로 복제하며, 다른 IDE에서 가져오는 단일 LOCAL XML은 자격 증명 없는 검토 초안으로 연다. 프로젝트·전역 소스와 제한된 설정 ZIP도 별도 검토한다.",
+      "remaining": [
+        "원본 DataGrip 클립보드 XML과 Rocketbrain 설치본의 Copy/Paste·Ctrl+D·Cancel·Apply를 같은 입력으로 검증해야 한다.",
+        "MySQL·MariaDB 외 공급자, 사용자 정의 드라이버·보안·고급 옵션을 포함한 소스의 복제·교환·공유는 별도 지원과 검증이 필요하다.",
+        "전역 설정 ZIP의 드라이버 설명을 실제 연결 드라이버 선택·사용 결과까지 연결하고 재시작·다른 프로젝트 이동을 검증해야 한다."
+      ],
+      "currentSourceAssessment": {
+        "status": "partial",
+        "basis": "복제·제한된 XML·전역 소스 경로는 소스와 집중 시험에 있으나 원본 DataGrip 2026.3의 직렬화 전체, 다른 공급자와 설치본 동일 입력이 수락되지 않았다.",
+        "evidence": [
+          "src/db/connection-profiles.js",
+          "src/db/data-source-dialog-session.js",
+          "src/db/datagrip-project-files.js",
+          "test/connection-profiles.test.js",
+          "test/datagrip-clipboard-import.test.js"
+        ]
+      },
       "desktop077SourceScope": {
         "status": "partial-source-wired-awaiting-original-and-installed-clicks",
         "localDataSourceTemplate": true,

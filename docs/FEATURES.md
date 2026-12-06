@@ -587,7 +587,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-012 | DataGrip | 클라우드 DB 접속·토큰 인증 범위 | 부분 구현 |
 | DG-013 | DataGrip | 초기 SQL·keep-alive·idle timeout | 구현 |
 | DG-014 | DataGrip | 연결 그룹·환경 색상 | 구현 |
-| DG-015 | DataGrip | 연결 복제·가져오기·공유 | 구현 |
+| DG-015 | DataGrip | 연결 복제·가져오기·공유 | 부분 구현 |
 | DG-016 | DataGrip | 연결·테이블 읽기 전용 보호 | 구현 |
 | DG-017 | DataGrip | introspection 대상 schema 선택 | 부분 구현 |
 | DG-018 | DataGrip | 로컬 메타데이터 cache·오프라인 재사용 | 구현 |

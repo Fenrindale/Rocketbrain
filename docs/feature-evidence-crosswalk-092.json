@@ -4,8 +4,8 @@
   "method": "Check every cited public evidence path and classify paths, not behavior. Historical installed states do not establish current same-input parity.",
   "summary": {
     "rows": 216,
-    "declaredImplemented": 182,
-    "declaredPartial": 16,
+    "declaredImplemented": 181,
+    "declaredPartial": 17,
     "declaredNotImplemented": 6,
     "declaredHostProvided": 12,
     "implementedWithDeliveryNone": 0,
@@ -3172,7 +3172,7 @@
     },
     {
       "id": "DG-015",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
