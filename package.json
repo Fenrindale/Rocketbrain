@@ -2024,6 +2024,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-java-services",
+          "title": "Services",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-java-run",
           "title": "Run",
           "icon": "media/rocketbrain.svg"
@@ -2249,13 +2254,15 @@
           "when": "rocketbrain.java.refactorPreviewActive && rocketbrain.workspaceMode != datagrip"
         }
       ],
-      "rocketbrain-db-services-panel": [
+      "rocketbrain-java-services": [
         {
           "id": "rocketbrain.java.servicesTool",
           "name": "Services",
           "type": "webview",
           "when": "rocketbrain.workspaceMode != datagrip"
-        },
+        }
+      ],
+      "rocketbrain-db-services-panel": [
         {
           "id": "rocketbrain.dbServices",
           "name": "Services",

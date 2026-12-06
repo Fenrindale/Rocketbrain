@@ -14,7 +14,7 @@
       "A bounded top-level derived SELECT can be reviewed and extracted as a CTE from SQL Refactor",
       "Two to 16 selected MySQL or MariaDB tables/views can share one guarded Confirm Drop review",
       "A bounded existing IntelliJ .iml module can join the current Java project only after JDT observes its source roots and local JARs",
-      "Java Run and Services webview providers are now declared in the packaged extension view manifest"
+      "Java Run and Services webview providers are declared consistently in the base extension and desktop profile"
     ],
     "baseline216RowStatusesChanged": 0,
     "canonicalP0PairedAccepted": 0,
