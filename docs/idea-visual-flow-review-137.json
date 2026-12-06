@@ -1,0 +1,1487 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "baselineCommit": "0fa53fc7",
+  "purpose": "Next distinct user-visible IntelliJ IDEA UI/function flows beyond the 136 priority overlay; no parity scoring.",
+  "inputs": [
+    "docs/idea-p1-traceability-gaps-131.json",
+    "docs/official-user-flow-priority-overlay-136.json",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json"
+  ],
+  "evidenceBoundary": "Official 2026.3 documentation reviewed in prior body records plus targeted owned-source search of src/, desktop/ and package.json. A missing dedicated route is not proof of absence. No installed application operated; undocumented outcomes are null.",
+  "counts": {
+    "selectedFlows": 30,
+    "referenceArticles": 30,
+    "pluginDependent": 9,
+    "core": 21,
+    "sourceAssessment": {
+      "partial-source-route": 7,
+      "no-dedicated-route-found": 22,
+      "owned-source-bounded": 1
+    },
+    "canonicalDenominatorDelta": 0,
+    "pairedInstalledAcceptedGates": 0
+  },
+  "rows": [
+    {
+      "id": "IDEA-FLOW-137-01",
+      "priorCandidateId": "IDEA-CAND-109-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Javadoc 작성·렌더링·생성",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/javadocs.html",
+        "bodySha256": "98041cd790abe0b1e8f41046cd1bf2e6ef6b885dfb1fa2e0490cfe9c164882e1",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-109.json"
+      },
+      "requirements": {
+        "entryPoint": "At a Java declaration type /** and Enter, invoke a documentation context action, or choose Tools > Generate Javadoc.",
+        "visibleSurface": "Java declaration gutter and Tools > Generate Javadoc dialog",
+        "enabledConditions": null,
+        "interaction": "Edit tags, convert comments to Markdown, toggle rendered view in the gutter and configure rendering appearance.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Documentation appears in source or rendered form, and generation creates Javadoc output.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Rendered Javadoc and gutter appearance"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "broadRequirementIds": [
+          "IDEA-008",
+          "IDEA-014"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/java/javadoc-vscode.js"
+        ],
+        "limitation": "Add Javadoc is wired; rendered/Generate Javadoc screens were not located.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare auto-comment, intention popup, Markdown conversion, rendered gutter toggle and Generate dialog. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-02",
+      "priorCandidateId": "IDEA-CAND-110-005",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "IntelliJ 프로젝트의 Eclipse 형식 내보내기",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html",
+        "bodySha256": "18f5c7398a45b5b6871900cf81d926da397031a5a07df573c8a1262cd59f38bb",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-110.json"
+      },
+      "requirements": {
+        "entryPoint": "Choose File > Export > Project to Eclipse or change a module format in Project Structure.",
+        "visibleSurface": "File > Export > Project to Eclipse and Project Structure module format",
+        "enabledConditions": null,
+        "interaction": "Select modules and output location, then inspect generated Eclipse-compatible project files.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The chosen project or module is exported for Eclipse use.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-023"
+        ],
+        "broadRequirementIds": [
+          "IDEA-071"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Export menu/dialog, module format selector, generated metadata and reopen compatibility. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-03",
+      "priorCandidateId": "IDEA-CAND-110-006",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "명령행 프로젝트·파일 열기와 커서 위치 지정",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html",
+        "bodySha256": "1270b193dd39d7e0d6326800d36d516732127d72f52f02b2c5b769fc3482bdf4",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-110.json"
+      },
+      "requirements": {
+        "entryPoint": "On Windows invoke idea64.exe with a project or file path.",
+        "visibleSurface": "Windows idea64.exe launcher followed by project/editor window",
+        "enabledConditions": null,
+        "interaction": "Optionally add --line and --column to place the caret at a specific source location.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The IDE opens the path and positions the editor caret when requested.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-026"
+        ],
+        "broadRequirementIds": [
+          "IDEA-002"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "scripts/package-desktop.ps1"
+        ],
+        "limitation": "The launcher exists; IDEA-compatible file/line arguments are unverified.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare launcher resolution, project versus file open, same/new window behavior and caret coordinates. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-04",
+      "priorCandidateId": "IDEA-CAND-111-001",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "클래스에서 상위 클래스 추출",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html",
+        "bodySha256": "762c2a5cd46385e4729287d7954a9032cb2df770a6d6916b8a10df5da3901e77",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-111.json"
+      },
+      "requirements": {
+        "entryPoint": "Open a Java class and choose Refactor > Extract > Superclass.",
+        "visibleSurface": "Refactor > Extract > Superclass dialog and preview",
+        "enabledConditions": null,
+        "interaction": "Name the superclass and select members to move from the existing class.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The new superclass is generated and the original class extends it.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-008"
+        ],
+        "broadRequirementIds": [
+          "IDEA-032",
+          "IDEA-033"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare dialog member list, package destination, preview, generated inheritance and affected references. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-05",
+      "priorCandidateId": "IDEA-CAND-112-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "디버거 스레드·변수 뷰와 사용자 렌더러 설정",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/customizing-views.html",
+        "bodySha256": "06b3309179097b5004ed5a9f304e968fd235a84c29aefe7128cd62c43e82fead",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-112.json"
+      },
+      "requirements": {
+        "entryPoint": "During a debug session right-click Frames, Threads or Variables, or open Debugger > Data Views settings.",
+        "visibleSurface": "Debug Frames/Threads context menus and Debugger > Data Views settings",
+        "enabledConditions": null,
+        "interaction": "Choose thread grouping and frame labels, sort variables, toggle auto expressions/types or add a custom renderer.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Debug views present selected runtime details and object representations.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Thread groups, frame labels, variable renderers and inline values"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-013"
+        ],
+        "broadRequirementIds": [
+          "IDEA-080",
+          "IDEA-089"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/java/debug-frames.js",
+          "src/java/debug.js"
+        ],
+        "limitation": "Frames and variables have bounded routes; Data Views settings and custom renderers were not located.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare context menus, settings dialog, grouped threads, inline/Variables values and renderer output. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-06",
+      "priorCandidateId": "IDEA-CAND-113-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "GitHub Actions workflow and action-file editing assistance",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/github-actions.html",
+        "bodySha256": "8818825e052264a001b10be5dd8c82b002554089d0d2ae37b63525c74972bc7e",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-113.json"
+      },
+      "requirements": {
+        "entryPoint": "Open a workflow under .github/workflows or an action file under .github/actions.",
+        "visibleSurface": "GitHub Actions YAML editor assistance and action-file navigation",
+        "enabledConditions": null,
+        "interaction": "Edit YAML with highlighting, inspections, completion and reference navigation; enable authoring support in Advanced Settings if needed.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The editor identifies configuration errors and offers workflow-specific completion.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "broadRequirementIds": [
+          "IDEA-041",
+          "IDEA-095"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare workflow recognition, completion, validation, navigation and Advanced Settings toggle. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-07",
+      "priorCandidateId": "IDEA-CAND-113-004",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "GitLab CI configuration editing assistance",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html",
+        "bodySha256": "46d401e76d09cabab2e10b3c6b59336bb6f03f847388dd802e22ed1479b623d8",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-113.json"
+      },
+      "requirements": {
+        "entryPoint": "Open .gitlab-ci.yml with the GitLab plugin enabled.",
+        "visibleSurface": "GitLab CI YAML editor assistance and pipeline navigation",
+        "enabledConditions": null,
+        "interaction": "Edit jobs, stages, variables and scripts using highlighting, inspections, completion and navigation.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Pipeline configuration references resolve and invalid definitions show diagnostics.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "broadRequirementIds": [
+          "IDEA-041",
+          "IDEA-095"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare CI YAML recognition, variable expressions, shell injection, completion, navigation and inspections. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-08",
+      "priorCandidateId": "IDEA-CAND-114-001",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Editor and project bookmarks with mnemonic and lists",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+        "bodySha256": "de410fa4925d5b6a4d2f565efcc1fb931ac8fe44ce532081bf2273e4cef52f74",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-114.json"
+      },
+      "requirements": {
+        "entryPoint": "Place the caret on a line or select a project item and invoke Bookmark actions.",
+        "visibleSurface": "Editor gutter mnemonic popup and View > Tool Windows > Bookmarks",
+        "enabledConditions": null,
+        "interaction": "Add anonymous or mnemonic bookmarks, organize lists, navigate, rename and delete bookmarks.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Bookmarks appear in the Bookmarks tool window and return to their saved locations.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Bookmark lists, filters, mnemonic overwrite option and tool-window location"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-001"
+        ],
+        "broadRequirementIds": [
+          "IDEA-004"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "owned-source-bounded",
+        "paths": [
+          "src/bookmarks-vscode.js",
+          "desktop/keyboard-defaults.cjs"
+        ],
+        "limitation": "Bookmarks, lists and key routes exist; placement and result parity are unverified.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare line/project bookmark actions, mnemonic popup, tool window lists and branch switching. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-09",
+      "priorCandidateId": "IDEA-CAND-114-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Make Java method or inner class static with usage updates",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html",
+        "bodySha256": "99e65c67383c8ae0247b50077cf1d8b543f8e9f3796ae1a6ebca2fd92e9ff543",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-114.json"
+      },
+      "requirements": {
+        "entryPoint": "Select a Java method or inner class and invoke Refactor > Make Static.",
+        "visibleSurface": "Refactor > Make Static dialog and usage preview",
+        "enabledConditions": null,
+        "interaction": "Set refactoring options, preview changes and apply.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Declaration and applicable callers are rewritten for static access.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-008"
+        ],
+        "broadRequirementIds": [
+          "IDEA-028",
+          "IDEA-033"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Make Static dialog, instance-state handling, preview and caller edits. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-10",
+      "priorCandidateId": "IDEA-CAND-114-004",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Replace Java constructor with factory method",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html",
+        "bodySha256": "99adebe089b812a416f946b3f6f38af8a423a569b9be3ce8ec4293f9da9ca0ed",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-114.json"
+      },
+      "requirements": {
+        "entryPoint": "Place the caret on a constructor and open its context actions.",
+        "visibleSurface": "Refactor > Replace Constructor with Factory Method dialog and preview",
+        "enabledConditions": null,
+        "interaction": "Choose Replace constructor with factory method and enter the factory name.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "A factory method is created and constructor call sites update where applicable.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-008"
+        ],
+        "broadRequirementIds": [
+          "IDEA-033",
+          "IDEA-034"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare context action, inline factory name prompt and rewritten call sites. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-11",
+      "priorCandidateId": "IDEA-CAND-115-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Presentation Assistant action and shortcut popup",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html",
+        "bodySha256": "9db4834394131910e5a73a31fd62ba5d83deefc7f5a73e7510116e6e8dd90579",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-115.json"
+      },
+      "requirements": {
+        "entryPoint": "Enable View > Appearance > Presentation Assistant.",
+        "visibleSurface": "View > Appearance > Presentation Assistant and action popup",
+        "enabledConditions": null,
+        "interaction": "Invoke IDE actions and customize popup appearance under Settings > Appearance & Behavior > Presentation Assistant.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "An on-screen popup displays the invoked action name and shortcut.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Settings > Appearance & Behavior > Presentation Assistant popup placement and style"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "Keyboard profile preview is not Presentation Assistant action popup.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare enable toggle, popup position/style and action/shortcut text after keyboard and menu actions. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-12",
+      "priorCandidateId": "IDEA-CAND-115-004",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Configurable editor and tool-window background image",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/setting-background-image.html",
+        "bodySha256": "d2dff00a4ce5849bfea1404100ac9977a630cf063fc3080bbbcfee4bb8150994",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-115.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Settings > Appearance & Behavior > Appearance > Background Image or right-click an image and choose Set Background Image.",
+        "visibleSurface": "Appearance settings or image context > Set Background Image dialog",
+        "enabledConditions": null,
+        "interaction": "Choose image, target area and display settings in the Background Image dialog.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The chosen image appears behind editor or tool-window content as configured.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Image target, placement, opacity and editor/tool-window scope"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare settings button, image context action, dialog controls and editor/tool-window result. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-13",
+      "priorCandidateId": "IDEA-CAND-115-006",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Learn tool window with interactive IDE tutorials",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html",
+        "bodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-115.json"
+      },
+      "requirements": {
+        "entryPoint": "Open View > Tool Windows > Learn or Help > Learn IDE Features.",
+        "visibleSurface": "View > Tool Windows > Learn and Help > Learn IDE",
+        "enabledConditions": null,
+        "interaction": "Start a tutorial, follow interactive steps and configure Features Trainer settings or reset progress.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The Learn tool window tracks the selected tutorial and progress.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Learn tool-window placement and lesson state"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-001"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Learn tool-window button, tutorial list, start/step UI and progress reset. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-14",
+      "priorCandidateId": "IDEA-CAND-115-008",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "TODO pattern indexing, filters and tool-window navigation",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/using-todo.html",
+        "bodySha256": "88f49cadb0995ccdabc612f9eb0ae20c7113f901b46ea7f1ff83117e5a2a403c",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-115.json"
+      },
+      "requirements": {
+        "entryPoint": "Write TODO/FIXME in code comments; open View > Tool Windows > TODO or Settings > Editor > TODO.",
+        "visibleSurface": "View > Tool Windows > TODO and Settings > Editor > TODO",
+        "enabledConditions": null,
+        "interaction": "Add patterns and filters, inspect grouped TODO items and navigate to source.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Matching comments are highlighted and listed in the TODO tool window.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Patterns, filters, grouping and TODO tool-window placement"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-001",
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-019",
+          "IDEA-038"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/db/todo-vscode.js",
+          "package.json"
+        ],
+        "limitation": "TODO route is scoped to DataGrip mode, not the IDEA source view.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare default/custom patterns, TODO window grouping/filter and item-to-source navigation. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-15",
+      "priorCandidateId": "IDEA-CAND-115-011",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "IDE runtime VM options and platform property editing",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/tuning-the-ide.html",
+        "bodySha256": "989ed9ea1f4f7940cc3dd2b85eb348fae262d8cb73fecac0c250acf02d329806",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-115.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Help > Edit Custom VM Options or Help > Edit Custom Properties.",
+        "visibleSurface": "Help > Edit Custom VM Options or Help > Edit Custom Properties",
+        "enabledConditions": null,
+        "interaction": "Edit IDE JVM or platform properties and restart as required for the change.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The IDE runtime uses the custom option/property values.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Restart prompt and reopened runtime settings"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-042",
+          "IDEA-113"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "Run-configuration vmArgs is not IDE runtime VM options editing.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Help menu entries, generated config file editor and restart/application result. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-16",
+      "priorCandidateId": "IDEA-CAND-116-001",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Screen reader, keyboard access and visual accessibility settings",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/accessibility.html",
+        "bodySha256": "36e0e6988c50f966945b12f62a5074745f5b1dd5b218264951a0596b12f4be7a",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Settings > Appearance & Behavior > Accessibility or respond to the first-run screen-reader prompt.",
+        "visibleSurface": "First-run screen-reader prompt and Settings > Appearance & Behavior > Accessibility",
+        "enabledConditions": null,
+        "interaction": "Enable screen-reader support, navigate controls by keyboard, set sound signals and adjust UI zoom/contrast.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "IDE controls expose accessible navigation and feedback according to the selected settings.",
+        "restartOrPersistence": null,
+        "viewCustomization": "UI zoom, contrast, sounds and keyboard navigation"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare first-run prompt, Accessibility page, focus order, screen-reader labels and visual controls. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-17",
+      "priorCandidateId": "IDEA-CAND-116-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Activity Monitor CPU usage window",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/activity-monitor.html",
+        "bodySha256": "1061ff044b3e48350006764eab23ca8d50f34bb0d7d247131d689eb8fd27b576",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Help > Diagnostic Tools > Activity Monitor.",
+        "visibleSurface": "Help > Diagnostic Tools > Activity Monitor window",
+        "enabledConditions": null,
+        "interaction": "Inspect CPU percentages attributed to IDE subsystems and plugins.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The Activity Monitor window sorts current consumers by CPU use.",
+        "restartOrPersistence": null,
+        "viewCustomization": "CPU sorting and diagnostic window position"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-001"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare menu path, column labels, sorting and status-bar background-process relation. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-18",
+      "priorCandidateId": "IDEA-CAND-116-005",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Local CSV/TSV Data tab with format configuration and cell editing",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/editing-csv-and-tsv-files.html",
+        "bodySha256": "d8b9971d7662d164fa35e4646ddb782cb27f94fdaf6593f3a4a3f2eee427895b",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open a CSV or TSV file and choose the Data tab at the lower left of its editor.",
+        "visibleSurface": "CSV/TSV editor lower-left Data tab and Configure CSV Format dialog",
+        "enabledConditions": null,
+        "interaction": "Set delimiter/quote/encoding in Configure CSV Format, edit table cells and extract data.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The tabular representation writes changes back to the local DSV file.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Data tab visibility, format, grid layout and cell result"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-001"
+        ],
+        "broadRequirementIds": [
+          "DG-065",
+          "DG-069",
+          "DG-072"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/db/tabular-file-vscode.js",
+          "package.json"
+        ],
+        "limitation": "CSV/TSV table route is DataGrip mode only; the IDEA lower-left Data tab was not located.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Text/Data switch, format dialog preview, editable grid, save and extract actions. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-19",
+      "priorCandidateId": "IDEA-CAND-116-006",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "IDE Scripting Console for automation scripts",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/ide-scripting-console.html",
+        "bodySha256": "e62d7c37ae4ca07c2a113cee1b56e0f38f5f6d7425ba4b92d848e7f2537adab7",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Use Find Action and choose IDE Scripting Console.",
+        "visibleSurface": "Find Action > IDE Scripting Console",
+        "enabledConditions": null,
+        "interaction": "Select a supported JSR-223 language, write a script using IDE APIs and execute it in the console.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Script output and any IDE changes appear in the console/project.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Console pane and output display"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-003"
+        ],
+        "broadRequirementIds": [
+          "IDEA-117"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Find Action route, language selector, run control and console output. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-20",
+      "priorCandidateId": "IDEA-CAND-116-007",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "User-configured LSP language server connections and status",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/language-servers.html",
+        "bodySha256": "a52230f405900e62be995bcb89b3edc51928afacde103ee269eb3a6dde9332d5",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Settings > Languages & Frameworks > Language Servers.",
+        "visibleSurface": "Settings > Languages & Frameworks > Language Servers",
+        "enabledConditions": null,
+        "interaction": "Add server command and file mappings, inspect Language Services status widget/Services and restart or disable a server.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Mapped files receive capabilities supplied by the active language server.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Configured server list, status and diagnostics"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-007",
+          "IDEA-114"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/java/index.js"
+        ],
+        "limitation": "JDT and other language engines exist; user-configured LSP server settings were not located.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Add server form, file association, status widget, Services node and restart/disable action. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-21",
+      "priorCandidateId": "IDEA-CAND-116-008",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Run/debug target environments for SSH, Docker and Compose",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/run-targets.html",
+        "bodySha256": "e26c6ac38c0672325731b262c3a1334e62a96400b9d576da60057455904747ef",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Run > Edit Configurations and select a supported run/debug configuration.",
+        "visibleSurface": "Run > Edit Configurations target selection and Run/Debug target settings",
+        "enabledConditions": null,
+        "interaction": "Add a target environment and runtime (such as JDK or Maven), then run, debug, profile or measure coverage on SSH/Docker/Compose.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The configuration launches in the chosen target and shows output in IDE tool windows.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Target dropdown and SSH/Docker/Compose target forms"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-002"
+        ],
+        "broadRequirementIds": [
+          "IDEA-073",
+          "IDEA-075",
+          "IDEA-096"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "partial-source-route",
+        "paths": [
+          "src/remote/ssh-java-debug-vscode.js",
+          "src/devcontainer/vscode.js"
+        ],
+        "limitation": "SSH/container paths exist; unified IDEA Run Targets configuration was not located.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare target selector, SSH/Docker/Compose setup, runtime mapping and run/debug/coverage result. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-22",
+      "priorCandidateId": "IDEA-CAND-116-009",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Spelling inspection, dictionaries and quick-fix popup",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/spellchecking.html",
+        "bodySha256": "4f3496d93586a6b290b0b69b32dc0da333c86c8aaf019e405d9f5b6faa1ebec6",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-116.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Settings > Editor > Natural Languages > Spelling or place the caret on a misspelled word.",
+        "visibleSurface": "Editor typo Alt+Enter and Settings > Editor > Natural Languages > Spelling",
+        "enabledConditions": null,
+        "interaction": "Use the intention menu to correct/add/ignore a word, configure dictionaries and the Spelling inspection.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Identifier, string, comment and commit-message typos are highlighted or accepted per dictionary.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Inspection highlight, dictionary scope and intention popup"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-011"
+        ],
+        "broadRequirementIds": [
+          "IDEA-038"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare underline and Alt+Enter suggestions, dictionary action, Spelling settings and inspection toggle. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-23",
+      "priorCandidateId": "IDEA-CAND-118-010",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Compiler resource-file pattern and output copy rules",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/resource-files.html",
+        "bodySha256": "9df40f0fd2527060ae54b5a6242119af30b3108feeafff0e6b3627ac78f241e0",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-118.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Settings > Build, Execution, Deployment > Compiler and inspect resource-file patterns.",
+        "visibleSurface": "Settings > Build, Execution, Deployment > Compiler resource patterns",
+        "enabledConditions": null,
+        "interaction": "Change the regular expression recognizing resources such as properties, images, XML and DTD, then build the project.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Matching non-code files are copied into the compiled output for classpath access.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Pattern list and generated output tree after build"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006",
+          "P0-SCREEN-023"
+        ],
+        "broadRequirementIds": [
+          "IDEA-014",
+          "IDEA-071"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Compiler resource pattern field, defaults, build copy behavior and classpath resource loading. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-24",
+      "priorCandidateId": "IDEA-CAND-123-002",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Flyway init and diff migration generator with preview",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/flyway.html",
+        "bodySha256": "ce7605e7ab2e87359ad3a8a38fdf5a4fc9f35a327dc3e45ba30f7ec30634a2cd",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-123.json"
+      },
+      "requirements": {
+        "entryPoint": "Add Flyway to project; use Database or Persistence tool window context menu to create migration.",
+        "visibleSurface": "Database/Persistence context > Flyway migration generator",
+        "enabledConditions": null,
+        "interaction": "Generate init/diff or empty SQL migration, select DB/model scope, preview/save as file/scratch/clipboard; optionally create Java migration/callback.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Flyway migration is generated from schema/model differences.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Init/diff dialog, schema/model scope and preview output"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-021"
+        ],
+        "broadRequirementIds": [
+          "IDEA-061",
+          "IDEA-105"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare both tool-window actions, migration preview, options and saved SQL. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-25",
+      "priorCandidateId": "IDEA-CAND-117-003",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Replace class inheritance with delegation",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html",
+        "bodySha256": "16cc4b5a2fcc42263770b2c19f195d9042e69c04717c25a5356ec61af4300c26",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-117.json"
+      },
+      "requirements": {
+        "entryPoint": "Select a Java class and choose Refactor > Replace Inheritance With Delegation.",
+        "visibleSurface": "Refactor > Replace Inheritance with Delegation dialog and preview",
+        "enabledConditions": null,
+        "interaction": "Choose parent object, new inner class name, delegated members and getter options.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The class no longer inherits directly and forwards selected behavior through the new inner class.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-008"
+        ],
+        "broadRequirementIds": [
+          "IDEA-032",
+          "IDEA-033"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare dialog parent/member choices, Preview and generated delegate/callers. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-26",
+      "priorCandidateId": "IDEA-CAND-117-004",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Project-wide Java type migration with data-flow propagation",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/type-migration.html",
+        "bodySha256": "9a7356ad47fdb62f8bfebbc10ee4d249cdfbd7826a66daf719ccad51a302c785",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-117.json"
+      },
+      "requirements": {
+        "entryPoint": "Place the caret on a Java type and choose Refactor > Type Migration.",
+        "visibleSurface": "Refactor > Type Migration dialog and preview",
+        "enabledConditions": null,
+        "interaction": "Set target type and search scope, review conversions/conflicts and apply.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Dependent variables, parameters, return types and usages migrate to compatible types.",
+        "restartOrPersistence": null,
+        "viewCustomization": null
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-008"
+        ],
+        "broadRequirementIds": [
+          "IDEA-029",
+          "IDEA-033"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Type Migration dialog, scope, conflict preview and propagated type edits. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-27",
+      "priorCandidateId": "IDEA-CAND-118-001",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Headless inspection launcher and offline Problems import",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html",
+        "bodySha256": "77f15029f627c1ec342a3417f0cf5c1ece08a958f17ff222a8493f8e2e061e06",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-118.json"
+      },
+      "requirements": {
+        "entryPoint": "From a Windows shell invoke idea64.exe inspect <project> <inspection-profile> <output> [options].",
+        "visibleSurface": "Windows idea64.exe inspect command and generated Problems report",
+        "enabledConditions": null,
+        "interaction": "Choose an inspection profile, output format and scope/verbosity; then open Code > Analyze Code > View Offline Inspection Results and select the output directory.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "A headless run writes XML, JSON or plain results and the Problems offline view loads supported reports.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Offline report import and Problems presentation"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-038",
+          "IDEA-040"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare CLI options, running-instance constraint, SDK/trust prerequisites and offline import dialog/result. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-28",
+      "priorCandidateId": "IDEA-CAND-118-004",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Per-SDK external documentation URL and local archive configuration",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/configure-sdk-documentation.html",
+        "bodySha256": "c11c405e064239e6f286cf4120f16d4aafc79e6b14d4c28ed705aafd834fd3c5",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-118.json"
+      },
+      "requirements": {
+        "entryPoint": "Open File > Project Structure > SDKs and select an SDK's Documentation Path tab.",
+        "visibleSurface": "File > Project Structure > SDKs > Documentation Paths",
+        "enabledConditions": null,
+        "interaction": "Add an external documentation URL or a downloaded local documentation directory/archive, then apply.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Quick or external documentation resolves against the selected SDK reference.",
+        "restartOrPersistence": null,
+        "viewCustomization": "SDK documentation list and Add URL/archive chooser"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-023"
+        ],
+        "broadRequirementIds": [
+          "IDEA-008",
+          "IDEA-042"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Project Structure tabs, add URL/path actions, precedence and documentation popup/browser outcome. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-29",
+      "priorCandidateId": "IDEA-CAND-118-008",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "Jakarta Data repository and JDQL editor assistance",
+      "distribution": "plugin-dependent",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html",
+        "bodySha256": "d8d7fadc7997b9cc86f1063e0c189a7afce78f8bb97ab86a5f177dd3584e127c",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-118.json"
+      },
+      "requirements": {
+        "entryPoint": "Enable Jakarta EE: Data plugin; choose Jakarta EE > Data in New Project wizard or add dependencies to an existing build.",
+        "visibleSurface": "Jakarta Data repository editor and JDQL navigation/completion",
+        "enabledConditions": null,
+        "interaction": "Create a repository interface from Project > New > Java Class, annotate it and edit derived methods or JDQL; import build changes with Ctrl+Shift+O.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "Repository methods receive completion/validation and may run in JPA Console.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Repository gutter and JDQL editor assists"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-011",
+          "P0-SCREEN-021"
+        ],
+        "broadRequirementIds": [
+          "IDEA-060",
+          "IDEA-062",
+          "IDEA-068"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "No dedicated route was located in the targeted owned-source search; this is not proof of absence.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare plugin gate, wizard dependency choices, New Class popup, JDQL diagnostics and JPA Console. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    },
+    {
+      "id": "IDEA-FLOW-137-30",
+      "priorCandidateId": "IDEA-CAND-119-002",
+      "product": "IntelliJ IDEA",
+      "referenceVersion": "2026.3",
+      "title": "IDE boot Java runtime selector separate from project SDK",
+      "distribution": "core",
+      "official": {
+        "url": "https://www.jetbrains.com/help/idea/2026.3/switching-boot-jdk.html",
+        "bodySha256": "d1daca94a219b3f0323551d3d5a9ba1bee6490da8546040bcb6e81f77f1bda84",
+        "reviewedRecord": "docs/idea-official-body-review-addendum-119.json"
+      },
+      "requirements": {
+        "entryPoint": "Open Help > Find Action and choose Choose Boot Java Runtime for the IDE.",
+        "visibleSurface": "Help > Find Action > Choose Boot Java Runtime",
+        "enabledConditions": null,
+        "interaction": "Select a listed runtime, Add Custom Runtime/JDK or Use Default Runtime, then confirm restart.",
+        "cancelOutcome": null,
+        "errorOutcome": null,
+        "successOutcome": "The IDE restarts on the selected boot runtime, separately from project JDK.",
+        "restartOrPersistence": null,
+        "viewCustomization": "Boot runtime chooser and restart result distinct from project SDK"
+      },
+      "traceability": {
+        "adjacentP0Ids": [
+          "P0-SCREEN-006"
+        ],
+        "broadRequirementIds": [
+          "IDEA-042",
+          "IDEA-113"
+        ],
+        "dedupeDecision": "distinct-operation-adjacent-to-broad-P0",
+        "sameAs136PriorityFlow": false,
+        "canonicalDenominatorDelta": 0
+      },
+      "currentSource": {
+        "assessment": "no-dedicated-route-found",
+        "paths": [],
+        "limitation": "Java engine JDK setup is not the IDE boot runtime selector.",
+        "evidenceKind": "targeted-static-owned-source-only"
+      },
+      "installedProof": {
+        "original": "not-observed",
+        "rocketbrain": "not-observed",
+        "pairedSameInputAccepted": false
+      },
+      "nextPairedInput": "Compare Find Action result, runtime dialog, custom/default branches, restart and runtime persistence. Inspect entry position, popup, cancellation, error, success and reopening/restart separately; mark undocumented outcomes unknown until observed."
+    }
+  ]
+}
