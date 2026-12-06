@@ -32,7 +32,7 @@ function patchSourceGroup(source) {
     `if (e.affectsConfiguration('${placementKey}')) {`,
     `if (e.affectsConfiguration('${placementKey}') || e.affectsConfiguration('${widthKey}')) {`);
   result = replaceUnique(result,
-    `\tprivate get tabsAtBottom(): boolean {\n\t\treturn this.groupsView.partOptions.showTabs === 'multiple' &&\n\t\t\tthis.tabPlacementConfiguration.getValue<string>('${placementKey}') === 'bottom';\n\t}`, 
+    `\tprivate get tabsAtBottom(): boolean {\n\t\treturn this.groupsView.partOptions.showTabs === 'multiple' &&\n\t\t\tthis.tabPlacementConfiguration.getValue<string>('${placementKey}') === 'bottom';\n\t}`,
     `\tprivate get tabsAtBottom(): boolean {\n\t\treturn this.groupsView.partOptions.showTabs === 'multiple' &&\n\t\t\tthis.tabPlacementConfiguration.getValue<string>('${placementKey}') === 'bottom';\n\t}\n\n\tprivate get tabsAtSide(): 'left' | 'right' | undefined {\n\t\tif (this.groupsView.partOptions.showTabs !== 'multiple') {\n\t\t\treturn undefined;\n\t\t}\n\t\tconst placement = this.tabPlacementConfiguration.getValue<string>('${placementKey}');\n\t\treturn placement === 'left' || placement === 'right' ? placement : undefined;\n\t}`);
   result = replaceUnique(result,
     '\t\treturn this.tabsAtBottom ? { total: height.total, offset: 0 } : height;',
@@ -79,7 +79,7 @@ function patchSourceTabs(source) {
     `\t\t\thorizontal: this.getTabsScrollbarVisibility(),\n\t\t\thorizontalScrollbarSize: this.getTabsScrollbarSizing(),\n\t\t\tvertical: ScrollbarVisibility.Hidden,\n\t\t\tscrollYToX: true,`,
     `\t\t\thorizontal: this.tabsAreVertical ? ScrollbarVisibility.Hidden : this.getTabsScrollbarVisibility(),\n\t\t\thorizontalScrollbarSize: this.getTabsScrollbarSizing(),\n\t\t\tvertical: this.tabsAreVertical ? this.getTabsScrollbarVisibility() : ScrollbarVisibility.Hidden,\n\t\t\tverticalScrollbarSize: this.getTabsScrollbarSizing(),\n\t\t\tscrollYToX: !this.tabsAreVertical,`);
   result = replaceUnique(result,
-    `\t\t\tif (e.scrollLeftChanged) {\n\t\t\t\tscrollable.scrollLeft = e.scrollLeft;\n\t\t\t\tthis.updateConnectedTabClipping(e.scrollLeft);\n\t\t\t}`, 
+    `\t\t\tif (e.scrollLeftChanged) {\n\t\t\t\tscrollable.scrollLeft = e.scrollLeft;\n\t\t\t\tthis.updateConnectedTabClipping(e.scrollLeft);\n\t\t\t}`,
     `\t\t\tif (this.tabsAreVertical) {\n\t\t\t\tif (e.scrollTopChanged) { scrollable.scrollTop = e.scrollTop; }\n\t\t\t} else if (e.scrollLeftChanged) {\n\t\t\t\tscrollable.scrollLeft = e.scrollLeft;\n\t\t\t\tthis.updateConnectedTabClipping(e.scrollLeft);\n\t\t\t}`);
   result = replaceUnique(result,
     `\t\t\thorizontalScrollbarSize: this.getTabsScrollbarSizing()\n\t\t});`,
