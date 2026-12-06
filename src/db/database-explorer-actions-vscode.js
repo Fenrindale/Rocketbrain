@@ -169,7 +169,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return execute('rocketbrain.connections.selectSchema', item);
   }
   const disconnectSource = item => sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
-  const removeSource = item => sourceCommand(item, 'rocketbrain.connections.remove');
+  const removeSource = item => sourceCommand(item ?? database.selectedDatabaseExplorerItem?.(),
+    'rocketbrain.connections.remove');
   async function newConsole(item) {
     const context = capture(item);
     trusted();

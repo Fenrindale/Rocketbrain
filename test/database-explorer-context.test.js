@@ -927,6 +927,34 @@ test('Explorer source management preserves the exact saved profile selection', a
   await assert.rejects(f.actions.connectSource(f.schema), /correct Database Explorer node/);
 });
 
+test('Database Explorer Delete removes only the focused saved source through its confirmation command', async () => {
+  const bindings = manifest.contributes.keybindings.filter(binding => binding.key === 'delete' &&
+    binding.when.includes('focusedView == rocketbrain.databases'));
+  const remove = bindings.find(binding => binding.command === commands.removeSource);
+  const drop = bindings.find(binding => binding.command === commands.drop);
+  assert.ok(remove?.when.includes('rocketbrain.db.explorer.profileSelected'));
+  assert.ok(remove?.when.includes('listFocus') && remove?.when.includes('!inputFocus'));
+  assert.ok(!remove.when.includes('rocketbrain.mysqlConnected'));
+  assert.ok(drop?.when.includes('rocketbrain.databaseDroppableSelected'));
+
+  const f = fixture({ desktop: true });
+  f.database.selectedDatabaseExplorerItem = () => f.saved;
+  const context = { subscriptions: [] };
+  registerDatabaseExplorerActions(context, f.vscode, { database: f.database, dbConnections: f.dbConnections });
+  await f.registered.get(commands.removeSource)();
+  assert.deepEqual(f.calls, [['rocketbrain.connections.remove', f.saved]]);
+  f.state.mysql = false;
+  await f.registered.get(commands.removeSource)();
+  assert.deepEqual(f.calls[1], ['rocketbrain.connections.remove', f.saved]);
+  f.state.mysql = true;
+  f.database.selectedDatabaseExplorerItem = () => f.tableNode;
+  await f.registered.get(commands.removeSource)();
+  assert.match(f.errors.at(-1), /correct Database Explorer node/);
+  assert.equal(f.calls.length, 2);
+  context.subscriptions[0].dispose();
+  f.tree.dispose();
+});
+
 test('Explorer diagram submenu and shortcuts route the focused table to editor or popup', async () => {
   const f = fixture();
   f.database.selectedDatabaseExplorerItem = () => f.tableNode;
