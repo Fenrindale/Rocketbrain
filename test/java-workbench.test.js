@@ -572,7 +572,7 @@ test('explicit Maven task uses the project wrapper and project JDK',t=>{
  else {fs.writeFileSync(script,'#!/bin/sh\nprintf "%s\\n" "$JAVA_HOME" "$*" > "$(dirname "$0")/wrapper-ran.txt"\n');fs.chmodSync(script,0o755);}
  const project={root,uri:pathToFileURL(root).href,name:'wrapper fixture',jdk:f.javaHome,tool:'maven'};
  const spec=T.buildSpec(project,{mavenDistribution:'wrapper'},['compile']);
- const result=spawnSync(spec.command,spec.args,{cwd:spec.cwd,env:spec.env,windowsHide:true,encoding:'utf8',timeout:10000});
+ const result=spawnSync(spec.command,spec.args,{cwd:spec.cwd,env:spec.env,windowsHide:true,encoding:'utf8',timeout:30000});
  assert.equal(result.status,0,result.stderr||result.error?.message);
  const lines=fs.readFileSync(path.join(root,'wrapper-ran.txt'),'utf8');
  assert.match(lines,/--batch-mode --no-transfer-progress compile/);

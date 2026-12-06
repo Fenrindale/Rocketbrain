@@ -9,7 +9,7 @@ const { storagePaths, migrateLegacyScratchFiles } = require('../src/java/scratch
 const { registerJavaUtilities } = require('../src/java/utilities-vscode');
 
 async function fixture(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-global-scratch-'));
+  const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rb-global-scratch-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const globalRoot = path.join(root, 'global');
   const workspaceA = path.join(root, 'workspace-a');

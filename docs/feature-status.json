@@ -8,7 +8,8 @@
     "status": "requirements-census-and-installed-pairing-incomplete",
     "baselineRowsAreBroadGroups": true,
     "implementedRowsWithOriginalParityVerified": 0,
-    "ideaOfficialTopicsWithoutRecordedBodyReview": 992,
+    "ideaOfficialTopicsWithBodyReviewRecord": 1275,
+    "ideaOfficialTopicsOriginalInstalledAccepted": 0,
     "datagripNewIndependentFlowCandidates": 75,
     "officialSpecificContractProposalsNotAccepted": 105,
     "canonicalP0Screens": 46,
@@ -32,12 +33,14 @@
     "focusedSourceTestsPassed": 83,
     "focusedSourceTestsSkipped": 1,
     "managedConsoleLive": { "mariadbPassed": 1, "mysqlPassed": 1, "scope": "managed SQL file, query, split/preview and workbench restart" },
+    "enterpriseHeadlessLive": { "cloneAndJavaContinuationPassed": 1, "managedJdtIndexPassed": 1, "trackedJavaFiles": 670, "reviewedGradleMembers": 3, "installedGuiAccepted": 0 },
     "baseline216RowStatusesChanged": 0,
     "pairedOriginalAndInstalledAccepted": 0,
     "installedPackageProduced": false,
     "evidence": ["docs/datagrip-view-options-saved-providers-source-149.md",
       "docs/project-scratches-and-consoles-source-149.md", "docs/java-global-scratch-source-150.md",
-      "docs/source-149-managed-console-live-20261206.md", "docs/census-closure-status-151.md"]
+      "docs/source-149-managed-console-live-20261206.md", "docs/source-149-enterprise-headless-20261206.md",
+      "docs/census-closure-status-151.md"]
   },
   "desktop01480SourceCandidate": {
     "date": "2026-12-06",
