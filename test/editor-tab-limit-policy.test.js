@@ -87,9 +87,9 @@ test('Close unchanged follows opening order even after the oldest tab is activat
   assert.deepEqual(closed, [{ editors: [a], options: { preserveFocus: true } }]);
 });
 
-test('overflow keeps dirty, sticky, pinned, and newly opened tabs even when count remains above limit', async () => {
+test('overflow keeps dirty, sticky and newly opened tabs but closes an ordinary non-preview tab', async () => {
   const closed = [];
-  const a = editor('dirty', true), b = editor('sticky'), c = editor('pinned'), d = editor('new');
+  const a = editor('dirty', true), b = editor('sticky'), c = editor('ordinary non-preview'), d = editor('new');
   const group = { id: 8, isSticky: entry => entry === b, isPinned: entry => entry === c,
     async closeEditors(entries) { closed.push(...entries); } };
   const Observer = patchedObserver();
@@ -98,7 +98,7 @@ test('overflow keeps dirty, sticky, pinned, and newly opened tabs even when coun
   await observer.doEnsureOpenedEditorsLimit(1,
     [d, c, b, a].map(entry => ({ groupId: group.id, editor: entry })),
     { groupId: group.id, editor: d });
-  assert.deepEqual(closed, []);
+  assert.deepEqual(closed, [c]);
 });
 
 test('a modified oldest tab still counts toward the limit and a clean tab closes', async () => {
@@ -148,6 +148,22 @@ test('opening order survives observer serialization and a later tab receives the
   assert.equal(restored.rocketbrainOpenedSequence, 4);
   await restored.doEnsureOpenedEditorsLimit(3,
     [a, d, c, b].map(entry => ({ groupId: group.id, editor: entry })),
+    { groupId: group.id, editor: d });
+  assert.deepEqual(closed, [a]);
+});
+
+test('legacy observer state without opening order closes the least recent tab first', async () => {
+  const closed = [];
+  const a = editor('A'), b = editor('B'), c = editor('C'), d = editor('D');
+  const entries = [a, b, c, d];
+  const group = { id: 12, isSticky: () => false, getEditorByIndex: index => entries[index],
+    async closeEditors(items) { closed.push(...items); } };
+  const Observer = patchedObserver();
+  const restored = new Observer('close-unchanged', group);
+  restored.deserialize({ entries: [c, b, a].map(entry => ({ groupId: group.id, index: entries.indexOf(entry) })) });
+  restored.ensureKey(group, d);
+  await restored.doEnsureOpenedEditorsLimit(3,
+    [d, c, b, a].map(entry => ({ groupId: group.id, editor: entry })),
     { groupId: group.id, editor: d });
   assert.deepEqual(closed, [a]);
 });

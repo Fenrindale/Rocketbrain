@@ -45,9 +45,6 @@ function patchSource(source) {
     '\t\tconst leastRecentlyClosableEditors = closeOrder.filter(({ editor, groupId }) => {\n\t\t\tif ((editor.isDirty() && !editor.isSaving()) || editor.hasCapability(EditorInputCapabilities.Scratchpad)) {\n\t\t\t\treturn false; // not dirty editors (unless in the process of saving) or scratchpads',
     '\t\tconst leastRecentlyClosableEditors = closeOrder.filter(({ editor, groupId }) => {\n\t\t\tif (editor.isDirty() || editor.hasCapability(EditorInputCapabilities.Scratchpad)) {\n\t\t\t\treturn false; // never close dirty editors or scratchpads');
   result = replaceUnique(result,
-    'if (this.editorGroupsContainer.getGroup(groupId)?.isSticky(editor)) {\n\t\t\t\treturn false; // never sticky editors',
-    'if (this.editorGroupsContainer.getGroup(groupId)?.isSticky(editor) || this.editorGroupsContainer.getGroup(groupId)?.isPinned(editor)) {\n\t\t\t\treturn false; // never sticky or pinned editors');
-  result = replaceUnique(result,
     '\t\t\t\treturn { groupId, index };',
     '\t\t\t\treturn { groupId, index, openedOrder: this.rocketbrainOpenedOrder.get(this.keyMap.get(groupId)?.get(editor)!) };');
   result = replaceUnique(result,
@@ -62,6 +59,10 @@ function patchSource(source) {
     '\t\t\t}\n\t\t\tmapValues.push([editorIdentifier, editorIdentifier]);');
   result = replaceUnique(result,
     '\t\tthis.mostRecentEditorsMap.fromJSON(mapValues);\n\t}',
+    '\t\tif (serialized.entries.some(entry => !Number.isSafeInteger(entry.openedOrder) || entry.openedOrder! <= 0)) {\n' +
+    '\t\t\tlet legacyOrder = mapValues.length;\n' +
+    '\t\t\tfor (const [identifier] of mapValues) this.rocketbrainOpenedOrder.set(identifier, legacyOrder--);\n' +
+    '\t\t}\n' +
     '\t\tthis.mostRecentEditorsMap.fromJSON(mapValues);\n' +
     '\t\tlet highestOpenedOrder = 0;\n' +
     '\t\tfor (const [identifier] of mapValues) {\n' +
@@ -80,9 +81,6 @@ function patchCompiled(source) {
     'r=this.rocketbrainLimitOrder(n).filter(({editor:l,groupId:u})=>!(l.isDirty()&&!l.isSaving()',
     'r=this.rocketbrainLimitOrder(n).filter(({editor:l,groupId:u})=>!(l.isDirty()');
   result = replaceUnique(result,
-    'this.editorGroupsContainer.getGroup(u)?.isSticky(l)))',
-    'this.editorGroupsContainer.getGroup(u)?.isSticky(l)||this.editorGroupsContainer.getGroup(u)?.isPinned(l)))');
-  result = replaceUnique(result,
     'if(l!==-1)return{groupId:r,index:l}',
     'if(l!==-1)return{groupId:r,index:l,openedOrder:this.rocketbrainOpenedOrder?.get(this.keyMap.get(r)?.get(n))}');
   result = replaceUnique(result,
@@ -93,7 +91,7 @@ function patchCompiled(source) {
     'let c=this.ensureKey(r,a);Number.isSafeInteger(o)&&o>0&&(this.rocketbrainOpenedOrder.set(c,o),this.rocketbrainOpenedSequence=Math.max(this.rocketbrainOpenedSequence,o));t.push([c,c])');
   result = replaceUnique(result,
     'this.mostRecentEditorsMap.fromJSON(t)}',
-    'this.mostRecentEditorsMap.fromJSON(t);let highest=0;for(const[key]of t)highest=Math.max(highest,this.rocketbrainOpenedOrder.get(key)??0);this.rocketbrainOpenedSequence=highest}');
+    'if(e.entries.some(({openedOrder:o})=>!Number.isSafeInteger(o)||o<=0)){let order=t.length;for(const[key]of t)this.rocketbrainOpenedOrder.set(key,order--)}this.mostRecentEditorsMap.fromJSON(t);let highest=0;for(const[key]of t)highest=Math.max(highest,this.rocketbrainOpenedOrder.get(key)??0);this.rocketbrainOpenedSequence=highest}');
   const anchor = 'm9=I([m(1,Dt),m(2,fe)],m9);';
   const hook = `(()=>{\n` +
     `  const nativeEnsure=m9.prototype.ensureKey;\n` +

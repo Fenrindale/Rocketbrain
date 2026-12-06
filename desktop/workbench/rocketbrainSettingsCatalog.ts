@@ -194,7 +194,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Display file type icons in editor tabs.' },
 		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox',
 			description: 'Reuse a preview tab while browsing files.' },
-		{ key: 'workbench.editor.limit.value', label: 'Tab limit', kind: 'number', source: 'application',
+		{ key: 'workbench.editor.limit.value', label: 'Tab limit', kind: 'number',
 			section: 'Closing Policy', min: 1, max: 10000,
 			description: 'Maximum number of ordinary tabs in each editor group.' },
 		{ key: 'rocketbrain.workbench.editorTabLimitPolicy', label: 'When tabs exceed the limit',

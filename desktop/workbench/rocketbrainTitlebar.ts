@@ -16373,7 +16373,17 @@ class RocketbrainWorkbench {
 				};
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
+				const workspaceOverride = fieldTarget === ConfigurationTarget.USER &&
+					(inspected?.workspaceValue !== undefined ||
+						field.key === 'workbench.editor.limit.value' &&
+							['workbench.editor.limit.enabled', 'workbench.editor.limit.perEditorGroup',
+								'workbench.editor.limit.excludeDirty', 'workbench.editor.showTabs']
+								.some(key => configuration.inspect(key)?.workspaceValue !== undefined) ||
+						field.key === 'rocketbrain.workbench.editorTabPlacement' &&
+							configuration.inspect('workbench.editor.showTabs')?.workspaceValue !== undefined);
+				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' :
+					workspaceOverride
+						? `${field.description || ''} Current project overrides this setting.` : field.description;
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
@@ -16566,30 +16576,32 @@ class RocketbrainWorkbench {
 						'workbench.editor.limit.excludeDirty', 'workbench.editor.limit.value',
 						'workbench.editor.showTabs'] as const;
 					const limitValues = [true, false, value,
-						selectedTabLimit === 1 || selectedTabPlacement === 'none' ? 'none' : 'multiple'] as const;
-					const oldEnabled = configuration.inspect(enabledKey)?.userValue;
-					const oldValues = limitKeys.map(key => configuration.inspect(key)?.userValue);
+						value === 1 || selectedTabPlacement === 'none' ? 'none' : 'multiple'] as const;
+					const previousValue = (key: string) => draft.target === ConfigurationTarget.WORKSPACE
+						? configuration.inspect(key)?.workspaceValue : configuration.inspect(key)?.userValue;
+					const oldEnabled = previousValue(enabledKey);
+					const oldValues = limitKeys.map(previousValue);
 					const completed: number[] = [];
 					let disabled = false;
 					try {
-						await configuration.updateValue(enabledKey, false, ConfigurationTarget.USER);
+						await configuration.updateValue(enabledKey, false, draft.target);
 						disabled = true;
 						for (let i = 0; i < limitKeys.length; i++) {
-							await configuration.updateValue(limitKeys[i], limitValues[i], ConfigurationTarget.USER);
+							await configuration.updateValue(limitKeys[i], limitValues[i], draft.target);
 							completed.push(i);
 						}
-						await configuration.updateValue(enabledKey, true, ConfigurationTarget.USER);
+						await configuration.updateValue(enabledKey, true, draft.target);
 					} catch (error) {
 						if (disabled) {
-							try { await configuration.updateValue(enabledKey, false, ConfigurationTarget.USER); }
+							try { await configuration.updateValue(enabledKey, false, draft.target); }
 							catch (rollbackError) { throw new Error(`Tab limit could not be disabled for restoration: ${String(rollbackError)}; original error: ${String(error)}`); }
 						}
 						for (const i of completed.reverse()) {
-							try { await configuration.updateValue(limitKeys[i], oldValues[i], ConfigurationTarget.USER); }
+							try { await configuration.updateValue(limitKeys[i], oldValues[i], draft.target); }
 							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
 						}
 						if (disabled) {
-							try { await configuration.updateValue(enabledKey, oldEnabled, ConfigurationTarget.USER); }
+							try { await configuration.updateValue(enabledKey, oldEnabled, draft.target); }
 							catch (rollbackError) { throw new Error(`Tab limit could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
 						}
 						throw error;

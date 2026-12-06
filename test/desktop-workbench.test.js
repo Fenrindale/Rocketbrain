@@ -1604,6 +1604,39 @@ test('failed tab limit write restores the earlier core settings without enforcin
   assert.ok(dialog());
 });
 
+test('Editor Tabs limit edits the current project override at workspace scope', async () => {
+  const defaults = new Map([
+    ['workbench.editor.limit.value', 10], ['workbench.editor.limit.enabled', true],
+    ['workbench.editor.limit.perEditorGroup', true], ['workbench.editor.limit.excludeDirty', false],
+    ['workbench.editor.showTabs', 'multiple'], ['rocketbrain.workbench.editorTabPlacement', 'top'],
+  ]);
+  const user = new Map(), workspace = new Map([['workbench.editor.limit.value', 2]]), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key), workspaceValue: workspace.get(key) }),
+    getValue: key => workspace.get(key) ?? user.get(key) ?? defaults.get(key),
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]);
+      const values = target === 5 ? workspace : user;
+      if (value === undefined) values.delete(key); else values.set(key, value);
+    },
+  };
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  assert.equal(field('Tab limit').value, '10');
+  const scope = field('Settings scope'); scope.value = '5'; scope.listeners.get('change')();
+  assert.equal(field('Tab limit').value, '2');
+  field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.equal(workspace.get('workbench.editor.limit.value'), 3);
+  assert.equal(user.has('workbench.editor.limit.value'), false);
+  assert.ok(writes.every(([, , target]) => target === 5));
+});
+
 test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {
   const defaults = new Map([
     ['editor.autoClosingBrackets', 'languageDefined'],
