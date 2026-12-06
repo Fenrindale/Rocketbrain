@@ -9,10 +9,11 @@ const { reviewNewModule, createNewModule } = require('../src/java/new-module-cor
 const { verifiedModuleGraph } = require('../src/java/workbench-model');
 
 async function fixture(t, files) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-new-module-'));
+  const parent = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(parent, 'rb-new-module-'));
   t.after(async () => {
     const resolved = await fs.realpath(root);
-    if (path.dirname(resolved) !== await fs.realpath(os.tmpdir()) ||
+    if (path.dirname(resolved) !== parent ||
         !path.basename(resolved).startsWith('rb-new-module-') ||
         (await fs.lstat(resolved)).isSymbolicLink()) throw Error('Unsafe fixture cleanup.');
     await fs.rm(resolved, { recursive: true, force: true });
