@@ -818,7 +818,7 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 		: nativeMenuItems(menu))
 	.filter(item => menu !== MenuId.MenubarFileMenu ||
 		('submenu' in item || !['workbench.action.files.newUntitledFile',
-			'workbench.action.files.openFolder'].includes(item.command.id)))
+			'workbench.action.files.openFolder', 'workbench.action.closeFolder'].includes(item.command.id)))
 	.filter(item => menu !== MenuId.MenubarViewMenu ||
 		(!nativeViewToolGroups.has(item.group ?? '') &&
 			('submenu' in item || item.command.id !== 'workbench.action.openView')))
@@ -1051,6 +1051,17 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Project from Version Control…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 1,
 		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'New Project…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 0,
+		when: ContextKeyExpr.greater('workspaceFolderCount', 0),
+		command: { id: 'rocketbrain.desktop.closeProject', title: 'Close Project' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 1,
+		when: ContextKeyExpr.and(ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+			ContextKeyExpr.greater('workspaceFolderCount', 0)),
+		command: { id: 'rocketbrain.desktop.closeAllProjects', title: 'Close All Projects' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 2,
+		when: ContextKeyExpr.and(ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+			ContextKeyExpr.greater('workspaceFolderCount', 0)),
+		command: { id: 'rocketbrain.desktop.closeOtherProjects', title: 'Close Other Projects' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_properties', order: 0,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 		submenu: filePropertiesMenu, title: 'File Properties' } },
@@ -1381,6 +1392,9 @@ class RocketbrainWorkbench {
 	private closeToolWindowMenu: (() => void) | undefined;
 	private readonly databaseViewOptionHeaders = new WeakSet<HTMLElement>();
 	private databaseViewOptionsRequest = 0;
+	private projectModeChannel: BroadcastChannel | undefined;
+	private readonly projectModeQueries = new Map<string, (mode?: WorkspaceMode) => void>();
+	private projectModeQuerySequence = 0;
 	private closeToolbarMenu: (() => void) | undefined;
 	private closeMainGearMenu: (() => void) | undefined;
 	private closeJavaGutterMenu: (() => void) | undefined;
@@ -1445,6 +1459,17 @@ class RocketbrainWorkbench {
 		} });
 		this.zenModeActive = this.context.getContextKeyValue('inZenMode') === true;
 		const window = this.root.ownerDocument.defaultView!;
+		try {
+			if (window.BroadcastChannel) {
+				this.projectModeChannel = new window.BroadcastChannel('rocketbrain.project-window-mode.v1');
+				this.projectModeChannel.onmessage = event => this.onProjectModeMessage(event.data);
+				this.disposables.add({ dispose: () => {
+					for (const resolve of this.projectModeQueries.values()) resolve();
+					this.projectModeChannel?.close();
+					this.projectModeChannel = undefined;
+				} });
+			}
+		} catch { /* Multi-window close requires live mode verification. */ }
 		let layoutStorage: Storage | undefined;
 		try {
 			layoutStorage = window.localStorage;
@@ -1954,6 +1979,12 @@ class RocketbrainWorkbench {
 			() => this.switchAdjacentProjectWindow(-1)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchProjectWindow',
 			() => this.pickProjectWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeProject',
+			() => this.closeCurrentProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeAllProjects',
+			() => this.closeProjectWindows(true)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeOtherProjects',
+			() => this.closeProjectWindows(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.mode', () =>
@@ -7987,6 +8018,77 @@ class RocketbrainWorkbench {
 	private async openProjectWindows(): Promise<IOpenedMainWindow[]> {
 		return (await this.nativeHost.getWindows({ includeAuxiliaryWindows: false }))
 			.filter(window => !!window.workspace);
+	}
+
+	private onProjectModeMessage(message: unknown): void {
+		if (!message || typeof message !== 'object') return;
+		const candidate = message as { kind?: string; nonce?: string; targetWindowId?: number;
+			windowId?: number; mode?: WorkspaceMode };
+		if (typeof candidate.nonce !== 'string') return;
+		if (candidate.kind === 'request' && candidate.targetWindowId === this.nativeHost.windowId && !this.disposed) {
+			this.projectModeChannel?.postMessage({ kind: 'response', nonce: candidate.nonce,
+				windowId: this.nativeHost.windowId, mode: this.currentMode() });
+		} else if (candidate.kind === 'response' && typeof candidate.windowId === 'number' &&
+			(candidate.mode === 'java' || candidate.mode === 'database')) {
+			this.projectModeQueries.get(`${candidate.nonce}:${candidate.windowId}`)?.(candidate.mode);
+		}
+	}
+
+	private queryProjectWindowMode(windowId: number): Promise<WorkspaceMode | undefined> {
+		if (!this.projectModeChannel) return Promise.resolve(undefined);
+		const nonce = `${this.nativeHost.windowId}:${++this.projectModeQuerySequence}`;
+		const key = `${nonce}:${windowId}`;
+		return new Promise(resolve => {
+			const ownerWindow = this.root.ownerDocument.defaultView!;
+			const timeout = ownerWindow.setTimeout(() => finish(undefined), 300);
+			const finish = (mode?: WorkspaceMode): void => {
+				ownerWindow.clearTimeout(timeout);
+				this.projectModeQueries.delete(key);
+				resolve(mode);
+			};
+			this.projectModeQueries.set(key, finish);
+			try {
+				this.projectModeChannel?.postMessage({ kind: 'request', nonce, targetWindowId: windowId });
+			} catch { finish(undefined); }
+		});
+	}
+
+	private async closeCurrentProject(): Promise<boolean> {
+		if (Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return false;
+		await this.commands.executeCommand('workbench.action.closeFolder');
+		return true;
+	}
+
+	private async closeProjectWindows(includeCurrent: boolean): Promise<boolean> {
+		if (this.currentMode() !== 'java' ||
+			Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return false;
+		const currentId = this.nativeHost.windowId;
+		const others = (await this.openProjectWindows()).filter(window => window.id !== currentId);
+		if (!includeCurrent && !others.length) return false;
+		let closedAny = false;
+		let unverified = false;
+		for (const window of others) {
+			const mode = await this.queryProjectWindowMode(window.id);
+			if (!mode) { unverified = true; continue; }
+			if (mode !== 'java' || !(await this.openProjectWindows()).some(candidate => candidate.id === window.id)) continue;
+			await this.nativeHost.closeWindow({ targetWindowId: window.id });
+			// closeWindow initiates the close; an unsaved-file prompt can veto it.
+			// Do not proceed to another project (or the current one) after a veto.
+			let stillOpen = true;
+			for (const delay of [0, 50, 150, 300]) {
+				if (delay) await new Promise(resolve => this.root.ownerDocument.defaultView!.setTimeout(resolve, delay));
+				stillOpen = (await this.openProjectWindows()).some(candidate => candidate.id === window.id);
+				if (!stillOpen) break;
+			}
+			if (stillOpen) return false;
+			closedAny = true;
+		}
+		if (unverified) this.notifications.warn('Some project windows could not be verified and were left open.');
+		if (includeCurrent) {
+			await this.closeCurrentProject();
+			return !unverified;
+		}
+		return closedAny && !unverified;
 	}
 
 	private async switchAdjacentProjectWindow(direction: 1 | -1): Promise<boolean> {

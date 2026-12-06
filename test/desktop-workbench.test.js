@@ -1483,6 +1483,107 @@ test('IntelliJ Window chooser focuses a selected project and leaves cancel or th
   assert.deepEqual(focused, [8]);
 });
 
+function projectModeChannel(modes, onRequest = () => {}) {
+  return class ProjectModeChannel {
+    constructor(name) { assert.equal(name, 'rocketbrain.project-window-mode.v1'); }
+    postMessage(message) {
+      if (message.kind !== 'request') return;
+      onRequest(message.targetWindowId);
+      const mode = modes.get(message.targetWindowId);
+      if (mode) queueMicrotask(() => this.onmessage?.({ data: {
+        kind: 'response', nonce: message.nonce, windowId: message.targetWindowId, mode,
+      } }));
+    }
+    close() {}
+  };
+}
+
+test('IntelliJ File menu closes the current, other, and all project windows through their distinct routes', async () => {
+  const operations = [];
+  let windows = [
+    { id: 2, title: 'Billing', workspace: { id: 'billing' } },
+    { id: 4, title: 'Welcome' },
+    { id: 5, title: 'Orders', workspace: { id: 'orders' } },
+    { id: 9, title: 'Inventory', workspace: { id: 'inventory' } },
+  ];
+  const nativeHostService = { windowId: 5,
+    async getWindows(options) {
+      assert.equal(options.includeAuxiliaryWindows, false);
+      return windows;
+    },
+    async closeWindow({ targetWindowId }) {
+      operations.push(['close-window', targetWindowId]);
+      windows = windows.filter(window => window.id !== targetWindowId);
+    },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: projectModeChannel(new Map([[2, 'java'], [9, 'java']])),
+    externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current']) } });
+  const closeItems = workbench.menus.filter(row => row.id === 'file' && row.item.group === '6_close');
+  assert.deepEqual(closeItems.map(row => row.item.command.title),
+    ['Close Project', 'Close All Projects', 'Close Other Projects']);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeProject'), true);
+  assert.deepEqual(operations, [['close-current']]);
+  operations.length = 0;
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeOtherProjects'), true);
+  assert.deepEqual(operations, [['close-window', 2], ['close-window', 9]]);
+  assert.deepEqual(windows.map(window => window.id), [4, 5]);
+  operations.length = 0;
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeAllProjects'), true);
+  assert.deepEqual(operations, [['close-current']]);
+  const database = createWorkbench('datagrip', false, 1, [], { nativeHostService,
+    externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current-database']) } });
+  assert.equal(await database.commands.executeCommand('rocketbrain.desktop.closeAllProjects'), false);
+  assert.equal(await database.commands.executeCommand('rocketbrain.desktop.closeProject'), true);
+  assert.deepEqual(operations, [['close-current'], ['close-current-database']]);
+  assert.deepEqual(windows.map(window => window.id), [4, 5]);
+});
+
+test('Close All Projects stops after an unsaved project vetoes its close', async () => {
+  const operations = [];
+  const nativeHostService = { windowId: 5,
+    async getWindows() { return [
+      { id: 2, title: 'Billing', workspace: { id: 'billing' }, dirty: true },
+      { id: 5, title: 'Orders', workspace: { id: 'orders' } },
+      { id: 9, title: 'Inventory', workspace: { id: 'inventory' } },
+    ]; },
+    async closeWindow({ targetWindowId }) { operations.push(['close-window', targetWindowId]); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: projectModeChannel(new Map([[2, 'java'], [9, 'java']])),
+    externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current']) } });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeAllProjects'), false);
+  assert.deepEqual(operations, [['close-window', 2]]);
+});
+
+test('Close All Projects excludes DataGrip, unknown, and already closed windows', async () => {
+  const operations = [];
+  let windows = [
+    { id: 2, workspace: { id: 'java' } },
+    { id: 5, workspace: { id: 'current' } },
+    { id: 7, workspace: { id: 'database' } },
+    { id: 9, workspace: { id: 'unknown' } },
+    { id: 12, workspace: { id: 'just-closed' } },
+  ];
+  const nativeHostService = { windowId: 5,
+    async getWindows() { return windows; },
+    async closeWindow({ targetWindowId }) {
+      operations.push(['close-window', targetWindowId]);
+      windows = windows.filter(window => window.id !== targetWindowId);
+    },
+  };
+  const BroadcastChannel = projectModeChannel(new Map([[2, 'java'], [7, 'database'], [12, 'java']]), id => {
+    if (id === 12) windows = windows.filter(window => window.id !== 12);
+  });
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService, BroadcastChannel,
+    externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current']) } });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeAllProjects'), false);
+  assert.deepEqual(operations, [['close-window', 2], ['close-current']]);
+  assert.deepEqual(windows.map(window => window.id), [5, 7, 9]);
+  assert.equal(workbench.events.some(event => event[0] === 'warn' &&
+    event[1] === 'Some project windows could not be verified and were left open.'), true);
+});
+
 test('Editor Tabs restores the prior placement when native tab visibility rejects Apply', async () => {
   const placementKey = 'rocketbrain.workbench.editorTabPlacement';
   const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top']]);
@@ -4447,7 +4548,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       requestAnimationFrame(callback) { callback(); return 1; }, cancelAnimationFrame() {}, localStorage: {
       getItem: key => profileStorage.get(key) ?? null,
       setItem: (key, value) => profileStorage.set(key, value),
-    }, setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
+    }, BroadcastChannel: settings.BroadcastChannel,
+      setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
       addEventListener(name, listener) { windowListeners.set(name, listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
     createElement(tag) {
@@ -4694,7 +4796,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
-    ContextKeyExpr: { equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; } },
+    ContextKeyExpr: {
+      equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; },
+      greater(key, value) { return { key, value, serialize: () => `${key} > ${value}` }; },
+      and(...expressions) { return { expressions, serialize: () => expressions.map(expr => expr.serialize()).join(' && ') }; },
+    },
     P: Store,
     L: {
       file: path => ({ scheme: 'file', fsPath: path, path }),
@@ -4988,7 +5094,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     { async whenInstalledExtensionsRegistered() {}, async activateByEvent(event) { events.push(['activate', event]); } },
     settings.notificationService ?? { error: settings.onNotificationError ?? assert.fail,
-      info: message => events.push(['info', message]) },
+      info: message => events.push(['info', message]), warn: message => events.push(['warn', message]) },
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
       activeTextEditorControl: settings.activeTextEditorControl,
