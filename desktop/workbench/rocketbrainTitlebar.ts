@@ -3540,6 +3540,7 @@ class RocketbrainWorkbench {
 				const derby = state.selected.engine === 'derby';
 				const cockroach = state.selected.engine === 'cockroach';
 				const firebird = state.selected.engine === 'firebird';
+				const dynamoDbLocal = state.selected.engine === 'dynamodb-local';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
@@ -3553,7 +3554,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -3994,6 +3995,32 @@ class RocketbrainWorkbench {
 							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
 							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
+					} else if (dynamoDbLocal) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line);
+						};
+						const driver = makeField('Driver', 'Amazon DynamoDB Local', () => {}, 'text',
+							[{ value: 'Amazon DynamoDB Local', label: 'Amazon DynamoDB Local' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						row(profileField('Region', 'region'));
+						const auth = makeField('Authentication', 'no-auth', () => {}, 'text',
+							[{ value: 'no-auth', label: 'Local dummy credentials' }]);
+						const authSelect = auth.children[1] as HTMLSelectElement | undefined;
+						if (authSelect) authSelect.disabled = true;
+						row(auth);
+						const endpoint = makeField('Endpoint', String(profile.jdbcUrl || ''), () => {});
+						const endpointInput = endpoint.children[1] as HTMLInputElement | undefined;
+						if (endpointInput) endpointInput.readOnly = true;
+						row(endpoint);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'DynamoDB Local on this computer. Test and Apply use the local endpoint. AWS Profile and cloud endpoints are not available. The console supports read-only PartiQL SELECT of observed tables.';
+						general.append(note); fields.append(general);
 					} else if (firebird) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
@@ -4240,9 +4267,10 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || customJdbc) {
+					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
+						note.textContent = dynamoDbLocal ? 'This local endpoint has no additional connection options.' :
+						localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
 							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
 							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
@@ -4275,9 +4303,10 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || customJdbc) {
+					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
+						note.textContent = dynamoDbLocal ? 'DynamoDB Local is restricted to this computer. SSH and TLS are unavailable in this route.' :
+						localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
 							customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
 								h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' :
 								hsqldb ? 'HSQLDB SSH and TLS settings are unavailable in this connection route.' : derby ?
@@ -4317,7 +4346,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !customJdbc && !mysqlSchema) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
 						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -4356,6 +4385,7 @@ class RocketbrainWorkbench {
 								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
 								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
 								firebird ? 'This Firebird Basic route shows JDBC metadata objects; schema selection is unavailable.' :
+								dynamoDbLocal ? 'DynamoDB Local tables are shown in Database Explorer. Schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
@@ -4385,6 +4415,10 @@ class RocketbrainWorkbench {
 					} else if (localDb) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'LocalDB requires a reviewed jTDS driver and, for Windows credentials, a reviewed native authentication library. No driver is executed or downloaded from this setup preview.';
+						fields.append(note);
+					} else if (dynamoDbLocal) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'This local route uses the DynamoDB HTTP API. AWS Profile, remote endpoints and JDBC driver settings are unavailable.';
 						fields.append(note);
 						} else if (customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
