@@ -1,8 +1,49 @@
 {
-  "version": "0.294.0",
+  "version": "0.295.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01450SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "desktopVersion": "0.145.0",
+    "candidateExtensionVersion": "0.295.0",
+    "sourceChanges": [
+      "Code OSS EditorGroupModel uses selected left, right, or recent editor after closing the active tab while native remains the default",
+      "DataGrip central dialog opens a SQL Server LocalDB setup draft with bounded instance discovery and blocks unimplemented connection writes"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "baseline216RowStatuses": { "implemented": 181, "partial": 17, "notImplemented": 6, "hostProvided": 12 },
+    "combinedFocusedTestsPassed": 42,
+    "desktopWorkbenchTestsPassed": 362,
+    "observationHarnessTestsPassed": 10,
+    "registeredDesktopVersionObserved": "0.59.0",
+    "registeredDesktopReplaced": false,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "isolatedPackageProduced": true,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "b67b99ea561fc98cd3643c810aea537bb6d50c9bdc81fb2820ccfd0c7b28c7d9",
+      "installerSha256": "7f24f752194208261229dcb455333ad1155f19488bdd2425b9d332a001e20f1f",
+      "workbenchSha256": "d788ee72634b4a149a408f2a56c60839e4c81576f550b3300ba0cd2c29beb5bf",
+      "registeredDesktopInstallationUnchanged": true
+    },
+    "publicCiStatusAtCandidateCreation": "pending-final-source-push",
+    "evidence": [
+      "docs/desktop-01450-source-status-20261206.md",
+      "docs/desktop-01450-package-candidate-20261206.md",
+      "docs/datagrip-localdb-setup-only-145.md",
+      "docs/editor-tabs-core-layout-gap-145.md",
+      "docs/java-ctrl-click-registered-versus-isolated-145.md",
+      "docs/idea-new-module-wizard-gap-145.md"
+    ]
+  },
   "localDbSetupOnly145": {
     "status": "source-setup-preview-only-no-connection",
     "provider": "Microsoft SQL Server LocalDB",
@@ -2949,11 +2990,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.144.0",
-    "extensionVersion": "0.294.0",
-    "scope": "eclipse-import-rollback-and-reviewed-jdk-jar-definition-awaiting-paired-installed-input",
+    "desktopVersion": "0.145.0",
+    "extensionVersion": "0.295.0",
+    "scope": "editor-tab-core-close-selection-and-localdb-setup-only-awaiting-paired-installed-input",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn145": true,
     "historicalCarryForwardFieldsNotRecheckedIn144": true,
     "historicalCarryForwardFieldsNotRecheckedIn143": true,
     "historicalCarryForwardFieldsNotRecheckedIn142": true,
