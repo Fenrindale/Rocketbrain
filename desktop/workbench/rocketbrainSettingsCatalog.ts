@@ -176,9 +176,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Highlight other occurrences of the selected text in the active file.' },
 	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
-		{ key: 'workbench.editor.showTabs', label: 'Tab placement', kind: 'select',
-			description: 'Place tabs at the top or hide the tab strip. Other placements are not available yet.',
-			options: [{ value: 'multiple', label: 'Top' }, { value: 'none', label: 'None' }] },
+		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',
+			description: 'Place the tab strip above or below the editor, or hide it.',
+			options: [{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'none', label: 'None' }] },
 		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
 			description: 'Arrange editor tabs in one row or multiple rows.',
 			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
@@ -197,7 +197,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			options: [{ value: 'left', label: 'The tab on the left' },
 				{ value: 'right', label: 'The tab on the right' },
 				{ value: 'recent', label: 'Most recently opened tab' }] },
-	], note: 'Bottom, left, and right tab placement, tab limits, excess-tab closing policy, and database title options are not available yet.' },
+	], note: 'Left and right tab placement, tab limits, excess-tab closing policy, and database title options are not available yet.' },
 	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
 			description: 'Number of spaces displayed for a tab.' },

@@ -3449,6 +3449,13 @@
           "scope": "application",
           "description": "Editor | General | Editor Tabs: when chosen, activate the left, right, or most recently used editor after closing the active editor tab. The initial value preserves the existing editor close behavior."
         },
+        "rocketbrain.workbench.editorTabPlacement": {
+          "type": "string",
+          "enum": ["top", "bottom", "none"],
+          "default": "top",
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: place editor tabs above or below the editor, or hide them. Left and right placement are not supported yet."
+        },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",
           "default": false,

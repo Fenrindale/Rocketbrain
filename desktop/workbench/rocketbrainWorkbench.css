@@ -3791,3 +3791,7 @@
 	border: 0;
 	border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
 }
+.monaco-workbench.rb-workbench .editor-group-container.tabs-bottom > .title.title-border-bottom::after {
+	top: 0;
+	bottom: auto;
+}

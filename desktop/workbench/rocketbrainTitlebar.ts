@@ -16330,9 +16330,16 @@ class RocketbrainWorkbench {
 						option.disabled = item.disabled === true;
 						input.append(option);
 					}
-					const effective = field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
-						? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
-						: current;
+					const nativeTabs = field.key === 'rocketbrain.workbench.editorTabPlacement'
+						? configuration.getValue?.('workbench.editor.showTabs') ??
+							(configuration.inspect<string>('workbench.editor.showTabs')?.userValue ??
+								configuration.inspect<string>('workbench.editor.showTabs')?.defaultValue)
+						: undefined;
+					const effective = field.key === 'rocketbrain.workbench.editorTabPlacement' && !drafts.has(draftKey)
+						? nativeTabs === 'none' ? 'none' : current === 'bottom' && nativeTabs === 'multiple' ? 'bottom' : 'top'
+						: field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
+							? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
+							: current;
 					input.value = String(effective ?? ''); control = input;
 				} else {
 					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
@@ -16347,7 +16354,9 @@ class RocketbrainWorkbench {
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.key === options.settingKey) initialSettingFocus = control;
-				control.disabled = inspected?.policyValue !== undefined;
+				control.disabled = inspected?.policyValue !== undefined ||
+					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
+						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				const saveDraft = () => {
 					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
 					drafts.set(draftKey, { field, value: next, target: fieldTarget }); message = ''; updateFooter();
@@ -16517,7 +16526,22 @@ class RocketbrainWorkbench {
 							throw new Error('Finish or close the active result and its pending edits before moving query results.');
 						}
 					}
-					if (draft.field.source === 'layout') {
+					if (draft.field.key === 'rocketbrain.workbench.editorTabPlacement') {
+						const nativeKey = 'workbench.editor.showTabs';
+						const nativeValue = value === 'none' ? 'none' : 'multiple';
+						const firstKey = value === 'none' ? nativeKey : draft.field.key;
+						const secondKey = value === 'none' ? draft.field.key : nativeKey;
+						const firstValue = value === 'none' ? nativeValue : value;
+						const secondValue = value === 'none' ? value : nativeValue;
+						const oldFirst = configuration.inspect(firstKey)?.userValue;
+						await configuration.updateValue(firstKey, firstValue, ConfigurationTarget.USER);
+						try { await configuration.updateValue(secondKey, secondValue, ConfigurationTarget.USER); }
+						catch (error) {
+							try { await configuration.updateValue(firstKey, oldFirst, ConfigurationTarget.USER); }
+							catch (rollbackError) { throw new Error(`Tab placement could not be restored: ${String(rollbackError)}; original error: ${String(error)}`); }
+							throw error;
+						}
+					} else if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}

@@ -1382,7 +1382,8 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
 });
 
 test('Window and tab context menus reopen Editor Tabs after the tab strip is hidden', async () => {
-  const defaults = new Map([['workbench.editor.showTabs', 'multiple']]);
+  const placementKey = 'rocketbrain.workbench.editorTabPlacement';
+  const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top']]);
   const user = new Map(), writes = [];
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
@@ -1402,7 +1403,7 @@ test('Window and tab context menus reopen Editor Tabs after the tab strip is hid
   const button = (host, label) => descendants(dialog(host)).find(element => element.tag === 'button' && element.textContent === label);
 
   await workbench.commands.executeCommand(menu('RocketbrainEditorTabsMenu').item.command.id);
-  assert.equal(control(workbench).value, 'multiple');
+  assert.equal(control(workbench).value, 'top');
   control(workbench).value = 'none'; control(workbench).listeners.get('change')();
   button(workbench, 'Cancel').click();
   assert.deepEqual(writes, []);
@@ -1410,15 +1411,44 @@ test('Window and tab context menus reopen Editor Tabs after the tab strip is hid
   await workbench.commands.executeCommand(menu('editor-title-context').item.command.id);
   control(workbench).value = 'none'; control(workbench).listeners.get('change')();
   button(workbench, 'OK').click(); await flush();
-  assert.deepEqual(writes, [['workbench.editor.showTabs', 'none', 2]]);
+  assert.deepEqual(writes, [['workbench.editor.showTabs', 'none', 2], [placementKey, 'none', 2]]);
   assert.equal(dialog(workbench), undefined);
 
   const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
   await restored.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
   assert.equal(control(restored).value, 'none');
-  control(restored).value = 'multiple'; control(restored).listeners.get('change')();
+  control(restored).value = 'bottom'; control(restored).listeners.get('change')();
   button(restored, 'OK').click(); await flush();
-  assert.deepEqual(writes[1], ['workbench.editor.showTabs', 'multiple', 2]);
+  assert.deepEqual(writes.slice(2), [[placementKey, 'bottom', 2], ['workbench.editor.showTabs', 'multiple', 2]]);
+  const bottom = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await bottom.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  assert.equal(control(bottom).value, 'bottom');
+});
+
+test('Editor Tabs restores the prior placement when native tab visibility rejects Apply', async () => {
+  const placementKey = 'rocketbrain.workbench.editorTabPlacement';
+  const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top']]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]);
+      if (key === 'workbench.editor.showTabs') throw new Error('native setting unavailable');
+      if (value === undefined) user.delete(key); else user.set(key, value);
+    },
+  };
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await host.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  const dialog = host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const placement = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Tab placement');
+  placement.value = 'bottom'; placement.listeners.get('change')();
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes, [[placementKey, 'bottom', 2], ['workbench.editor.showTabs', 'multiple', 2], [placementKey, undefined, 2]]);
+  assert.equal(user.has(placementKey), false);
+  assert.ok(host.root.querySelector('.rb-settings-backdrop'));
 });
 
 test('Editor Tabs close selection stages Cancel, applies to the core setting and restores', async () => {
