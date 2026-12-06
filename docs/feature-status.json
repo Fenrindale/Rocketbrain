@@ -16,9 +16,11 @@
     "cloneTestsPassed": 60,
     "baseline216RowStatusesChanged": 0,
     "enterpriseRemoteLiveRetestPassed": false,
+    "existingEnterpriseFixtureRemoteCategory": "GHE.com HTTPS",
+    "reportedHttpsFailureExplainedBySshChange": false,
     "pairedOriginalAndInstalledAccepted": 0,
     "installedPackageProduced": false,
-    "evidence": ["docs/enterprise-ghe-cloud-ssh-148.md", "test/git-clone.test.js", "test/git-clone-vscode.test.js", "test/desktop-workbench.test.js"]
+    "evidence": ["docs/enterprise-ghe-cloud-ssh-148.md", "docs/ghe-https-import-readonly-audit-148.md", "test/git-clone.test.js", "test/git-clone-vscode.test.js", "test/desktop-workbench.test.js"]
   },
   "desktop01470SourceRound": {
     "date": "2026-12-06",

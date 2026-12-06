@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-06 **0.148 Enterprise SSH 소스 후보**: GHE.com의 tenant SSH 사용자명을 저장소 목록, Clone 화면, 백엔드 검증에 연결했다. 일반 Repository URL의 SSH 설정 사용과 Enterprise Server의 기존 URL 동작은 유지한다. Clone 시험 **60/60**이 통과했다. 실제 Enterprise 원격 복제와 원본·설치본 동일 입력 수락은 아직 없다. 216행 집계와 배포 버전은 변경하지 않는다. [범위](enterprise-ghe-cloud-ssh-148.md)
+2026-12-06 **0.148 Enterprise SSH 소스 후보**: GHE.com의 tenant SSH 사용자명을 저장소 목록, Clone 화면, 백엔드 검증에 연결했다. 일반 Repository URL의 SSH 설정 사용과 Enterprise Server의 기존 URL 동작은 유지한다. Clone 시험 **60/60**이 통과했다. 기존 대형 검증 사본은 HTTPS이므로 이 SSH 변경은 현재 보고된 가져오기 실패의 해결책으로 판정하지 않았다. 원본·설치본 동일 입력 수락은 아직 없다. 216행 집계와 배포 버전은 변경하지 않는다. [범위](enterprise-ghe-cloud-ssh-148.md) · [HTTPS 점검](ghe-https-import-readonly-audit-148.md)
 
 2026-12-06 **Desktop 0.147.0·내장 확장 0.297.0 격리 설치 후보**: New Module의 경로 대소문자 처리, Editor Tabs Left/Right 배치와 기본 10개·그룹별 탭 제한·Close unchanged, Amazon DynamoDB Local의 중앙 연결과 읽기 전용 탐색·쿼리·그리드를 연결했다. 통합 Workbench 시험 **367/367**, 집중 시험 **23/23**, 공식 DynamoDB Local 실서버 **1/1**, VSIX 41개 파일 및 설치본 해시 검사가 통과했다. Close unused와 DynamoDB AWS Profile·원격·쓰기는 아직 없다. [초안 PR #55](https://github.com/Fenrindale/Rocketbrain/pull/55)는 배포 전 검토 중이며 원본·설치본 동일 입력 수락은 아직 없다. 216행 집계와 P0 수락 건수는 변경하지 않는다. [좌우 탭 근거](editor-tabs-core-layout-gap-145.md) · [탭 제한 근거](editor-tab-limit-source-candidate-147.md) · [DynamoDB Local 근거](dynamodb-local-provider-source-147.md) · [격리 설치 후보](desktop-01470-package-candidate-20261206.md)
 
