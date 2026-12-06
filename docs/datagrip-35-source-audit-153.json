@@ -1,0 +1,1363 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-07",
+  "sourceCommit": "12dc9aa868b8a74ea2b250398f332a36b6427e02",
+  "officialBacklog": "docs/datagrip-35-acceptance-backlog-158.json",
+  "meaning": "Source connections only. Evidence anchors show code or tests present, not tests passed or installed UI acceptance. Host-only means inherited Code OSS behavior without a DataGrip-specific flow. The audit does not raise original/installed/paired acceptance above zero.",
+  "counts": {
+    "flows": 35,
+    "source-connected": 1,
+    "partial": 17,
+    "host-only": 7,
+    "unconnected": 10,
+    "originalObserved": 0,
+    "installedObserved": 0,
+    "pairedAccepted": 0
+  },
+  "flows": [
+    {
+      "rank": 1,
+      "title": "Grid cell SQL expression mode and quick action popup",
+      "officialEntry": "Data editor cell context menu > SQL Expression",
+      "id": "DG-NEW-GRID-CELL-EXPRESSION",
+      "status": "partial",
+      "actualEntry": "Data Editor cell context menu > Edit as SQL Expression / Set SQL Expression; selected-cell quick actions",
+      "scope": "MySQL/MariaDB table and query-result grids",
+      "missing": "Other DBMS and original popup placement need further review.",
+      "sourceEvidence": [
+        {
+          "file": "src/ui/results.js",
+          "anchor": "Edit as SQL Expression",
+          "role": "menu"
+        },
+        {
+          "file": "src/db/grid.js",
+          "anchor": "function sqlExpression",
+          "role": "implementation"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "quick-actions-popup-toolbar",
+          "role": "settings"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/table-direct-cell-ui.test.js",
+          "anchor": "cell context and Value Editor expose SQL expression mode"
+        },
+        {
+          "file": "test/data-editor-quick-actions.test.js",
+          "anchor": "selected grid cells reveal contextual quick actions"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 2,
+      "title": "Object Drop confirmation and generated SQL",
+      "officialEntry": "Explorer object context > Object Actions | Drop or Delete",
+      "id": "DG-NEW-DROP-OBJECT",
+      "status": "partial",
+      "actualEntry": "Database Explorer table/view > Object Actions > Drop or Delete > Confirm Drop",
+      "scope": "Current MySQL/MariaDB table/view; guarded one or multiple selection",
+      "missing": "Other object kinds and DBMS, plus installed dialog placement, need further review.",
+      "sourceEvidence": [
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.db.explorer.drop",
+          "role": "menu"
+        },
+        {
+          "file": "src/db/database-explorer-actions-vscode.js",
+          "anchor": "rocketbrain.desktop.confirmDropDialog",
+          "role": "command"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "private confirmDropDialog",
+          "role": "dialog"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/database-explorer-context.test.js",
+          "anchor": "Confirm Drop is reached from Object Actions or Delete"
+        },
+        {
+          "file": "test/confirm-drop.test.js",
+          "anchor": "batch Confirm Drop keeps one exact statement"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 3,
+      "title": "Project analysis readiness, progress, pause, and exclusions",
+      "officialEntry": "Open/clone project, change plugins/branch or update files externally",
+      "id": "DG-NEW-PROJECT-ANALYSIS",
+      "status": "partial",
+      "actualEntry": "Processes dialog/status; Files exclusion menu; Restart Project Analysis",
+      "scope": "Bounded attached SQL-file analysis in DataGrip mode",
+      "missing": "All original restart triggers, plugin/branch change behavior and exact process UI need further review.",
+      "sourceEvidence": [
+        {
+          "file": "src/db/project-analysis-vscode.js",
+          "anchor": "registerDataGripProjectAnalysis",
+          "role": "implementation"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "dialog.setAttribute('aria-label', 'Processes')",
+          "role": "dialog"
+        },
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.db.projectAnalysis.excludeFolder",
+          "role": "menu"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/datagrip-project-analysis-vscode.test.js",
+          "anchor": "DataGrip project analysis indexes real SQL files"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 4,
+      "title": "Extract SQL subquery as CTE or routine",
+      "officialEntry": "Selected SQL subquery > Refactor | Subquery as CTE or Extract Routine / Ctrl+Alt+M",
+      "id": "DG-NEW-SQL-EXTRACT-REFACTOR",
+      "status": "partial",
+      "actualEntry": "SQL selection > Refactor > Subquery as CTE; Refactor This",
+      "scope": "Bounded MySQL/MariaDB derived-table CTE extraction",
+      "missing": "Extract Routine entry/dialog was not found in the scoped source search; provider-specific table-function extraction needs further review.",
+      "sourceEvidence": [
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.sql.extractSubqueryAsCte",
+          "role": "menu"
+        },
+        {
+          "file": "src/db/sql-refactoring-vscode.js",
+          "anchor": "['rocketbrain.sql.extractSubqueryAsCte'",
+          "role": "command"
+        },
+        {
+          "file": "src/db/sql-subquery-cte.js",
+          "anchor": "function prepareSubqueryAsCte",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/sql-subquery-cte.test.js",
+          "anchor": "extracts one top-level derived SELECT"
+        },
+        {
+          "file": "test/integration/sql-subquery-cte-live.test.js",
+          "anchor": "owned MySQL or MariaDB returns the same rows"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Extract Routine",
+          "extractRoutine"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 5,
+      "title": "Editor Smart Keys behavior and settings",
+      "officialEntry": "Settings | Editor | General | Smart Keys",
+      "id": "DG-NEW-SMART-KEYS",
+      "status": "partial",
+      "actualEntry": "Settings > Editor > General > Smart Keys",
+      "scope": "Three Code OSS editor settings for brackets, quotes and surrounding",
+      "missing": "Other DataGrip Smart Keys options and behavior need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'editor-smart-keys'",
+          "role": "settings"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-workbench.test.js",
+          "anchor": "page: 'editor-smart-keys'"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 6,
+      "title": "Editor inlay hints",
+      "officialEntry": "Editor hint context menu or Settings | Editor | Inlay Hints",
+      "id": "DG-NEW-INLAY-HINTS",
+      "status": "partial",
+      "actualEntry": "Settings > Editor > Inlay Hints; SQL editor hints",
+      "scope": "MySQL/MariaDB INSERT VALUES column-name hints",
+      "missing": "Other DataGrip hint families and per-hint context menu need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'editor-inlay-hints'",
+          "role": "settings"
+        },
+        {
+          "file": "src/db/sql-inlay-hints-vscode.js",
+          "anchor": "registerInlayHintsProvider",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/sql-inlay-hints.test.js",
+          "anchor": "registered DataGrip provider obeys Settings toggles"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 7,
+      "title": "Code folding and default fold behavior",
+      "officialEntry": "Editor folding gutters and Settings | Editor | General | Code Folding",
+      "id": "DG-NEW-CODE-FOLDING",
+      "status": "partial",
+      "actualEntry": "Settings > Editor > General > Code Folding; editor gutter and folding keys",
+      "scope": "Code OSS folding arrows, import default and mapped fold actions",
+      "missing": "DataGrip SQL default-fold categories and exact gutter interaction need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'editor-code-folding'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/keyboard-defaults.cjs",
+          "anchor": "'editor.foldAll'",
+          "role": "host-command"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-workbench.test.js",
+          "anchor": "DataGrip Code Folding stages arrow visibility"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 8,
+      "title": "Multiple cursors and selection ranges",
+      "officialEntry": "Editor mouse/keyboard Add Caret or selection actions",
+      "id": "DG-NEW-MULTICURSOR",
+      "status": "host-only",
+      "actualEntry": "Editor Alt+Shift+Click; mapped caret and column-selection keys",
+      "scope": "Code OSS editor actions inherited by Rocketbrain",
+      "missing": "DataGrip selection semantics and installed gesture outcomes need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/keyboard-defaults.cjs",
+          "anchor": "'editor.action.insertCursorAbove'",
+          "role": "host-command"
+        },
+        {
+          "file": "desktop/keyboard-defaults.cjs",
+          "anchor": "'editor.action.toggleColumnSelection'",
+          "role": "host-command"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-native-editor-input.cjs",
+          "anchor": "editor → Alt+Shift+Click"
+        }
+      ],
+      "hostRoute": "Code OSS editor multi-cursor actions",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 9,
+      "title": "Structural search and replace",
+      "officialEntry": "Edit | Find | Search Structurally / Replace Structurally",
+      "id": "DG-NEW-STRUCTURAL-SEARCH",
+      "status": "unconnected",
+      "actualEntry": "No DataGrip SQL structural-search entry found",
+      "scope": "SQL editor",
+      "missing": "The Java structural-search command is a different mode; an SQL search/replace template route was not found in the scoped source search.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "rocketbrain\\.(?:db|sql)\\.structuralSearch",
+          "SQL Structural Search"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 10,
+      "title": "User-created code inspections",
+      "officialEntry": "Settings | Editor | Inspections > Add Custom Inspection",
+      "id": "DG-NEW-CUSTOM-INSPECTIONS",
+      "status": "unconnected",
+      "actualEntry": "No Add Custom Inspection entry found",
+      "scope": "DataGrip SQL inspections",
+      "missing": "Java inspection rules do not create user-authored SQL inspections.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Custom Inspection",
+          "customInspection"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 11,
+      "title": "Inspection profile create, scope, import/export, and sharing",
+      "officialEntry": "Settings | Editor | Inspections > profile actions",
+      "id": "DG-NEW-INSPECTION-PROFILES",
+      "status": "unconnected",
+      "actualEntry": "No DataGrip inspection-profile page found",
+      "scope": "DataGrip SQL inspections",
+      "missing": "Java inspectionProfiles setting does not supply SQL profile creation, import/export or sharing.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "rocketbrain\\.(?:db|sql)\\.inspectionProfiles",
+          "SQL Inspection Profiles"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 12,
+      "title": "TODO comment indexing and tool window",
+      "officialEntry": "View | Tool Windows | TODO and Settings | Editor | TODO",
+      "id": "DG-NEW-TODO",
+      "status": "partial",
+      "actualEntry": "View > Tool Windows > TODO; Settings > Editor > TODO",
+      "scope": "Supported attached project-file comments with pattern/filter settings",
+      "missing": "Other file types and exact original filter/tool-window layout need further review.",
+      "sourceEvidence": [
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.todo.open",
+          "role": "command"
+        },
+        {
+          "file": "src/db/todo-vscode.js",
+          "anchor": "registerDataGripTodo",
+          "role": "implementation"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'todo'",
+          "role": "settings"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/datagrip-todo-model.test.js",
+          "anchor": "TODO searches only comments in supported attached source formats"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 13,
+      "title": "Sticky editor lines",
+      "officialEntry": "Editor sticky line context menu > Configure Sticky Lines",
+      "id": "DG-NEW-STICKY-LINES",
+      "status": "host-only",
+      "actualEntry": "Code OSS editor.stickyScroll.enabled (expected host setting); no DataGrip Configure Sticky Lines page",
+      "scope": "Inherited Code OSS editor path, packaged behavior unverified",
+      "missing": "The DataGrip context-menu/settings route was not found in the scoped source search.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "Code OSS editor.stickyScroll.enabled",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Sticky Lines",
+          "stickyScroll"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 14,
+      "title": "Built-in spelling inspection and dictionaries",
+      "officialEntry": "Misspelled editor word > Alt+Enter; Settings > Editor > Inspections/Spelling; Code > Analyze Code > Run Inspection by Name.",
+      "id": "DG-CAND-SPELLCHECKING",
+      "status": "unconnected",
+      "actualEntry": "No SQL spelling inspection or dictionary page found",
+      "scope": "SQL editor",
+      "missing": "A built-in misspelling Alt+Enter or custom dictionary workflow was not found in the scoped source search.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Spellchecking",
+          "Spell Checking",
+          "Spelling Inspection",
+          "Custom Dictionary"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 15,
+      "title": "Editor regular-expression check, explanation and fragment editing",
+      "officialEntry": "Place caret on regular-expression fragment in editor and press Alt+Enter.",
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "status": "unconnected",
+      "actualEntry": "No SQL regex-fragment Alt+Enter route found",
+      "scope": "SQL editor",
+      "missing": "Java regex fragment language support does not supply the DataGrip SQL regex popup.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Edit Regex Fragment",
+          "Regular Expression Checker",
+          "Regex Fragment"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 16,
+      "title": "File autosave and Actions on Save",
+      "officialEntry": "Settings | Appearance & Behavior | System Settings and Tools | Actions on Save",
+      "id": "DG-NEW-FILE-SAVE-ACTIONS",
+      "status": "host-only",
+      "actualEntry": "Code OSS files.autoSave and editor.formatOnSave settings",
+      "scope": "Host save behavior only",
+      "missing": "DataGrip System Settings autosave layout and Actions on Save workflow were not found in the scoped source search.",
+      "sourceEvidence": [
+        {
+          "file": "src/navigation-index.js",
+          "anchor": "'files.autoSave'",
+          "role": "host-setting"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "key: 'editor.formatOnSave'",
+          "role": "host-setting"
+        }
+      ],
+      "testEvidence": [],
+      "hostRoute": "Code OSS files.autoSave / editor.formatOnSave",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Actions on Save"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 17,
+      "title": "Code style schemes for SQL and other file types",
+      "officialEntry": "Settings > Editor > Code Style > scheme or file type; choose Project or IDE scheme.",
+      "id": "DG-CAND-CODE-STYLE-SCHEMES",
+      "status": "partial",
+      "actualEntry": "Settings > Editor > Code Style; Database > SQL Formatting; first-run JetBrains style import",
+      "scope": "Basic editor settings, SQL layout/case and one-time imported style values",
+      "missing": "Project/IDE scheme create, switch, export and SQL-dialect pages need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'editor-code-style'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'sql-format'",
+          "role": "settings"
+        },
+        {
+          "file": "src/jetbrains-code-style-import.js",
+          "anchor": "createJetBrainsCodeStyleImport",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/jetbrains-code-style-import.test.js",
+          "anchor": "createJetBrainsCodeStyleImport"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 18,
+      "title": "LightEdit mode",
+      "officialEntry": "Open a single file from the shell or file manager without a project",
+      "id": "DG-NEW-LIGHTEDIT",
+      "status": "host-only",
+      "actualEntry": "File > Open File; packaged Rocketbrain.exe",
+      "scope": "Inherited Code OSS single-file window expected; CLI file argument unverified",
+      "missing": "No dedicated DataGrip LightEdit mode or feature gating was found in the scoped source search.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "command: 'workbench.action.files.openFile'",
+          "role": "host-command"
+        },
+        {
+          "file": "scripts/package-desktop.ps1",
+          "anchor": "-NewName 'Rocketbrain.exe'",
+          "role": "host-package"
+        }
+      ],
+      "testEvidence": [],
+      "hostRoute": "Code OSS single-file editor",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "package.json",
+          "scripts/package-desktop.ps1",
+          "desktop/windows-setup.iss"
+        ],
+        "patterns": [
+          "LightEdit"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 19,
+      "title": "Project file scopes and colors",
+      "officialEntry": "Settings | Appearance & Behavior | Scopes / File Colors",
+      "id": "DG-NEW-FILE-SCOPES-COLORS",
+      "status": "partial",
+      "actualEntry": "Settings > Appearance & Behavior > Scopes / File Colors",
+      "scope": "Local project scopes and tab colors",
+      "missing": "Shared VCS scopes, project-tree coloring and shared associations need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'file-scopes'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'file-colors'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "renderFileColorsPage",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/project-window.test.js",
+          "anchor": "saved Project scopes filter the tree"
+        },
+        {
+          "file": "test/desktop-workbench.test.js",
+          "anchor": "page: 'file-colors'"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 20,
+      "title": "Run several configurations as a compound target",
+      "officialEntry": "Run/Debug Configurations > Compound configuration or Before Launch tasks",
+      "id": "DG-NEW-COMPOUND-RUN",
+      "status": "partial",
+      "actualEntry": "Java configuration group command; Run/Debug Configurations Before launch section",
+      "scope": "Java-mode group launch and before-launch task UI",
+      "missing": "Saved DataGrip compound SQL targets and their run-config route need further review.",
+      "sourceEvidence": [
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.java.workbench.startRunGroup",
+          "role": "command"
+        },
+        {
+          "file": "src/java/workbench.js",
+          "anchor": "async function startRunGroup",
+          "role": "implementation"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "beforeHeading.textContent = 'Before launch'",
+          "role": "dialog"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/java-shared-runs.test.js",
+          "anchor": "api.startRunGroup"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 21,
+      "title": "Compare and synchronize folders",
+      "officialEntry": "Select two folders in Files > Compare Directories / Ctrl+D, or launch diff with two paths",
+      "id": "DG-NEW-FOLDER-DIFF-SYNC",
+      "status": "partial",
+      "actualEntry": "Project/Files selection > Compare Directories; Synchronize refresh",
+      "scope": "Two local directories with compare preview and file diff",
+      "missing": "Synchronize currently refreshes the Project tree; bidirectional folder write behavior and CLI diff pair need further review.",
+      "sourceEvidence": [
+        {
+          "file": "src/project-window-vscode.js",
+          "anchor": "isDirectory ? 'Compare Directories'",
+          "role": "menu"
+        },
+        {
+          "file": "src/project-window-vscode.js",
+          "anchor": "label: 'Synchronize'",
+          "role": "menu"
+        },
+        {
+          "file": "src/project-compare-vscode.js",
+          "anchor": "compareDirectories(left.fsPath, right.fsPath)",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/project-window.test.js",
+          "anchor": "Project Compare Directories context opens top list"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 22,
+      "title": "Record and replay editor macros",
+      "officialEntry": "Find Action > Start Macro Recording / Playback",
+      "id": "DG-NEW-EDITOR-MACROS",
+      "status": "unconnected",
+      "actualEntry": "No Start Macro Recording / Playback entry found",
+      "scope": "Editor and Find Action",
+      "missing": "Macro recorder and playback routes were not found in the scoped source search; shortcut behavior needs further review.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Start Macro Recording",
+          "Record Macro",
+          "Playback Macro",
+          "macroRecorder"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 23,
+      "title": "User-defined action popup lists and shortcuts",
+      "officialEntry": "Settings | Appearance & Behavior | Quick Lists",
+      "id": "DG-NEW-QUICK-LISTS",
+      "status": "source-connected",
+      "actualEntry": "Settings > Appearance & Behavior > Quick Lists; Keymap > Quick Lists",
+      "scope": "Named popup of registered actions with dynamic command and shortcut assignment",
+      "missing": "Exact original popup layout and installed behavior need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'quick-lists'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "syncQuickListCommands()",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-workbench.test.js",
+          "anchor": "page: 'quick-lists'"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 24,
+      "title": "Notification display, history and routing",
+      "officialEntry": "Settings > Appearance & Behavior > Notifications; View > Tool Windows > Notifications or its bar/status icon.",
+      "id": "DG-CAND-NOTIFICATIONS",
+      "status": "partial",
+      "actualEntry": "Notifications tool window/button; Settings > Appearance & Behavior > Notifications",
+      "scope": "DataGrip-mode notification timeline, clearing, balloon toggle and position",
+      "missing": "Per-event/group routing and exact original history/popup behavior need further review.",
+      "sourceEvidence": [
+        {
+          "file": "src/db/notifications-vscode.js",
+          "anchor": "registerCommand('rocketbrain.db.notifications.open'",
+          "role": "command"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'notifications'",
+          "role": "settings"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/datagrip-notifications.test.js",
+          "anchor": "DataGrip Notifications view opens the native feed"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 25,
+      "title": "IDE display language and region",
+      "officialEntry": "First launch region prompt; Settings > Appearance & Behavior > System Settings > Language and Region.",
+      "id": "DG-CAND-LANGUAGE-REGION",
+      "status": "host-only",
+      "actualEntry": "Code OSS Configure Display Language command (expected host route); no Language and Region page",
+      "scope": "Host display-language selection expected, packaged behavior unverified",
+      "missing": "A Language and Region settings page was not found in the scoped source search; first-launch prompts need further review.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "Code OSS Configure Display Language",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Language and Region"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 26,
+      "title": "Plugin install, update, repository and project requirements",
+      "officialEntry": "Settings | Plugins",
+      "id": "DG-NEW-PLUGIN-MANAGEMENT",
+      "status": "partial",
+      "actualEntry": "Settings > Plugins; Java/Database Home Plugins button",
+      "scope": "Gallery search, compatible extension changes, VSIX install and restart state",
+      "missing": "DataGrip plugin repository management and project-required plugin notices need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'plugins'",
+          "role": "settings"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "extensions.queryGallery",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-workbench.test.js",
+          "anchor": "Plugins stage compatible extension changes"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 27,
+      "title": "Accessibility setup, navigation and feedback",
+      "officialEntry": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
+      "id": "DG-NEW-ACCESSIBILITY",
+      "status": "host-only",
+      "actualEntry": "Code OSS accessibility help (host command)",
+      "scope": "Inherited Code OSS editor command; packaged behavior unverified",
+      "missing": "An Accessibility settings page was not found in the scoped source search; first-launch prompts need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/keyboard-defaults.cjs",
+          "anchor": "'editor.action.accessibilityHelp'",
+          "role": "host-command"
+        }
+      ],
+      "testEvidence": [],
+      "hostRoute": "Code OSS accessibility help",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "Accessibility"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 28,
+      "title": "Standalone update notification, policy, and outcome",
+      "officialEntry": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
+      "id": "DG-NEW-UPDATE-UX",
+      "status": "partial",
+      "actualEntry": "Help > Check for Rocketbrain Updates; header button; Settings > System Settings > Updates",
+      "scope": "GitHub Releases check, channel policy, notification, verified installer staging",
+      "missing": "Original DataGrip update UI/result parity and installed channel outcome need further review.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "id: 'rocketbrain.desktop.checkForUpdates'",
+          "role": "menu"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainSettingsCatalog.ts",
+          "anchor": "id: 'updates'",
+          "role": "settings"
+        },
+        {
+          "file": "src/desktop-updater-vscode.js",
+          "anchor": "registerDesktopUpdater",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/desktop-updater.test.js",
+          "anchor": "Updates settings disable automatic checks"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 29,
+      "title": "Stepwise project and file cache repair",
+      "officialEntry": "Find Action > Repair IDE or Invalidate Caches",
+      "id": "DG-NEW-REPAIR-IDE",
+      "status": "partial",
+      "actualEntry": "DataGrip File > Invalidate Caches; Java File > Cache Recovery > Repair IDE",
+      "scope": "DataGrip invalidate/restart dialog; Java staged project repair",
+      "missing": "DataGrip stepwise repair needs further review; the documented staged Repair IDE path is Java-only.",
+      "sourceEvidence": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "anchor": "id: 'rocketbrain.desktop.invalidateCachesDialog'",
+          "role": "menu"
+        },
+        {
+          "file": "src/java/cache-recovery-vscode.js",
+          "anchor": "run('rocketbrain.recovery.repairIde'",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/cache-recovery-vscode.test.js",
+          "anchor": "database mode cannot start Java recovery"
+        }
+      ],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 30,
+      "title": "Help diagnostics and support material collection",
+      "officialEntry": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+      "id": "DG-CAND-HELP-DIAGNOSTICS",
+      "status": "partial",
+      "actualEntry": "Host Help menu; Explorer > Show JDBC Log Settings",
+      "scope": "Provider-specific JDBC logging controls and in-memory connection summary",
+      "missing": "Matching Help > Show SQL Log, Show Log or Debug Log Settings collection routes need further review.",
+      "sourceEvidence": [
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.jdbc.showLogSettings",
+          "role": "menu"
+        },
+        {
+          "file": "src/db/jdbc-vscode.js",
+          "anchor": "command('showLogSettings'",
+          "role": "implementation"
+        }
+      ],
+      "testEvidence": [
+        {
+          "file": "test/jdbc-driver-log-capture.test.js",
+          "anchor": "JUL capture keeps only fixed event metadata"
+        }
+      ],
+      "hostRoute": "Code OSS Help menu",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    },
+    {
+      "rank": 31,
+      "title": "File print workflow",
+      "officialEntry": "File | Print on file, selected source or fragment",
+      "id": "DG-NEW-PRINT-FILES",
+      "status": "unconnected",
+      "actualEntry": "No File > Print action found",
+      "scope": "File/editor selection",
+      "missing": "A print command or printer workflow was not found in the scoped source search.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "src/db",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainSettingsCatalog.ts"
+        ],
+        "patterns": [
+          "\\bprint\\b"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 32,
+      "title": "Data source list/manage CLI action protocol",
+      "officialEntry": "DataGrip launcher list/manage commands",
+      "id": "DG-NEW-CLI-DATA-SOURCE",
+      "status": "unconnected",
+      "actualEntry": "No Rocketbrain dataSources list/manage launcher protocol",
+      "scope": "Command line",
+      "missing": "The Data Sources GUI does not implement ordered CLI JSON actions.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "scripts/package-desktop.ps1",
+          "desktop/windows-setup.iss"
+        ],
+        "patterns": [
+          "--data-sources",
+          "dataSources list",
+          "dataSources manage"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 33,
+      "title": "CLI code inspection execution",
+      "officialEntry": "DataGrip launcher inspect command",
+      "id": "DG-NEW-CLI-INSPECTION",
+      "status": "unconnected",
+      "actualEntry": "No Rocketbrain inspect launcher command",
+      "scope": "Command line",
+      "missing": "IDE inspection commands do not accept DataGrip CLI project/profile/output arguments.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "scripts/package-desktop.ps1",
+          "desktop/windows-setup.iss"
+        ],
+        "patterns": [
+          "--inspect",
+          "--inspection"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 34,
+      "title": "CLI diff, format, and merge tools",
+      "officialEntry": "DataGrip launcher diff, merge and format commands",
+      "id": "DG-NEW-CLI-FILE-TOOLS",
+      "status": "unconnected",
+      "actualEntry": "No verified Rocketbrain diff/merge/format launcher contract",
+      "scope": "Command line",
+      "missing": "The renamed Code OSS executable is not a validated DataGrip CLI diff/merge/format route.",
+      "sourceEvidence": [],
+      "testEvidence": [],
+      "hostRoute": "",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "scoped-source-search",
+        "scope": [
+          "package.json",
+          "scripts/package-desktop.ps1",
+          "desktop/windows-setup.iss"
+        ],
+        "patterns": [
+          "--diff",
+          "--merge",
+          "--format"
+        ],
+        "matches": 0,
+        "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
+      }
+    },
+    {
+      "rank": 35,
+      "title": "General command-line entry points",
+      "officialEntry": "DataGrip standalone launcher or Toolbox shell script",
+      "id": "DG-NEW-GENERAL-CLI",
+      "status": "host-only",
+      "actualEntry": "Packaged Rocketbrain.exe executable",
+      "scope": "Inherited executable entry only",
+      "missing": "DataGrip launcher and Toolbox shell-script options need further review; argument behavior is untested.",
+      "sourceEvidence": [
+        {
+          "file": "scripts/package-desktop.ps1",
+          "anchor": "-NewName 'Rocketbrain.exe'",
+          "role": "host-package"
+        },
+        {
+          "file": "desktop/windows-setup.iss",
+          "anchor": "Rocketbrain.exe",
+          "role": "host-package"
+        }
+      ],
+      "testEvidence": [],
+      "hostRoute": "Code OSS executable launch",
+      "observed": {
+        "original": false,
+        "installed": false,
+        "paired": false
+      },
+      "gapReview": {
+        "state": "not-reviewed",
+        "note": "The remaining requirement was not independently searched; original and installed UI were not observed."
+      }
+    }
+  ]
+}
