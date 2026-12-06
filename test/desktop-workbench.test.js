@@ -406,6 +406,34 @@ test('Confirm Drop keeps an editable SQL preview and separates cancel, console, 
   assert.equal((await pending).action, 'cancel');
 });
 
+test('Confirm Drop reviews a selected table and view in one preview without changing the single-object dialog', async () => {
+  const workbench = createWorkbench('datagrip');
+  const targets = [{ schema: 'app', name: 'orders', kind: 'table' },
+    { schema: 'app', name: 'orders_view', kind: 'view' }];
+  const request = { targets, provider: 'mysql', sql: 'DROP TABLE `orders`;\nDROP VIEW `orders_view`;' };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-confirm-drop-backdrop')?.children[0];
+  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
+  await flush();
+  assert.match(descendants(dialog()).find(element =>
+    element.className === 'rb-confirm-drop-object')?.textContent || '', /2 objects/);
+  assert.equal(find('Preview SQL').value, request.sql);
+  find('Qualify objects with schema names').value = 'always';
+  find('Qualify objects with schema names').listeners.get('change')();
+  find('Use IF EXISTS syntax').checked = true;
+  find('Use IF EXISTS syntax').listeners.get('change')();
+  assert.equal(find('Preview SQL').value,
+    'DROP TABLE IF EXISTS `app`.`orders`;\nDROP VIEW IF EXISTS `app`.`orders_view`;');
+  button('Open query in console').click();
+  assert.equal((await pending).action, 'console');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
+  await flush();
+  button('Cancel').click();
+  assert.equal((await pending).action, 'cancel');
+});
+
 test('Create Database and View dialogs expose Name, Source Text, editable Preview, and cancel or OK', async () => {
   const workbench = createWorkbench('datagrip');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -2960,7 +2988,11 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
   assert.equal(ids(refactor).includes('rocketbrain.java.encapsulateFields'), false);
   assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
+  assert.ok(ids(refactor).includes('rocketbrain.sql.extractSubqueryAsCte'));
   assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
+  const cte = menu(refactor).find(item => item.command?.id === 'rocketbrain.sql.extractSubqueryAsCte');
+  await workbench.commands.executeCommand(cte.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.extractSubqueryAsCte'));
   const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
   await workbench.commands.executeCommand(sqlFormat.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.format'));
@@ -8477,6 +8509,9 @@ test('File > New opens the existing-sources branch dialog and keeps Cancel local
   const menu = () => workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
     row.item.command?.id === 'rocketbrain.java.projectFromExistingSources');
   assert.equal(menu()?.item.command?.title, 'Project from Existing Sources…');
+  const moduleMenu = workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
+    row.item.command?.id === 'rocketbrain.java.moduleFromExistingSources');
+  assert.equal(moduleMenu?.item.command?.title, 'Module from Existing Sources…');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const request = { path: 'C:\\Projects\\source-app', models: [
     { file: 'pom.xml', model: 'maven', label: 'Maven' },

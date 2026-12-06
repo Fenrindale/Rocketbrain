@@ -2252,6 +2252,64 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       report.state = report.verified ? 'applied' : 'unknown';
       return report;
     },
+    async applyCatalogDropBatch(request) {
+      const { validateDropBatchSql, executeDropBatch } = require('./db/confirm-drop');
+      assertExclusiveReady();
+      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before dropping database objects.');
+      if (typeof request?.assertSource !== 'function') throw Error('Select current tables or views in Database Explorer.');
+      request.assertSource();
+      const { targets, sql, connectionEpoch, catalogConnection } = request;
+      const plans = validateDropBatchSql(sql, targets);
+      const identity = liveCatalogIdentity();
+      if (!identity || identity.database !== targets[0].schema || identity.epoch !== connectionEpoch ||
+          identity.connection !== catalogConnection || targets.some(target =>
+            !state.schema.some(object => object.name === target.name && object.kind === target.kind))) {
+        throw Error('The selected database objects or connection changed. Refresh Database Explorer.');
+      }
+      const db = state.db, epoch = state.epoch;
+      for (const binding of bindings.values()) {
+        if (binding.db !== db) continue;
+        const session = db.getSessionState(binding.id);
+        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
+          throw Error('Resolve active or uncertain console transactions before dropping objects.');
+        }
+      }
+      const check = () => {
+        request.assertSource();
+        const current = liveCatalogIdentity();
+        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
+            current?.connection !== catalogConnection || current.epoch !== connectionEpoch ||
+            current.database !== targets[0].schema) {
+          throw Error('The selected connection changed. Open Confirm Drop again.');
+        }
+      };
+      const report = { state: 'rejected', objectCount: targets.length, completedStatements: 0,
+        attemptedStatements: 0, verifiedRemoved: 0, implicitCommit: true,
+        metadataRefresh: { state: 'not-run' } };
+      state.running.add('schema-migration'); updateStatus();
+      let outcome;
+      try {
+        check();
+        outcome = await executeDropBatch(plans, plan => db.dropCatalogObject({
+          sql: plan.sql, schema: plan.schema, name: plan.name, kind: plan.kind, guard: check
+        }), check);
+      } finally {
+        state.running.delete('schema-migration'); updateStatus();
+        if (outcome?.attempted) await refreshAfterSchemaAttempt(db, epoch, report);
+      }
+      if (outcome.failure && !outcome.attempted) throw outcome.failure;
+      report.completedStatements = outcome.completed;
+      report.attemptedStatements = outcome.attempted;
+      report.stopped = Boolean(outcome.failure);
+      if (report.metadataRefresh.state === 'refreshed') {
+        report.verifiedRemoved = targets.filter(target =>
+          !state.schema.some(object => object.name === target.name)).length;
+        report.state = !outcome.failure && outcome.completed === targets.length &&
+          report.verifiedRemoved === targets.length ? 'applied' :
+          report.verifiedRemoved > 0 && report.verifiedRemoved < targets.length ? 'partial' : 'unknown';
+      } else report.state = outcome.attempted ? 'unknown' : 'rejected';
+      return report;
+    },
     async applyCatalogCreate(request) {
       const { validateCreateSql } = require('./db/confirm-create');
       assertExclusiveReady();

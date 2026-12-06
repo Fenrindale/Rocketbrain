@@ -350,10 +350,17 @@ interface DialogResult {
 	values: Record<string, string | boolean>;
 }
 
-interface ConfirmDropRequest {
+interface ConfirmDropTarget {
 	schema: string;
 	name: string;
 	kind: 'table' | 'view';
+}
+
+interface ConfirmDropRequest {
+	schema?: string;
+	name?: string;
+	kind?: 'table' | 'view';
+	targets?: ConfirmDropTarget[];
 	sql: string;
 	provider: string;
 }
@@ -582,6 +589,11 @@ interface ProjectStructureDialogState {
 		libraries: { name: string; path: string | null; kind: string | null }[];
 		facets?: { id: string; name: string; files: { relative: string; kind: string }[];
 			scanIncomplete: boolean }[];
+		recordedModules?: { file: string; name: string; contentRoots: string[];
+			sourceRoots: { path: string; scope: 'main' | 'test' }[];
+			state: 'descriptor-current' | 'descriptor-changed' | 'descriptor-unavailable';
+			indexedByJavaEngine: boolean }[];
+		recordedModulesProblem?: string | null;
 		editableSources: boolean; revision: string; artifactRevision: string; artifacts: RocketbrainArtifact[] }[];
 	restricted: boolean; problem: string | null;
 }
@@ -1333,6 +1345,7 @@ class RocketbrainWorkbench {
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
+	private moduleFromExistingSourcesMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
 	private projectOpenMenuItem: { dispose(): void } | undefined;
 	private findUsagesMenuItem: { dispose(): void } | undefined;
@@ -2024,6 +2037,7 @@ class RocketbrainWorkbench {
 			this.findUsagesMenuItem?.dispose();
 			this.projectImportMenuItem?.dispose();
 			this.projectFromExistingSourcesMenuItem?.dispose();
+			this.moduleFromExistingSourcesMenuItem?.dispose();
 			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
@@ -2614,10 +2628,14 @@ class RocketbrainWorkbench {
 	}
 
 	private confirmDropDialog(request: ConfirmDropRequest): Promise<ConfirmDropResponse> {
-		if (this.disposed || this.closeDialog || !request || !['table', 'view'].includes(request.kind) ||
-			typeof request.schema !== 'string' || typeof request.name !== 'string' ||
-			!request.schema || !request.name || request.schema.length > 64 || request.name.length > 64 ||
-			typeof request.sql !== 'string' || request.sql.length > 4096) {
+		const targets = Array.isArray(request?.targets) ? request.targets : [request as ConfirmDropTarget];
+		if (this.disposed || this.closeDialog || !request || !Array.isArray(targets) ||
+			targets.length < 1 || targets.length > 16 || request.targets && targets.length < 2 ||
+			targets.some(target => !target || !['table', 'view'].includes(target.kind) ||
+				typeof target.schema !== 'string' || typeof target.name !== 'string' ||
+				!target.schema || !target.name || target.schema.length > 64 || target.name.length > 64 ||
+				target.schema !== targets[0].schema) ||
+			typeof request.sql !== 'string' || request.sql.length > targets.length * 4096) {
 			throw new Error('The Confirm Drop request is invalid or another dialog is open.');
 		}
 		const document = this.root.ownerDocument;
@@ -2635,7 +2653,9 @@ class RocketbrainWorkbench {
 		header.append(title, close);
 		const body = this.element('div', 'rb-confirm-drop-body');
 		const object = this.element('p', 'rb-confirm-drop-object');
-		object.textContent = `${request.kind === 'view' ? 'View' : 'Table'}: ${request.schema}.${request.name}`;
+		object.textContent = targets.length === 1 ?
+			`${targets[0].kind === 'view' ? 'View' : 'Table'}: ${targets[0].schema}.${targets[0].name}` :
+			`${targets.length} objects: ${targets.map(target => `${target.schema}.${target.name}`).join(', ')}`;
 		body.append(object);
 		const qualification = this.element('label', 'rb-confirm-drop-option');
 		const qualificationLabel = this.element('span', '');
@@ -2660,7 +2680,7 @@ class RocketbrainWorkbench {
 		previewHeading.append(previewLabel, openConsole); body.append(previewHeading);
 		const preview = this.element('textarea', 'rb-confirm-drop-preview');
 		preview.setAttribute('aria-label', 'Preview SQL');
-		preview.setAttribute('spellcheck', 'false'); preview.maxLength = 4096; preview.value = request.sql;
+		preview.setAttribute('spellcheck', 'false'); preview.maxLength = targets.length * 4096; preview.value = request.sql;
 		body.append(preview);
 		const note = this.element('p', 'rb-confirm-drop-note');
 		note.textContent = 'MySQL and MariaDB DROP commits on the server. Review the statement before clicking OK.';
@@ -2673,8 +2693,11 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`';
 		const regenerate = () => {
-			const name = qualify.value === 'always' ? `${quote(request.schema)}.${quote(request.name)}` : quote(request.name);
-			preview.value = `DROP ${request.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
+			preview.value = targets.map(target => {
+				const name = qualify.value === 'always' ?
+					`${quote(target.schema)}.${quote(target.name)}` : quote(target.name);
+				return `DROP ${target.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
+			}).join('\n');
 		};
 		qualify.addEventListener('change', regenerate);
 		ifExists.addEventListener('change', regenerate);
@@ -9736,6 +9759,15 @@ class RocketbrainWorkbench {
 						remove.disabled = remove.disabled || !root || root.generated || root.scope === 'test';
 						controls.append(add, remove); content.append(controls);
 						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
+						if (project.recordedModulesProblem) content.append(note('Recorded .iml modules: ' + project.recordedModulesProblem));
+						if (project.recordedModules?.length) {
+							content.append(note('Modules imported from .iml'));
+							for (const module of project.recordedModules) {
+								content.append(field(module.name + (module.state === 'descriptor-current' ? '' : ' · ' + module.state) +
+									(module.indexedByJavaEngine ? ' · Java engine indexed' : ' · Java engine not confirmed'),
+									module.file));
+							}
+						}
 					} else if (moduleTab === 'Dependencies') {
 						content.append(field('Module SDK', project.jdk || 'Not reported by the Java engine'));
 						const list = this.element('div', 'rb-project-structure-dependencies');
@@ -10684,6 +10716,11 @@ class RocketbrainWorkbench {
 			group: 'project', order: 2,
 			command: { id: 'rocketbrain.java.projectFromExistingSources', title: 'Project from Existing Sources…' },
 		}) : undefined;
+		this.moduleFromExistingSourcesMenuItem?.dispose();
+		this.moduleFromExistingSourcesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(fileNewMenu, {
+			group: 'project', order: 3,
+			command: { id: 'rocketbrain.java.moduleFromExistingSources', title: 'Module from Existing Sources…' },
+		}) : undefined;
 		this.projectStructureMenuItem?.dispose();
 		this.projectStructureMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
 			group: '5_project', order: 0,
@@ -10756,7 +10793,8 @@ class RocketbrainWorkbench {
 			action(codeMenu, '2_generate', 0, 'rocketbrain.database.generateFromCodeMenu', 'Generate…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.sql.refactorThis', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'rocketbrain.sql.changeRoutineSignature', 'Change Routine Signature…');
-			action(refactorMenu, '1_refactor', 2, 'rocketbrain.db.files.copyItem', 'Copy…');
+			action(refactorMenu, '1_refactor', 2, 'rocketbrain.sql.extractSubqueryAsCte', 'Subquery as CTE…');
+			action(refactorMenu, '1_refactor', 3, 'rocketbrain.db.files.copyItem', 'Copy…');
 			action(toolsMenu, '1_database', 0, 'rocketbrain.desktop.dataSourcesDialog', 'Data Sources…');
 			action(toolsMenu, '1_database', 1, 'rocketbrain.sql.analyze', 'Analyze Current SQL…');
 		}

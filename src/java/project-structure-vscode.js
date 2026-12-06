@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath } = require('./workbench-model');
 const { readArtifactStore, saveArtifact, buildArtifact } = require('./project-artifacts');
+const { displayedRecordedModules } = require('./existing-iml-module');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const PICK = 'rocketbrain.java.projectStructure.pickSourceRoot';
@@ -59,8 +60,13 @@ function createdSourceFacets(project, workspaceRoots) {
   return [];
 }
 
-function publicProject(project, workspaceRoots = []) {
+function publicProject(project, workspaceRoots = [], projects = []) {
   const artifactStore = readArtifactStore(project, workspaceRoots);
+  let recordedModules = [], recordedModulesProblem = null;
+  try {
+    const root = physicalWorkspacePath(project.root, workspaceRoots);
+    recordedModules = displayedRecordedModules(root, projects);
+  } catch (error) { recordedModulesProblem = error.message; }
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
@@ -72,6 +78,7 @@ function publicProject(project, workspaceRoots = []) {
     libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
       path: library.path || null, kind: library.kind || null })),
     facets: createdSourceFacets(project, workspaceRoots),
+    recordedModules, recordedModulesProblem,
     editableSources: editable(project), revision: revision(project),
     artifacts: artifactStore.artifacts, artifactRevision: artifactStore.revision
   };
@@ -97,7 +104,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       snapshot = getSnapshot();
       problem = error instanceof Error ? error.message : String(error);
     }
-    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots())), restricted: !vscode.workspace.isTrusted,
+    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots(), snapshot.projects)), restricted: !vscode.workspace.isTrusted,
       problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
         sourceRoots: 'general-java-only', libraries: 'observed',
         facets: 'created-source-metadata-only', artifacts: false } };
@@ -175,7 +182,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!after || confirmed !== (request.action === 'add')) {
       return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
     }
-    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots())), restricted: false,
+    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots(), refreshed.projects)), restricted: false,
       problem: null }, projectUri: project.uri };
     } finally { applying = false; }
   }
@@ -189,7 +196,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!project) throw Error('The selected Java module is no longer imported.');
     const saved = saveArtifact(project, workspaceRoots(), request, revision(project));
     return { status: 'applied', artifact: saved.artifact,
-      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots())), restricted: false, problem: null } };
+      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots(), snapshot.projects)), restricted: false, problem: null } };
     } finally { artifactOperation = false; }
   }
 
