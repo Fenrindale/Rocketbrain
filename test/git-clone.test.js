@@ -421,6 +421,15 @@ test('account URL, destination, depth and progress validation are explicit', () 
   assert.equal(validateCloneRequest({ provider: 'url',
     url: 'ssh://git-alias.example.invalid/team/repo.git', destination }).url,
   'ssh://git-alias.example.invalid/team/repo.git');
+  assert.equal(validateCloneRequest({ provider: 'url',
+    url: 'ssh://octocorp.ghe.com/team/repo.git', destination }).url,
+  'ssh://octocorp.ghe.com/team/repo.git');
+  assert.equal(validateCloneRequest({ provider: 'url',
+    url: 'ssh://git@octocorp.ghe.com/team/repo.git', destination }).url,
+  'ssh://git@octocorp.ghe.com/team/repo.git');
+  assert.throws(() => validateCloneRequest({ provider: 'url',
+    url: 'ssh://octocorp@octocorp.ghe.com/team/repo.git', destination }),
+  /without embedded credentials/);
   assert.equal(validateCloneRequest({ provider: 'githubEnterprise',
     server: 'https://ghe.example.invalid',
     url: 'ssh://ghe.example.invalid/team/repo.git', destination }).url,
@@ -430,7 +439,7 @@ test('account URL, destination, depth and progress validation are explicit', () 
     url: 'git@octocorp.ghe.com:team/repo.git', destination }), /HTTPS or SSH/);
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise',
     server: 'https://octocorp.ghe.com',
-    url: 'ssh://octocorp.ghe.com/team/repo.git', destination }), /without embedded credentials/);
+    url: 'ssh://octocorp.ghe.com/team/repo.git', destination }), /HTTPS or SSH/);
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
     url: 'ssh://user:secret@ghe.example.invalid/team/repo.git', destination }), /without embedded credentials/);
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
