@@ -1444,7 +1444,7 @@ test('IntelliJ Window menu cycles only open project windows in both directions',
     BroadcastChannel: projectModeChannel(new Map([[2, 'java'], [4, 'database'], [9, 'java']])) });
   const menu = workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
     row.item.group === '4_project_windows').map(row => row.item.command.title);
-  assert.deepEqual(menu, ['Next Project Window', 'Previous Project Window', 'Switch Project Window…']);
+  assert.deepEqual(menu, ['Next Project Window', 'Previous Project Window']);
   const bindings = require('../package.json').contributes.keybindings;
   assert.deepEqual(bindings.filter(row => ['rocketbrain.desktop.nextProjectWindow',
     'rocketbrain.desktop.previousProjectWindow'].includes(row.command)).map(row => [row.key, row.when]), [
@@ -1534,6 +1534,108 @@ test('IntelliJ Window chooser rechecks project mode before focusing a selected w
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.switchProjectWindow'), false);
   assert.equal(requests, 2);
   assert.deepEqual(focused, []);
+});
+
+test('IntelliJ Window menu shows live Java projects directly and rechecks each selected entry', async () => {
+  const focused = [], modes = new Map([[2, 'java'], [4, 'database']]);
+  const nativeHostService = { windowId: 5,
+    async getWindows() { return [
+      { id: 2, title: 'Billing', workspace: { id: 'billing' } },
+      { id: 4, title: 'DataGrip', workspace: { id: 'database' } },
+      { id: 5, title: 'Orders', workspace: { id: 'orders' } },
+      { id: 9, title: 'No response', workspace: { id: 'unknown' } },
+    ]; },
+    async focusWindow({ targetWindowId }) { focused.push(targetWindowId); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: projectModeChannel(modes) });
+  await new Promise(resolve => setTimeout(resolve, 330));
+  const entries = () => workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.group === '5_open_projects').map(row => row.item.command);
+  assert.deepEqual(entries().map(row => row.title), ['Billing', 'Orders']);
+  assert.deepEqual(entries().map(row => row.toggled?.value), [2, 5]);
+  assert.equal(workbench.contextValue('rocketbrain.currentWindowId'), 5);
+  assert.equal(await workbench.commands.executeCommand(entries()[1].id), false);
+  assert.equal(await workbench.commands.executeCommand(entries()[0].id), true);
+  assert.deepEqual(focused, [2]);
+  modes.set(2, 'database');
+  assert.equal(await workbench.commands.executeCommand(entries()[0].id), false);
+  assert.deepEqual(focused, [2]);
+});
+
+test('IntelliJ Window menu omits a project that closes while its mode is queried', async () => {
+  let windows = [
+    { id: 1, title: 'Current', workspace: { id: 'current' } },
+    { id: 8, title: 'Closing', workspace: { id: 'closing' } },
+  ];
+  const BroadcastChannel = projectModeChannel(new Map([[8, 'java']]), id => {
+    if (id === 8) windows = windows.filter(window => window.id !== 8);
+  });
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    nativeHostService: { windowId: 1, async getWindows() { return windows; } }, BroadcastChannel,
+  });
+  await flush();
+  assert.deepEqual(workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.group === '5_open_projects').map(row => row.item.command.title), ['Current']);
+});
+
+test('IntelliJ Window project entries refresh on open, focus, mode change, and menu opening', async () => {
+  const modes = new Map([[2, 'java']]), listeners = {};
+  let windows = [
+    { id: 1, title: 'Current', workspace: { id: 'current' } },
+    { id: 2, title: 'Billing', workspace: { id: 'billing' } },
+  ];
+  let channel;
+  const BaseChannel = projectModeChannel(modes);
+  class SignalChannel extends BaseChannel {
+    constructor(name) { super(name); channel = this; }
+    close() { this.closed = true; }
+  }
+  const nativeHostService = { windowId: 1, async getWindows() { return windows; },
+    onDidOpenMainWindow(listener) { listeners.open = listener; return { dispose() { delete listeners.open; } }; },
+    onDidFocusMainWindow(listener) { listeners.focus = listener; return { dispose() { delete listeners.focus; } }; },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: SignalChannel });
+  const entries = () => workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.group === '5_open_projects').map(row => row.item.command.title);
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Billing']);
+  modes.set(2, 'database');
+  channel.onmessage({ data: { kind: 'changed', windowId: 2 } });
+  await flush();
+  assert.deepEqual(entries(), ['Current']);
+  modes.set(2, 'java');
+  listeners.focus();
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Billing']);
+  windows = windows.filter(window => window.id !== 2);
+  listeners.focus();
+  await flush();
+  assert.deepEqual(entries(), ['Current']);
+  windows.push({ id: 7, title: 'Inventory', workspace: { id: 'inventory' } });
+  modes.set(7, 'java');
+  listeners.open();
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Inventory']);
+  windows.push({ id: 8, title: 'Reports', workspace: { id: 'reports' } });
+  modes.set(8, 'java');
+  await new Promise(resolve => setTimeout(resolve, 260));
+  workbench.openMenu('RocketbrainWindowMenu');
+  assert.deepEqual(entries(), []);
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Inventory', 'Reports']);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  await flush();
+  assert.deepEqual(entries(), []);
+  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Inventory', 'Reports']);
+  workbench.dispose();
+  assert.deepEqual(entries(), []);
+  assert.equal(channel.closed, true);
+  assert.equal(listeners.open, undefined);
+  assert.equal(listeners.focus, undefined);
 });
 
 function projectModeChannel(modes, onRequest = () => {}) {
@@ -5191,6 +5293,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
+    openMenu: id => menuRegistry.getMenuItems({ id }),
     dispose: () => instance.dispose(),
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,

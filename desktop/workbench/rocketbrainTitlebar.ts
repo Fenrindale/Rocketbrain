@@ -768,6 +768,7 @@ const stateKeys = new Set([
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
+const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
 // Desktop exposes project, editor and database tools. Keep Code OSS engines available
@@ -873,6 +874,7 @@ const menuItemTitle = (item: DesktopMenuItem): string => {
 let cachedMainMenuSections: { key: MainMenuSection; label: string; menu: MenuId }[] | undefined;
 let cachedMainMenuCatalog: Map<string, DesktopMenuItem> | undefined;
 let cachedMainMenuTitles: Map<string, Set<string>> | undefined;
+let requestOpenProjectWindowMenuRefresh: (() => void) | undefined;
 MenuRegistry.onDidChangeMenu(() => {
 	cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; cachedMainMenuTitles = undefined;
 });
@@ -962,7 +964,10 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 		return [{ ...customized, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }];
 	});
 };
-MenuRegistry.getMenuItems = menu => customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+MenuRegistry.getMenuItems = menu => {
+	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
+	return customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+};
 const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 	// MenuService rebuilds a menu after its registry emits a change. Both
 	// registration and disposal fire before a user can open the refreshed menu.
@@ -1224,9 +1229,6 @@ MenuRegistry.appendMenuItems([
 	{ id: windowMenu, item: { group: '4_project_windows', order: 1,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 		command: { id: 'rocketbrain.desktop.previousProjectWindow', title: 'Previous Project Window' } } },
-	{ id: windowMenu, item: { group: '4_project_windows', order: 2,
-		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
-		command: { id: 'rocketbrain.desktop.switchProjectWindow', title: 'Switch Project Window…' } } },
 	{ id: editorTabsMenu, item: { group: 'settings', order: 0,
 		command: { id: 'rocketbrain.desktop.configureEditorTabs', title: 'Configure Editor Tabs…' } } },
 	{ id: MenuId.EditorTitleContext, item: { group: '9_configuration', order: 0,
@@ -1319,6 +1321,12 @@ class RocketbrainWorkbench {
 	private resultsWindowHost: ResultsWindowHost | undefined;
 	private additionalUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
+	private readonly projectWindowMenuItems: { dispose(): void }[] = [];
+	private readonly projectWindowMenuCommands: { dispose(): void }[] = [];
+	private projectWindowMenuFingerprint = '';
+	private projectWindowMenuRefreshRunning = false;
+	private projectWindowMenuRefreshQueued = false;
+	private projectWindowMenuRefreshAt = 0;
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
@@ -1491,7 +1499,10 @@ class RocketbrainWorkbench {
 			if (window.BroadcastChannel) {
 				this.projectModeChannel = new window.BroadcastChannel('rocketbrain.project-window-mode.v1');
 				this.projectModeChannel.onmessage = event => this.onProjectModeMessage(event.data);
+				this.announceProjectWindowChanged();
 				this.disposables.add({ dispose: () => {
+					this.disposed = true;
+					this.announceProjectWindowChanged();
 					for (const resolve of this.projectModeQueries.values()) resolve();
 					this.projectModeChannel?.close();
 					this.projectModeChannel = undefined;
@@ -1629,6 +1640,7 @@ class RocketbrainWorkbench {
 		try { this.homeRecentIcons = readHomeRecentIcons(layoutStorage?.getItem(homeRecentIconsStorageKey)); }
 		catch { this.homeRecentIcons = new Map(); }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
+		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
@@ -1913,6 +1925,11 @@ class RocketbrainWorkbench {
 		if (navigationBarActiveEditor) this.disposables.add(navigationBarActiveEditor);
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
+		const projectWindowWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => {
+			this.announceProjectWindowChanged();
+			this.requestProjectWindowMenuRefresh(true);
+		});
+		if (projectWindowWorkspace) this.disposables.add(projectWindowWorkspace);
 		const fileColorWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => void this.refreshFileColoredTab());
 		if (fileColorWorkspace) this.disposables.add(fileColorWorkspace);
 		activityBar?.append(rail);
@@ -1986,6 +2003,17 @@ class RocketbrainWorkbench {
 		}
 		this.updateToolWindowMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearToolWindowMenu() });
+		const refreshProjectWindowMenu = () => this.requestProjectWindowMenuRefresh();
+		requestOpenProjectWindowMenuRefresh = refreshProjectWindowMenu;
+		this.disposables.add({ dispose: () => {
+			if (requestOpenProjectWindowMenuRefresh === refreshProjectWindowMenu) requestOpenProjectWindowMenuRefresh = undefined;
+			this.clearProjectWindowMenu();
+		} });
+		const openedWindow = this.nativeHost.onDidOpenMainWindow?.(() => this.requestProjectWindowMenuRefresh(true));
+		if (openedWindow) this.disposables.add(openedWindow);
+		const focusedWindow = this.nativeHost.onDidFocusMainWindow?.(() => this.requestProjectWindowMenuRefresh(true));
+		if (focusedWindow) this.disposables.add(focusedWindow);
+		this.requestProjectWindowMenuRefresh(true);
 		this.updateModeMenus(this.currentMode());
 		this.updateVersionControlMenu();
 		this.disposables.add({ dispose: () => {
@@ -2360,6 +2388,10 @@ class RocketbrainWorkbench {
 					this.updateModeMenus(this.currentMode());
 					this.updateNamedLayoutMenu(this.currentMode());
 					void this.refreshFileColoredTab();
+				}
+				if (event.affectsSome(projectWindowStateKeys)) {
+					this.announceProjectWindowChanged();
+					this.requestProjectWindowMenuRefresh(true);
 				}
 				this.scheduleLayout();
 			}
@@ -8059,10 +8091,73 @@ class RocketbrainWorkbench {
 		return windows.filter((_, index) => modes[index] === 'java');
 	}
 
+	private clearProjectWindowMenu(): void {
+		for (const item of this.projectWindowMenuItems.splice(0)) item.dispose();
+		for (const command of this.projectWindowMenuCommands.splice(0)) command.dispose();
+		this.projectWindowMenuFingerprint = '';
+	}
+
+	private applyProjectWindowMenu(windows: IOpenedMainWindow[]): void {
+		const fingerprint = JSON.stringify(windows.map(window => [window.id, window.title, window.filename]));
+		if (this.projectWindowMenuFingerprint === fingerprint) return;
+		this.clearProjectWindowMenu();
+		this.projectWindowMenuFingerprint = fingerprint;
+		for (const [order, window] of windows.entries()) {
+			const id = `rocketbrain.desktop.projectWindow.${window.id}`;
+			this.projectWindowMenuCommands.push(CommandsRegistry.registerCommand(id,
+				() => window.id === this.nativeHost.windowId ? false : this.focusJavaProjectWindow(window.id)));
+			this.projectWindowMenuItems.push(MenuRegistry.appendMenuItem(windowMenu, {
+				group: '5_open_projects', order,
+				when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+				command: { id, title: window.title || window.filename || 'Project Window',
+					toggled: ContextKeyExpr.equals('rocketbrain.currentWindowId', window.id) },
+			}));
+		}
+	}
+
+	private requestProjectWindowMenuRefresh(force = false): void {
+		if (this.disposed) return;
+		if (this.projectWindowMenuRefreshRunning) {
+			if (force) this.projectWindowMenuRefreshQueued = true;
+			return;
+		}
+		if (!force && Date.now() - this.projectWindowMenuRefreshAt < 250) return;
+		this.projectWindowMenuRefreshRunning = true;
+		this.projectWindowMenuRefreshAt = Date.now();
+		// A menu opened after a window closed must not display its last verified entry.
+		this.applyProjectWindowMenu([]);
+		void (async () => {
+			let windows: IOpenedMainWindow[] = [];
+			try {
+				if (this.currentMode() === 'java') {
+					windows = await this.openJavaProjectWindows();
+					const live = new Set((await this.openProjectWindows()).map(window => window.id));
+					windows = windows.filter(window => live.has(window.id));
+				}
+			} catch { /* If the native window list fails, keep the menu empty. */ }
+			if (!this.disposed && this.currentMode() === 'java') this.applyProjectWindowMenu(windows);
+		})().finally(() => {
+			this.projectWindowMenuRefreshRunning = false;
+			if (this.projectWindowMenuRefreshQueued) {
+				this.projectWindowMenuRefreshQueued = false;
+				this.requestProjectWindowMenuRefresh(true);
+			}
+		});
+	}
+
+	private announceProjectWindowChanged(): void {
+		try { this.projectModeChannel?.postMessage({ kind: 'changed', windowId: this.nativeHost.windowId }); }
+		catch { /* Other windows refresh when their Window menu opens. */ }
+	}
+
 	private onProjectModeMessage(message: unknown): void {
 		if (!message || typeof message !== 'object') return;
 		const candidate = message as { kind?: string; nonce?: string; targetWindowId?: number;
 			windowId?: number; mode?: WorkspaceMode };
+		if (candidate.kind === 'changed' && typeof candidate.windowId === 'number') {
+			if (candidate.windowId !== this.nativeHost.windowId) this.requestProjectWindowMenuRefresh(true);
+			return;
+		}
 		if (typeof candidate.nonce !== 'string') return;
 		if (candidate.kind === 'request' && candidate.targetWindowId === this.nativeHost.windowId && !this.disposed) {
 			this.projectModeChannel?.postMessage({ kind: 'response', nonce: candidate.nonce,
