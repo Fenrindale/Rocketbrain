@@ -24,8 +24,10 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
     if (!row) return null;
     if (engine === 'sqlite') {
       const snapshot = sqlite?.source?.();
-      if (!snapshot || !sameFile(sqlite.file?.(), row.profile.file)) return null;
-      return { engine, profileId, revision, token: snapshot.snapshotSha256, generation };
+      const sessionGeneration = sqlite?.sessionGeneration?.();
+      if (!snapshot || !Number.isSafeInteger(sessionGeneration) || sessionGeneration < 1 ||
+          !sameFile(sqlite.file?.(), row.profile.file)) return null;
+      return { engine, profileId, revision, token: snapshot.snapshotSha256, sessionGeneration, generation };
     }
     const session = duckdb?.savedSession?.();
     if (!session || session.profileId !== profileId || session.revision !== revision ||
@@ -41,7 +43,8 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
     const current = source();
     if (!offer || !current || offer.engine !== current.engine ||
         offer.profileId !== current.profileId || offer.revision !== current.revision ||
-        offer.token !== current.token || offer.generation !== current.generation) {
+        offer.token !== current.token || offer.sessionGeneration !== current.sessionGeneration ||
+        offer.generation !== current.generation) {
       throw Error('The selected data source changed. Reopen Database Explorer View Options.');
     }
     return current;
@@ -60,8 +63,9 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
     if (!kinds.length) return { active: false, offer: null, kinds: [],
       inactiveReason: 'This data source has no visible tables or views to filter.',
       options: { hiddenKinds: [] } };
+    const observed = new Set(kinds.map(item => item.kind));
     return { active: true, offer, kinds, capabilities: ['filterKinds'],
-      options: { hiddenKinds: hidden(offer), groupSchemaObjects: false,
+      options: { hiddenKinds: hidden(offer).filter(kind => observed.has(kind)), groupSchemaObjects: false,
         allNamespaces: false, showEmptyGroups: false, commentsInsteadOfDetails: false,
         schemaRefreshTime: false } };
   };
@@ -75,7 +79,7 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
       let next;
       if (id === 'filterKind') {
         if (!allowed.has(kind) || typeof value !== 'boolean') throw Error('Choose an observed object kind.');
-        next = new Set(hidden(offer));
+        next = new Set(hidden(offer).filter(item => allowed.has(item)));
         if (value) next.delete(kind); else next.add(kind);
       } else {
         if (!Array.isArray(hiddenKinds) || hiddenKinds.some(item => !allowed.has(item))) {

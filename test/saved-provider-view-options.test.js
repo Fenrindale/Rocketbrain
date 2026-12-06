@@ -20,7 +20,7 @@ function fixture() {
   const storage = new Map();
   const commands = new Map();
   const state = { selected: undefined, trusted: true, sqliteOpen: true, duckOpen: true,
-    mysqlOpen: false,
+    mysqlOpen: false, sqliteSessionGeneration: 1,
     sqliteToken: 'sqlite-1', duckToken: 'duck-1' };
   const sqliteRow = { id: 'sqlite-1', revision: 3,
     profile: { name: 'SQLite sample', file: 'C:\\db\\sample.sqlite' } };
@@ -31,6 +31,7 @@ function fixture() {
   const sqlite = {
     file: () => state.sqliteOpen ? sqliteRow.profile.file : undefined,
     source: () => state.sqliteOpen ? { snapshotSha256: state.sqliteToken } : undefined,
+    sessionGeneration: () => state.sqliteOpen ? state.sqliteSessionGeneration : null,
     catalog: async () => ({ objects: [
       { kind: 'table', name: 'people', columns: 2 },
       { kind: 'view', name: 'people_view', columns: 2 }
@@ -169,6 +170,7 @@ test('saved filter persists across disconnect and reopen but rejects an old snap
   assert.equal((await f.catalog.viewOptionsSnapshot()).active, false);
   assert.deepEqual(await f.tree.getChildren(root), []);
   f.state.sqliteOpen = true;
+  f.state.sqliteSessionGeneration++;
   f.state.sqliteToken = 'sqlite-2';
   await assert.rejects(f.catalog.setViewOption({ offer: old.offer, id: 'filterKinds',
     hiddenKinds: [] }), /selected data source changed/);
@@ -178,6 +180,48 @@ test('saved filter persists across disconnect and reopen but rejects an old snap
     ['New Query Console', 'people_view']);
   const latest = await f.catalog.viewOptionsSnapshot();
   assert.deepEqual(latest.options.hiddenKinds, ['table']);
+  f.catalog.dispose();
+});
+
+test('same SQLite file and SHA reject a menu offer after disconnect and reconnect', async () => {
+  const f = fixture();
+  const root = f.tree.sqliteSource.getChildren()[0];
+  f.state.selected = root;
+  const prior = await f.catalog.viewOptionsSnapshot();
+  const priorSha = f.state.sqliteToken;
+  f.state.sqliteOpen = false;
+  assert.equal((await f.catalog.viewOptionsSnapshot()).active, false);
+  f.state.sqliteSessionGeneration++;
+  f.state.sqliteOpen = true;
+  assert.equal(f.state.sqliteToken, priorSha);
+  const reopened = f.tree.sqliteSource.getChildren()[0];
+  f.state.selected = reopened;
+  await assert.rejects(f.catalog.setViewOption({ offer: prior.offer, id: 'filterKinds',
+    hiddenKinds: ['view'] }), /selected data source changed/);
+  assert.equal(f.storage.size, 0);
+  const current = await f.catalog.viewOptionsSnapshot();
+  assert.equal(current.offer.token, prior.offer.token);
+  assert.notEqual(current.offer.sessionGeneration, prior.offer.sessionGeneration);
+  await f.catalog.setViewOption({ offer: current.offer, id: 'filterKinds', hiddenKinds: ['view'] });
+  assert.deepEqual((await f.tree.getChildren(reopened)).map(item => item.label),
+    ['New Query Console', 'people']);
+  f.catalog.dispose();
+});
+
+test('saved hidden kinds absent from the new catalog do not poison the Filter draft', async () => {
+  const f = fixture();
+  f.state.selected = f.tree.sqliteSource.getChildren()[0];
+  const original = await f.catalog.viewOptionsSnapshot();
+  await f.catalog.setViewOption({ offer: original.offer, id: 'filterKinds', hiddenKinds: ['view'] });
+  f.sqlite.catalog = async () => ({ objects: [{ kind: 'table', name: 'people', columns: 2 }] });
+  const current = await f.catalog.viewOptionsSnapshot();
+  assert.deepEqual(current.kinds.map(item => item.kind), ['table']);
+  assert.deepEqual(current.options.hiddenKinds, []);
+  await f.catalog.setViewOption({ offer: current.offer, id: 'filterKind', kind: 'table', value: false });
+  assert.deepEqual(f.storage.get('rocketbrain.savedProviderViewOptions.v1.sqlite:sqlite-1'), ['table']);
+  const next = await f.catalog.viewOptionsSnapshot();
+  await f.catalog.setViewOption({ offer: next.offer, id: 'filterKinds', hiddenKinds: [] });
+  assert.deepEqual(f.storage.get('rocketbrain.savedProviderViewOptions.v1.sqlite:sqlite-1'), []);
   f.catalog.dispose();
 });
 
