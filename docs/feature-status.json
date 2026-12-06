@@ -23,7 +23,16 @@
     "localOfflineFirstRun": { "passed": 3892, "failed": 1, "skipped": 326,
       "failure": "Quick Definition VM fixture omitted new Eclipse detection import" },
     "quickDefinitionFixtureAfterFixPassed": 1,
-    "realMySqlMariaDbRecheckedThisRound": false,
+    "realMySqlMariaDbRecheckedThisRound": true,
+    "realOwnedDatabaseChecks": {
+      "mysqlVersion": "8.4.13",
+      "mariaDbVersion": "11.4.8",
+      "sameScopeCredentialCopy": true,
+      "clipboardPasteWithoutSavedPassword": true,
+      "globalScopeAfterPasswordEntry": true,
+      "ownedPortsClosedAfterTest": true,
+      "evidence": "test/connection-copy-live-143.js"
+    },
     "pairedInstalledP0ScreenGatesAccepted": 0,
     "pairedInstalledProviderConnectionGatesAccepted": 0,
     "pairedInstalledSelectedKeymapPairsAccepted": 0,
@@ -43,7 +52,8 @@
       "docs/desktop-01430-source-status-20261206.md",
       "docs/desktop-01430-package-candidate-20261206.md",
       "docs/datagrip-duplicate-and-clipboard-143.md",
-      "docs/p0-acceptance-delta-143.md"
+      "docs/p0-acceptance-delta-143.md",
+      "test/connection-copy-live-143.js"
     ]
   },
   "desktop01420SourceRound": {
