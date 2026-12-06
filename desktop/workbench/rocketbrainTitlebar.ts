@@ -8117,6 +8117,7 @@ class RocketbrainWorkbench {
 
 	private requestProjectWindowMenuRefresh(force = false): void {
 		if (this.disposed) return;
+		if (this.currentMode() !== 'java') this.applyProjectWindowMenu([]);
 		if (this.projectWindowMenuRefreshRunning) {
 			if (force) this.projectWindowMenuRefreshQueued = true;
 			return;
@@ -8124,8 +8125,8 @@ class RocketbrainWorkbench {
 		if (!force && Date.now() - this.projectWindowMenuRefreshAt < 250) return;
 		this.projectWindowMenuRefreshRunning = true;
 		this.projectWindowMenuRefreshAt = Date.now();
-		// A menu opened after a window closed must not display its last verified entry.
-		this.applyProjectWindowMenu([]);
+		// Keep the last verified Java list visible while checking again. Each
+		// action validates its target before focus, including a closed window.
 		void (async () => {
 			let windows: IOpenedMainWindow[] = [];
 			try {

@@ -1622,12 +1622,12 @@ test('IntelliJ Window project entries refresh on open, focus, mode change, and m
   modes.set(8, 'java');
   await new Promise(resolve => setTimeout(resolve, 260));
   workbench.openMenu('RocketbrainWindowMenu');
-  assert.deepEqual(entries(), []);
+  assert.deepEqual(entries(), ['Current', 'Inventory']);
   await flush();
   assert.deepEqual(entries(), ['Current', 'Inventory', 'Reports']);
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
-  await flush();
   assert.deepEqual(entries(), []);
+  await flush();
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
   await flush();
   assert.deepEqual(entries(), ['Current', 'Inventory', 'Reports']);
@@ -1636,6 +1636,30 @@ test('IntelliJ Window project entries refresh on open, focus, mode change, and m
   assert.equal(channel.closed, true);
   assert.equal(listeners.open, undefined);
   assert.equal(listeners.focus, undefined);
+});
+
+test('IntelliJ Window direct entries clear immediately when mode changes during refresh', async () => {
+  let windows = [
+    { id: 1, title: 'Current', workspace: { id: 'current' } },
+    { id: 2, title: 'Billing', workspace: { id: 'billing' } },
+  ];
+  let onOpen;
+  const nativeHostService = { windowId: 1, async getWindows() { return windows; },
+    onDidOpenMainWindow(listener) { onOpen = listener; return { dispose() {} }; },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
+    BroadcastChannel: projectModeChannel(new Map([[2, 'java']])) });
+  const entries = () => workbench.menus.filter(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.group === '5_open_projects').map(row => row.item.command.title);
+  await flush();
+  assert.deepEqual(entries(), ['Current', 'Billing']);
+  windows = [...windows, { id: 9, title: 'Unknown', workspace: { id: 'unknown' } }];
+  onOpen();
+  assert.deepEqual(entries(), ['Current', 'Billing']);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.deepEqual(entries(), []);
+  await new Promise(resolve => setTimeout(resolve, 330));
+  assert.deepEqual(entries(), []);
 });
 
 function projectModeChannel(modes, onRequest = () => {}) {
