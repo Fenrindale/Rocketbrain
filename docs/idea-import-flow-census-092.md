@@ -32,3 +32,7 @@ Craft Anything CLI의 클린룸 캡처를 원본 IntelliJ IDEA 2026.3과 Rocketb
 ## 2026-12-06 Enterprise 로그인 연결
 
 [빈 토큰의 기존 GitHub CLI 인증 경로](enterprise-clone-cli-login-124.md)를 Clone 화면의 Log In에 연결했다. 이 컴퓨터에서 Enterprise 인증·저장소 조회와 기존 사본의 Java 가져오기 연속성을 헤드리스로 확인했다. `IMP-017`~`IMP-024`의 실제 설치본 전체 여정 수락은 여전히 **0**이다.
+
+## 2026-12-06 Enterprise 세부 관찰 계약 제안
+
+[공식 문서에 근거한 9개 하위 계약](idea-enterprise-clone-contracts-152.md)을 `IMP-017`~`IMP-024`에 연결했다. 새 독립 분기나 구현 완료로 계산하지 않는다. 특히 공식 본문은 서브모듈 자동 복제·루트 등록을 설명하지만 기존 `IMP-021`은 별도 토글을 가정한다. 원본 설치본의 실제 Clone 화면을 확인하기 전에는 이 차이를 확정하지 않는다. Enterprise 사용자 오류의 첫 실패 단계와 등록 설치본 버전도 여전히 미확정이다.
