@@ -13,6 +13,7 @@ const { createCustomDriverDialogAdapter } = require('./custom-driver-dialog-adap
 const { createCustomJdbcSourceAdapter } = require('./custom-jdbc-source-adapter');
 const { createJdbcConnectionDiagnostics } = require('./jdbc-connection-diagnostics');
 const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc-driver-log-capture');
+const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError } = require('./jdbc-safe-error');
 
 const language = 'rocketbrain-jdbc';
@@ -45,6 +46,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   api.dialogSourceAdapter = sourceAdapter;
   const connectionDiagnostics = createJdbcConnectionDiagnostics();
   const driverLogCapture = createJdbcDriverLogCapture();
+  const persistedLogSettings = createJdbcLogSettingsState(profileState);
+  const restoredLogSettings = new Map();
   const output = new Map();
   const planPreviews = new Map();
   const command = (name, fn) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.jdbc.' + name, async (...args) => {
@@ -72,13 +75,27 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const scope = createHash('sha256').update(JSON.stringify(source ?
       [source.revision, source.profile.driverId, source.profile.driverVersionId,
         source.profile.driverFingerprint, row.selectedVersion, row.classpathFingerprint] :
-      [row.id, row.selectedVersion, row.classpathFingerprint, row.user || '',
-        row.urlTemplate || '', row.postgresql || null])).digest('hex');
+      [row.id, row.selectedVersion, row.classpathFingerprint])).digest('hex');
     const provider = supportedJdbcLogProvider(row.driverClass);
     const supported = Boolean(provider && (!source || source.driverStatus === 'ready') &&
       (provider !== 'mariadb' || !row.libraries?.length) &&
       (provider !== 'mysql' || !source || !/(?:[?;&])logger=/iu.test(source.profile.jdbcUrl)));
     return { key, scope, driverClass: row.driverClass, provider, supported };
+  }
+
+  function restoreLogSettings(identity) {
+    const { key, scope, supported } = identity;
+    const revision = scope + ':' + supported;
+    if (restoredLogSettings.get(key) === revision) return;
+    restoredLogSettings.set(key, revision);
+    // Asking for the current scope clears any in-memory settings from an older
+    // source revision before a saved choice can be restored.
+    driverLogCapture.level(key, scope);
+    connectionDiagnostics.isEnabled(key, scope);
+    const settings = persistedLogSettings.get(key, scope);
+    if (!settings) return;
+    if (supported && settings.level) driverLogCapture.configure(key, scope, settings.level);
+    if (settings.captureSummary) connectionDiagnostics.setEnabled(key, true, scope);
   }
 
   async function showDocument(title, text, options = { preview: true }) {
@@ -202,6 +219,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       await vscode.window.showInputBox({ title: 'JDBC Password', password: true }) : savedPassword;
     if (password === undefined) return;
     const identity = logIdentity(null, profile);
+    restoreLogSettings(identity);
     const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
     const catalog = await connectionDiagnostics.capture(identity.key, () =>
       progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password },
@@ -445,6 +463,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       password: true });
     if (password === undefined) return;
     const identity = logIdentity(row, null);
+    restoreLogSettings(identity);
     const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
     const catalog = await connectionDiagnostics.capture(identity.key, () =>
       progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, password, signal, ...log })),
@@ -477,10 +496,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     }
     const identity = logIdentity(source, profile);
     const { key, scope, supported } = identity;
+    restoreLogSettings(identity);
     const current = () => {
       const fresh = source ? sourceAdapter.list().find(row => row.id === source.id) :
         api.list().find(row => row.id === profile.id);
-      return Boolean(fresh && logIdentity(source ? fresh : null, source ? null : fresh).scope === scope);
+      return Boolean(fresh && logIdentity(source ? fresh : null, source ? null : fresh).scope === scope &&
+        (source || fresh.name === profile.name && fresh.user === profile.user &&
+          fresh.urlTemplate === profile.urlTemplate &&
+          JSON.stringify(fresh.postgresql) === JSON.stringify(profile.postgresql)));
     };
     const result = await vscode.commands.executeCommand('rocketbrain.desktop.promptForm', {
       title: 'JDBC Log Settings',
@@ -502,7 +525,11 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         { id: 'ok', label: 'OK', primary: true }]
     });
     if (!result || result.action === 'cancel') return;
-    if (!current()) throw dialogError('The JDBC data source changed. Open its diagnostics again.');
+    const assertCurrent = () => {
+      if (!current()) throw Object.assign(Error('The JDBC data source changed. Open its diagnostics again.'),
+        { code: 'ROCKETBRAIN_JDBC_DIAGNOSTICS_STALE' });
+    };
+    assertCurrent();
     if (result.action === 'view') {
       const last = connectionDiagnostics.last(key, scope);
       const lines = ['Connection attempt summary (not a JDBC driver log)',
@@ -524,8 +551,11 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (result.values?.extraPath || result.values?.customConfiguration)
       throw dialogError('Driver log paths and custom JUL configuration are not supported.');
     if (result.values?.enabled && !supported) throw dialogError('This driver logger is unavailable.');
-    driverLogCapture.configure(key, scope, result.values?.enabled === true ? result.values.level : '');
-    connectionDiagnostics.setEnabled(key, result.values?.captureSummary === true, scope);
+    const selectedLevel = result.values?.enabled === true ? result.values.level : '';
+    const captureSummary = result.values?.captureSummary === true;
+    await persistedLogSettings.save(key, scope, selectedLevel, captureSummary, assertCurrent);
+    driverLogCapture.configure(key, scope, selectedLevel);
+    connectionDiagnostics.setEnabled(key, captureSummary, scope);
     const level = driverLogCapture.level(key, scope);
     return { driverLogging: Boolean(level), ...(level && { level }),
       captureSummary: connectionDiagnostics.isEnabled(key, scope) };

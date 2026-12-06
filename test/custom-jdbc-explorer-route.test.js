@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { classpathFingerprint } = require('../src/db/jdbc');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { STORAGE_KEY: JDBC_LOG_SETTINGS_KEY } = require('../src/db/jdbc-log-settings-state');
 const manifest = require('../package.json');
 
 test('saved custom JDBC source is the explorer node and its query result uses the source identity', async () => {
@@ -79,6 +80,13 @@ test('saved custom JDBC source is the explorer node and its query result uses th
     { driverLogging: true, level: 'FINE', captureSummary: true });
   modalQueue.push({ action: 'cancel', values: { enabled: false, captureSummary: false } });
   await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
+  const savedLogSettings = stateValues.get(JDBC_LOG_SETTINGS_KEY);
+  assert.equal(savedLogSettings.version, 1);
+  assert.deepEqual(savedLogSettings.entries.map(entry => Object.keys(entry).sort()),
+    [['captureSummary', 'key', 'level', 'scope']]);
+  assert.equal(savedLogSettings.entries[0].level, 'FINE');
+  assert.equal(savedLogSettings.entries[0].captureSummary, true);
+  assert.doesNotMatch(JSON.stringify(savedLogSettings), /fixture-secret|jdbc:fixture|localhost|reader/u);
   let live = null;
   const catalog = { connection: { product: 'Fixture SQL', catalog: 'reports', version: '1' },
     objects: [{ name: 'BOOKS', schema: 'PUBLIC', kind: 'TABLE' }] };
@@ -125,15 +133,59 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   assert.equal(failed.category, 'source');
   assert.doesNotMatch(virtualText + visibleErrors.join(' '), /fixture-secret|private-host/u);
 
-  const changed = await api.dialogSourceAdapter.save({
+  const restarted = registerJdbc(vscode, { workspaceState: state, subscriptions: [] }, database);
+  const restartedNode = explorer.getChildren()[0];
+  modalQueue.push({ action: 'cancel', values: {} });
+  await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', restartedNode);
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'enabled').value, true);
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'level').value, 'FINE');
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'captureSummary').value, true);
+  restarted.open = async (_id, _credential, options) => {
+    assert.equal(options.logLevel, 'FINE');
+    options.onDriverLog({ provider: 'mariadb', level: 'FINE' });
+    return catalog;
+  };
+  restarted.connectionId = () => 'restarted-connection';
+  restarted.active = () => ({ id: driverId });
+  restarted.close = () => {};
+  await vscode.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: saved.id });
+  modalQueue.push({ action: 'view', values: {} });
+  assert.equal((await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', restartedNode)).outcome,
+    'connected');
+  const previousUpdate = state.update;
+  state.update = async (key, value) => {
+    if (key === JDBC_LOG_SETTINGS_KEY) throw Error('fixture-secret failed to write');
+    return previousUpdate(key, value);
+  };
+  modalQueue.push({ action: 'ok', values: { enabled: false, captureSummary: false } });
+  assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', restartedNode), undefined);
+  state.update = previousUpdate;
+  assert.deepEqual(stateValues.get(JDBC_LOG_SETTINGS_KEY), savedLogSettings);
+  assert.match(visibleErrors.at(-1), /Could not save JDBC log settings/u);
+  assert.doesNotMatch(visibleErrors.join(' '), /fixture-secret/u);
+  modalQueue.push({ action: 'cancel', values: {} });
+  await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', restartedNode);
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'enabled').value, true);
+
+  const changed = await restarted.dialogSourceAdapter.save({
     profile: { ...saved.profile, name: 'Reports Source Revised' }, expectedRevision: saved.revision
   });
   const changedNode = explorer.getChildren()[0];
   assert.equal(changedNode.sourceId, changed.id);
   modalQueue.push({ action: 'view', values: {} });
   assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', changedNode), null);
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'enabled').value, false);
   assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'captureSummary').value, false);
   assert.match(virtualText, /No connection attempt has been captured/u);
+
+  let finishDialog;
+  modalQueue.push(new Promise(resolve => { finishDialog = resolve; }));
+  const staleDialog = vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', changedNode);
+  await restarted.dialogSourceAdapter.remove({ id: changed.id, expectedRevision: changed.revision });
+  finishDialog({ action: 'ok', values: { enabled: true, level: 'FINEST', captureSummary: true } });
+  assert.equal(await staleDialog, undefined);
+  assert.deepEqual(stateValues.get(JDBC_LOG_SETTINGS_KEY), savedLogSettings);
+  assert.match(visibleErrors.at(-1), /data source changed/u);
 
   modalQueue.push({ action: 'cancel', values: {} });
   assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', {
