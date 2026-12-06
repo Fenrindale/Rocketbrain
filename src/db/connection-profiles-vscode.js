@@ -8,7 +8,7 @@ const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
 const { isConsoleSource, openSelectedExplorerDefaultConsole } = require('./explorer-default-console');
-const { openProviderDefaultConsole } = require('./provider-default-console');
+const { openProviderDefaultConsole, providerDefaultConsoleType } = require('./provider-default-console');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
@@ -559,6 +559,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   return openProviderDefaultConsole(context,vscode,{provider,profileId:row.id,language:'sql',
    content:typeof content==='function'?content(opened):content,
+   fileUri:target.fileUri,right:target.right,preview:target.preview,
    assertCurrent,bind:document=>{consoles.set(document.uri.toString(),connectionId);
     onBind?.(document,{profileId:row.id,revision:row.revision,connectionId});}});
  }
@@ -1828,6 +1829,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  publishProfiles();
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
+  onDidChangeSources:events.event,
+  releaseProviderConsoleBinding(uri){
+   const provider=providerDefaultConsoleType(context,vscode,uri);
+   const consoles={sqlserver:sqlServerConsoles,oracle:oracleConsoles,clickhouse:clickhouseConsoles}[provider];
+   consoles?.delete(uri.toString());
+  },
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,

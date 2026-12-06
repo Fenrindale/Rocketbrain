@@ -117,6 +117,11 @@ test('central SQL Server profile commands reach Explorer, table tab and Ctrl+Ent
     assert.equal(fileDocuments.size, 1);
     assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
       { handled: true, result: 'bottom-result' });
+    api.releaseProviderConsoleBinding(vscode.window.activeTextEditor.document.uri);
+    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor), { handled: false });
+    await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
+    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
+      { handled: true, result: 'bottom-result' });
     opened = { ...opened, connectionId: randomUUID() };
     await assert.rejects(queryRunner(vscode.window.activeTextEditor), /connection changed/);
     focused = tree.getChildren()[0];

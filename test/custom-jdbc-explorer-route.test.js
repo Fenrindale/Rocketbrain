@@ -160,6 +160,9 @@ test('saved custom JDBC source is the explorer node and its query result uses th
 
   const visibleErrors = [];
   vscode.window.showErrorMessage = async message => { visibleErrors.push(message); };
+  api.releaseDefaultConsoleBinding(vscode.window.activeTextEditor.document.uri);
+  assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.run'), undefined);
+  assert.match(visibleErrors.at(-1), /data source changed/u);
   api.open = async () => { throw Error('fixture-secret jdbc:fixture://private-host'); };
   await vscode.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: saved.id });
   modalQueue.push({ action: 'view', values: {} });
