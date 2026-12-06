@@ -22,9 +22,19 @@ async function activate(context) {
     }
   }
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
-  const globalProfileState = desktop && context.globalState?.get && context.globalState?.update
-    ? require('./db/datagrip-global-profile-state').createDataGripGlobalProfileState(context.globalState)
-    : undefined;
+  let globalProfileState;
+  if (desktop && context.globalState?.get && context.globalState?.update) {
+    try {
+      globalProfileState = require('./db/datagrip-global-profile-state')
+        .createDataGripGlobalProfileState(context.globalState);
+    } catch (error) {
+      const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
+      context.subscriptions.push(startupOutput);
+      startupOutput.appendLine(`Global database settings could not load: ${error?.stack || error}`);
+      void vscode.window.showWarningMessage(
+        'Global database settings could not load. Java and project database tools remain available; see Rocketbrain Startup output.');
+    }
+  }
   if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode,
     { globalProfileState, getGlobalProfiles: () => activeDbConnections });
   if (desktop) require('./jetbrains-keymap-import').registerJetBrainsKeymapImport(context, vscode);
