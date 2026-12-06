@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Data Sources and Drivers의 Ctrl+D/복제 | MySQL·MariaDB 저장 소스에서 `[2]` 미저장 초안을 열고 Apply/OK 때 원본과 별도 ID·비밀 저장 키로 비밀번호를 복제한다. Cancel은 저장하지 않는다. 세션 및 재시작까지 저장하는 암호는 원래 유효기간만 따른다. | 서버 주소·사용자·보안 경로가 바뀌면 기존 비밀번호를 전달하지 않고 새 입력을 요구한다. 원본 DataGrip과 설치본 동일 입력은 미검증. |
 | Database Explorer의 직접 복제 | 같은 프로젝트의 저장 소스를 새 ID로 복제해 편집 화면을 연다. 저장된 비밀번호는 별도 키에 복제한다. | 기존 실제 MySQL·MariaDB 서버 시험 스크립트는 새 동작에 맞췄지만 아직 재실행하지 않았다. |
+| 다른 IDE로 복사할 소스의 Ctrl+C/Copy Data Source | 프로젝트 범위의 기본 TCP MySQL·MariaDB 소스를 비밀번호 없는 단일 XML로 복사한다. URL·보안·세션·쓰기 보호처럼 현재 XML 왕복으로 보존할 수 없는 설정은 복사 전에 거부한다. | Rocketbrain 파서의 왕복 시험은 통과했지만 원본 DataGrip이 이 XML을 받아들이는지는 미검증이다. |
 | 다른 IDE에서 복사한 소스 붙여넣기 | Database Explorer의 New > Import from Clipboard, 우클릭 Copy/Paste > Paste Data Source, Ctrl+V가 MySQL·MariaDB 단일 LOCAL XML을 중앙 검토 초안으로 연다. 새 UUID·충돌 없는 이름을 쓰며 비밀번호 정책은 Never다. Cancel·거부된 XML은 저장하지 않는다. | 실제 DataGrip이 복사한 XML의 전체 형태는 아직 관찰하지 않았다. 사용자 정보 또는 비밀번호가 URL이나 XML 요소에 있는 경우와 미지원 옵션은 거부한다. PostgreSQL 등 다른 DBMS는 이 경로에서 지원하지 않는다. |
 
 저장값·화면 상태·클립보드 검토 결과에 비밀번호 값을 넣지 않는다. 소스 테스트는 두 경로의 Cancel/Apply, 비밀 키 분리, 세션 수명, 잘못된 XML·주소·메모 검사를 다룬다. 이 테스트는 원본 화면·설치본 포인터·실제 서버 결과를 대신하지 않는다. [상세 P0 조건 차분](p0-acceptance-delta-143.md)은 같은 창의 아직 빠진 컨트롤을 별도로 기록한다.

@@ -13122,6 +13122,13 @@ test('Explorer duplicate opens a numbered central draft and saves it only after 
         hasSavedPassword: request.rememberPassword === true };
       stored.set(row.id, row); return row;
     },
+    async duplicate(request) {
+      const original = stored.get(request.id);
+      assert.equal(original.revision, request.revision);
+      const row = { id: request.profile.id, profile: structuredClone(request.profile), revision: 1,
+        hasSavedPassword: original.hasSavedPassword, passwordPolicy: 'forever' };
+      stored.set(row.id, row); return row;
+    },
     async remove() { throw Error('Duplicating must not remove.'); }
   };
   let session;
@@ -13153,7 +13160,7 @@ test('Explorer duplicate opens a numbered central draft and saves it only after 
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 2);
   assert.equal([...stored.values()].find(row => row.id !== sourceId).profile.name, 'Local dev staging');
-  assert.equal([...stored.values()].find(row => row.id !== sourceId).hasSavedPassword, false);
+  assert.equal([...stored.values()].find(row => row.id !== sourceId).hasSavedPassword, true);
   assert.equal(button('Apply').disabled, true);
   assert.ok(button('Close'));
   button('Close').click();
