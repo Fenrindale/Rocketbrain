@@ -7,6 +7,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { commands, viewId, registerDataGripFiles } = require('../src/db/datagrip-files-vscode');
 const { createDefaultProject } = require('../src/db/datagrip-default-project');
+const { ProjectTree } = require('../src/project-tree');
 
 const profileId = '4cd0c83a-629e-4870-852b-98a12f8ca589';
 const secondId = 'a1e0b951-2515-4f48-9fea-894f97e15f23';
@@ -364,6 +365,69 @@ test('Files keeps real per-source console files after restart and opens them wit
       assert.equal(restarted.calls.executed.at(-1).argument.fileUri, created.toString());
     } finally { await restarted.dispose(); }
   } finally { await first.dispose(); }
+});
+
+test('Project Appearance shows shared scratches and consoles alongside Java scratch files', async () => {
+  let h;
+  h = await host({ onCommand: async (id, argument) => {
+    if (id === 'vscode.open') {
+      const document = await h.vscode.workspace.openTextDocument(argument);
+      await h.vscode.window.showTextDocument(document);
+    }
+  } });
+  const projectTree = new ProjectTree(h.vscode);
+  try {
+    const javaScratch = path.join(h.root, 'java-scratch', 'JavaProbe.jsh');
+    await fs.mkdir(path.dirname(javaScratch));
+    await fs.writeFile(javaScratch, '1 + 1;\n');
+    let refreshes = 0;
+    const subscription = projectTree.onDidChangeTreeData(() => { refreshes++; });
+    projectTree.setSpecialFilesProvider(h.api.provider);
+    projectTree.setJavaScratchSource({ listScratchFiles: async () => {
+      try { await fs.stat(javaScratch); return [uri(javaScratch)]; }
+      catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    } });
+    const roots = await projectTree.getChildren();
+    assert.deepEqual(roots.map(row => row.label), ['project', 'Scratches and Consoles']);
+    const [scratchFolder, consoleFolder] = await projectTree.getChildren(roots[1]);
+    assert.deepEqual([scratchFolder.label, consoleFolder.label], ['Scratch Files', 'Database Consoles']);
+    assert.equal(projectTree.getParent(scratchFolder), roots[1]);
+    const sqlScratch = await h.api.newScratch();
+    const scratchFiles = await projectTree.getChildren(scratchFolder);
+    assert.deepEqual(scratchFiles.map(row => row.resourceUri.fsPath).sort(),
+      [javaScratch, sqlScratch.fsPath].sort());
+    assert.ok(scratchFiles.every(row => row.command.command === 'vscode.open' &&
+      projectTree.getParent(row) === scratchFolder));
+    for (const file of scratchFiles) {
+      await h.vscode.commands.executeCommand(file.command.command, file.command.arguments[0]);
+      assert.equal(h.calls.shown.at(-1), file.resourceUri.toString());
+    }
+    const sources = await projectTree.getChildren(consoleFolder);
+    assert.deepEqual(sources.map(row => row.label), ['Local', 'Second']);
+    assert.equal(projectTree.getParent(sources[0]), consoleFolder);
+    const consoleUri = await h.api.newConsole(sources[0]);
+    const [consoleFile] = await projectTree.getChildren(sources[0]);
+    assert.equal(consoleFile.resourceUri.fsPath, consoleUri.fsPath);
+    assert.equal(consoleFile.command.arguments[0], consoleFile);
+    await h.api.openConsole(consoleFile.command.arguments[0]);
+    assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.openDedicatedConsole');
+    assert.equal(h.calls.executed.at(-1).argument.fileUri, consoleUri.toString());
+    projectTree.setOption('scratchesAndConsoles', false);
+    assert.deepEqual((await projectTree.getChildren()).map(row => row.label), ['project']);
+    projectTree.setViewMode('packages');
+    projectTree.setOption('scratchesAndConsoles', true);
+    assert.ok(!(await projectTree.getChildren()).some(row => row.label === 'Scratches and Consoles'));
+    await h.api.deleteConsole(consoleFile);
+    await fs.rm(sqlScratch.fsPath);
+    await fs.rm(javaScratch);
+    const beforeRefresh = refreshes;
+    h.api.refresh();
+    projectTree.setViewMode('project');
+    assert.ok(refreshes > beforeRefresh);
+    assert.deepEqual(await projectTree.getChildren(scratchFolder), []);
+    assert.deepEqual(await projectTree.getChildren(sources[0]), []);
+    subscription.dispose();
+  } finally { projectTree.dispose(); await h.dispose(); }
 });
 
 test('Rename, duplicate, move and delete act on stored SQL files and release sessions before relocation', async () => {

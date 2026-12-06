@@ -228,7 +228,7 @@ test('Project header option groups use existing choices and persist only a compl
 
   h.selection.push(items => {
     assert.deepEqual(items.map(item => item.name),
-      ['members', 'excludedFiles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
+      ['members', 'excludedFiles', 'scratchesAndConsoles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
     return items.find(item => item.name === 'fileDetails');
   });
   await h.commands.get(COMMANDS.options)('appearance');
@@ -262,7 +262,16 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.deepEqual(initial.groups.behavior.map(row => row.label),
     ['Enable Preview Tab', 'Open Files with Single Click', 'Always Select Opened File']);
   assert.deepEqual(initial.groups.appearance.map(row => row.id),
-    ['members', 'excludedFiles', 'fileDetails']);
+    ['members', 'excludedFiles', 'scratchesAndConsoles', 'fileDetails']);
+  assert.equal(initial.groups.appearance.find(row => row.id === 'scratchesAndConsoles').checked, true);
+  const hidden = await apply({ group: 'appearance', id: 'scratchesAndConsoles',
+    expectedViewMode: 'project', expectedChecked: true });
+  assert.equal(hidden.groups.appearance.find(row => row.id === 'scratchesAndConsoles').checked, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.scratchesAndConsoles, false);
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restarted.options.scratchesAndConsoles, false);
+  restarted.dispose();
   assert.deepEqual(initial.groups.sortBy.map(row => row.checked), [true, false, false, false, true]);
   const quickPicksBefore = h.quickPicks.length;
   const preview = await apply({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project',

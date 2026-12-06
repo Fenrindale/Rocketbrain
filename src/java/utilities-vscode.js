@@ -109,6 +109,7 @@ function defaultPackage(vscode, source, contextUri) {
 
 function registerJavaUtilities(context, vscode, { java }) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java Scratch');
+  const scratchChanges = new vscode.EventEmitter();
   const { scratchDirectory, legacyDirectory, runDirectory } = storagePaths(context);
   const scratchProjects = new Map();
   let activeRun, disposed = false, disposal;
@@ -245,7 +246,21 @@ function registerJavaUtilities(context, vscode, { java }) {
     const uri = vscode.Uri.file(file);
     if (workspace) scratchProjects.set(file, workspace.uri.fsPath);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    scratchChanges.fire();
     return { name, uri };
+  }
+
+  async function listScratchFiles() {
+    try {
+      await physicalDirectory(scratchDirectory);
+      const rows = await fs.readdir(scratchDirectory, { withFileTypes: true });
+      return rows.filter(row => row.isFile() && row.name.endsWith('.jsh') &&
+        SCRATCH_NAME.test(path.basename(row.name, '.jsh')))
+        .map(row => vscode.Uri.file(path.join(scratchDirectory, row.name)));
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   }
 
   async function openInteractiveScratch() {
@@ -394,13 +409,15 @@ function registerJavaUtilities(context, vscode, { java }) {
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => activeRun?.cancel()));
   }
   return {
-    createFile, openScratch, runScratch, migrateScratches,
+    createFile, openScratch, runScratch, migrateScratches, listScratchFiles,
+    onDidChangeScratch: scratchChanges.event,
     dispose() {
       if (disposal) return disposal;
       disposed = true;
       activeRun?.cancel();
       disposal = Promise.allSettled(activeRun ? [activeRun.task] : []).then(() => {
         for (const subscription of subscriptions) subscription.dispose();
+        scratchChanges.dispose();
         output.dispose();
       });
       return disposal;

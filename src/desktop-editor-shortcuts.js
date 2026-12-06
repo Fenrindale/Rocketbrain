@@ -14,7 +14,8 @@ const scratchLanguages = [
   { label: 'Plain Text', suffix: 'txt' }
 ];
 
-function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, inspectJavaSurround } = {}) {
+function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined,
+  inspectJavaSurround, onScratchCreated = () => {} } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
   const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions, inspectJavaSurround);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
@@ -133,6 +134,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     await vscode.workspace.fs.createDirectory(directory);
     const filename = vscode.Uri.joinPath(directory, 'scratch-' + randomUUID().slice(0, 12) + '.' + language.suffix);
     await vscode.workspace.fs.writeFile(filename, new Uint8Array());
+    onScratchCreated();
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filename), { preview: false });
   }
 

@@ -16,6 +16,18 @@ const custom = {
 };
 const service = listFileTemplates().find(template => template.name === 'Spring service');
 
+class EventEmitter {
+  constructor() {
+    this.handlers = new Set();
+    this.event = handler => {
+      this.handlers.add(handler);
+      return { dispose: () => this.handlers.delete(handler) };
+    };
+  }
+  fire() { for (const handler of this.handlers) handler(); }
+  dispose() { this.handlers.clear(); }
+}
+
 async function ownedDirectory(t) {
   const temp = await fs.realpath(os.tmpdir());
   const directory = await fs.mkdtemp(path.join(temp, 'rocketbrain-java-utilities-'));
@@ -34,6 +46,7 @@ test('Project folder action anchors source and package choices to the selected d
   const commands = new Map(), errors = [];
   let selectedPackage, selectedRoot;
   const vscode = {
+    EventEmitter,
     Uri: {file},
     workspace: {
       isTrusted: true, workspaceFolders: [folder],
@@ -72,6 +85,34 @@ test('Project folder action anchors source and package choices to the selected d
   await invoke(path.join(selected, 'deleted'));
   assert.equal(selectedPackage, undefined);
   assert.equal(errors.length, 1);
+});
+
+test('Java scratch listing exposes physical .jsh files and updates after creation or removal', async t => {
+  const root = await ownedDirectory(t);
+  const file = fsPath => ({ scheme: 'file', fsPath, toString: () => fsPath });
+  const vscode = {
+    EventEmitter, Uri: { file },
+    workspace: { isTrusted: true, async openTextDocument(uri) { return { uri }; } },
+    window: { createOutputChannel: () => ({ dispose() {} }),
+      async showTextDocument() {} },
+    commands: { registerCommand: () => ({ dispose() {} }) }
+  };
+  const utilities = registerJavaUtilities({ globalStorageUri: file(root) }, vscode, { java: {} });
+  t.after(() => utilities.dispose());
+  assert.deepEqual(await utilities.listScratchFiles(), []);
+  let changes = 0;
+  const subscription = utilities.onDidChangeScratch(() => { changes++; });
+  t.after(() => subscription.dispose());
+  const created = await utilities.openScratch({ name: 'Probe' });
+  assert.equal(changes, 1);
+  assert.deepEqual((await utilities.listScratchFiles()).map(uri => uri.fsPath), [created.uri.fsPath]);
+  const directory = path.dirname(created.uri.fsPath);
+  await fs.writeFile(path.join(directory, 'invalid name.jsh'), '1 + 1;\n');
+  await fs.writeFile(path.join(directory, 'note.txt'), 'note\n');
+  await fs.mkdir(path.join(directory, 'Folder.jsh'));
+  assert.deepEqual((await utilities.listScratchFiles()).map(uri => uri.fsPath), [created.uri.fsPath]);
+  await fs.rm(created.uri.fsPath);
+  assert.deepEqual(await utilities.listScratchFiles(), []);
 });
 
 test('Java file templates render Spring, JUnit and workspace-defined Java with safe file names and package substitutions', () => {

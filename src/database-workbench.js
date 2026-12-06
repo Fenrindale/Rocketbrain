@@ -2109,6 +2109,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       pending:state.db.getPendingSessionControl() }:null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
+    setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
+    setProjectJavaScratchSource(source) { project.setJavaScratchSource(source); },
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },

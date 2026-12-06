@@ -57,6 +57,7 @@ const OPTION_CHOICES = Object.freeze([
   ['modules', 'Modules'],
   ['members', 'Members'],
   ['excludedFiles', 'Excluded Files'],
+  ['scratchesAndConsoles', 'Scratches and Consoles'],
   ['libraryContents', 'Library Contents'],
   ['flattenPackages', 'Flatten Packages'],
   ['abbreviateQualifiedNames', 'Abbreviate Qualified Names'],
@@ -67,7 +68,7 @@ const OPTION_CHOICES = Object.freeze([
 ]);
 const OPTION_GROUPS = Object.freeze({
   behavior: Object.freeze(['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']),
-  appearance: Object.freeze(['modules', 'members', 'excludedFiles', 'libraryContents',
+  appearance: Object.freeze(['modules', 'members', 'excludedFiles', 'scratchesAndConsoles', 'libraryContents',
     'flattenPackages', 'abbreviateQualifiedNames', 'compactMiddlePackages', 'fileDetails', 'fileNesting', 'foldersOnTop'])
 });
 const SORT_CHOICES = Object.freeze([
@@ -216,6 +217,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const allowed = group && group !== 'sortBy' ? OPTION_GROUPS[group] : undefined;
     const choices = OPTION_CHOICES.filter(([name]) => !allowed || allowed.includes(name))
       .filter(([name]) => name !== 'excludedFiles' || project.viewMode === 'project')
+      .filter(([name]) => name !== 'scratchesAndConsoles' || project.viewMode === 'project')
       .filter(([name]) => name !== 'openSingleClick' || !project.options.previewTab)
       .filter(([name]) => !['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages')
@@ -245,7 +247,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   function optionState() {
     if (disposed) return null;
     const visible = ([name]) =>
-      (name !== 'excludedFiles' || project.viewMode === 'project') &&
+      (!['excludedFiles', 'scratchesAndConsoles'].includes(name) || project.viewMode === 'project') &&
       (!['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages') &&
       (!['abbreviateQualifiedNames', 'libraryContents'].includes(name) ||
