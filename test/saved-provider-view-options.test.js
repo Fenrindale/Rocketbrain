@@ -62,7 +62,10 @@ function fixture() {
     } }
   };
   const context = { workspaceState: { get: key => storage.get(key),
-    update: async (key, value) => { storage.set(key, structuredClone(value)); } } };
+    update: async (key, value) => {
+      if (value === undefined) storage.delete(key);
+      else storage.set(key, structuredClone(value));
+    } } };
   const database = { liveCatalogIdentity: () => state.mysqlOpen ?
     { connection: 'mysql-1', epoch: 1, database: 'app' } : null,
     selectedDatabaseExplorerItem: () => state.selected,
@@ -76,7 +79,7 @@ function fixture() {
   tree.attachSqliteSource(createSqliteProfileTree(vscode, { adapter: sqliteAdapter, sqlite }));
   tree.attachDuckDbSource(createDuckDbProfileTree(vscode, { adapter: duckDbAdapter, duckdb }));
   tree.attachSchemaCatalog(catalog);
-  return { catalog, commands, duckdb, duckDbAdapter, sqlite, sqliteAdapter, state, storage, tree };
+  return { catalog, commands, context, duckdb, duckDbAdapter, sqlite, sqliteAdapter, state, storage, tree };
 }
 
 test('saved SQLite View Options filters its real tree and preserves query console', async () => {
@@ -238,4 +241,82 @@ test('MySQL keeps its full existing View Options after leaving a saved provider 
   await f.catalog.setViewOption({ offer: mysqlOptions.offer, id: 'groupSchemaObjects', value: false });
   assert.equal(f.catalog.treeViewOptions().groupSchemaObjects, false);
   f.catalog.dispose();
+});
+
+test('disposed schema catalog cannot expose or change saved provider View Options', async () => {
+  const f = fixture();
+  const root = f.tree.sqliteSource.getChildren()[0];
+  f.state.selected = root;
+  const initial = await f.catalog.viewOptionsSnapshot();
+  f.catalog.dispose();
+  const closed = await f.catalog.viewOptionsSnapshot();
+  assert.equal(closed.active, false);
+  assert.deepEqual(f.catalog.savedProviderHiddenKindsFor(root), []);
+  await assert.rejects(f.catalog.setViewOption({ offer: initial.offer, id: 'filterKinds',
+    hiddenKinds: ['view'] }), /selected data source changed/);
+  assert.equal(f.storage.size, 0);
+});
+
+test('disposing during catalog fetch rejects a pending saved filter before storage update', async () => {
+  const f = fixture();
+  f.state.selected = f.tree.sqliteSource.getChildren()[0];
+  const initial = await f.catalog.viewOptionsSnapshot();
+  let entered, release;
+  const catalogEntered = new Promise(resolve => { entered = resolve; });
+  const catalogRelease = new Promise(resolve => { release = resolve; });
+  f.sqlite.catalog = async () => {
+    entered();
+    await catalogRelease;
+    return { objects: [{ kind: 'view', name: 'people_view' }] };
+  };
+  const setting = f.catalog.setViewOption({ offer: initial.offer, id: 'filterKinds',
+    hiddenKinds: ['view'] });
+  await catalogEntered;
+  f.catalog.dispose();
+  release();
+  await assert.rejects(setting, /selected data source changed/);
+  assert.equal(f.storage.size, 0);
+});
+
+test('disposing during a saved provider snapshot cannot return an active menu', async () => {
+  const f = fixture();
+  f.state.selected = f.tree.duckDbSource.getChildren()[0];
+  let entered, release;
+  const catalogEntered = new Promise(resolve => { entered = resolve; });
+  const catalogRelease = new Promise(resolve => { release = resolve; });
+  f.duckdb.catalog = async () => {
+    entered();
+    await catalogRelease;
+    return { objects: [{ kind: 'table', schema: 'main', name: 'people' }] };
+  };
+  const pendingSnapshot = f.catalog.viewOptionsSnapshot();
+  await catalogEntered;
+  f.catalog.dispose();
+  release();
+  await assert.rejects(pendingSnapshot, /selected data source changed/);
+  assert.equal((await f.catalog.viewOptionsSnapshot()).active, false);
+});
+
+test('disposing during an asynchronous saved filter write restores the previous state', async () => {
+  const f = fixture();
+  f.state.selected = f.tree.sqliteSource.getChildren()[0];
+  const initial = await f.catalog.viewOptionsSnapshot();
+  const originalUpdate = f.context.workspaceState.update;
+  let entered, release;
+  const writeEntered = new Promise(resolve => { entered = resolve; });
+  const writeRelease = new Promise(resolve => { release = resolve; });
+  f.context.workspaceState.update = async (key, value) => {
+    if (value !== undefined) {
+      entered();
+      await writeRelease;
+    }
+    return originalUpdate(key, value);
+  };
+  const setting = f.catalog.setViewOption({ offer: initial.offer, id: 'filterKinds',
+    hiddenKinds: ['view'] });
+  await writeEntered;
+  f.catalog.dispose();
+  release();
+  await assert.rejects(setting, /selected data source changed/);
+  assert.equal(f.storage.size, 0);
 });

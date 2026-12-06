@@ -440,6 +440,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, sqlit
     dispose() {
       if (disposed) return;
       disposed = true;
+      savedViewOptions.dispose();
       cursors.clear();
       for (const subscription of subscriptions) subscription.dispose();
     } };

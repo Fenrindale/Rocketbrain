@@ -11,8 +11,10 @@ const sameFile = (left, right) => process.platform === 'win32'
 function createSavedProviderViewOptions({ context, vscode, database, sqlite, duckdb,
   sqliteAdapter, duckDbAdapter, changed = () => {} }) {
   let generation = 0;
+  let disposed = false;
   let pending = Promise.resolve();
   const source = () => {
+    if (disposed) return null;
     let node = database.selectedDatabaseExplorerItem?.();
     while (node && node.kind !== 'sqlite-profile' && node.kind !== 'duckdb-profile') node = node.parent;
     if (!node || !vscode.workspace.isTrusted) return null;
@@ -88,7 +90,14 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
         next = new Set(hiddenKinds);
       }
       guard(offer);
-      await context.workspaceState.update(key(offer), [...next].sort());
+      const storageKey = key(offer);
+      const previous = context.workspaceState.get(storageKey);
+      await context.workspaceState.update(storageKey, [...next].sort());
+      try { guard(offer); }
+      catch (error) {
+        await context.workspaceState.update(storageKey, previous);
+        throw error;
+      }
       generation++;
       changed();
       return value;
@@ -97,13 +106,15 @@ function createSavedProviderViewOptions({ context, vscode, database, sqlite, duc
     return work;
   };
   const hiddenKindsFor = node => {
+    if (disposed) return [];
     if (!node || !['sqlite-profile', 'duckdb-schema'].includes(node.kind)) return [];
     let root = node;
     while (root.parent) root = root.parent;
     if (!['sqlite-profile', 'duckdb-profile'].includes(root.kind)) return [];
     return hidden({ engine: root.kind === 'sqlite-profile' ? 'sqlite' : 'duckdb', profileId: root.profileId });
   };
-  return { snapshot, set, hiddenKindsFor, selectionIsSavedProvider: () => {
+  return { snapshot, set, hiddenKindsFor, dispose() { disposed = true; generation++; },
+    selectionIsSavedProvider: () => {
     let node = database.selectedDatabaseExplorerItem?.();
     while (node) {
       if (typeof node.kind === 'string' && /^(?:sqlite|duckdb)-/u.test(node.kind)) return true;
