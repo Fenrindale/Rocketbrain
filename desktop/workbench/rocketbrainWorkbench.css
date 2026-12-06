@@ -1431,6 +1431,11 @@
 }
 
 .monaco-workbench.rb-workbench .rb-file-cache-conflict-dialog { width: min(640px, 100%); }
+.monaco-workbench.rb-workbench .rb-file-types-layout { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(240px, 1.5fr); gap: 16px; min-height: 240px; }
+.monaco-workbench.rb-workbench .rb-file-types-list, .monaco-workbench.rb-workbench .rb-file-types-form { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-file-types-field { display: flex; flex-direction: column; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-file-types-select { width: 100%; min-height: 220px; }
+.monaco-workbench.rb-workbench .rb-file-types-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .monaco-workbench.rb-workbench .rb-file-cache-conflict-path {
 	margin: 0 0 12px;
 	overflow-wrap: anywhere;

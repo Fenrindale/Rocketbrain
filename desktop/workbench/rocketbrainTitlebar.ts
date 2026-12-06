@@ -27,6 +27,7 @@ import { IHostService } from '../services/host/browser/host.js';
 import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
+import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
@@ -696,6 +697,7 @@ const settingsPages: SettingsPage[] = [
 				{ value: 'stable', label: 'Stable Releases' },
 				{ value: 'development', label: 'Development Releases' }] },
 	] },
+	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -964,6 +966,7 @@ const dbServicesContainer = 'workbench.view.extension.rocketbrain-db-services-pa
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const filePropertiesMenu = MenuId.for('RocketbrainFilePropertiesMenu');
 const fileNewProjectsSetupMenu = MenuId.for('RocketbrainFileNewProjectsSetupMenu');
 const fileManageIdeSettingsMenu = MenuId.for('RocketbrainFileManageIdeSettingsMenu');
 const cacheRecoveryMenu = MenuId.for('RocketbrainCacheRecoveryMenu');
@@ -1316,6 +1319,11 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Project from Version Control…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 1,
 		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'New Project…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '4_properties', order: 0,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		submenu: filePropertiesMenu, title: 'File Properties' } },
+	{ id: filePropertiesMenu, item: { group: 'association', order: 0,
+		command: { id: 'rocketbrain.project.associateFileType', title: 'Associate with File Type…' } } },
 	{ id: fileNewMenu, item: { group: 'file', order: 0,
 		command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } } },
 	{ id: fileNewMenu, item: { group: 'database', order: 0,
@@ -14235,16 +14243,20 @@ class RocketbrainWorkbench {
 		let message = '';
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
+		const fileTypesController = createFileTypesSettingsController(this, content, this.commands,
+			() => updateFooter(), () => renderPage());
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
-			Boolean(quickListDraft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft);
+			Boolean(quickListDraft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
+			fileTypesController.dirty;
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
 				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0) + (todoDraft ? 1 : 0) +
-				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0)} pending changes` : '');
+				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0) +
+				(fileTypesController.dirty ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -14264,6 +14276,7 @@ class RocketbrainWorkbench {
 			keymapImportPreview = undefined;
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
+			fileTypesController.dispose();
 			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
 			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
 			quickListDraft = undefined;
@@ -16341,6 +16354,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'todo') { renderTodoPage(); return; }
 			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
+			if (page.id === 'file-types') { fileTypesController.render(); return; }
 			if (page.id === 'file-colors') { renderFileColorsPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
@@ -16564,6 +16578,10 @@ class RocketbrainWorkbench {
 					}
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
+			}
+			if (fileTypesController.dirty) {
+				try { if (await fileTypesController.apply()) applied++; }
+				catch (error) { failed++; message = `File Types: ${String(error)}`; }
 			}
 			if (toolbarDraft) {
 				try { this.saveToolbarState(toolbarDraft); toolbarDraft = undefined; applied++; }

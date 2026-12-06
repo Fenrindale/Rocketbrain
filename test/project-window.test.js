@@ -737,6 +737,7 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
     COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
     COMMANDS.optionState, COMMANDS.applyOption, COMMANDS.fileNestingState, COMMANDS.saveFileNesting,
+    COMMANDS.fileTypesState, COMMANDS.fileTypesReplace,
     COMMANDS.revealUri].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }

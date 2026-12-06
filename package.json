@@ -30,6 +30,8 @@
     "onCommand:rocketbrain.project.applyOption",
     "onCommand:rocketbrain.project.fileNestingState",
     "onCommand:rocketbrain.project.saveFileNesting",
+    "onCommand:rocketbrain.project.fileTypesState",
+    "onCommand:rocketbrain.project.fileTypesReplace",
     "onCommand:rocketbrain.java.showUsagesPopup",
     "onCommand:rocketbrain.java.extractConstant",
     "onCommand:rocketbrain.java.encapsulateFields",

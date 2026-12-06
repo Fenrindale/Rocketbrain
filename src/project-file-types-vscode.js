@@ -88,6 +88,42 @@ function createProjectFileTypes(context, vscode, { isDisposed = () => false } = 
     return { status: 'removed' };
   }
 
+  async function replaceAll(request) {
+    const previous = entries();
+    if (!request || JSON.stringify(previous) !== JSON.stringify(request.expected)) {
+      throw Error('File type associations changed. Reopen Settings before applying.');
+    }
+    if (!Array.isArray(request.entries) || request.entries.length > 100) {
+      throw Error('Choose at most 100 file type patterns.');
+    }
+    const next = normalizeEntries(request.entries);
+    if (next.length !== request.entries.length ||
+        new Set(next.map(row => row.pattern.toLowerCase())).size !== next.length) {
+      throw Error('File type patterns must be valid and unique.');
+    }
+    const available = (await languages()).available;
+    if (next.some(row => row.mode === 'ide' && !available.has(row.language))) {
+      throw Error('Choose an installed editor file type.');
+    }
+    const before = { ...globalValue() }, after = { ...before };
+    for (const row of previous) {
+      const expected = row.mode === 'text' ? 'plaintext' : row.language;
+      if (row.mode !== 'external' && after[row.pattern] === expected) delete after[row.pattern];
+    }
+    for (const row of next) if (row.mode !== 'external') {
+      after[row.pattern] = row.mode === 'text' ? 'plaintext' : row.language;
+    }
+    if (JSON.stringify(before) !== JSON.stringify(after)) await config().update('associations', after, target);
+    try { await state.update(STORAGE_KEY, next); }
+    catch (error) {
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        try { await config().update('associations', before, target); } catch { /* Keep the primary error. */ }
+      }
+      throw error;
+    }
+    return { status: 'saved', entries: next };
+  }
+
   async function associationDialog(uri, { automatic = false, check } = {}) {
     if (uri?.scheme !== 'file' || typeof uri.fsPath !== 'string' || !path.isAbsolute(uri.fsPath)) {
       throw Error('Choose a local Project file.');
@@ -208,7 +244,7 @@ function createProjectFileTypes(context, vscode, { isDisposed = () => false } = 
       vscode.window.showWarningMessage?.(`File type detection: ${error.message}`));
   }));
 
-  return { associationDialog, settingsDialog, resolveProjectOpen, apply, remove, entries,
+  return { associationDialog, settingsDialog, resolveProjectOpen, apply, remove, replaceAll, entries,
     dispose() { for (const listener of listeners) listener.dispose?.(); } };
 }
 

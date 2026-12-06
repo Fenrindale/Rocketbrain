@@ -39,7 +39,9 @@ const COMMANDS = Object.freeze({
   compareWithClipboard: 'rocketbrain.project.compareWithClipboard',
   blankDiff: 'rocketbrain.project.openBlankDiff',
   associateFileType: 'rocketbrain.project.associateFileType',
-  fileTypesSettings: 'rocketbrain.project.fileTypesSettings'
+  fileTypesSettings: 'rocketbrain.project.fileTypesSettings',
+  fileTypesState: 'rocketbrain.project.fileTypesState',
+  fileTypesReplace: 'rocketbrain.project.fileTypesReplace'
 });
 const VIEWS = Object.freeze([
   { id: 'project', label: 'Project' },
@@ -517,7 +519,11 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
         (!activeSelection || projectView.activeItem?.resourceUri?.toString() === activeSelection) :
         vscode.window.activeTextEditor?.document?.uri?.toString() === key) });
   });
-  command(COMMANDS.fileTypesSettings, () => fileTypes.settingsDialog(() => !disposed));
+  command(COMMANDS.fileTypesSettings, () => vscode.commands.executeCommand(
+    'rocketbrain.desktop.settingsDialog', { page: 'file-types' }));
+  command(COMMANDS.fileTypesState, async () => ({ entries: fileTypes.entries(),
+    languages: await vscode.languages.getLanguages() }));
+  command(COMMANDS.fileTypesReplace, request => fileTypes.replaceAll(request));
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));

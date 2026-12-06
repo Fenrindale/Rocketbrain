@@ -1550,6 +1550,72 @@ test('DataGrip File Colors stages a local scope color and applies it to the acti
   assert.equal(savedFields.find(element => element.attributes.get('aria-label') === 'Color for Files').value, '#3377aa');
 });
 
+test('File Properties is in the File menu and File Types settings stage, apply, cancel, and reopen', async () => {
+  let stored = [{ pattern: '*.legacy', mode: 'text' }];
+  const replaceCalls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.fileTypesState': () => ({ entries: JSON.parse(JSON.stringify(stored)) }),
+    'rocketbrain.project.fileTypesReplace': request => {
+      assert.deepEqual(JSON.parse(JSON.stringify(request.expected)), stored);
+      replaceCalls.push(JSON.parse(JSON.stringify(request.entries)));
+      stored = JSON.parse(JSON.stringify(request.entries));
+      return { status: 'saved', entries: stored };
+    },
+  } });
+  const file = workbench.menus.find(row => row.id === 'file' && row.item.title === 'File Properties');
+  assert.ok(file, 'File Properties is a File menu submenu');
+  const subId = typeof file.item.submenu === 'string' ? file.item.submenu : file.item.submenu?.id;
+  assert.ok(workbench.menus.some(row => (typeof row.id === 'string' ? row.id : row.id?.id) === subId &&
+    row.item.command?.id === 'rocketbrain.project.associateFileType'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const list = () => descendants(dialog()).find(element => element.className.includes('rb-file-types-select'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-types' });
+  await flush();
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Editor › File Types'));
+  assert.ok(list().children.some(option => option.textContent.includes('*.legacy')));
+  field('File name pattern').value = '*.draft'; field('File type').value = 'java';
+  button('Add').click();
+  assert.equal(replaceCalls.length, 0, 'Add is staged');
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-types' });
+  await flush();
+  assert.equal(list().children.length, 1, 'Cancel discarded the staged pattern');
+  field('File name pattern').value = '*.draft'; field('File type').value = 'java';
+  button('Add').click();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.length, 2);
+  assert.deepEqual(stored[1], { pattern: '*.draft', mode: 'ide', language: 'java' });
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-types' });
+  await flush();
+  assert.ok(list().children.some(option => option.textContent.includes('*.draft')), 'Apply survives reopen');
+  list().value = '1'; list().listeners.get('change')();
+  field('File name pattern').value = '*.renamed'; button('Edit').click();
+  assert.equal(stored[1].pattern, '*.draft', 'Edit is staged');
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored[1].pattern, '*.renamed');
+  list().value = '1'; list().listeners.get('change')(); button('Remove').click();
+  button('Apply').click(); await flush(); await flush();
+  assert.deepEqual(stored, [{ pattern: '*.legacy', mode: 'text' }]);
+  button('Cancel').click();
+});
+
+test('File Types Settings keeps a failed write staged and reports unavailable extension state once', async () => {
+  let loads = 0;
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.fileTypesState': () => { loads++; throw Error('extension not ready'); },
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-types' });
+  await flush(); await flush();
+  assert.equal(loads, 1, 'a failed state query does not trigger a render loop');
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.ok(descendants(dialog).some(element => String(element.textContent).includes('extension not ready')));
+});
+
 function realFileScopeService() {
   const values = new Map(), registered = new Map();
   class Emitter {

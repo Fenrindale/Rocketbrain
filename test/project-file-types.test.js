@@ -11,7 +11,7 @@ const { createProjectFileTypes } = require('../src/project-file-types-vscode');
 const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
 const result = (action, values = {}) => ({ action, values });
 
-function host() {
+function host(options = {}) {
   const storage = new Map(), dialogs = [], shown = [], writes = [], external = [];
   let associations = {}, activeTextEditor;
   const vscode = {
@@ -37,7 +37,7 @@ function host() {
     env: { async openExternal(value) { external.push(value.fsPath); return true; } }
   };
   const context = { globalState: { get: (key, fallback) => storage.get(key) ?? fallback,
-    async update(key, value) { storage.set(key, value); } } };
+    async update(key, value) { if (options.failStorage) throw Error('storage rejected'); storage.set(key, value); } } };
   const service = createProjectFileTypes(context, vscode);
   return { service, dialogs, shown, writes, external, storage, vscode,
     get associations() { return associations; },
@@ -134,6 +134,28 @@ test('Settings file pattern Add, Edit and Remove preserve unrelated VS Code asso
   assert.equal(h.associations['*.def'], undefined);
   assert.equal(h.associations['*.mine'], 'json');
   assert.deepEqual(h.service.entries(), []);
+});
+
+test('Workbench File Types replacement keeps unrelated associations and rejects stale or failed writes', async () => {
+  const h = host();
+  h.associations = { '*.unrelated': 'json' };
+  await h.service.apply({ pattern: '*.old', mode: 'ide', language: 'java' });
+  const initial = h.service.entries();
+  assert.deepEqual(await h.service.replaceAll({ expected: initial,
+    entries: [{ pattern: '*.new', mode: 'text' }, { pattern: '*.external', mode: 'external' }] }),
+  { status: 'saved', entries: [{ pattern: '*.new', mode: 'text' }, { pattern: '*.external', mode: 'external' }] });
+  assert.deepEqual(h.associations, { '*.unrelated': 'json', '*.new': 'plaintext' });
+  await assert.rejects(h.service.replaceAll({ expected: initial, entries: [] }), /changed/);
+  await assert.rejects(h.service.replaceAll({ expected: h.service.entries(),
+    entries: [{ pattern: '*.new', mode: 'ide', language: 'notinstalled' }] }), /installed/);
+  assert.deepEqual(h.associations, { '*.unrelated': 'json', '*.new': 'plaintext' });
+
+  const failed = host({ failStorage: true });
+  failed.associations = { '*.unrelated': 'json' };
+  await assert.rejects(failed.service.replaceAll({ expected: [],
+    entries: [{ pattern: '*.new', mode: 'ide', language: 'java' }] }), /storage rejected/);
+  assert.deepEqual(failed.associations, { '*.unrelated': 'json' }, 'configuration rolls back on storage failure');
+  assert.deepEqual(failed.service.entries(), []);
 });
 
 test('Project file context places the association action without adding an editor-only variant', () => {
