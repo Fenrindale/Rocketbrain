@@ -7,7 +7,7 @@ const {
   validIdentifier, checkPackage, writeTemplateFile, contained, physicalDirectory
 } = require('./file-templates');
 const { runJavaScratch } = require('./scratch-engine');
-const { SCRATCH_NAME, storagePaths, regularScratch, migrateLegacyScratchFiles } =
+const { SCRATCH_NAME, storagePaths, regularScratch, migratedScratchPath, migrateLegacyScratchFiles } =
   require('./scratch-storage');
 
 const COMMANDS = Object.freeze({
@@ -228,6 +228,8 @@ function registerJavaUtilities(context, vscode, { java }) {
     await physicalDirectory(scratchDirectory);
     let file = path.join(scratchDirectory, name + '.jsh');
     const oldFile = legacyDirectory && path.join(legacyDirectory, name + '.jsh');
+    const migrated = await migratedScratchPath(oldFile, scratchDirectory);
+    if (migrated) file = migrated;
     if (oldFile && isOpen(oldFile)) {
       try { if (await regularScratch(oldFile)) file = oldFile; }
       catch (error) { if (error.code !== 'ENOENT') throw error; }

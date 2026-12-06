@@ -75,6 +75,31 @@ test('legacy workspace scratches copy to global storage without deleting origina
   assert.equal((await fs.readdir(scratchDirectory)).length, 2);
 });
 
+test('opening a legacy scratch selects its migrated copy in the current workspace', async t => {
+  const { globalRoot, workspaceA } = await fixture(t);
+  const legacyDirectory = path.join(workspaceA, 'java-scratch');
+  await fs.mkdir(legacyDirectory);
+  await fs.writeFile(path.join(legacyDirectory, 'Old.jsh'), 'System.out.println(7);\n');
+  const shown = [];
+  const vscode = {
+    Uri: { file: uri },
+    workspace: { isTrusted: true, textDocuments: [], getWorkspaceFolder: () => undefined,
+      openTextDocument: async file => ({ uri: file }) },
+    window: { activeTextEditor: undefined, createOutputChannel: () => ({ dispose() {} }),
+      showTextDocument: async document => { shown.push(document.uri.fsPath); } },
+    commands: { registerCommand: () => ({ dispose() {} }) }
+  };
+  const api = registerJavaUtilities({ globalStorageUri: uri(globalRoot), storageUri: uri(workspaceA) },
+    vscode, { java: {} });
+  try {
+    const opened = await api.openScratch({ name: 'Old' });
+    assert.match(path.basename(opened.uri.fsPath), /^Old-[a-f0-9]{12}\.jsh$/);
+    assert.equal(await fs.readFile(opened.uri.fsPath, 'utf8'), 'System.out.println(7);\n');
+    assert.deepEqual(shown, [opened.uri.fsPath]);
+    assert.equal((await api.openScratch({ name: 'Old' })).uri.fsPath, opened.uri.fsPath);
+  } finally { await api.dispose(); }
+});
+
 test('legacy migration defers open files and rejects unsafe source entries', async t => {
   const { globalRoot, workspaceA } = await fixture(t);
   const scratchDirectory = path.join(globalRoot, 'java-scratch');
@@ -90,7 +115,7 @@ test('legacy migration defers open files and rejects unsafe source entries', asy
     isOpen: file => file === open }), []);
   assert.deepEqual(await fs.readdir(scratchDirectory), []);
   assert.equal((await migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory })).length, 1);
-  assert.deepEqual(await fs.readdir(scratchDirectory), ['Open.jsh']);
+  assert.match((await fs.readdir(scratchDirectory))[0], /^Open-[a-f0-9]{12}\.jsh$/);
 });
 
 test('simultaneous windows converge on one migrated global scratch', async t => {
@@ -102,11 +127,13 @@ test('simultaneous windows converge on one migrated global scratch', async t => 
   const results = await Promise.all(Array.from({ length: 5 }, () =>
     migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory })));
   assert.equal(results.flat().length, 1);
-  assert.deepEqual(await fs.readdir(scratchDirectory), ['Race.jsh']);
+  const files = await fs.readdir(scratchDirectory);
+  assert.equal(files.length, 1);
+  assert.match(files[0], /^Race-[a-f0-9]{12}\.jsh$/);
   assert.equal(await fs.readFile(path.join(legacyDirectory, 'Race.jsh'), 'utf8'), 'class Race {}\n');
 });
 
-test('a failed marker write removes only the unfinished copy and can retry', async t => {
+test('a failed marker write leaves a reusable copy and can retry without duplicates', async t => {
   const { globalRoot, workspaceA } = await fixture(t);
   const scratchDirectory = path.join(globalRoot, 'java-scratch');
   const legacyDirectory = path.join(workspaceA, 'java-scratch');
@@ -116,11 +143,12 @@ test('a failed marker write removes only the unfinished copy and can retry', asy
   await assert.rejects(migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
     assertTrusted() { if (++checks === 3) throw Error('Workspace trust changed'); }
   }), /Workspace trust changed/);
-  assert.deepEqual(await fs.readdir(scratchDirectory), []);
+  const pending = await fs.readdir(scratchDirectory);
+  assert.equal(pending.length, 1);
   assert.equal(await fs.readFile(path.join(legacyDirectory, 'Crash.jsh'), 'utf8'), 'class Crash {}\n');
   const retried = await migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory });
   assert.equal(retried.length, 1);
-  assert.deepEqual(await fs.readdir(scratchDirectory), ['Crash.jsh']);
+  assert.deepEqual(await fs.readdir(scratchDirectory), pending);
 });
 
 test('scratch paths keep run artifacts scoped while moving documents to global storage', async t => {

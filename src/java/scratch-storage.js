@@ -34,15 +34,24 @@ async function digest(file) {
   return hash.digest('hex');
 }
 
-async function removeUnchangedRaceCopy(source, destination) {
+function sourceKey(source) {
+  return createHash('sha256').update(path.normalize(source).toLowerCase()).digest('hex').slice(0, 20);
+}
+
+async function migratedScratchPath(source, scratchDirectory) {
+  if (!source || !scratchDirectory) return;
+  const marker = path.join(path.dirname(scratchDirectory), 'java-scratch-migrations', sourceKey(source) + '.json');
+  let record;
   try {
-    const [sourceBefore, copyBefore] = await Promise.all([fs.stat(source), fs.stat(destination)]);
-    if (sourceBefore.size !== copyBefore.size || await digest(source) !== await digest(destination)) return;
-    const copyAfter = await fs.stat(destination);
-    if (copyAfter.size === copyBefore.size && copyAfter.mtimeMs === copyBefore.mtimeMs) {
-      await fs.unlink(destination);
-    }
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (!await regularScratch(marker)) return;
+    record = JSON.parse(await fs.readFile(marker, 'utf8'));
+  } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  const name = record?.copy;
+  if (record.version !== 1 || typeof name !== 'string' || !name.endsWith('.jsh') ||
+      !SCRATCH_NAME.test(path.basename(name, '.jsh')) || path.basename(name) !== name) return;
+  const target = path.join(scratchDirectory, name);
+  try { return await regularScratch(target) ? target : undefined; }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
 }
 
 async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
@@ -66,7 +75,7 @@ async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
         !SCRATCH_NAME.test(path.basename(entry.name, '.jsh'))) continue;
     const source = path.join(legacyDirectory, entry.name);
     if (isOpen(source) || !await regularScratch(source)) continue;
-    const key = createHash('sha256').update(path.normalize(source).toLowerCase()).digest('hex').slice(0, 20);
+    const key = sourceKey(source);
     const marker = path.join(migrationDirectory, key + '.json');
     try {
       const info = await fs.lstat(marker);
@@ -77,19 +86,25 @@ async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
     const stem = path.basename(entry.name, '.jsh');
     let destination;
     for (let index = 0; index < 1000; index++) {
-      const suffix = index ? `-${key.slice(0, 8)}${index === 1 ? '' : '-' + index}` : '';
+      const suffix = `-${key.slice(0, 12)}${index ? '-' + (index + 1) : ''}`;
       const candidate = path.join(scratchDirectory, stem.slice(0, 80 - suffix.length) + suffix + '.jsh');
       assertTrusted();
       try {
         await fs.copyFile(source, candidate, constants.COPYFILE_EXCL);
         destination = candidate;
         break;
-      } catch (error) { if (error.code !== 'EEXIST') throw error; }
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        const candidateStat = await fs.stat(candidate);
+        if (candidateStat.size === before.size && await digest(candidate) === await digest(source)) {
+          destination = candidate;
+          break;
+        }
+      }
     }
     if (!destination) throw Error('Too many Java scratches share the same name.');
     const after = await fs.stat(source);
     if (before.size !== after.size || before.mtimeMs !== after.mtimeMs) {
-      await fs.unlink(destination);
       continue;
     }
     // Keep the old file as a backup. The marker avoids reimporting it after
@@ -99,13 +114,9 @@ async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
       await fs.writeFile(marker, JSON.stringify({ version: 1, copy: path.basename(destination) }) + '\n',
         { encoding: 'utf8', flag: 'wx' });
     } catch (error) {
-      if (error.code !== 'EEXIST') {
-        await removeUnchangedRaceCopy(source, destination);
-        throw error;
-      }
+      if (error.code !== 'EEXIST') throw error;
       const info = await fs.lstat(marker);
       if (!info.isFile() || info.isSymbolicLink()) throw Error('Java scratch migration marker is not a plain file.');
-      await removeUnchangedRaceCopy(source, destination);
       continue;
     }
     copied.push({ source, destination });
@@ -113,4 +124,5 @@ async function migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
   return copied;
 }
 
-module.exports = { SCRATCH_NAME, storagePaths, regularScratch, migrateLegacyScratchFiles };
+module.exports = { SCRATCH_NAME, storagePaths, regularScratch, migratedScratchPath,
+  migrateLegacyScratchFiles };
