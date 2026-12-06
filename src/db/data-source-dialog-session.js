@@ -260,8 +260,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const profile={...clone(source.profile),id,name};
   if(['mysql','mariadb','mysql-family'].includes(source.engine)&&!profile.sessionControl)
    profile.sessionControl='single-shared';
+  const saved=existing(source.profile.id);
+  const duplicateFrom=['mysql','mariadb','mysql-family'].includes(source.engine)
+   ?(saved?{id:saved.id,revision:saved.revision}:source.duplicateFrom):null;
   const row={profile,engine:source.engine,created:true,dirty:true,
-   passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
+   passwordPolicy:duplicateFrom?source.passwordPolicy:'never',hasSavedPassword:false,
+   hasAvailablePassword:duplicateFrom&&source.hasAvailablePassword===true,
+   duplicateFrom,test:null,problems:[]};
   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
   selected=id;section='Data Sources';tab='General';return snapshot();
  }
@@ -813,6 +818,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
+     if(row.duplicateFrom&&existing(row.duplicateFrom.id)?.revision!==row.duplicateFrom.revision)
+      throw dialogFail('The source data source changed since this dialog opened. Reopen it.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
       throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
      if(row.engine==='duckdb'&&row.passwordPolicy!=='never')
@@ -874,7 +881,15 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      const customJdbc=row.engine==='custom-jdbc';
      const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
-     const result=await registry.get(row.engine).save({profile,expectedRevision:row.revision,
+     const duplicateSource=row.duplicateFrom&&existing(row.duplicateFrom.id);
+     const sourcePolicy=duplicateSource&&(duplicateSource.passwordPolicy||
+      (duplicateSource.hasSavedPassword?'forever':'never'));
+     const copied=duplicateSource&&row.passwordPolicy===sourcePolicy&&
+      credential.password===undefined&&typeof registry.get(row.engine).duplicate==='function';
+     const result=copied
+      ?await registry.get(row.engine).duplicate({id:row.duplicateFrom.id,
+       revision:row.duplicateFrom.revision,profile})
+      :await registry.get(row.engine).save({profile,expectedRevision:row.revision,
       rebindDriver:customJdbc&&row.rebindDriver===true,
       rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
       password:credential.password,openBaoToken:credential.openBaoToken,

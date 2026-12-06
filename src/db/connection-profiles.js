@@ -479,12 +479,38 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     const source=records.get(input.id);
     if(!source||input.revision!==source.revision)throw fail('The saved profile changed. Choose it again.');
     if(records.size>=MAX)throw fail('At most 32 connection profiles are supported.');
-    const profile={...clone(source.profile),id:crypto.randomUUID(),name:availableCopyName(source.profile,usedNames())};
-    const record={profile,revision:1,rememberPassword:false,verifiedAt:null,observed:null};
+    const profile=input.profile===undefined
+     ?{...clone(source.profile),id:crypto.randomUUID(),name:availableCopyName(source.profile,usedNames())}
+     :normalizeProfile(input.profile);
+    if(profile.id===source.profile.id||records.has(profile.id))
+     throw fail('Choose a new identity for the duplicated data source.');
+    if(source.passwordPolicy!=='never'&&
+     (!sameCredentialTarget(profile,source.profile)||profile.provider!==source.profile.provider))
+     throw fail('The duplicated connection target changed. Enter its password again before applying.');
+    if(usedNames().has(profileNameKey(profile)))throw fail('Choose a unique profile name.');
+    let sourcePassword;
+    if(source.passwordPolicy==='forever'){
+     sourcePassword=await secrets.get(secretKey(input.id));
+     if(sourcePassword===undefined)throw fail('The saved database password is unavailable. Enter it again before duplicating this source.');
+    }else if(source.passwordPolicy==='forSession')sourcePassword=sessionPasswords.get(input.id);
+    else if(source.passwordPolicy==='untilRestart')sourcePassword=await readRunPassword(input.id);
+    if(source.passwordPolicy!=='never'&&sourcePassword===undefined)
+     throw fail('The database password is unavailable. Enter it again before duplicating this source.');
+    if(profile.comment&&sourcePassword&&sourcePassword.length>=6&&profile.comment.includes(sourcePassword))
+     throw fail('Do not put credentials in a data source comment.');
+    const record={profile,revision:1,passwordPolicy:source.passwordPolicy,
+     rememberPassword:source.rememberPassword,verifiedAt:null,observed:null};
     const next=new Map(records);
     next.set(profile.id,record);
     guard(ticket);
-    await persist(next);
+    await persist(next,
+     source.passwordPolicy==='forever'?[{id:profile.id,value:sourcePassword}]:[],
+     source.passwordPolicy==='untilRestart'&&sourcePassword!==undefined
+      ?[{id:profile.id,value:JSON.stringify({sessionId:appSession,password:sourcePassword})}]:[]);
+    if(source.passwordPolicy==='forSession'&&sourcePassword!==undefined)
+     sessionPasswords.set(profile.id,sourcePassword);
+    if(source.passwordPolicy==='untilRestart'&&sourcePassword!==undefined)
+     runPasswords.set(profile.id,sourcePassword);
     return dto(record);
    });
   },

@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {providers,providerFor}=require('../src/db/data-source-provider-catalog');
 const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
 const {registerConnectionProfiles}=require('../src/db/connection-profiles-vscode');
+const {createConnectionProfiles}=require('../src/db/connection-profiles');
 const {postgresqlRoute}=require('../src/db/postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('../src/db/mysql-jdbc-endpoint');
 
@@ -30,6 +31,17 @@ function manager(initial=[]){
    const row={id:request.profile.id,profile:structuredClone(request.profile),
     revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true,
     passwordPolicy:request.passwordPolicy};
+   rows.set(row.id,row);return structuredClone(row);
+  },
+  async duplicate(request){calls.push({type:'duplicate',id:request.id,revision:request.revision,
+   profile:structuredClone(request.profile)});
+   const source=rows.get(request.id);
+   if(!source||source.revision!==request.revision)
+    throw Object.assign(Error('The saved profile changed.'),{code:'ROCKETBRAIN_PROFILE'});
+   if(rows.has(request.profile.id))throw Error('The duplicate identity already exists.');
+   const row={id:request.profile.id,profile:structuredClone(request.profile),revision:1,
+    hasSavedPassword:source.hasSavedPassword===true,
+    passwordPolicy:source.passwordPolicy||(source.hasSavedPassword?'forever':'never')};
    rows.set(row.id,row);return structuredClone(row);
   },
   async remove(request){calls.push({type:'remove',...request});rows.delete(request.id);return {removed:true};}
@@ -450,12 +462,12 @@ test('new source Test does not persist; Apply stores metadata without connection
  assert.equal(state.actions.apply,false);
 });
 
-test('Cancel discards new and edited drafts without deleting a stored source or copying a password',async()=>{
+test('Cancel discards a staged duplicate without creating a credential',async()=>{
  const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:true};
  const profiles=manager([saved]),dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
  let state=await dialog.dispatch({action:'duplicate'});
  assert.equal(state.selected.profile.name,'Local dev [2]');
- assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.selected.passwordPolicy,'forever');
  assert.equal(state.selected.hasSavedPassword,false);
  await dialog.dispatch({action:'edit',values:{name:'Another'}});
  await dialog.dispatch({action:'remove'});
@@ -476,7 +488,7 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
  assert.equal(state.selected.profile.name,'Local dev [2]');
  assert.equal(state.dataSources.find(row=>row.id===state.selectedId).created,true);
  assert.equal(state.selected.hasSavedPassword,false);
- assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.selected.passwordPolicy,'forever');
  assert.equal(state.actions.apply,true);
  assert.equal(profiles.list().length,1);
  assert.deepEqual(await cancelled.dispatch({action:'cancel'}),{closed:true,applied:false});
@@ -491,7 +503,9 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
  assert.equal(profiles.list().length,2);
  const copy=profiles.list().find(row=>row.id!==saved.id);
  assert.equal(copy.profile.name,'Local dev staging');
- assert.equal(copy.hasSavedPassword,false);
+ assert.equal(copy.hasSavedPassword,true);
+ assert.equal(profiles.calls.filter(call=>call.type==='duplicate').length,1);
+ assert.equal(profiles.calls.filter(call=>call.type==='save').length,0);
  assert.deepEqual(await applied.dispatch({action:'cancel'}),{closed:true,applied:true});
  assert.equal(profiles.list().length,2);
 
@@ -502,6 +516,40 @@ test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edi
   {selectedId:saved.id,startDuplicate:true});
  assert.equal(sameName.snapshot().selected.profile.name,'Local dev [3]');
  await sameName.dispatch({action:'cancel'});
+});
+
+test('Data Sources Ctrl+D copies a same-project MySQL credential only after Apply',async t=>{
+ const values=new Map(),secretValues=new Map();
+ const profiles=createConnectionProfiles({
+  state:{get:(key,fallback)=>values.get(key)??fallback,
+   async update(key,value){values.set(key,structuredClone(value));}},
+  secrets:{get:async key=>secretValues.get(key),
+   store:async(key,value)=>{secretValues.set(key,value);},
+   delete:async key=>{secretValues.delete(key);}},
+  isTrusted:()=>true,connect:async()=>{},disconnect:async()=>{},
+  createService:()=>({async metadata(){return {database:'app',tables:[],views:[]};},
+   async _metadataQuery(sql){return {rows:sql.startsWith('SELECT VERSION')
+    ?[['8.4','app','dev@localhost']]:[['app']]};},async dispose(){}})
+ });
+ t.after(()=>profiles.dispose());
+ const source=await profiles.save({profile:{...base(),provider:'mysql'},
+  password:'same-project-secret',rememberPassword:true});
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:source.id,startDuplicate:true});
+ let state=dialog.snapshot();
+ assert.equal(state.selected.passwordPolicy,'forever');
+ assert.equal(state.selected.hasSavedPassword,false);
+ assert.equal(JSON.stringify(state).includes('same-project-secret'),false);
+ assert.equal(secretValues.size,1);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.list().length,2);
+ assert.equal(secretValues.size,2);
+ const copy=profiles.list().find(row=>row.id!==source.id);
+ assert.equal(copy.hasSavedPassword,true);
+ assert.equal(copy.verifiedAt,null);
+ assert.equal(await profiles.availablePassword(copy.id),true);
+ assert.equal(JSON.stringify([...values]).includes('same-project-secret'),false);
+ assert.equal(JSON.stringify(state).includes('same-project-secret'),false);
 });
 
 test('numbered duplicate reserves suffix space within the 120-character profile name limit',async()=>{
