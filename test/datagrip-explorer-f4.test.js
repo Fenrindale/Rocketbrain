@@ -48,20 +48,20 @@ test('F4 is bound only to a selected DataGrip Database Explorer source', () => {
 });
 
 for (const [kind, open, query] of [
-  ['jdbc-profile', 'rocketbrain.jdbc.openProfile', 'rocketbrain.jdbc.newQuery'],
-  ['sqlserver-profile', 'rocketbrain.sqlServer.openSaved', 'rocketbrain.sqlServer.newQuery'],
-  ['oracle-profile', 'rocketbrain.oracle.openSaved', 'rocketbrain.oracle.newQuery'],
-  ['clickhouse-profile', 'rocketbrain.clickhouse.openSaved', 'rocketbrain.clickhouse.newQuery']
+  ['jdbc-profile', 'rocketbrain.jdbc.openProfile', 'rocketbrain.jdbc.openDefaultQuery'],
+  ['sqlserver-profile', 'rocketbrain.sqlServer.openSaved', 'rocketbrain.sqlServer.openDefaultQuery'],
+  ['oracle-profile', 'rocketbrain.oracle.openSaved', 'rocketbrain.oracle.openDefaultQuery'],
+  ['clickhouse-profile', 'rocketbrain.clickhouse.openSaved', 'rocketbrain.clickhouse.openDefaultQuery']
 ]) {
   test(`F4 connects the selected ${kind} source and opens its console`, async () => {
     const fixture = setup(kind);
     assert.equal(await openSelectedExplorerDefaultConsole(fixture.deps), 'opened-console');
     assert.deepEqual(fixture.calls.map(call => call[0]), [open, query]);
-    assert.deepEqual(fixture.calls[0][1], { profileId: 'source',
-      ...(kind !== 'jdbc-profile' && { revision: 'revision-1' }) });
+    assert.deepEqual(fixture.calls[0][1], { profileId: 'source', revision: 'revision-1' });
+    assert.deepEqual(fixture.calls[1][1], { profileId: 'source', revision: 'revision-1' });
     fixture.calls.length = 0;
     assert.equal(await openSelectedExplorerDefaultConsole(fixture.deps), 'opened-console');
-    assert.deepEqual(fixture.calls.map(call => call[0]), [query]);
+    assert.deepEqual(fixture.calls, [[query, { profileId: 'source', revision: 'revision-1' }]]);
   });
 }
 
@@ -88,8 +88,8 @@ test('F4 routes an approved custom JDBC source using its source identity and rev
     return 'opened-console';
   };
   assert.equal(await openSelectedExplorerDefaultConsole(fixture.deps), 'opened-console');
-  assert.deepEqual(fixture.calls, [['rocketbrain.jdbc.openSource', { sourceId: 'source' }],
-    ['rocketbrain.jdbc.newQuery']]);
+  assert.deepEqual(fixture.calls, [['rocketbrain.jdbc.openSource', { sourceId: 'source', revision: 'revision-1' }],
+    ['rocketbrain.jdbc.openDefaultQuery', { sourceId: 'source', revision: 'revision-1' }]]);
 });
 
 test('F4 refuses stale revisions, changed selection, untrusted workspaces and other nodes', async () => {

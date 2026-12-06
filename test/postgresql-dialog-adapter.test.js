@@ -3,9 +3,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 
-test('central PostgreSQL adapter lists and edits an approved profile without storing credentials', async () => {
+test('central PostgreSQL adapter lists and edits an approved profile without storing credentials', async t => {
+  const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-postgres-default-'));
+  t.after(() => fs.rm(storage, { recursive: true, force: true }));
   const profileKey = 'rocketbrain.jdbc.profiles.v1';
   const sourceKey = 'rocketbrain.jdbc.sources.v1';
   const id = '00000000-0000-4000-a000-000000000023';
@@ -16,17 +20,23 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   const commands = new Map(), disposable = { dispose() {} };
   let refreshes = 0, explorerSource;
   const vscode = {
+    Uri: { file: file => ({ scheme: 'file', fsPath: file, toString: () => 'file:' + file }) },
     workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }),
-      registerTextDocumentContentProvider: () => disposable },
+      registerTextDocumentContentProvider: () => disposable,
+      async openTextDocument(uri) { return { uri, languageId: 'sql' }; } },
+    languages: { async setTextDocumentLanguage(document, languageId) {
+      document.languageId = languageId; return document;
+    } },
     commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
       executeCommand: () => undefined },
     window: { async showOpenDialog() { return [{ scheme: 'file', authority: '', fsPath: path.resolve('selected.jar') }]; },
+      async showTextDocument(document) { this.activeTextEditor = { document }; },
       async showErrorMessage(message) { assert.fail(message); } },
     TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {},
     TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
   };
   const metadata = new Map();
-  const context = { workspaceState: { get(key, fallback) {
+  const context = { globalStorageUri: vscode.Uri.file(storage), workspaceState: { get(key, fallback) {
     return key === profileKey ? structuredClone(saved) :
       metadata.has(key) ? structuredClone(metadata.get(key)) : fallback;
   }, async update(key, value) {
@@ -82,12 +92,19 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
     credential: { url: '', user: 'reader', password: 'temporary' } }]);
   assert.equal(JSON.stringify(saved).includes('temporary'), false);
   api.active = () => ({ id: urlOnly.id, name: 'Warehouse' });
+  api.connectionId = () => 'postgres-fixture-connection';
   api.catalog = () => ({ objects: [
     { catalog: 'reports', schema: 'public', name: 'events', kind: 'TABLE' },
     { catalog: 'reports', schema: 'public', name: 'active_events', kind: 'VIEW' }
   ] });
   api.supportsPostgreSqlPlans = () => true;
   const connected = explorerSource.getChildren().find(item => item.label === 'Warehouse');
+  const firstDefault = await commands.get('rocketbrain.jdbc.openDefaultQuery')({
+    profileId: urlOnly.id, revision: urlOnly.revision });
+  const secondDefault = await commands.get('rocketbrain.jdbc.openDefaultQuery')({
+    profileId: urlOnly.id, revision: urlOnly.revision });
+  assert.equal(secondDefault, firstDefault);
+  assert.equal(vscode.window.activeTextEditor.document.languageId, 'rocketbrain-jdbc');
   const objects = explorerSource.getChildren(connected);
   assert.equal(objects[0].command.command, 'rocketbrain.jdbc.newQuery');
   assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectTable');
@@ -96,6 +113,21 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(objects[2].command, undefined);
   await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
     expectedRevision: original.revision }), /changed/);
+  await adapter.save({ profile: { ...urlOnly.profile, name: 'Warehouse Updated' },
+    expectedRevision: urlOnly.revision });
+  const errors = [];
+  vscode.window.showErrorMessage = async message => { errors.push(message); };
+  api.query = () => assert.fail('A changed source must not execute SQL.');
+  assert.equal(await commands.get('rocketbrain.jdbc.run')(), undefined);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /data source changed/u);
+  assert.equal(await commands.get('rocketbrain.jdbc.openDefaultQuery')({
+    profileId: urlOnly.id, revision: urlOnly.revision }), undefined);
+  assert.equal(errors.length, 2);
+  assert.match(errors[1], /data source changed/u);
+  assert.equal(await commands.get('rocketbrain.jdbc.openProfile')({
+    profileId: urlOnly.id, revision: urlOnly.revision }), undefined);
+  assert.match(errors.at(-1), /data source changed/u);
   api.dispose();
   const reopened = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() {} });
   assert.equal(reopened.dialogAdapter.list()[0].profile.jdbcUrl,

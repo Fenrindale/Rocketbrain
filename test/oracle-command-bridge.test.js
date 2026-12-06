@@ -3,12 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey } = require('../src/db/oracle-dialog-adapter');
 const manifest = require('../package.json');
 
 test('Oracle Explorer profile opens a scoped SQL console and publishes its read-only result', async () => {
+  const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-oracle-default-'));
   const id = randomUUID(), revision = randomUUID();
   const jar = path.resolve('test', 'fixtures', 'approved-oracle-jdbc.jar');
   const object = { catalog: 'ORCL', schema: 'DEVELOPER', name: 'TASKS', kind: 'TABLE' };
@@ -16,12 +20,22 @@ test('Oracle Explorer profile opens a scoped SQL console and publishes its read-
     connectionType: 'sid', sid: 'ORCL', user: 'reader', jar, sha256: 'a'.repeat(64),
     size: 1200, classpathFingerprint: 'b'.repeat(64) };
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), errors = [], information = [], documents = [], published = [];
+  const commands = new Map(), errors = [], information = [], documents = [], published = [], fileDocuments = new Map();
   const noop = () => ({ dispose() {} });
   let tree, queryRunner, focused, opened, passwordUsed, disconnected = false, tableRequest;
   const vscode = {
+    Uri: { file: file => ({ scheme: 'file', fsPath: file, toString: () => 'file:' + file }) },
     workspace: { isTrusted: true, onDidCloseTextDocument: noop,
-      async openTextDocument({ language, content }) {
+      async openTextDocument(input) {
+        if (input.scheme === 'file') {
+          let document = fileDocuments.get(input.fsPath);
+          if (!document) {
+            document = { uri: input, languageId: 'sql', getText: () => fsSync.readFileSync(input.fsPath, 'utf8') };
+            fileDocuments.set(input.fsPath, document); documents.push(document);
+          }
+          return document;
+        }
+        const { language, content } = input;
         assert.equal(language, 'sql');
         const document = { uri: { toString: () => 'untitled:oracle-' + documents.length },
           languageId: language, getText: () => content };
@@ -43,7 +57,7 @@ test('Oracle Explorer profile opens a scoped SQL console and publishes its read-
         this.activeTextEditor = { document, selection: { isEmpty: true } };
       } }
   };
-  const context = { subscriptions: [], workspaceState: {
+  const context = { subscriptions: [], globalStorageUri: vscode.Uri.file(storage), workspaceState: {
     get: (key, fallback) => values.get(key) ?? fallback,
     async update(key, value) { values.set(key, structuredClone(value)); }
   }, secrets: { async get() {}, async store() {}, async delete() {} } };
@@ -55,7 +69,8 @@ test('Oracle Explorer profile opens a scoped SQL console and publishes its read-
     refreshDatabaseExplorer() {},
     openJdbcTableData(request) { tableRequest = request; return 'central-table'; },
     publishJdbcResult(value) { published.push(value); return 'bottom-result'; } };
-  const api = registerConnectionProfiles(context, vscode, { database, desktop: true });
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true,
+    getMode: () => 'datagrip' });
   try {
     const adapter = api.oracleDialogAdapter;
     adapter.openSaved = async input => {
@@ -102,6 +117,16 @@ test('Oracle Explorer profile opens a scoped SQL console and publishes its read-
     assert.equal(published[0].source, 'Oracle app');
     assert.deepEqual(published[0].report.rows, [['7']]);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.oracle.run'), 'bottom-result');
+    focused = tree.getChildren()[0];
+    const firstDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
+    const secondDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
+    assert.equal(secondDefault, firstDefault);
+    assert.equal(documents.length, 3, 'F4 reopens one Oracle default editor');
+    assert.equal(fileDocuments.size, 1);
+    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
+      { handled: true, result: 'bottom-result' });
+    opened = { ...opened, connectionId: randomUUID() };
+    await assert.rejects(queryRunner(vscode.window.activeTextEditor), /connection changed/);
     const itemMenus = manifest.contributes.menus['view/item/context'];
     for (const name of ['rocketbrain.oracle.newQuery', 'rocketbrain.oracle.openObject',
       'rocketbrain.oracle.disconnect']) {
@@ -112,5 +137,5 @@ test('Oracle Explorer profile opens a scoped SQL console and publishes its read-
     await vscode.commands.executeCommand('rocketbrain.connections.disconnectSelectedSource');
     assert.equal(disconnected, true);
     assert.deepEqual(errors, []);
-  } finally { await api.dispose(); }
+  } finally { await api.dispose(); await fs.rm(storage, { recursive: true, force: true }); }
 });

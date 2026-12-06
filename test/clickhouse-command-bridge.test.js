@@ -3,11 +3,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey, driverClass } = require('../src/db/clickhouse-dialog-adapter');
 
 test('central ClickHouse tree actions route Connect, Edit, Duplicate, console and table result', async () => {
+  const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-clickhouse-default-'));
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'approved-clickhouse.jar');
   const object = { catalog: 'fixture', schema: '', name: 'events', kind: 'TABLE' };
   const saved = { id, revision, name: 'ClickHouse fixture', user: 'sa', jar, connectionType: 'default',
@@ -15,17 +19,26 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     approved: { jar, sha256: 'a'.repeat(64), size: 1200, driverClass,
       libraries: [], classpathFingerprint: 'b'.repeat(64) } };
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), dialogs = [], documents = [], published = [], errors = [], contentProviders = new Map();
+  const commands = new Map(), dialogs = [], documents = [], published = [], errors = [], contentProviders = new Map(), fileDocuments = new Map();
   const openOptions = [];
   let passwordPrompts = 0;
   const noop = () => ({ dispose() {} });
   let tree, queryRunner, focused, opened, tableRequest, disconnected = false;
   const vscode = {
-    Uri: { parse: value => ({ scheme: value.split(':')[0], path: value.slice(value.indexOf(':') + 1),
-      toString: () => value }) },
+    Uri: { file: file => ({ scheme: 'file', fsPath: file, toString: () => 'file:' + file }),
+      parse: value => ({ scheme: value.split(':')[0], path: value.slice(value.indexOf(':') + 1),
+        toString: () => value }) },
     workspace: { isTrusted: true, onDidCloseTextDocument: noop,
       registerTextDocumentContentProvider(scheme, provider) { contentProviders.set(scheme, provider); return noop(); },
       async openTextDocument(input) {
+        if (input.scheme === 'file') {
+          let document = fileDocuments.get(input.fsPath);
+          if (!document) {
+            document = { uri: input, languageId: 'sql', getText: () => fsSync.readFileSync(input.fsPath, 'utf8') };
+            fileDocuments.set(input.fsPath, document); documents.push(document);
+          }
+          return document;
+        }
         if (input.scheme === 'rocketbrain-clickhouse-projection') {
           const document = { uri: input, getText: () => contentProviders.get(input.scheme)
             .provideTextDocumentContent(input) };
@@ -53,7 +66,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       async showTextDocument(document, options) { openOptions.push(options); this.activeTextEditor = {
         document, selection: { isEmpty: true } }; } }
   };
-  const context = { subscriptions: [], workspaceState: {
+  const context = { subscriptions: [], globalStorageUri: vscode.Uri.file(storage), workspaceState: {
     get: (key, fallback) => values.get(key) ?? fallback,
     async update(key, value) { values.set(key, structuredClone(value)); }
   }, secrets: { async get() {}, async store() {}, async delete() {} } };
@@ -65,7 +78,8 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     refreshDatabaseExplorer() {},
     openJdbcTableData(request) { tableRequest = request; return 'central-table'; },
     publishJdbcResult(value) { published.push(value); return 'bottom-result'; } };
-  const api = registerConnectionProfiles(context, vscode, { database, desktop: true });
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true,
+    getMode: () => 'datagrip' });
   try {
     const adapter = api.clickhouseDialogAdapter;
     adapter.openSaved = async input => {
@@ -113,6 +127,17 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
       { handled: true, result: 'bottom-result' });
     assert.equal(published[0].source, 'ClickHouse fixture');
+    focused = tree.getChildren()[0];
+    const firstDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
+    const secondDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
+    assert.equal(secondDefault, firstDefault);
+    assert.equal(documents.length, 2, 'F4 reopens one ClickHouse default editor');
+    assert.equal(fileDocuments.size, 1);
+    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
+      { handled: true, result: 'bottom-result' });
+    opened = { ...opened, connectionId: randomUUID() };
+    await assert.rejects(queryRunner(vscode.window.activeTextEditor), /connection changed/);
+    await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
     const table = children.find(node => node.kind === 'clickhouse-object');
     const tableChildren = await tree.getChildren(table);
     const group = tableChildren.find(node => node.kind === 'clickhouse-projections');
@@ -125,5 +150,5 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.deepEqual(openOptions.at(-1), { preview: false });
     await vscode.commands.executeCommand('rocketbrain.clickhouse.disconnect');
     assert.equal(disconnected, true);
-  } finally { await api.dispose(); }
+  } finally { await api.dispose(); await fs.rm(storage, { recursive: true, force: true }); }
 });

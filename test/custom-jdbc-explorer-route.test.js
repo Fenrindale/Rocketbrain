@@ -3,12 +3,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { classpathFingerprint } = require('../src/db/jdbc');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 const { STORAGE_KEY: JDBC_LOG_SETTINGS_KEY } = require('../src/db/jdbc-log-settings-state');
 const manifest = require('../package.json');
 
-test('saved custom JDBC source is the explorer node and its query result uses the source identity', async () => {
+test('saved custom JDBC source is the explorer node and its query result uses the source identity', async t => {
+  const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-jdbc-default-'));
+  t.after(() => fs.rm(storage, { recursive: true, force: true }));
   const driverId = randomUUID(), versionId = randomUUID(), hash = 'a'.repeat(64);
   const version = { id: versionId, name: 'Initial driver', driverClass: 'org.mariadb.jdbc.Driver',
     jar: 'C:\\drivers\\fixture.jar', sha256: hash, size: 1024, libraries: [],
@@ -21,12 +27,28 @@ test('saved custom JDBC source is the explorer node and its query result uses th
     async update(key, value) { stateValues.set(key, structuredClone(value)); } };
   const registered = new Map();
   let explorer, published, provider, virtualText;
+  const fileDocuments = new Map();
   const modalQueue = [], modalRequests = [];
   const vscode = {
     workspace: { isTrusted: true, getConfiguration: () => ({ get: () => '' }),
       registerTextDocumentContentProvider: (_scheme, value) => { provider = value; return { dispose() {} }; },
-      openTextDocument: async uri => ({ uri }) },
-    Uri: { from: value => value },
+      openTextDocument: async uri => {
+        if (uri.scheme === 'file') {
+          let document = fileDocuments.get(uri.fsPath);
+          if (!document) {
+            document = { uri, languageId: 'sql',
+              getText: () => fsSync.readFileSync(uri.fsPath, 'utf8') };
+            fileDocuments.set(uri.fsPath, document);
+          }
+          return document;
+        }
+        return { uri };
+      } },
+    Uri: { from: value => value,
+      file: file => ({ scheme: 'file', fsPath: file, toString: () => 'file:' + file }) },
+    languages: { async setTextDocumentLanguage(document, languageId) {
+      document.languageId = languageId; return document;
+    } },
     commands: {
       registerCommand(id, callback) { registered.set(id, callback); return { dispose() {} }; },
       async executeCommand(id, ...args) {
@@ -44,7 +66,12 @@ test('saved custom JDBC source is the explorer node and its query result uses th
       async showInputBox() { return 'fixture-secret'; },
       async showInformationMessage() {},
       async showErrorMessage(message) { throw Error(message); },
-      async showTextDocument(document) { virtualText = provider.provideTextDocumentContent(document.uri); },
+      async showTextDocument(document) {
+        if (document.uri.scheme === 'file') {
+          this.activeTextEditor = { document, selection: { isEmpty: true } }; return;
+        }
+        virtualText = provider.provideTextDocumentContent(document.uri);
+      },
       withProgress(_options, run) {
         return run({}, { isCancellationRequested: false,
           onCancellationRequested: () => ({ dispose() {} }) });
@@ -57,7 +84,7 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   };
   const database = { attachJdbcSource(value) { explorer = value; },
     refreshDatabaseExplorer() {}, async publishJdbcResult(value) { published = value; } };
-  const context = { workspaceState: state, subscriptions: [] };
+  const context = { workspaceState: state, subscriptions: [], globalStorageUri: vscode.Uri.file(storage) };
   const api = registerJdbc(vscode, context, database);
   const saved = await api.dialogSourceAdapter.save({ profile: {
     name: 'Reports Source', driverId, jdbcUrl: 'jdbc:fixture://localhost/reports', user: 'reader'
@@ -123,6 +150,13 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   await vscode.commands.executeCommand('rocketbrain.jdbc.run');
   assert.equal(published.source, 'Reports Source');
   assert.deepEqual(published.report.rows, [['observed']]);
+  const firstDefault = await vscode.commands.executeCommand('rocketbrain.jdbc.openDefaultQuery',
+    { sourceId: saved.id, revision: saved.revision });
+  const secondDefault = await vscode.commands.executeCommand('rocketbrain.jdbc.openDefaultQuery',
+    { sourceId: saved.id, revision: saved.revision });
+  assert.equal(secondDefault, firstDefault);
+  assert.equal(fileDocuments.size, 1);
+  assert.equal(vscode.window.activeTextEditor.document.languageId, 'rocketbrain-jdbc');
 
   const visibleErrors = [];
   vscode.window.showErrorMessage = async message => { visibleErrors.push(message); };
@@ -171,6 +205,9 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   const changed = await restarted.dialogSourceAdapter.save({
     profile: { ...saved.profile, name: 'Reports Source Revised' }, expectedRevision: saved.revision
   });
+  assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.openSource',
+    { sourceId: saved.id, revision: saved.revision }), undefined);
+  assert.match(visibleErrors.at(-1), /data source changed/u);
   const changedNode = explorer.getChildren()[0];
   assert.equal(changedNode.sourceId, changed.id);
   modalQueue.push({ action: 'view', values: {} });

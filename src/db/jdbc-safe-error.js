@@ -7,6 +7,7 @@ function safeJdbcError(cause) {
   if (code === 'ROCKETBRAIN_JDBC_JAVA') return 'Configure an independent JDK 25 or newer for JDBC.';
   if (code === 'ROCKETBRAIN_JDBC_LOG_UNSUPPORTED') return 'This driver logging configuration is unavailable. Review the driver and logging fields.';
   if (code === 'ROCKETBRAIN_JDBC_DIAGNOSTICS_STALE') return 'The JDBC data source changed. Open its diagnostics again.';
+  if (code === 'ROCKETBRAIN_JDBC_CONSOLE_STALE') return 'The JDBC data source changed. Open its default query console from Database Explorer again.';
   if (code === 'ROCKETBRAIN_JDBC_DIAGNOSTICS_STORE') return 'Could not save JDBC log settings. Try again.';
   if (code === 'ROCKETBRAIN_JDBC_READ_ONLY') return 'This JDBC operation requires a read-only connection.';
   if (code === 'ROCKETBRAIN_JDBC_LIMIT') return 'The JDBC result exceeds its configured limit.';

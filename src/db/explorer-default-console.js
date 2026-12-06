@@ -31,26 +31,26 @@ async function openSelectedExplorerDefaultConsole({ selected, mode, trusted, man
       item.profile.driverId === node.profileId);
     active = () => adapter.active()?.id === sourceId && adapter.active()?.revision === revision;
     openCommand = 'rocketbrain.jdbc.openSource';
-    queryCommand = 'rocketbrain.jdbc.newQuery';
-    target = { sourceId };
+    queryCommand = 'rocketbrain.jdbc.openDefaultQuery';
+    target = { sourceId, revision };
   } else if (node.kind === 'jdbc-profile') {
     adapter = jdbc?.dialogAdapter;
     row = adapter?.list().find(item => item.id === node.profileId && item.revision === revision &&
       item.engine === 'postgresql');
     active = () => jdbc.active()?.id === node.profileId && !jdbc.dialogSourceAdapter?.active();
     openCommand = 'rocketbrain.jdbc.openProfile';
-    queryCommand = 'rocketbrain.jdbc.newQuery';
-    target = { profileId: node.profileId };
+    queryCommand = 'rocketbrain.jdbc.openDefaultQuery';
+    target = { profileId: node.profileId, revision };
   } else {
     const provider = {
       'sqlserver-profile': { adapter: sqlServer, open: 'rocketbrain.sqlServer.openSaved',
-        query: 'rocketbrain.sqlServer.newQuery', active: value => value.session()?.profileId === node.profileId &&
+        query: 'rocketbrain.sqlServer.openDefaultQuery', active: value => value.session()?.profileId === node.profileId &&
           value.session()?.revision === revision },
       'oracle-profile': { adapter: oracle, open: 'rocketbrain.oracle.openSaved',
-        query: 'rocketbrain.oracle.newQuery', active: value => value.active()?.id === node.profileId &&
+        query: 'rocketbrain.oracle.openDefaultQuery', active: value => value.active()?.id === node.profileId &&
           value.active()?.revision === revision },
       'clickhouse-profile': { adapter: clickhouse, open: 'rocketbrain.clickhouse.openSaved',
-        query: 'rocketbrain.clickhouse.newQuery', active: value => value.session()?.profileId === node.profileId &&
+        query: 'rocketbrain.clickhouse.openDefaultQuery', active: value => value.session()?.profileId === node.profileId &&
           value.session()?.revision === revision }
     }[node.kind];
     adapter = provider.adapter;
@@ -78,7 +78,7 @@ async function openSelectedExplorerDefaultConsole({ selected, mode, trusted, man
   }
   assertCurrent();
   if (!active()) throw Error('The selected data source did not connect. Select it again.');
-  return execute(queryCommand);
+  return execute(queryCommand, target);
 }
 
 module.exports = { isConsoleSource, openSelectedExplorerDefaultConsole };
