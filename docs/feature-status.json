@@ -1,8 +1,45 @@
 {
-  "version": "0.288.0",
+  "version": "0.289.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01380SourceRound": {
+    "date": "2026-12-06",
+    "status": "isolated-package-content-verified-paired-installed-input-pending",
+    "candidateDesktopVersion": "0.138.0",
+    "candidateExtensionVersion": "0.289.0",
+    "sourceChanges": [
+      "Project Structure JAR from modules wizard with staged definition and bounded JDK jar build",
+      "JDBC diagnostic Enabled, Level and connection-summary choices persist per source revision",
+      "24 granular subcontracts for existing IntelliJ import branches",
+      "read-only comparison of registered 0.59.0 and isolated 0.137.0 Java Ctrl-click paths",
+      "Workbench Settings catalog extracted from titlebar module"
+    ],
+    "artifactScope": "partial-copy-mode-main-output-only; extract-and-include-tests-builds-disabled; manifest-directory-not-written; build-menu-uses-picker",
+    "additionalImportSubcontracts": 24,
+    "canonicalScreenDenominatorIncrease": 0,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "baseline216RowStatusesChanged": 0,
+    "integratedSourceTests": { "jarProjectJdbcPassed": 21, "workbenchPassed": 356 },
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "40f3e4a39c7ccb4e9fec3d86e7bdc072c6c860caf73e76793567a45ef322e25a",
+      "installerSha256": "29312a2d317c81deb816d203100f7fe5b651126043465c8507abeac705fcbc2c",
+      "workbenchSha256": "68390786293fe7f9c58094e57f09ed4836e75595dbab110368f8e1079acd8b2d",
+      "registeredDesktopVersionUnchanged": "0.59.0"
+    },
+    "evidence": [
+      "docs/desktop-01380-source-status-20261206.md",
+      "docs/idea-jar-artifact-source-138.md",
+      "docs/datagrip-jdbc-log-settings-source-138.md",
+      "docs/idea-import-granular-acceptance-138.json",
+      "docs/java-ctrl-click-01380-readonly-profile-check.md",
+      "docs/desktop-01380-package-candidate-20261206.md"
+    ]
+  },
   "desktop01370SourceRound": {
     "date": "2026-12-06",
     "status": "isolated-package-content-verified-paired-installed-input-pending",
