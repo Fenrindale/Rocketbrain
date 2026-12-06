@@ -676,7 +676,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function openProfileEditor(id, text, assertSource = () => {}) {
     const record = profileSessions.get(id);
     if (!record) throw Error('Open a new dedicated console from its database profile.');
-    const uri = profileFiles.create(record.label, text);
+    const {uri,created} = profileFiles.openOrCreate(record.profile.id,record.profile.database,
+      record.label,text,profileBindings.keys());
     const key = uri.toString();
     const binding = { id, uri, epoch: record.epoch };
     profileBindings.set(key, binding);
@@ -691,7 +692,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return editor;
     } catch (error) {
       profileBindings.delete(key);
-      profileFiles.remove(uri);
+      try {
+        if (created) profileFiles.deletePersistent(uri);
+        else profileFiles.remove(uri);
+      } catch (cleanup) { output.appendLine('Profile console cleanup: '+cleanup.message); }
       throw error;
     }
   }
