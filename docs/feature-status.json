@@ -20,6 +20,8 @@
     "dataGripOfficialContractUrls": 70,
     "ideaOfficialWorkflowGroups": 124,
     "focusedIntegratedTestsPassed": 37,
+    "offlineTests": { "total": 4380, "passed": 4052, "skipped": 328, "failed": 0 },
+    "publicCiChecksPassed": 10,
     "publicationAuditFiles": 5100,
     "publicationAuditFailures": 0,
     "baseline216RowStatusesChanged": 0,

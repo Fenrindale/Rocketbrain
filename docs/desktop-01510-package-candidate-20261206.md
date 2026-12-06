@@ -4,7 +4,7 @@
 
 이번 소스는 저장된 ClickHouse 콘솔의 명시적 테이블·Projection 이름에서 `Ctrl+B`를 누르면 현재 연결과 관찰된 객체에 한해 서버 정의 조각으로 이동한다. PostgreSQL·사용자 정의 JDBC·SQL Server·Oracle·ClickHouse의 F4 기본 콘솔 파일은 DataGrip Files와 IntelliJ Project의 Scratches and Consoles에 표시된다. 파일을 다시 열거나 이름을 바꾸거나 지울 때 저장된 소스와 파일 경로를 확인하고 이전 실행 연결을 해제한다. 공급자 파일을 다른 DB 실행기로 넘기지 않도록 차단한다. [정의 이동 범위](datagrip-clickhouse-projection-ctrlb-source-159.md) · [콘솔 파일 범위](datagrip-provider-console-files-source-151.md)
 
-DataGrip 공식 신규 흐름 **35개**에는 문서로 뒷받침된 진입·조건·화면·결과와 원본에서 직접 확인해야 할 위치를 나누어 기록했다. IntelliJ 공식 흐름 **124개**는 기존 120개 큰 기능 묶음에 대응했다. 이들은 구현 또는 설치본 수락 건수가 아니다. 0.150 공개 [PR #58](https://github.com/Fenrindale/Rocketbrain/pull/58)의 CI는 **10/10 통과**했다. 현재 0.151 통합 집중 시험 **37/37**, 확장 빌드, VSIX **41개 파일**의 내용·CRC, 공개 소스 검사 **5,100개 파일·실패 0**이 통과했다. 216행 집계는 구현 181·부분 17·미구현 6·호스트 제공 12로 유지한다.
+DataGrip 공식 신규 흐름 **35개**에는 문서로 뒷받침된 진입·조건·화면·결과와 원본에서 직접 확인해야 할 위치를 나누어 기록했다. IntelliJ 공식 흐름 **124개**는 기존 120개 큰 기능 묶음에 대응했다. 이들은 구현 또는 설치본 수락 건수가 아니다. 0.150 공개 [PR #58](https://github.com/Fenrindale/Rocketbrain/pull/58)의 CI는 **10/10 통과**했다. 0.151 통합 집중 시험 **37/37**, 전체 오프라인 **4,052통과·328건너뜀·실패 0**, [PR #59](https://github.com/Fenrindale/Rocketbrain/pull/59)의 공개 CI **10/10 통과**, 확장 빌드, VSIX **41개 파일**의 내용·CRC, 공개 소스 검사 **5,100개 파일·실패 0**이 통과했다. 216행 집계는 구현 181·부분 17·미구현 6·호스트 제공 12로 유지한다.
 
 | 산출물 | SHA-256 |
 | --- | --- |
