@@ -18,7 +18,7 @@
       "cancelOrError": "Cancel leaves all bytes unchanged; a failed metadata write reports the failure and preserves the prior project",
       "repeat": "Reopen the folder and confirm the chosen metadata branch and original source bytes",
       "sourcePaths": ["src/java/existing-sources-create.js", "desktop/workbench/rocketbrainTitlebar.ts"],
-      "sourceAssessment": "partial: 0.140 source wizard reviews root .idea/.iml with Yes/No/Cancel, writes replacement .idea/.iml and JDT metadata on Yes, and restores prior bytes on failure. Nested .iml, original and installed screen parity, and restart acceptance remain unverified"
+      "sourceAssessment": "partial: the source wizard reviews root .idea/.iml and reviewed nested module .iml paths with Yes/No/Cancel, backs up replaced metadata, and restores prior bytes on a failed creation. Original and installed screen parity and restart acceptance remain unverified"
     },
     {
       "id": "IMPX-138-002", "parent": "IMP-014", "priority": "P1",
@@ -89,8 +89,8 @@
       "expected": "Both options display their destination before Create; the alternate location keeps original Eclipse files unchanged",
       "cancelOrError": "Cancel creates neither metadata location; an unwritable destination reports its failure",
       "repeat": "Reopen the imported project and resolve the same Eclipse modules from the chosen location",
-      "sourcePaths": ["src/java/project-import-vscode.js", "src/java/project-import.js", "desktop/workbench/rocketbrainTitlebar.ts"],
-      "sourceAssessment": "partial: Eclipse workspace projects are selectable; no destination-placement controls or original-preserving JDT project path exist. A real JDT initialization rewrote .project before the import command; exclusion preserved it but also prevented model discovery"
+      "sourcePaths": ["src/java/project-import-vscode.js", "src/java/project-import.js", "src/java/eclipse-isolated-model.js", "desktop/workbench/rocketbrainTitlebar.ts"],
+      "sourceAssessment": "partial: Eclipse workspace projects are selectable, and a separate shadow JDT model prototype preserves original metadata while resolving definitions in a bounded single-project fixture. The product import UI and main JDT route do not use it; automatic discovery still rewrites the original .project, and full destination-placement/restart acceptance is unverified"
     },
     {
       "id": "IMPX-138-008", "parent": "IMP-012", "priority": "P1",
@@ -198,7 +198,7 @@
       "cancelOrError": "Cancel adds no link; unsupported or stale build files remain unlinked",
       "repeat": "Restart and verify both linked roots and selected Gradle settings",
       "sourcePaths": ["src/java/build-tool-windows-vscode.js", "desktop/workbench/rocketbrainTitlebar.ts"],
-      "sourceAssessment": "partial: 0.140 Gradle tree Link Project reviews a physical build file and settings, adds a second workspace root, calls the JDT import, and reports linked only after observed model. Physical Gradle, per-root settings, Unlink/Relink, restart and paired installed UI remain unverified"
+      "sourceAssessment": "partial: Gradle tree Link reviews a physical build file and settings, attaches a second workspace root and reports success only after an observed JDT model. A separately attached root now has reviewed Unlink/Relink entry points with files retained. Internal-root unlink, per-root settings, physical Gradle unlink/relink, restart and paired installed UI remain unverified"
     },
     {
       "id": "IMPX-138-017", "parent": "IMP-026", "priority": "P1",
