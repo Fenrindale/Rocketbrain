@@ -9,7 +9,7 @@
     "desktopVersion": "0.134.0",
     "extensionVersion": "0.285.0",
     "previous01330WindowsCi": "failed-three-offline-tests-two-javadoc-activation-one-windows-path-alias-assertion",
-    "currentWindowsCi": "pending",
+    "currentWindowsCi": "passed-10-of-10-at-851b8c71",
     "offlineSourceTests": { "total": 4103, "passed": 3780, "skipped": 323, "failed": 0 },
     "liveEnterpriseHeadlessClone": "remote-head-matched-shallow-clone",
     "liveEnterpriseHeadlessJavaFiles": 5015,

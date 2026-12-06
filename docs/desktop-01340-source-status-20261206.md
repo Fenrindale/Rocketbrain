@@ -1,6 +1,6 @@
 # Desktop 0.134.0 소스 상태
 
-2026-12-06. 내장 확장 0.285.0. [0.133.0](desktop-01330-source-status-20261206.md)의 Windows CI에서 실패한 Java Javadoc 활성화 회귀 2건과 Windows 경로 별칭 시험 1건을 수정했다. 앞선 CI는 총 4,065건 중 3,705건 통과·3건 실패·357건 건너뜀으로 종료됐다. 이번 후보의 전체 시험과 Windows CI는 별도 확인 중이다.
+2026-12-06. 내장 확장 0.285.0. [0.133.0](desktop-01330-source-status-20261206.md)의 Windows CI에서 실패한 Java Javadoc 활성화 회귀 2건과 Windows 경로 별칭 시험 1건을 수정했다. 앞선 CI는 총 4,065건 중 3,705건 통과·3건 실패·357건 건너뜀으로 종료됐다. 이번 후보는 전체 오프라인 시험과 Windows CI **10/10**을 통과했다.
 
 - [Java 정의 탐색](java-navigation-stale-source-index-134.md)은 복원할 수 없는 저장 소스 인덱스 때문에 주 JDT의 Maven·Gradle 가져오기가 모두 꺼지는 소스 결함을 고쳤다. 복원 실패 시 일반 가져오기를 다시 켠다. 사용자가 겪은 Ctrl+클릭 전면 실패의 실제 원인은 설치본 입력 전까지 확정하지 않는다.
 - [Enterprise Clone→Java](enterprise-clone-source-recognition-audit-134.md)는 Java 가져오기에서 소스를 인식한 두 반환 상태를 Clone 화면의 성공 경로에 연결했다. [실제 Enterprise 헤드리스 시험](enterprise-live-clone-import-headless-134.md)에서 얕은 Clone과 원격 HEAD 일치, Java 파일 5,015개, 실제 JDT Gradle 프로젝트 15개·소스 루트 44개·메서드 선언 응답 1개를 확인했다. 설치본 화면 결과는 별도 판정한다.
