@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { patchCompiled, patchSourceGroup, patchSourceTabs, patchSourceTitle,
   placementKey, widthKey } = require('../desktop/editor-tab-side-placement.cjs');
@@ -161,9 +163,21 @@ test('vertical native tabs use Y scrolling, active reveal, DnD halves and orient
   tabs.tabsContainer = { classList: classes(), clientHeight: 100, clientWidth: 220, scrollHeight: 300,
     setAttribute(name, value) { this[name] = value; } };
   tabs.tabsAndActionsContainer = { classList: classes() };
+  tabs.tabsAndActionsContainer.classList.add('wrapping', 'connected-tab-upper-bar');
+  tabs.parent = { classList: classes() };
+  tabs.parent.classList.add('connected-tabs-labels', 'connected-tabs-wrapping');
   tabs.stickyTabsBackground = { style: {} };
-  tabs.tabsModel = { activeEditor: {} };
+  tabs.tabsModel = { activeEditor: {}, count: 2 };
   tabs.activeTab = { offsetTop: 160, offsetHeight: 30 };
+  const entries = ['A', 'B'].map(() => ({ classList: classes(), style: {
+    removed: [], removeProperty(key) { this.removed.push(key); },
+  } }));
+  entries.forEach(tab => tab.classList.add('connected-tab-last', 'connected-tab-top-row', 'last-in-row'));
+  tabs.forEachTab = callback => entries.forEach((tab, index) => callback(['A', 'B'][index], index, tab, {}, {}));
+  tabs.addTabContainer = { classList: classes() };
+  tabs.connectedTabLabels = true;
+  let labelRedraws = 0;
+  tabs.redrawTabLabel = () => { labelRedraws++; };
   tabs.create(tabs.tabsContainer);
   assert.equal(tabs.tabsContainer['aria-orientation'], 'vertical');
   const scrollbar = tabs.createTabsScrollbar(tabs.tabsContainer);
@@ -176,6 +190,19 @@ test('vertical native tabs use Y scrolling, active reveal, DnD halves and orient
   tabs.doLayoutTabs({}, { forceRevealActiveTab: true });
   assert.deepEqual(scrollbar.dimensions, { width: 220, scrollWidth: 220, height: 100, scrollHeight: 300 });
   assert.equal(scrollbar.position.scrollTop, 90);
+  assert.equal(entries[0].classList.contains('last-tab'), false);
+  assert.equal(entries[1].classList.contains('last-tab'), true);
+  assert.equal(entries[1].classList.contains('connected-tab-last'), false);
+  assert.equal(tabs.tabsAndActionsContainer.classList.contains('has-add-tab'), true);
+  assert.equal(tabs.tabsAndActionsContainer.classList.contains('wrapping'), false);
+  assert.equal(tabs.parent.classList.contains('connected-tabs-labels'), false);
+  assert.equal(tabs.connectedTabLabels, false);
+  assert.equal(labelRedraws, 2);
+  assert.deepEqual(entries[0].style.removed, ['--tab-sizing-fit-width']);
+  tabs.addTabContainer.classList.add('hidden');
+  tabs.doLayoutTabs({}, {});
+  assert.equal(tabs.tabsAndActionsContainer.classList.contains('has-add-tab'), false);
+  assert.equal(labelRedraws, 2);
   const tab = { getBoundingClientRect: () => ({ top: 10, height: 30, left: 100, width: 220 }) };
   assert.equal(tabs.getTabDragOverLocation({ clientY: 20 }, tab), 'left');
   assert.equal(tabs.getTabDragOverLocation({ clientY: 35 }, tab), 'right');
@@ -184,6 +211,23 @@ test('vertical native tabs use Y scrolling, active reveal, DnD halves and orient
   title.instantiationService = { createInstance: type => type === MultiTabs ? new MultiTabs() : undefined };
   title.editorTabsControlDisposable = { add: value => value };
   assert.ok(title.createEditorTabsControl() instanceof MultiTabs);
+});
+
+test('side drag scroll CSS outranks the pinned horizontal overflow rule on both axes', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  const marker = '.editor-group-container.tabs-left > .title .tabs-container.scroll';
+  const markerIndex = css.indexOf(marker);
+  assert.ok(markerIndex >= 0);
+  const selectors = css.slice(css.lastIndexOf('}', markerIndex) + 1, css.indexOf('{', markerIndex)).trim().split(',').map(value => value.trim());
+  const rule = css.slice(css.indexOf('{', markerIndex) + 1, css.indexOf('}', markerIndex));
+  const base = '.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container.scroll';
+  const classesIn = selector => (selector.match(/\.[a-zA-Z][\w-]*/g) ?? []).length;
+  assert.equal(selectors.length, 2);
+  assert.ok(selectors.some(selector => selector.includes('.tabs-left')));
+  assert.ok(selectors.some(selector => selector.includes('.tabs-right')));
+  assert.ok(selectors.every(selector => classesIn(selector) > classesIn(base)));
+  assert.match(rule, /overflow-x:\s*hidden\s*!important/);
+  assert.match(rule, /overflow-y:\s*auto\s*!important/);
 });
 
 test('side patch fails closed on compiled and source drift', () => {
