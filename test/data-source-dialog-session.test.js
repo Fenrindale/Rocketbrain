@@ -552,6 +552,20 @@ test('Data Sources Ctrl+D copies a same-project MySQL credential only after Appl
  assert.equal(JSON.stringify(state).includes('same-project-secret'),false);
 });
 
+test('removing the original and applying its staged duplicate fails before either write',async()=>{
+ const saved={id:base().id,profile:base(),revision:2,
+  passwordPolicy:'forever',hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id,startDuplicate:true});
+ await dialog.dispatch({action:'select',id:saved.id});
+ await dialog.dispatch({action:'remove'});
+ const state=await dialog.dispatch({action:'apply'});
+ assert.match(state.problem.message,/Apply the duplicate before removing/);
+ assert.equal(state.lastApply.applied,0);
+ assert.equal(profiles.list().length,1);
+ assert.equal(profiles.calls.length,0);
+});
+
 test('numbered duplicate reserves suffix space within the 120-character profile name limit',async()=>{
  const sourceName='x'.repeat(120),source=base();source.name=sourceName;
  const saved={id:source.id,profile:source,revision:1,hasSavedPassword:false};

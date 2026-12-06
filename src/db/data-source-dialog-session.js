@@ -819,6 +819,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
+     if(row.duplicateFrom&&removed.has(row.duplicateFrom.id))
+      throw dialogFail('Apply the duplicate before removing its original data source.');
      if(row.duplicateFrom&&existing(row.duplicateFrom.id)?.revision!==row.duplicateFrom.revision)
       throw dialogFail('The source data source changed since this dialog opened. Reopen it.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
