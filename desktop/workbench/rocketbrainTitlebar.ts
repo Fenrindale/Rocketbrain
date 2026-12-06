@@ -16218,7 +16218,10 @@ class RocketbrainWorkbench {
 						option.disabled = item.disabled === true;
 						input.append(option);
 					}
-					input.value = String(current ?? ''); control = input;
+					const effective = field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
+						? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
+						: current;
+					input.value = String(effective ?? ''); control = input;
 				} else {
 					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
 					if (field.kind === 'checkbox') input.checked = field.toggleValues

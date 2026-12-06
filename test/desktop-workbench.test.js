@@ -1421,6 +1421,39 @@ test('Window and tab context menus reopen Editor Tabs after the tab strip is hid
   assert.deepEqual(writes[1], ['workbench.editor.showTabs', 'multiple', 2]);
 });
 
+test('Editor Tabs close selection stages Cancel, applies to the core setting and restores', async () => {
+  const key = 'rocketbrain.workbench.editorTabCloseSelection';
+  const defaults = new Map([[key, 'native']]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: name => ({ defaultValue: defaults.get(name), userValue: user.get(name) }),
+    getValue: name => name === 'workbench.editor.focusRecentEditorAfterClose' ? false : undefined,
+    async updateValue(name, value, target) { writes.push([name, value, target]); user.set(name, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = host => descendants(dialog(host)).find(element =>
+    element.attributes.get('aria-label') === 'When the current tab is closed, activate');
+  const button = (host, label) => descendants(dialog(host)).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  assert.equal(field(host).value, 'right');
+  field(host).value = 'left'; field(host).listeners.get('change')();
+  button(host, 'Cancel').click();
+  assert.deepEqual(writes, []);
+  await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  field(host).value = 'recent'; field(host).listeners.get('change')();
+  button(host, 'Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, 'recent', 2]]);
+  assert.equal(field(host).value, 'recent');
+  button(host, 'OK').click(); await flush();
+  const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  assert.equal(field(restored).value, 'recent');
+});
+
 test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {
   const defaults = new Map([
     ['editor.autoClosingBrackets', 'languageDefined'],

@@ -3441,6 +3441,13 @@
           "scope": "application",
           "description": "Advanced Settings | Find / Replace: maximum results shown in Find in Files and Show Usages previews."
         },
+        "rocketbrain.workbench.editorTabCloseSelection": {
+          "type": "string",
+          "enum": ["native", "left", "right", "recent"],
+          "default": "native",
+          "scope": "application",
+          "description": "Editor | General | Editor Tabs: when chosen, activate the left, right, or most recently used editor after closing the active editor tab. The initial value preserves the existing editor close behavior."
+        },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",
           "default": false,

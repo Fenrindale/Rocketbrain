@@ -12,6 +12,8 @@ const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerP
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
+const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
+  patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
@@ -200,6 +202,7 @@ function installSourcePatch(checkout) {
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
   const breakpointGutterFile = path.join(checkout, breakpointGutterPath);
+  const editorTabCloseFile = path.join(checkout, editorTabClosePath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
@@ -217,6 +220,7 @@ function installSourcePatch(checkout) {
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
   const breakpointGutter = fs.readFileSync(breakpointGutterFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorTabClose = fs.readFileSync(editorTabCloseFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
@@ -252,6 +256,7 @@ function installSourcePatch(checkout) {
   const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
   const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
+  const editorTabClosePatched = patchEditorTabCloseSource(editorTabClose);
   const welcomePatched = removeWelcomeRegistration(welcome);
   const { listPatched, actionListPatched } = patchSourceLists(list, actions);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
@@ -270,6 +275,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
   fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
+  fs.writeFileSync(editorTabCloseFile, editorTabClosePatched);
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition)));
   fs.writeFileSync(javaLinkGestureFile, patchJavaDefinitionGesture(javaLinkGesture));
@@ -352,13 +358,14 @@ function patchCompiledWorkbench(appRoot) {
   const schemaCountPatched = patchSchemaCountAction(javaGesturePatched, true);
   const javaCompletionPatched = patchJavaCompletionAcceptance(schemaCountPatched, true);
   const nativeTogglePatched = patchNativeToggleCompiled(javaCompletionPatched);
-  fs.writeFileSync(entry, nativeTogglePatched);
+  const editorTabClosePatched = patchEditorTabCloseCompiled(nativeTogglePatched);
+  fs.writeFileSync(entry, editorTabClosePatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(nativeTogglePatched),
-    productChecksum: digest(nativeTogglePatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(editorTabClosePatched),
+    productChecksum: digest(editorTabClosePatched, 'base64').replace(/=+$/, ''),
   };
 }
 

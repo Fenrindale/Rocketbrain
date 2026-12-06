@@ -10,4 +10,6 @@
 
 원본 도움말의 **None** 설명은 새 파일이 현재 편집기에 열린다고 쓰지만, [JetBrains의 모드별 설명](https://support.jetbrains.com/hc/en-us/articles/40502122449554-Editor-hidden-tabs-Tab-placement-None-in-Distraction-free-Zen-mode)은 일반 모드에서는 탭 수 제한을 유지하고 Zen/Distraction-free에서만 None을 제한 1로 취급한다고 구분한다. 원본 설치본에서 일반 모드·Zen 모드 각각 파일 세 개를 열고 닫아 실제 정책을 확정해야 한다.
 
-이 조사는 설정 항목을 추가하거나 탭을 배치한 결과가 아니다. 다음 구현은 고정 Code OSS 코어에서 위치·제한·닫기 순서를 함께 수정하고, Settings의 Apply/Cancel/재시작과 다중 편집기 그룹·SQL 콘솔·수정 파일을 헤드리스 및 원본/설치본 동일 입력으로 시험해야 한다. 현재 Editor Tabs의 원본/설치본 쌍 수락은 0건이다.
+0.145 소스 절편은 `desktop/editor-tab-close-selection.cjs`를 통해 현재 탭을 닫은 뒤 같은 그룹에서 왼쪽·오른쪽·최근 사용 탭을 선택하도록 `EditorGroupModel`을 바꾸고, Settings의 `When the current tab is closed, activate` 선택과 연결했다. 기본 설정 `native`는 기존 Code OSS의 닫기 선택을 유지하고, Settings에서는 현재 유효한 오른쪽/최근 선택을 표시한다. 사용자가 선택을 적용할 때만 새 정책을 저장한다. Cancel·Apply·재열기 1건, 코어 경계·패치 2건과 기존 Editor Tabs 회귀 2건, 고정 Code OSS 번들 변환과 문법 검사가 통과했다. 최근 탭 선택은 Code OSS의 최근 **활성** 순서이며, 원본 도움말의 “Most recently opened tab”이 같은 순서인지 설치본에서 확인해야 한다.
+
+이 절편은 탭 배치 또는 탭 수·초과 정책을 구현하지 않는다. 다음 코어 작업은 위치·제한·초과 시 닫기 순서를 수정하고, Settings의 Apply/Cancel/재시작과 다중 편집기 그룹·SQL 콘솔·수정 파일을 헤드리스 및 원본/설치본 동일 입력으로 시험해야 한다. 현재 Editor Tabs의 원본/설치본 쌍 수락은 0건이다.
