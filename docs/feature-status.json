@@ -1,8 +1,33 @@
 {
-  "version": "0.286.0",
+  "version": "0.287.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01360SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-implementation-paired-installed-input-pending",
+    "candidateDesktopVersion": "0.136.0",
+    "candidateExtensionVersion": "0.287.0",
+    "sourceChanges": [
+      "Project two-item file/directory comparison and editor clipboard/blank Diff routes",
+      "dirty-buffer external-file conflict review with three reference actions",
+      "21 deduplicated official-document UI flow review candidates"
+    ],
+    "p0SelectedScreens": 46,
+    "additionalOfficialFlowReviewRows": 21,
+    "canonicalScreenDenominatorIncrease": 0,
+    "pairedInstalledP0ScreenGatesAccepted": 0,
+    "pairedInstalledProviderConnectionGatesAccepted": 0,
+    "pairedInstalledSelectedKeymapPairsAccepted": 0,
+    "pairedInstalledSeparatePopupGatesAccepted": 0,
+    "baseline216RowStatusesChanged": 0,
+    "evidence": [
+      "docs/desktop-01360-compare-source.md",
+      "docs/desktop-01360-file-conflict-source.md",
+      "docs/official-user-flow-priority-overlay-136.json",
+      "docs/ui-paired-next-input-plan-136.md"
+    ]
+  },
   "sourceCensus01350": {
     "date": "2026-12-06",
     "status": "source-recheck-only-paired-installed-input-pending",
