@@ -64,6 +64,8 @@ $rect = Field 'expectedWindowRect'
 $rx = [int]$rect.x; $ry = [int]$rect.y; $rw = [int]$rect.width; $rh = [int]$rect.height
 $action = Field 'action'
 $kind = [string]$action.kind
+$requireHover = $kind -eq 'click' -and
+    $null -ne $action.PSObject.Properties['requireHover'] -and $action.requireHover -eq $true
 if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     [string]::IsNullOrWhiteSpace([string]$action.intent) -or
     $pidExpected -le 0 -or $hwndExpected -le 0 -or
@@ -229,9 +231,12 @@ if ($Phase -eq 'Before') {
     $tree = Craft-Ui (Join-Path $outputDirectory 'before-craft-ui.json')
     $initial = [pscustomobject]@{ schemaVersion=1; pid=$pidExpected; hwnd=$hwndExpected;
         processStartUtc=$expectedStart.ToString('o')
+        capturedAtUtc=[DateTime]::UtcNow.ToString('o')
         product=$product; channel=$channel; version=$version; mode=$mode;
         fixtureId=$fixtureId; fixturePath=$fixturePath
         requirementId=$requirementId; gate=$gate; recordPath=$recordPath;
+        beforeWindow=[pscustomobject]@{ hwnd=$hwndExpected; title=$titleExpected;
+            class=$classExpected; rect=[pscustomobject]@{ x=$rx; y=$ry; width=$rw; height=$rh } }
         viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action;
         capture=[pscustomobject]@{ before=$image }; beforeCraftUi=$tree }
     $initial | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $outputDirectory 'before-state.json') -Encoding utf8NoBOM
@@ -287,6 +292,20 @@ if ($kind -ne 'none') {
     }
     $inputSent = [int]$input.inputEventsSent
     $inputExpected = [int]$input.inputEventsExpected
+    if ($requireHover) {
+        if ($null -eq $input.PSObject.Properties['priorHoverEvidence']) {
+            throw 'Click input lacks its prior Control hover evidence link.'
+        }
+        $prior = $input.priorHoverEvidence
+        if ($null -eq $prior -or
+            $prior.path -cne [string]$action.priorHoverObservationPath -or
+            $prior.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+            -not (Test-Path -LiteralPath $prior.path -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $prior.path -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+                $prior.sha256) {
+            throw 'Prior Control hover evidence changed after click dispatch.'
+        }
+    }
     if ($kind -eq 'controlHover') {
         if ($input.watchdogFired -ne $false -or $input.exactTargetMaintained -ne $true -or
             $input.controlReleased -ne $true -or
@@ -330,6 +349,9 @@ $sealed = [pscustomobject]@{
     product=$product; channel=$channel; version=$version; mode=$mode
     fixtureId=$fixtureId; fixturePath=$fixturePath; publicFixtureConfirmed=$true
     requirementId=$requirementId; gate=$gate; recordPath=$recordPath
+    recordedAtUtc=[DateTime]::UtcNow.ToString('o')
+    beforeCapturedAtUtc=$before.capturedAtUtc
+    beforeWindow=$before.beforeWindow
     viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action
     afterWindow=[pscustomobject]@{ hwnd=$mainWindow.Handle; title=$mainWindow.Title;
         class=$mainWindow.ClassName; rect=[pscustomobject]@{ x=$mainWindow.X;
@@ -338,6 +360,11 @@ $sealed = [pscustomobject]@{
     capture=[pscustomobject]@{ before=$before.capture.before; after=$image; dialog=$dialogImage }
     craftUi=[pscustomobject]@{ before=$before.beforeCraftUi; after=$tree }
     hoverCapture=$hoverCapture
+    priorHoverEvidence=$(if ($requireHover) { $input.priorHoverEvidence } else { $null })
+    beforeStateSha256=(Get-FileHash -LiteralPath $beforeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    inputLogSha256=$(if ($kind -ne 'none') {
+        (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    } else { $null })
 }
 $sealed | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outputDirectory 'observation.json') -Encoding utf8NoBOM
 [pscustomobject]@{ phase='After'; image=$image.sha256; craftUi=$tree.sha256;

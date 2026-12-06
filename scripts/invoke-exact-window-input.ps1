@@ -417,6 +417,11 @@ $requireHover = $kind -eq 'click' -and
 if ($requireHover -and -not [ExactObservationInput]::CursorIs($pointX, $pointY)) {
     throw 'Ctrl+click needs a prior, separately observed hover at the same pointer position.'
 }
+$priorHoverEvidence = $null
+if ($requireHover) {
+    . (Join-Path $PSScriptRoot 'verify-prior-control-hover.ps1')
+    $priorHoverEvidence = Assert-PriorControlHoverEvidence -ClickRequest $request -ClickBeforeState $beforeState
+}
 $control = $modifiers -ccontains 'Control'
 $alt = $modifiers -ccontains 'Alt'
 $shift = $modifiers -ccontains 'Shift'
@@ -633,6 +638,7 @@ if ($kind -eq 'controlHover') {
         hoverCapture=[pscustomobject]@{ image=$hoverImage; craftUi=$hoverTree }
         failureReason=$failureReason
         actionOutcome=$(if ($successful) { 'unreviewed' } else { 'unknown' })
+        completedAtUtc=[DateTime]::UtcNow.ToString('o')
     }
     Save-HoverJson 'input.json' $record
     $record | ConvertTo-Json -Compress -Depth 10
@@ -662,6 +668,9 @@ $record = [pscustomobject]@{ schemaVersion=1; product=$product; expectedProcessP
     recoveryEventsSent=$result.RecoverySent; recoveryEventsExpected=$result.RecoveryExpected
     targetMatchedImmediatelyBefore=$result.TargetMatchedBefore
     foregroundPidAfter=$result.ForegroundPidAfter; actionOutcome=$outcome }
+if ($requireHover) {
+    $record | Add-Member -NotePropertyName priorHoverEvidence -NotePropertyValue $priorHoverEvidence
+}
 $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
 $inputLog = Join-Path $outputDirectory 'input.json'
 $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($record | ConvertTo-Json -Compress -Depth 8) + [Environment]::NewLine)
