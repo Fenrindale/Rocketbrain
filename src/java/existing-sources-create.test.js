@@ -165,6 +165,60 @@ test('changed IntelliJ metadata and partial creation failures restore the origin
   assert.equal(fs.existsSync(path.join(root, 'PublicSource.iml')), false);
 });
 
+test('nested module .iml files require review and survive a failed or completed replacement', async t => {
+  const f = fixture(t), root = path.join(f.base, 'nested-idea');
+  for (const module of ['api', 'worker']) {
+    const source = path.join(root, module, 'src', 'main', 'java');
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, 'Example.java'), 'class Example {}\n');
+  }
+  const originals = new Map([
+    ['api/legacy.iml', Buffer.from('original api module\n')],
+    ['worker/Worker.iml', Buffer.from('original worker module\n')]
+  ]);
+  for (const [relative, bytes] of originals) fs.writeFileSync(path.join(root, relative), bytes);
+  const review = reviewProjectSelection(root);
+  const moduleRoots = review.sourceRoots.map(item => item.moduleRoot || '.');
+  assert.deepEqual([...new Set(moduleRoots)], ['api', 'worker']);
+  const metadata = inspectExistingIdeaMetadata(root, moduleRoots);
+  assert.deepEqual(metadata.paths, ['api/legacy.iml', 'worker/Worker.iml']);
+  const configuration = reviewExistingSourcesConfiguration(review, { name: 'Nested',
+    location: root, format: 'directory', sourceRoots: review.sourceRoots.map(item => item.relative) });
+  const choices = { moduleName: 'Unused', libraries: [], sdk: f.choices.sdk, frameworks: [],
+    modules: [
+      { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: '.rocketbrain-out' },
+      { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+    ] };
+  await assert.rejects(prepareExistingSourcesProject(review, configuration, choices),
+    error => error.code === 'metadata-confirmation-required');
+  const approved = { ...choices, replaceExistingMetadata: true,
+    existingMetadataFingerprint: metadata.fingerprint };
+  const plan = await prepareExistingSourcesProject(review, configuration, approved);
+  const link = fs.linkSync;
+  try {
+    fs.linkSync = (source, target) => {
+      if (target.endsWith(path.join('worker', '.classpath'))) {
+        throw Object.assign(Error('injected nested metadata failure'), { code: 'EIO' });
+      }
+      return link(source, target);
+    };
+    const failed = await createExistingSourcesProject(review, configuration, approved, plan.reviewId);
+    assert.equal(failed.code, 'EIO');
+  } finally { fs.linkSync = link; }
+  for (const [relative, bytes] of originals) {
+    assert.deepEqual(fs.readFileSync(path.join(root, relative)), bytes);
+  }
+  assert.equal(fs.existsSync(path.join(root, '.idea')), false);
+  assert.equal(fs.existsSync(path.join(root, 'api', 'Api.iml')), false);
+  const created = await createExistingSourcesProject(review, configuration, approved, plan.reviewId);
+  assert.equal(created.status, 'created');
+  assert.match(fs.readFileSync(path.join(root, 'worker', 'Worker.iml'), 'utf8'), /NewModuleRootManager/);
+  assert.equal(fs.existsSync(path.join(root, 'api', 'legacy.iml')), false);
+  for (const [relative, bytes] of originals) {
+    assert.deepEqual(fs.readFileSync(path.join(created.previousMetadataPath, relative)), bytes);
+  }
+});
+
 test('unsafe or oversized IntelliJ metadata is rejected before creation', async t => {
   const f = fixture(t);
   fs.writeFileSync(path.join(f.root, '.idea'), 'not a directory');

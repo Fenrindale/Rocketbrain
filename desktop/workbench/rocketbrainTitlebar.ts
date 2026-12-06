@@ -4852,9 +4852,11 @@ class RocketbrainWorkbench {
 						item.moduleRoot.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..'))))) ||
 			new Set(roots.map(item => item.relative)).size !== roots.length ||
 			(existingMetadata !== undefined && (!Array.isArray(existingMetadata.paths) ||
-				existingMetadata.paths.length > 64 || existingMetadata.paths.some(name =>
-					typeof name !== 'string' || name.length > 256 ||
-					name.toLowerCase() !== '.idea' && !/^[^\\/]+\.iml$/i.test(name)) ||
+					existingMetadata.paths.length > 64 || existingMetadata.paths.some(name =>
+						typeof name !== 'string' || name.length > 256 ||
+						name.toLowerCase() !== '.idea' &&
+						(!/^(?:[^\\/]+\/)*[^\\/]+\.iml$/i.test(name) ||
+							name.split('/').some(part => !part || part === '.' || part === '..'))) ||
 				!/^([a-f0-9]{64})$/.test(existingMetadata.fingerprint))) ||
 			(advanced && (!Array.isArray(libraryCandidates) || libraryCandidates.length > 32 ||
 				libraryCandidates.some(item => !item || typeof item.relative !== 'string' ||

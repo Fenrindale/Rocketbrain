@@ -1613,7 +1613,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       const frameworkScan = !verified.available.length &&
         (!verified.existingSources?.nestedBuildFile || verified.netBeansAnt)
         ? scanExistingSourcesFrameworks(verified) : { candidates: [], incomplete: false };
-      const existingMetadata = inspectExistingIdeaMetadata(verified.root);
+      const existingMetadata = inspectExistingIdeaMetadata(verified.root,
+        [...new Set(verified.sourceRoots.map(item => item.moduleRoot || '.'))]);
       try {
         config = await vscode.commands.executeCommand(EXISTING_SOURCES_CONFIGURATION_COMMAND,
           { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length

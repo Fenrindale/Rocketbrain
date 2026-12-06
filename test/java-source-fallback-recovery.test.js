@@ -90,6 +90,8 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
     serverSettings: () => ({ java: { import: { gradle: { enabled: true },
       maven: { enabled: true } }, compile: {} } }) }],
     ['./maven-import-settings', mavenImportSettings],
+    ['./maven-importer-runtime', { resolveMavenImporterRuntime: ({ engineJavaHome }) =>
+      ({ javaHome: engineJavaHome, vmOptions: [] }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: disposable }],

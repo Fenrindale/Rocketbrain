@@ -135,7 +135,7 @@ function digest(file) {
   return hash.digest('hex');
 }
 
-function inspectExistingIdeaMetadata(root) {
+function inspectExistingIdeaMetadata(root, moduleRoots = []) {
   const rootStat = fs.lstatSync(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink() ||
       !same(root, fs.realpathSync.native(root))) {
@@ -143,10 +143,34 @@ function inspectExistingIdeaMetadata(root) {
   }
   const entries = fs.readdirSync(root, { withFileTypes: true });
   if (entries.length > 4096) throw fail('metadata-limit', 'Review a project folder with at most 4096 direct entries.');
+  if (!Array.isArray(moduleRoots) || moduleRoots.length > MODULE_LIMIT * 2 ||
+      moduleRoots.some(value => typeof value !== 'string' || value.length > 256 ||
+        value !== '.' && (path.isAbsolute(value) || /^[A-Za-z]:/.test(value) ||
+          value.split(/[\\/]/).some(part => !part || part === '.' || part === '..')))) {
+    throw fail('metadata-unsafe', 'Review physical module directories before inspecting IntelliJ metadata.');
+  }
   const targets = entries.filter(entry => entry.name.toLowerCase() === '.idea' ||
-    entry.name.toLowerCase().endsWith('.iml')).sort((a, b) => a.name.localeCompare(b.name));
-  if (targets.some(entry => entry.name.toLowerCase() === '.idea' && !entry.isDirectory() ||
-      entry.name.toLowerCase().endsWith('.iml') && !entry.isFile())) {
+    entry.name.toLowerCase().endsWith('.iml')).map(entry =>
+    ({ name: entry.name, entry }));
+  for (const moduleRoot of new Set(moduleRoots.filter(value => value !== '.'))) {
+    const directory = path.resolve(root, moduleRoot);
+    if (!nested(root, directory)) throw fail('metadata-unsafe', 'A module directory leaves the reviewed project.');
+    let stat;
+    try { stat = fs.lstatSync(directory); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    if (!stat.isDirectory() || stat.isSymbolicLink() ||
+        !same(directory, fs.realpathSync.native(directory))) {
+      throw fail('metadata-unsafe', 'Choose physical module directories before inspecting metadata.');
+    }
+    const children = fs.readdirSync(directory, { withFileTypes: true });
+    if (children.length > 4096) throw fail('metadata-limit', 'Review a module folder with at most 4096 direct entries.');
+    for (const entry of children.filter(item => item.name.toLowerCase().endsWith('.iml'))) {
+      targets.push({ name: path.join(moduleRoot, entry.name), entry });
+    }
+  }
+  targets.sort((a, b) => a.name.localeCompare(b.name));
+  if (targets.some(({ name, entry }) => name.toLowerCase() === '.idea' && !entry.isDirectory() ||
+      name.toLowerCase().endsWith('.iml') && !entry.isFile())) {
     throw fail('metadata-unsafe', 'Existing .idea must be a directory and .iml entries must be files.');
   }
   const records = [];
@@ -176,7 +200,7 @@ function inspectExistingIdeaMetadata(root) {
   };
   for (const target of targets) visit(target.name, 0);
   const fingerprint = crypto.createHash('sha256').update(JSON.stringify(records)).digest('hex');
-  return Object.freeze({ paths: Object.freeze(targets.map(entry => entry.name)), fingerprint,
+  return Object.freeze({ paths: Object.freeze(targets.map(entry => entry.name.split(path.sep).join('/'))), fingerprint,
     entries: records.length, bytes });
 }
 
@@ -242,7 +266,8 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
       choices.frameworks.some(value => value !== 'spring')) {
     throw fail('options', 'Review Java modules, local libraries and available framework support before creating.');
   }
-  const existingMetadata = inspectExistingIdeaMetadata(current.root);
+  const moduleRoots = [...new Set(current.sourceRoots.map(item => item.moduleRoot || '.'))];
+  const existingMetadata = inspectExistingIdeaMetadata(current.root, moduleRoots);
   if (choices.replaceExistingMetadata === true &&
       choices.existingMetadataFingerprint !== existingMetadata.fingerprint) {
     throw fail('review-changed', 'Existing IntelliJ metadata changed. Review the replacement again.');
@@ -357,7 +382,7 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
     sdk.name, fs.realpathSync.native(sdk.path),
     files.map(([name, data]) => [name, crypto.createHash('sha256').update(data).digest('hex')])])).digest('hex');
   return Object.freeze({ status: 'ready', root: current.root, name: config.name, format: config.format,
-    existingMetadata,
+    existingMetadata, moduleRoots,
     sourceRoots: Object.freeze([...config.sourceRoots]), libraries: Object.freeze(selected),
     modules,
     sdk: Object.freeze({ name: sdk.name, path: fs.realpathSync.native(sdk.path) }),
@@ -368,7 +393,8 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
 function metadataExists(root, files, replaceable = []) {
   const replaceableNames = new Set(replaceable.map(name => name.toLowerCase()));
   return files.some(([relative]) =>
-    !replaceableNames.has(relative.split(/[\\/]/)[0].toLowerCase()) &&
+    !replaceableNames.has(relative.toLowerCase().split(path.sep).join('/')) &&
+      !replaceableNames.has(relative.split(/[\\/]/)[0].toLowerCase()) &&
       fs.existsSync(path.join(root, relative))) ||
     fs.existsSync(path.join(root, '.rocketbrain'));
 }
@@ -382,7 +408,7 @@ async function createExistingSourcesProject(review, configuration, choices, expe
   }
   const root = plan.root;
   try {
-    if (inspectExistingIdeaMetadata(root).fingerprint !== plan.existingMetadata.fingerprint) {
+    if (inspectExistingIdeaMetadata(root, plan.moduleRoots).fingerprint !== plan.existingMetadata.fingerprint) {
       return { status: 'failed', code: 'review-changed',
         message: 'Existing IntelliJ metadata changed. Review it again before creating.' };
     }
@@ -410,17 +436,18 @@ async function createExistingSourcesProject(review, configuration, choices, expe
     if (metadataExists(root, plan.files, plan.existingMetadata.paths)) {
       throw fail('metadata-exists', 'Existing project metadata appeared during creation.');
     }
-    if (inspectExistingIdeaMetadata(root).fingerprint !== plan.existingMetadata.fingerprint) {
+    if (inspectExistingIdeaMetadata(root, plan.moduleRoots).fingerprint !== plan.existingMetadata.fingerprint) {
       throw fail('review-changed', 'Existing IntelliJ metadata changed during creation.');
     }
     if (plan.existingMetadata.paths.length) {
       const previous = path.join(stage, 'previous');
       fs.mkdirSync(previous);
       for (const name of plan.existingMetadata.paths) {
+        fs.mkdirSync(path.dirname(path.join(previous, name)), { recursive: true });
         fs.renameSync(path.join(root, name), path.join(previous, name));
         moved.push(name);
       }
-      if (inspectExistingIdeaMetadata(previous).fingerprint !== plan.existingMetadata.fingerprint) {
+      if (inspectExistingIdeaMetadata(previous, plan.moduleRoots).fingerprint !== plan.existingMetadata.fingerprint) {
         throw fail('review-changed', 'Existing IntelliJ metadata changed while being staged.');
       }
     }

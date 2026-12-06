@@ -69,6 +69,8 @@ test('a failed Quick Definition command leaves Java activated and native definit
       annotationProcessing: { gradle: false } }),
     serverSettings: () => ({ java: { compile: {} } }) }],
     ['./maven-import-settings', mavenImportSettings],
+    ['./maven-importer-runtime', { resolveMavenImporterRuntime: ({ engineJavaHome }) =>
+      ({ javaHome: engineJavaHome, vmOptions: [] }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: () => { events.push('debugger'); return disposable(); } }],
