@@ -29,7 +29,7 @@
 | V-1 | Home, File, Git, VCS에서 같은 Clone 흐름 진입 | 각 메뉴가 `rocketbrain.desktop.cloneRepositoryDialog`로 연결된다. `desktop/workbench/rocketbrainTitlebar.ts:1078,1129,1142,2198,7917` | 진입 연결 있음. 메뉴 조건과 화면의 실제 좌표는 설치본 확인. |
 | V-2 | URL 또는 GitHub 서비스 선택 | URL·GitHub·Enterprise·GitLab을 **상단 탭**으로 그린다. 공식 GitHub 문서는 `Get from Version Control`에서 GitHub를 **왼쪽**에서 선택하라고 안내한다. `desktop/workbench/rocketbrainTitlebar.ts:6887` | **배치 차이 확정(문서 대 소스)**. 원본 2026.3 화면을 관찰해 서비스 목록의 실제 위치·구성과 선택 후 본문 전환을 요구사항으로 고정. |
 | V-3 | 계정 로그인과 저장소 선택 | 일반 GitHub OAuth/토큰, Enterprise Server/토큰, 저장된 계정·서버별 목록·검색·페이지·기본 계정 선택이 있다. `desktop/workbench/rocketbrainTitlebar.ts:6630,6980,7060,16530`; `src/git/clone-vscode.js:453,586` | 소스 있음. Cloud/Server 실계정으로 계정 선택·목록·조직 저장소·권한 오류를 설치본 검증 전에는 완료로 세지 않음. |
-| V-4 | URL·디렉터리·얕은 복제, Clone | 직접 HTTPS/SSH URL, 깊이, 서브모듈, 진행·취소·임시 디렉터리 정리가 있다. `desktop/workbench/rocketbrainTitlebar.ts:6420,6480,6930`; `src/git/clone-core.js:46,178` | 소스 있음. Clone 기본 부모는 현재 `IdeaProjects` 고정이며 O-2의 사용자 설정을 읽지 않는다. 원본의 설정 적용 범위를 관찰하고 저장 위치 일관성을 결정해야 함. |
+| V-4 | URL·디렉터리·얕은 복제, Clone | 직접 HTTPS/SSH URL, 깊이, 서브모듈, 진행·취소·임시 디렉터리 정리가 있다. Java Clone의 기본 부모는 O-2 설정을 읽고 DataGrip은 기존 `IdeaProjects` 기본값을 유지한다. `desktop/workbench/rocketbrainTitlebar.ts:6420,6480,7293`; `src/git/clone-core.js:46,178`; `src/git/clone-vscode.js:851` | 소스 연결 완료. 명시적 위치·재시도 입력 보존을 헤드리스로 확인하고, 원본의 설정 적용 범위와 설치본 파일 선택 창은 계속 관찰해야 함. |
 | V-5 | Clone 뒤 프로젝트 생성 Yes/No, Trust, 모델 선택 | 확인, Trust/Safe Mode, 창 선택 뒤 `openClonedProject`가 Java Open/Import로 전달한다. 기본 Git 매핑은 신뢰 상태와 활성 Git 확장이 있을 때 열린 폴더를 감지해 만든다. `desktop/workbench/rocketbrainTitlebar.ts:6723,6825`; `src/git/clone-vscode.js:727`; `src/vcs/idea-directory-mappings-vscode.js:60` | 소스 있음. 원본과 팝업 순서·취소·다시 열기, Git 확장 부재 시 루트가 `None`으로 남는 조건, 서브모듈 매핑의 실제 결과를 끝까지 대조. |
 | V-6 | 실패 후 원인과 재시도 | 계정 API의 인증·SSO·권한·연결 실패와 Git의 인증·인증서·네트워크·저장소·서브모듈 실패를 구분한다. 목록 Retry, 같은 양식의 Login/Clone 재시도가 있다. `src/git/clone-vscode.js:97,146`; `src/git/clone-core.js:103`; `desktop/workbench/rocketbrainTitlebar.ts:6500,7110` | **부분**: 오류 문구·다시 시도는 소스에 있지만, 만료 토큰을 선택 계정에서 바로 교체하는 흐름과 Git 미설치 때 공식 문서의 설치 제안은 이 Clone 경로에서 확인되지 않는다. 해결 버튼·복귀 위치는 원본 관찰 후 구현 범위 확정. |
 
@@ -49,4 +49,4 @@
 1. 잠금 해제 통보 뒤 원본 IDEA 2026.3에서 O-1~O-7, I-1~I-3, V-1~V-6을 같은 입력으로 기록한다. 메뉴·버튼 위치, 팝업 제목과 순서, 포커스, Back/Cancel, 오류와 Retry를 화면별로 남긴다. 공식 문서에 없는 세부 동작은 이 단계에서만 확정한다.
 2. 같은 프로젝트와 계정 유형을 Rocketbrain **설치본**에서 반복한다. 단순히 명령이 등록된 상태는 합격이 아니다. 각 단계에서 사용자가 다음 버튼을 누르고 최종 편집기, Git 매핑, Maven/Gradle/JDK 분석 결과에 도달해야 한다.
 3. 검증 프로젝트는 사용자가 지정한 GitHub Enterprise 대형 프로젝트를 사용한다. 자격 증명은 별도 비밀 파일에서 실행 시에만 읽고 시험 문서·스크린샷·로그·커밋에는 넣지 않는다. 잠금 상태에서는 계정·원본 GUI 조작을 하지 않는다.
-4. 우선 수정 후보는 V-2 서비스 목록 배치, O-5의 추가 확인·Java Setup 흐름, V-4 저장 위치 일관성, V-6의 토큰 교체·Git 미설치 복구 경로다. 나머지는 설치본 결과가 확인된 뒤 구현/미구현으로 재분류한다.
+4. 우선 수정 후보는 V-2 서비스 목록 배치, O-5의 추가 확인·Java Setup 흐름, V-6의 토큰 교체·Git 미설치 복구 경로다. V-4는 소스 수정 후 설치본 확인을 기다린다. 나머지는 설치본 결과가 확인된 뒤 구현/미구현으로 재분류한다.

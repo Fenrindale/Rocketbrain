@@ -35,13 +35,18 @@ function harness(options = {}) {
       registerCommand: (name, fn) => { commands.set(name, fn); return { dispose() { commands.delete(name); } }; },
       executeCommand: async (...args) => { calls.push(args); return options.commandResult?.(...args); }
     },
-    window: { showOpenDialog: async () => [{ fsPath: path.join(os.tmpdir(), 'projects') }] },
+    window: { showOpenDialog: async dialogOptions => {
+      options.onShowOpenDialog?.(dialogOptions);
+      return [{ fsPath: path.join(os.tmpdir(), 'projects') }];
+    } },
     workspace: { workspaceFolders: options.workspaceFolders === undefined ? [{ uri: 'fixture-project' }] :
       options.workspaceFolders,
       getConfiguration: section => section === 'rocketbrain.github' ? {
         get: key => key === 'cloneUsingSsh' ? options.cloneUsingSsh === true : undefined
       } : section === 'rocketbrain.git' ? {
         get: key => key === 'executablePath' ? options.gitExecutablePath : undefined
+      } : section === 'rocketbrain.java.newProject' ? {
+        get: key => key === 'defaultParent' ? options.javaDefaultProjectParent : undefined
       } : undefined },
     authentication: { getSession: options.getSession || (async () => undefined) }
   };
@@ -55,6 +60,41 @@ function deferred() {
   const promise = new Promise(done => { resolve = done; });
   return { promise, resolve };
 }
+
+test('Java Clone uses the configured project parent while DataGrip and legacy calls keep their default', async () => {
+  const parent = path.join(os.tmpdir(), 'rocketbrain-custom-projects');
+  const host = harness({ javaDefaultProjectParent: parent });
+  try {
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent', { productMode: 'intellij' }), parent);
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent', { productMode: 'datagrip' }),
+      path.join(os.homedir(), 'IdeaProjects'));
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent'),
+      path.join(os.homedir(), 'IdeaProjects'));
+  } finally { host.registration.dispose(); }
+  const invalid = harness({ javaDefaultProjectParent: 'relative/projects' });
+  try {
+    assert.equal(await invalid.execute('rocketbrain.cloneDefaultParent', { productMode: 'intellij' }),
+      path.join(os.homedir(), 'IdeaProjects'));
+  } finally { invalid.registration.dispose(); }
+});
+
+test('Java Clone Browse opens in its existing parent without changing the DataGrip folder picker', async () => {
+  const dialogs = [];
+  const host = harness({ javaDefaultProjectParent: os.tmpdir(),
+    onShowOpenDialog: options => dialogs.push(options) });
+  try {
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'intellij',
+      currentParent: os.tmpdir() });
+    assert.equal(dialogs.at(-1).defaultUri.fsPath, path.resolve(os.tmpdir()));
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'intellij',
+      currentParent: path.join(os.tmpdir(), 'not-created-rocketbrain-clone-parent') });
+    assert.equal(dialogs.at(-1).defaultUri.fsPath, path.resolve(os.tmpdir()),
+      'a missing current parent falls back to the saved Java setting');
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'datagrip',
+      currentParent: os.tmpdir() });
+    assert.equal('defaultUri' in dialogs.at(-1), false);
+  } finally { host.registration.dispose(); }
+});
 
 test('account authentication and repository listing use token only in headers and SecretStorage', async () => {
   const requests = [];

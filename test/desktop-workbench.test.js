@@ -8369,6 +8369,85 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
 });
 
+test('Java Home and File New Clone reuse the project parent across cancel, collision, and retry', async () => {
+  const requestedModes = [], cloneDestinations = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => { requestedModes.push(input.productMode); return 'C:\\ConfiguredProjects'; },
+    'rocketbrain.cloneRepository': input => {
+      cloneDestinations.push(input.destination); return { status: 'failed', code: 'destination-exists' };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const homeClone = descendants(workbench.homeSidebar)
+    .find(element => element.attributes.get('aria-label') === 'Clone Repository');
+  homeClone.click(); await flush(); await flush();
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  assert.equal(field('Clone into').value, 'C:\\ConfiguredProjects\\ledger');
+  action('Clone').click(); await flush(); await flush();
+  assert.deepEqual(cloneDestinations, ['C:\\ConfiguredProjects\\ledger']);
+  assert.equal(field('Clone into').value, cloneDestinations[0]);
+  assert.match(descendants(dialog()).find(element => element.className === 'rb-clone-status').textContent,
+    /destination already exists/i);
+  field('Clone into').value = 'D:\\Manual\\ledger'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.deepEqual(cloneDestinations, ['C:\\ConfiguredProjects\\ledger', 'D:\\Manual\\ledger']);
+  assert.equal(field('Clone into').value, 'D:\\Manual\\ledger');
+  action('Cancel').click();
+  assert.equal(dialog(), undefined);
+  const fileNew = workbench.menus.find(row => row.id?.id === 'RocketbrainFileNewMenu' &&
+    row.item.command?.title === 'Project from Version Control…');
+  assert.equal(fileNew?.item.command?.id, 'rocketbrain.desktop.cloneRepositoryDialog');
+  await workbench.commands.executeCommand(fileNew.item.command.id); await flush(); await flush();
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  assert.equal(field('Clone into').value, 'C:\\ConfiguredProjects\\ledger');
+  assert.deepEqual(requestedModes, ['intellij', 'intellij']);
+  action('Cancel').click();
+});
+
+test('a late Clone default cannot replace a typed or browsed destination, and DataGrip requests its own mode', async () => {
+  const pending = [], requests = [], pickerRequests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => {
+      requests.push(input.productMode); return new Promise(resolve => { pending.push(resolve); });
+    },
+    'rocketbrain.pickCloneDestination': input => { pickerRequests.push(input); return 'D:\\PickedProjects'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'D:\\Typed\\ledger'; field('Clone into').listeners.get('input')();
+  pending[0]('C:\\ConfiguredProjects'); await flush();
+  assert.equal(field('Clone into').value, 'D:\\Typed\\ledger');
+  action('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  field('Choose parent folder').click(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(pickerRequests)), [{ productMode: 'intellij', currentParent: '' }]);
+  assert.equal(field('Clone into').value, 'D:\\PickedProjects\\ledger');
+  pending[1]('C:\\ConfiguredProjects'); await flush();
+  assert.equal(field('Clone into').value, 'D:\\PickedProjects\\ledger');
+  action('Cancel').click();
+  assert.deepEqual(requests, ['intellij', 'intellij']);
+
+  let dataGripMode;
+  const database = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => { dataGripMode = input.productMode; return 'C:\\LegacyProjects'; }
+  } });
+  await database.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog'); await flush();
+  assert.equal(dataGripMode, 'datagrip');
+  const dataGripDialog = descendants(database.root).find(element => element.className === 'rb-clone-dialog');
+  const dataGripField = label => descendants(dataGripDialog).find(element => element.attributes.get('aria-label') === label);
+  dataGripField('URL').value = 'https://example.invalid/team/ledger.git';
+  dataGripField('URL').listeners.get('input')();
+  assert.equal(dataGripField('Clone into').value, 'C:\\LegacyProjects\\ledger');
+});
+
 test('Clone dialog shows publish retries instead of a stale checkout status', async () => {
   let finishClone;
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {

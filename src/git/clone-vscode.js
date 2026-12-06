@@ -6,6 +6,7 @@ const path = require('node:path');
 const { normalizedServer, validateCloneRequest, validationFailureMessage, runGitClone } = require('./clone-core');
 const { accountId, accountScope, githubCliToken, tokenGitEnvironment } = require('./clone-auth');
 const { testGitExecutable } = require('./git-executable');
+const { configuredProjectParent, existingProjectDirectoryUri } = require('../java/project-directory-default');
 
 const ACCOUNT_PROVIDERS = new Set(['github', 'githubEnterprise', 'gitlab']);
 const ACCOUNT_INDEX_KEY = 'rocketbrain.clone.accounts.v1';
@@ -848,10 +849,15 @@ function registerCloneRepository(context, vscode, options = {}) {
   register('rocketbrain.cloneClearDefaultAccount', cloneClearDefaultAccount);
   register('rocketbrain.cloneRemoveAccount', cloneRemoveAccount);
   register('rocketbrain.cloneListRepositories', cloneListRepositories);
-  register('rocketbrain.cloneDefaultParent', () => path.join(os.homedir(), 'IdeaProjects'));
-  register('rocketbrain.pickCloneDestination', async () => {
+  register('rocketbrain.cloneDefaultParent', input => input?.productMode === 'intellij'
+    ? configuredProjectParent(vscode) || path.join(os.homedir(), 'IdeaProjects')
+    : path.join(os.homedir(), 'IdeaProjects'));
+  register('rocketbrain.pickCloneDestination', async input => {
+    const defaultUri = input?.productMode === 'intellij'
+      ? existingProjectDirectoryUri(vscode, input.currentParent) || existingProjectDirectoryUri(vscode)
+      : undefined;
     const selection = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false,
-      canSelectMany: false, openLabel: 'Clone into' });
+      canSelectMany: false, openLabel: 'Clone into', ...(defaultUri && { defaultUri }) });
     return selection?.[0]?.fsPath;
   });
   register('rocketbrain.openClonedProject', input => openClonedProject(input).catch(() =>

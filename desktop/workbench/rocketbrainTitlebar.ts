@@ -6307,7 +6307,7 @@ class RocketbrainWorkbench {
 			provider: 'url' as CloneProvider,
 			enterpriseGitMode: false, enterpriseGitRemote: '',
 			stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
-			url: '', destination: '', parent: '', destinationEdited: false,
+			url: '', destination: '', parent: '', destinationEdited: false, parentPicked: false,
 			urlByProvider: {} as Partial<Record<CloneProvider, string>>,
 			shallow: false, depth: 1, recurseSubmodules: true, server: '', token: '', rememberToken: true,
 			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
@@ -7009,8 +7009,9 @@ class RocketbrainWorkbench {
 						cloneButton.disabled = !validClone();
 					});
 					const browse = makeButton('Browse', () => { void (async () => {
-						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
-						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination',
+							{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij', currentParent: state.parent });
+						if (!closed && parent) { state.parent = parent; state.parentPicked = true; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
@@ -7254,8 +7255,9 @@ class RocketbrainWorkbench {
 					const destinationInput = makeInput(state.destination, 'Clone into', value => { state.destination = value; state.destinationEdited = true; cloneButton.disabled = !validClone(); });
 					const destinationRow = this.element('div', 'rb-clone-destination');
 					const browse = makeButton('Browse', () => { void (async () => {
-						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
-						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination',
+							{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij', currentParent: state.parent });
+						if (!closed && parent) { state.parent = parent; state.parentPicked = true; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
@@ -7335,8 +7337,9 @@ class RocketbrainWorkbench {
 				void reloadRepositories(state.provider);
 			}
 		});
-		void this.commands.executeCommand<string | undefined>('rocketbrain.cloneDefaultParent').then(parent => {
-			if (closed || !parent) return;
+		void this.commands.executeCommand<string | undefined>('rocketbrain.cloneDefaultParent',
+			{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' }).then(parent => {
+			if (closed || !parent || state.destinationEdited || state.parentPicked) return;
 			state.parent = parent;
 			updateDestination();
 			if (state.stage === 'form') {
