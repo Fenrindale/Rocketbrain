@@ -10,6 +10,7 @@ const { normalize: sqliteProfile } = require('./sqlite-dialog-adapter');
 const { normalize: sqlServerProfile } = require('./sqlserver-dialog-adapter');
 const { normalize: oracleProfile } = require('./oracle-dialog-adapter');
 const { h2Profile } = require('./h2-jdbc-route');
+const { readDataGripProjectFiles } = require('./datagrip-project-files');
 
 // These are the metadata records read by the central Data Sources dialog.
 // MySQL/MariaDB passwords continue to use VS Code Secret Storage.
@@ -182,6 +183,8 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     } catch { throw fail('The project directory is unavailable. Open it before loading its data sources.'); }
   }
   const identity = canonical ? 'project:' + (process.platform === 'win32' ? canonical.toLowerCase() : canonical) : 'default';
+  const sourceFiles = canonical ? await readDataGripProjectFiles(canonical, fileSystem) :
+    { profiles: [], skipped: 0, forest: { present: false, supported: false } };
   const scopeId = sha256(identity);
   const markerKey = migrationKey + '.' + scopeId;
   const directory = path.join(path.resolve(storageDirectory), 'datagrip-project-sources');
@@ -201,6 +204,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     }
   }
   let contents = await readRecord();
+  let sourceImport = null;
 
   let values;
   async function replace(next, expectedHash) {
@@ -283,6 +287,27 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
             values[key] = migratedValue(key, value);
           }
         }
+        if (sourceFiles.profiles.length) {
+          const retained = values[mysqlKey] || [];
+          const ids = new Set(retained.map(item => item.profile.id));
+          const names = new Set(retained.map(item => JSON.stringify([
+            item.profile.group.toLowerCase(), item.profile.name.toLowerCase()])));
+          let imported = 0, conflicts = 0;
+          for (const profile of sourceFiles.profiles) {
+            const name = JSON.stringify([profile.group.toLowerCase(), profile.name.toLowerCase()]);
+            if (ids.has(profile.id) || names.has(name)) { conflicts++; continue; }
+            if (retained.length >= 32) throw fail('The project has too many MySQL or MariaDB data sources to import.');
+            retained.push({ profile, revision: 1, rememberPassword: false,
+              verifiedAt: null, observed: null });
+            ids.add(profile.id); names.add(name); imported++;
+          }
+          values[mysqlKey] = retained;
+          sourceImport = { imported, skipped: sourceFiles.skipped + conflicts,
+            forestPresent: sourceFiles.forest.present };
+        } else if (sourceFiles.skipped || sourceFiles.forest.present) {
+          sourceImport = { imported: 0, skipped: sourceFiles.skipped,
+            forestPresent: sourceFiles.forest.present };
+        }
         const created = await replace(values, null);
         contents = created.text;
       }
@@ -293,7 +318,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   let committedHash = sha256(contents);
   let pending = Promise.resolve();
   const state = {
-    scopeId, recordPath, identity,
+    scopeId, recordPath, identity, sourceImport,
     get(key, fallback) {
       if (!allowed.has(key)) throw fail('Unknown project data source setting: ' + key);
       return Object.hasOwn(values, key) ? clone(values[key]) : fallback;

@@ -98,6 +98,19 @@ async function activate(context) {
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
     {database,desktop,jdbc,sqlite,duckdb,profileState,getJavaHome,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
+  if (profileState.sourceImport) {
+    const { imported, skipped, forestPresent } = profileState.sourceImport;
+    const notice = [
+      imported ? `${imported} DataGrip MySQL/MariaDB data sources were loaded without passwords.` : '',
+      skipped ? `${skipped} unsupported data sources need manual setup.` : '',
+      forestPresent ? 'Database Explorer folder layout needs manual review.' : ''
+    ].filter(Boolean).join(' ');
+    void vscode.window.showInformationMessage(notice, 'Review Data Sources').then(choice => {
+      if (choice === 'Review Data Sources') {
+        return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
+      }
+    }).catch(() => {});
+  }
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
   const defaultDataGripProject = require('./db/datagrip-default-project').createDefaultProject(
