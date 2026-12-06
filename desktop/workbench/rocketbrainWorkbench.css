@@ -3833,7 +3833,10 @@
 	min-height: 0;
 	overflow-x: hidden !important;
 }
-.monaco-workbench.rb-workbench .editor-group-container:is(.tabs-left, .tabs-right) > .title .tabs-container.scroll {
+
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container.tabs-left > .title .tabs-container.scroll,
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container.tabs-right > .title .tabs-container.scroll {
+	overflow-x: hidden !important;
 	overflow-y: auto !important;
 }
 .monaco-workbench.rb-workbench .editor-group-container:is(.tabs-left, .tabs-right) > .title .tabs-container > .tab {
