@@ -292,8 +292,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const config = vscode.workspace.getConfiguration('rocketbrain.java');
     if (!config.get('enabled', true)) { update('disabled', 'Enable rocketbrain.java.enabled to start Java support.'); return { ...state }; }
     if (!vscode.workspace.isTrusted) { update('restricted', 'Java project import requires a trusted workspace.'); return { ...state }; }
-    const eclipseRoot = workspacePaths().length === 1 && hasEclipseMetadata(workspacePaths())
-      ? workspacePaths()[0] : undefined;
+    const roots = workspacePaths();
+    const eclipsePresent = hasEclipseMetadata(roots);
+    if (eclipsePresent && roots.length !== 1) {
+      update('eclipse-review-required', 'Open one Eclipse workspace at a time in Project from Existing Sources. ' +
+        'Automatic Java import is paused to protect the original Eclipse metadata.');
+      return { ...state };
+    }
+    const eclipseRoot = eclipsePresent ? roots[0] : undefined;
     const eclipseChoice = eclipseRoot && context.globalState?.get?.(eclipseKey(eclipseRoot));
     if (eclipseRoot && eclipseChoice?.mode !== 'original') {
       const root = eclipseRoot;
@@ -588,8 +594,25 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (workspacePaths().some(item => samePath(path.resolve(item), path.resolve(root)))) {
         await serial(() => stopNow(true));
       }
+      const previous = context.globalState.get?.(eclipseKey(root));
       await context.globalState.update(eclipseKey(root), { version: 1, mode: 'original', root });
-      return { status: 'prepared', root };
+      return { status: 'prepared', root, previous };
+    },
+    async restoreEclipseModel(root, previous) {
+      if (!context.globalState?.update || typeof root !== 'string' || !path.isAbsolute(root)) {
+        throw Error('An absolute Eclipse workspace and project storage are required.');
+      }
+      const open = workspacePaths().some(item => samePath(path.resolve(item), path.resolve(root)));
+      if (open) await serial(() => stopNow(true));
+      if (previous && (previous.mode === 'isolated'
+        ? !validEclipseIsolatedModel(previous, eclipseStorage, [root])
+        : previous.mode !== 'original' || !samePath(previous.root, root))) {
+        await context.globalState.update(eclipseKey(root), undefined);
+        update('eclipse-review-required', 'The previous Eclipse project model changed. Review it again.');
+        throw Error('The previous Eclipse project model changed. Review it again.');
+      }
+      await context.globalState.update(eclipseKey(root), previous);
+      if (open && javaModeActive() && vscode.workspace.isTrusted) await serial(startNow);
     },
     async cancelEclipseIsolatedModel(root) {
       if (!context.globalState?.update) return;

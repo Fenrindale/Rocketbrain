@@ -14,7 +14,7 @@ const { existingSourceLibraries, inspectExistingIdeaMetadata, prepareExistingSou
   createExistingSourcesProject } = require('./existing-sources-create');
 const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
-const { reviewEclipseIsolatedModel } = require('./eclipse-isolated-model');
+const { reviewEclipseIsolatedModel, hasEclipseMetadata } = require('./eclipse-isolated-model');
 const { reviewBuildImportSettings } = require('./build-import-settings');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
@@ -768,13 +768,21 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin,
-    onBeforeConfiguration, silentResult = false } = {}) {
+    onBeforeConfiguration, onBeforeJavaStart, skipEclipseLocationReview = false,
+    silentResult = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
       title: 'Open an Existing Java Project', openLabel: 'Review Project',
       canSelectFiles: true, canSelectFolders: true, canSelectMany: false
     }))?.[0];
     if (!picked) return { status: 'cancelled', step: 'selection' };
+    if (!pending && !reviewedModel && !skipEclipseLocationReview) {
+      const candidate = typeof picked === 'string' ? picked : picked.fsPath;
+      if (typeof candidate === 'string' && path.isAbsolute(candidate)) {
+        const eclipse = await importEclipseSelection(path.resolve(candidate), argument);
+        if (eclipse) return eclipse;
+      }
+    }
     let review;
     try { review = reviewProjectSelection(typeof picked === 'string' ? picked : picked.fsPath); }
     catch (error) {
@@ -1001,6 +1009,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           model: { model: selectedModel.model, file: selectedModel.file, digest: selectedModel.digest },
           createdAt: now(), state: 'open-requested'
         });
+        if (onBeforeJavaStart) await onBeforeJavaStart();
         opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
           { forceNewWindow: windowChoice.newWindow });
       } catch (error) {
@@ -1026,6 +1035,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return { status: 'trust-needed', root: review.root };
     }
     await applyBuildImportSettings();
+    if (onBeforeJavaStart) await onBeforeJavaStart();
     let state = java.getState().state === 'running' ? java.getState() : await java.start();
     if (state?.message === 'Switch to Java mode to start the Java engine.') {
       const admissionDeadline = Date.now() + 30_000;
@@ -1326,7 +1336,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     finally { eclipseResumeInFlight = undefined; }
   }
 
-  async function importEclipseWorkspace(review, argument) {
+  async function importEclipseWorkspace(review, argument, selectedProject) {
     if (!review.projects.length) {
       await window.showWarningMessage('No importable Eclipse Java project was found. ' +
         review.problems.map(item => `${item.directory}: ${item.message}`).slice(0, 3).join('; '));
@@ -1349,9 +1359,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       description: project.relative,
       detail: `${project.sourceRoots.length} source roots · ${project.libraries.length} libraries` +
         (project.unsupported.length ? ' · unsupported classpath entries' : ''), project }));
-    const picked = await window.showQuickPick(rows, { canPickMany: true,
-      title: path.basename(review.root) + ' · Eclipse Workspace',
-      placeHolder: 'Select Eclipse projects to import as Java modules' });
+    const picked = selectedProject !== undefined
+      ? rows.find(row => row.project.relative === selectedProject)
+      : await window.showQuickPick(rows, { canPickMany: true,
+        title: path.basename(review.root) + ' · Eclipse Workspace',
+        placeHolder: 'Select Eclipse projects to import as Java modules' });
+    if (selectedProject !== undefined && !picked) throw Error('The selected Eclipse project changed. Review it again.');
     if (!picked || Array.isArray(picked) && !picked.length) {
       return { status: 'cancelled', step: 'eclipse-projects', root: review.root };
     }
@@ -1368,7 +1381,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         await window.showWarningMessage('Separate project files currently support one Eclipse Java project at a time.');
         return { status: 'unsupported', step: 'eclipse-projects', root: review.root };
       }
-      return importIsolatedEclipse(review, names[0], review.root, argument);
+      return importIsolatedEclipse(review, names[0], selectedProject !== undefined
+        ? review.projects.find(project => project.relative === selectedProject).root
+        : review.root, argument);
     }
     if (location.kind !== 'original') throw Error('Choose an Eclipse project file location again.');
     const plan = reviewEclipseWorkspaceSelection(review, names);
@@ -1491,6 +1506,24 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       sourceRoots: prepared.sourceRoots, libraries: prepared.libraries };
   }
 
+  async function importEclipseSelection(selectedPath, argument) {
+    const stat = fs.lstatSync(selectedPath);
+    if (stat.isSymbolicLink()) throw Error('Choose a physical Eclipse project or workspace.');
+    if (stat.isFile()) {
+      if (path.basename(selectedPath) !== '.project') return null;
+      const projectRoot = path.dirname(selectedPath);
+      return importEclipseWorkspace(reviewEclipseWorkspace(projectRoot), argument, '');
+    }
+    if (!stat.isDirectory() || !hasEclipseMetadata([selectedPath])) return null;
+    if (fs.existsSync(path.join(selectedPath, '.project')) ||
+        fs.existsSync(path.join(selectedPath, '.classpath'))) {
+      if (['pom.xml', 'build.gradle', 'build.gradle.kts'].some(file =>
+          fs.existsSync(path.join(selectedPath, file)))) return null;
+      return importEclipseWorkspace(reviewEclipseWorkspace(selectedPath), argument, '');
+    }
+    return importEclipseWorkspace(reviewEclipseWorkspace(selectedPath), argument);
+  }
+
   async function openProject(argument) {
     const selected = argument?.repairMissingRecent === true ? undefined :
       argument?.resourceUri || argument?.uri || argument;
@@ -1520,6 +1553,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('Choose a physical project directory or build file.');
     }
     if (stat.isFile()) {
+      const eclipse = await importEclipseSelection(selectedPath, argument);
+      if (eclipse) return eclipse;
       const openSelectedFile = async () => {
         const opened = await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(selectedPath));
         return opened === false ? { status: 'cancelled', step: 'open-file', path: selectedPath } :
@@ -1542,6 +1577,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
       undefined, { origin: argument?.origin });
     }
+
+    const eclipse = await importEclipseSelection(selectedPath, argument);
+    if (eclipse) return eclipse;
 
     let review;
     try { review = reviewProjectSelection(selectedPath); }
@@ -1683,20 +1721,24 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           if (typeof java.prepareOriginalEclipseModel !== 'function') {
             throw Error('The original Eclipse model route is unavailable. Update Rocketbrain before importing.');
           }
-          await java.prepareOriginalEclipseModel(verified.root);
         }
+        let preparedOriginal;
         let result;
         try {
           result = await importProject({ uri: vscode.Uri.file(verified.root),
             ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
           undefined, { reviewedModel: { reviewId: verified.reviewId,
-            file: model.file, model: model.model, digest: model.digest } });
+            file: model.file, model: model.model, digest: model.digest },
+            ...(model.model === 'eclipse' && { onBeforeJavaStart: async () => {
+              preparedOriginal = await java.prepareOriginalEclipseModel(verified.root);
+            } }) });
         } catch (error) {
-          if (model.model === 'eclipse') await java.cancelEclipseIsolatedModel?.(verified.root);
+          if (preparedOriginal) await java.restoreEclipseModel?.(verified.root,
+            preparedOriginal.previous);
           throw error;
         }
-        if (model.model === 'eclipse' && ['cancelled', 'unsupported', 'error'].includes(result?.status)) {
-          await java.cancelEclipseIsolatedModel?.(verified.root);
+        if (preparedOriginal && !['opened', 'imported', 'existing-observation'].includes(result?.status)) {
+          await java.restoreEclipseModel?.(verified.root, preparedOriginal.previous);
         }
         return { ...result, branch: 'external', model: model.model };
       }
@@ -1772,7 +1814,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           try {
             const firstModule = created.modules[0];
             handoff = await importProject({ uri: vscode.Uri.file(path.join(plan.root,
-              firstModule.root, '.project')), workspaceRoot: plan.root });
+              firstModule.root, '.project')), workspaceRoot: plan.root }, undefined,
+              { skipEclipseLocationReview: true });
           } catch (error) {
             output?.appendLine('Project created; Java import handoff: ' + error.message);
             handoff = { status: 'error', message: error.message };

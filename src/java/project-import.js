@@ -138,11 +138,16 @@ function reviewEclipseWorkspace(selection) {
   const stat = fs.lstatSync(selected);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw fail('Choose a physical Eclipse workspace directory.');
   const root = fs.realpathSync.native(selected);
-  const children = fs.readdirSync(root, { withFileTypes: true });
+  const ownProject = fs.existsSync(path.join(root, '.project'));
+  const children = ownProject ? [] : fs.readdirSync(root, { withFileTypes: true });
   if (children.length > ECLIPSE_WORKSPACE_LIMITS.children) {
     throw fail('Review an Eclipse workspace with at most 256 immediate entries.');
   }
   const projects = [], problems = [];
+  if (ownProject) {
+    try { projects.push(eclipseProject(root, root)); }
+    catch (error) { problems.push({ directory: '.', message: error.message }); }
+  }
   for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!child.isDirectory() || child.isSymbolicLink() || child.name === '.metadata') continue;
     const directory = path.join(root, child.name);

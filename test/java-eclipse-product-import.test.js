@@ -106,6 +106,19 @@ test('Project from Existing Sources opens one Eclipse project with separate file
   assert.equal(result.model, 'eclipse-isolated');
   assert.deepEqual(opened, [f.project]);
   assert.equal(prepared.length, 1);
+  const fromDescriptor = await importer.openProject({ uri: vscode.Uri.file(f.projectFile) });
+  assert.equal(fromDescriptor.status, 'opened');
+  assert.equal(fromDescriptor.model, 'eclipse-isolated');
+  assert.deepEqual(opened, [f.project, f.project]);
+  assert.equal(prepared.length, 2);
+  const fromFolder = await importer.openProject({ uri: vscode.Uri.file(f.project) });
+  assert.equal(fromFolder.status, 'opened');
+  assert.equal(fromFolder.model, 'eclipse-isolated');
+  const fromImportCommand = await importer.importProject({ uri: vscode.Uri.file(f.projectFile) });
+  assert.equal(fromImportCommand.status, 'opened');
+  assert.equal(fromImportCommand.model, 'eclipse-isolated');
+  assert.deepEqual(opened, [f.project, f.project, f.project, f.project]);
+  assert.equal(prepared.length, 4);
   for (const [index, file] of [f.projectFile, f.classpathFile].entries()) {
     assert.deepEqual(fs.readFileSync(file), before[index]);
   }
@@ -137,4 +150,53 @@ test('unsupported Eclipse builder stops before creating the shadow or opening th
   assert.equal(result.status, 'unsupported');
   assert.equal(result.step, 'eclipse-isolated-model');
   assert.match(actions[0], /Custom Eclipse builders/);
+});
+
+test('Eclipse original location does not persist before final review or in Safe Mode', async t => {
+  for (const trustStatus of ['trusted', 'safe-mode']) {
+    const f = fixture(t);
+    const opened = [];
+    let prepared = 0;
+    const vscode = {
+      Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+      workspace: { isTrusted: trustStatus === 'trusted',
+        getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+      window: {
+        async showQuickPick(items, options) {
+          return options.title === 'Eclipse Project Files'
+            ? items.find(item => item.kind === 'original') : items[0];
+        },
+        async showWarningMessage(message) {
+          if (message === 'Review Java project import') return undefined;
+          throw Error('Unexpected warning: ' + message);
+        }
+      },
+      commands: {
+        registerCommand() { return { dispose() {} }; },
+        async executeCommand(name, value) {
+          if (name === EXISTING_SOURCES_CHOICE_COMMAND) {
+            return { branch: 'external', file: '.project', model: 'eclipse' };
+          }
+          if (name === 'rocketbrain.desktop.projectTrustDialog') {
+            return { status: trustStatus, path: f.project };
+          }
+          if (name === 'vscode.openFolder') { opened.push(value.fsPath); return true; }
+          throw Error('Unexpected command: ' + name);
+        }
+      }
+    };
+    const importer = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'stopped', javaHome: null }),
+        async prepareOriginalEclipseModel() { prepared++; return { status: 'prepared' }; },
+        async start() { throw Error('Java must not start before final approval.'); } },
+      workspaceRoots: () => [], configuredJdks: () => [], autoResume: false,
+      async resyncProject() { throw Error('Java import must not run.'); }
+    });
+    t.after(() => importer.dispose());
+    const result = await importer.projectFromExistingSources({ uri: vscode.Uri.file(f.project) });
+    assert.equal(result.status, trustStatus === 'trusted' ? 'cancelled' : 'opened');
+    if (trustStatus === 'safe-mode') assert.equal(result.safeMode, true);
+    assert.equal(prepared, 0);
+    assert.deepEqual(opened, trustStatus === 'trusted' ? [] : [f.project]);
+  }
 });

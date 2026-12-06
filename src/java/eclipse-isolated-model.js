@@ -185,16 +185,17 @@ function createEclipseIsolatedModel(plan, storageRoot) {
 }
 
 function hasEclipseMetadata(workspaceRoots) {
-  if (!Array.isArray(workspaceRoots) || workspaceRoots.length !== 1) return false;
-  const root = workspaceRoots[0];
-  if (typeof root !== 'string' || !path.isAbsolute(root)) return false;
+  if (!Array.isArray(workspaceRoots) || !workspaceRoots.length) return false;
   const metadata = directory => fs.existsSync(path.join(directory, '.project')) ||
     fs.existsSync(path.join(directory, '.classpath'));
-  if (metadata(root)) return true;
-  try {
-    return fs.readdirSync(root, { withFileTypes: true }).some(entry =>
-      entry.isDirectory() && !entry.isSymbolicLink() && metadata(path.join(root, entry.name)));
-  } catch { return false; }
+  return workspaceRoots.some(root => {
+    if (typeof root !== 'string' || !path.isAbsolute(root)) return false;
+    if (metadata(root)) return true;
+    try {
+      return fs.readdirSync(root, { withFileTypes: true }).some(entry =>
+        entry.isDirectory() && !entry.isSymbolicLink() && metadata(path.join(root, entry.name)));
+    } catch { return false; }
+  });
 }
 
 function linkedDestination(link) {

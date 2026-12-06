@@ -102,6 +102,12 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal((await java.start()).state, 'eclipse-review-required');
     assert.equal(mainStarts, 0);
     assert.equal(shadows, 0);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    vscode.workspace.workspaceFolders.push({ uri: uri(plain), name: 'plain', index: 1 });
+    assert.equal((await java.start()).state, 'eclipse-review-required');
+    assert.equal(mainStarts, 0, 'a second workspace root cannot bypass Eclipse metadata review');
+    vscode.workspace.workspaceFolders.pop();
     const plan = eclipseModel.reviewEclipseIsolatedModel(reviewEclipseWorkspace(workspace), 'app');
     assert.equal((await java.prepareEclipseIsolatedModel(plan, root)).status, 'prepared');
     assert.equal(java.getState().state, 'eclipse-isolated');
@@ -111,9 +117,15 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal(await definition(document, { line: 0, character: 0 },
       { isCancellationRequested: false }), target);
     assert.equal(requests, 1);
+    const originalChoice = await java.prepareOriginalEclipseModel(root);
+    assert.equal(originalChoice.previous.mode, 'isolated');
+    assert.equal(java.getState().state, 'stopped');
+    await java.restoreEclipseModel(root, originalChoice.previous);
+    assert.equal(java.getState().state, 'eclipse-isolated');
+    assert.equal(mainStarts, 0);
     assert.equal((await java.restart()).state, 'eclipse-isolated');
-    assert.equal(shadows, 2);
-    assert.equal(stops, 1);
+    assert.equal(shadows, 3);
+    assert.equal(stops, 2);
     assert.equal(mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
@@ -122,7 +134,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
   const reopened = loaded.exports.registerJavaFeatures(context, vscode);
   try {
     assert.equal((await reopened.start()).state, 'eclipse-isolated');
-    assert.equal(shadows, 3);
+    assert.equal(shadows, 4);
     assert.equal(mainStarts, 0);
     const document = { languageId: 'java', uri: uri(path.join(javaRoot, 'Usage.java')),
       version: 1, isClosed: false };
@@ -137,7 +149,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.ok(shadowText.includes(declared));
     fs.writeFileSync(shadowProject, shadowText.replace(declared, outside));
     assert.equal((await reopened.restart()).state, 'eclipse-review-required');
-    assert.equal(shadows, 3, 'changed linked resources must stop before another JDT launch');
+    assert.equal(shadows, 4, 'changed linked resources must stop before another JDT launch');
     assert.equal(mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
