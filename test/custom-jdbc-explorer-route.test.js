@@ -66,6 +66,7 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   const roots = explorer.getChildren();
   assert.deepEqual(roots.map(node => node.label), ['Reports Source']);
   assert.equal(roots[0].sourceId, saved.id);
+  assert.equal(roots[0].sourceRevision, saved.revision);
   assert.equal(roots[0].command.command, 'rocketbrain.jdbc.openSource');
   modalQueue.push({ action: 'cancel', values: { captureSummary: true } });
   await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);

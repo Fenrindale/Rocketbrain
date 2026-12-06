@@ -52,6 +52,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(saved.profiles[0].postgresql.database, 'warehouse');
   const sourceNode = explorerSource.getChildren().find(item => item.label === 'Warehouse');
   assert.equal(sourceNode.contextValue, 'rocketbrain.jdbcProfile');
+  assert.equal(sourceNode.profileRevision, changed.revision);
   assert.deepEqual(sourceNode.command, { command: 'rocketbrain.jdbc.openProfile',
     title: 'Connect', arguments: [changed.id] });
   assert.equal(refreshes, beforeSaveRefreshes + 1);

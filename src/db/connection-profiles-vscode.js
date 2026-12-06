@@ -7,6 +7,7 @@ const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = re
 const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
+const { isConsoleSource, openSelectedExplorerDefaultConsole } = require('./explorer-default-console');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
@@ -1544,6 +1545,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedDialogSource()));
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.consoleSourceSelected',
+    isConsoleSource(database.selectedDatabaseExplorerItem?.()));
    publishConsoleAvailability();
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
@@ -1600,6 +1603,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
    }
   });
+  command('rocketbrain.db.explorer.openSelectedDefaultConsole', () =>
+   openSelectedExplorerDefaultConsole({
+    selected:()=>database.selectedDatabaseExplorerItem?.(), mode:getMode,
+    trusted:()=>vscode.workspace.isTrusted, manager, jdbc,
+    sqlServer:sqlServerAdapter, oracle:oracleAdapter, clickhouse:clickhouseAdapter,
+    execute:(id,...args)=>vscode.commands.executeCommand(id,...args)
+   }));
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
    const focused = database.selectedDatabaseExplorerItem?.();
    if(focused?.kind==='oracle-object'&&focused.objectTarget)return vscode.commands.executeCommand(

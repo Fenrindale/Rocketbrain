@@ -240,6 +240,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         node.id = 'jdbc-profile:' + profile.id;
         node.kind = 'jdbc-profile';
         node.profileId = profile.id;
+        node.profileRevision = JSON.stringify([profile.name, profile.user || '',
+          profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
         node.iconPath = new vscode.ThemeIcon('database');
         node.description = (profile.postgresql ? 'PostgreSQL' : 'JDBC') + (active ? ' · connected' : '');
@@ -254,6 +256,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
          node.kind = 'jdbc-profile';
          node.profileId = row.profile.driverId;
          node.sourceId = row.id;
+         node.sourceRevision = row.revision;
          node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
          node.iconPath = new vscode.ThemeIcon('database');
          node.description = row.driverStatus === 'ready' ? 'JDBC' + (active ? ' · connected' : '') :
