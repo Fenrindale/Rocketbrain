@@ -304,7 +304,6 @@ const newBindings = [
   ['alt+2', 'rocketbrain.bookmarks.view.focus', workspace + ' && !inQuickInput && rocketbrain.bookmarks.available && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
-  ['alt+2', 'rocketbrain.agentSessions.view.focus', workspace + ' && ' + databaseMode],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+5', 'workbench.view.debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['alt+6', 'workbench.actions.view.problems', workspace],

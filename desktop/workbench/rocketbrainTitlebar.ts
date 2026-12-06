@@ -775,7 +775,7 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
-	'terminal', 'rocketbrain.agentSessions.view'];
+	'terminal'];
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
@@ -1605,7 +1605,7 @@ class RocketbrainWorkbench {
 			try {
 				const pinned = JSON.parse(layoutStorage.getItem('rocketbrain.workbench.databasePinnedTools') || 'null');
 				if (Array.isArray(pinned)) for (const id of pinned) {
-					if ([databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'].includes(id)) {
+					if ([databaseContainer, resultsContainer, filesContainer].includes(id)) {
 						this.pinnedDatabaseTools.add(id);
 					}
 				}
@@ -1815,7 +1815,6 @@ class RocketbrainWorkbench {
 			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Database Output', 'output', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
-			this.toolWindow('Agent Sessions', 'comment-discussion', 'rocketbrain.agentSessions.view', Parts.PANEL_PART),
 			this.toolWindow('Documentation', 'book', dbDocumentationContainer, Parts.PANEL_PART, 'container'),
 		];
 		const databaseOutputTool = this.databaseToolActions[1];
@@ -1838,7 +1837,7 @@ class RocketbrainWorkbench {
 			else await this.views.openView('rocketbrain.results', true);
 			this.updateToolButtons();
 		};
-		const databaseToolIds = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		const databaseToolIds = [databaseContainer, resultsContainer, filesContainer];
 		if (this.layoutStorage?.getItem('rocketbrain.workbench.databasePinnedTools') == null) {
 			for (const id of databaseToolIds) this.pinnedDatabaseTools.add(id);
 		}
@@ -1847,7 +1846,7 @@ class RocketbrainWorkbench {
 		this.databasePinnedTools = this.group('Pinned database tool windows', 'rb-database-pinned-tools');
 		this.databaseTopActions = this.databaseToolActions.map((action, index) => {
 			const id = databaseToolIds[index];
-			const kind = index === 3 ? 'view' : 'container';
+			const kind = 'container';
 			const topAction: WorkbenchAction = {
 				label: action.label, icon: action.icon, compact: true,
 				pressed: action.pressed, run: action.run,
@@ -11749,7 +11748,7 @@ class RocketbrainWorkbench {
 
 	private updateDatabasePinnedTools(): void {
 		for (const action of this.databaseTopActions) action.button?.remove();
-		const ids = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		const ids = [databaseContainer, resultsContainer, filesContainer];
 		for (const id of this.pinnedDatabaseTools) {
 			const action = this.databaseTopActions[ids.indexOf(id)];
 			if (action?.button) this.databasePinnedTools.append(action.button);
@@ -11789,7 +11788,7 @@ class RocketbrainWorkbench {
 	}
 
 	private setDatabaseToolPinned(id: string, pinned: boolean): void {
-		if (![databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'].includes(id)) return;
+		if (![databaseContainer, resultsContainer, filesContainer].includes(id)) return;
 		if (pinned) this.pinnedDatabaseTools.add(id);
 		else this.pinnedDatabaseTools.delete(id);
 		try { this.layoutStorage?.setItem('rocketbrain.workbench.databasePinnedTools', JSON.stringify([...this.pinnedDatabaseTools])); }
@@ -11863,7 +11862,7 @@ class RocketbrainWorkbench {
 
 	private async openDatabaseTopMore(): Promise<void> {
 		if (this.currentMode() !== 'database') return;
-		const ids = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		const ids = [databaseContainer, resultsContainer, filesContainer];
 		const items = this.databaseToolActions.map((action, index) => {
 			const id = ids[index];
 			const pinned = this.pinnedDatabaseTools.has(id);

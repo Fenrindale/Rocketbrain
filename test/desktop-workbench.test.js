@@ -4701,7 +4701,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-db-notifications', 1], ['rocketbrain.db.notifications', 1],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
-    ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
+    ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1],
     ['rocketbrain.dbServices', 1], ['rocketbrain.db.documentation', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
@@ -6020,7 +6020,7 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   const topButton = label => pinned.children.find(item => item.attributes.get('aria-label') === label);
   assert.equal(topBar.hidden, false);
   assert.deepEqual(pinned.children.map(item => item.attributes.get('aria-label')),
-    ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions']);
+    ['Database Explorer', 'Database Output', 'Files']);
   topButton('Database Output').listeners.get('click')();
   await flush();
   assert.ok(events.some(event => event[0] === 'open-container' &&
@@ -6303,7 +6303,7 @@ test('DataGrip top tool buttons retain their dragged order across a profile rest
   assert.equal(accepted, true);
   topButton('Database Explorer').listeners.get('drop')({ dataTransfer, preventDefault() {}, stopPropagation() {} });
   assert.deepEqual(pinned.children.map(item => item.attributes.get('aria-label')),
-    ['Database Output', 'Database Explorer', 'Files', 'Agent Sessions']);
+    ['Database Output', 'Database Explorer', 'Files']);
   assert.deepEqual(JSON.parse(first.profileStorage.get('rocketbrain.workbench.databasePinnedTools')).slice(0, 2),
     ['workbench.view.extension.rocketbrain-query-panel', 'workbench.view.extension.rocketbrain-database']);
   assert.equal(first.root.children.some(child => child.className === 'rb-tool-drop-overlay'), false);
@@ -6312,7 +6312,19 @@ test('DataGrip top tool buttons retain their dragged order across a profile rest
   await flush();
   const restoredPinned = restored.header.children.find(group => group.className === 'rb-database-top-tools').children[0];
   assert.deepEqual(restoredPinned.children.map(item => item.attributes.get('aria-label')),
-    ['Database Output', 'Database Explorer', 'Files', 'Agent Sessions']);
+    ['Database Output', 'Database Explorer', 'Files']);
+});
+
+test('DataGrip drops a saved Agent Sessions pin while preserving database tool pins', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.databasePinnedTools', JSON.stringify([
+    'rocketbrain.agentSessions.view', 'workbench.view.extension.rocketbrain-database',
+    'workbench.view.extension.rocketbrain-query-panel'
+  ])]]);
+  const restored = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  await flush();
+  const pinned = restored.header.children.find(group => group.className === 'rb-database-top-tools').children[0];
+  assert.deepEqual(pinned.children.map(item => item.attributes.get('aria-label')),
+    ['Database Explorer', 'Database Output']);
 });
 
 test('turning off the default DataGrip top bar reveals side tools until the user explicitly hides them', async () => {
@@ -15618,12 +15630,9 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Documentation', 'Services', 'TODO', 'Notifications', 'Infrastructure']]);
-  await click('Agent Sessions');
-  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.agentSessions.view']);
-  assert.equal(pressed('Agent Sessions'), 'true');
-  await click('Agent Sessions');
-  assert.deepEqual(events.at(-1), ['hidden', true, panel]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Documentation', 'Services', 'TODO', 'Notifications', 'Infrastructure']]);
+  assert.equal(descendants(databaseTools).some(item =>
+    item.attributes.get('aria-label') === 'Agent Sessions'), false);
 });
 
 test('desktop filters native commands at startup and blocks their menus and quick access prefixes', async () => {

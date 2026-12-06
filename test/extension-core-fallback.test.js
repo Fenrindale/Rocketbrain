@@ -81,7 +81,6 @@ test('invalid global database settings do not stop Java or project database star
     ['./desktop-git-widget', { registerDesktopGitWidget: disposable }],
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
-    ['./ai/agent-sessions-vscode', { registerAgentSessions: () => undefined }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: () => undefined }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
@@ -112,6 +111,61 @@ test('invalid global database settings do not stop Java or project database star
   ['settings-import', 'java', 'mode:intellij', 'project-database', 'updater']);
   assert.ok(context.subscriptions.includes(java));
   assert.equal(globalUpdates.length, 0);
+  await module.exports.deactivate();
+});
+
+test('desktop startup keeps Java and database active without registering Agent Sessions', async () => {
+  const events = [], subscriptions = [];
+  const java = { setWorkspaceMode(mode) { events.push('mode:' + mode); }, dispose() {} };
+  const database = { dispose() {} };
+  const disposable = () => ({ dispose() {} });
+  const output = { appendLine(value) { events.push(value); }, dispose() {} };
+  const vscode = { window: { createOutputChannel: () => output,
+    showWarningMessage: value => { events.push(value); },
+    showErrorMessage: value => { events.push(value); } } };
+  const imports = new Map([
+    ['vscode', vscode], ['./navigation', {}],
+    ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
+    ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
+    ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
+    ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./core-workbenches', { registerCoreWorkbenches }],
+    ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
+      ({ vscode, allows: () => false, desktop: true }) }],
+    ['./desktop-settings-import', { registerDesktopSettingsImport: () => {} }],
+    ['./db/datagrip-global-profile-state', require('../src/db/datagrip-global-profile-state')],
+    ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport: () => {} }],
+    ['./jetbrains-keymap-import', { registerJetBrainsKeymapImport: () => {} }],
+    ['./desktop-git-widget', { registerDesktopGitWidget: disposable }],
+    ['./git/clone-vscode', { registerCloneRepository: disposable }],
+    ['./java/new-project-vscode', { registerNewProject: disposable }],
+    ['./desktop-background-tasks', { registerDesktopBackgroundTasks: () => undefined }],
+    ['./project-tree', { ProjectTree: class {} }],
+    ['./db/database-explorer-tree', { SchemaTree: class {} }],
+    ['./database-workbench', { registerDatabaseWorkbench: async () => {
+      events.push('database'); return database;
+    } }],
+    ['./workspace-mode', { registerWorkspaceMode: async (_context, _vscode, changed) => {
+      changed('datagrip');
+    } }],
+    ['./db/duckdb-vscode', { registerDuckDb: () => { throw Error('later optional tool failed'); } }]
+  ]);
+  const source = fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8');
+  const module = { exports: {} };
+  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {})(name => {
+    if (!imports.has(name)) throw Error('Unexpected activation dependency: ' + name);
+    return imports.get(name);
+  }, module, module.exports);
+  const context = { subscriptions, globalState: { get: () => ({ version: 2 }),
+    update: async () => {} } };
+  const api = await module.exports.activate(context);
+  assert.equal(api.java, java);
+  assert.equal(api.database, database);
+  assert.deepEqual(events.filter(value => ['java', 'mode:datagrip', 'database'].includes(value)),
+    ['java', 'mode:datagrip', 'database']);
+  assert.ok(events.some(value => value.includes('later optional tool failed')));
+  assert.ok(subscriptions.includes(java));
+  assert.equal(imports.has('./ai/agent-sessions-vscode'), false);
   await module.exports.deactivate();
 });
 

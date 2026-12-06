@@ -73,20 +73,17 @@ test('Desktop projection removes exclusive extension contributions and leaves or
     if (id === 'rocketbrain-java-run') {
       assert.deepEqual(contributions.views[id].map(view => view.id),
         ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);
-      assert.deepEqual(original.contributes.views[id].map(view => view.id), ['rocketbrain.java.testResults']);
+      assert.deepEqual(original.contributes.views[id].map(view => view.id),
+        ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);
     } else assert.equal(original.contributes.views[id], undefined);
   }
-  const sessions = 'rocketbrain-agent-sessions';
-  assert.ok(contributions.viewsContainers.panel.some(item => item.id === sessions && item.title === 'Agent Sessions'));
-  assert.deepEqual(contributions.views[sessions], [{ id: 'rocketbrain.agentSessions.view', name: 'Agent Sessions',
-    when: 'rocketbrain.workspaceMode == datagrip' }]);
-  assert.equal(original.contributes.views[sessions], undefined);
-  assert.equal(contributions.configuration.properties['rocketbrain.agentSessions.profiles'].scope, 'application');
-  for (const action of ['start', 'configure', 'open', 'continue', 'cancel']) {
-    const id = 'rocketbrain.agentSessions.' + action;
-    assert.ok(commands.has(id));
-    assert.ok(!original.contributes.commands.some(command => command.command === id));
-  }
+  assert.ok(!contributions.viewsContainers.panel.some(item => item.id === 'rocketbrain-agent-sessions'));
+  assert.equal(contributions.views['rocketbrain-agent-sessions'], undefined);
+  assert.ok(![...commands].some(command => command.startsWith('rocketbrain.agentSessions.')));
+  assert.ok(!Object.keys(contributions.configuration.properties).some(id =>
+    id.startsWith('rocketbrain.agentSessions.')));
+  assert.ok(!Object.values(contributions.menus).flat().some(item =>
+    item.command?.startsWith('rocketbrain.agentSessions.')));
   assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
   assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
   assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
@@ -119,8 +116,8 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
   delete expectedViews['rocketbrain-java-run'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,
-    'rocketbrain-agent-sessions': agentSessions, ...sharedViews } = contributes.views;
-  assert.ok(run && services && agentSessions);
+    ...sharedViews } = contributes.views;
+  assert.ok(run && services);
   assert.deepEqual(sharedViews, expectedViews);
   assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);
   assert.deepEqual(contributes.views['rocketbrain-database'].map(view => view.id),

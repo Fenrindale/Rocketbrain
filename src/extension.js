@@ -8,7 +8,6 @@ const { ProjectTree } = require('./project-tree');
 
 const { SchemaTree } = require('./db/database-explorer-tree');
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
-let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   if (desktop) {
@@ -43,10 +42,6 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
   let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, sqlInlayHints;
   let dataGripProjectAnalysis;
-  const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
-    { getMode: () => workspaceMode });
-  activeAgentSessions = agentSessions;
-  if (agentSessions) context.subscriptions.push(agentSessions);
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });
   if (backgroundTasks) context.subscriptions.push(backgroundTasks);
@@ -62,7 +57,6 @@ async function activate(context) {
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
         workspaceMode = mode;
         java.setWorkspaceMode(mode);
-        agentSessions?.refresh?.();
         javaRunTools?.refresh?.();
         javaContextLaunch?.refreshGutter?.();
         void gitToolWindows?.refreshBoth?.();
@@ -402,9 +396,6 @@ async function activate(context) {
   }
 }
 async function deactivate() {
-  const sessions = activeAgentSessions;
-  activeAgentSessions = undefined;
-  if (sessions) await sessions.dispose();
   const sourceAnalysis=activeJavaSourceAnalysis;
   activeJavaSourceAnalysis=undefined;
   if(sourceAnalysis)await sourceAnalysis.dispose();

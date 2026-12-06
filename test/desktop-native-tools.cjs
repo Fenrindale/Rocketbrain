@@ -393,7 +393,7 @@ async function exercise(page) {
 
   await toolbar.getByRole('button', { name: 'Database Mode', exact: true }).click({ timeout: 12000 });
   for (const name of compactRail
-    ? ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'More Database Tool Windows']
+    ? ['Database Explorer', 'Database Output', 'Files', 'More Database Tool Windows']
     : databaseButtons) await shown(button(page, name));
   if (compactRail) await hidden(rail(page));
   await hidden(button(page, 'Project'));
@@ -471,7 +471,7 @@ async function exercise(page) {
     await shown(toolHeader(page, 'Database Explorer'));
   }
   await click(page, compactRail ? 'More Database Tool Windows' : 'More Tools');
-  await shown(picker.getByText(compactRail ? 'Agent Sessions' : 'Infrastructure', { exact: true }));
+  await shown(picker.getByText(compactRail ? 'Documentation' : 'Infrastructure', { exact: true }));
   await page.keyboard.press('Escape');
   await hidden(picker);
   await page.screenshot({ path: path.join(evidence, 'database-left-tools.png') });
@@ -1157,7 +1157,7 @@ async function main() {
       const title = part(page, 'titlebar');
       const top = title.locator('.rb-database-top-tools:visible');
       const picker = page.locator('.quick-input-widget:visible');
-      for (const name of ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions']) {
+      for (const name of ['Database Explorer', 'Database Output', 'Files']) {
         await shown(top.getByRole('button', { name, exact: true }));
       }
       await hidden(rail(page));

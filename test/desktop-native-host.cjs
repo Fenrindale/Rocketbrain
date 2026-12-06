@@ -125,7 +125,6 @@ const sqlTypedRefactor016 = keyScope016 === 'sql-typed-refactor' ? require('./de
 const sqlElementMove016 = keyScope016 === 'sql-element-move' ? require('./desktop-native-sql-element-move-016.cjs') : undefined;
 const sharedInteraction016 = keyScope016 === 'shared-interaction' ? require('./desktop-native-shared-interaction-016.cjs') : undefined;
 const scm016 = keyScope016 === 'scm' ? require('./desktop-native-scm-016.cjs') : undefined;
-const agentSessions015 = keyScope015 === 'agent-sessions' ? require('./desktop-native-agent-sessions-015.cjs') : undefined;
 const oracleBreakpoints015 = keyScope015 === 'oracle-breakpoints' ? require('./desktop-native-oracle-breakpoints-015.cjs') : undefined;
 const viewportFolding015 = keyScope015 === 'viewport-folding' ? require('./desktop-native-viewport-folding-015.cjs') : undefined;
 const sqlSecond014 = keyScope014 === 'sql-second-completion' ? require('./desktop-native-sql-second-completion.cjs') : undefined;
@@ -333,7 +332,6 @@ function createInstalledRun(db) {
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
         runtimePath: process.env.RB_DESKTOP_BACKGROUND_JAVA_RUNTIME });
   }
-  const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
   const scmSettings = scm016?.seedNativeScmFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
@@ -345,7 +343,6 @@ function createInstalledRun(db) {
     'window.dialogStyle': 'custom',
     ...(moveKeys013 && { 'files.simpleDialog.enable': true }),
     ...(sharedEditor014 && { 'files.autoSave': 'off', 'editor.formatOnSave': false }),
-    ...agentSettings,
     ...scmSettings,
     ...backgroundProbe017?.settings,
     ...buildSettings018,
@@ -1471,8 +1468,7 @@ async function run(db) {
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
-      if (agentSessions015 && databaseOnly) await agentSessions015.exerciseAgentSessions(page, step, project);
-      else if (oracleBreakpoints015 && databaseOnly) await oracleBreakpoints015.exerciseOraclePrelaunchBreakpoints(page, step);
+      if (oracleBreakpoints015 && databaseOnly) await oracleBreakpoints015.exerciseOraclePrelaunchBreakpoints(page, step);
       else if (viewportFolding015) await viewportFolding015.exerciseViewportFolding(page, mode, step);
       else throw Error('Choose a supported 0.15 keymap verification scope.');
     } else if (keyScope014) {

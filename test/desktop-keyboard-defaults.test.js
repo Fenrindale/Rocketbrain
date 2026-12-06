@@ -446,8 +446,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
   assert.deepEqual(keys('rocketbrain.desktop.focusFilesTool'), ['alt+4']);
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusFilesTool')[2], /!inQuickInput && rocketbrain.workspaceMode == datagrip/);
-  assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), ['alt+2']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.agentSessions.view.focus')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), []);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), ['alt+2']);
   assert.match(source.find(row => row[1] === 'rocketbrain.bookmarks.view.focus')[2], /rocketbrain.workspaceMode == intellij/);
   for (const [command, context] of [

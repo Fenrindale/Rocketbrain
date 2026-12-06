@@ -56,49 +56,6 @@ function desktopConfiguration(configuration) {
   return { ...configuration, properties };
 }
 
-function contributeAgentSessions(contributions) {
-  const prefix = 'rocketbrain.agentSessions.';
-  const view = prefix + 'view';
-  const container = 'rocketbrain-agent-sessions';
-  if (contributions.viewsContainers.panel.some(entry => entry.id === container)) return;
-  const databaseMode = 'rocketbrain.workspaceMode == datagrip';
-  const trustedMode = databaseMode + ' && isWorkspaceTrusted';
-  const commands = [
-    ['start', 'Start Agent Session', 'add'], ['configure', 'Configure Local Agents', 'settings-gear'],
-    ['open', 'Open Session Transcript', 'comment-discussion'], ['continue', 'Continue Agent Session', 'play'],
-    ['cancel', 'Cancel Agent Prompt', 'debug-stop']
-  ];
-  contributions.viewsContainers.panel.push({ id: container, title: 'Agent Sessions', icon: 'media/rocketbrain.svg' });
-  contributions.views[container] = [{ id: view, name: 'Agent Sessions', when: databaseMode }];
-  contributions.commands.push(...commands.map(([id, title, icon]) => ({ command: prefix + id, title,
-    category: 'Agent Sessions', icon: '$(' + icon + ')', enablement: trustedMode })));
-  contributions.menus['commandPalette'] ??= [];
-  contributions.menus['commandPalette'].push(...commands.map(([id]) => ({ command: prefix + id,
-    when: id === 'start' || id === 'configure' ? trustedMode : 'false' })));
-  contributions.menus['view/title'] ??= [];
-  contributions.menus['view/title'].push(...['start', 'configure'].map((id, index) => ({ command: prefix + id,
-    when: 'view == ' + view + ' && ' + trustedMode, group: 'navigation@' + (index + 1) })));
-  contributions.menus['view/item/context'] ??= [];
-  contributions.menus['view/item/context'].push(...[['continue', 'continuable'], ['cancel', 'running']].map(([id, state]) => ({
-    command: prefix + id, when: 'view == ' + view + ' && viewItem == ' + prefix + state + ' && ' + trustedMode, group: 'inline@1'
-  })));
-
-  const properties = {
-    [prefix + 'profiles']: {
-      type: 'array', scope: 'application', default: [], maxItems: 12,
-      description: 'Local ACP v1 agents for Database mode. The selected program runs as the local user and receives the chosen workspace folder and prompt.',
-      items: { type: 'object', required: ['label', 'executable'], properties: {
-        label: { type: 'string', description: 'Display name for the local agent.' },
-        executable: { type: 'string', description: 'Absolute path to the local ACP executable.' },
-        args: { type: 'array', default: [], maxItems: 32, items: { type: 'string' }, description: 'Literal arguments for the agent stdio mode.' }
-      } }
-    }
-  };
-  if (Array.isArray(contributions.configuration)) contributions.configuration.push({ title: 'Agent Sessions', properties });
-  else contributions.configuration = { ...contributions.configuration,
-    properties: { ...contributions.configuration?.properties, ...properties } };
-}
-
 function applyDesktopExtensionProfile(manifest) {
   if (manifest.name !== 'rocketbrain' || manifest.publisher !== 'rocketbrain-local' || !manifest.contributes) {
     throw new Error('Expected the bundled Rocketbrain extension manifest.');
@@ -155,7 +112,6 @@ function applyDesktopExtensionProfile(manifest) {
   } else if (contributions.configuration) {
     contributions.configuration = desktopConfiguration(contributions.configuration);
   }
-  contributeAgentSessions(contributions);
   contributions.configurationDefaults = {
     ...contributions.configurationDefaults,
     'workbench.startupEditor': 'none',
