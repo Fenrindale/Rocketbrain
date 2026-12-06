@@ -1430,6 +1430,22 @@
 	background: var(--vscode-button-background);
 }
 
+.monaco-workbench.rb-workbench .rb-file-cache-conflict-dialog { width: min(640px, 100%); }
+.monaco-workbench.rb-workbench .rb-file-cache-conflict-path {
+	margin: 0 0 12px;
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family);
+}
+.monaco-workbench.rb-workbench .rb-file-cache-conflict-status {
+	min-height: 18px;
+	margin: 0;
+	color: var(--vscode-errorForeground);
+}
+.monaco-workbench.rb-workbench .rb-file-cache-conflict-dialog .rb-dialog-button:disabled {
+	opacity: .5;
+	cursor: default;
+}
+
 .monaco-workbench.rb-workbench .rb-confirm-drop-dialog {
 	width: min(640px, calc(100vw - 32px));
 	max-height: calc(100vh - 32px);

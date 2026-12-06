@@ -25,6 +25,8 @@ const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
 const titlebarModule = 'browser/rocketbrainTitlebar.ts';
 const moduleSource = path.join(__dirname, 'workbench', 'rocketbrainTitlebar.ts');
+const fileConflictModule = 'browser/rocketbrainFileConflict.ts';
+const fileConflictSource = path.join(__dirname, 'workbench', 'rocketbrainFileConflict.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
@@ -247,6 +249,7 @@ function installSourcePatch(checkout) {
   const welcomePatched = removeWelcomeRegistration(welcome);
   const { listPatched, actionListPatched } = patchSourceLists(list, actions);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -271,13 +274,19 @@ function installSourcePatch(checkout) {
 function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   const body = /^\/\/ BEGIN ROCKETBRAIN WORKBENCH\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN WORKBENCH\r?$/m.exec(source)?.[1];
   if (!body) throw new Error('The workbench titlebar module body was not found.');
+  const conflictSource = fs.readFileSync(fileConflictSource, 'utf8');
+  const conflictBody = /^\/\/ BEGIN ROCKETBRAIN FILE CONFLICT\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN FILE CONFLICT\r?$/m.exec(conflictSource)?.[1];
+  if (!conflictBody) throw new Error('The file cache conflict module body was not found.');
+  const conflictRegistration = transformSync(conflictBody.replaceAll('\r\n', '\n').replace(/^export class /m, 'class '), {
+    loader: 'ts', target: 'es2022', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
+  }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ConfigurationTarget,EnablementState)=>{\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {
@@ -301,6 +310,9 @@ function patchCompiledWorkbench(appRoot) {
   }
   if (!original.includes('Es=pe("statusbarService")')) {
     throw new Error('The pinned Code OSS status bar service binding changed.');
+  }
+  if (!original.includes('_n=pe("textFileService")') || !original.includes('Ce=pe("fileService")')) {
+    throw new Error('The pinned Code OSS text and file service bindings changed.');
   }
   const registration = insertBefore(original, 'var MDo="0_leading",jL=class extends j{', compiledRegistration());
   const browserPatched = replaceOriginal(registration, 'return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),t/(this.preventZoom',

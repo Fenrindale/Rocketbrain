@@ -25,6 +25,9 @@ import type { ISearchConfiguration, ITextQuery } from '../services/search/common
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { IHostService } from '../services/host/browser/host.js';
 import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
+import { ITextFileService } from '../services/textfile/common/textfiles.js';
+import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
+import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
 import { EditorInput } from '../common/editor/editorInput.js';
@@ -1665,6 +1668,8 @@ class RocketbrainWorkbench {
 		@ISearchService private readonly searchService: ISearchService,
 		@IHostService private readonly hostService: IHostService,
 		@IStatusbarService private readonly statusbar: IStatusbarService,
+		@ITextFileService private readonly textFiles: ITextFileService,
+		@IFileService private readonly fileService: IFileService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -2117,6 +2122,7 @@ class RocketbrainWorkbench {
 			this.closeJavaGutterMenu?.();
 		} });
 		this.installIntentionPreview();
+		this.disposables.add(new RocketbrainFileConflictController(this.root, this.editors, this.textFiles, this.fileService, this.hostService));
 		this.installFirstRun();
 		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);

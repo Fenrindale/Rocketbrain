@@ -4291,6 +4291,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const trustIdentifier = () => {};
   const searchIdentifier = () => {};
   const statusbarIdentifier = () => {};
+  const textFileIdentifier = () => {};
+  const fileIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
@@ -4354,6 +4356,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     zf: searchIdentifier,
     mi: decorate,
     Es: statusbarIdentifier,
+    _n: textFileIdentifier,
+    Ce: fileIdentifier,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -4587,6 +4591,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
       activeTextEditorControl: settings.activeTextEditorControl,
+      onDidActiveEditorChange: settings.onDidActiveEditorChange ?? (() => ({ dispose() {} })),
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
     { getGroup: settings.getGroup ?? (() => undefined) },
     { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true),
@@ -4604,8 +4609,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     actionWidgetService,
     settings.webviewService,
     settings.searchService ?? { async textSearch() { return { results: [], limitHit: false }; } },
-    settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); } },
+    settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); },
+      onDidChangeFocus: () => ({ dispose() {} }) },
     statusbarService,
+    settings.textFileService ?? { files: { models: [], onDidResolve: () => ({ dispose() {} }),
+      onDidChangeDirty: () => ({ dispose() {} }), onDidSave: () => ({ dispose() {} }),
+      onDidRevert: () => ({ dispose() {} }), onDidRemove: () => ({ dispose() {} }),
+      onDidSaveError: () => ({ dispose() {} }) } },
+    settings.fileService ?? { onDidFilesChange: () => ({ dispose() {} }) },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -4646,6 +4657,172 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       root.listeners.get('focusin')({ target: parts.get(part) });
     } };
 }
+
+function fileConflictFixture() {
+  const listeners = new Map();
+  const on = name => callback => {
+    listeners.set(name, callback);
+    return { dispose() { if (listeners.get(name) === callback) listeners.delete(name); } };
+  };
+  const emit = (name, value) => listeners.get(name)?.(value);
+  const resource = { scheme: 'file', authority: '', path: '/project/src/Worker.java', fsPath: 'C:\\project\\src\\Worker.java',
+    query: '', toString: () => 'file:///project/src/Worker.java' };
+  let disk = 'base';
+  let diskExists = true;
+  let readFails = false;
+  let writeFails = false;
+  let mtime = 1;
+  let buffer = 'base';
+  let version = 1;
+  let dirty = false;
+  const writes = [];
+  const model = {
+    resource, isResolved: () => true, isDirty: () => dirty,
+    textEditorModel: { getValue: () => buffer, getVersionId: () => version },
+    createSnapshot() { const value = buffer; return { read() { const chunk = this.done ? null : value; this.done = true; return chunk; } }; },
+    async revert() {
+      if (!diskExists) throw Error('The disk file is missing');
+      buffer = disk; version++; dirty = false; emit('revert', model); emit('dirty', model);
+    },
+  };
+  const textFileService = {
+    files: { models: [model], get: target => target.toString() === resource.toString() ? model : undefined,
+      onDidResolve: on('resolve'), onDidChangeDirty: on('dirty'), onDidSave: on('save'),
+      onDidRevert: on('revert'), onDidRemove: on('remove'), onDidSaveError: on('save-error') },
+    async read() {
+      if (readFails || !diskExists) throw Error('Cannot read disk');
+      return { value: disk, mtime, etag: `etag-${mtime}` };
+    },
+    async write(_resource, snapshot, options) {
+      writes.push(options);
+      if (writeFails) throw Error('Permission denied');
+      if (diskExists && (options?.mtime !== mtime || options?.etag !== `etag-${mtime}`)) throw Error('Disk changed during write');
+      if (!diskExists && options) throw Error('File appeared during write');
+      let value = '', part;
+      while ((part = snapshot.read()) !== null) value += part;
+      disk = value; diskExists = true; mtime++;
+    },
+  };
+  const fileService = { onDidFilesChange: on('files'), async exists() { return diskExists; } };
+  const hostService = { onDidChangeFocus: on('focus') };
+  const workbench = createWorkbench('intellij', false, 1, [], { textFileService, fileService, hostService,
+    activeEditor: { resource } });
+  const dialog = () => workbench.root.querySelector('.rb-file-cache-conflict-backdrop')?.children[0];
+  const button = label => dialog()?.children.at(-1).children.find(item => item.textContent === label);
+  return {
+    workbench, resource, model, dialog, button, writes,
+    edit(value) { buffer = value; version++; dirty = true; emit('dirty', model); },
+    external(value) { disk = value; mtime++; emit('files', { contains: target => target.toString() === resource.toString() }); },
+    setDisk(value) { disk = value; mtime++; },
+    removeDisk() { diskExists = false; emit('files', { contains: () => true }); },
+    failRead(value) { readFails = value; emit('files', { contains: () => true }); },
+    failWrite(value) { writeFails = value; },
+    focus() { emit('focus', true); },
+    saveError() { emit('save-error', model); },
+    buffer: () => buffer, disk: () => disk, dirty: () => dirty,
+  };
+}
+
+test('IDEA dirty buffer and external file change open File Cache Conflict; Cancel preserves both versions', async () => {
+  const fixture = fileConflictFixture();
+  fixture.edit('memory'); fixture.external('filesystem');
+  await flush();
+  assert.equal(fixture.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+  assert.deepEqual(fixture.dialog().children.at(-1).children.map(child => child.textContent),
+    ['Load FS Changes', 'Keep Memory Changes', 'Show Difference', 'Cancel']);
+  fixture.button('Cancel').click();
+  assert.equal(fixture.dialog(), undefined);
+  assert.equal(fixture.buffer(), 'memory'); assert.equal(fixture.disk(), 'filesystem');
+  assert.equal(fixture.dirty(), true);
+
+  const escape = fileConflictFixture();
+  escape.edit('memory'); escape.external('filesystem'); await flush();
+  escape.dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(escape.dialog(), undefined);
+  assert.equal(escape.buffer(), 'memory'); assert.equal(escape.disk(), 'filesystem');
+});
+
+test('IDEA File Cache Conflict loads disk or saves memory with disk stat guard', async () => {
+  const load = fileConflictFixture();
+  load.edit('memory'); load.external('filesystem'); await flush();
+  load.button('Load FS Changes').click(); await flush();
+  assert.equal(load.buffer(), 'filesystem'); assert.equal(load.dirty(), false);
+  assert.equal(load.disk(), 'filesystem'); assert.equal(load.dialog(), undefined);
+
+  const keep = fileConflictFixture();
+  keep.edit('memory'); keep.external('filesystem'); await flush();
+  keep.button('Keep Memory Changes').click(); await flush();
+  assert.equal(keep.disk(), 'memory'); assert.equal(keep.buffer(), 'memory');
+  assert.equal(keep.dirty(), false); assert.equal(keep.dialog(), undefined);
+  assert.deepEqual(keep.writes.map(row => ({ mtime: row.mtime, etag: row.etag })), [{ mtime: 2, etag: 'etag-2' }]);
+});
+
+test('IDEA File Cache Conflict Show Difference opens disk-left memory-right without saving', async () => {
+  const fixture = fileConflictFixture();
+  fixture.edit('memory'); fixture.external('filesystem'); await flush();
+  fixture.button('Show Difference').click(); await flush();
+  const opened = fixture.workbench.events.find(event => event[0] === 'open-editor' && event[1]?.original?.resource?.scheme === 'conflictResolution');
+  assert.ok(opened);
+  assert.equal(opened[1].modified.resource, fixture.resource);
+  assert.equal(JSON.parse(opened[1].original.resource.query).scheme, 'file');
+  assert.equal(fixture.disk(), 'filesystem'); assert.equal(fixture.buffer(), 'memory');
+  assert.equal(fixture.dirty(), true);
+});
+
+test('IDEA File Cache Conflict rejects a second disk change and handles missing or unreadable file', async () => {
+  const stale = fileConflictFixture();
+  stale.edit('memory'); stale.external('first'); await flush();
+  stale.external('second');
+  stale.button('Keep Memory Changes').click(); await flush();
+  assert.equal(stale.disk(), 'second'); assert.equal(stale.buffer(), 'memory');
+  assert.equal(stale.writes.length, 0);
+  assert.match(stale.dialog().children[3].textContent, /changed again/);
+
+  const missing = fileConflictFixture();
+  missing.edit('memory'); missing.removeDisk(); await flush();
+  assert.equal(missing.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+  assert.equal(missing.button('Load FS Changes').disabled, true);
+  missing.button('Keep Memory Changes').click(); await flush();
+  assert.equal(missing.disk(), 'memory'); assert.equal(missing.dirty(), false);
+
+  const unreadable = fileConflictFixture();
+  unreadable.edit('memory'); unreadable.failRead(true); await flush();
+  assert.equal(unreadable.button('Keep Memory Changes').disabled, true);
+  assert.equal(unreadable.writes.length, 0);
+
+  const denied = fileConflictFixture();
+  denied.edit('memory'); denied.external('filesystem'); await flush();
+  denied.failWrite(true); denied.button('Keep Memory Changes').click(); await flush();
+  assert.equal(denied.disk(), 'filesystem'); assert.equal(denied.buffer(), 'memory');
+  assert.equal(denied.dirty(), true);
+  assert.match(denied.dialog().children[3].textContent, /Permission denied/);
+});
+
+test('IDEA File Cache Conflict rechecks on window focus and save error, but ignores unchanged disk', async () => {
+  const focus = fileConflictFixture();
+  focus.edit('memory'); focus.setDisk('filesystem'); focus.focus(); await flush();
+  assert.equal(focus.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+  focus.button('Cancel').click();
+
+  const save = fileConflictFixture();
+  save.edit('memory'); save.setDisk('filesystem'); save.saveError(); await flush();
+  assert.equal(save.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+
+  const unchanged = fileConflictFixture();
+  unchanged.edit('memory'); unchanged.external('base'); await flush();
+  assert.equal(unchanged.dialog(), undefined);
+  assert.equal(unchanged.buffer(), 'memory'); assert.equal(unchanged.dirty(), true);
+});
+
+test('IDEA File Cache Conflict rejects a stale editor buffer before either version is written', async () => {
+  const fixture = fileConflictFixture();
+  fixture.edit('first edit'); fixture.external('filesystem'); await flush();
+  fixture.edit('second edit');
+  fixture.button('Keep Memory Changes').click(); await flush();
+  assert.equal(fixture.disk(), 'filesystem'); assert.equal(fixture.buffer(), 'second edit');
+  assert.equal(fixture.writes.length, 0);
+  assert.match(fixture.dialog().children[3].textContent, /editor changed/);
+});
 
 test('IDEA Navigation Bar defaults to the status bar and View placement changes the real path bar', async () => {
   const profileStorage = new Map();
