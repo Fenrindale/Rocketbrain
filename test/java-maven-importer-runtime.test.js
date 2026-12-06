@@ -55,7 +55,7 @@ test('unsupported JDK and VM options block before JDT launch', t => {
   assert.deepEqual(parseMavenImporterVmOptions('-Xmx768m -Xms256m -Dspring.profiles.active="dev local"'),
     ['-Xmx768m', '-Xms256m', '-Dspring.profiles.active=dev local']);
   for (const options of ['-javaagent:evil.jar', '-Declipse.application=other', '-Xmx512m -Xmx1G',
-    '-Djava.home=/tmp', '-Dtest=ok\n-Dother=bad', '-Xmx', '"-Dfoo=unclosed',
+    '-Djava.home=/tmp', '-DaccessToken=fixture-only', '-Dtest=ok\n-Dother=bad', '-Xmx', '"-Dfoo=unclosed',
     '-Xmx0g', '-Xms2g -Xmx1g']) {
     assert.throws(() => parseMavenImporterVmOptions(options),
       /unsupported|duplicate|one bounded line|unmatched|between 1 MiB|initial heap/);

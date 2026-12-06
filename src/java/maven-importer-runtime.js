@@ -64,7 +64,8 @@ function parseMavenImporterVmOptions(value) {
       continue;
     }
     if (/^-D[A-Za-z_][A-Za-z0-9_.-]{0,120}=[^\0\r\n]*$/u.test(token) &&
-      !/^-D(?:eclipse\.|osgi\.|java\.|jdk\.|maven\.home=|classworlds\.|user\.dir=)/u.test(token)) continue;
+      !/^-D(?:eclipse\.|osgi\.|java\.|jdk\.|maven\.home=|classworlds\.|user\.dir=)/u.test(token) &&
+      !/^-D[^=]*(?:password|passwd|secret|token|credential|api.?key|auth)[^=]*=/iu.test(token)) continue;
     throw Error('Maven importer VM option is unsupported by the shared JDT process.');
   }
   if (sizes.has('Xms') && sizes.has('Xmx') && sizes.get('Xms') > sizes.get('Xmx')) {
