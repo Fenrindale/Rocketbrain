@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url';
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts/capture-exact-observation-state.ps1');
 const privateRoot = path.resolve(path.dirname(script), '../research/captures/paired');
 const windows = process.platform === 'win32';
+test('After may change title and bounds but must keep the exact window identity',
+  { skip: !windows }, () => {
+    const helper = path.resolve(path.dirname(script), '../test/exact-observation-window-matcher.test.ps1');
+    const result = spawnSync('pwsh', ['-NoProfile', '-File', helper], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  });
 function request(folder) {
   return {
     schemaVersion: 1, product: 'idea', channel: 'referenceInstalled',

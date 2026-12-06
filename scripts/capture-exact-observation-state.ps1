@@ -77,6 +77,7 @@ if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     throw 'Expected window identity, action, or fresh start threshold is invalid.'
 }
 . (Join-Path $PSScriptRoot 'private-observation-path.ps1')
+. (Join-Path $PSScriptRoot 'exact-observation-window-matcher.ps1')
 $outputDirectory = Assert-PrivateObservationDirectory -Directory ([string](Field 'outputDirectory'))
 $fixtureConfirmation = Field 'publicFixtureConfirmed'
 if ($fixtureConfirmation -isnot [bool] -or -not $fixtureConfirmation) {
@@ -116,6 +117,7 @@ public static class ExactObservationCapture {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     public static List<Window> WindowsFor(uint pid) {
         var windows=new List<Window>();
@@ -141,27 +143,39 @@ if ($CompileOnly) {
     return
 }
 
-$process = Get-Process -Id $pidExpected -ErrorAction Stop
-if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
-        [StringComparison]::OrdinalIgnoreCase) -or
-    $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) {
-    throw 'Process path or start time changed; no capture.'
+function Assert-ProcessIdentity {
+    $process = Get-Process -Id $pidExpected -ErrorAction Stop
+    if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
+            [StringComparison]::OrdinalIgnoreCase) -or
+        $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) {
+        throw 'Process path or start time changed; no capture.'
+    }
 }
-function Assert-Window([object]$expectedWindow) {
+function Assert-ForegroundOwner {
+    $foreground = [ExactObservationCapture]::GetForegroundWindow()
+    [uint32]$foregroundOwner = 0
+    [void][ExactObservationCapture]::GetWindowThreadProcessId($foreground, [ref]$foregroundOwner)
+    if ($foregroundOwner -ne $pidExpected) {
+        throw 'Foreground window belongs to another process; no capture.'
+    }
+}
+function Find-Window([object]$expectedWindow, [bool]$allowStateChange) {
+    Assert-ProcessIdentity
+    Assert-ForegroundOwner
     $windows = @([ExactObservationCapture]::WindowsFor([uint32]$pidExpected))
     $matches = @($windows | Where-Object {
-        $_.Handle -eq $expectedWindow.Handle -and $_.Title -ceq $expectedWindow.Title -and
-        $_.ClassName -ceq $expectedWindow.ClassName -and $_.X -eq $expectedWindow.X -and
-        $_.Y -eq $expectedWindow.Y -and $_.Width -eq $expectedWindow.Width -and
-        $_.Height -eq $expectedWindow.Height
+        Test-ExactObservationWindow $expectedWindow $_ $allowStateChange
     })
     [uint32]$owner = 0
     [void][ExactObservationCapture]::GetWindowThreadProcessId([IntPtr]$expectedWindow.Handle, [ref]$owner)
     if ($matches.Count -ne 1 -or $owner -ne $pidExpected -or
         -not [ExactObservationCapture]::IsWindow([IntPtr]$expectedWindow.Handle)) {
-        throw 'Exact visible HWND/title/class/rect/owner is absent; no capture.'
+        throw 'Exact visible HWND/class/owner or required window state is absent; no capture.'
     }
     return $matches[0]
+}
+function Assert-Window([object]$expectedWindow) {
+    return Find-Window $expectedWindow $false
 }
 function Take-Image([object]$expectedWindow, [string]$file) {
     $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
@@ -207,8 +221,8 @@ function Craft-Ui([string]$file) {
 
 $mainWindow = [pscustomobject]@{ Handle=$hwndExpected; Title=$titleExpected;
     ClassName=$classExpected; X=$rx; Y=$ry; Width=$rw; Height=$rh }
-$null = Assert-Window $mainWindow
 if ($Phase -eq 'Before') {
+    $null = Assert-Window $mainWindow
     if (Test-Path -LiteralPath $outputDirectory) { throw 'Choose a fresh private output directory.' }
     $null = New-Item -ItemType Directory -Path $outputDirectory
     $image = Take-Image $mainWindow (Join-Path $outputDirectory 'before.png')
@@ -297,6 +311,7 @@ if ($kind -ne 'none') {
         $hoverCapture = $input.hoverCapture
     }
 }
+$mainWindow = Find-Window $mainWindow $true
 $image = Take-Image $mainWindow (Join-Path $outputDirectory 'after.png')
 $tree = Craft-Ui (Join-Path $outputDirectory 'after-craft-ui.json')
 $dialogImage = $null
@@ -316,6 +331,9 @@ $sealed = [pscustomobject]@{
     fixtureId=$fixtureId; fixturePath=$fixturePath; publicFixtureConfirmed=$true
     requirementId=$requirementId; gate=$gate; recordPath=$recordPath
     viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action
+    afterWindow=[pscustomobject]@{ hwnd=$mainWindow.Handle; title=$mainWindow.Title;
+        class=$mainWindow.ClassName; rect=[pscustomobject]@{ x=$mainWindow.X;
+            y=$mainWindow.Y; width=$mainWindow.Width; height=$mainWindow.Height } }
     inputEventsSent=$inputSent; inputEventsExpected=$inputExpected
     capture=[pscustomobject]@{ before=$before.capture.before; after=$image; dialog=$dialogImage }
     craftUi=[pscustomobject]@{ before=$before.beforeCraftUi; after=$tree }

@@ -52,6 +52,23 @@ test('same-fixture captures become an unreviewed pair, never an accepted gate', 
   assert.equal(pair.requirementId, 'P0-SCREEN-046');
   assert.equal(pair.fixtureId, item.fixtureId);
 });
+
+test('different resulting window bounds retain the same initial viewport pair', t => {
+  const item = fixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  for (const [manifest, width] of [[item.reference, 1200], [item.rocketbrain, 1250]]) {
+    const data = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    data.afterWindow = { hwnd: 42, title: 'After.java', class: 'SyntheticFrame',
+      rect: { x: 15, y: 25, width, height: 850 } };
+    data.capture.after.width = width;
+    data.capture.after.height = 850;
+    fs.writeFileSync(manifest, JSON.stringify(data));
+  }
+  const result = item.run();
+  assert.equal(result.status, 0, result.stderr);
+  const pair = JSON.parse(fs.readFileSync(path.join(item.folder, 'pair.json'), 'utf8'));
+  assert.deepEqual(pair.viewport, { width: 1379, height: 982 });
+});
 test('different fixture and viewport cannot be paired', t => {
   const item = fixture();
   t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
