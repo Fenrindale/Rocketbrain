@@ -53,7 +53,8 @@ function activeDatabaseTreeSchema(schemaTree, state) {
 }
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
-  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks } = {}) {
+  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
+    getJavaWorkbench } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -1955,7 +1956,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     publishTableSelection();
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true });
     if (desktop) context.subscriptions.push(require('./project-window-vscode')
-      .registerProjectWindow(context, vscode, { project, projectView }));
+      .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench }));
     command(SELECT_IN, selectInProject(vscode, project, projectView));
     command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
     if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));

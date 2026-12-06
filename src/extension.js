@@ -55,7 +55,8 @@ async function activate(context) {
     () => registerJavaFeatures(context, vscode, { backgroundTasks }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
-      { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks }),
+      { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
+        getJavaWorkbench: () => activeJava?.workbench }),
     async java => {
       context.subscriptions.push(java);
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {

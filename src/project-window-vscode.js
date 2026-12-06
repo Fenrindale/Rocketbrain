@@ -8,6 +8,7 @@ const { normalizeScopes } = require('./project-scopes');
 const {normalizeFileNesting} = require('./project-file-nesting');
 const { createProjectCompare } = require('./project-compare-vscode');
 const { createProjectFileTypes } = require('./project-file-types-vscode');
+const { runNewModuleFlow } = require('./java/new-module-vscode');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -94,6 +95,10 @@ async function newActions(project, item) {
     { label: 'File', kind: 'file' },
     { label: 'Directory', kind: 'directory' }
   ];
+  const folder = project.containingFolder(item.resourceUri);
+  if (project.viewMode === 'project' && folder?.uri?.fsPath === item.resourceUri.fsPath) {
+    actions.push({ label: 'Module', kind: 'module' });
+  }
   const roots = await project.availableSourceRoots({ includeFallback: false });
   if (roots.some(root => inside(root.fsPath, item.resourceUri.fsPath))) {
     actions.unshift({ label: 'Package', kind: 'package' });
@@ -130,7 +135,8 @@ async function createPackage(vscode, directory, name, assertCurrent, refresh) {
   return vscode.Uri.file(current);
 }
 
-function registerProjectWindow(context, vscode, { project, projectView }) {
+function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench,
+  newModuleFlow = runNewModuleFlow }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
@@ -297,6 +303,10 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     if (!actions.length) throw Error('Select a directory or package to create an item.');
     const picked = await vscode.window.showQuickPick(actions, { title: 'New', placeHolder: selected.label });
     if (!picked || !isCurrent()) return;
+    if (picked.kind === 'module') return newModuleFlow(vscode, {
+      root: selected.resourceUri.fsPath, isCurrent, getJavaWorkbench,
+      refreshProjectTree: () => project.refresh()
+    });
     if (picked.kind === 'template') return vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
       { resourceUri: selected.resourceUri, contextValue: 'rocketbrain.project.directory' });
     if (picked.kind === 'package') {

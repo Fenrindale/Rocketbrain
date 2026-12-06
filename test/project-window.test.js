@@ -38,7 +38,7 @@ async function writeStoredJar(file, names) {
 const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath.replaceAll('\\', '/'),
   toString: () => pathToFileURL(fsPath).href });
 
-async function host(t) {
+async function host(t, projectWindowOptions = {}) {
   const parent = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(parent, 'rb-project-window-'));
   t.after(async () => {
@@ -133,7 +133,7 @@ async function host(t) {
     async reveal(item, options) { this.reveals.push({ item, options }); } };
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
-  const controller = registerProjectWindow(context, vscode, { project, projectView });
+  const controller = registerProjectWindow(context, vscode, { project, projectView, ...projectWindowOptions });
   return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks,
     opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
@@ -666,8 +666,26 @@ test('New offers package only under a source root and creates only the selected 
   const root = (await h.project.getChildren())[0];
   h.project.setViewMode('project');
   const [workspace] = await h.project.getChildren();
-  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind), ['file', 'directory']);
+  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind),
+    ['file', 'directory', 'module']);
   assert.equal(root.nodeKind, 'sourceRoot');
+});
+
+test('Project root New menu routes Module through the existing Alt+Insert/context command', async t => {
+  const calls = [];
+  const h = await host(t, { newModuleFlow: async (_vscode, options) => {
+    calls.push(options);
+    return { status: 'created' };
+  } });
+  const [workspace] = await h.project.getChildren();
+  h.projectView.activeItem = workspace;
+  const [nested] = await h.project.getChildren(workspace);
+  assert.equal((await newActions(h.project, nested)).some(action => action.kind === 'module'), false);
+  h.selection.push(items => items.find(item => item.kind === 'module'));
+  assert.deepEqual(await h.commands.get(COMMANDS.newItem)(workspace), { status: 'created' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].root, h.root);
+  assert.equal(calls[0].isCurrent(), true);
 });
 
 test('New cancellation and a stale active file do not mutate the workspace', async t => {
