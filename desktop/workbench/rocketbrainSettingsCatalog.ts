@@ -1,0 +1,347 @@
+// BEGIN ROCKETBRAIN SETTINGS CATALOG
+export interface RocketbrainQuickListItem { command?: string; separator?: true }
+export interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
+export const quickListsSetting = 'rocketbrain.workbench.quickLists';
+export const quickListCommandPrefix = 'rocketbrain.quickList.open.';
+export type FileColorAssociation = { scopeId: string; color: string };
+export type FileColorsState = { enabled: boolean; editorTabs: boolean; associations: FileColorAssociation[] };
+export const defaultFileColors = (): FileColorsState => ({ enabled: true, editorTabs: true, associations: [] });
+export function readFileColors(value: string | null | undefined): FileColorsState {
+	if (!value || value.length > 8192) return defaultFileColors();
+	let raw: unknown;
+	try { raw = JSON.parse(value); } catch { return defaultFileColors(); }
+	if (!raw || typeof raw !== 'object') return defaultFileColors();
+	const state = raw as Partial<FileColorsState>;
+	if (typeof state.enabled !== 'boolean' || typeof state.editorTabs !== 'boolean' ||
+		!Array.isArray(state.associations) || state.associations.length > 24) return defaultFileColors();
+	const associations: FileColorAssociation[] = [], seen = new Set<string>();
+	for (const item of state.associations) {
+		if (!item || typeof item !== 'object' || typeof item.scopeId !== 'string' ||
+			!(item.scopeId === 'files' || /^scope:[A-Za-z0-9_-]{1,80}$/.test(item.scopeId)) ||
+			seen.has(item.scopeId) || typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color)) {
+			return defaultFileColors();
+		}
+		seen.add(item.scopeId); associations.push({ scopeId: item.scopeId, color: item.color.toLowerCase() });
+	}
+	return { enabled: state.enabled, editorTabs: state.editorTabs, associations };
+}
+export const copyFileColors = (state: FileColorsState): FileColorsState => ({ ...state,
+	associations: state.associations.map(item => ({ ...item })) });
+export const quickListActionNumber = (index: number): string => index < 10 ? String(index) : String.fromCharCode(65 + index - 10);
+export function readQuickLists(value: unknown): RocketbrainQuickList[] {
+	if (!Array.isArray(value)) return [];
+	const lists: RocketbrainQuickList[] = [], ids = new Set<string>();
+	for (const entry of value.slice(0, 32)) {
+		if (!entry || typeof entry !== 'object') continue;
+		const raw = entry as Partial<RocketbrainQuickList>;
+		if (typeof raw.id !== 'string' || !/^ql-[a-z0-9-]{8,60}$/.test(raw.id) || ids.has(raw.id) ||
+			typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 80 ||
+			typeof raw.description !== 'string' || raw.description.length > 200 || !Array.isArray(raw.items)) continue;
+		const items: RocketbrainQuickListItem[] = [];
+		for (const item of raw.items.slice(0, 36)) {
+			if (!item || typeof item !== 'object') continue;
+			if ((item as RocketbrainQuickListItem).separator === true) items.push({ separator: true });
+			else if (typeof (item as RocketbrainQuickListItem).command === 'string' &&
+				/^[A-Za-z0-9_.-]{1,180}$/.test((item as RocketbrainQuickListItem).command!) &&
+				!(item as RocketbrainQuickListItem).command!.startsWith(quickListCommandPrefix)) {
+				items.push({ command: (item as RocketbrainQuickListItem).command });
+			}
+		}
+		ids.add(raw.id);
+		lists.push({ id: raw.id, name: raw.name.trim(), description: raw.description.trim(), items });
+	}
+	return lists;
+}
+export interface SettingField {
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
+	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
+	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
+	section?: string;
+	toggleValues?: { enabled: string; disabled: string };
+}
+export interface SettingsPage {
+	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
+	newProjectOnly?: boolean; desktopOnly?: boolean;
+}
+export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
+  keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
+  const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
+    hideToolWindowsOnEditorTabDoubleClickStorageKey } = keys;
+  return [
+	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
+		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout',
+			description: 'Choose where the main menu appears relative to the main toolbar.',
+			options: [
+				{ value: 'hamburger', label: 'Hide under Hamburger Button' },
+				{ value: 'merge', label: 'Merge with Main Toolbar' },
+				{ value: 'above', label: 'Show above Main Toolbar' },
+			] },
+		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout',
+			description: 'Reduce toolbar, tool window header, and button spacing.' },
+		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
+			description: 'Show the tool window buttons in the current Java or Database mode.' },
+		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
+			kind: 'checkbox', source: 'layout',
+			description: 'Keeps checked items open in the main menu and Project/Database tool window option menus. Escape or focus change closes them. Other context menus are not covered yet.' },
+	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
+	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
+			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
+	{ id: 'quick-actions-popup-toolbar', path: ['Appearance & Behavior', 'Menus and Toolbars', 'Quick Actions Popup Toolbar'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.dataEditor.quickActionRelatedRows', label: 'Related Rows', kind: 'checkbox',
+			description: 'Show the Related Rows action for a supported selected row.' },
+		{ key: 'rocketbrain.database.dataEditor.quickActionOpenUrl', label: 'Open URL', kind: 'checkbox',
+			description: 'Show Open URL for an HTTP or HTTPS value in the selected cell.' },
+		{ key: 'rocketbrain.database.dataEditor.quickActionOpenFile', label: 'Open File URI', kind: 'checkbox',
+			description: 'Show Open File URI for a local file URI in the selected cell.' },
+	], note: 'These actions appear beside a selected grid cell when Show quick actions popup toolbar is enabled.' },
+	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
+		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
+	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.displayBalloonNotifications', label: 'Display balloon notifications',
+			kind: 'checkbox', source: 'application',
+			description: 'Notifications remain in the Notifications tool window when balloons are hidden.' },
+		{ key: 'workbench.notifications.position', label: 'Notification location', kind: 'select', source: 'application',
+			options: [{ value: 'bottom-right', label: 'Bottom right' },
+				{ value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }] },
+	] },
+	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], mode: 'database', fields: [],
+		note: 'Local named file scopes use supported file: patterns. Shared VCS scopes and scope references are not available yet.' },
+	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], mode: 'database', fields: [],
+		note: 'Assign local colors to attached project file scopes. Editor tabs are supported; project view colors and shared associations are not available yet.' },
+	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database', fields: [
+		{ key: 'rocketbrain.datagrip.openProjectIn', label: 'Open project in', kind: 'select',
+			description: 'Choose how to open a second or subsequent DataGrip project.',
+			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
+				{ value: 'thisWindow', label: 'Current window' }] },
+	], note: 'Reopen projects on startup and the default project directory are not available yet.' },
+	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java', fields: [
+		{ key: 'rocketbrain.java.openProjectIn', label: 'Open project in', kind: 'select',
+			description: 'Choose how to open a second or subsequent Java project.',
+			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
+				{ value: 'thisWindow', label: 'Current window' }] },
+	], note: 'Reopen projects on startup and the default project directory are not available yet.' },
+	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
+		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',
+			source: 'application', description: 'Notify when a newer Rocketbrain Desktop release is available.' },
+		{ key: 'rocketbrain.desktop.updateChannel', label: 'Check IDE updates for', kind: 'select',
+			source: 'application', description: 'Choose which GitHub release channel is checked.',
+			options: [{ value: 'installed', label: 'Installed release channel' },
+				{ value: 'stable', label: 'Stable Releases' },
+				{ value: 'development', label: 'Development Releases' }] },
+	] },
+	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
+	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
+		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
+			description: 'Editor text size in pixels.' },
+		{ key: 'editor.wordWrap', label: 'Soft wrap', kind: 'select', description: 'Wrap long lines in the editor.',
+			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
+				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
+	] },
+	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.todoMultiline',
+			label: 'Treat the indented text on the following lines as part of the same TODO',
+			kind: 'checkbox', source: 'application' },
+	] },
+	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], mode: 'database', fields: [
+		{ key: 'editor.autoClosingBrackets', label: 'Insert pair brackets (), [], {}', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the SQL language configuration to close supported brackets. Angle brackets are not included.' },
+		{ key: 'editor.autoClosingQuotes', label: 'Insert pair quote', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the language configuration to close single and double quotes where allowed.' },
+		{ key: 'editor.autoSurround', label: 'Surround selection on typing quote or brace', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the language configuration to wrap a selection with supported quotes or brackets.' },
+	], note: 'Other DataGrip Smart Keys behaviors are not available on this page yet.' },
+	{ id: 'editor-inlay-hints', path: ['Editor', 'Inlay Hints'], mode: 'database', fields: [
+		{ key: 'rocketbrain.sql.inlayHints.enabled', label: 'Show SQL inlay hints', kind: 'checkbox',
+			source: 'application', description: 'Show supported SQL hints in DataGrip query consoles.' },
+		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
+			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
+	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
+	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], mode: 'database', fields: [
+		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'select', source: 'application',
+			description: 'Show folding arrows in the editor gutter.' },
+		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application',
+			description: 'Fold Java import sections when a file first opens.' },
+	] },
+	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
+		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
+			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
+			options: [{ value: 'on', label: 'Absolute' }, { value: 'relative', label: 'Relative' },
+				{ value: 'off', label: 'Off' }] },
+		{ key: 'editor.guides.indentation', label: 'Show indent guides', kind: 'checkbox',
+			description: 'Display vertical indentation guides in the editor.' },
+		{ key: 'editor.selectionHighlight', label: 'Highlight occurrences of selected text', kind: 'checkbox',
+			description: 'Highlight other occurrences of the selected text in the active file.' },
+	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
+	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
+		{ key: 'workbench.editor.showTabs', label: 'Tab placement', kind: 'select',
+			description: 'Place tabs at the top or hide the tab strip. Other placements are not available yet.',
+			options: [{ value: 'multiple', label: 'Top' }, { value: 'none', label: 'None' }] },
+		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
+			description: 'Arrange editor tabs in one row or multiple rows.',
+			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
+		{ key: 'workbench.editor.tabSizing', label: 'When one row does not fit', kind: 'select',
+			description: 'Scroll the tab row or squeeze tabs to fit.',
+			options: [{ value: 'fit', label: 'Scroll tabs panel' }, { value: 'shrink', label: 'Squeeze tabs' }] },
+		{ key: 'workbench.editor.pinnedTabsOnSeparateRow', label: 'Show pinned tabs in a separate row', kind: 'checkbox',
+			description: 'Keep pinned editor tabs above other tabs.' },
+		{ key: 'workbench.editor.showIcons', label: 'Show file icon', kind: 'checkbox',
+			description: 'Display file type icons in editor tabs.' },
+		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox',
+			description: 'Reuse a preview tab while browsing files.' },
+	], note: 'Bottom, left, and right tab placement, tab limits, close policy, and database title options are not available yet.' },
+	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
+		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
+			description: 'Number of spaces displayed for a tab.' },
+		{ key: 'editor.insertSpaces', label: 'Use spaces instead of tabs', kind: 'checkbox',
+			description: 'Insert spaces when pressing Tab.' },
+		{ key: 'editor.formatOnSave', label: 'Format on save', kind: 'checkbox',
+			description: 'Format supported files when saving.' },
+	] },
+	{ id: 'java', path: ['Languages & Frameworks', 'Java'], fields: [
+		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
+			description: 'Start the Java language engine in trusted projects.' },
+	] },
+	{ id: 'new-project-defaults', path: ['Project Defaults', 'New Project'], mode: 'java', newProjectOnly: true,
+		fields: [
+			{ key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
+				source: 'application', description: 'Leave blank to use IdeaProjects or your home directory.' },
+			{ key: 'rocketbrain.java.newProject.defaultBuildSystem', label: 'Build system', kind: 'select',
+				source: 'application', description: 'Initial build system in the New Project dialog.',
+				options: [{ value: 'intellij', label: 'IntelliJ' }, { value: 'maven', label: 'Maven' },
+					{ value: 'gradle', label: 'Gradle' }] },
+			{ key: 'rocketbrain.java.newProject.defaultGradleDsl', label: 'Gradle DSL', kind: 'select',
+				source: 'application', description: 'Initial Gradle DSL for new Gradle projects.',
+				options: [{ value: 'kotlin', label: 'Kotlin' }, { value: 'groovy', label: 'Groovy' }] },
+			{ key: 'rocketbrain.java.newProject.defaultGroupId', label: 'GroupId', kind: 'text',
+				source: 'application', description: 'Initial Maven or Gradle group identifier.' },
+			{ key: 'rocketbrain.java.newProject.defaultCreateGitRepository', label: 'Create Git repository',
+				kind: 'checkbox', source: 'application', description: 'Initial Git repository choice for new projects.' },
+			{ key: 'rocketbrain.java.newProject.defaultAddSampleCode', label: 'Add sample code',
+				kind: 'checkbox', source: 'application', description: 'Initial sample code choice for new projects.' },
+		], note: 'These defaults initialize future New Project dialogs. Changes to an existing project stay separate.' },
+	{ id: 'build-tools-maven', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven'], fields: [
+		{ key: 'rocketbrain.java.maven.showSettingsDialogForNewProjects', label: 'Show settings dialog for new Maven projects',
+			kind: 'checkbox', source: 'application',
+			description: 'Review Maven user settings before each new Maven project import.' },
+		{ key: 'rocketbrain.java.maven.userSettings', label: 'User settings file', kind: 'text',
+			description: 'Absolute path to settings.xml used by the JDT Maven importer.' },
+		{ key: 'rocketbrain.java.maven.localRepository', label: 'Local repository', kind: 'text',
+			description: 'Existing absolute directory for Maven dependencies used during Java import.' },
+		{ key: 'rocketbrain.java.mavenDistribution', label: 'Build task distribution', kind: 'select',
+			description: 'Use a local Maven installation or the project wrapper for explicit build tasks.',
+			options: [{ value: 'local', label: 'Specified location' }, { value: 'wrapper', label: 'Project Maven wrapper' }] },
+		{ key: 'rocketbrain.java.mavenHome', label: 'Maven home path', kind: 'text',
+			description: 'Apache Maven distribution for explicit build tasks; JDT import uses its embedded Maven runtime.' },
+	], note: 'Build task distribution does not change JDT import. JDT uses its embedded Maven runtime and Java engine JDK.' },
+	{ id: 'build-tools-maven-runner', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven', 'Runner'], fields: [
+		{ key: 'rocketbrain.java.mavenRunnerJavaHome', label: 'JRE', kind: 'text',
+			description: 'Absolute path to an independent JDK for Maven goals. Leave blank to use the project JDK.' },
+	], note: 'This selection applies to explicit Maven goals. The JDT Maven importer still runs in the Java language engine JVM.' },
+	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
+		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
+			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',
+			options: [{ value: 'wrapper', label: 'Wrapper properties' }, { value: 'local', label: 'Specified location' }] },
+		{ key: 'rocketbrain.java.gradleImportHome', label: 'Gradle import home', kind: 'text',
+			description: 'Absolute path to the installed Gradle distribution when specified location is selected.' },
+		{ key: 'rocketbrain.java.gradleJavaHome', label: 'Gradle JVM', kind: 'text',
+			description: 'Absolute JDK path for Gradle import. Leave blank for automatic compatible JDK selection.' },
+		{ key: 'rocketbrain.java.gradleUserHome', label: 'Gradle user home', kind: 'text',
+				description: 'Existing absolute directory for Gradle import caches and configuration. Leave blank for GRADLE_USER_HOME or the Gradle default.' },
+	], note: 'Wrapper task distribution and automatic external project reload are not available in this import flow.' },
+	{ id: 'database', path: ['Database', 'Query Execution'], fields: [
+		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
+			description: 'Keep each query result in a separate tab.' },
+	] },
+	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.showInternalSessionsInServices',
+			label: 'Show internal sessions in Services tool window', kind: 'checkbox',
+			description: 'Include the introspection connection in Services when it has its own session.' },
+		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
+			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor stacks each statement result below its SQL.',
+			options: [
+				{ value: 'editor', label: 'Editor' },
+				{ value: 'services', label: 'Services tool window' },
+				{ value: 'databaseOutput', label: 'Database Output tool window' },
+			] },
+		{ key: 'rocketbrain.database.moveFocusToToolWindowInWindowMode', label: 'Move focus to the tool window in window mode',
+			kind: 'checkbox', description: 'After running a statement, focus the result tool window only when its View Mode is Window.' },
+		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
+			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
+		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution',
+			kind: 'select', description: 'Choose which SQL executions automatically reveal the selected results tool window.',
+			options: [
+				{ value: 'allOutput', label: 'All output' },
+				{ value: 'queryOutputErrorsAndResultSets', label: 'Query output, errors, and result sets' },
+				{ value: 'errorsAndResultSets', label: 'Errors and result sets' },
+				{ value: 'resultSets', label: 'Result sets' },
+				{ value: 'never', label: 'Never' },
+			] },
+		{ key: 'rocketbrain.database.activateOutputOnlyForSelectedFile', label: 'Activate the output pane only for the selected file',
+			kind: 'checkbox', description: 'Keep the selected SQL console in Database Output while another query finishes.' },
+	], note: 'Results in Editor use the active SQL file. Database Output logs remain in the tool window.' },
+	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
+		note: 'Attached directories can be mapped to their Git repositories here.' },
+	{ id: 'git', path: ['Version Control', 'Git'], fields: [
+		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',
+			source: 'application', description: 'Leave blank to detect Git on PATH. WSL Git can be selected for a WSL project.' },
+	] },
+	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [
+		{ key: 'rocketbrain.github.cloneUsingSsh', label: 'Clone git repositories using ssh',
+			kind: 'checkbox', source: 'application',
+			description: 'Use SSH when cloning repositories selected from a GitHub account.' },
+	] },
+	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
+		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
+			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
+			options: [25, 50, 100, 200, 500].map(value => ({ value: String(value), label: String(value) })) },
+		{ key: 'rocketbrain.database.dataEditor.inEditorPagingByDefault', label: 'Enable paging in in-editor results by default',
+			kind: 'checkbox', description: 'Show captured-row page controls on each newly opened in-editor query result grid. Existing results retain their paging choice.' },
+		{ key: 'rocketbrain.database.dataEditor.paginationPosition', label: 'Position of the grid pagination control',
+			kind: 'select', description: 'Place table and query result page controls in the selected location.',
+			options: [
+				{ value: 'gridBottom', label: 'Grid bottom (floating)' },
+				{ value: 'gridBottomLeft', label: 'Grid bottom left (floating)' },
+				{ value: 'gridBottomRight', label: 'Grid bottom right (floating)' },
+				{ value: 'toolbar', label: 'Data editor toolbar' },
+			] },
+		{ key: 'rocketbrain.database.dataEditor.filterHistorySize', label: 'Filter history size', kind: 'number', min: 0, max: 100,
+			description: 'Maximum recently used WHERE and ORDER BY conditions retained per table in this result view. Zero clears its history.' },
+		{ key: 'rocketbrain.database.dataEditor.localFilterByDefault', label: 'Enable local filter by default', kind: 'checkbox',
+			description: 'Turn on the loaded-row filter for each newly opened grid. Already open grids keep their selected state.' },
+		{ key: 'rocketbrain.database.dataEditor.sortViaOrderBy', label: 'Sort via ORDER BY', kind: 'checkbox',
+			description: 'Use server ORDER BY when a new table grid starts. Turn off to sort loaded rows locally until changed in that grid.' },
+		{ key: 'rocketbrain.database.dataEditor.submitChangesImmediately', label: 'Submit changes immediately', kind: 'checkbox',
+			description: 'Submit a completed single-cell edit when no other local changes are pending. Manual Tx still needs Commit.' },
+		{ key: 'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar', label: 'Show quick actions popup toolbar for grid cells', kind: 'checkbox',
+			description: 'Show context actions beside the selected grid cell.' },
+		{ key: 'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar', label: 'Enable customization of the quick actions popup toolbar', kind: 'checkbox',
+			description: 'Offer Customize This Toolbar from the popup. Configure the actions under Appearance & Behavior > Menus and Toolbars.' },
+	], note: 'Table grids use server paging. Query result grids page through rows captured by the current execution.' },
+	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
+		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
+			description: 'Choose expanded or compact SQL layout.',
+			options: [{ value: 'expanded', label: 'Expanded' }, { value: 'compact', label: 'Compact' }] },
+		{ key: 'rocketbrain.sql.formatting.keywordCase', label: 'Keyword case', kind: 'select',
+			description: 'Case used for SQL keywords when formatting.',
+			options: [{ value: 'preserve', label: 'Preserve' }, { value: 'upper', label: 'Uppercase' },
+				{ value: 'lower', label: 'Lowercase' }] },
+	] },
+	{ id: 'keymap', path: ['Keymap'], fields: [] },
+	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [
+		{ key: hideToolWindowsOnEditorTabDoubleClickStorageKey,
+			label: "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
+			kind: 'checkbox', source: 'layout', section: 'Editor Tabs',
+			description: 'Editor Tabs: double-click a file tab to hide or restore the visible tool windows.' },
+		{ key: 'rocketbrain.workbench.findPreviewMaxResults',
+			label: 'Maximum number of results to show in Find in Files/Show Usages preview',
+			kind: 'number', source: 'application', section: 'Find / Replace', min: 1, max: 10000,
+			description: 'Limit the results shown in search preview dialogs. Open the full results window to inspect more matches.' },
+	], note: 'Other advanced options are not available yet.' },
+	{ id: 'plugins', path: ['Plugins'], fields: [] },
+];
+}
+
+// END ROCKETBRAIN SETTINGS CATALOG

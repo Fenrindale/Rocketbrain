@@ -29,6 +29,8 @@ const fileConflictModule = 'browser/rocketbrainFileConflict.ts';
 const fileConflictSource = path.join(__dirname, 'workbench', 'rocketbrainFileConflict.ts');
 const fileTypesModule = 'browser/rocketbrainFileTypes.ts';
 const fileTypesSource = path.join(__dirname, 'workbench', 'rocketbrainFileTypes.ts');
+const settingsCatalogModule = 'browser/rocketbrainSettingsCatalog.ts';
+const settingsCatalogSource = path.join(__dirname, 'workbench', 'rocketbrainSettingsCatalog.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
@@ -253,6 +255,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileTypesModule), fs.readFileSync(fileTypesSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), settingsCatalogModule), fs.readFileSync(settingsCatalogSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -288,13 +291,18 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   if (!fileTypesBody) throw new Error('The File Types Settings module body was not found.');
   const fileTypesRegistration = transformSync(fileTypesBody.replaceAll('\r\n', '\n')
     .replace(/^export function /m, 'function '), { loader: 'ts', target: 'es2022' }).code;
+  const settingsCatalogBody = /^\/\/ BEGIN ROCKETBRAIN SETTINGS CATALOG\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN SETTINGS CATALOG\r?$/m.exec(
+    fs.readFileSync(settingsCatalogSource, 'utf8'))?.[1];
+  if (!settingsCatalogBody) throw new Error('The Workbench settings catalog body was not found.');
+  const settingsCatalogRegistration = transformSync(settingsCatalogBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {
