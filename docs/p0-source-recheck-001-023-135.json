@@ -1,0 +1,791 @@
+{
+  "schemaVersion": 1,
+  "auditedSourceHead": "abeba4e24b24d44d500608275b805f66b9e7ab85",
+  "desktopSourceVersion": "0.134.0",
+  "historicalAudit": "docs/p0-source-gap-audit-20261202.json",
+  "referenceContract": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
+  "method": "Static source recheck of current file and symbol routes plus source changes since historical audit. Source gate statuses are bounded source judgments, not installed acceptance.",
+  "gateToReferenceField": {
+    "entry": "entryPoint",
+    "enablement": "enabledConditions",
+    "surface": "dialogOrPopup",
+    "inputCancel": "inputAndCancel",
+    "error": "errorOutcome",
+    "success": "successOutcome",
+    "restart": "restartOrPersistence"
+  },
+  "pairedCheckCondition": "After the user reports Windows unlock, use Craft Anything CLI clean-room captures on IntelliJ IDEA 2026.3 or DataGrip 2026.3 and the matching Rocketbrain installed candidate with the same public fixture, initial state, viewport and input. Record all seven gate outcomes separately; no product UI input was sent for this recheck.",
+  "counts": {
+    "ids": 23,
+    "sourceStatus": {
+      "partial": 9,
+      "present-bounded": 14
+    },
+    "pairedInstalled": 0
+  },
+  "rows": [
+    {
+      "id": "P0-SCREEN-001",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Project 도구창: 보기·새 항목·문맥 메뉴",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "src/database-workbench.js",
+          "symbol": "registerProjectWindow"
+        },
+        "surface": {
+          "file": "src/project-tree.js",
+          "symbol": "getChildren"
+        },
+        "result": {
+          "file": "src/java/library-source-vscode.js",
+          "symbol": "openProjectClass"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "bounded"
+      },
+      "missingOrBounded": "Module creation and complete node-specific New/context actions.",
+      "unverified": "Original off-state layout, File Nesting defaults, Group Tabs and preview geometry; installed clicks and persistence.",
+      "deltaSinceHistoricalAudit": "0.133 added Project Options > Appearance > File Nesting, same-directory one-level grouping and workspace-state save (src/project-file-nesting.js#groupFileNames; src/project-window-vscode.js#saveFileNesting).",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In one public Java project, use Alt+1, select source root/package/file/JAR, switch Project and Packages, invoke Alt+Insert Class and Module, cancel a duplicate, use Space preview, then reopen. Repeat the same selections and inputs in IDEA and Rocketbrain; compare menus, tree destinations and saved view/options."
+    },
+    {
+      "id": "P0-SCREEN-002",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Run/Debug Configurations 대화창",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openRunConfigurations"
+        },
+        "surface": {
+          "file": "src/java/run-configuration-dialog-vscode.js",
+          "symbol": "registerRunConfigurationDialog"
+        },
+        "result": {
+          "file": "src/java/workbench.js",
+          "symbol": "launchConfiguration"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "bounded"
+      },
+      "missingOrBounded": "Complete test gutter, configuration template/field, and before-launch coverage.",
+      "unverified": "Exact dialog/gutter placement and installed Run/Debug/Stop and restart behavior.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same Java main plus JUnit fixture, open gutter Modify Run Configuration and Alt+Shift+F10, edit VM args/Before launch then Cancel, save a temporary configuration, choose it in the top widget, Run, Debug and Stop. Repeat in IDEA and Rocketbrain; capture fields, output and selection after reopen."
+    },
+    {
+      "id": "P0-SCREEN-003",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Search Everywhere 팝업",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openSearchEverywhereDialog"
+        },
+        "surface": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "SearchEverywhereTab"
+        },
+        "result": {
+          "file": "src/navigation.js",
+          "symbol": "collectPopupResults"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "External-library file coverage, full text/Git filters and exact Find-result transfer.",
+      "unverified": "Original popup placement/focus and installed navigation and persistence.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same indexed Java Git fixture with a library class, double-Shift, search the same class/file/action/text, switch tabs with Tab, transfer to Find and Esc. Repeat in IDEA and Rocketbrain; compare result scope, selected destination, focus and recent items after reopen."
+    },
+    {
+      "id": "P0-SCREEN-004",
+      "product": "DataGrip",
+      "title": "DataGrip Database Output 도구창",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "toolWindow('Database Output'"
+        },
+        "surface": {
+          "file": "src/results.js",
+          "symbol": "database-output-tabs"
+        },
+        "result": {
+          "file": "src/results.js",
+          "symbol": "onResultsLocationChanged"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Complete client rebinding, duplicate result names and all Output placement/auto-open policies.",
+      "unverified": "Installed tab placement, plan selection, close/reopen and transaction state.",
+      "deltaSinceHistoricalAudit": "0.134 added a query-result toolbar SQL popup with guarded rerun/copy/source actions (src/ui/results.js#result-query-sql-popup; src/results.js#rerunResultSql); SQL above 4,000 characters is truncated.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "Using two consoles on the same public MySQL/MariaDB source, execute SELECT, failing SQL and Explain; switch Editor/Services/Database Output destination, Alt+8, client, Pin and Close, then reopen. Repeat in DataGrip and Rocketbrain; compare active client tabs, SQL popup, errors and saved destination."
+    },
+    {
+      "id": "P0-SCREEN-005",
+      "product": "DataGrip",
+      "title": "DataGrip Services 세션 트리",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "rocketbrain.dbServices"
+        },
+        "surface": {
+          "file": "src/db/services-vscode.js",
+          "symbol": "registerDatabaseServices"
+        },
+        "result": {
+          "file": "src/database-workbench.js",
+          "symbol": "serviceClients"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Full reference Services hierarchy, all provider session controls and per-client action coverage.",
+      "unverified": "Live session transition/error/restart and installed selection.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "On one public DB source, choose Single shared, Two sessions and Dedicated session in turn; open console and table editor, show internal sessions, switch client, cancel once, then disconnect/commit/rollback. Repeat the same mode transitions in DataGrip and Rocketbrain; compare session tree, bindings and state after reopen."
+    },
+    {
+      "id": "P0-SCREEN-006",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Settings와 Plugins",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "workbench.action.openSettings"
+        },
+        "surface": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openSettingsDialog"
+        },
+        "result": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "pluginDrafts"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "JetBrains settings groups and repository/gallery plugin installation; only compatible local VSIX support exists.",
+      "unverified": "Installed Settings hierarchy, Apply/Cancel/restart and plugin command activation.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "From one open public Java project, open Ctrl+Alt+S, change a project and a global setting, Apply and Cancel separately; open Plugins, inspect one local compatible plugin and restart. Repeat in IDEA and Rocketbrain; compare category tree, changed behavior and preserved values."
+    },
+    {
+      "id": "P0-SCREEN-007",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Find Usages 팝업과 Find 도구창",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "src/java/usage-vscode.js",
+          "symbol": "createUsageSearch"
+        },
+        "surface": {
+          "file": "src/java/usage-popup-vscode.js",
+          "symbol": "createUsagePopup"
+        },
+        "result": {
+          "file": "src/java/usage-vscode.js",
+          "symbol": "reveal"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Complete persistent Find tree, grouping and search-history behavior.",
+      "unverified": "Original quick popup position/focus/drag and installed source navigation.",
+      "deltaSinceHistoricalAudit": "0.131 made the quick preview limit configurable and routes overflow to full Find (src/java/usage-popup-vscode.js#previewLimit).",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same Java method with multiple usages, invoke Ctrl+Alt+F7 then Alt+F7, change scope, select a use, Show all in Find, Pin, Esc and reopen. Repeat in IDEA and Rocketbrain; compare popup, code target, full tree and retained results."
+    },
+    {
+      "id": "P0-SCREEN-008",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Refactor Preview와 최종 확인",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "src/java/refactoring.js",
+          "symbol": "registerJavaRefactoring"
+        },
+        "surface": {
+          "file": "src/java/refactor-preview-view.js",
+          "symbol": "createRefactorPreviewView"
+        },
+        "result": {
+          "file": "src/java/refactor-preview-view.js",
+          "symbol": "async function apply"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Per-usage optional code/resource exclusion; current planner applies one guarded plan.",
+      "unverified": "Installed Rename/Change Signature/Safe Delete dialog, diff, undo and restart behavior.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "On the same public Java method used from two files, invoke Rename and Preview, exclude one usage, Cancel, then apply a reviewed rename and undo; repeat a Safe Delete conflict. Repeat in IDEA and Rocketbrain; compare selectable edits, blocked conflicts, disk result and undo."
+    },
+    {
+      "id": "P0-SCREEN-009",
+      "product": "DataGrip",
+      "title": "DataGrip SQL Query Console 생명주기",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "src/db/datagrip-files-vscode.js",
+          "symbol": "registerDataGripFiles"
+        },
+        "surface": {
+          "file": "src/db/managed-console-files.js",
+          "symbol": "createManagedConsoleFiles"
+        },
+        "result": {
+          "file": "src/database-workbench.js",
+          "symbol": "managedConsoleSession"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "bounded"
+      },
+      "missingOrBounded": "Automatic default console creation, cross-source Move, drag flow and title templates.",
+      "unverified": "Installed Files layout and full console lifecycle/reconnect behavior.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "With one saved public DB source, open F4/New Query Console and Ctrl+Shift+Q, type two SQL statements, duplicate/rename/move/cancel/delete a console, close and reopen. Repeat in DataGrip and Rocketbrain; compare Files nodes, source/schema/session binding and saved SQL."
+    },
+    {
+      "id": "P0-SCREEN-010",
+      "product": "DataGrip",
+      "title": "DataGrip 그리드 편집·트랜잭션 도구막대",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "src/database-workbench.js",
+          "symbol": "openTableData"
+        },
+        "surface": {
+          "file": "src/results.js",
+          "symbol": "edit-tools"
+        },
+        "result": {
+          "file": "src/ui/results.js",
+          "symbol": "submit-commit"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Wider multi-cell edit rules and complete isolation-level UI.",
+      "unverified": "Original/installed grid toolbar, selection geometry and transaction/error flow.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "On the same keyed public table, edit one cell then Esc, make a rectangular selection and expression edit, preview DML, use Auto and Manual Submit/Commit/Rollback, and read from a second session. Repeat in DataGrip and Rocketbrain; compare toolbar enablement, local/server values and conflict path."
+    },
+    {
+      "id": "P0-SCREEN-011",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Java 완성 목록·Intention 팝업",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/keyboard-defaults.cjs",
+          "symbol": "newBindings"
+        },
+        "surface": {
+          "file": "src/java/second-basic-completion.js",
+          "symbol": "registerSecondBasicCompletion"
+        },
+        "result": {
+          "file": "src/java/code-information-vscode.js",
+          "symbol": "registerCodeInformation"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "host",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Broad library candidates, import edits for expanded completion and complete Intention previews.",
+      "unverified": "Original popup geometry, installed Ctrl+Space cycle, insertion and undo.",
+      "deltaSinceHistoricalAudit": "0.131 raised the Windows Java Ctrl+Space binding priority above the native suggestion route (desktop/keyboard-defaults.cjs#javaCompletionOverride).",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same Java source with an unresolved type and diagnostic, press Ctrl+Space three times, accept with Enter/Tab, invoke Ctrl+Q and Alt+Enter, preview an edit then Esc/apply. Repeat in IDEA and Rocketbrain; compare candidates, import text, diagnostics and undo."
+    },
+    {
+      "id": "P0-SCREEN-012",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Maven·Gradle 도구창",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "src/java/index.js",
+          "symbol": "registerBuildToolWindows"
+        },
+        "surface": {
+          "file": "src/java/build-tool-window-model.js",
+          "symbol": "buildWindowModel"
+        },
+        "result": {
+          "file": "src/java/build-tool-windows-vscode.js",
+          "symbol": "registerBuildToolWindows"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Inherited Maven goals, resolved Gradle dependency graph, link/unlink and complete build settings.",
+      "unverified": "Installed right rail/View menu, sync/error/result and saved state.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "Open the same public Maven and Gradle multi-module fixtures, use the rail and View menu, expand Lifecycle/Tasks/Dependencies, run one task, toggle offline and cancel a sync. Repeat in IDEA and Rocketbrain; compare tree, Build output, failures and reopened settings."
+    },
+    {
+      "id": "P0-SCREEN-013",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Debug 도구창과 세션 레이아웃",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "javaDebugContainer"
+        },
+        "surface": {
+          "file": "src/java/debug-tool-view.js",
+          "symbol": "render"
+        },
+        "result": {
+          "file": "src/java/debug-tool-vscode.js",
+          "symbol": "registerJavaDebugTool"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "bounded"
+      },
+      "missingOrBounded": "Heap Memory pane, native inline values, full stack synchronization and layout controls; manual Pause does not evaluate watches.",
+      "unverified": "Installed JVM session controls, selected-frame state and debugger pane persistence.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "Debug the same public Java main with a breakpoint and watch, step, change frame, manually Pause, inspect Variables/Threads/Memory and inline values, then Stop. Repeat in IDEA and Rocketbrain; compare selected JVM/frame and watch/console output."
+    },
+    {
+      "id": "P0-SCREEN-014",
+      "product": "DataGrip",
+      "title": "DataGrip Database Explorer 개체별 문맥 메뉴",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "src/db/database-explorer-tree.js",
+          "symbol": "class SchemaTree"
+        },
+        "surface": {
+          "file": "src/db/database-explorer-actions-vscode.js",
+          "symbol": "registerDatabaseExplorerActions"
+        },
+        "result": {
+          "file": "src/db/schema-designer-vscode.js",
+          "symbol": "registerTableDesigner"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "bounded",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Object-specific editor/action families and complete per-provider connection contracts; 17 Complete families lack a dedicated central entry.",
+      "unverified": "Original count hit target, menu geometry, Schema Apply/Cancel and installed DB actions.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "Using the same public MySQL/MariaDB schema, open Explorer +/New, select source/schema/table/column, invoke Alt+Insert/context menu, change schema visibility then Cancel/Apply, create one reviewed object and refresh. Repeat in DataGrip and Rocketbrain; compare enabled actions, tree and server result."
+    },
+    {
+      "id": "P0-SCREEN-015",
+      "product": "DataGrip",
+      "title": "DataGrip Query Plan 결과 뷰어",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "package.json",
+          "symbol": "rocketbrain.sql.explainMenu"
+        },
+        "surface": {
+          "file": "src/ui/results.js",
+          "symbol": "renderQueryPlan"
+        },
+        "result": {
+          "file": "src/db/explain-plan-graphics.js",
+          "symbol": "planDiagramHtml"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "bounded",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Raw menu customization, complete Diagram controls and cost metrics outside reported MySQL/MariaDB values.",
+      "unverified": "Editor dropdown placement and installed Query Plan tabs, cancellation and saved state.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "On the same public SELECT and DML SQL, open Explain/Analyse/Raw, cancel Analyse once, then inspect Operations Tree/Raw/Diagram/Flame Graph and close/reopen a plan. Repeat in DataGrip and Rocketbrain; compare server plan, client tab, controls and preserved SQL."
+    },
+    {
+      "id": "P0-SCREEN-016",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Git·Commit 도구창",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "gitLogContainer"
+        },
+        "surface": {
+          "file": "src/vcs/git-tool-windows-vscode.js",
+          "symbol": "registerGitToolWindows"
+        },
+        "result": {
+          "file": "src/vcs/git-tool-window-model.js",
+          "symbol": "commitStaged"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "partial",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Graph lanes, full filters, hunk/changelist commit, push review and commit checks.",
+      "unverified": "Installed Git/Commit panels, shortcuts and remote/error behavior.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same owned Git fixture with two changed files, use Alt+9/Alt+0 and Ctrl+K, filter Log, select one file/hunk, open diff, cancel Push, then commit locally. Repeat in IDEA and Rocketbrain; compare commit hash, selected content, Log and retained panel state."
+    },
+    {
+      "id": "P0-SCREEN-017",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ 테스트 실행 결과 UI",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "src/extension.js",
+          "symbol": "registerTestResultsView"
+        },
+        "surface": {
+          "file": "src/java/test-results-vscode.js",
+          "symbol": "registerTestResultsView"
+        },
+        "result": {
+          "file": "src/java/test-results-model.js",
+          "symbol": "createTestResultsStore"
+        }
+      },
+      "sourceGates": {
+        "entry": "partial",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "partial",
+        "success": "bounded",
+        "restart": "absent"
+      },
+      "missingOrBounded": "Coverage result pane, automatic rerun and full Test Runner Settings; console attribution is limited to runner events.",
+      "unverified": "Installed JUnit/TestNG failure layout, test navigation and history persistence.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same public JUnit/TestNG fixture, run a passing and failing test from gutter, inspect tree/console/expected-actual, F4 to failure, rerun failed, Stop another run and reopen. Repeat in IDEA and Rocketbrain; compare per-test output, history and coverage pane."
+    },
+    {
+      "id": "P0-SCREEN-018",
+      "product": "DataGrip",
+      "title": "DataGrip 데이터 가져오기·내보내기",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "src/results.js",
+          "symbol": "import-xlsx"
+        },
+        "surface": {
+          "file": "src/ui/results.js",
+          "symbol": "renderBulk"
+        },
+        "result": {
+          "file": "src/db/import-stream-vscode.js",
+          "symbol": "registerStreamImports"
+        }
+      },
+      "sourceGates": {
+        "entry": "partial",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "partial",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Explorer/drag import entries and unified mapping/export scope/extractor dialog.",
+      "unverified": "Installed CSV/XLSX mapping, cancellation, file/clipboard/server results and settings persistence.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "With the same public CSV and keyed table, import via table context and drag, map a changed column then Cancel/Apply, export selected rows as CSV/XLSX with header/NULL choices. Repeat in DataGrip and Rocketbrain; compare dialog, server rows and exported bytes."
+    },
+    {
+      "id": "P0-SCREEN-019",
+      "product": "DataGrip",
+      "title": "DataGrip 스키마 개체 편집기",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "src/db/schema-designer-vscode.js",
+          "symbol": "rocketbrain.schema.createTable"
+        },
+        "surface": {
+          "file": "src/db/schema-designer-vscode.js",
+          "symbol": "designerHtml"
+        },
+        "result": {
+          "file": "src/db/schema-designer-vscode.js",
+          "symbol": "applyDesigner"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Complete object-specific editors, tab structure and result refresh after DDL.",
+      "unverified": "Installed Table editor Apply/Cancel/error and schema synchronization.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "On the same public DB schema, open New Table and Modify Table, add column/PK/index/FK, view SQL Preview, Cancel once and Apply once. Repeat in DataGrip and Rocketbrain; compare final server DDL, Explorer nodes, open data tab and error recovery."
+    },
+    {
+      "id": "P0-SCREEN-020",
+      "product": "DataGrip",
+      "title": "DataGrip Database 설정·Keymap",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openSettingsDialog"
+        },
+        "surface": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderKeymapPage"
+        },
+        "result": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "keybindingEditing.addKeybinding"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "partial",
+        "success": "partial",
+        "restart": "bounded"
+      },
+      "missingOrBounded": "Named JetBrains keymap schemes, inherited mappings, mouse gestures and complete action coverage.",
+      "unverified": "Installed Settings/Keymap hierarchy, custom shortcut conflict and restart behavior.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In DataGrip mode, open Ctrl+Alt+S and grid Data View Settings, change result location/page size, search a Keymap action, add a conflicting two-stroke shortcut, Cancel then Apply and restart. Repeat in DataGrip and Rocketbrain; compare scheme controls, conflict, actual key action and scope."
+    },
+    {
+      "id": "P0-SCREEN-021",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Spring Boot 실행·Services 화면",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "toolWindow('Services'"
+        },
+        "surface": {
+          "file": "src/java/run-tools.js",
+          "symbol": "registerJavaRunTools"
+        },
+        "result": {
+          "file": "src/java/run-tools.js",
+          "symbol": "linkRuntime"
+        }
+      },
+      "sourceGates": {
+        "entry": "partial",
+        "enablement": "bounded",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "partial",
+        "success": "bounded",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Cross-OS/container and ambiguous multi-Actuator targeting, source navigation and reference Services layout.",
+      "unverified": "Installed PID-matched Spring service Run/Debug/Stop, stale session and pane results.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "Launch the same owned local Spring Boot app with Actuator, open Services via Alt+8, inspect Beans/Health/Mappings/Environment, navigate from a Bean, Stop/Rerun and compare PID. Repeat in IDEA and Rocketbrain; compare service identity, errors and retained tree."
+    },
+    {
+      "id": "P0-SCREEN-022",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Git 충돌·Merge 화면",
+      "sourceStatus": "partial",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "rocketbrain.desktop.resolveGitConflicts"
+        },
+        "surface": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openGitConflicts"
+        },
+        "result": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "git.openMergeEditor"
+        }
+      },
+      "sourceGates": {
+        "entry": "partial",
+        "enablement": "partial",
+        "surface": "host",
+        "inputCancel": "partial",
+        "error": "host",
+        "success": "host",
+        "restart": "host"
+      },
+      "missingOrBounded": "Automatic conflict prompt, IntelliJ merge controls and guarded Abort/index outcome.",
+      "unverified": "Installed merge editor, save/cancel/reentry and Git index result.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "In the same owned two-branch text conflict, merge, close the conflict dialog, reopen from Commit, accept one side then Cancel, reopen and Apply, inspect index; repeat on a fresh conflict and Abort. Repeat in IDEA and Rocketbrain; compare file bytes and Git state."
+    },
+    {
+      "id": "P0-SCREEN-023",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Project Structure 대화창",
+      "sourceStatus": "present-bounded",
+      "source": {
+        "entry": {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openProjectStructure"
+        },
+        "surface": {
+          "file": "src/java/project-structure-vscode.js",
+          "symbol": "publicProject"
+        },
+        "result": {
+          "file": "src/java/project-structure-vscode.js",
+          "symbol": "apply"
+        }
+      },
+      "sourceGates": {
+        "entry": "bounded",
+        "enablement": "partial",
+        "surface": "partial",
+        "inputCancel": "partial",
+        "error": "bounded",
+        "success": "partial",
+        "restart": "partial"
+      },
+      "missingOrBounded": "Editable dependency order/scope/export, SDK/library/facet/artifact operations and build-model synchronization.",
+      "unverified": "Installed Project Structure tabs, Apply/Cancel and project/tree/compiler result.",
+      "pairedInstalled": "not-observed",
+      "nextSameInputInstalledCheck": "With the same public multi-module Maven/Gradle fixture, open Ctrl+Alt+Shift+S, inspect Project/Modules/Dependencies/Libraries/Facets/Artifacts, change one source root then Cancel/Apply and reopen. Repeat in IDEA and Rocketbrain; compare enabled editors, model, tree and build result."
+    }
+  ]
+}
