@@ -616,7 +616,26 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
-   schemaCatalog,database
+   schemaCatalog,database,
+   async connectSaved({id,revision,engine,credential}){
+    trusted();
+    const adapter={postgresql:jdbc?.dialogAdapter,sqlserver:sqlServerAdapter,
+     oracle:oracleAdapter,clickhouse:clickhouseAdapter}[engine];
+    if(!adapter?.list().some(row=>row.id===id&&row.revision===revision))
+     throw Error('The saved data source changed before connecting. Reopen it.');
+    const connected=await adapter.openSaved({id,revision,password:credential?.password});
+    trusted();
+    if(!adapter.list().some(row=>row.id===id&&row.revision===revision))
+     throw Error('The saved data source changed while connecting. Reopen it.');
+    if(engine==='postgresql'){
+     await vscode.commands.executeCommand('setContext','rocketbrain.jdbcConnected',Boolean(jdbc?.active?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlPlans',Boolean(jdbc?.supportsPostgreSqlPlans?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlMeasurements',Boolean(jdbc?.supportsPostgreSqlMeasurements?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlGrid',Boolean(jdbc?.supportsPostgreSqlGrid?.()));
+    }
+    database.refreshDatabaseExplorer?.();
+    return connected;
+   }
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};

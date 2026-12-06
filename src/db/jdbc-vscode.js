@@ -414,6 +414,21 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       database?.refreshDatabaseExplorer();
       return this.list().find(row => row.id === saved.id);
     },
+    async openSaved({ id, revision, password }) {
+      const row = this.list().find(item => item.id === id && item.revision === revision);
+      if (!row) throw dialogError('The PostgreSQL data source changed. Reopen it.');
+      const credential = typeof password === 'string' ? password : await passwordStore.read(id);
+      if (typeof credential !== 'string') throw dialogError('Enter the PostgreSQL password to connect.');
+      const catalog = await api.open(id, { url: '', user: row.profile.user, password: credential });
+      if (!this.list().some(item => item.id === id && item.revision === revision)) {
+        if (api.active()?.id === id) api.close();
+        throw dialogError('The PostgreSQL data source changed while connecting. Reopen it.');
+      }
+      try { await passwordStore.rememberForConnection(id, credential); }
+      catch (error) { if (api.active()?.id === id) api.close(); throw error; }
+      database?.refreshDatabaseExplorer();
+      return catalog;
+    },
     async remove({ id, expectedRevision }) {
       const existing = this.list().find(row => row.id === id);
       if (!existing || existing.revision !== expectedRevision) throw dialogError('The PostgreSQL source changed. Reopen it.');

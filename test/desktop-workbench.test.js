@@ -13059,7 +13059,10 @@ test('SQL Server Default dialog places host, authentication, database and local 
       return { sessionId: 'sqlserver-central-session', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) {
-      if (request.action === 'apply' || request.action === 'ok') assert.equal(Object.keys(request.credentialsById).length, 0);
+      if (request.action === 'apply' || request.action === 'ok') {
+        assert.equal(Object.keys(request.credentialsById).length, 1);
+        assert.equal(request.credentialsById[session.snapshot().selectedId].password, 'one-time');
+      }
       return session.dispatch(request);
     },
     'rocketbrain.connections.sqlServerPickDriverJar'() { return 'C:\\drivers\\mssql-jdbc.jar'; }

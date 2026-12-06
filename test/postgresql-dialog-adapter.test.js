@@ -67,6 +67,20 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(saved.profiles[0].postgresql.connectionType, 'url-only');
   assert.equal(saved.profiles[0].postgresql.port, 5433);
   assert.equal(JSON.stringify(saved).includes('password'), false);
+  const openCalls = [];
+  api.open = async (profileId, credential) => {
+    openCalls.push({ profileId, credential });
+    return { connection: { product: 'PostgreSQL', catalog: 'reports' }, objects: [] };
+  };
+  await assert.rejects(adapter.openSaved({ id: urlOnly.id, revision: original.revision,
+    password: 'temporary' }), /changed/);
+  await assert.rejects(adapter.openSaved({ id: urlOnly.id, revision: urlOnly.revision }), /Enter the PostgreSQL password/);
+  const opened = await adapter.openSaved({ id: urlOnly.id, revision: urlOnly.revision,
+    password: 'temporary' });
+  assert.equal(opened.connection.catalog, 'reports');
+  assert.deepEqual(openCalls, [{ profileId: urlOnly.id,
+    credential: { url: '', user: 'reader', password: 'temporary' } }]);
+  assert.equal(JSON.stringify(saved).includes('temporary'), false);
   api.active = () => ({ id: urlOnly.id, name: 'Warehouse' });
   api.catalog = () => ({ objects: [
     { catalog: 'reports', schema: 'public', name: 'events', kind: 'TABLE' },

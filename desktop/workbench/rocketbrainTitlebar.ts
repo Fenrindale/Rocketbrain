@@ -494,7 +494,9 @@ interface DataSourceDialogState {
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	customJdbcRouteAvailable?: boolean;
 	clipboardImport?: boolean;
-	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
+	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean;
+		connected?: boolean; connectionFailed?: boolean } | null;
+	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
 	pendingRemovals?: string[];
@@ -3288,7 +3290,7 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (!['sqlserver', 'oracle', 'custom-jdbc'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
+					if (state?.dataSources.find(row => row.id === id)?.engine !== 'custom-jdbc')
 						credentialsById[id] = { password };
 				}
 			}
@@ -3298,7 +3300,13 @@ class RocketbrainWorkbench {
 					(action === 'apply' || action === 'ok') ? { credentialsById, sessionModeApplyById } : details);
 				if (action === 'driverTest') driverTestPassword = '';
 				if (action === 'apply' || action === 'ok') {
-					for (const id of [...passwords.keys()]) if (!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
+					const pending = state?.pendingConnection;
+					if (pending && pending.draftId !== pending.id && passwords.has(pending.draftId)) {
+						passwords.set(pending.id, passwords.get(pending.draftId)!);
+						passwords.delete(pending.draftId);
+					}
+					for (const id of [...passwords.keys()]) if (id !== pending?.id &&
+						!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
 				}
 			} finally {
 				busy = false;
@@ -4663,6 +4671,7 @@ class RocketbrainWorkbench {
 			sidebar.append(problemPane);
 			status.textContent = localError || state.problem?.message || state.selected?.problems[0]?.message ||
 				state.selectedDriver?.test?.problem?.message ||
+				(state.lastApply?.connected ? 'Connected and loaded database objects.' : '') ||
 				(state.selectedDriver?.test?.ok ? 'Verified JDBC connection' : '') ||
 				(state.selected?.test?.ok ? `Verified ${state.selected.test.database || ''} · ${state.selected.test.serverVersion || ''}` :
 					state.restricted ? 'Trust this project before managing data sources.' : '');
