@@ -173,6 +173,7 @@ function publicPath(name) {
       name === 'scripts/augment-idea-view-customization-20261202.mjs' ||
       name === 'scripts/check-reference-census.mjs' ||
       name === 'scripts/build-datagrip-75-flow-map-158.mjs' ||
+      name === 'scripts/build-idea-124-flow-map-151.mjs' ||
       name === 'scripts/audit-java-definition-package.cjs' ||
       name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
       name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||
