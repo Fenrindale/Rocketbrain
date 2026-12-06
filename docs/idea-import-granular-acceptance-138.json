@@ -185,8 +185,8 @@
       "expected": "The actual importer process uses the selected JDK/VM options, independently of the Maven Runner JRE",
       "cancelOrError": "Cancel retains prior importer settings; invalid JDK or VM option blocks import with a reviewable error",
       "repeat": "Reopen settings and repeat import to verify the same effective JVM",
-      "sourcePaths": ["desktop/workbench/rocketbrainSettingsCatalog.ts", "src/java/project-import-vscode.js", "src/java/runtime.js"],
-      "sourceAssessment": "known-gap: project and Runner JDK exist; no importer-only JDK/VM selection or observed effective importer process"
+      "sourcePaths": ["desktop/workbench/rocketbrainSettingsCatalog.ts", "desktop/workbench/rocketbrainTitlebar.ts", "src/java/maven-importer-runtime.js", "src/java/index.js", "src/java/runtime.js"],
+      "sourceAssessment": "partial: Settings stages and validates importer JDK/VM choices; selected values launch the actual JDT/m2e process and a public five-module Maven reactor passed headless definition navigation. JDT embeds m2e in the language server JVM, so importer and editor engine still share one JVM. No separate importer-only process, installed-screen Apply/Cancel or repeat/reopen acceptance yet."
     },
     {
       "id": "IMPX-138-016", "parent": "IMP-026", "priority": "P0",

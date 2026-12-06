@@ -81,6 +81,8 @@
     "onCommand:rocketbrain.java.projectStructure.open",
     "onCommand:rocketbrain.java.projectStructure.pickSourceRoot",
     "onCommand:rocketbrain.java.projectStructure.apply",
+    "onCommand:rocketbrain.java.validateMavenImporterRuntime",
+    "onCommand:rocketbrain.java.applyMavenImporterRuntime",
     "onCommand:rocketbrain.cloneDefaultParent",
     "onCommand:rocketbrain.pickCloneDestination",
     "onCommand:rocketbrain.openClonedProject",
@@ -4500,6 +4502,25 @@
           "default": "",
           "scope": "window",
           "description": "Optional absolute path to an independent JDK for Maven goals. Leave blank to use the imported project's JDK. This does not change the JDT Maven importer."
+        },
+        "rocketbrain.java.maven.importerJdkSource": {
+          "type": "string",
+          "enum": ["engine", "project-default", "environment", "custom"],
+          "default": "engine",
+          "scope": "window",
+          "description": "JDK source for JDT's embedded Maven importer. JDT runs m2e inside the language server JVM, so this also changes the Java language server JDK. JDK 25 or newer is required."
+        },
+        "rocketbrain.java.maven.importerJavaHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Absolute JDK 25+ path used when Maven importer JDK source is Custom. This also starts the JDT language server, not Maven Runner goals."
+        },
+        "rocketbrain.java.maven.importerVmOptions": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "Supported JVM memory and -D options for JDT's embedded Maven importer. These also affect the Java language server. Leave blank for the default 1 GiB JDT heap."
         },
         "rocketbrain.java.maven.showSettingsDialogForNewProjects": {
           "type": "boolean",

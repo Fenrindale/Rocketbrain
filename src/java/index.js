@@ -4,6 +4,7 @@ const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
+const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
 const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
 const { isRocketbrainDesktop } = require('../workspace-mode');
@@ -296,8 +297,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         userSettings: config.get('maven.userSettings', ''),
         localRepository: mavenLocalRepository, storagePath: index.storage
       });
+      const importer = resolveMavenImporterRuntime({
+        source: config.get('maven.importerJdkSource', 'engine'),
+        customJavaHome: config.get('maven.importerJavaHome', ''),
+        vmOptions: config.get('maven.importerVmOptions', ''),
+        engineJavaHome: javaHome, projectJdks: config.get('projectJdks', [])
+      });
       const launch = resolveLaunch({
-        serverPath,javaHome,debugBundlePath:bundle,
+        serverPath,javaHome:importer.javaHome,vmOptions:importer.vmOptions,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
         gradleUserHome:config.get('gradleUserHome',''),
@@ -306,8 +313,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
           gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
           gradleUserHome:config.get('gradleUserHome',''),
-          mavenUserSettings,mavenLocalRepository}
+          mavenUserSettings,mavenLocalRepository,
+          mavenImporterJdkSource:config.get('maven.importerJdkSource', 'engine'),
+          mavenImporterJavaHome:importer.javaHome,
+          mavenImporterVmOptions:importer.vmOptions}
       });
+      output.appendLine('Maven import uses the JDT language server JVM; importer JDK and VM options also affect that server.');
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
         gradleImportHome:config.get('gradleImportHome',''),
@@ -983,11 +994,90 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.configureNullChecks',()=>{
     return configureNullChecks(vscode).catch(error=>{void vscode.window.showErrorMessage(error.message);});
   }));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.validateMavenImporterRuntime', values => {
+    try {
+      const { javaHome } = enginePaths();
+      if (!javaHome) throw Error('Configure the Java engine before choosing a Maven importer JDK.');
+      const runtime = resolveMavenImporterRuntime({
+        source: values?.['rocketbrain.java.maven.importerJdkSource'] ?? config().get('maven.importerJdkSource', 'engine'),
+        customJavaHome: values?.['rocketbrain.java.maven.importerJavaHome'] ?? config().get('maven.importerJavaHome', ''),
+        vmOptions: values?.['rocketbrain.java.maven.importerVmOptions'] ?? config().get('maven.importerVmOptions', ''),
+        engineJavaHome: javaHome, projectJdks: config().get('projectJdks', [])
+      });
+      return { ok: true, javaHome: runtime.javaHome, coupledToLanguageServer: true };
+    } catch (error) { return { ok: false, error: error.message }; }
+  }));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.applyMavenImporterRuntime', async changes => {
+    const allowed = new Set(['maven.importerJdkSource', 'maven.importerJavaHome', 'maven.importerVmOptions']);
+    if (!Array.isArray(changes) || !changes.length || changes.length > allowed.size) {
+      throw Error('Choose Maven importer settings to apply.');
+    }
+    const next = {
+      'rocketbrain.java.maven.importerJdkSource': config().get('maven.importerJdkSource', 'engine'),
+      'rocketbrain.java.maven.importerJavaHome': config().get('maven.importerJavaHome', ''),
+      'rocketbrain.java.maven.importerVmOptions': config().get('maven.importerVmOptions', '')
+    };
+    const entries = [], seen = new Set();
+    for (const change of changes) {
+      const key = String(change?.key || '');
+      const short = key.startsWith('rocketbrain.java.') ? key.slice('rocketbrain.java.'.length) : '';
+      if (!allowed.has(short) || seen.has(short) || typeof change.value !== 'string' ||
+          ![vscode.ConfigurationTarget.Global, vscode.ConfigurationTarget.Workspace].includes(change.target)) {
+        throw Error('Unexpected Maven importer setting or target.');
+      }
+      seen.add(short);
+      const inspected = config().inspect(short);
+      const previous = change.target === vscode.ConfigurationTarget.Global
+        ? inspected?.globalValue : inspected?.workspaceValue;
+      entries.push({ short, value: change.value, target: change.target, previous });
+      next[key] = change.value;
+    }
+    const { javaHome } = enginePaths();
+    if (!javaHome) throw Error('Configure the Java engine before choosing a Maven importer JDK.');
+    resolveMavenImporterRuntime({ source: next['rocketbrain.java.maven.importerJdkSource'],
+      customJavaHome: next['rocketbrain.java.maven.importerJavaHome'],
+      vmOptions: next['rocketbrain.java.maven.importerVmOptions'],
+      engineJavaHome: javaHome, projectJdks: config().get('projectJdks', []) });
+    const applied = [];
+    configuring = true;
+    try {
+      for (const entry of entries) {
+        await config().update(entry.short, entry.value, entry.target);
+        applied.push(entry);
+      }
+    } catch (error) {
+      const restoreErrors = [];
+      for (const entry of applied.reverse()) {
+        try { await config().update(entry.short, entry.previous, entry.target); }
+        catch (restoreError) { restoreErrors.push(restoreError); }
+      }
+      if (restoreErrors.length) throw new AggregateError([error, ...restoreErrors],
+        'Maven importer settings could not be applied or fully restored.');
+      throw error;
+    } finally { configuring = false; }
+    try { await reloadSetup(); }
+    catch (error) {
+      const restoreErrors = [];
+      configuring = true;
+      try {
+        for (const entry of entries.reverse()) {
+          try { await config().update(entry.short, entry.previous, entry.target); }
+          catch (restoreError) { restoreErrors.push(restoreError); }
+        }
+      } finally { configuring = false; }
+      try { await reloadSetup(); }
+      catch (restoreError) { restoreErrors.push(restoreError); }
+      throw new AggregateError([error, ...restoreErrors], restoreErrors.length
+        ? 'Maven importer JDK failed and the prior Java engine could not be fully restored.'
+        : 'Maven importer JDK failed; prior settings and Java engine were restored.');
+    }
+    return { applied: entries.length };
+  }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository',
+    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository', 'maven.importerJdkSource', 'maven.importerJavaHome', 'maven.importerVmOptions',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
     if (configuring || !restartSettings.some(key => event.affectsConfiguration(`rocketbrain.java.${key}`))) return;
     setup?.refresh();

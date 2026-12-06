@@ -1,0 +1,90 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { resolveMavenImporterRuntime, parseMavenImporterVmOptions } =
+  require('../src/java/maven-importer-runtime');
+const { resolveLaunch } = require('../src/java/runtime');
+const { createFixtureSet } = require('../scripts/create-public-import-fixtures');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-importer-runtime-'));
+  t.after(() => {
+    assert.equal(path.dirname(root), os.tmpdir());
+    assert.match(path.basename(root), /^rb-importer-runtime-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const jdk = name => {
+    const home = path.join(root, name);
+    fs.mkdirSync(path.join(home, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'release'), 'JAVA_VERSION="25.0.1"\nIMPLEMENTOR="Eclipse Adoptium"\n');
+    fs.writeFileSync(path.join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'), 'fixture');
+    return home;
+  };
+  return { root, jdk };
+}
+
+test('importer selection is independent of project and Runner JDK choices', t => {
+  const f = fixture(t), engine = f.jdk('engine'), project = f.jdk('project'), custom = f.jdk('custom');
+  const projectJdks = [{ name: 'JavaSE-25', path: project, default: true }];
+  assert.equal(resolveMavenImporterRuntime({ engineJavaHome: engine,
+    projectJdks, source: 'engine' }).javaHome, engine);
+  assert.equal(resolveMavenImporterRuntime({ engineJavaHome: engine,
+    projectJdks, source: 'project-default' }).javaHome, project);
+  assert.equal(resolveMavenImporterRuntime({ engineJavaHome: engine,
+    projectJdks, source: 'environment', environment: { JAVA_HOME: custom } }).javaHome, custom);
+  assert.equal(resolveMavenImporterRuntime({ engineJavaHome: engine,
+    projectJdks, source: 'custom', customJavaHome: custom }).javaHome, custom);
+  assert.throws(() => resolveMavenImporterRuntime({ engineJavaHome: engine,
+    projectJdks: [], source: 'project-default' }), /exactly one default/);
+  assert.throws(() => resolveMavenImporterRuntime({ engineJavaHome: engine,
+    source: 'environment', environment: {} }), /JAVA_HOME/);
+  assert.throws(() => resolveMavenImporterRuntime({ engineJavaHome: engine,
+    source: 'custom', customJavaHome: path.join(f.root, 'missing') }), /ENOENT|not found/);
+});
+
+test('unsupported JDK and VM options block before JDT launch', t => {
+  const f = fixture(t), engine = f.jdk('engine');
+  const old = f.jdk('old');
+  fs.writeFileSync(path.join(old, 'release'), 'JAVA_VERSION="17.0.12"\n');
+  assert.throws(() => resolveMavenImporterRuntime({ engineJavaHome: engine,
+    source: 'custom', customJavaHome: old }), /JDK 25 or newer/);
+  assert.deepEqual(parseMavenImporterVmOptions('-Xmx768m -Xms256m -Dspring.profiles.active="dev local"'),
+    ['-Xmx768m', '-Xms256m', '-Dspring.profiles.active=dev local']);
+  for (const options of ['-javaagent:evil.jar', '-Declipse.application=other', '-Xmx512m -Xmx1G',
+    '-Djava.home=/tmp', '-Dtest=ok\n-Dother=bad', '-Xmx', '"-Dfoo=unclosed',
+    '-Xmx0g', '-Xms2g -Xmx1g']) {
+    assert.throws(() => parseMavenImporterVmOptions(options),
+      /unsupported|duplicate|one bounded line|unmatched|between 1 MiB|initial heap/);
+  }
+});
+
+test('public Maven reactor JDT launch uses selected importer JVM and options', t => {
+  const f = fixture(t), engine = f.jdk('engine'), importer = f.jdk('importer');
+  const fixtureRoot = path.join(f.root, 'public', 'inputs');
+  createFixtureSet(fixtureRoot);
+  assert.equal(fs.existsSync(path.join(fixtureRoot, 'maven-reactor', 'reference', 'reactor', 'pom.xml')), true);
+  const server = path.join(f.root, 'jdt');
+  fs.mkdirSync(path.join(server, 'plugins'), { recursive: true });
+  fs.mkdirSync(path.join(server, process.platform === 'win32' ? 'config_win' :
+    process.platform === 'darwin' ? 'config_mac' : 'config_linux' + (process.arch === 'arm64' ? '_arm' : '')),
+  { recursive: true });
+  const config = process.platform === 'win32' ? 'config_win' :
+    process.platform === 'darwin' ? 'config_mac' : 'config_linux' + (process.arch === 'arm64' ? '_arm' : '');
+  fs.writeFileSync(path.join(server, config, 'config.ini'), 'fixture');
+  fs.writeFileSync(path.join(server, 'plugins', 'org.eclipse.equinox.launcher_1.0.0.jar'), 'fixture');
+  fs.writeFileSync(path.join(server, 'plugins', 'org.eclipse.jdt.ls.core_1.0.0.jar'), 'fixture');
+  const selected = resolveMavenImporterRuntime({ engineJavaHome: engine,
+    source: 'custom', customJavaHome: importer, vmOptions: '-Xmx768m -Dspring.profiles.active=dev' });
+  const launch = resolveLaunch({ serverPath: server, javaHome: selected.javaHome,
+    vmOptions: selected.vmOptions, storagePath: path.join(f.root, 'storage') });
+  assert.equal(launch.command, selected.command);
+  assert.equal(launch.options.env.JAVA_HOME, importer);
+  assert.ok(launch.args.includes('-Xmx768m'));
+  assert.ok(launch.args.includes('-Dspring.profiles.active=dev'));
+  assert.equal(launch.args.includes('-Xmx1G'), false);
+  assert.equal(selected.coupledToLanguageServer, true);
+});

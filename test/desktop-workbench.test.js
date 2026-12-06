@@ -949,6 +949,61 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   action('Cancel').click();
 });
 
+test('Maven Importing stages JDK and VM options, rejects invalid values, and applies them together', async () => {
+  const keys = ['rocketbrain.java.maven.importerJdkSource',
+    'rocketbrain.java.maven.importerJavaHome', 'rocketbrain.java.maven.importerVmOptions'];
+  const values = new Map([[keys[0], 'engine'], [keys[1], ''], [keys[2], '']]);
+  const validated = [], applied = [];
+  let valid = false;
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    configurationService: {
+      keys: () => ({ default: keys }),
+      inspect: key => ({ defaultValue: values.get(key), userValue: values.get(key) }),
+      getValue: key => values.get(key),
+      async updateValue() { throw Error('Importer settings must use the batch command.'); },
+    },
+    externalCommands: {
+      'rocketbrain.java.validateMavenImporterRuntime': value => {
+        validated.push(value); return valid ? { ok: true } : { ok: false, error: 'Unsupported JDK' };
+      },
+      'rocketbrain.java.applyMavenImporterRuntime': changes => {
+        applied.push(changes);
+        for (const row of changes) values.set(row.key, row.value);
+        return { applied: changes.length };
+      },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog',
+    { page: 'build-tools-maven-importing' });
+  assert.ok(dialog());
+  field('JDK for importer').value = 'custom'; field('JDK for importer').listeners.get('change')();
+  field('Custom JDK path').value = 'C:\\JDK25'; field('Custom JDK path').listeners.get('input')();
+  field('VM options for importer').value = '-Xmx768m'; field('VM options for importer').listeners.get('input')();
+  button('Cancel').click();
+  assert.equal(applied.length, 0);
+  assert.equal(values.get(keys[0]), 'engine');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog',
+    { page: 'build-tools-maven-importing' });
+  field('JDK for importer').value = 'custom'; field('JDK for importer').listeners.get('change')();
+  field('Custom JDK path').value = 'C:\\JDK25'; field('Custom JDK path').listeners.get('input')();
+  field('VM options for importer').value = '-Xmx768m'; field('VM options for importer').listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(applied.length, 0);
+  assert.equal(validated.at(-1)[keys[0]], 'custom');
+  valid = true;
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(applied.length, 1);
+  assert.deepEqual(Array.from(applied[0], row => row.key), keys);
+  assert.equal(values.get(keys[0]), 'custom');
+  assert.equal(values.get(keys[1]), 'C:\\JDK25');
+  assert.equal(values.get(keys[2]), '-Xmx768m');
+  button('Cancel').click();
+});
+
 test('Desktop Updates settings appear in the System Settings tree, stage changes, and route manual checks', async () => {
   const writes = [], checks = [];
   const defaults = new Map([

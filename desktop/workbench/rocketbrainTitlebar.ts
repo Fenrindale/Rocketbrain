@@ -16280,6 +16280,26 @@ class RocketbrainWorkbench {
 					updateFooter(); return false;
 				}
 			}
+			const importerSettingKeys = ['rocketbrain.java.maven.importerJdkSource',
+				'rocketbrain.java.maven.importerJavaHome', 'rocketbrain.java.maven.importerVmOptions'];
+			if ([...drafts.values()].some(draft => importerSettingKeys.includes(draft.field.key))) {
+				const values: Record<string, unknown> = {};
+				for (const key of importerSettingKeys) values[key] = configuration.getValue(key);
+				for (const draft of drafts.values()) {
+					if (importerSettingKeys.includes(draft.field.key)) values[draft.field.key] = draft.value;
+				}
+				try {
+					const result = await this.commands.executeCommand<{ ok?: boolean; error?: string }>(
+						'rocketbrain.java.validateMavenImporterRuntime', values);
+					if (result?.ok !== true) {
+						message = result?.error || 'Maven importer runtime could not be validated.';
+						updateFooter(); return false;
+					}
+				} catch (error) {
+					message = `Maven importer runtime: ${String(error)}`;
+					updateFooter(); return false;
+				}
+			}
 			for (const draft of drafts.values()) {
 				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
 					const parent = String(draft.value).trim();
@@ -16320,6 +16340,19 @@ class RocketbrainWorkbench {
 			}
 			busy = true; message = 'Applying changes…'; updateFooter();
 			let applied = 0, failed = 0, pluginApplied = 0;
+			const importerDrafts = [...drafts].filter(([, draft]) => importerSettingKeys.includes(draft.field.key));
+			if (importerDrafts.length) {
+				try {
+					await this.commands.executeCommand('rocketbrain.java.applyMavenImporterRuntime',
+						importerDrafts.map(([, draft]) => ({ key: draft.field.key,
+							value: String(draft.value), target: draft.target })));
+					for (const [id] of importerDrafts) drafts.delete(id);
+					applied += importerDrafts.length;
+				} catch (error) {
+					busy = false; message = `Maven importer runtime: ${String(error)}`;
+					updateFooter(); return false;
+				}
+			}
 			for (const [id, draft] of [...drafts]) {
 				try {
 					const value = draft.field.toggleValues

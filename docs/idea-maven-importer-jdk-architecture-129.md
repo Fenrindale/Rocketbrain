@@ -8,7 +8,13 @@ Rocketbrain의 Java 서버는 [`src/java/index.js`](../src/java/index.js)의 `st
 
 공개 [JDT LS MavenProjectImporter](https://github.com/eclipse-jdtls/eclipse.jdt.ls/blob/main/org.eclipse.jdt.ls.core/src/org/eclipse/jdt/ls/core/internal/managers/MavenProjectImporter.java)는 서버 안에서 m2e의 `MavenPlugin.getMavenModelManager()`와 `IProjectConfigurationManager.importProjects()`를 호출한다. [m2e 유지관리자 설명](https://github.com/eclipse-m2e/m2e-core/issues/1913)은 기본/증분 빌드가 fork되지 않아 Eclipse 프로세스 JRE를 쓴다고 명시한다. 공개 [vscode-java 설정 명세](https://github.com/redhat-developer/vscode-java/blob/main/package.json)에는 Gradle 가져오기용 별도 JDK 설정이 있지만 Maven importer JVM 선택 키는 확인되지 않는다. 이 근거로 현재 Rocketbrain의 JDT/m2e 가져오기에 별도 JVM을 지정하는 검증된 경로는 없다.
 
-따라서 Runner JRE, JDT LS 실행 JDK, 또는 별도의 Maven CLI 사전 실행을 `JDK for importer`로 표시하지 않는다. CLI 사전 실행은 JDT가 실제 사용하는 Maven 모델과 클래스패스를 바꾼다는 증거가 없다. 해당 요구사항은 **미구현**이고, 원본·Rocketbrain 설치본 동일 입력 수락은 **0**이다.
+따라서 Runner JRE 또는 별도의 Maven CLI 사전 실행을 `JDK for importer`로 표시하지 않는다. CLI 사전 실행은 JDT가 실제 사용하는 Maven 모델과 클래스패스를 바꾼다는 증거가 없다.
+
+## 2026-12-06 중간 구현
+
+`Build Tools > Maven > Importing` 페이지는 JDK 출처와 VM 옵션을 Stage/Apply/Cancel 흐름에 연결한다. Apply 전에 설정값을 검증하며, 선택한 JDK와 제한된 JVM 옵션은 실제 JDT LS 실행 인자에 전달된다. JDT의 m2e importer가 그 JVM 안에서 Maven 모델을 구성하므로 Maven Runner JRE와 프로젝트 JDK 선택과는 분리된다. 지원되지 않는 JDK(이 JDT 배포본의 경우 25 미만)나 VM 옵션은 거부한다. 공개 다섯 모듈 Maven 리액터를 선택한 인자로 실행한 실제 JDT에서 프로젝트 탐색과 선언 이동을 검증했다.
+
+이 단계는 **부분 구현**이다. 선택한 JVM은 언어 서버와 importer가 공유하며, IDEA와 같은 importer 전용 프로세스는 없다. Windows 설치본의 Apply/Cancel/재시작과 원본 IDEA 동일 입력 비교는 수행하지 않았다. 기존 `IMPX-138-015`의 완전 수락 및 후속 별도 프로세스 설계는 여전히 열려 있다.
 
 ## 독립 구현에 필요한 구조
 

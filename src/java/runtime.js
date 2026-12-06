@@ -15,9 +15,11 @@ function absoluteDirectory(value, label) {
   return resolved;
 }
 
-function jdtLaunchArguments({ launcher, configuration, data, javaAgent }) {
+function jdtLaunchArguments({ launcher, configuration, data, javaAgent, vmOptions = [] }) {
+  if (!Array.isArray(vmOptions)) throw Error('JDT VM options must be a validated list.');
   return ['-Declipse.application=org.eclipse.jdt.ls.core.id1', '-Dosgi.bundles.defaultStartLevel=4',
-    '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING', '-Xmx1G',
+    '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING',
+    ...(!vmOptions.some(option => /^-Xmx/u.test(option)) ? ['-Xmx1G'] : []), ...vmOptions,
     '--add-modules=ALL-SYSTEM', '--add-opens', 'java.base/java.util=ALL-UNNAMED',
     '--add-opens', 'java.base/java.lang=ALL-UNNAMED', ...(javaAgent ? ['-javaagent:' + javaAgent] : []),
     '-jar', launcher, '-configuration', configuration, '-data', data];
@@ -86,7 +88,8 @@ function resolveLaunch(options) {
   for (const key of ['CLIENT_PORT', 'CLIENT_HOST', 'CLIENT_PIPE', 'SERVER_PORT', 'SERVER_HOST']) delete env[key];
   return {
     command,
-    args: jdtLaunchArguments({ launcher: path.join(plugins, launcher), configuration, data, javaAgent: lombok?.file }),
+    args: jdtLaunchArguments({ launcher: path.join(plugins, launcher), configuration, data,
+      javaAgent: lombok?.file, vmOptions: options.vmOptions }),
     options: { cwd: serverPath, env, windowsHide: true },
     javaHome, serverPath, configuration, data, identity, bundles, debugBuild: debugBundle?.build,
     annotationProcessing: {gradle:gradleAnnotationProcessing,maven:'project',lombok:lombok && {version:lombok.version,sha256:lombok.sha256}}
