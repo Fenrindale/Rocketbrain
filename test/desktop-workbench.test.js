@@ -1451,6 +1451,37 @@ test('Editor Tabs restores the prior placement when native tab visibility reject
   assert.ok(host.root.querySelector('.rb-settings-backdrop'));
 });
 
+test('Editor Tabs stages left and right placement with side width and restores saved choices', async () => {
+  const placementKey = 'rocketbrain.workbench.editorTabPlacement';
+  const widthKey = 'rocketbrain.workbench.editorSideTabWidth';
+  const defaults = new Map([['workbench.editor.showTabs', 'multiple'], [placementKey, 'top'], [widthKey, 220]]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = (host, label) => descendants(dialog(host)).find(element => element.attributes.get('aria-label') === label);
+  const button = (host, label) => descendants(dialog(host)).find(element => element.tag === 'button' && element.textContent === label);
+  const host = createWorkbench('intellij', false, 1, [], { configurationService });
+  await host.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  field(host, 'Tab placement').value = 'left'; field(host, 'Tab placement').listeners.get('change')();
+  field(host, 'Side tab width').value = '300'; field(host, 'Side tab width').listeners.get('input')();
+  button(host, 'Cancel').click();
+  assert.deepEqual(writes, []);
+  await host.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  field(host, 'Tab placement').value = 'right'; field(host, 'Tab placement').listeners.get('change')();
+  field(host, 'Side tab width').value = '300'; field(host, 'Side tab width').listeners.get('input')();
+  button(host, 'OK').click(); await flush();
+  assert.deepEqual(writes, [[placementKey, 'right', 2], ['workbench.editor.showTabs', 'multiple', 2], [widthKey, 300, 2]]);
+  const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  assert.equal(field(restored, 'Tab placement').value, 'right');
+  assert.equal(field(restored, 'Side tab width').value, '300');
+});
+
 test('Editor Tabs close selection stages Cancel, applies to the core setting and restores', async () => {
   const key = 'rocketbrain.workbench.editorTabCloseSelection';
   const defaults = new Map([[key, 'native']]);
