@@ -6178,7 +6178,7 @@ class RocketbrainWorkbench {
 			const remote = state.enterpriseGitRemote.trim();
 			const allowedSshUser = (username: string, hostname: string) => {
 				const tenant = /^([a-z0-9-]+)\.ghe\.com$/i.exec(hostname)?.[1];
-				return tenant ? username.toLowerCase() === tenant.toLowerCase() : username === 'git';
+				return tenant ? username.toLowerCase() === tenant.toLowerCase() : !username || username === 'git';
 			};
 			try {
 				const url = new URL(remote);

@@ -418,6 +418,13 @@ test('account URL, destination, depth and progress validation are explicit', () 
     assert.equal(validateCloneRequest({ provider: 'githubEnterprise',
       server: 'https://octocorp.ghe.com', url, destination }).url, url);
   }
+  assert.equal(validateCloneRequest({ provider: 'url',
+    url: 'ssh://git-alias.example.invalid/team/repo.git', destination }).url,
+  'ssh://git-alias.example.invalid/team/repo.git');
+  assert.equal(validateCloneRequest({ provider: 'githubEnterprise',
+    server: 'https://ghe.example.invalid',
+    url: 'ssh://ghe.example.invalid/team/repo.git', destination }).url,
+  'ssh://ghe.example.invalid/team/repo.git');
   assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise',
     server: 'https://octocorp.ghe.com',
     url: 'git@octocorp.ghe.com:team/repo.git', destination }), /HTTPS or SSH/);

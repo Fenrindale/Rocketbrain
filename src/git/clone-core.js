@@ -40,7 +40,7 @@ function normalizedServer(value) {
 
 function allowedSshUser(username, hostname) {
   const tenant = /^([a-z0-9-]+)\.ghe\.com$/i.exec(hostname)?.[1];
-  return tenant ? username.toLowerCase() === tenant.toLowerCase() : username === 'git';
+  return tenant ? username.toLowerCase() === tenant.toLowerCase() : !username || username === 'git';
 }
 
 function validateCloneRequest(input) {
