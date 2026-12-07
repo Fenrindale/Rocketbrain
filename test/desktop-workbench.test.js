@@ -1489,17 +1489,43 @@ test('Java Home File menu follows its observed routes without leaking workspace 
   assert.equal(home.contextValue('rocketbrain.homeFileMenu'), true);
   assert.deepEqual(labels(visible(home, 'file')), [
     'New', 'Open…', 'Recent Projects', 'Connect to Remote…', 'Settings…',
-    'Project Structure…', 'Plugins…', 'File Properties', 'Save All',
-    'Repair IDE…', 'Invalidate Caches…', 'Manage IDE Settings',
-    'New Projects Setup', 'Exit'
+    'Project Structure…', 'Plugins…', 'File Properties', 'Local History',
+    'Save All', 'Reload All from Disk', 'Repair IDE…', 'Invalidate Caches…',
+    'Manage IDE Settings', 'New Projects Setup', 'Save File as Template…',
+    'Export', 'Print…', 'Power Save Mode', 'Exit'
   ]);
+  const history = visible(home, 'file').find(item => item.title === 'Local History');
+  assert.equal(history.submenu.id, 'RocketbrainHomeLocalHistoryMenu');
+  assert.ok(visible(home, history.submenu).some(item =>
+    item.command?.id === 'workbench.action.localHistory.restoreViaPicker'),
+  'Home Local History uses the existing entry recovery command');
+  const exportMenu = visible(home, 'file').find(item => item.title === 'Export');
+  assert.equal(exportMenu.submenu.id, 'RocketbrainHomeExportMenu',
+    'the observed Export arrow remains visible');
+  const exportChildren = visible(home, exportMenu.submenu);
+  assert.equal(exportChildren.length, 1, 'the host MenuService retains a submenu with one action');
+  assert.equal(exportChildren[0].command.precondition.evaluate({ getValue: () => undefined }), false,
+    'an unobserved export route is disabled, not falsely executed');
+  const unavailable = ['Reload All from Disk', 'Save File as Template…',
+    'Print…', 'Power Save Mode'];
+  for (const title of unavailable) {
+    const row = visible(home, 'file').find(item => item.command?.title === title);
+    assert.ok(row && !row.command.precondition.evaluate({ getValue: () => undefined }),
+      `${title} is visible but disabled until its observed behavior is implemented`);
+  }
+  const fileGroups = visible(home, 'file').map(item => item.group);
+  assert.equal(fileGroups.findIndex(group => group === '04_history'), 8,
+    'Home Local History sits after File Properties as its own group');
+  assert.ok(fileGroups.indexOf('07_export') > fileGroups.indexOf('06_setup'));
   assert.equal(visible(home, { id: 'RocketbrainFileNewMenu' })
     .some(item => item.command?.id === 'rocketbrain.desktop.newDataSourceDialog'), false);
   assert.equal(visible(home, { id: 'RocketbrainFileNewMenu' })
     .some(item => item.command?.id === 'workbench.action.files.newUntitledFile'), false);
-  const homeNavigate = home.menuRegistry.getMenuItems('main').find(item =>
-    item.submenu === 'go' && item.when?.serialize() === 'rocketbrain.homeFileMenu == true');
-  assert.ok(homeNavigate, 'the empty Home keeps the Navigate root');
+  const homeNavigate = visible(home, 'main').filter(item => item.submenu === 'go');
+  assert.equal(homeNavigate.length, 1, 'the empty Home keeps one Navigate root');
+  assert.deepEqual(JSON.parse(JSON.stringify(homeNavigate[0].title)),
+    { value: 'Navigate', original: 'Go', mnemonicTitle: '&&Navigate' },
+    'Code OSS requires a structured root title to render it in the actual menubar');
   assert.equal(visible(home, 'main').some(item => item.submenu?.id === 'RocketbrainVcsMenu'), false,
     'the Home header omits the project VCS root');
 
@@ -1552,8 +1578,66 @@ test('Home File entries use their own Main Menu customization without changing t
   const labels = workbench.menuRegistry.getMenuItems('file')
     .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))
     .map(item => item.submenu ? item.title : item.command?.title);
-  assert.ok(labels.indexOf('Exit') < labels.indexOf('New Projects Setup'),
+  assert.ok(labels.indexOf('Exit') < labels.indexOf('Power Save Mode') &&
+    labels.indexOf('Exit') > labels.indexOf('New Projects Setup'),
     'the saved Home File order changes the menu that opens from the hamburger');
+});
+
+test('Home File Recent Projects opens a bounded submenu and keeps recent repair cancellation intact', async () => {
+  const uri = name => ({ scheme: 'file', fsPath: `C:\\Projects\\${name}`, path: `/C:/Projects/${name}`,
+    toString: () => `file:///C:/Projects/${name}` });
+  const entries = Array.from({ length: 18 }, (_, index) => ({ folderUri: uri(`Project${index}`),
+    label: `Project${index}` }));
+  const history = [], openCalls = [];
+  let recentChange;
+  const workspacesService = {
+    onDidChangeRecentlyOpened: callback => { recentChange = callback; return { dispose() {} }; },
+    getRecentlyOpened: async () => ({ workspaces: entries, files: [] }),
+    async addRecentlyOpened(items) { history.push(['add', items]); },
+    async removeRecentlyOpened(items) { history.push(['remove', items]); },
+  };
+  const workbench = createWorkbench('intellij', false, 0, [], { workspacesService,
+    externalCommands: { 'rocketbrain.java.openProject': argument => {
+      openCalls.push(argument);
+      return argument.origin === 'recent' ? { status: 'missing' } : { status: 'cancelled' };
+    } } });
+  await flush(); await flush();
+  const visibleFile = () => workbench.menuRegistry.getMenuItems('file')
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }));
+  const recent = visibleFile().find(item => item.title === 'Recent Projects');
+  assert.equal(recent.submenu.id, 'RocketbrainHomeRecentMenu', 'the Home route has a submenu arrow');
+  const rows = () => workbench.menuRegistry.getMenuItems(recent.submenu);
+  const projectRows = rows().filter(item => item.group === '01_recent');
+  assert.equal(projectRows.length, 16, 'the submenu has a bounded first page');
+  assert.equal(projectRows[0].command.title, 'Project0');
+  assert.equal(projectRows.at(-1).command.title, 'Project15');
+  const browse = rows().find(item => item.command?.title === 'Browse All Recent Projects…');
+  assert.equal(browse.command.id, 'rocketbrain.desktop.browseAllRecentProjects',
+    'the Home submenu avoids Code OSS recent-path injection');
+  await workbench.commands.executeCommand(browse.command.id);
+  assert.ok(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'workbench.action.openRecent'), 'the existing picker reaches later projects');
+  assert.ok(projectRows.every(item => !item.command.id.includes('Projects') &&
+    !item.command.id.includes('Project0')), 'registered action IDs contain no project path or title');
+
+  await workbench.commands.executeCommand(projectRows[0].command.id);
+  assert.equal(openCalls.length, 2, 'the existing missing-project review is reused');
+  assert.equal(openCalls[0].uri.fsPath, entries[0].folderUri.fsPath);
+  assert.equal(openCalls[1].repairMissingRecent, true);
+  assert.deepEqual(history, [], 'cancelling repair does not rewrite the recent list');
+
+  entries.splice(0, entries.length, { folderUri: uri('Replacement'), label: 'Replacement' });
+  recentChange(); await flush(); await flush();
+  assert.deepEqual(rows().filter(item => item.group === '01_recent').map(item => item.command.title),
+    ['Replacement']);
+  assert.equal(rows().some(item => item.command?.title === 'Project0'), false);
+  workbench.updateContext('workspaceFolderCount', 1);
+  assert.equal(visibleFile().some(item => item.submenu?.id === 'RocketbrainHomeRecentMenu'), false,
+    'project File uses its original menu instead of the Home recent list');
+  const database = createWorkbench('datagrip', false, 0);
+  assert.equal(database.menuRegistry.getMenuItems('file').some(item =>
+    item.submenu?.id === 'RocketbrainHomeRecentMenu' &&
+    (!item.when || item.when.evaluate({ getValue: key => database.contextValue(key) }))), false);
 });
 
 test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
@@ -4332,7 +4416,8 @@ test('Search Everywhere header and Navigate entry open one central popup with ta
   const keyboard = (key, other = {}) => dialog().listeners.get('keydown')({ key, ctrlKey: false, altKey: false,
     shiftKey: false, preventDefault() {}, stopPropagation() {}, ...other });
   assert.ok(workbench.menus.some(row => row.id === 'go' && row.item.command?.id === 'rocketbrain.searchEverywhere'));
-  assert.ok(workbench.menuRegistry.getMenuItems('main').some(item => item.submenu === 'go' && item.title === 'Navigate'));
+  assert.ok(workbench.menuRegistry.getMenuItems('main').some(item => item.submenu === 'go' &&
+    item.title?.value === 'Navigate' && item.title?.original === 'Go'));
   workbench.button('Search Everywhere').click(); await flush(); await flush();
   assert.equal(dialog().attributes.get('aria-modal'), 'true');
   assert.equal(find(element => element.tag === 'input' && element.attributes.get('aria-label') === 'Search Everywhere query'), workbench.activeElement);
@@ -4910,7 +4995,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const key = typeof menu === 'string' ? menu : menu?.id;
       const registered = menus.filter(row => (typeof row.id === 'string' ? row.id : row.id?.id) === key)
         .map(row => row.item);
-      if (key === 'RocketbrainHomeFileMenu') return registered;
+      if (key === 'RocketbrainHomeFileMenu' || key === 'RocketbrainHomeRecentMenu' ||
+        key === 'RocketbrainHomeLocalHistoryMenu' || key === 'RocketbrainHomeExportMenu') return registered;
       if (key === 'view') return [...nativeMenus, ...nativeViewMenus,
         { submenu: 'appearance', title: 'Appearance' }, ...registered];
       if (key === 'appearance') return registered;
@@ -5217,6 +5303,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
     D: {
+      false() { return { serialize: () => 'false', evaluate: () => false }; },
       equals(key, value) { return { key, value, serialize: () => `${key} == ${value}`,
         evaluate: context => context.getValue(key) === value }; },
       notEquals(key, value) { return { key, value, serialize: () => `${key} != ${value}`,

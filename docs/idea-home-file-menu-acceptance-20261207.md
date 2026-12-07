@@ -33,3 +33,7 @@
 5. 프로젝트가 열린 Java 화면, Database 화면, 사용자가 `View`에서 메뉴 배치를 바꾼 화면을 따로 확인해 Home 전용 구성으로 기존 경로를 깨지 않았는지 검사한다.
 
 현재 결과는 **Home 햄버거 → `File` 열기 1개 경로의 설치본 직접 확인**이다. 원본과 설치본의 동일 조건 P0 화면 관문 수락은 **0/322**이며, 이 문서는 제품 전체 동등성 수치가 아니다.
+
+0.155.0 격리 설치본의 1456×908 Home에서 `File`을 직접 열자 `Recent Projects` 앞에 최근 프로젝트의 실제 경로가 최상위 항목으로 여러 줄 나타났다(`rb-01550-home-file`). 이 메뉴 구성은 실패다. 0.155.1 격리 설치본에서 같은 Home 햄버거를 누르자 최상위 경로 나열이 사라지고 `Recent Projects`의 하위 메뉴 화살표가 나타났다(`rb-01551-home-file`). 그러나 하위 메뉴를 열기 전 다른 창이 전경으로 바뀌어 입력 검사를 중단했다. 원본 하위 메뉴 내부와 설치본 선택 결과는 아직 비교하지 않았다. 0.155.1의 펼친 상단 메뉴에는 `Navigate`가 여전히 없고 원본 Home `File`의 일부 항목도 빠져 있다. 동일 조건 P0 수락은 **0/322**다.
+
+같은 두 화면에서 Home `File` 최상위 항목을 다시 대조하니 0.155.1에는 `Local History ▸`, `Reload All from Disk`, 비활성 `Save File as Template…`, `Export ▸`, 비활성 `Print…`, `Power Save Mode`가 빠져 있다. `New Projects Setup`의 `Save Project as Template`은 이 목록의 `Save File as Template`과 서로 다른 명령이다. 여섯 항목의 하위 흐름·실행 결과는 이 화면만으로 판정하지 않는다.

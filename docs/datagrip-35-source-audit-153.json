@@ -1202,9 +1202,9 @@
       "officialEntry": "File | Print on file, selected source or fragment",
       "id": "DG-NEW-PRINT-FILES",
       "status": "unconnected",
-      "actualEntry": "No File > Print action found",
-      "scope": "File/editor selection",
-      "missing": "A print command or printer workflow was not found in the scoped source search.",
+      "actualEntry": "No DataGrip File > Print action found; Java Home has a separate disabled Print placeholder",
+      "scope": "DataGrip File/editor selection",
+      "missing": "A DataGrip print command or printer workflow was not found in the scoped source search.",
       "sourceEvidence": [],
       "testEvidence": [],
       "hostRoute": "",
@@ -1222,7 +1222,8 @@
           "desktop/workbench/rocketbrainSettingsCatalog.ts"
         ],
         "patterns": [
-          "\\bprint\\b"
+          "rocketbrain\\.(?:db|sql)\\.print",
+          "workbench\\.action\\.print"
         ],
         "matches": 0,
         "note": "Zero matching labels/commands in these paths only; alternate names or host behavior remain possible."
