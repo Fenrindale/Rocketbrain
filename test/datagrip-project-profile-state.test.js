@@ -365,6 +365,28 @@ test('every database adapter receives its declared project metadata key on first
   assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
 });
 
+test('new provider migration projects known fields and keeps valid names that resemble URL options', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), revision = randomUUID();
+  const profile = { id, name: 'db?user=qa', host: '127.0.0.1', port: 8000,
+    region: 'us-east-1', connectionType: 'default', authMode: 'no-auth', revision };
+  f.values.set('rocketbrain.dynamodbLocal.profiles.v1', { version: 1,
+    profiles: [{ ...profile, memo: 'private-password' }] });
+  const state = await createDataGripProjectProfileState(f);
+  assert.deepEqual(state.get('rocketbrain.dynamodbLocal.profiles.v1'),
+    { version: 1, profiles: [profile] });
+  const saved = await fs.readFile(state.recordPath, 'utf8');
+  assert.equal(saved.includes('private-password'), false);
+  assert.equal(saved.includes('db?user=qa'), true);
+  const reopened = await createDataGripProjectProfileState(f);
+  assert.equal(reopened.get('rocketbrain.dynamodbLocal.profiles.v1').profiles[0].name,
+    'db?user=qa');
+  await assert.rejects(reopened.update('rocketbrain.dynamodbLocal.profiles.v1',
+    { version: 1, profiles: [{ ...profile, password: 'private-password' }] }),
+  /credential field/);
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+});
+
 test('project PostgreSQL password metadata loads and persists without writing passwords to the project record', async t => {
   const f = await fixture(t);
   const state = await createDataGripProjectProfileState(f);

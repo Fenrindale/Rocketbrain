@@ -10,6 +10,14 @@ const { normalize: sqliteProfile } = require('./sqlite-dialog-adapter');
 const { normalize: sqlServerProfile } = require('./sqlserver-dialog-adapter');
 const { normalize: oracleProfile } = require('./oracle-dialog-adapter');
 const { h2Profile } = require('./h2-jdbc-route');
+const { normalize: duckdbProfile } = require('./duckdb-dialog-adapter');
+const { hsqldbProfile } = require('./hsqldb-jdbc-route');
+const { derbyProfile, derbyLibraries, derbyDriverClass } = require('./derby-jdbc-route');
+const { cockroachProfile } = require('./cockroach-jdbc-route');
+const { firebirdProfile } = require('./firebird-jdbc-route');
+const { clickhouseProfile } = require('./clickhouse-jdbc-route');
+const { normalizeDynamoDbLocalProfile } = require('./dynamodb-local-dialog-adapter');
+const { normalizeCustomJdbcSource } = require('./custom-jdbc-source-adapter');
 const { readDataGripProjectFiles } = require('./datagrip-project-files');
 
 // These are the metadata records read by the central Data Sources dialog.
@@ -62,11 +70,13 @@ const safeReferenceFields = new Set(['rememberPassword', 'passwordLifetime', 'pr
   'secretPath', 'credentialSource', 'credentialOrigin']);
 const urlCredential = /(?:[?;&](?:password|pwd|token|secret|api[_-]?key|user)=|:\/\/[^/\s@]+:[^/\s@]+@)/iu;
 
-function checkedLegacy(value) {
+function checkedLegacy(value, checkUrls = true) {
   const copy = clone(value);
   const inspect = item => {
     if (typeof item === 'string') {
-      if (urlCredential.test(item)) throw fail('Legacy data source metadata contains URL credentials. Review it before migration.');
+      if (checkUrls && urlCredential.test(item)) {
+        throw fail('Legacy data source metadata contains URL credentials. Review it before migration.');
+      }
     } else if (Array.isArray(item)) {
       for (const part of item) inspect(part);
     } else if (item && typeof item === 'object') {
@@ -96,13 +106,90 @@ function postgresqlMetadata(key, value) {
   throw fail('The PostgreSQL password metadata is invalid. Review it before opening connections.');
 }
 function additionalMetadata(key, value) {
-  if (additionalProfileKeys.has(key) && value?.version === 1 &&
-      Array.isArray(value.profiles) && value.profiles.length <= 32) return value;
-  if (key === jdbcSourcesKey && value?.version === 1 && Array.isArray(value.sources) &&
-      value.sources.length <= 32) return value;
-  if (key === jdbcLogSettingsKey && value?.version === 1 &&
-      Array.isArray(value.entries) && value.entries.length <= 128) return value;
-  throw fail('The project data source metadata is invalid. Review it before opening connections.');
+  // Provider normalizers validate URL-bearing fields. Inspect property names
+  // first, then project only fields they support; ordinary names may contain
+  // text that resembles a URL option without being a credential.
+  value = checkedLegacy(value, false);
+  try {
+    if (additionalProfileKeys.has(key)) {
+      const maximum = key === 'rocketbrain.duckdb.profiles.v1' ? 32 : 20;
+      const profiles = profileCollection(value, maximum).map(item => {
+        if (!uuid(item?.revision)) throw Error('invalid data source revision');
+        let profile, approved;
+        if (key === 'rocketbrain.duckdb.profiles.v1') profile = duckdbProfile(item);
+        else if (key === 'rocketbrain.dynamodbLocal.profiles.v1') profile = normalizeDynamoDbLocalProfile(item);
+        else if (key === 'rocketbrain.hsqldb.profiles.v1') {
+          profile = hsqldbProfile(item);
+          approved = approval(item.approved, 'org.hsqldb.jdbc.JDBCDriver', profile.jar);
+        } else if (key === 'rocketbrain.derby.profiles.v1') {
+          profile = derbyProfile(item);
+          const libraries = derbyLibraries(profile), source = item.approved;
+          if (source?.driverClass !== derbyDriverClass(profile) || source.jar !== profile.jar ||
+              !hash(source.sha256) || !hash(source.classpathFingerprint) ||
+              !Number.isInteger(source.size) || source.size < 1 || source.size > 64 * 1024 * 1024 ||
+              !Array.isArray(source.libraries) || source.libraries.length !== 2) {
+            throw Error('invalid Derby approval');
+          }
+          approved = { jar: source.jar, sha256: source.sha256, size: source.size,
+            driverClass: source.driverClass, classpathFingerprint: source.classpathFingerprint,
+            libraries: source.libraries.map((library, index) => {
+              if (library?.jar !== libraries[index] || !hash(library.sha256) ||
+                  !Number.isInteger(library.size) || library.size < 1 || library.size > 64 * 1024 * 1024) {
+                throw Error('invalid Derby library approval');
+              }
+              return { jar: library.jar, sha256: library.sha256, size: library.size };
+            }) };
+        } else if (key === 'rocketbrain.cockroach.profiles.v1') {
+          profile = cockroachProfile(item);
+          approved = approval(item.approved, 'org.postgresql.Driver', profile.jar);
+        } else if (key === 'rocketbrain.firebird.profiles.v1') {
+          profile = firebirdProfile(item);
+          approved = approval(item.approved, 'org.firebirdsql.jdbc.FBDriver', profile.jar);
+        } else if (key === 'rocketbrain.clickhouse.profiles.v1') {
+          profile = clickhouseProfile(item);
+          approved = approval(item.approved, 'com.clickhouse.jdbc.ClickHouseDriver', profile.jar);
+        }
+        return { ...profile, revision: item.revision, ...(approved ? { approved } : {}) };
+      });
+      if (new Set(profiles.map(profile => profile.id)).size !== profiles.length) {
+        throw Error('duplicate data source ID');
+      }
+      return { version: 1, profiles };
+    }
+    if (key === jdbcSourcesKey) {
+      if (value?.version !== 1 || !Array.isArray(value.sources) || value.sources.length > 32) {
+        throw Error('invalid JDBC source list');
+      }
+      const sources = value.sources.map(item => {
+        const source = normalizeCustomJdbcSource(item);
+        if (!uuid(source.id) || !uuid(source.driverVersionId) ||
+            !hash(source.driverFingerprint) || !uuid(item.revision)) {
+          throw Error('invalid JDBC source identity');
+        }
+        return { ...source, revision: item.revision };
+      });
+      if (new Set(sources.map(source => source.id)).size !== sources.length) {
+        throw Error('duplicate JDBC source ID');
+      }
+      return { version: 1, sources };
+    }
+    if (key === jdbcLogSettingsKey) {
+      if (value?.version !== 1 || !Array.isArray(value.entries) || value.entries.length > 128) {
+        throw Error('invalid JDBC log settings');
+      }
+      const entries = value.entries.map(row => {
+        if (typeof row?.key !== 'string' || !/^(?:source|driver):[0-9a-f-]{36}$/iu.test(row.key) ||
+            !hash(row.scope) || !['', 'INFO', 'FINE', 'FINEST'].includes(row.level) ||
+            typeof row.captureSummary !== 'boolean') throw Error('invalid JDBC log setting');
+        return { key: row.key, scope: row.scope, level: row.level,
+          captureSummary: row.captureSummary };
+      });
+      return { version: 1, entries };
+    }
+  } catch {
+    throw fail('The project data source metadata is invalid. Review it before opening connections.');
+  }
+  throw fail('Unknown project data source metadata key.');
 }
 function profileCollection(value, maximum) {
   if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > maximum) {
@@ -121,13 +208,13 @@ function approval(value, driverClass, jar) {
     classpathFingerprint: value.classpathFingerprint, libraries: [] };
 }
 function migratedValue(key, value) {
+  if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
+    return additionalMetadata(key, value);
+  }
   const safe = checkedLegacy(value);
   try {
     if (key === postgresqlScopeKey || key === postgresqlSavedKey || key === postgresqlPoliciesKey) {
       return postgresqlMetadata(key, safe);
-    }
-    if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
-      return additionalMetadata(key, safe);
     }
     if (key === mysqlKey) {
       if (!Array.isArray(safe) || safe.length > 32) throw Error('invalid MySQL profile list');
@@ -214,7 +301,7 @@ function checkedRecord(contents, identity, scopeId) {
     if (Object.hasOwn(record.values, key)) postgresqlMetadata(key, record.values[key]);
   }
   for (const key of [...additionalProfileKeys, jdbcSourcesKey, jdbcLogSettingsKey]) {
-    if (Object.hasOwn(record.values, key)) additionalMetadata(key, checkedLegacy(record.values[key]));
+    if (Object.hasOwn(record.values, key)) record.values[key] = additionalMetadata(key, record.values[key]);
   }
   return record.values;
 }
@@ -388,7 +475,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
         catch (error) { return Promise.reject(error); }
       }
       if (value !== undefined && (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey)) {
-        try { additionalMetadata(key, checkedLegacy(value)); }
+        try { value = additionalMetadata(key, value); }
         catch (error) { return Promise.reject(error); }
       }
       if (key === postgresqlScopeKey && values[key] !== undefined && value !== values[key]) {
