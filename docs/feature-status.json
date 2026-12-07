@@ -23,12 +23,13 @@
     "latestFocusedDesktopTestsPassed": 3,
     "latestFocusedProfileTestsPassed": 21,
     "currentSourceInstalledGuiVerified": false,
-    "selectedFinalInstalledGuiVerified": "Home remote SSH first screen and Close; Java default right DB pane collapsed; public Maven Ctrl-hover and Ctrl-click to Greeter.java line 4",
+    "selectedFinalInstalledGuiVerified": "Home remote SSH first screen and Close; Java File > Connect to Remote; WSL, Dev Container and Link first screens; Java default right DB pane collapsed; public Maven Ctrl-hover and Ctrl-click to Greeter.java line 4",
     "finalPackageInstalledAndPayloadMatched": true,
     "finalVsixSha256": "fa2a6963db4547576385483c5fe1596f6280386d7c817f5d9fd64705683fa9c0",
     "finalInstallerSha256": "039042a56102569b7921680dc6dab57f467c6acbb3710595ad008d1984eb7a2b",
     "initialInstalledRemoteHome": "0.153.0 initial isolated package: Home Connect to Remote click opened SSH first screen and Close returned Home; mismatched dialog height and extra note were corrected in source afterward",
     "initialOfflineSuite": "4231 passed, 1 Windows EPERM rename failure, 329 skipped; bounded retry fix passed 21 focused profile tests; full rerun and final CI pending",
+    "finalOfflineSuite": "4236 passed, 329 conditionally skipped, 0 failed on the local Windows rerun; GitHub Windows CI rerun pending",
     "previousInstalledJavaNavigation": "0.152.8 fresh-profile public Maven Ctrl-hover and Ctrl-click opened Greeter.java line 4",
     "originalRemoteEntryFirstScreensObserved": true,
     "rocketbrainRemoteEntryPairedVerified": false,
@@ -4361,7 +4362,7 @@
         "Project 다섯 View Mode의 제한된 설치본 입력과 Window 재시작 뒤 별도 창·트리 복원은 확인했다. Float의 메인 창 최소화·앱 간 앞뒤 관계와 소유권, 재시작 뒤 원본과 같은 편집기 활성 상태, 다른 도구창의 보기 방식·헤더·드래그 조작은 동일 조건 대조가 남았다. docs/requirements-0420-screen-candidates.md 참고.",
         "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다.",
         "IntelliJ Home의 Open·New·Clone에서 프로젝트 선택·신뢰·JDK·첫 동기화·완료 화면까지의 가져오기 흐름을 별도 대조·구현해야 한다. docs/idea-project-import-audit-20261201.md 참고.",
-        "원본 Home과 File 메뉴의 원격 연결 모달과 네 탭 첫 화면을 실측했다. Rocketbrain 0.153.0 후보 소스는 Home/File 진입점과 첫 화면을 갖췄지만 임의 SSH 주소의 다음 단계, WSL 새 프로젝트, 새 Dev Container, 링크 연결은 아직 없고 설치본의 동일 입력 대조도 남았다. docs/idea-remote-entry-observation-20261207.md 참고.",
+        "원본 Home과 File 메뉴의 원격 연결 모달과 네 탭 첫 화면을 실측했고, 연결 거부 오류와 Home 왼쪽 경계도 추가 관찰했다. Rocketbrain 0.153.0 설치본에서 Home/File 진입점과 네 탭 첫 화면을 눌렀지만 임의 SSH 주소의 다음 단계, WSL 새 프로젝트, 새 Dev Container, 링크 연결과 동일 입력 결과 대조는 남았다. docs/idea-remote-entry-observation-20261207.md 참고.",
         "과거 0.28.1 설치본의 Clone은 상단 Code OSS Quick Pick이었다. 현행 소스에는 중앙 Clone 대화창이 있으나 원본의 GitHub Enterprise 분기·대상 폴더·얕은 복제 입력과 같은 위치·결과인지 설치본에서 다시 검증하지 않았다. docs/desktop-ui-parity-baseline-20261202.md 참고."
       ],
       "verification": {
@@ -7493,7 +7494,7 @@
       "delivery": "rocketbrain",
       "scope": "인증한 SSH 작업공간의 편집·외부 변경 감지, 터미널과 Java 컴파일·디버깅, 표준 Maven·Gradle 빌드, 여러 파일의 검토 기반 전송과 재접속 대조를 제공한다.",
       "remaining": [
-        "원본 Home/File의 원격 연결 SSH 탭은 user@host·호스트·SSH 명령 입력과 연결 1/2 단계를 제공한다. Rocketbrain 0.153.0 후보 소스는 첫 화면과 저장된 SSH 프로필 연결을 갖췄지만 임의 주소의 2단계 설정·연결은 아직 없고 설치본 동일 흐름은 미검증이다."
+        "원본 Home/File의 원격 연결 SSH 탭은 user@host·호스트·SSH 명령 입력과 연결 1/2 단계를 제공하며 연결 거부는 모달 안의 오류와 진단 안내로 나타난다. Rocketbrain 0.153.0 설치본은 Home/File 첫 화면과 저장된 SSH 프로필 연결을 갖췄지만 임의 주소의 2단계 설정·연결과 오류 결과 대조는 아직 없다."
       ],
       "verification": {
         "state": "v0.142-installed-coverage",
