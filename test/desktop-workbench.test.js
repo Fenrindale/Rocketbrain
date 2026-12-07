@@ -1481,6 +1481,40 @@ test('Java Home starts with compact title and hamburger opens the native File me
     'an explicit View menu choice takes precedence over the Home default');
 });
 
+test('Home Reload All refreshes clean text models and preserves dirty edits', async () => {
+  const calls = [], warnings = [];
+  const resource = name => ({scheme: 'file', path: `/project/${name}`, toString() {return `file:///project/${name}`;}});
+  const clean = {resource: resource('Clean.java'), isResolved: () => true, isDirty: () => false};
+  const dirty = {resource: resource('Dirty.java'), isResolved: () => true, isDirty: () => true};
+  const remote = {resource: {scheme: 'untitled'}, isResolved: () => true, isDirty: () => false};
+  const event = () => ({dispose() {}});
+  const files = {models: [], onDidResolve: event, onDidChangeDirty: event,
+    onDidSave: event, onDidRevert: event, onDidRemove: event, onDidSaveError: event,
+    async resolve(uri, options) {calls.push(['resolve', uri.path, options]);}};
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    expireCommandAccessorAfterDispatch: true,
+    textFileService: {files},
+    notificationService: {error: assert.fail, info() {}, warn: text => warnings.push(text)},
+    refreshExplorer: () => calls.push(['refresh']),
+  });
+  files.models.push(clean, dirty, remote);
+  const result = await workbench.commands.executeCommand('rocketbrain.desktop.homeReloadAllFromDisk');
+  assert.equal(result.reloaded, 1);
+  assert.equal(result.skippedDirty, 1);
+  assert.equal(result.failed, 0);
+  assert.deepEqual(calls.map(call => call[0]), ['resolve', 'refresh']);
+  assert.equal(calls[0][1], '/project/Clean.java');
+  assert.equal(calls[0][2].reload.async, false);
+  assert.equal(calls[0][2].forceReadFromFile, true);
+  assert.deepEqual(warnings, []);
+
+  files.models = [];
+  calls.length = 0;
+  const empty = await workbench.commands.executeCommand('rocketbrain.desktop.homeReloadAllFromDisk');
+  assert.equal(empty.reloaded, 0);
+  assert.deepEqual(calls, [['refresh']], 'the empty Home refreshes without a modal or a file revert');
+});
+
 test('Java Home File menu follows its observed routes without leaking workspace or DataGrip entries', async () => {
   const home = createWorkbench('intellij', false, 0);
   const visible = (workbench, id) => workbench.menuRegistry.getMenuItems(id)
@@ -1496,17 +1530,32 @@ test('Java Home File menu follows its observed routes without leaking workspace 
   ]);
   const history = visible(home, 'file').find(item => item.title === 'Local History');
   assert.equal(history.submenu.id, 'RocketbrainHomeLocalHistoryMenu');
-  assert.ok(visible(home, history.submenu).some(item =>
-    item.command?.id === 'workbench.action.localHistory.restoreViaPicker'),
-  'Home Local History uses the existing entry recovery command');
+  const historyChildren = visible(home, history.submenu);
+  assert.deepEqual(historyChildren.map(item => item.command?.title),
+    ['History…', 'Show History for Project…', 'Recent Changes', 'Put Label…'],
+    'Home Local History retains the four observed routes in their original order');
+  assert.deepEqual(historyChildren.map(item => item.group),
+    ['01_file', '02_project', '02_project', '02_project'],
+    'the disabled file history row is separated from the project actions');
+  assert.equal(historyChildren[2].command?.id, 'rocketbrain.desktop.homeLocalHistoryRecentChanges',
+    'Home recent changes requires its observed left-pane history tool window');
+  for (const row of historyChildren) {
+    assert.equal(row.command?.precondition?.evaluate({ getValue: () => undefined }), false,
+      `${row.command?.title} stays disabled until the original dialog and action are implemented`);
+  }
   const exportMenu = visible(home, 'file').find(item => item.title === 'Export');
   assert.equal(exportMenu.submenu.id, 'RocketbrainHomeExportMenu',
     'the observed Export arrow remains visible');
   const exportChildren = visible(home, exportMenu.submenu);
-  assert.equal(exportChildren.length, 1, 'the host MenuService retains a submenu with one action');
-  assert.equal(exportChildren[0].command.precondition.evaluate({ getValue: () => undefined }), false,
-    'an unobserved export route is disabled, not falsely executed');
-  const unavailable = ['Reload All from Disk', 'Save File as Template…',
+  assert.deepEqual(exportChildren.map(item => item.command?.title),
+    ['Files or Selection to HTML…', 'Project to Eclipse…'],
+    'the Home submenu contains the two observed export routes in order');
+  assert.deepEqual(exportChildren.map(item => item.command?.id),
+    ['rocketbrain.desktop.exportFilesToHtml', 'rocketbrain.desktop.exportProjectToEclipse']);
+  const reload = visible(home, 'file').find(item => item.command?.title === 'Reload All from Disk');
+  assert.equal(reload.command.precondition, undefined,
+    'Reload All from Disk is enabled for the observed empty Home');
+  const unavailable = ['Save File as Template…',
     'Print…', 'Power Save Mode'];
   for (const title of unavailable) {
     const row = visible(home, 'file').find(item => item.command?.title === title);
@@ -5296,6 +5345,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const searchIdentifier = () => {};
   const statusbarIdentifier = () => {};
   const textFileIdentifier = () => {};
+  const notificationIdentifier = () => {};
   const fileIdentifier = () => {};
   const nativeHostIdentifier = () => {};
   const editorIdentifier = () => {};
@@ -5340,7 +5390,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       Workbench = type;
     },
     rt: { AfterRestored: 3 },
-    ye: decorate, ne: contextIdentifier, Ae: decorate, Co: descriptorIdentifier,
+    ye: decorate, ne: contextIdentifier, Ae: notificationIdentifier, Co: descriptorIdentifier,
     Tt: decorate, Ed: decorate, hi: viewsIdentifier,
     le: editorIdentifier, Dt: decorate, We: decorate, $o: decorate,
     ym: diffClass, Zx: historyIdentifier, Tl: explorerIdentifier, so: clipboardIdentifier, Tr: trustIdentifier,
@@ -5415,13 +5465,22 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       await commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
       updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
     }
+    let accessorValid = true;
     const accessor = { get(service) {
+      if (settings.expireCommandAccessorAfterDispatch && !accessorValid) {
+        throw Error('Illegal state: service accessor is only valid during command invocation');
+      }
       if (service === decorate) return commands;
       if (service === contextIdentifier) return instance.context;
       if (service === descriptorIdentifier) return instance.descriptors;
       if (service === viewsIdentifier) return instance.views;
       if (service === editorIdentifier) return { activeEditor: settings.activeEditor, activeTextEditorControl: settings.activeTextEditorControl };
-      if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [] };
+      if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [],
+        refresh: async () => settings.refreshExplorer?.() };
+      if (service === textFileIdentifier) return settings.textFileService ?? {files: {models: [], async resolve() {}}};
+      if (service === notificationIdentifier) return settings.notificationService ?? {
+        error: settings.onNotificationError ?? assert.fail,
+        info: message => events.push(['info', message]), warn: message => events.push(['warn', message]) };
       if (service === clipboardIdentifier) return { async writeText(text) { events.push(['clipboard', text]); } };
       if (service === scmIdentifier) return settings.scm;
       if (service === actionWidgetIdentifier) return actionWidgetService;
@@ -5444,7 +5503,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       assert.equal(service, historyIdentifier);
       return settings.history;
     } };
-    return command.handler?.(accessor, ...args);
+    const result = command.handler?.(accessor, ...args);
+    if (settings.expireCommandAccessorAfterDispatch) accessorValid = false;
+    return result;
   } };
   let picker;
   const quickInput = {
@@ -16289,4 +16350,124 @@ test('LocalDB setup shows a distinct named-instance form and keeps Test and Appl
   assert.equal(input('Instance'), undefined);
   button('Cancel').click(); await flush();
   assert.equal(manager.list().length, 0);
+});
+
+test('IntelliJ Home export routes open the observed dialogs and empty HTML export closes cleanly', async () => {
+  const workbench = createWorkbench('intellij', false, 0);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = selector => workbench.root.querySelector(selector)?.children[0];
+  const button = (root, label) => descendants(root).find(child => child.tag === 'button' && child.textContent === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.exportFilesToHtml');
+  const html = dialog('.rb-html-export-backdrop');
+  assert.equal(html.attributes.get('aria-label'), 'Export to HTML');
+  assert.deepEqual(descendants(html).filter(child => child.tag === 'input' && child.type === 'radio')
+    .map(child => [child.value, child.disabled]),
+  [['file', true], ['selection', true], ['directory', true]]);
+  assert.deepEqual(descendants(html).filter(child => child.tag === 'input' && child.type === 'checkbox')
+    .map(child => child.parentElement.children[1].textContent),
+  ['Include subdirectories', 'Show line numbers', 'Generate hyperlinks to classes',
+    'Open generated HTML in browser']);
+  button(html, 'Export').click(); await flush();
+  assert.equal(dialog('.rb-html-export-backdrop'), undefined,
+    'the original empty Home closes without generating a file');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.exportProjectToEclipse');
+  const eclipse = dialog('.rb-eclipse-export-backdrop');
+  assert.equal(eclipse.attributes.get('aria-label'), 'Export to Eclipse');
+  assert.match(descendants(eclipse).find(child => child.className === 'rb-eclipse-export-message').textContent,
+    /Modules cannot be exported/);
+  button(eclipse, 'OK').click();
+  assert.equal(dialog('.rb-eclipse-export-backdrop'), undefined);
+
+  const project = createWorkbench('intellij', false, 1, [],
+    { workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }] });
+  const projectFile = project.menuRegistry.getMenuItems('file').filter(item =>
+    !item.when || item.when.evaluate({ getValue: key => project.contextValue(key) }));
+  assert.ok(projectFile.some(item => item.title === 'Export' &&
+    item.submenu.id === 'RocketbrainHomeExportMenu'),
+  'the same documented File > Export route remains available after a Java project opens');
+  await project.commands.executeCommand('rocketbrain.desktop.exportProjectToEclipse');
+  const projectEclipse = project.root.querySelector('.rb-eclipse-export-backdrop').children[0];
+  assert.match(descendants(projectEclipse).find(child => child.className === 'rb-eclipse-export-message').textContent,
+    /not available yet/,
+    'a project must not be told it has no content roots when conversion is unimplemented');
+  const database = createWorkbench('datagrip', false, 1);
+  const databaseFile = database.menuRegistry.getMenuItems('file').filter(item =>
+    !item.when || item.when.evaluate({ getValue: key => database.contextValue(key) }));
+  assert.equal(databaseFile.some(item => item.title === 'Export' &&
+    item.submenu.id === 'RocketbrainHomeExportMenu'), false,
+  'Java export is not injected into DataGrip File');
+});
+
+test('HTML export from a Java editor writes escaped static output without replacing existing files', async () => {
+  const writes = [], folders = [], external = [];
+  const model = { uri: { scheme: 'file', path: '/project/Main.java' },
+    getFullModelRange: () => ({ startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 26 }),
+    getValue: () => '<script>alert(1)</script>' };
+  const editor = { getModel: () => model, getSelection: () => ({ isEmpty: () => true }),
+    _getViewModel: () => ({ getRichTextToCopy: () => ({ html: '<span>RICH_ONLY</span>' }) }) };
+  const files = { models: [], onDidResolve: () => ({dispose(){}}), onDidChangeDirty: () => ({dispose(){}}),
+    onDidSave: () => ({dispose(){}}), onDidRevert: () => ({dispose(){}}),
+    onDidRemove: () => ({dispose(){}}), onDidSaveError: () => ({dispose(){}}) };
+  const workbench = createWorkbench('intellij', false, 1, [], { activeTextEditorControl: editor,
+    textFileService: { files, async create(operations) { writes.push(...operations); } },
+    fileService: { onDidFilesChange: () => ({dispose(){}}),
+      async createFolder(folder) { folders.push(folder); } },
+    nativeHostService: {windowId: 1, async getWindows() {return [];},
+      async openExternal(uri) {external.push(uri); return true;} } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.exportFilesToHtml');
+  const dialog = workbench.root.querySelector('.rb-html-export-backdrop').children[0];
+  const output = descendants(dialog).find(child => child.attributes.get('aria-label') === 'Output directory');
+  output.value = '/export';
+  const lines = descendants(dialog).find(child => child.tag === 'input' && child.type === 'checkbox' &&
+    child.parentElement.children[1].textContent === 'Show line numbers');
+  lines.checked = true;
+  const browser = descendants(dialog).find(child => child.tag === 'input' && child.type === 'checkbox' &&
+    child.parentElement.children[1].textContent === 'Open generated HTML in browser');
+  browser.checked = true;
+  descendants(dialog).find(child => child.tag === 'button' && child.textContent === 'Export').click();
+  await flush(); await flush();
+  assert.equal(folders.length, 1);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].resource.path, '/export/Main.java.html');
+  assert.equal(writes[0].options.overwrite, false);
+  assert.match(writes[0].value, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(writes[0].value, /counter\(line\)/);
+  assert.match(writes[0].value, /class="rb-html-line"/);
+  assert.doesNotMatch(writes[0].value, /RICH_ONLY/,
+    'numbered export uses explicit lines even when the editor offers rich HTML');
+  assert.equal(external.length, 1);
+  assert.ok(external[0].endsWith('/Main.java.html'), 'the generated HTML is sent to the system opener');
+  assert.equal(workbench.root.querySelector('.rb-html-export-backdrop'), undefined);
+});
+
+test('HTML export reports a browser open failure after saving the file', async () => {
+  const writes = [], errors = [];
+  const model = { uri: { scheme: 'file', path: '/project/Main.java' },
+    getFullModelRange: () => ({}), getValue: () => 'class Main {}' };
+  const editor = { getModel: () => model, getSelection: () => ({ isEmpty: () => true }),
+    _getViewModel: () => null };
+  const files = { models: [], onDidResolve: () => ({dispose(){}}),
+    onDidChangeDirty: () => ({dispose(){}}), onDidSave: () => ({dispose(){}}),
+    onDidRevert: () => ({dispose(){}}), onDidRemove: () => ({dispose(){}}),
+    onDidSaveError: () => ({dispose(){}}) };
+  const workbench = createWorkbench('intellij', false, 1, [], { activeTextEditorControl: editor,
+    textFileService: { files, async create(operations) { writes.push(...operations); } },
+    fileService: { onDidFilesChange: () => ({dispose(){}}), async createFolder() {} },
+    notificationService: { error: text => errors.push(String(text)), info() {}, warn() {} },
+    nativeHostService: { windowId: 1, async getWindows() { return []; },
+      async openExternal() { throw new Error('browser unavailable'); } } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.exportFilesToHtml');
+  const dialog = workbench.root.querySelector('.rb-html-export-backdrop').children[0];
+  descendants(dialog).find(child => child.attributes.get('aria-label') === 'Output directory').value = '/export';
+  descendants(dialog).find(child => child.tag === 'input' && child.type === 'checkbox' &&
+    child.parentElement.children[1].textContent === 'Open generated HTML in browser').checked = true;
+  descendants(dialog).find(child => child.tag === 'button' && child.textContent === 'Export').click();
+  await flush(); await flush();
+  assert.equal(writes.length, 1);
+  assert.equal(workbench.root.querySelector('.rb-html-export-backdrop'), undefined);
+  assert.match(errors.join('\n'), /HTML was exported, but the browser could not be opened/);
 });

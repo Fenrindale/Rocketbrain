@@ -900,7 +900,7 @@ const homeFileMenuItems: DesktopMenuItem[] = ([
 	{ group: '04_history', order: 0, submenu: homeLocalHistoryMenu, title: 'Local History' },
 	{ group: '05_file', order: 0, command: { id: 'workbench.action.files.saveAll', title: 'Save All' } },
 	{ group: '05_file', order: 1, command: { id: 'rocketbrain.desktop.homeReloadAllFromDisk',
-		title: 'Reload All from Disk', precondition: ContextKeyExpr.false() } },
+		title: 'Reload All from Disk' } },
 	{ group: '05_file', order: 2, command: { id: 'rocketbrain.recovery.repairIde', title: 'Repair IDE…' } },
 	{ group: '05_file', order: 3, command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } },
 	{ group: '06_setup', order: 0, submenu: fileManageIdeSettingsMenu, title: 'Manage IDE Settings' },
@@ -1143,13 +1143,39 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference'
 CommandsRegistry.registerCommand('rocketbrain.desktop.browseAllRecentProjects', accessor =>
 	accessor.get(ICommandService).executeCommand('workbench.action.openRecent'));
 
+// Reload the workbench's clean, already-open text models and rescan the file
+// tree. TextFileEditorModel.resolve refuses to overwrite a model that becomes
+// dirty during the read, so edits remain intact even if they race this command.
+// A Home window without a project or open files completes without a prompt.
+CommandsRegistry.registerCommand('rocketbrain.desktop.homeReloadAllFromDisk', async accessor => {
+	const files = accessor.get(ITextFileService).files;
+	const explorer = accessor.get(IExplorerService);
+	const notifications = accessor.get(INotificationService);
+	const open = [...files.models].filter(model => model.resource.scheme === 'file');
+	const clean = open.filter(model => !model.isDirty());
+	const reloaded = await Promise.allSettled(clean.map(model => files.resolve(model.resource, {
+		reload: { async: false }, forceReadFromFile: true,
+	})));
+	await explorer.refresh();
+	const failed = reloaded.filter(result => result.status === 'rejected').length;
+	if (failed) notifications.warn(`Could not reload ${failed} file${failed === 1 ? '' : 's'} from disk.`);
+	return { reloaded: reloaded.length - failed, skippedDirty: open.length - clean.length, failed };
+});
+
 MenuRegistry.appendMenuItems([
 	...homeFileMenuItems.map(item => ({ id: homeFileMenu, item })),
-	{ id: homeLocalHistoryMenu, item: { group: '01_restore', order: 0,
-		command: { id: 'workbench.action.localHistory.restoreViaPicker', title: 'Find Entry to Restore…' } } },
-	{ id: homeExportMenu, item: { group: '01_unavailable', order: 0,
-		command: { id: 'rocketbrain.desktop.homeExportUnavailable',
-			title: 'Export options unavailable', precondition: ContextKeyExpr.false() } } },
+	{ id: homeLocalHistoryMenu, item: { group: '01_file', order: 0,
+		command: { id: 'rocketbrain.desktop.homeLocalHistoryFile', title: 'History…', precondition: ContextKeyExpr.false() } } },
+	{ id: homeLocalHistoryMenu, item: { group: '02_project', order: 0,
+		command: { id: 'rocketbrain.desktop.homeLocalHistoryProject', title: 'Show History for Project…', precondition: ContextKeyExpr.false() } } },
+	{ id: homeLocalHistoryMenu, item: { group: '02_project', order: 1,
+		command: { id: 'rocketbrain.desktop.homeLocalHistoryRecentChanges', title: 'Recent Changes', precondition: ContextKeyExpr.false() } } },
+	{ id: homeLocalHistoryMenu, item: { group: '02_project', order: 2,
+		command: { id: 'rocketbrain.desktop.homeLocalHistoryLabel', title: 'Put Label…', precondition: ContextKeyExpr.false() } } },
+	{ id: homeExportMenu, item: { group: '01_export', order: 0,
+		command: { id: 'rocketbrain.desktop.exportFilesToHtml', title: 'Files or Selection to HTML…' } } },
+	{ id: homeExportMenu, item: { group: '01_export', order: 1,
+		command: { id: 'rocketbrain.desktop.exportProjectToEclipse', title: 'Project to Eclipse…' } } },
 	{ id: homeRecentMenu, item: { group: '02_more', order: 0,
 		command: { id: 'rocketbrain.desktop.browseAllRecentProjects', title: 'Browse All Recent Projects…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 0,
@@ -1211,6 +1237,10 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.manageProjectTemplatesDialog', title: 'Manage Project Templates…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 1,
 		submenu: fileManageIdeSettingsMenu, title: 'Manage IDE Settings' } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '7_export', order: 0,
+		when: ContextKeyExpr.and(ContextKeyExpr.equals(modeKey, 'intellij'),
+			ContextKeyExpr.greater('workspaceFolderCount', 0)),
+		submenu: homeExportMenu, title: 'Export' } },
 	{ id: fileManageIdeSettingsMenu, item: { group: 'import', order: 0,
 		command: { id: 'rocketbrain.desktop.importSettingsDialog', title: 'Import Settings…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
@@ -2359,6 +2389,10 @@ class RocketbrainWorkbench {
 				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.connectToRemote', () => this.openRemoteConnection()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.exportFilesToHtml',
+			accessor => this.openExportFilesToHtmlDialog(accessor.get(IFileDialogService))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.exportProjectToEclipse',
+			() => this.openExportProjectToEclipseDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeProjectIconDialog',
 			(accessor, key: string) => this.openHomeProjectIconDialog(key, accessor.get(IFileDialogService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
@@ -5934,6 +5968,162 @@ class RocketbrainWorkbench {
 			});
 			document.defaultView?.requestAnimationFrame(() => trustButton.focus());
 		});
+	}
+
+	private openExportFilesToHtmlDialog(fileDialog: IFileDialogService): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const model = editor?.getModel();
+		const selection = editor?.getSelection();
+		const hasFile = model?.uri.scheme === 'file';
+		const hasSelection = hasFile && selection && !selection.isEmpty();
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-html-export-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-html-export-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Export to HTML');
+		const header = this.element('div', 'rb-clone-header');
+		const heading = this.element('h2', 'rb-clone-title'); heading.textContent = 'Export to HTML';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(heading, closeButton);
+		const content = this.element('div', 'rb-clone-content rb-html-export-content');
+		const sourceChoices = this.element('div', 'rb-html-export-sources');
+		const sourceRadios = new Map<string, HTMLInputElement>();
+		for (const [value, labelText, available] of [
+			['file', 'File', hasFile], ['selection', 'Selected text', hasSelection],
+			['directory', 'All files in directory', false],
+		] as const) {
+			const row = this.element('label', 'rb-html-export-choice');
+			const radio = this.element('input', ''); radio.type = 'radio'; radio.name = 'html-export-source';
+			radio.value = value; radio.disabled = !available; radio.checked = value === 'file' && !!hasFile;
+			const text = this.element('span', ''); text.textContent = labelText;
+			row.append(radio, text); sourceChoices.append(row); sourceRadios.set(value, radio);
+		}
+		const includeRow = this.element('label', 'rb-html-export-choice rb-html-export-indented');
+		const includeSubdirectories = this.element('input', ''); includeSubdirectories.type = 'checkbox';
+		includeSubdirectories.disabled = true;
+		const includeText = this.element('span', ''); includeText.textContent = 'Include subdirectories';
+		includeRow.append(includeSubdirectories, includeText); sourceChoices.append(includeRow);
+		content.append(sourceChoices);
+		const outputLabel = this.element('label', 'rb-html-export-output-label');
+		outputLabel.textContent = 'Output directory:';
+		const outputRow = this.element('div', 'rb-html-export-output-row');
+		const output = this.element('input', 'rb-clone-input'); output.type = 'text';
+		output.setAttribute('aria-label', 'Output directory');
+		const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
+		browse.textContent = '…'; browse.setAttribute('aria-label', 'Browse output directory');
+		outputRow.append(output, browse); content.append(outputLabel, outputRow);
+		const defaultFolder = fileDialog.defaultFolderPath?.('file');
+		if (defaultFolder) void defaultFolder.then(folder => {
+			if (this.root.contains(backdrop) && !output.value && folder.scheme === 'file') {
+				output.value = URI.joinPath(folder, 'exportToHTML').fsPath;
+			}
+		}).catch(() => undefined);
+		browse.addEventListener('click', () => { void (async () => {
+			const picked = await fileDialog.showOpenDialog({ title: 'Output directory',
+				canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+				...(output.value ? { defaultUri: URI.file(output.value) } : {}) });
+			if (this.root.contains(backdrop) && picked?.[0]?.scheme === 'file') output.value = picked[0].fsPath;
+		})().catch(error => this.notifications.error(error)); });
+		const optionsHeading = this.element('div', 'rb-html-export-options-heading');
+		optionsHeading.textContent = 'Options'; content.append(optionsHeading);
+		const addOption = (labelText: string, available = true) => {
+			const row = this.element('label', 'rb-html-export-choice rb-html-export-indented');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.disabled = !available;
+			const text = this.element('span', ''); text.textContent = labelText;
+			row.append(input, text); content.append(row); return input;
+		};
+		const lineNumbers = addOption('Show line numbers');
+		const classLinks = addOption('Generate hyperlinks to classes');
+		const openBrowser = addOption('Open generated HTML in browser');
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const exportButton = this.element('button', 'rb-clone-button rb-clone-primary');
+		exportButton.type = 'button'; exportButton.textContent = 'Export';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button';
+		cancel.textContent = 'Cancel'; actions.append(exportButton, cancel); footer.append(status, actions);
+		dialog.append(header, content, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let busy = false;
+		const close = () => { if (busy) return; backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined; previous?.focus?.(); };
+		this.closeDialog = close;
+		closeButton.addEventListener('click', close); cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => { if (event.key === 'Escape') {
+			event.preventDefault(); event.stopPropagation(); close(); } });
+		exportButton.addEventListener('click', () => { void (async () => {
+			// IntelliJ's empty Home closes this dialog without creating output.
+			if (!hasFile || !model || !editor) { close(); return; }
+			const folder = output.value.trim();
+			if (!folder) { status.textContent = 'Choose an output directory.'; output.focus(); return; }
+			if (classLinks.checked) { status.textContent = 'Class hyperlinks are not available yet.'; return; }
+			busy = true; exportButton.disabled = true;
+			try {
+				const selectedText = sourceRadios.get('selection')?.checked === true &&
+					!!selection && !selection.isEmpty();
+				const range = selectedText && selection ? selection : model.getFullModelRange();
+				const contentText = selectedText && selection ? model.getValueInRange(selection) : model.getValue();
+				const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+					.replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+				const title = model.uri.path.split('/').at(-1) || 'source';
+				// Monaco's rich copy markup does not guarantee a line-per-element shape.
+				// Use explicit lines when numbering so the counters match the text.
+				const rich = lineNumbers.checked ? undefined : editor._getViewModel()?.getRichTextToCopy([range], false)?.html;
+				const body = rich || `<div style="white-space:pre">${contentText.split(/\r?\n/)
+					.map(line => `<div class="rb-html-line">${escape(line)}</div>`).join('')}</div>`;
+				const html = `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${escape(title)}</title>` +
+					`<style>body{margin:2em;font:13px/1.5 Consolas,monospace}` +
+					`${lineNumbers.checked ? '.rb-html-source{counter-reset:line}.rb-html-line{counter-increment:line}.rb-html-line::before{content:counter(line);display:inline-block;width:3.5em;margin-right:1em;color:#888;text-align:right}' : ''}` +
+					`</style></head><body><main class="rb-html-source">${body}</main></body></html>\n`;
+				const outputFolder = URI.file(folder);
+				const outputFile = URI.joinPath(outputFolder, `${title}.html`);
+				await this.fileService.createFolder(outputFolder);
+				await this.textFiles.create([{ resource: outputFile, value: html, options: { overwrite: false } }]);
+				busy = false; close();
+					if (openBrowser.checked) {
+						try { await this.nativeHost.openExternal(outputFile.toString()); }
+						catch (error) { this.notifications.error(`HTML was exported, but the browser could not be opened: ${String(error)}`); }
+					}
+			} catch (error) { busy = false; exportButton.disabled = false;
+				status.textContent = `Export failed: ${String(error)}`; }
+		})() });
+		closeButton.focus();
+	}
+
+	private openExportProjectToEclipseDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-eclipse-export-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-eclipse-export-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Export to Eclipse');
+		const content = this.element('div', 'rb-eclipse-export-content');
+		const icon = this.element('span', 'rb-eclipse-export-icon'); icon.textContent = 'i';
+		icon.setAttribute('aria-hidden', 'true');
+		const text = this.element('div', 'rb-eclipse-export-text');
+		const heading = this.element('h2', 'rb-eclipse-export-title'); heading.textContent = 'Export to Eclipse';
+		const message = this.element('p', 'rb-eclipse-export-message');
+		message.textContent = this.workspace.getWorkspace().folders.length === 0
+			? 'Modules cannot be exported when they have:\n1) No content roots\n2) Multiple content roots\n3) Already been converted to Eclipse-compatible format'
+			: 'Project to Eclipse export is not available yet.';
+		text.append(heading, message); content.append(icon, text);
+		const closeButton = this.element('button', 'rb-clone-close rb-eclipse-export-close');
+		closeButton.type = 'button'; closeButton.textContent = '×';
+		closeButton.setAttribute('aria-label', 'Close');
+		const actions = this.element('div', 'rb-clone-actions');
+		const ok = this.element('button', 'rb-clone-button rb-clone-primary');
+		ok.type = 'button'; ok.textContent = 'OK'; actions.append(ok);
+		dialog.append(closeButton, content, actions); backdrop.append(dialog); this.root.append(backdrop);
+		const close = () => { backdrop.remove(); if (this.closeDialog === close) this.closeDialog = undefined;
+			previous?.focus?.(); };
+		this.closeDialog = close;
+		ok.addEventListener('click', close); closeButton.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => { if (event.key === 'Escape' || event.key === 'Enter') {
+			event.preventDefault(); event.stopPropagation(); close(); } });
+		ok.focus();
 	}
 
 	private openSaveProjectTemplateDialog(): void {

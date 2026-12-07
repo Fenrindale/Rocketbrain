@@ -2181,6 +2181,49 @@
 	overflow: hidden;
 }
 
+.monaco-workbench.rb-workbench .rb-html-export-dialog {
+	width: min(408px, 100%);
+	height: min(414px, calc(100vh - 32px));
+	min-height: 370px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-content {
+	display: flex; flex-direction: column; gap: 6px;
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-sources {
+	display: flex; flex-direction: column; gap: 4px; margin-bottom: 0;
+}
+.monaco-workbench.rb-workbench .rb-html-export-choice {
+	display: flex; align-items: center; gap: 8px; min-height: 20px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-choice:has(:disabled) {
+	color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+}
+.monaco-workbench.rb-workbench .rb-html-export-indented { margin-left: 24px; }
+.monaco-workbench.rb-workbench .rb-html-export-choice input { margin: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row { display: flex; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row input { flex: 1 1 auto; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row button { flex: 0 0 29px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-options-heading {
+	margin-top: 8px; padding-top: 7px;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-dialog {
+	width: min(370px, 100%); height: auto; min-height: 0;
+	padding: 22px 20px 16px; position: relative;
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-content { display: flex; gap: 14px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-icon {
+	width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%;
+	background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+	font: 700 15px/24px sans-serif; text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-close { position: absolute; right: 8px; top: 7px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-title { margin: 0 0 10px; font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-message {
+	margin: 0 0 20px; font-size: 12px; line-height: 1.5; white-space: pre-line;
+}
+
 .monaco-workbench.rb-workbench .rb-scopes-dialog {
 	width: min(760px, 100%);
 	height: min(560px, calc(100vh - 32px));

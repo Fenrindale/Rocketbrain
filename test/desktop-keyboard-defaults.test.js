@@ -395,6 +395,31 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });
 
+test('Reload All from Disk uses Ctrl+Alt+Y only in the Java Home or project mode', () => {
+  const home = { 'rocketbrain.workspaceMode': 'intellij', inQuickOpen: false,
+    terminalFocus: false, inputFocus: false, editorTextFocus: false };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', home),
+      'rocketbrain.desktop.homeReloadAllFromDisk');
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home,
+      'rocketbrain.workspaceMode': 'datagrip' }), undefined);
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home, inQuickOpen: true }), undefined);
+  }
+});
+
+test('Alt+Shift+C does not open the generic recent-changes picker in empty Home', () => {
+  const state = { inQuickOpen: false, inQuickInput: false, terminalFocus: false,
+    inputFocus: false, editorTextFocus: false, workspaceFolderCount: 0 };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    assert.notEqual(resolveProfileKey(bindings, 'alt+shift+c', state),
+      'rocketbrain.desktop.recentChanges');
+    assert.equal(resolveProfileKey(bindings, 'alt+shift+c', { ...state, workspaceFolderCount: 1 }),
+      'rocketbrain.desktop.recentChanges');
+  }
+});
+
 test('Find and Replace in Files keys open the owned dialog in both workspace modes', () => {
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled);

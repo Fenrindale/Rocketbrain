@@ -1,8 +1,59 @@
 {
-  "version": "0.305.2",
+  "version": "0.305.4",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source176Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-home-export-regression-reviewed",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.155.6",
+    "candidateExtensionVersion": "0.305.4",
+    "sourceChanges": [
+      "Use explicit HTML line elements when line numbers are selected instead of assuming a Monaco rich-copy markup shape",
+      "Report browser-opening failure after the HTML file has been saved",
+      "Show an explicit unsupported message for Eclipse export with an open project instead of the empty-Home explanation"
+    ],
+    "sourceTests": "Focused HTML export 3/3 and Workbench, keymap and command-registration recheck 443/443 passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "36e04ecc61103bbb7928aa3a60f2d0e3d173fd0d9d2e20a0669271f3e346a79e",
+    "candidateInstallerSha256": "8a040eef0f180e85a130ca067d1d9f3b24b55d441091103f8a766282d1faf7b1",
+    "candidateInstalledWorkbenchSha256": "05c62664bb82670f74032e70ad6b4c808606e36ac766d3724e42e26e143ab295",
+    "selectedInstalledGuiVerified": "0.155.6 Home File and Export two-row submenu opened, HTML dialog showed all three options without clipping, Cancel closed it, and physical Ctrl+Alt+Y returned without an error toast",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "Java-editor HTML output and browser-opening failure were verified by source tests, not by installed UI. Project Eclipse conversion, project Local History window, Recent pane, labels and Power Save behavior remain unsupported. Exact same-size and same-language P0 pairing is pending",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01556-candidate-20261207.md", "docs/idea-home-file-menu-acceptance-20261207.md", "test/desktop-workbench.test.js"]
+  },
+  "source175Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-selected-home-export-reload-gui-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.155.5",
+    "candidateExtensionVersion": "0.305.3",
+    "sourceChanges": [
+      "Replace Home Export placeholder with observed HTML and Eclipse routes; generate bounded file or selection HTML without overwriting existing output",
+      "Place four observed Home Local History entries but leave unimplemented project history, Recent pane and labels disabled",
+      "Connect Java Reload All from Disk and Ctrl+Alt+Y while preserving dirty models; fix command accessor lifetime after an installed-key failure",
+      "Fit all HTML export options within the observed dialog height"
+    ],
+    "sourceTests": "Focused Export and Reload checks passed; Workbench, keymap and command-registration recheck passed 442/442",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "7ab4a9fb88978ad58e92d7a055a8b5721f8fcdd131546ec3b36dbda2b2113424",
+    "candidateInstallerSha256": "ea204afe4cf8e1570add8341b136f014fa1f6ed6637c15a511bd61aad97488e0",
+    "candidateInstalledWorkbenchSha256": "03672a1557448aa73697599024c4c6737f9faae5c8b339fd98eae02dfe05f74d",
+    "selectedInstalledGuiVerified": "0.155.5 Home Ctrl+Alt+Y and File Reload returned without the earlier service error; Export submenu opened HTML dialog with all three options visible and Cancel worked. Earlier 0.155.3 installed Eclipse information dialog and four Local History rows were directly inspected",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "Local History project window, Recent pane and label dialog are unimplemented; Power Save Mode remains disabled. HTML directory export, class hyperlinks, help and original default output path, and Eclipse conversion remain unsupported. Exact same-size and same-language P0 pairing is pending",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01555-candidate-20261207.md", "docs/idea-home-file-menu-acceptance-20261207.md", "test/desktop-workbench.test.js"]
+  },
   "source174Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-selected-home-file-gui-partial",
@@ -20,9 +71,9 @@
     "candidateVsixSha256": "5262622b897f41f543834aa5b7c125d63ea02bd3165b560aa84622129c20c0fe",
     "candidateInstallerSha256": "cb90390d6d09f15028cedae97173b7ef4b8386d0bb91b00802db072a021852da",
     "candidateInstalledWorkbenchSha256": "feecb8400ad8a169f418bdd6b1091b25cb14357fc247be43d4dc25eafbfaa5dc",
-    "selectedInstalledGuiVerified": "At 1456x908, installed Home File showed 20 ordered rows; Recent Projects showed 16 bounded rows and Browse All opened a picker; Export arrow opened a disabled placeholder",
+    "selectedInstalledGuiVerified": "At 1456x908, installed Home File showed 20 ordered rows; Recent Projects showed 16 bounded rows and Browse All opened a picker; Navigate dropdown opened when the pointer moved there without a click; Export arrow opened a disabled placeholder",
     "currentSourceInstalledGuiVerified": true,
-    "installedGuiGap": "Navigate title rendered, but the click after a File-menu hover may have closed its dropdown; a move-only check is needed. Export submenu contains a placeholder; recent project selection and View customization were not directly compared with the original",
+    "installedGuiGap": "Navigate dropdown opened on move-only input; Export submenu still contains a placeholder where original Home has HTML and Eclipse export flows. Recent project selection and View customization were not directly compared with the original",
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
     "publishedRelease": false,
@@ -4478,13 +4529,13 @@
   },
   "summary": {
     "implemented": 178,
-    "partial": 20,
+    "partial": 21,
     "not-implemented": 6,
-    "host-provided": 12,
+    "host-provided": 11,
     "unverified": 0,
     "platform-limited": 0
   },
-  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 20행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
+  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 21행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
   "referenceProgress": {
     "percent": null,
     "formula": null,
@@ -4945,13 +4996,14 @@
       "category": "작업 공간·편집기",
       "feature": "로컬 변경 이력·삭제 복구",
       "priority": "P0",
-      "status": "host-provided",
-      "label": "VS Code 재사용",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "vscode-core",
-      "scope": "VS Code Timeline·로컬 변경 이력 기능을 재사용한다.",
+      "scope": "Code OSS의 파일별 Timeline·로컬 변경 이력을 재사용한다. Home File > Local History에는 원본에서 관찰한 네 항목과 구분선을 표시한다.",
       "remaining": [
-        "프로젝트 전체 삭제 복구·JetBrains Local History와의 동등성은 검증하지 않았다."
+        "원본 Home의 프로젝트 기록 별도 창·최근 변경 왼쪽 도구창·프로젝트 라벨 입력과 저장은 미구현이다. 프로젝트 전체 삭제 복구와 원본 동등성도 검증하지 않았다."
       ],
+      "desktopAssessment": { "status": "partial", "basis": "File-scoped host history exists, but the observed Home project-history, Recent pane and Put Label flows are not connected." },
       "verification": {
         "state": "host-baseline",
         "scopeProvenance": {
@@ -11670,6 +11722,7 @@
     }
   ],
   "stateChanges": [
+    { "id": "IDEA-013", "from": "host-provided", "to": "partial", "reason": "Observed IntelliJ Home Local History opens a project-history window, a left Recent pane and a project label dialog; Code OSS file-scoped Timeline does not supply these flows.", "evidence": "docs/idea-home-file-menu-acceptance-20261207.md" },
     { "id": "IDEA-096", "from": "implemented", "to": "partial", "reason": "Original Home/File SSH connection entry and its first dialog differ from the shipped source path; installed same-flow review is pending.", "evidence": "docs/idea-remote-entry-observation-20261207.md" },
     { "id": "IDEA-097", "from": "implemented", "to": "partial", "reason": "Original Home/File WSL recent-project and New/Open flow is not installed-paired with the current workspace path.", "evidence": "docs/idea-remote-entry-observation-20261207.md" },
     { "id": "IDEA-098", "from": "implemented", "to": "partial", "reason": "Original Dev Container list and New/Open modal flow is not installed-paired with the local container path.", "evidence": "docs/idea-remote-entry-observation-20261207.md" }

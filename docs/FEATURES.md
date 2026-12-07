@@ -1,6 +1,10 @@
 # 기능별 현재 상태
 
-2026-12-07 **Desktop 0.155.2·내장 확장 0.305.2 격리 설치 검사**: Home `Navigate` 메뉴 제목 형식을 바로잡고, `Recent Projects` 하위 메뉴의 자동 경로 삽입을 막았다. 원본 Home `File`에서 빠졌던 6개 항목을 순서·묶음에 넣었다. 설치본에서 `File` 최상위 20개 항목, 최근 프로젝트 16개와 `Browse All` 선택기, `Export` 화살표를 직접 눌러 확인했다. `Navigate`는 상단에 보인다. `File`에서 포인터를 옮기며 클릭한 뒤 하위 메뉴가 보이지 않았지만, 포인터 진입 시 열렸다가 클릭으로 닫혔을 수 있어 이동만 하는 입력을 재확인해야 한다. `Export` 하위 항목은 비활성 임시 문구다. `Reload All from Disk`, `Save File as Template`, `Print`, `Power Save Mode`도 동등한 동작을 확인하지 못해 비활성 상태다. 집중 시험 **5/5**, Workbench·Java Home **402/402**, VSIX 41파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 178·부분 20·미구현 6·호스트 제공 12**이고 동일 조건 P0 쌍 수락은 **0/322**다. 전체 제품 동등성 진행률은 산정하지 않는다. [0.155.2 설치 후보](desktop-01552-candidate-20261207.md) · [Home File 수락 기준](idea-home-file-menu-acceptance-20261207.md) · [기능표 상태](feature-status.json)
+2026-12-07 **Desktop 0.155.6·내장 확장 0.305.4 격리 설치 검사**: HTML 내보내기에서 줄 번호를 실제 줄 요소에 붙이고, 파일 저장 뒤 브라우저 열기 실패를 알리며, Java 프로젝트의 미지원 Eclipse 변환을 빈 Home 안내와 구별했다. 집중 시험 **3/3**, Workbench·키맵·명령 등록 **443/443**, VSIX 41파일·격리 설치본 해시 검사가 통과했다. 설치본에서 Home `File > Export` 두 행, HTML 설정창의 세 옵션, 취소, 실제 `Ctrl+Alt+Y` 입력을 다시 확인했다. Java 편집기 결과물과 브라우저 실패 알림은 설치본 화면에서 아직 검증하지 않았다. 216행 집계는 **구현 178·부분 21·미구현 6·호스트 제공 11**이고 동일 조건 P0 수락은 **0/322**다. [0.155.6 설치 후보](desktop-01556-candidate-20261207.md) · [기능표 상태](feature-status.json)
+
+2026-12-07 **Desktop 0.155.5·내장 확장 0.305.3 격리 설치 검사**: 원본 IDEA Home의 `File > Export` 두 항목과 HTML·Eclipse 후속 창, `Local History` 네 항목과 프로젝트 기록·최근 변경·라벨 창을 관찰했다. Rocketbrain에는 Export 메뉴와 제한된 HTML 파일·선택 영역 내보내기, Eclipse 안내창, `Reload All from Disk`와 `Ctrl+Alt+Y`를 연결했다. 0.155.4 설치본의 실제 키 입력에서 드러난 서비스 오류를 고친 뒤 0.155.5에서 같은 키, 메뉴, HTML 설정·취소를 직접 다시 눌러 확인했다. `Local History`는 메뉴 배치만 구현했고 후속 동작은 비활성이다. Workbench·키맵·명령 등록 시험 **442/442**, VSIX 41파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 178·부분 21·미구현 6·호스트 제공 11**이며 원본·설치본 동일 조건 P0 수락은 **0/322**다. 전체 제품 동등성 진행률은 산정하지 않는다. [0.155.5 설치 후보](desktop-01555-candidate-20261207.md) · [Home File 수락 기준](idea-home-file-menu-acceptance-20261207.md) · [기능표 상태](feature-status.json)
+
+2026-12-07 **Desktop 0.155.2·내장 확장 0.305.2 격리 설치 검사**: Home `Navigate` 메뉴 제목 형식을 바로잡고, `Recent Projects` 하위 메뉴의 자동 경로 삽입을 막았다. 원본 Home `File`에서 빠졌던 6개 항목을 순서·묶음에 넣었다. 설치본에서 `File` 최상위 20개 항목, 최근 프로젝트 16개와 `Browse All` 선택기, `Export` 화살표를 직접 눌러 확인했다. `Navigate`는 포인터만 옮겼을 때 하위 메뉴가 열렸다. 원본 `Export`의 두 하위 항목과 HTML 설정창·Eclipse 안내창을 관찰했고, 설치본의 `Export`는 아직 비활성 임시 문구다. `Reload All from Disk`, `Save File as Template`, `Print`, `Power Save Mode`도 이 설치본에서 비활성이다. 집중 시험 **5/5**, Workbench·Java Home **402/402**, VSIX 41파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 178·부분 20·미구현 6·호스트 제공 12**이고 동일 조건 P0 쌍 수락은 **0/322**다. 전체 제품 동등성 진행률은 산정하지 않는다. [0.155.2 설치 후보](desktop-01552-candidate-20261207.md) · [Home File 수락 기준](idea-home-file-menu-acceptance-20261207.md) · [기능표 상태](feature-status.json)
 
 2026-12-07 **Desktop 0.155.1·내장 확장 0.305.1 격리 설치 검사**: Home `File > Recent Projects`를 실제 하위 메뉴 항목으로 연결하고 개인 프로젝트 이름·경로가 메뉴 명령 ID에 저장되지 않게 했다. 설치본에서 햄버거를 누르자 `File` 메뉴에 최근 경로가 최상위로 펼쳐지지 않았고 `Recent Projects` 화살표가 나타났다. 빈 Home의 Java·Problems 상태도 화면에서 보이지 않았다. 하위 메뉴 내부를 열기 전 다른 창이 전경으로 바뀌어 입력 검사가 중단됐고, 펼친 메뉴줄에는 `Navigate`가 여전히 없었다. 0.155.1 집중 시험 **3/3**, 0.155.0 Workbench·Java Home 상태 **401/401**, VSIX 41파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 178·부분 20·미구현 6·호스트 제공 12**이며 원본·Rocketbrain 동일 조건 P0 쌍 수락은 **0/322**다. 전체 제품 동등성 진행률은 산정하지 않는다. [0.155.1 설치 후보](desktop-01551-candidate-20261207.md) · [Home File 수락 기준](idea-home-file-menu-acceptance-20261207.md) · [기능표 상태](feature-status.json)
 
@@ -507,7 +511,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-010 | IntelliJ IDEA | 코드 포맷·EditorConfig | 구현 |
 | IDEA-011 | IntelliJ IDEA | 자동 import·사용하지 않는 import 정리 | 구현 |
 | IDEA-012 | IntelliJ IDEA | 인레이 힌트·의미 강조 | 구현 |
-| IDEA-013 | IntelliJ IDEA | 로컬 변경 이력·삭제 복구 | VS Code 재사용 |
+| IDEA-013 | IntelliJ IDEA | 로컬 변경 이력·삭제 복구 | 부분 구현 |
 | IDEA-014 | IntelliJ IDEA | 새 파일 템플릿 | 구현 |
 | IDEA-015 | IntelliJ IDEA | 선언·타입·구현·상위 메서드 이동 | 부분 구현 |
 | IDEA-016 | IntelliJ IDEA | Find Usages·참조 탐색 | 구현 |

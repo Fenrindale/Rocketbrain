@@ -25,7 +25,13 @@ function controlCommands() {
   for (const pattern of [/command:\s*'([^']+)'/gu, /command:\s*\{\s*id:\s*'([^']+)'/gu]) {
     for (const match of titlebar.matchAll(pattern)) ids.add(match[1]);
   }
-  return ids;
+  // A deliberately disabled menu row is visible for layout parity, but it
+  // cannot dispatch its placeholder command. Registration is required only
+  // for actions that the user can invoke.
+  const disabled = new Set([...titlebar.matchAll(
+    /command:\s*\{\s*id:\s*'([^']+)'[^}]*precondition:\s*ContextKeyExpr\.false\(\)/gu
+  )].map(match => match[1]));
+  return new Set([...ids].filter(id => !disabled.has(id)));
 }
 
 function controlWindows() {
