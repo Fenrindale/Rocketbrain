@@ -1,8 +1,33 @@
 {
-  "version": "0.305.4",
+  "version": "0.305.5",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source177Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-home-view-menu-placement-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.155.7",
+    "candidateExtensionVersion": "0.305.5",
+    "sourceChanges": [
+      "Separate empty Java Home View from project and database work screens and place thirteen observed top-level rows in order",
+      "Place thirteen observed Appearance rows and three Main Menu and three Bidi direction rows in their observed Home submenus",
+      "Connect existing view mode, tool window and status controls and keep unsupported or semantically different rows disabled"
+    ],
+    "sourceTests": "Workbench 406/406, keyboard defaults 35/35 and command registration 3/3 passed separately (444 total)",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "eaa4f81ff4679b84ccbef4b8aa849f040162c3de07fd7a2dc63278fa7588cd95",
+    "candidateInstallerSha256": "1e349b9d520107830fef149dc6bf66efbb0f90cdd3c3375758fb08da0eb59917",
+    "candidateInstalledWorkbenchSha256": "904b8970bef711d46cb58e6405aa8bba972b6443110430713a9423d20b738665",
+    "selectedInstalledGuiVerified": "Craft Anything CLI opened installed Home View, Appearance, Main Menu and Bidi submenus and checked their visible row order; Recent Files and Quick Switch Scheme opened and Escape closed each",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "Installed Recent Files uses a top quick input rather than the original centered two-column popup; Quick Switch Scheme uses a Code OSS picker rather than the original centered seven-choice popup. Bidi directions and the conditional hamburger option are disabled; Recent Locations and other successor actions remain incomplete. Exact same-size and same-language P0 pairing is pending",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01557-candidate-20261207.md", "docs/idea-home-view-menu-observation-20261207.md", "test/desktop-workbench.test.js", "test/desktop-keyboard-defaults.test.js"]
+  },
   "source176Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-home-export-regression-reviewed",

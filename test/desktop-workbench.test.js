@@ -1594,6 +1594,64 @@ test('Java Home File menu follows its observed routes without leaking workspace 
     .some(item => item.command?.id === 'rocketbrain.desktop.newDataSourceDialog'));
 });
 
+test('Java Home View follows the observed menu hierarchy while preserving project and Database View', () => {
+  const home = createWorkbench('intellij', false, 0);
+  const project = createWorkbench('intellij', false, 1);
+  const database = createWorkbench('datagrip', false, 0);
+  const visible = (workbench, id) => workbench.menuRegistry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }));
+  const labels = rows => Array.from(rows, item => item.submenu ? item.title : item.command?.title);
+  const homeView = visible(home, 'view');
+  assert.deepEqual(labels(homeView), [
+    'Tool Windows', 'Appearance', 'Quick Definition', 'Show Sibling Methods',
+    'Quick Type Definition', 'Show Bytecode', 'Recent Locations', 'Recent Files',
+    'Recently Changed Files', 'Recent Changes', 'Quick Switch Scheme',
+    'Reset Font Size in All Editors', 'Bidi Text Base Direction',
+  ]);
+  assert.equal(homeView[10].command.id, 'rocketbrain.desktop.quickSwitchScheme',
+    'the original Home Quick Switch Scheme is a direct command, not a submenu');
+  assert.equal(homeView.find(item => item.title === 'Appearance').submenu.id,
+    'RocketbrainHomeAppearanceMenu');
+  const disabled = ['Quick Definition', 'Show Sibling Methods', 'Quick Type Definition',
+    'Show Bytecode', 'Recent Locations', 'Recently Changed Files', 'Recent Changes',
+    'Reset Font Size in All Editors'];
+  for (const title of disabled) {
+    const item = homeView.find(row => row.command?.title === title);
+    assert.equal(item.command.precondition.evaluate({ getValue: () => undefined }), false,
+      `${title} has no empty-Home implementation`);
+  }
+  const appearance = visible(home, homeView[1].submenu);
+  assert.deepEqual(labels(appearance), [
+    'Enter Distraction Free Mode', 'Enter Zen Mode', 'Enter Full Screen',
+    'Enter Presentation Mode', 'Compact Mode', 'IDE Zoom…',
+    'Presentation Assistant', 'Main Menu', 'Toolbar', 'Navigation Bar',
+    'Tool Window Bars', 'Status Bar', 'Status Bar Widgets',
+  ]);
+  assert.equal(appearance.find(item => item.title === 'Navigation Bar').submenu.id,
+    'RocketbrainNavigationBarPlacementMenu');
+  const mainMenu = visible(home, appearance.find(item => item.title === 'Main Menu').submenu);
+  assert.deepEqual(labels(mainMenu), [
+    'Hide Hamburger Button When Menu Bar Is Visible', 'Merge with Main Toolbar',
+    'Show above Main Toolbar',
+  ]);
+  assert.equal(mainMenu[0].command.precondition.evaluate({ getValue: () => undefined }), false,
+    'the original conditional hamburger toggle stays disabled until its behavior is implemented');
+  assert.equal(mainMenu[0].command.icon.id, 'check');
+  assert.equal(mainMenu[1].command.id, 'rocketbrain.desktop.mergeMainMenu');
+  assert.equal(mainMenu[2].command.id, 'rocketbrain.desktop.showMainMenuAbove');
+  const bidi = visible(home, homeView.at(-1).submenu);
+  assert.deepEqual(labels(bidi), ['Content Based', 'Left to Right', 'Right to Left']);
+  for (const item of bidi) assert.equal(item.command.precondition.evaluate({ getValue: () => undefined }), false);
+  assert.equal(bidi[0].command.icon.id, 'check');
+  for (const workbench of [project, database]) {
+    const view = visible(workbench, 'view');
+    assert.ok(view.some(item => item.title === 'Appearance' && item.submenu === 'appearance'),
+      'project and Database keep the native Appearance submenu');
+    assert.equal(view.some(item => item.title === 'Bidi Text Base Direction'), false,
+      'Home-only rows do not leak into other modes');
+  }
+});
+
 test('Home File entries use their own Main Menu customization without changing the project File menu', async () => {
   const profileStorage = new Map();
   let workbench = createWorkbench('intellij', false, 0, [], { profileStorage });
@@ -2954,7 +3012,9 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command).map(item => item.command.id);
+  const visibleItems = menu => workbench.menuRegistry.getMenuItems(menu)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }));
+  const ids = menu => visibleItems(menu).filter(item => item.command).map(item => item.command.id);
   const toolbarAction = 'rocketbrain.desktop.toggleToolbar';
   assert.ok(ids('appearance').includes(toolbarAction));
 
@@ -2977,7 +3037,7 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
   button('OK').click(); await flush();
   assert.equal(dialog(), undefined);
   assert.ok(ids('view').includes(toolbarAction), 'View gains a working action');
-  assert.equal(workbench.menuRegistry.getMenuItems('view').at(-2)?.command?.id, toolbarAction,
+  assert.equal(visibleItems('view').at(-2)?.command?.id, toolbarAction,
     'Move Up changes the resulting View menu order');
   assert.equal(ids('appearance').includes(toolbarAction), false);
   assert.ok(profileStorage.has('rocketbrain.workbench.mainMenu.v1'));
@@ -2985,7 +3045,7 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   assert.ok(ids('view').includes(toolbarAction), 'menu changes survive a new window');
   assert.equal(ids('appearance').includes(toolbarAction), false);
-  const viewToolbarAction = workbench.menuRegistry.getMenuItems('view').find(item => item.command?.id === toolbarAction);
+  const viewToolbarAction = visibleItems('view').find(item => item.command?.id === toolbarAction);
   assert.equal(viewToolbarAction?.command?.title, 'Toolbar');
   assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), false);
   await workbench.commands.executeCommand(viewToolbarAction.command.id);
@@ -5044,8 +5104,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const key = typeof menu === 'string' ? menu : menu?.id;
       const registered = menus.filter(row => (typeof row.id === 'string' ? row.id : row.id?.id) === key)
         .map(row => row.item);
+      if (key === 'RocketbrainHomeAppearanceMenu') return registered.sort((a, b) =>
+        String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
       if (key === 'RocketbrainHomeFileMenu' || key === 'RocketbrainHomeRecentMenu' ||
-        key === 'RocketbrainHomeLocalHistoryMenu' || key === 'RocketbrainHomeExportMenu') return registered;
+        key === 'RocketbrainHomeLocalHistoryMenu' || key === 'RocketbrainHomeExportMenu' ||
+        key === 'RocketbrainHomeViewMenu' || key === 'RocketbrainHomeAppearanceMenu' ||
+        key === 'RocketbrainHomeMainMenuPlacementMenu' ||
+        key === 'RocketbrainHomeBidiDirectionMenu') return registered;
       if (key === 'view') return [...nativeMenus, ...nativeViewMenus,
         { submenu: 'appearance', title: 'Appearance' }, ...registered];
       if (key === 'appearance') return registered;

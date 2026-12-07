@@ -741,6 +741,10 @@ const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
 const homeFileMenu = MenuId.for('RocketbrainHomeFileMenu');
+const homeViewMenu = MenuId.for('RocketbrainHomeViewMenu');
+const homeAppearanceMenu = MenuId.for('RocketbrainHomeAppearanceMenu');
+const homeMainMenuPlacementMenu = MenuId.for('RocketbrainHomeMainMenuPlacementMenu');
+const homeBidiDirectionMenu = MenuId.for('RocketbrainHomeBidiDirectionMenu');
 const homeRecentMenu = MenuId.for('RocketbrainHomeRecentMenu');
 const homeLocalHistoryMenu = MenuId.for('RocketbrainHomeLocalHistoryMenu');
 const homeExportMenu = MenuId.for('RocketbrainHomeExportMenu');
@@ -914,6 +918,61 @@ const homeFileMenuItems: DesktopMenuItem[] = ([
 		title: 'Power Save Mode', precondition: ContextKeyExpr.false() } },
 	{ group: '09_exit', order: 0, command: { id: 'workbench.action.quit', title: 'Exit' } },
 ] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
+// The original empty IntelliJ Home View menu has its own order and entry
+// points. Editor-only routes remain visible but disabled without a document.
+const homeViewMenuItems: DesktopMenuItem[] = ([
+	{ group: '01_layout', order: 0, submenu: toolWindowsMenu, title: 'Tool Windows' },
+	{ group: '01_layout', order: 1, submenu: homeAppearanceMenu, title: 'Appearance' },
+	{ group: '02_code', order: 0, command: { id: 'rocketbrain.editor.quickDefinition',
+		title: 'Quick Definition', precondition: ContextKeyExpr.false() } },
+	{ group: '02_code', order: 1, command: { id: 'rocketbrain.desktop.homeShowSiblingMethods',
+		title: 'Show Sibling Methods', precondition: ContextKeyExpr.false() } },
+	{ group: '02_code', order: 2, command: { id: 'rocketbrain.desktop.homeQuickTypeDefinition',
+		title: 'Quick Type Definition', precondition: ContextKeyExpr.false() } },
+	{ group: '02_code', order: 3, command: { id: 'rocketbrain.java.showBytecode',
+		title: 'Show Bytecode', precondition: ContextKeyExpr.false() } },
+	{ group: '03_recent', order: 0, command: { id: 'rocketbrain.desktop.homeRecentLocations',
+		title: 'Recent Locations', precondition: ContextKeyExpr.false() } },
+	{ group: '03_recent', order: 1, command: { id: 'rocketbrain.recentFiles', title: 'Recent Files' } },
+	{ group: '03_recent', order: 2, command: { id: 'rocketbrain.desktop.homeRecentlyChangedFiles',
+		title: 'Recently Changed Files', precondition: ContextKeyExpr.false() } },
+	{ group: '03_recent', order: 3, command: { id: 'rocketbrain.desktop.homeLocalHistoryRecentChanges',
+		title: 'Recent Changes', precondition: ContextKeyExpr.false() } },
+	{ group: '04_scheme', order: 0, command: { id: 'rocketbrain.desktop.quickSwitchScheme',
+		title: 'Quick Switch Scheme' } },
+	{ group: '05_font', order: 0, command: { id: 'rocketbrain.desktop.homeResetEditorFontSize',
+		title: 'Reset Font Size in All Editors', precondition: ContextKeyExpr.false() } },
+	{ group: '06_direction', order: 0, submenu: homeBidiDirectionMenu, title: 'Bidi Text Base Direction' },
+] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
+const homeAppearanceMenuItems: DesktopMenuItem[] = ([
+	{ group: '03_zoom', order: 0, command: { id: 'rocketbrain.desktop.homeIdeZoom',
+		title: 'IDE Zoom…', precondition: ContextKeyExpr.false() } },
+	{ group: '03_zoom', order: 1, command: { id: 'rocketbrain.desktop.homePresentationAssistant',
+		title: 'Presentation Assistant', precondition: ContextKeyExpr.false() } },
+	{ group: '04_header', order: 0, submenu: homeMainMenuPlacementMenu, title: 'Main Menu' },
+	{ group: '04_header', order: 1, command: { id: 'rocketbrain.desktop.toggleToolbar', title: 'Toolbar' } },
+	{ group: '04_header', order: 2, submenu: navigationBarPlacementMenu, title: 'Navigation Bar' },
+	{ group: '04_header', order: 3, command: { id: 'rocketbrain.desktop.toggleToolWindowBars', title: 'Tool Window Bars' } },
+	{ group: '04_header', order: 4, command: { id: 'rocketbrain.desktop.toggleStatusBar', title: 'Status Bar' } },
+	{ group: '04_header', order: 5, submenu: statusBarWidgetsMenu, title: 'Status Bar Widgets' },
+] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
+const homeMainMenuPlacementItems: DesktopMenuItem[] = ([
+	{ group: '01_placement', order: 0, command: { id: 'rocketbrain.desktop.homeHideHamburgerWithMenuBar',
+		title: 'Hide Hamburger Button When Menu Bar Is Visible',
+		precondition: ContextKeyExpr.false(), icon: { id: 'check' } } },
+	{ group: '01_placement', order: 1, command: { id: 'rocketbrain.desktop.mergeMainMenu',
+		title: 'Merge with Main Toolbar' } },
+	{ group: '01_placement', order: 2, command: { id: 'rocketbrain.desktop.showMainMenuAbove',
+		title: 'Show above Main Toolbar' } },
+] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
+const homeBidiDirectionMenuItems: DesktopMenuItem[] = ([
+	{ group: '01_direction', order: 0, command: { id: 'rocketbrain.desktop.homeBidiContentBased',
+		title: 'Content Based', precondition: ContextKeyExpr.false(), icon: { id: 'check' } } },
+	{ group: '01_direction', order: 1, command: { id: 'rocketbrain.desktop.homeBidiLeftToRight',
+		title: 'Left to Right', precondition: ContextKeyExpr.false() } },
+	{ group: '01_direction', order: 2, command: { id: 'rocketbrain.desktop.homeBidiRightToLeft',
+		title: 'Right to Left', precondition: ContextKeyExpr.false() } },
+] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
 const mainMenuId = (menu: MenuId | undefined): string => !menu ? '' : typeof menu === 'string' ? menu : menu.id;
 const mainMenuSectionKey = (menu: MenuId): MainMenuSection => menu === MenuId.MenubarViewMenu ? 'view'
 	: menu === MenuId.MenubarAppearanceMenu ? 'appearance' : mainMenuId(menu);
@@ -941,6 +1000,7 @@ const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId
 		{ label: 'Home › File', menu: homeFileMenu },
 		{ label: 'Edit', menu: MenuId.MenubarEditMenu },
 		{ label: 'View', menu: MenuId.MenubarViewMenu },
+		{ label: 'Home › View', menu: homeViewMenu },
 		{ label: 'Navigate', menu: MenuId.MenubarGoMenu },
 		{ label: 'Code', menu: codeMenu },
 		{ label: 'Refactor', menu: refactorMenu },
@@ -1021,6 +1081,12 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 MenuRegistry.getMenuItems = menu => {
 	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
 	const standard = customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+	if (mainMenuId(menu) === mainMenuId(MenuId.MenubarViewMenu)) return [
+		...standard.map(item => ({ ...item, when: item.when
+			? ContextKeyExpr.and(item.when, standardFileMenuWhen) : standardFileMenuWhen })),
+		...customizedMainMenuItems(homeViewMenu, defaultDesktopMenuItems(homeViewMenu))
+			.map(item => ({ ...item, when: homeFileMenuWhen })),
+	];
 	if (mainMenuId(menu) !== mainMenuId(MenuId.MenubarFileMenu)) return standard;
 	return [
 		...standard.map(item => ({ ...item, when: item.when
@@ -1037,6 +1103,9 @@ const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 			command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } }).dispose();
 	}
 	if (keys.includes(homeFileMenu.id)) MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
+		group: 'rocketbrain_refresh', command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' }
+	}).dispose();
+	if (keys.includes(homeViewMenu.id)) MenuRegistry.appendMenuItem(MenuId.MenubarViewMenu, {
 		group: 'rocketbrain_refresh', command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' }
 	}).dispose();
 };
@@ -1164,6 +1233,10 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.homeReloadAllFromDisk', as
 
 MenuRegistry.appendMenuItems([
 	...homeFileMenuItems.map(item => ({ id: homeFileMenu, item })),
+	...homeViewMenuItems.map(item => ({ id: homeViewMenu, item })),
+	...homeAppearanceMenuItems.map(item => ({ id: homeAppearanceMenu, item })),
+	...homeMainMenuPlacementItems.map(item => ({ id: homeMainMenuPlacementMenu, item })),
+	...homeBidiDirectionMenuItems.map(item => ({ id: homeBidiDirectionMenu, item })),
 	{ id: homeLocalHistoryMenu, item: { group: '01_file', order: 0,
 		command: { id: 'rocketbrain.desktop.homeLocalHistoryFile', title: 'History…', precondition: ContextKeyExpr.false() } } },
 	{ id: homeLocalHistoryMenu, item: { group: '02_project', order: 0,
@@ -11466,6 +11539,15 @@ class RocketbrainWorkbench {
 			this.viewingModeMenuItems.push(MenuRegistry.appendMenuItem(MenuId.MenubarAppearanceMenu, {
 				group: '2_view_mode', order,
 				command: { id: action.command, title: this.viewingModeLabel(action.mode) }
+			}));
+		}
+		const homeModes: ViewingMode[] = ['distraction', 'zen', 'fullscreen', 'presentation', 'compact'];
+		for (const [order, mode] of homeModes.entries()) {
+			const action = actions.find(item => item.mode === mode)!;
+			this.viewingModeMenuItems.push(MenuRegistry.appendMenuItem(homeAppearanceMenu, {
+				group: mode === 'compact' ? '02_compact' : '01_focus', order,
+				command: { id: action.command,
+					title: mode === 'compact' ? 'Compact Mode' : this.viewingModeLabel(mode) }
 			}));
 		}
 	}

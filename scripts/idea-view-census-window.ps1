@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][int]$TargetPid,
   [Parameter(Mandatory = $true)][datetime]$NotBeforeUtc,
-  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'TypePath', 'CtrlHover', 'CtrlClick', 'ProjectSpace', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
+  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Move', 'Click', 'ClickSequence', 'ClickTriple', 'TypePath', 'CtrlHover', 'CtrlClick', 'ProjectSpace', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
   [Parameter(Mandatory = $true)][string]$ExpectedClass,
   [AllowEmptyString()][string]$ExpectedTitle = '',
   [long]$WindowHandle = 0,
@@ -160,7 +160,7 @@ if ($Action -eq 'TypePath') {
   if (-not $resolvedInput.StartsWith($allowedInputRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
       $InputText -match '[\{\}\(\)\+\^%~]') { throw 'Input must be a simple path to this worktree synthetic fixture.' }
 }
-if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) {
+if ($Action -in @('Move', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) {
   $bounds = New-Object IdeaViewCensusNative+Rect
   if (-not [IdeaViewCensusNative]::GetClientRect($handle, [ref]$bounds)) { throw 'Client bounds unavailable.' }
   $points = @([pscustomobject]@{ X = $ClientX; Y = $ClientY })
@@ -189,7 +189,7 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
       }
     }
     if (-not [IdeaViewCensusNative]::SetCursorPos($point.X, $point.Y)) { throw 'Cursor placement failed.' }
-    if ($Action -eq 'CtrlHover') {
+    if ($Action -eq 'Move' -or $Action -eq 'CtrlHover') {
       Start-Sleep -Milliseconds 700
     } else {
       Start-Sleep -Milliseconds 120
@@ -278,8 +278,8 @@ $after = if (-not $processExited) { Get-Content -LiteralPath (Join-Path $Evidenc
   targetClass = $ExpectedClass
   targetTitle = $ExpectedTitle
   action = $Action
-  clientX = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientX } else { $null }
-  clientY = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientY } else { $null }
+  clientX = if ($Action -in @('Move', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientX } else { $null }
+  clientY = if ($Action -in @('Move', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientY } else { $null }
   inputText = if ($Action -eq 'TypePath') { $InputText } else { $null }
   secondClientX = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientX } else { $null }
   secondClientY = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientY } else { $null }

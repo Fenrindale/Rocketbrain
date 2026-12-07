@@ -712,6 +712,10 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
+  assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.recentFiles')[2], /workspaceFolderCount/,
+    'IntelliJ Home Ctrl+E remains reachable without an open project');
+  assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
+    'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);
   const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
   assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
