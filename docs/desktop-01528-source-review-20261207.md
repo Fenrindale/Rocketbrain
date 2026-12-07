@@ -18,6 +18,12 @@ is no repair dialog yet. The candidate also makes opt-in Java definition
 timing compatible with isolated test environments where `process` is absent.
 
 The version is desktop 0.152.8 and extension 0.302.7. This is source work on
-draft PR #60, not a public release. The 216-row baseline has no row-status
+draft PR #60, not a public release. The 41-file VSIX passed payload and ZIP
+checks (SHA-256 `3a8d0d4cc04a203d82cd8bbd9c5f651c19b36b23d9d475910242e4dd270fe042`).
+The Windows installer has SHA-256
+`c5b43d86332701fdf8b24541a95045e3cff82df8a0cf33caab8f4036e2e7e09f`.
+Its separate QA installation completed with exit 0, an isolated-install marker,
+extension 0.302.7, and the pinned Workbench hash. Focused migration, password,
+and navigation checks passed 31/31. The 216-row baseline has no row-status
 changes and paired UI acceptance is still zero. A cold profile, large
 enterprise project, and this candidate's installed GUI remain to be checked.
