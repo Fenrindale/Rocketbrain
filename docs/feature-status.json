@@ -3,9 +3,34 @@
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source168Cohort": {
+    "date": "2026-12-07",
+    "status": "source-tested-installed-gui-pending",
+    "branch": "codex/source-152-integrate",
+    "sourceChanges": [
+      "Keep Java Run, Test, navigation and Spring registration independent of malformed project data source records; offer read-only record review",
+      "Review and import up to 16 independent nested Maven or Gradle builds in a repository without a root build, preserving per-root progress and retry",
+      "Add Java Home Keymap entry and include colocated project-import tests in the offline gate"
+    ],
+    "focusedTestsPassed": 127,
+    "currentSourceInstalledGuiVerified": false,
+    "previousInstalledJavaNavigation": "0.152.8 fresh-profile public Maven Ctrl-hover and Ctrl-click opened Greeter.java line 4",
+    "originalRemoteEntryFirstScreensObserved": true,
+    "rocketbrainRemoteEntryPairedVerified": false,
+    "baseline216RowStatusesChanged": 3,
+    "canonicalP0PairedAccepted": 0,
+    "largeEnterpriseProjectVerifiedForThisSource": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/java-navigation-paired-review.md",
+      "docs/idea-remote-entry-observation-20261207.md",
+      "src/java/project-import.test.js",
+      "test/java-independent-tools-vscode.test.js"
+    ]
+  },
   "source167Cohort": {
     "date": "2026-12-07",
-    "status": "isolated-install-payload-verified-gui-retest-pending",
+    "status": "isolated-install-cold-profile-java-navigation-pass-provider-gui-pending",
     "branch": "codex/source-152-integrate",
     "candidateDesktopVersion": "0.152.8",
     "candidateExtensionVersion": "0.302.7",
@@ -21,6 +46,10 @@
     "selectedKeymapPairedAccepted": 0,
     "popupPairedAccepted": 0,
     "candidateInstalledGuiVerified": false,
+    "candidateInstalledJavaNavigationVerified": true,
+    "installedCtrlHoverPopupObserved": true,
+    "installedCtrlClickOpenedDefinition": true,
+    "installedManagedJdk25AndJdtLsSetupObserved": true,
     "candidateInstalledPayloadVerified": true,
     "focusedTestsPassed": 31,
     "vsixFilesVerified": 41,
@@ -29,12 +58,14 @@
     "workbenchSha256": "a998ec8ffd81b405978963d4a527f500e0e72319bc06df3cd29304037ce4f51e",
     "previousCandidateCtrlBOpenedDefinition": true,
     "previousCandidateCtrlClickOpenedDefinition": true,
-    "coldProfileVerified": false,
+    "coldProfileVerified": true,
+    "coldProfileVerifiedScope": "public local Maven source; first managed Java engine setup, project tree, App.java Enter, greet Ctrl-hover and Ctrl-click to Greeter.java line 4",
     "largeEnterpriseProjectVerified": false,
     "publishedRelease": false,
     "evidence": [
       "docs/desktop-01528-source-review-20261207.md",
-      "docs/desktop-01527-installed-review-20261207.md"
+      "docs/desktop-01527-installed-review-20261207.md",
+      "docs/java-navigation-paired-review.md"
     ]
   },
   "source166Cohort": {
@@ -4268,14 +4299,14 @@
     }
   },
   "summary": {
-    "implemented": 181,
-    "partial": 17,
+    "implemented": 178,
+    "partial": 20,
     "not-implemented": 6,
     "host-provided": 12,
     "unverified": 0,
     "platform-limited": 0
   },
-  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 17행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
+  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 20행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
   "referenceProgress": {
     "percent": null,
     "formula": null,
@@ -4309,6 +4340,7 @@
         "Project 다섯 View Mode의 제한된 설치본 입력과 Window 재시작 뒤 별도 창·트리 복원은 확인했다. Float의 메인 창 최소화·앱 간 앞뒤 관계와 소유권, 재시작 뒤 원본과 같은 편집기 활성 상태, 다른 도구창의 보기 방식·헤더·드래그 조작은 동일 조건 대조가 남았다. docs/requirements-0420-screen-candidates.md 참고.",
         "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다.",
         "IntelliJ Home의 Open·New·Clone에서 프로젝트 선택·신뢰·JDK·첫 동기화·완료 화면까지의 가져오기 흐름을 별도 대조·구현해야 한다. docs/idea-project-import-audit-20261201.md 참고.",
+        "원본 Home과 File 메뉴에는 같은 원격 연결 모달 진입점이 있다. SSH·WSL·Dev Container·링크의 첫 화면을 실측했지만 Rocketbrain 0.152.8 소스에는 해당 Home/File 진입점이 없다. 연결·오류·취소 결과와 설치본 같은 입력 대조가 남았다. docs/idea-remote-entry-observation-20261207.md 참고.",
         "과거 0.28.1 설치본의 Clone은 상단 Code OSS Quick Pick이었다. 현행 소스에는 중앙 Clone 대화창이 있으나 원본의 GitHub Enterprise 분기·대상 폴더·얕은 복제 입력과 같은 위치·결과인지 설치본에서 다시 검증하지 않았다. docs/desktop-ui-parity-baseline-20261202.md 참고."
       ],
       "verification": {
@@ -4320,7 +4352,8 @@
           "package.json",
           "test/desktop-workbench.test.js",
           "test/desktop-native-tools.cjs",
-          "docs/desktop-ui-parity-baseline-20261202.md"
+          "docs/desktop-ui-parity-baseline-20261202.md",
+          "docs/idea-remote-entry-observation-20261207.md"
         ],
         "originalProductParityVerified": false
       },
@@ -4807,6 +4840,13 @@
         "evidence": ["src/java/gradle-source-fallback-client.js", "test/java-eclipse-isolated-model.integration.test.js", "docs/desktop-01440-source-status-20261206.md"]
       },
       "desktop01020ReadOnlyAudit": { "evidence": "docs/java-ctrl-click-user-profile-102-audit.md", "reportedUserFailureResolved": false, "sameInputPairedOriginalAndInstalled": false },
+      "recentInstalledNavigation": {
+        "version": "0.152.8",
+        "fixture": "public local Maven sample in a fresh disposable profile",
+        "observed": "Managed JDK 25 and JDT LS setup, App.java opened with Project Enter, Ctrl-hover preview and Ctrl-click to Greeter.java line 4",
+        "sameInputOriginalAndInstalledAccepted": false,
+        "evidence": "docs/java-navigation-paired-review.md"
+      },
       "verification": {
         "state": "desktop-0.41.0-installed-bounded-navigation",
         "testedScope": "0.28.1의 17모듈 Gradle·Spring Maven 제한 검증을 보존한다. Desktop 0.41.0 최종3 격리 설치본에서는 비공개 Enterprise 5,015개 Java 파일의 실제 메서드 토큰 세 곳을 눌러 같은 모듈·같은 파일·외부 정의 이동과 Ctrl+Alt+Left 복귀 3/3을 확인했다. JDT 정의 후보 169건 중 141건의 응답은 전체 정확도 측정이 아니다. Java Projects는 초기 0/0에서 두 번의 메타데이터 시간 초과와 자동 재시도 뒤 16개 프로젝트·44개 소스 루트가 됐다. 전체 사용자 프로젝트 호출·다중 후보·원본 IntelliJ 동일 조건 팝업 동등성은 미검증이다.",
@@ -6574,6 +6614,12 @@
         "evidence": ["src/java/project-import-vscode.js", "test/java-project-import-vscode.test.js", "docs/desktop-0840-source-status-20261205.md"],
         "enterpriseCloneThroughInstalledDefinitionAccepted": false
       },
+      "currentSourceNestedBuildImport": {
+        "state": "source-tested-installed-input-pending",
+        "scope": "When a repository has no root build, up to 16 independent nested Maven or Gradle builds can be reviewed and imported in one workspace; per-root outcomes support retry. Existing root build and reactor selection remain separate.",
+        "evidence": ["src/java/project-import-vscode.js", "src/java/project-import.test.js"],
+        "enterpriseCloneThroughInstalledDefinitionAccepted": false
+      },
       "desktopAssessment": { "status": "partial", "basis": "Reviewed Maven/Gradle source indexing exists, but Enterprise Clone through trust, first import and installed declaration navigation has no paired end-to-end acceptance." },
       "product": "IntelliJ IDEA",
       "category": "빌드·실행",
@@ -7421,11 +7467,13 @@
       "category": "원격·컨테이너",
       "feature": "SSH 원격 개발",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "인증한 SSH 작업공간의 편집·외부 변경 감지, 터미널과 Java 컴파일·디버깅, 표준 Maven·Gradle 빌드, 여러 파일의 검토 기반 전송과 재접속 대조를 제공한다.",
-      "remaining": [],
+      "remaining": [
+        "원본 Home/File의 원격 연결 SSH 탭은 user@host·호스트·SSH 명령 입력과 연결 1/2 단계를 제공한다. Rocketbrain의 사전 설정 SSH 프로필 경로와 배치·입력·다음 단계가 달라 현재 설치본 동일 흐름은 미검증이다."
+      ],
       "verification": {
         "state": "v0.142-installed-coverage",
         "scopeProvenance": {
@@ -7439,7 +7487,8 @@
           "src/remote/ssh-batch.js",
           "src/remote/ssh-batch-vscode.js",
           "test/ssh-watch-host.js",
-          "test/ssh-batch-host.js"
+          "test/ssh-batch-host.js",
+          "docs/idea-remote-entry-observation-20261207.md"
         ],
         "originalProductParityVerified": false
       }
@@ -7450,11 +7499,13 @@
       "category": "원격·컨테이너",
       "feature": "WSL 실행·개발",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "Windows VS Code에서 WSL 작업 폴더를 사용하고 Linux Maven·Gradle·Git 및 Java 디버그를 연결한다. 열린 UTF-8 파일의 Linux 변경을 감지해 비교하고 승인한 편집기에 반영한다.",
-      "remaining": [],
+      "remaining": [
+        "원본 Home/File의 WSL 탭에는 최근 프로젝트와 새 프로젝트·열기 진입이 있다. Rocketbrain의 WSL 작업 폴더 기능을 이 선택·취소·열기 흐름에서 실제 설치본으로 대조하지 않았다."
+      ],
       "verification": {
         "state": "v0.152-vendor-runtime-coverage",
         "scopeProvenance": {
@@ -7468,7 +7519,8 @@
           "src/remote/wsl-source-runtime.js",
           "src/remote/wsl-source-vscode.js",
           "test/wsl-source-watch-host.js",
-          "test/wsl-workspace-host.js"
+          "test/wsl-workspace-host.js",
+          "docs/idea-remote-entry-observation-20261207.md"
         ],
         "originalProductParityVerified": false
       }
@@ -7479,11 +7531,13 @@
       "category": "원격·컨테이너",
       "feature": "Dev Container 환경",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "검토한 이미지·Dockerfile·Compose 앱과 로컬 포트를 관리한다. 컨테이너 내부 Java 언어 서버의 편집과 별도 관리 JVM 디버그 연결을 제공한다.",
-      "remaining": [],
+      "remaining": [
+        "원본 원격 연결 모달의 Dev Container 탭은 목록·새 개발 컨테이너·열기 진입을 제공한다. Rocketbrain의 로컬 컨테이너 경로를 같은 화면과 입력으로 대조하지 않았다."
+      ],
       "verification": {
         "state": "v0.116-installed-coverage",
         "scopeProvenance": {
@@ -7498,7 +7552,8 @@
           "src/devcontainer/java-attach.js",
           ".github/workflows/devcontainer-java.yml",
           ".github/workflows/devcontainer-runtime.yml",
-          "test/devcontainer-java-host.js"
+          "test/devcontainer-java-host.js",
+          "docs/idea-remote-entry-observation-20261207.md"
         ],
         "originalProductParityVerified": false
       }
@@ -11435,7 +11490,11 @@
       }
     }
   ],
-  "stateChanges": [],
+  "stateChanges": [
+    { "id": "IDEA-096", "from": "implemented", "to": "partial", "reason": "Original Home/File SSH connection entry and its first dialog differ from the shipped source path; installed same-flow review is pending.", "evidence": "docs/idea-remote-entry-observation-20261207.md" },
+    { "id": "IDEA-097", "from": "implemented", "to": "partial", "reason": "Original Home/File WSL recent-project and New/Open flow is not installed-paired with the current workspace path.", "evidence": "docs/idea-remote-entry-observation-20261207.md" },
+    { "id": "IDEA-098", "from": "implemented", "to": "partial", "reason": "Original Dev Container list and New/Open modal flow is not installed-paired with the local container path.", "evidence": "docs/idea-remote-entry-observation-20261207.md" }
+  ],
   "publicWorkflow": "docs/verification.json",
   "localVerification": {
     "vsixSha256": "ab576fdb0f9c291ed0e270126f99dcb123a17a41b34f384c7d9fd223bb08f664",
