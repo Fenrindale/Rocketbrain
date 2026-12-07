@@ -17,6 +17,7 @@ const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
+const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
 const { providerDefaultConsoleType } = require('./db/provider-default-console');
 const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
@@ -69,6 +70,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const isProfileConsole = document => isVirtualProfileConsole(document) || isManagedConsole(document) ||
     Boolean(fileProfiles.get(document?.uri));
   const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
+  const parameterReviews = new Map(), parameterValues = new Map();
   const activityLog = require('./db/activity-log-vscode').registerSqlActivity(context, vscode);
   const output = vscode.window.createOutputChannel('Rocketbrain');
   const sqlDrafts = require('./db/console-drafts').registerConsoleDrafts(context, vscode, { profileFiles, output,
@@ -1061,6 +1063,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       profileSessions.delete(id);
       for (const [key, binding] of profileBindings) {
         if (binding.id !== id) continue;
+        parameterValues.delete(key);
+        for (const [reviewId, record] of parameterReviews) {
+          if (record.document.uri.toString() !== key) continue;
+          record.review.cancel(); parameterReviews.delete(reviewId);
+        }
         profileBindings.delete(key);
         if (binding.documentClosed && isVirtualProfileConsole({ uri: binding.uri })) profileFiles.remove(binding.uri);
       }
@@ -1211,7 +1218,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       target.connectionId === current.connectionId && target.profileId === current.profileId &&
       target.key === current.key && target.database === current.database;
   }
-  async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false, userQuery = false, beforeRun } = {}) {
+  async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
+    userQuery = false, beforeRun, stopOnExecutionError = false } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
     const dedicated = isProfileConsole(document);
@@ -1237,6 +1245,52 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const session = state.mysql || dedicated ? db.getSessionState(binding.id) : null;
     const historyTarget = userQuery && !saved && !dedicated && (session?.readOnly ?? true) ? savedQueryTarget() : null;
     if (saved && session && !session.readOnly) throw new Error('Run the saved query in a read-only console.');
+    let executionSql = sql, executionValues, parameterExecutionContext;
+    if (dedicated && userQuery && /[:?]/.test(sql)) {
+      const parseContext = await db.observeSqlExecutionContext(binding.id);
+      const parameterRows = scanSqlConsoleParameters(sql, { sqlMode: parseContext.sqlMode }).rows;
+      if (parameterRows.length) {
+        const source = parameterSource({ document }, sql);
+        const matches = entry => entry && entry.expiresAt > Date.now() &&
+          entry.source.version === source.version && entry.source.text === source.text &&
+          sameExplainTarget(entry.source.target, source.target) &&
+          JSON.stringify(entry.sqlMode) === JSON.stringify(parseContext.sqlMode);
+        let entry = parameterValues.get(source.uri);
+        if (!matches(entry)) {
+          parameterValues.delete(source.uri);
+          if (!desktop || !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog',
+            { resource: document.uri, sql })) return;
+          entry = parameterValues.get(source.uri);
+        }
+        if (!matches(entry)) {
+          parameterValues.delete(source.uri);
+          throw Error('The SQL parameters or connection changed. Review the values again.');
+        }
+        try {
+          const observed = await db.observeSqlExecutionContext(binding.id);
+          if (document.isClosed || document.version !== documentVersion ||
+              !sameExplainTarget(source.target, captureExplainTarget(document)) ||
+              observed.connectionId !== source.target.connectionId ||
+              JSON.stringify(observed.sqlMode) !== JSON.stringify(entry.sqlMode)) {
+            throw Error('The SQL document or connection changed while reviewing parameters. Run it again.');
+          }
+          const script = require('./db/sql-script');
+          const bound = script.bindScript(script.analyzeScript(sql,
+            { sqlMode: observed.sqlMode, readOnly: session.readOnly }), entry.parameters);
+          if (bound.statements.length !== 1) throw Error('Run multiple parameterized statements through the reviewed SQL script flow.');
+          executionSql = bound.statements[0].preparedSql;
+          executionValues = bound.statements[0].values;
+          parameterExecutionContext = { expectedSqlMode: [...observed.sqlMode],
+            expectedConnectionId: observed.connectionId };
+        } finally {
+          parameterValues.delete(source.uri);
+        }
+      } else {
+        parameterValues.delete(document.uri.toString());
+      }
+    } else if (dedicated && userQuery) {
+      parameterValues.delete(document.uri.toString());
+    }
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
     const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
@@ -1298,7 +1352,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           consoleDatabase(binding.id) === db,
         cancel: () => cancelBoundQuery(binding, db) ?? false
       });
-      try { result = await db.query(sql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000, allowUnboundedDml }); }
+      try { result = await db.query(executionSql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000,
+        allowUnboundedDml, ...(executionValues && { values: executionValues }), ...parameterExecutionContext }); }
       finally {
         backgroundQuery?.dispose();
         results.endQueryCancellation(id);
@@ -1326,6 +1381,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
           await results.show(queryAnchor, undefined, { automatic: true });
         }
+        if (stopOnExecutionError) throw error;
       } else throw error;
     } finally { state.running.delete(binding.id); updateStatus(); }
     return id;
@@ -1343,6 +1399,73 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!allowProfile && isProfileConsole(editor.document)) throw Error('This operation requires a console on the active database.');
     return editor.selection.isEmpty ? statementAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active), { dialect: state.mysql || isProfileConsole(editor.document) ? 'mysql' : 'sqlite' }) : editor.document.getText(editor.selection);
   }
+  function parameterSource(editor, sql = selectedSql(editor, { allowProfile: true })) {
+    const document = editor?.document;
+    if (!document || !isManagedConsole(document) || !vscode.workspace.isTrusted) {
+      throw Error('Open a trusted, connected managed SQL console to view parameters.');
+    }
+    if (!document.getText().includes(sql)) throw Error('The selected SQL is no longer in this console. Select it again.');
+    const target = captureExplainTarget(document);
+    if (target.kind !== 'profile') throw Error('Reconnect the managed SQL console before viewing parameters.');
+    return { uri: document.uri.toString(), version: document.version, text: sql, target };
+  }
+  function currentParameterSource(record) {
+    const editor = sqlEditorForAction(vscode, record.document.uri);
+    if (editor?.document !== record.document) throw Error('The SQL editor changed. Open Parameters again.');
+    return parameterSource(editor, record.sql);
+  }
+  context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.inspectParameters', async request => {
+    const resource = request?.resource ?? request;
+    const editor = sqlEditorForAction(vscode, resource);
+    const sql = typeof request?.sql === 'string' ? request.sql : selectedSql(editor, { allowProfile: true });
+    if (!sql.trim()) return null;
+    const source = parameterSource(editor, sql);
+    const binding = existingBinding(editor.document);
+    const observed = await consoleDatabase(binding.id).observeSqlExecutionContext(binding.id);
+    if (!sameExplainTarget(source.target, captureExplainTarget(editor.document))) {
+      throw Error('The SQL connection changed. Open Parameters again.');
+    }
+    const review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
+    if (!review) return null;
+    while (parameterReviews.size >= 8) {
+      const oldest = parameterReviews.keys().next().value;
+      parameterReviews.get(oldest)?.review.cancel(); parameterReviews.delete(oldest);
+    }
+    const reviewId = randomUUID();
+    parameterReviews.set(reviewId, { review, document: editor.document, sql, sqlMode: observed.sqlMode });
+    return { reviewId, rows: review.snapshot().rows.map(({ key, name, statementKind, displayValue }) =>
+      ({ key, name, statementKind, displayValue })) };
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.setParameterValue', ({ reviewId, key, value } = {}) => {
+    const record = parameterReviews.get(reviewId);
+    if (!record) throw Error('The Parameters dialog closed. Open it again.');
+    record.review.assertCurrent(currentParameterSource(record));
+    record.review.setValue(key, value);
+    return true;
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.confirmParameters', ({ reviewId } = {}) => {
+    const record = parameterReviews.get(reviewId);
+    if (!record) throw Error('The Parameters dialog closed. Open it again.');
+    const source = currentParameterSource(record);
+    const { parameters, style } = record.review.confirm(source);
+    parameterReviews.delete(reviewId);
+    const parameterUri = source.uri, expiresAt = Date.now() + 120000;
+    parameterValues.set(parameterUri, { source, parameters, style, sqlMode: record.sqlMode, expiresAt });
+    const expiry = setTimeout(() => {
+      if (parameterValues.get(parameterUri)?.expiresAt === expiresAt) parameterValues.delete(parameterUri);
+    }, 120000);
+    expiry.unref?.();
+    return true;
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.cancelParameters', ({ reviewId } = {}) => {
+    const record = parameterReviews.get(reviewId);
+    if (record) { record.review.cancel(); parameterReviews.delete(reviewId); }
+    return true;
+  }));
+  context.subscriptions.push({ dispose() {
+    for (const { review } of parameterReviews.values()) review.cancel();
+    parameterReviews.clear(); parameterValues.clear();
+  } });
   function sqlActionContext(document) {
     if (document?.languageId !== 'sql' || document.isClosed) return null;
     if (providerDefaultConsoleType(context,vscode,document.uri)) return null;
@@ -1448,6 +1571,43 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (document.isClosed || document.version !== version) throw Error('The selected SQL changed. Select it again.');
       if (state.epoch !== epoch) throw Error('The SQL connection changed. Select the statement again.');
       return runSql(document.getText(selection),document,{userQuery:true});
+    }
+    if (desktop && isManagedConsole(editor?.document)) {
+      const document = editor.document, version = document.version;
+      const target = captureExplainTarget(document);
+      const binding = existingBinding(document);
+      const observed = await consoleDatabase(binding.id).observeSqlExecutionContext(binding.id);
+      if (document.isClosed || document.version !== version ||
+          !sameExplainTarget(target, captureExplainTarget(document)) ||
+          observed.connectionId !== target.connectionId) {
+        throw Error('The SQL editor or its connection changed. Choose the statement again.');
+      }
+      const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
+      const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
+      const settings = readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback));
+      const selection = editor.selection;
+      const decision = resolveQueryExecution({ text: document.getText(),
+        caretOffset: document.offsetAt(selection.active),
+        selectionStart: document.offsetAt(selection.start), selectionEnd: document.offsetAt(selection.end),
+        dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES') }, settings);
+      if (decision.kind === 'none') return;
+      if (decision.kind === 'reviewRequired') {
+        const accepted = await vscode.window.showInformationMessage('Choose the SQL statement to execute.',
+          { modal: true, detail: 'The caret is inside a nested query. Review the surrounding statement.' }, 'Execute Statement');
+        if (accepted !== 'Execute Statement') return;
+      }
+      const statements = decision.kind === 'reviewRequired' ? [decision.statement] : decision.statements;
+      const results = [];
+      for (const statement of statements) {
+        if (document.isClosed || document.version !== version ||
+            !sameExplainTarget(target, captureExplainTarget(document))) {
+          throw Error('The SQL editor or its connection changed. Stop the remaining statements.');
+        }
+        const result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true });
+        if (result === undefined) return results.length ? results : undefined;
+        results.push(result);
+      }
+      return results.length === 1 ? results[0] : results;
     }
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
   });
@@ -2044,6 +2204,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     vscode.window.onDidChangeActiveTextEditor(updateStatus),
     vscode.window.tabGroups.onDidChangeTabs(publishProfileSessions), profileSessionEvents,
     vscode.workspace.onDidCloseTextDocument(document => {
+      const parameterUri = document.uri.toString();
+      parameterValues.delete(parameterUri);
+      for (const [reviewId, record] of parameterReviews) {
+        if (record.document !== document) continue;
+        record.review.cancel(); parameterReviews.delete(reviewId);
+      }
       const binding = existingBinding(document), dedicated = isProfileConsole(document);
       if (!binding) {
         if (isVirtualProfileConsole(document)) profileFiles.remove(document.uri);

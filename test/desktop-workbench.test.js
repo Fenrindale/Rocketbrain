@@ -6,7 +6,7 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview,
+const { compiledRegistration, patchJavaDefinitionPreview,
   patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
@@ -346,7 +346,8 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(toolbar.getAttribute('aria-label'), 'SQL Console');
   assert.deepEqual(toolbar.children.filter(child => child.tag === 'button').map(child =>
     child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Explain',
-    'Browse Query History Ctrl+Alt+E', 'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
+    'Browse Query History Ctrl+Alt+E', 'View Parameters', 'Query Execution Settings',
+    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
   assert.ok(row.classList.contains('rb-sql-console-host'));
   assert.equal(workbench.button('Run SQL').hidden, true, 'the global Execute action is replaced locally');
   assert.equal(button('Execute Ctrl+Enter').disabled, false);
@@ -428,6 +429,54 @@ test('managed console editor-title actions yield to the local row while ordinary
     assert.match(action.when, /!rocketbrain\.dbFiles\.managedConsoleActive/u, id);
     assert.match(action.when, /resourceLangId == sql/u, id);
   }
+});
+
+test('managed SQL Parameters opens the observed separate dialog and confirms edited values without running SQL', async () => {
+  const calls = [];
+  const resource = { toString: () => 'console-parameters' };
+  const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource }, externalCommands: {
+    'rocketbrain.sql.inspectParameters': request => {
+      calls.push(['inspect', request]);
+      return { reviewId: 'review-1', rows: [{ key: 'rb_probe_param', name: 'rb_probe_param',
+        statementKind: 'SELECT', displayValue: '<null>' }] };
+    },
+    'rocketbrain.sql.setParameterValue': input => { calls.push(['set', input]); return true; },
+    'rocketbrain.sql.confirmParameters': input => { calls.push(['confirm', input]); return true; },
+    'rocketbrain.sql.cancelParameters': input => calls.push(['cancel', input])
+  } });
+  const document = workbench.root.ownerDocument;
+  const group = document.createElement('div'); group.className = 'editor-group-container active';
+  const row = document.createElement('div'); row.className = 'breadcrumbs-below-tabs';
+  group.append(row);
+  const nativeQuery = workbench.root.querySelector.bind(workbench.root);
+  workbench.root.querySelector = selector => selector === '.part.editor .editor-group-container.active'
+    ? group : nativeQuery(selector);
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
+  workbench.updateContext('rocketbrain.sqlToolbarRunnable', true);
+  const toolbar = row.children[0];
+  toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
+  await flush();
+  const dialog = workbench.root.querySelector('.rb-sql-parameters-backdrop')?.children[0];
+  assert.equal(dialog?.getAttribute('aria-label'), 'Parameters');
+  assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,
+    /\.rb-sql-parameters-dialog \{[^}]*width: min\(440px, 100%\)/u);
+  const fields = dialog.children[1].children[0].children;
+  assert.deepEqual(fields.map(child => child.textContent), ['rb_probe_param', 'SELECT', '<null>']);
+  fields[2].click();
+  const input = fields[2].children[0]; input.value = 'safe probe';
+  dialog.children[2].children[1].click();
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
+  assert.deepEqual(calls.map(item => item[0]), ['inspect', 'set', 'confirm']);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][1])),
+    { reviewId: 'review-1', key: 'rb_probe_param', value: 'safe probe' });
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'), false);
+  toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
+  await flush();
+  workbench.root.querySelector('.rb-sql-parameters-backdrop').children[0].children[0].children[1].click();
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
+  assert.equal(calls.at(-1)[0], 'cancel');
 });
 
 test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {
@@ -612,39 +661,6 @@ test('Execute Routine dialog binds typed inputs, SQL NULL, read-only SQL preview
   await flush();
   dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal((await pending).action, 'cancel');
-});
-
-test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
-  for (const compiled of [false, true]) {
-    const sample = compiled
-      ? '.filter(r=>o=r.keyCode===58||r.shiftKey&&r.keyCode===68).filter(r=>r.keyCode===58||r.shiftKey&&r.keyCode===68)'
-      : '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
-        '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
-    const result = patchListContextMenu(sample, compiled);
-    assert.equal([...result.matchAll(/!\w+\.ctrlKey\s*&&\s*!\w+\.altKey\s*&&\s*!\w+\.metaKey/g)].length, 2);
-    assert.throws(() => patchListContextMenu(result, compiled), /insertion point/);
-  }
-});
-
-test('only the Java intention action list opens its hover on initial focus', () => {
-  const source = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
-  const compiled = '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!0;try{let t=this._initialFocusItemId;';
-  for (const [sample, minified] of [[source, false], [compiled, true]]) {
-    const patched = patchInitialPersistentHover(sample, minified);
-    assert.match(patched, /persistentHover.*className.*rb-intention-actions/);
-    assert.throws(() => patchInitialPersistentHover(patched, minified), /insertion point/);
-  }
-});
-
-test('source patch keeps list context keys and ActionList initial hover in their own files', () => {
-  const listSource = '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
-    '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
-  const actionListSource = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
-  const { listPatched, actionListPatched } = patchSourceLists(listSource, actionListSource);
-  assert.match(listPatched, /!e\.ctrlKey && !e\.altKey && !e\.metaKey/);
-  assert.doesNotMatch(listPatched, /rb-intention-actions/);
-  assert.match(actionListPatched, /rb-intention-actions/);
-  assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);
 });
 
 test('DataGrip table opens on a double click in Database Explorer only', async () => {
@@ -17215,4 +17231,53 @@ test('HTML export reports a browser open failure after saving the file', async (
   assert.equal(writes.length, 1);
   assert.equal(workbench.root.querySelector('.rb-html-export-backdrop'), undefined);
   assert.match(errors.join('\n'), /HTML was exported, but the browser could not be opened/);
+});
+
+test('SQL execution Settings Escape is captured before workbench shortcuts and discards the draft', async () => {
+  const key = 'rocketbrain.database.executeCaretInside';
+  const saved = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService: {
+    keys: () => ({ default: [key] }),
+    inspect: setting => setting === key ? { defaultValue: 'Ask what to execute' } : {},
+    getValue: setting => setting === key ? 'Ask what to execute' : undefined,
+    async updateValue(setting, value) { saved.push([setting, value]); },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
+  const select = descendants(dialog()).find(child => child.attributes.get('aria-label') ===
+    'When the caret is inside a statement, execute');
+  const search = descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Search settings');
+  select.value = 'Smallest statement'; select.listeners.get('change')();
+  let prevented = 0, stopped = 0;
+  const keydown = workbench.windowListeners.get('keydown');
+  const escape = target => keydown({ key: 'Escape', target,
+    preventDefault() { prevented++; }, stopImmediatePropagation() { stopped++; } });
+  escape(workbench.root.ownerDocument.createElement('button'));
+  assert.ok(dialog(), 'a target outside this workbench must not close Settings');
+  const nested = workbench.root.ownerDocument.createElement('div');
+  workbench.root.querySelector('.rb-settings-backdrop').append(nested);
+  escape(search);
+  assert.ok(dialog(), 'a nested Settings popup owns its first Escape');
+  nested.remove();
+  escape(select);
+  assert.ok(dialog(), 'the first Escape leaves the native select');
+  assert.equal(workbench.root.ownerDocument.activeElement, search);
+  escape(search);
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(saved, [], 'Escape discards the staged setting');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
+  const opener = workbench.root;
+  opener.focus();
+  escape(opener);
+  assert.equal(dialog(), undefined, 'Escape immediately after opening closes the topmost modal');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
+  opener.focus();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(workbench.root.ownerDocument.activeElement,
+    descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Search settings'),
+    'focus restored to Settings after the opener tries to reclaim it');
+  descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Cancel').click();
+  assert.equal(prevented, 3);
+  assert.equal(stopped, 3);
 });

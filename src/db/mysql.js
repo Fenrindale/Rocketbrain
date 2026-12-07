@@ -482,9 +482,26 @@ class MysqlService {
   }
   async query(sql, options = {}) {
     const bounded = limits(options), values = parameters(options.values);
+    const reviewedContext = options.expectedSqlMode !== undefined || options.expectedConnectionId !== undefined;
+    if (reviewedContext && (!Array.isArray(options.expectedSqlMode) ||
+        !Number.isSafeInteger(options.expectedConnectionId) || options.expectedConnectionId <= 0)) {
+      throw fail('ROCKETBRAIN_SCRIPT_CONTEXT', 'A reviewed SQL mode and connection are required together.');
+    }
+    const expectedSqlMode = reviewedContext ? scriptEngine.normalizeMode(options.expectedSqlMode) : undefined;
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
-      const policy = validateQuery(sql, { readOnly: session.readOnly });
+      let sqlMode;
+      if (reviewedContext) {
+        const observed = await this._scriptContext(session);
+        if (observed.connectionId !== options.expectedConnectionId ||
+            observed.serverConnectionId !== String(options.expectedConnectionId) ||
+            JSON.stringify(observed.sqlMode) !== JSON.stringify(expectedSqlMode)) {
+          throw fail('ROCKETBRAIN_SCRIPT_CONTEXT',
+            'The SQL mode or connection changed after parameter review. Open Parameters again.');
+        }
+        sqlMode = observed.sqlMode;
+      }
+      const policy = validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
       if (policy.unboundedDml && options.allowUnboundedDml !== true) {
         throw fail('ROCKETBRAIN_UNBOUNDED_DML', 'Review the ' + policy.unboundedDml.command + ' without an outer WHERE clause before running it.');
       }
@@ -640,6 +657,11 @@ class MysqlService {
 
   async observeSqlReferenceContext(id) {
     return this._readIdleSqlConsole(id, (_session, context) => context);
+  }
+
+  async observeSqlExecutionContext(id) {
+    const session = this._session(id);
+    return this._enqueue(session, () => this._scriptContext(session));
   }
 
   captureSqlTypeCompletionCatalog(id) {

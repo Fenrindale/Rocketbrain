@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.16",
+  "version": "0.305.17",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3613,6 +3613,52 @@
           "default": false,
           "scope": "resource",
           "description": "Database | Query Execution: open each SELECT query result in a new tab. When off, an unpinned result from the same SQL editor and session is replaced; pinned results are retained."
+        },
+        "rocketbrain.database.executeCaretInside": {
+          "type": "string",
+          "default": "Ask what to execute",
+          "enum": ["Ask what to execute", "Smallest subquery or statement", "Smallest statement", "Largest statement", "Largest statement or batch", "Whole script", "Everything from caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: choose SQL execution scope when the caret is inside a statement."
+        },
+        "rocketbrain.database.executeCaretOutside": {
+          "type": "string",
+          "default": "Nothing",
+          "enum": ["Nothing", "Whole script", "Everything below caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: choose SQL execution scope when the caret is outside a statement."
+        },
+        "rocketbrain.database.executeSelection": {
+          "type": "string",
+          "default": "Exactly as separate statements",
+          "enum": ["Exactly as a single statement", "Exactly as separate statements", "Smart expand to script"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: choose how selected SQL is divided into statements."
+        },
+        "rocketbrain.database.splitGenericAnsi": {
+          "type": "string",
+          "default": "Into valid ANSI SQL statements or by separator",
+          "enum": ["Into valid ANSI SQL statements or by separator", "Into ANSI SQL statements", "By statement separator"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: split a script in Generic and ANSI SQL dialects."
+        },
+        "rocketbrain.database.reviewParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: review named SQL parameter values before execution."
+        },
+        "rocketbrain.database.showExecutionTime": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: show elapsed time in the SQL editor after query completion."
+        },
+        "rocketbrain.database.warnUnsafeQueries": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute: show warnings for potentially unsafe queries. Unbounded writes still require explicit confirmation."
         },
         "rocketbrain.database.documentationAutoUpdate": {
           "type": "boolean",

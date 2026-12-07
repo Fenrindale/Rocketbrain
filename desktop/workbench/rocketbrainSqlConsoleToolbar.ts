@@ -12,16 +12,24 @@ interface SqlConsoleToolbarOptions {
 	error(error: unknown): void;
 }
 
-export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { refresh(): void; dispose(): void } {
+interface SqlConsoleParameterRow { key: string; name: string; statementKind: string; displayValue: string }
+interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
+type SqlConsoleParameterRequest = { toString(): string } | { resource: { toString(): string }; sql?: string };
+
+export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
+	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>; dispose(): void
+} {
 	const { root, window } = options;
 	let toolbar: HTMLElement | undefined;
 	let host: HTMLElement | undefined;
 	let executeButton: HTMLButtonElement | undefined;
 	let explainButton: HTMLButtonElement | undefined;
+	let parametersButton: HTMLButtonElement | undefined;
 	let transactionButton: HTMLButtonElement | undefined;
 	let resultsButton: HTMLButtonElement | undefined;
 	let cancelButton: HTMLButtonElement | undefined;
 	let closeMenu: (() => void) | undefined;
+	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
 		const item = root.ownerDocument.createElement(tag) as T;
 		item.className = className;
@@ -32,10 +40,11 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { re
 	};
 	const discard = () => {
 		closeMenu?.();
+		closeParametersDialog?.();
 		toolbar?.remove();
 		host?.classList.remove('rb-sql-console-host');
 		toolbar = host = undefined;
-		executeButton = explainButton = transactionButton = resultsButton = cancelButton = undefined;
+		executeButton = explainButton = parametersButton = transactionButton = resultsButton = cancelButton = undefined;
 	};
 	const refresh = () => {
 		const managed = options.mode() === 'database' && options.context('rocketbrain.dbFiles.managedConsoleActive') === true;
@@ -67,6 +76,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { re
 			explainButton.setAttribute('aria-haspopup', 'menu');
 			const history = action('Browse Query History Ctrl+Alt+E', 'history', () => invoke('rocketbrain.sql.queryHistory'));
 			history.setAttribute('aria-keyshortcuts', 'Control+Alt+E');
+			parametersButton = action('View Parameters', 'symbol-parameter', () => {
+				void showParameters().catch(options.error);
+			});
+			action('Query Execution Settings', 'gear', () => {
+				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
+			});
 			resultsButton = action('In-Editor Results', 'layout-panel', () => {
 				invoke(options.context('rocketbrain.sqlInEditorResults') === true
 					? 'rocketbrain.results.disableInEditorForFile' : 'rocketbrain.results.enableInEditorForFile');
@@ -87,6 +102,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { re
 		const auto = options.context('rocketbrain.sqlToolbarAutocommit') === true;
 		executeButton!.disabled = !ready;
 		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
+		parametersButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
 		transactionButton!.disabled = !ready;
 		const transactionLabel = auto ? 'Tx Auto' : 'Tx Manual';
 		transactionButton!.title = transactionLabel;
@@ -95,6 +111,121 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { re
 			transactionButton!.lastElementChild!.textContent = transactionLabel;
 		cancelButton!.disabled = options.context('rocketbrain.sqlToolbarCanCancel') !== true;
 		resultsButton!.setAttribute('aria-pressed', String(options.context('rocketbrain.sqlInEditorResults') === true));
+	};
+	const showParameters = async (request?: SqlConsoleParameterRequest): Promise<boolean> => {
+		if (closeParametersDialog || options.mode() !== 'database' ||
+			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true ||
+			options.context('isWorkspaceTrusted') !== true) return false;
+		closeMenu?.();
+		const resource = request && 'resource' in request ? request.resource : request ?? options.activeResource();
+		const resourceKey = resource?.toString();
+		if (!resourceKey) return false;
+		const review = await options.execute<SqlConsoleParameterReview | null>('rocketbrain.sql.inspectParameters', request ?? resource);
+		if (!review?.reviewId || !review.rows.length) return false;
+		if (options.activeResource()?.toString() !== resourceKey ||
+			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) {
+			await options.execute('rocketbrain.sql.cancelParameters', { reviewId: review.reviewId });
+			return false;
+		}
+		const previous = root.ownerDocument.activeElement as HTMLElement | null;
+		const backdrop = element('div', 'rb-sql-parameters-backdrop');
+		const dialog = element('div', 'rb-sql-parameters-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Parameters');
+		dialog.tabIndex = -1;
+		const header = element('div', 'rb-sql-parameters-header');
+		const title = element('span', 'rb-sql-parameters-title');
+		title.textContent = 'Parameters';
+		const close = element<HTMLButtonElement>('button', 'rb-sql-parameters-close');
+		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close Parameters');
+		header.append(title, close);
+		const list = element('div', 'rb-sql-parameters-list');
+		const changes = new Map<string, string | null>();
+		let activeEdit: { key: string; original: string | null; input: HTMLInputElement; cell: HTMLElement } | undefined;
+		const stopEdit = (save: boolean) => {
+			if (!activeEdit) return;
+			const { key, original, input, cell } = activeEdit;
+			activeEdit = undefined;
+			const value = save ? input.value : original;
+			if (save) changes.set(key, value);
+			cell.textContent = value === null ? '<null>' : value;
+			cell.focus();
+		};
+		for (const row of review.rows) {
+			const line = element('div', 'rb-sql-parameters-row');
+			const name = element('span', 'rb-sql-parameters-name'); name.textContent = row.name;
+			const kind = element('span', 'rb-sql-parameters-kind'); kind.textContent = row.statementKind;
+			const value = element('button', 'rb-sql-parameters-value');
+			value.setAttribute('type', 'button'); value.setAttribute('aria-label', `Value for ${row.name}`);
+			value.textContent = row.displayValue;
+			const edit = () => {
+				if (activeEdit?.cell === value) return;
+				stopEdit(true);
+				const original = changes.has(row.key) ? changes.get(row.key)! : row.displayValue === '<null>' ? null : row.displayValue;
+				const input = element<HTMLInputElement>('input', 'rb-sql-parameters-value-input');
+				input.type = 'text'; input.value = original ?? '';
+				input.setAttribute('aria-label', `Edit value for ${row.name}`);
+				value.textContent = ''; value.append(input);
+				activeEdit = { key: row.key, original, input, cell: value };
+				input.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopEdit(false); }
+					if (event.key === 'Enter') { event.preventDefault(); stopEdit(true); }
+				});
+				input.focus(); input.select?.();
+			};
+			value.addEventListener('click', edit);
+			line.append(name, kind, value); list.append(line);
+		}
+		const footer = element('div', 'rb-sql-parameters-footer');
+		const status = element('span', 'rb-sql-parameters-status'); status.setAttribute('role', 'status');
+		const ok = element<HTMLButtonElement>('button', 'rb-sql-parameters-ok');
+		ok.type = 'button'; ok.textContent = 'OK'; footer.append(status, ok);
+		dialog.append(header, list, footer); backdrop.append(dialog); root.append(backdrop);
+		return new Promise<boolean>(resolve => {
+			let completed = false, busy = false;
+			const finish = (accepted: boolean) => {
+				if (completed) return;
+				completed = true; backdrop.remove();
+				root.ownerDocument.removeEventListener('keydown', onKey, true);
+				if (closeParametersDialog === cancel) closeParametersDialog = undefined;
+				if (previous?.isConnected) previous.focus();
+				resolve(accepted);
+			};
+			const cancel = () => {
+				if (completed || busy) return;
+				void options.execute('rocketbrain.sql.cancelParameters', { reviewId: review.reviewId })
+					.catch(options.error).finally(() => finish(false));
+			};
+			const onKey = (event: KeyboardEvent) => {
+				if (!backdrop.isConnected || activeEdit) return;
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
+				if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); event.stopPropagation(); ok.click(); }
+			};
+			close.addEventListener('click', cancel);
+			backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) cancel(); });
+			ok.addEventListener('click', () => {
+				if (completed || busy) return;
+				stopEdit(true); busy = true; ok.disabled = true; status.textContent = '';
+				void (async () => {
+					for (const [key, value] of changes) {
+						const saved = await options.execute<boolean>('rocketbrain.sql.setParameterValue',
+							{ reviewId: review.reviewId, key, value });
+						if (saved !== true) throw Error('The parameter value was not accepted. Review it and try again.');
+					}
+					const accepted = await options.execute<boolean>('rocketbrain.sql.confirmParameters',
+						{ reviewId: review.reviewId });
+					if (accepted !== true) throw Error('The SQL source or parameter values changed. Open Parameters again.');
+					finish(true);
+				})().catch(error => {
+					status.textContent = error instanceof Error ? error.message : String(error);
+					busy = false; ok.disabled = false;
+				});
+			});
+			root.ownerDocument.addEventListener('keydown', onKey, true);
+			closeParametersDialog = cancel;
+			dialog.focus();
+		});
 	};
 	const openExplainMenu = (opener: HTMLButtonElement): void => {
 		closeMenu?.();
@@ -221,6 +352,6 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): { re
 		observer.observe(options.editorPart, { childList: true, subtree: true });
 	}
 	window.setTimeout(refresh, 0);
-	return { refresh, dispose() { editorChange?.dispose(); observer?.disconnect(); discard(); } };
+	return { refresh, showParameters, dispose() { editorChange?.dispose(); observer?.disconnect(); discard(); } };
 }
 // END ROCKETBRAIN SQL CONSOLE TOOLBAR

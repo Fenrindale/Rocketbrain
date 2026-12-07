@@ -199,6 +199,46 @@ test('constructor and invalid requests remain offline; TLS verification and para
   });
   assert.throws(() => new MysqlService({ ...config, ssl: { rejectUnauthorized: false } }), /verification/);
 });
+test('reviewed parameter query reobserves SQL mode and connection before allowing quoted backslashes', async () => {
+  const sql = "SELECT 'a\\'b', ?;";
+  const server = fakeServer([{ resolve(statement, _values, connection) {
+    if (statement === 'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()') {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [[connection.sqlMode ?? '', '8.4.13', config.database,
+          connection.serverConnectionId ?? connection.threadId]] };
+    }
+    return { columns: ['result'], rows: [['accepted']] };
+  } }]);
+  await withService(server, async service => {
+    const { connectionId } = await service.openSession('default');
+    const userCalls = () => server.connections[0].calls.filter(call => call.sql === sql).length;
+    await assert.rejects(service.query(sql, { values: ['probe'] }), /ambiguous backslash escapes/);
+    assert.equal(userCalls(), 0);
+
+    const result = await service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId });
+    assert.deepEqual(result.rows, [['accepted']]);
+    assert.equal(userCalls(), 1);
+    await assert.rejects(service.query('SELECT 1; DELETE FROM t',
+      { expectedSqlMode: [], expectedConnectionId: connectionId }), { code: 'ROCKETBRAIN_READ_ONLY' });
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 1; DELETE FROM t'), false);
+
+    server.connections[0].sqlMode = 'ANSI_QUOTES';
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    assert.equal(userCalls(), 1);
+
+    server.connections[0].sqlMode = '';
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId + 1 }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    server.connections[0].serverConnectionId = connectionId + 1;
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    assert.equal(userCalls(), 1);
+
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [] }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+  });
+});
 test('one console reuses its pinned connection and reads actual status after each SELECT', async () => {
   const server = fakeServer([{ columns: ['same', 'same'], rows: [[1, null]] }]);
   await withService(server, async service => {

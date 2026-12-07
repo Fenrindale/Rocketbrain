@@ -81,6 +81,21 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
           assert.deepEqual(result.result.rows, [[fixture.config.database]]);
+          document.text = 'SELECT :rb_probe_param AS bound_value;';
+          document.version++;
+          const parameterReview = await shell.run('rocketbrain.sql.inspectParameters', address);
+          assert.deepEqual(parameterReview.rows.map(row => [row.name, row.statementKind, row.displayValue]),
+            [['rb_probe_param', 'SELECT', '<null>']]);
+          assert.equal(await shell.run('rocketbrain.sql.setParameterValue',
+            { reviewId: parameterReview.reviewId, key: 'rb_probe_param', value: 'bound-' + engine }), true);
+          assert.equal(await shell.run('rocketbrain.sql.confirmParameters',
+            { reviewId: parameterReview.reviewId }), true);
+          const boundId = await shell.run('rocketbrain.runQuery');
+          const boundResult = shell.api.results().find(row => row.id === boundId);
+          assert.deepEqual(boundResult?.result?.rows, [['bound-' + engine]],
+            boundResult?.error || 'The reviewed parameter value was not bound to the owned server.');
+          document.text = 'SELECT DATABASE() AS current_schema;\n';
+          document.version++;
           const auto = await shell.run('rocketbrain.consoleToolbar.transactionState');
           assert.equal(auto.id, opened.sessionId);
           assert.equal(auto.autocommit, true);

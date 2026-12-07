@@ -55,7 +55,7 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 export interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
-	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
+	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
 	toggleValues?: { enabled: string; disabled: string };
 }
@@ -293,6 +293,48 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
 			description: 'Keep each query result in a separate tab.' },
 	] },
+	{ id: 'database-query-execute', path: ['Database', 'Query Execution', 'Execute'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.executeCaretInside', label: 'When the caret is inside a statement, execute', kind: 'select',
+			description: 'Ctrl+Enter runs the selected scope.', options: [
+				{ value: 'Ask what to execute', label: 'Ask what to execute' },
+				{ value: 'Smallest subquery or statement', label: 'Smallest subquery or statement', disabled: true },
+				{ value: 'Smallest statement', label: 'Smallest statement' },
+				{ value: 'Largest statement', label: 'Largest statement', disabled: true },
+				{ value: 'Largest statement or batch', label: 'Largest statement or batch', disabled: true },
+				{ value: 'Whole script', label: 'Whole script', disabled: true },
+				{ value: 'Everything from caret', label: 'Everything from caret', disabled: true },
+			] },
+		{ key: 'rocketbrain.database.executeCaretOutside', label: 'When the caret is outside a statement, execute', kind: 'select',
+			description: 'Choose whether Ctrl+Enter does nothing or runs a larger scope.', options: [
+				{ value: 'Nothing', label: 'Nothing' },
+				{ value: 'Whole script', label: 'Whole script', disabled: true },
+				{ value: 'Everything below caret', label: 'Everything below caret', disabled: true },
+			] },
+		{ key: 'rocketbrain.database.executeSelection', label: 'For a selection, execute', kind: 'select',
+			description: 'Choose how selected SQL statements are grouped.', options: [
+				{ value: 'Exactly as a single statement', label: 'Exactly as a single statement' },
+				{ value: 'Exactly as separate statements', label: 'Exactly as separate statements' },
+				{ value: 'Smart expand to script', label: 'Smart expand to script', disabled: true },
+			] },
+		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
+			description: 'Keep each query result in a separate tab.' },
+		{ key: 'rocketbrain.database.splitGenericAnsi', label: 'Split a script for execution in Generic and ANSI SQL dialects', kind: 'select', disabled: true,
+			description: 'Choose how a script is divided in these dialects.', options: [
+				{ value: 'Into valid ANSI SQL statements or by separator', label: 'Into valid ANSI SQL statements or by separator' },
+				{ value: 'Into ANSI SQL statements', label: 'Into ANSI SQL statements' },
+				{ value: 'By statement separator', label: 'By statement separator' },
+			] },
+		{ key: 'rocketbrain.database.reviewParameters', label: 'Review parameters before execution', kind: 'checkbox', disabled: true,
+			description: 'Review values of named SQL parameters before running a statement.' },
+		{ key: 'rocketbrain.database.showExecutionTime', label: 'Show query execution time in the editor after query completion', kind: 'checkbox', disabled: true,
+			description: 'Display the elapsed time near the executed statement.' },
+		{ key: 'rocketbrain.database.warnUnsafeQueries', label: 'Show warning before running potentially unsafe queries', kind: 'checkbox', disabled: true,
+			description: 'Warn about potentially unsafe SQL. Unbounded writes always require explicit confirmation.' },
+	], note: 'Execute shortcut: Ctrl+Enter.' },
+	{ id: 'database-query-execute2', path: ['Database', 'Query Execution', 'Execute (2)'], mode: 'database', fields: [],
+		note: 'Shortcut: Assign. Selection: Exactly as separate statements.' },
+	{ id: 'database-query-execute3', path: ['Database', 'Query Execution', 'Execute (3)'], mode: 'database', fields: [],
+		note: 'Shortcut: Assign. Selection: Exactly as separate statements.' },
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.showInternalSessionsInServices',
 			label: 'Show internal sessions in Services tool window', kind: 'checkbox',

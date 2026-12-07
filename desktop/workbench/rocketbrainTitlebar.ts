@@ -1640,6 +1640,7 @@ class RocketbrainWorkbench {
 	private pending = Promise.resolve();
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
+	private settingsEscapeCapture: ((event: KeyboardEvent) => boolean) | undefined;
 	private projectRecentAnchor: ProjectRecentLocation | undefined;
 	private projectRecentActiveResource: URI | undefined;
 	private readonly projectRecentLocations: ProjectRecentLocation[] = [];
@@ -2536,6 +2537,9 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.parametersDialog',
+			(_, request?: URI | { resource: URI; sql?: string }) =>
+				this.sqlConsoleToolbarController?.showParameters(request) ?? Promise.resolve(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
@@ -12584,6 +12588,7 @@ class RocketbrainWorkbench {
 		let firstAltDown = false;
 		let firstAltReleasedAt = 0;
 		const keydown = (event: KeyboardEvent) => {
+			if (this.settingsEscapeCapture?.(event)) return;
 			if (event.key !== 'Alt' || event.ctrlKey || event.shiftKey || event.metaKey) {
 				firstAltDown = false;
 				firstAltReleasedAt = 0;
@@ -16283,13 +16288,16 @@ class RocketbrainWorkbench {
 		const window = document.defaultView!;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-settings-backdrop');
-		const dialog = this.element('div', 'rb-clone-dialog rb-settings-dialog');
+		const queryExecutionSettings = options.page?.startsWith('database-query-execute') === true;
+		const dialog = this.element('div', queryExecutionSettings
+			? 'rb-clone-dialog rb-settings-dialog rb-query-execution-settings-dialog'
+			: 'rb-clone-dialog rb-settings-dialog');
 		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
 		const forNewProjects = options.scope === 'newProjects';
 		dialog.setAttribute('aria-label', forNewProjects ? 'Settings for New Projects' : 'Settings');
 		const header = this.element('div', 'rb-clone-header');
 		const title = this.element('h2', 'rb-clone-title');
-		title.textContent = forNewProjects ? 'Settings for New Projects' : 'Settings';
+		title.textContent = forNewProjects ? 'Settings for New Projects' : queryExecutionSettings ? 'Settings – default' : 'Settings';
 		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
 		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
 		header.append(title, closeButton);
@@ -16437,7 +16445,7 @@ class RocketbrainWorkbench {
 			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			closeGithubAccountDialog?.();
-			closed = true; this.closeDialog = undefined;
+			closed = true; this.closeDialog = undefined; this.settingsEscapeCapture = undefined;
 			keymapImportSequence++;
 			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
 			keymapImportPreview = undefined;
@@ -16451,6 +16459,23 @@ class RocketbrainWorkbench {
 			fileScopeDraft = undefined;
 			fileColorsDraft = undefined; fileColorScopeRequest++;
 			backdrop.remove(); previous?.focus?.();
+		};
+		this.settingsEscapeCapture = event => {
+			if (event.key !== 'Escape' || closed || this.closeDialog !== finish) return false;
+			// A nested Settings chooser owns its first Escape. The outer dialog owns
+			// Escape even if the toolbar click has not yet moved focus into it.
+			if (this.root.lastElementChild !== backdrop || backdrop.lastElementChild !== dialog) return false;
+			const target = event.target as HTMLElement | null;
+			const focused = target?.ownerDocument === document ? target : document.activeElement as HTMLElement | null;
+			if (!focused || focused.ownerDocument !== document ||
+				(focused !== document.body && !this.root.contains(focused))) return false;
+			event.preventDefault(); event.stopImmediatePropagation();
+			// The first Escape leaves a native choice list and returns to dialog search.
+			if (focused.tagName === 'SELECT' || (focused as HTMLElement & { tag?: string }).tag === 'select') {
+				search.focus(); return true;
+			}
+			finish();
+			return true;
 		};
 		this.closeDialog = finish;
 		const refreshInstalled = async () => {
@@ -18615,7 +18640,7 @@ class RocketbrainWorkbench {
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.key === options.settingKey) initialSettingFocus = control;
-				control.disabled = inspected?.policyValue !== undefined ||
+				control.disabled = field.disabled === true || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				const saveDraft = () => {
@@ -19006,7 +19031,7 @@ class RocketbrainWorkbench {
 			else if (action === 'restartExtensions') void extensions.updateRunningExtensions();
 		});
 		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
 			if (event.key === 'Tab') {
 				const focusable = [search, ...Array.from(tree.querySelectorAll<HTMLElement>('button')),
 					...Array.from(content.querySelectorAll<HTMLElement>('button, input, select')),
@@ -19018,6 +19043,17 @@ class RocketbrainWorkbench {
 			}
 		});
 		renderNavigation(); updateFooter(); (initialSettingFocus || search).focus();
+		const restoreInitialFocus = () => {
+			if (closed || this.closeDialog !== finish || document.hasFocus?.() === false ||
+				this.root.lastElementChild !== backdrop || backdrop.lastElementChild !== dialog) return;
+			const active = document.activeElement as HTMLElement | null;
+			if (active?.ownerDocument === document && (active === document.body || this.root.contains(active)) &&
+				!dialog.contains(active)) {
+				(initialSettingFocus || search).focus();
+			}
+		};
+		window.setTimeout(restoreInitialFocus, 0);
+		window.setTimeout(restoreInitialFocus, 75);
 		if (selectedPage === 'file-colors') void loadFileColorScopes();
 		void refreshInstalled();
 	}
