@@ -48,6 +48,11 @@ function commandHost({ trustedRoot, commands, warnings }) {
           assert.equal(argument.path === trustedRoot, true, 'Trust must target the checkout.');
           return { status: 'trusted', path: trustedRoot };
         }
+        if (name === 'rocketbrain.desktop.projectModelDialog') {
+          const gradle = argument.models.filter(model => model.model === 'gradle');
+          assert.equal(gradle.length, 1, 'The reviewed checkout needs one root Gradle model.');
+          return { status: 'selected', file: gradle[0].file, model: 'gradle' };
+        }
         if (name === 'rocketbrain.desktop.buildImportSettingsDialog') return undefined;
         if (name === 'vscode.openFolder') {
           assert.equal(argument.fsPath === trustedRoot, true, 'Open must target the checkout.');
