@@ -26,6 +26,7 @@ import { ISearchService } from '../services/search/common/search.js';
 import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { IHostService } from '../services/host/browser/host.js';
+import { IHistoryService } from '../services/history/common/history.js';
 import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
@@ -160,6 +161,19 @@ interface HomeRecentGroup {
 	name: string;
 	projectKeys: string[];
 	expanded: boolean;
+}
+interface ProjectRecentLocation {
+	resource: URI;
+	line: number;
+	column: number;
+	at: number;
+	edited?: boolean;
+}
+interface ProjectRecentTraceEvent {
+	phase: string; at: number; active: boolean; model: boolean; cursor: boolean;
+	inputInside: boolean; modelInside: boolean; same: boolean; tracked: boolean;
+	anchor: boolean; locations: number; folders: number; java: boolean;
+	activeId: number | null; modelId: number | null; trackedId: number | null; anchorId: number | null;
 }
 function homeRecentKey(recent: HomeRecentProject): string {
 	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
@@ -1619,6 +1633,16 @@ class RocketbrainWorkbench {
 	private pending = Promise.resolve();
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
+	private projectRecentAnchor: ProjectRecentLocation | undefined;
+	private projectRecentActiveResource: URI | undefined;
+	private readonly projectRecentLocations: ProjectRecentLocation[] = [];
+	private readonly projectRecentLastByResource = new Map<string, ProjectRecentLocation>();
+	private projectRecentCursorListener: { dispose(): void } | undefined;
+	private projectRecentModelListener: { dispose(): void } | undefined;
+	private projectRecentContentListener: { dispose(): void } | undefined;
+	private projectRecentRetry: number | undefined;
+	private readonly projectRecentTrace: ProjectRecentTraceEvent[] = [];
+	private readonly projectRecentResourceIds = new Map<string, number>();
 	private closeToolWindowMenu: (() => void) | undefined;
 	private readonly databaseViewOptionHeaders = new WeakSet<HTMLElement>();
 	private databaseViewOptionsRequest = 0;
@@ -2171,6 +2195,7 @@ class RocketbrainWorkbench {
 		activityBar?.append(rail);
 		this.installTemporaryToolWindowBarReveal(window);
 		this.installHome(window);
+		this.installProjectRecentLocationTracking();
 		this.bindJavaGutterEditor();
 		javaGutterOnTargetsChanged = () => this.applyJavaGutterDecorations();
 		const activeEditorChange = this.editors.onDidActiveEditorChange?.(() => this.bindJavaGutterEditor());
@@ -2386,8 +2411,11 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchScheme', () => this.quickSwitchScheme()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchLayout', () => this.quickSwitchLayout()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentFiles', () => this.openHomeRecentFiles()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentFiles', accessor =>
+			this.openHomeRecentFiles(accessor.get(IHistoryService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentLocations', () => this.openHomeRecentLocations()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectRecentDiagnostics',
+			(_accessor, clear: boolean = false) => this.projectRecentDiagnostics(clear)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.captureCurrentLayout', () => this.captureCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refreshGitHeader', () => this.refreshHeaderWidgets()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
@@ -7463,10 +7491,27 @@ class RocketbrainWorkbench {
 			}
 			state.info = 'Opening project…';
 			renderStatus();
-			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
-				openInNewWindow, safeMode: trust === 'safeMode',
-				...(placement && { placement }),
-				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
+			// Java's first import opens its own model and build-settings dialogs in
+			// this workbench. Release the Clone modal while that command runs, then
+			// restore it only if the importer needs the user to retry.
+			const releaseForJavaImport = cloneMode !== 'database';
+			const priorDisplay = backdrop.style.display;
+			if (releaseForJavaImport) {
+				backdrop.style.display = 'none';
+				this.closeDialog = undefined;
+			}
+			let result: CloneCommandResult;
+			try {
+				result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
+					openInNewWindow, safeMode: trust === 'safeMode',
+					...(placement && { placement }),
+					productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
+			} finally {
+				if (releaseForJavaImport && !closed) {
+					backdrop.style.display = priorDisplay;
+					if (!this.closeDialog) this.closeDialog = finish;
+				}
+			}
 			if (closed) return;
 			if (result.status === 'opening' || result.status === 'attached' || result.status === 'imported' ||
 				result.status === 'review-required' || result.status === 'source-indexed' ||
@@ -11826,17 +11871,388 @@ class RocketbrainWorkbench {
 		select(selected, 1);
 	}
 
-	private openHomeRecentFiles(): void {
-		if (this.context.getContextKeyValue(homeFileMenuKey) !== true) {
-			void this.commands.executeCommand('rocketbrain.recentFiles').catch(error => this.notifications.error(error));
-			return;
-		}
-		this.openHomeRecentPopup('files');
+	private projectRecentResource(resource: URI | undefined): resource is URI {
+		return !!resource && typeof resource.path === 'string' && typeof resource.toString === 'function' &&
+			this.workspace.isInsideWorkspace(resource);
 	}
 
-	private openHomeRecentLocations(): void {
-		if (this.context.getContextKeyValue(homeFileMenuKey) !== true) return;
-		this.openHomeRecentPopup('locations');
+	private projectRecentSnapshot(phase: string): ProjectRecentTraceEvent {
+		const active = this.editors.activeEditor?.resource;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const model = editor?.getModel?.()?.uri;
+		return { phase, at: Date.now(), active: !!active, model: !!model, cursor: !!editor?.getPosition?.(),
+			inputInside: !!active && this.projectRecentResource(active),
+			modelInside: !!model && this.projectRecentResource(model),
+			same: !!active && !!model && active.toString() === model.toString(),
+			tracked: !!this.projectRecentActiveResource, anchor: !!this.projectRecentAnchor,
+			locations: this.projectRecentLocations.length, folders: this.workspace.getWorkspace().folders.length,
+			java: this.currentMode() === 'java', activeId: this.projectRecentId(active),
+			modelId: this.projectRecentId(model), trackedId: this.projectRecentId(this.projectRecentActiveResource),
+			anchorId: this.projectRecentId(this.projectRecentAnchor?.resource) };
+	}
+
+	private projectRecentId(resource: URI | undefined): number | null {
+		if (!resource) return null;
+		const key = resource.toString();
+		let id = this.projectRecentResourceIds.get(key);
+		if (!id) { id = this.projectRecentResourceIds.size + 1; this.projectRecentResourceIds.set(key, id); }
+		return id;
+	}
+
+	private noteProjectRecent(phase: string): void {
+		this.projectRecentTrace.push(this.projectRecentSnapshot(phase));
+		if (this.projectRecentTrace.length > 64) this.projectRecentTrace.shift();
+	}
+
+	private projectRecentDiagnostics(clear = false): { schemaVersion: number; current: ProjectRecentTraceEvent;
+		events: ProjectRecentTraceEvent[] } {
+		const report = { schemaVersion: 1, current: this.projectRecentSnapshot('read'),
+			events: this.projectRecentTrace.map(entry => ({ ...entry })) };
+		if (clear) this.projectRecentTrace.length = 0;
+		return report;
+	}
+
+	private projectRecentPath(resource: URI): string {
+		const path = resource.path.replaceAll('\\', '/');
+		const folder = this.workspace.getWorkspace().folders.find(folder => {
+			const root = folder.uri.path.replaceAll('\\', '/').replace(/\/$/, '');
+			return path.toLowerCase().startsWith(`${root.toLowerCase()}/`);
+		});
+		return folder ? path.slice(folder.uri.path.replaceAll('\\', '/').replace(/\/$/, '').length + 1) :
+			path.split('/').filter(Boolean).at(-1) || path;
+	}
+
+	private projectRecentControlLocation(expected: URI | undefined): ProjectRecentLocation | undefined {
+		if (!this.projectRecentResource(expected) || this.currentMode() !== 'java') return undefined;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const resource = editor?.getModel?.()?.uri;
+		const position = editor?.getPosition?.();
+		if (!position || !this.projectRecentResource(resource) || resource.toString() !== expected.toString()) return undefined;
+		return { resource, line: position.lineNumber, column: position.column, at: Date.now() };
+	}
+
+	private activeProjectRecentLocation(): ProjectRecentLocation | undefined {
+		return this.projectRecentControlLocation(this.editors.activeEditor?.resource);
+	}
+
+	private recordProjectRecentLocation(location: ProjectRecentLocation): void {
+		const key = location.resource.toString();
+		const index = this.projectRecentLocations.findIndex(entry => entry.resource.toString() === key &&
+			entry.line === location.line && (entry.column === location.column || (entry.edited && location.edited)));
+		const edited = !!location.edited || (index >= 0 && !!this.projectRecentLocations[index].edited);
+		if (index >= 0) this.projectRecentLocations.splice(index, 1);
+		this.projectRecentLocations.unshift({ ...location, edited });
+		if (this.projectRecentLocations.length > 50) this.projectRecentLocations.length = 50;
+		this.noteProjectRecent(edited ? 'record-edit' : 'record-navigation');
+	}
+
+	private rememberProjectRecentLocation(location: ProjectRecentLocation): void {
+		const key = location.resource.toString();
+		this.projectRecentLastByResource.delete(key);
+		this.projectRecentLastByResource.set(key, location);
+		if (this.projectRecentLastByResource.size > 50) {
+			this.projectRecentLastByResource.delete(this.projectRecentLastByResource.keys().next().value!);
+		}
+	}
+
+	private updateProjectRecentAnchor(next: ProjectRecentLocation | undefined): void {
+		if (!next) return;
+		const previous = this.projectRecentAnchor;
+		if (previous) {
+			this.rememberProjectRecentLocation(previous);
+			if (previous.resource.toString() !== next.resource.toString()) {
+				this.recordProjectRecentLocation(previous);
+			}
+		}
+		this.projectRecentAnchor = next;
+		this.rememberProjectRecentLocation(next);
+	}
+
+	private installProjectRecentLocationTracking(): void {
+		const window = this.root.ownerDocument.defaultView!;
+		const bind = () => {
+			this.projectRecentCursorListener?.dispose();
+			this.projectRecentModelListener?.dispose();
+			this.projectRecentContentListener?.dispose();
+			const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+			const resource = editor?.getModel?.()?.uri;
+			if (!this.projectRecentResource(resource) ||
+				resource.toString() !== this.projectRecentActiveResource?.toString()) return;
+			this.projectRecentModelListener = editor?.onDidChangeModel?.(() => {
+				this.updateProjectRecentAnchor(this.activeProjectRecentLocation());
+			});
+			this.projectRecentContentListener = editor?.onDidChangeModelContent?.(() => {
+				const location = this.activeProjectRecentLocation();
+				if (location) {
+					this.updateProjectRecentAnchor(location);
+					this.recordProjectRecentLocation({ ...location, edited: true });
+				}
+			});
+			this.projectRecentCursorListener = editor?.onDidChangeCursorPosition?.(event => {
+				if (!event?.position) return;
+				const resource = editor.getModel?.()?.uri;
+				if (!this.projectRecentResource(resource) || this.currentMode() !== 'java' ||
+					resource.toString() !== this.projectRecentActiveResource?.toString()) return;
+				const previous = this.projectRecentAnchor;
+				// Code OSS cursor reason 3 is an explicit gesture. Only API jumps create a
+				// location; ordinary typing, mouse placement and arrow keys update the anchor.
+				if (event.source === 'api' && event.reason === 3 && previous &&
+					previous.resource.toString() === resource.toString() &&
+					(previous.line !== event.position.lineNumber || previous.column !== event.position.column)) {
+					this.recordProjectRecentLocation(previous);
+				}
+				this.updateProjectRecentAnchor({ resource, line: event.position.lineNumber,
+					column: event.position.column, at: Date.now() });
+			});
+		};
+		const reconcile = () => {
+			const next = this.activeProjectRecentLocation();
+			if (!next) { this.noteProjectRecent('reconcile-missing'); return false; }
+			this.updateProjectRecentAnchor(next);
+			bind();
+			this.noteProjectRecent('reconcile-ready');
+			return true;
+		};
+		const retry = () => {
+			if (this.projectRecentRetry !== undefined) window.clearTimeout(this.projectRecentRetry);
+			if (!this.projectRecentResource(this.projectRecentActiveResource) || this.currentMode() !== 'java' || reconcile()) return;
+			const resourceKey = this.projectRecentActiveResource.toString();
+			const delays = [0, 50, 200, 700];
+			const attempt = (index: number) => {
+				this.projectRecentRetry = window.setTimeout(() => {
+					this.projectRecentRetry = undefined;
+					this.noteProjectRecent(`retry-${index}`);
+					if (this.disposed || this.projectRecentActiveResource?.toString() !== resourceKey || reconcile()) return;
+					if (index + 1 < delays.length) attempt(index + 1);
+				}, delays[index]);
+			};
+			attempt(0);
+		};
+		this.projectRecentActiveResource = this.editors.activeEditor?.resource;
+		this.updateProjectRecentAnchor(this.activeProjectRecentLocation());
+		this.noteProjectRecent('install');
+		bind();
+		const changed = this.editors.onDidActiveEditorChange(() => {
+			this.noteProjectRecent('active-change-before');
+			const previousResource = this.projectRecentActiveResource;
+			const nextResource = this.editors.activeEditor?.resource;
+			if (previousResource && previousResource.toString() !== nextResource?.toString()) {
+				// The active input can switch before the editor widget does. Read the
+				// departing widget while it is still available, never label it as the new file.
+				const previous = this.projectRecentControlLocation(previousResource) ??
+					(this.projectRecentAnchor?.resource.toString() === previousResource.toString() ? this.projectRecentAnchor : undefined) ??
+					this.projectRecentLastByResource.get(previousResource.toString());
+				if (previous?.resource.toString() === previousResource.toString()) this.recordProjectRecentLocation(previous);
+			}
+			this.projectRecentActiveResource = nextResource;
+			this.updateProjectRecentAnchor(this.activeProjectRecentLocation());
+			bind();
+			this.noteProjectRecent('active-change-after');
+			retry();
+		});
+		this.disposables.add(changed);
+		const visible = this.editors.onDidVisibleEditorsChange?.(() => {
+			this.noteProjectRecent('visible-change'); if (!reconcile()) retry();
+		});
+		if (visible) this.disposables.add(visible);
+		const diagnostics = (clear = false) => this.projectRecentDiagnostics(clear);
+		const host = globalThis as typeof globalThis & {
+			__rocketbrainProjectRecentDiagnostics?: (clear?: boolean) => ReturnType<typeof diagnostics>;
+		};
+		host.__rocketbrainProjectRecentDiagnostics = diagnostics;
+		retry();
+		this.disposables.add({ dispose: () => {
+			if (host.__rocketbrainProjectRecentDiagnostics === diagnostics) host.__rocketbrainProjectRecentDiagnostics = undefined;
+			this.projectRecentCursorListener?.dispose(); this.projectRecentModelListener?.dispose();
+			this.projectRecentContentListener?.dispose();
+			if (this.projectRecentRetry !== undefined) window.clearTimeout(this.projectRecentRetry);
+		} });
+	}
+
+	private openHomeRecentFiles(history: IHistoryService): void | Promise<void> {
+		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
+			this.openHomeRecentPopup('files'); return;
+		}
+		if (this.currentMode() === 'java' && this.workspace.getWorkspace().folders.length) {
+			return this.openProjectRecentFiles(history);
+		}
+		void this.commands.executeCommand('rocketbrain.recentFiles').catch(error => this.notifications.error(error));
+	}
+
+	private openHomeRecentLocations(): void | Promise<void> {
+		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
+			this.openHomeRecentPopup('locations'); return;
+		}
+		if (this.currentMode() === 'java' && this.workspace.getWorkspace().folders.length) {
+			return this.openProjectRecentLocations();
+		}
+	}
+
+	private async openProjectRecentFiles(history: IHistoryService): Promise<void> {
+		if (this.closeDialog || this.disposed) return;
+		const active = this.editors.activeEditor?.resource;
+		const candidates: URI[] = [];
+		const seen = new Set<string>();
+		let recent: readonly (EditorInput | { resource: URI })[] = [];
+		try { recent = history.getHistory().slice(0, 250); } catch { /* Still show the active file. */ }
+		for (const resource of [active, ...recent.map(input => input.resource)]) {
+			if (!this.projectRecentResource(resource) || seen.has(resource.toString())) continue;
+			seen.add(resource.toString()); candidates.push(resource);
+			if (candidates.length === 60) break;
+		}
+		const existing = await Promise.all(candidates.map(resource => this.fileService.exists(resource).catch(() => false)));
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		this.renderProjectRecentPopup('files', candidates.filter((_, index) => existing[index]).slice(0, 50));
+	}
+
+	private async openProjectRecentLocations(): Promise<void> {
+		if (this.closeDialog || this.disposed) return;
+		this.noteProjectRecent('popup-request');
+		const entries = this.projectRecentLocations.filter(entry => this.projectRecentResource(entry.resource)).slice(0, 50);
+		const previews = await Promise.all(entries.map(async entry => {
+			try {
+				const file = await this.fileService.readFile(entry.resource, { limits: { size: 128 * 1024 } });
+				return file.value.toString().split(/\r?\n/).slice(0, 5).join('\n');
+			} catch { return undefined; }
+		}));
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		this.renderProjectRecentPopup('locations', entries.flatMap((entry, index) => {
+			const preview = previews[index];
+			return preview === undefined ? [] : [{ ...entry, preview }];
+		}));
+	}
+
+	private renderProjectRecentPopup(kind: 'files', entries: URI[]): void;
+	private renderProjectRecentPopup(kind: 'locations', entries: (ProjectRecentLocation & { preview: string })[]): void;
+	private renderProjectRecentPopup(kind: 'files' | 'locations', entries: URI[] | (ProjectRecentLocation & { preview: string })[]): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const files = kind === 'files';
+		const backdrop = this.element('div', 'rb-home-popup-backdrop');
+		const popup = this.element('div', files ? 'rb-home-recent-popup rb-project-recent-files' :
+			'rb-home-recent-popup rb-project-recent-locations');
+		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-modal', 'true');
+		popup.setAttribute('aria-label', files ? 'Recent Files' : 'Recent Locations'); popup.tabIndex = -1;
+		const heading = this.element('div', 'rb-home-recent-heading');
+		const title = this.element('strong', 'rb-home-recent-title');
+		title.textContent = files ? 'Recent Files' : `Recent Locations (${entries.length})`;
+		heading.append(title);
+		const body = this.element('div', 'rb-home-recent-body');
+		const list = this.element('div', 'rb-project-recent-list');
+		list.setAttribute('role', 'listbox');
+		const footer = this.element('div', 'rb-project-recent-footer');
+		let displayed: typeof entries = entries;
+		let selected = files && entries.length > 1 ? 1 : 0;
+		let closed = false;
+		const close = () => {
+			if (closed) return;
+			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		const rows: HTMLElement[] = [];
+		const select = (index: number) => {
+			if (!rows.length) { footer.textContent = ''; return; }
+			selected = (index + rows.length) % rows.length;
+			rows.forEach((row, at) => row.setAttribute('aria-selected', String(at === selected)));
+			const entry = displayed[selected];
+			const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
+			footer.textContent = this.projectRecentPath(resource);
+		};
+		const open = (index: number) => {
+			const entry = displayed[index];
+			if (!entry) return;
+			close();
+			const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
+			const location = files ? undefined : entry as ProjectRecentLocation;
+			void this.editors.openEditor({ resource, options: { pinned: true,
+				...(location ? { selection: { startLineNumber: location.line, startColumn: location.column,
+					endLineNumber: location.line, endColumn: location.column } } : {}) } })
+				.catch(error => this.notifications.error(error));
+		};
+		if (files) {
+			const sidebar = this.element('div', 'rb-home-recent-sidebar');
+			const links: { label: string; shortcut?: string; run?: () => Promise<unknown> | void }[] = [
+				{ label: 'Local History' },
+				{ label: 'Project', shortcut: 'Alt+1', run: () => this.focusProjectToolWindow() },
+				{ label: 'Build', run: () => this.commands.executeCommand('rocketbrain.java.workbench.revealBuildOutput') },
+				{ label: 'Problems', shortcut: 'Alt+6', run: () => this.commands.executeCommand('workbench.actions.view.problems') },
+				{ label: 'Structure', shortcut: 'Alt+7', run: () => this.commands.executeCommand('outline.focus') },
+				{ label: 'Database', run: () => this.views.openView('rocketbrain.databases') },
+				{ label: 'Terminal', shortcut: 'Alt+F12', run: () => this.commands.executeCommand('workbench.action.terminal.toggleTerminal') },
+				{ label: 'Notifications', run: () => this.commands.executeCommand('notifications.showList') },
+				{ label: 'Recent Locations', shortcut: 'Ctrl+Shift+E', run: () => this.openHomeRecentLocations() },
+			];
+			for (const link of links) {
+				const button = this.element('button', 'rb-home-recent-link'); button.type = 'button';
+				button.setAttribute('aria-label', link.label); button.title = link.label;
+				const label = this.element('span', 'rb-home-recent-link-label'); label.textContent = link.label;
+				button.append(label);
+				if (link.shortcut) { const hint = this.element('span', 'rb-home-recent-shortcut');
+					hint.textContent = link.shortcut; button.append(hint); }
+				button.disabled = !link.run;
+				button.addEventListener('click', () => { if (!link.run) return;
+					close(); void Promise.resolve(link.run()).catch(error => this.notifications.error(error)); });
+				sidebar.append(button);
+			}
+			body.append(sidebar);
+		}
+		const renderRows = () => {
+			list.replaceChildren(); rows.length = 0;
+			if (!displayed.length) {
+				const empty = this.element('div', 'rb-home-recent-empty');
+				empty.textContent = files ? 'No recent files' : 'No matching items found.';
+				list.append(empty);
+			}
+			for (const [index, entry] of displayed.entries()) {
+				const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
+				const row = this.element('button', files ? 'rb-project-recent-row' : 'rb-project-recent-row rb-project-recent-location');
+				row.type = 'button'; row.setAttribute('role', 'option');
+				const filename = this.element('strong', 'rb-project-recent-name');
+				filename.textContent = resource.path.split('/').at(-1) || resource.path;
+				const path = this.element('span', 'rb-project-recent-path'); path.textContent = this.projectRecentPath(resource);
+				row.append(filename, path);
+				if (!files) {
+					const location = entry as ProjectRecentLocation & { preview: string };
+					const age = Math.max(0, Math.floor((Date.now() - location.at) / 60000));
+					const time = this.element('span', 'rb-project-recent-time');
+					time.textContent = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.floor(age / 60)} hr ago`;
+					const preview = this.element('pre', 'rb-project-recent-preview'); preview.textContent = location.preview;
+					row.append(time, preview);
+				}
+				row.addEventListener('click', () => open(index));
+				row.addEventListener('mouseenter', () => select(index));
+				rows.push(row); list.append(row);
+			}
+			select(selected);
+		};
+		if (!files) {
+			const edited = this.element('label', 'rb-home-recent-edited');
+			const checkbox = this.element('input', ''); checkbox.type = 'checkbox';
+			checkbox.setAttribute('aria-label', 'Show edited only');
+			const label = this.element('span', ''); label.textContent = 'Show edited only';
+			const shortcut = this.element('span', 'rb-home-recent-shortcut'); shortcut.textContent = 'Ctrl+Shift+E';
+			edited.append(checkbox, label, shortcut); heading.append(edited);
+			checkbox.addEventListener('change', () => {
+				displayed = checkbox.checked ?
+					(entries as (ProjectRecentLocation & { preview: string })[]).filter(entry => entry.edited) : entries;
+				title.textContent = `Recent Locations (${displayed.length})`;
+				selected = 0; renderRows();
+			});
+		}
+		renderRows();
+		body.append(list); popup.append(heading, body, footer); backdrop.append(popup); this.root.append(backdrop);
+		this.closeDialog = close;
+		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
+		backdrop.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); event.stopPropagation(); select(selected + (event.key === 'ArrowDown' ? 1 : -1));
+			} else if (event.key === 'Enter' && rows.length) {
+				event.preventDefault(); event.stopPropagation(); open(selected);
+			}
+		});
+		popup.focus();
 	}
 
 	private openHomeRecentPopup(kind: 'files' | 'locations'): void {

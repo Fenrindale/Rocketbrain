@@ -36,12 +36,17 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   const disposable = () => ({ dispose() {}, refresh() {}, check() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   let launches = 0, validationCalls = 0, metadataChanged, suppressReadyForRoot, unsafeRoot,
+    engineStatus,
     unsafeWithMarkerRoot;
   const vscode = {
     Uri: { file: uri }, StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
     debug: { activeDebugSession: undefined },
     window: { createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
-      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }) },
+      createStatusBarItem(_alignment, priority) {
+        const item = { show() {}, hide() {}, dispose() {} };
+        if (priority === 29) engineStatus = item;
+        return item;
+      } },
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root), name: 'maven', index: 0 }],
       textDocuments: [], getConfiguration: () => ({ get(_key, fallback) { return fallback; } }),
       createFileSystemWatcher: pattern => pattern.includes('.project')
@@ -131,6 +136,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   try {
     assert.equal((await reopened.start()).state, 'running');
     assert.equal(launches, 2);
+    assert.equal(engineStatus.command, 'rocketbrain.java.setup');
     assert.deepEqual([...reopened.generatedMetadataForDirectory(root)].sort(), ['.classpath', '.project']);
   } finally { await reopened.dispose(); }
   const foreign = path.join(base, 'external-eclipse');
@@ -143,6 +149,13 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   try {
     assert.equal((await external.start()).state, 'eclipse-review-required');
     assert.equal(launches, 2, 'pre-existing Eclipse metadata must not start the main JDT');
+    assert.equal(engineStatus.command.command, 'rocketbrain.java.projectFromExistingSources');
+    assert.equal(engineStatus.command.arguments[0].uri.fsPath, foreign);
+    vscode.workspace.workspaceFolders.push({ uri: uri(root), name: 'maven', index: 1 });
+    assert.equal((await external.start()).state, 'eclipse-review-required');
+    assert.equal(engineStatus.command, 'rocketbrain.java.projectFromExistingSources',
+      'multiple workspace roots must ask which project to review');
+    vscode.workspace.workspaceFolders.pop();
     assert.deepEqual([...external.generatedMetadataForDirectory(foreign)], []);
   } finally { await external.dispose(); }
   const late = path.join(base, 'late-maven');

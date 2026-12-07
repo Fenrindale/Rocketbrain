@@ -516,7 +516,7 @@ if ($kind -eq 'controlHover') {
         ownerStartUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
         expectedPid=$expectedPid; expectedWindowHandle=$expectedHwnd
         expectedProcessPath=$expectedPath; expectedProcessStartUtc=$expectedStart.ToString('o')
-        deadlineUtc=[DateTime]::UtcNow.AddSeconds(8).ToString('o') }
+        deadlineUtc=[DateTime]::UtcNow.AddSeconds(10).ToString('o') }
     $watchdog = $null
     $hoverStart = $null
     $hoverImage = $null
@@ -547,7 +547,7 @@ if ($kind -eq 'controlHover') {
         }
         $watchdog = [Diagnostics.Process]::Start($watchInfo)
         $readyFile = Join-Path $outputDirectory 'control-hover-watchdog.ready'
-        $readyUntil = [DateTime]::UtcNow.AddSeconds(3)
+        $readyUntil = [DateTime]::UtcNow.AddSeconds(5)
         $leaseDeadlineUtc = [DateTimeOffset]::Parse([string]$lease.deadlineUtc).UtcDateTime
         while (-not (Test-Path -LiteralPath $readyFile -PathType Leaf) -and
             [DateTime]::UtcNow -lt $readyUntil -and -not $watchdog.HasExited) {

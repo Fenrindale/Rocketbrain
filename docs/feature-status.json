@@ -1,8 +1,58 @@
 {
-  "version": "0.305.7",
+  "version": "0.305.10",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source181Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-eclipse-import-status-and-java-navigation-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.2",
+    "candidateExtensionVersion": "0.305.10",
+    "sourceChanges": [
+      "Open Project from Existing Sources directly from the eclipse-review-required Java status in a single project and ask for a root in a multi-root workspace",
+      "Point Java definition startup feedback to the project review route while Eclipse metadata blocks indexing",
+      "Allow the external Ctrl-hover release watchdog to finish its startup before physical input"
+    ],
+    "sourceTests": "Relevant Desktop, keymap, clone and Java tests 521/521 passed; VSIX 41-file CRC and payload checks passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "44c8242cc5cef67203c823a1c754ac8610d3caf7ce138affc3559bea3fcd1f0c",
+    "candidateInstallerSha256": "85c8f3269aa566aa5dccaefdab740a8fffd4f3a29010f0f8dce6184e3a821e75",
+    "candidateInstalledWorkbenchSha256": "9471473132d53763f7356f4777ad45d45ebc7f26a52850c7baf4b5f61cd59a27",
+    "selectedInstalledGuiVerified": "On a copied public Maven fixture with Eclipse metadata, trusting the folder led to eclipse-review-required. After the trust editor closed, clicking the Java status directly opened Project from Existing Sources. Cancel left six metadata files unchanged. Reopen, Maven review and backup, then Ctrl-hover showed the greet declaration and physical Ctrl-click opened Greeter.java line 4 column 19.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The Enterprise Gradle clone has an absent required common module in both checked-out copies and Java navigation there remains unpaired with IDEA. Original DataGrip MariaDB and exact grid placement are unpaired; error, cancellation and manual transactions remain. Screens differ in size, language and account state.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01562-candidate-20261207.md", "docs/java-ctrl-click-live-01561-20261207.md", "test/java-jdt-metadata-engine.test.js", "test/java-definition-feedback.test.js"]
+  },
+  "source180Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-enterprise-clone-recent-locations-and-live-grid-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.1",
+    "candidateExtensionVersion": "0.305.9",
+    "sourceChanges": [
+      "Repair only incomplete inherited counted Git configuration before spawning the clone child while preserving valid config and credential helpers",
+      "Release the Clone modal during Java build-import review and restore it after a failed handoff",
+      "Record the departing Java editor position before an early model change replaces its anchor; show populated Recent Files and Recent Locations with edited-only filtering"
+    ],
+    "sourceTests": "Git clone 67/67, final Clone and Recent Workbench focus 31/31, keyboard defaults 35/35 passed; VSIX 41-file CRC and payload checks passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "c5f5d9fe17a50b0de43e302c76ee773bce256fce3f59aacded74e6c23390f751",
+    "candidateInstallerSha256": "e0262ce3e203fd08825558bed87d988390fee7a35a99643a9d8f054328ed606e",
+    "candidateInstalledWorkbenchSha256": "9471473132d53763f7356f4777ad45d45ebc7f26a52850c7baf4b5f61cd59a27",
+    "selectedInstalledGuiVerified": "Physical Ctrl+Shift+E showed two public Java locations; Up and Enter opened the previous file and Show edited only filtered and restored the rows. Enterprise clone matched IntelliJ HEAD and 5015 tracked Java files, then opened Gradle Settings, import review and the project. Managed Java engine reached ready; full Gradle sync and first definition move were not accepted. MySQL and MariaDB live F4 table grids staged on Enter and committed on Ctrl+Enter, with independent server reads and restored probe rows.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "Enterprise account-list flow, complete Gradle import and Java definition move remain unverified. Original DataGrip MariaDB and exact grid placement are unpaired; error, cancellation and manual transactions remain. Screens differ in size, language and account state.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01561-candidate-20261207.md", "docs/enterprise-clone-live-pair-20261207.md", "docs/datagrip-grid-live-01561-20261207.md", "test/desktop-workbench.test.js", "test/git-clone.test.js"]
+  },
   "source179Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-home-quick-switch-successors-partial",
@@ -5147,11 +5197,11 @@
       },
       "desktop01020ReadOnlyAudit": { "evidence": "docs/java-ctrl-click-user-profile-102-audit.md", "reportedUserFailureResolved": false, "sameInputPairedOriginalAndInstalled": false },
       "recentInstalledNavigation": {
-        "version": "0.152.8",
-        "fixture": "public local Maven sample in a fresh disposable profile",
-        "observed": "Managed JDK 25 and JDT LS setup, App.java opened with Project Enter, Ctrl-hover preview and Ctrl-click to Greeter.java line 4",
+        "version": "0.156.2",
+        "fixture": "public local Maven sample with reviewed Eclipse metadata in an isolated installation",
+        "observed": "After Java status click opened Project from Existing Sources, Cancel preserved six metadata files. Reopened Maven review and backup, then Ctrl-hover showed the Greeter.greet(String) declaration preview and physical Ctrl-click opened Greeter.java line 4 column 19",
         "sameInputOriginalAndInstalledAccepted": false,
-        "evidence": "docs/java-navigation-paired-review.md"
+        "evidence": "docs/desktop-01562-candidate-20261207.md"
       },
       "verification": {
         "state": "desktop-0.41.0-installed-bounded-navigation",

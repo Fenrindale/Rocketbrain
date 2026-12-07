@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
+const { prepareGitConfigEnvironment } = require('./clone-core');
 
 function accountId(provider, server, label) {
   return crypto.createHash('sha256').update(`${provider}|${server}|${label.toLowerCase()}`).digest('hex');
@@ -44,7 +45,7 @@ function tokenGitEnvironment({ provider, server, token }, base = process.env) {
   }
   const username = provider === 'gitlab' ? 'oauth2' : 'x-access-token';
   const authorization = Buffer.from(`${username}:${token}`, 'utf8').toString('base64');
-  const env = { ...base };
+  const env = prepareGitConfigEnvironment(base);
   for (const key of Object.keys(env)) {
     if (/^GIT_TRACE(?:_|$)|^GIT_CURL_VERBOSE$/i.test(key)) delete env[key];
   }

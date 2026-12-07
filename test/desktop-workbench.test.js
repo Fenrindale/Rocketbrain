@@ -1656,7 +1656,7 @@ test('Java Home View follows the observed menu hierarchy while preserving projec
   }
 });
 
-test('Java Home opens centered Quick Switch and Recent popups while projects keep the file picker', async () => {
+test('Java Home opens centered Quick Switch and empty Recent popups', async () => {
   const home = createWorkbench('intellij', false, 0);
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const popup = () => home.root.querySelector('.rb-home-popup-backdrop');
@@ -1717,7 +1717,7 @@ test('Java Home opens centered Quick Switch and Recent popups while projects kee
   await flush();
   assert.equal(popup(), undefined);
   assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.recentFiles'),
-    'project context delegates to the existing file picker');
+    'a context-only workspace without an actual project folder retains the file picker');
 
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
   assert.match(css, /\.rb-home-switch-popup\s*\{\s*width:\s*160px;\s*max-width:[^;]+;\s*min-width:\s*0/);
@@ -1725,6 +1725,277 @@ test('Java Home opens centered Quick Switch and Recent popups while projects kee
   assert.match(css, /\.rb-home-recent-files\s*\{\s*width:\s*500px;\s*height:\s*350px/);
   assert.match(css, /\.rb-home-recent-locations\s*\{\s*width:\s*700px;\s*height:\s*500px/);
   assert.match(css, /\.rb-home-recent-link-label\s*\{[^}]*white-space:\s*nowrap/);
+});
+
+test('Java project Recent Files uses real editor history, skips stale or outside files, and opens the previous file', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const missing = uri('/project/src/Missing.java'), outside = uri('/other/Outside.java');
+  const settings = {
+    workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: greeter },
+    activeTextEditorControl: { getModel: () => ({ uri: greeter }),
+      getPosition: () => ({ lineNumber: 3, column: 7 }) },
+    editorHistory: { getHistory: () => [{ resource: greeter }, { resource: app },
+      { resource: app }, { resource: outside }, { resource: missing }] },
+    isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+    fileService: { onDidFilesChange: () => ({ dispose() {} }),
+      async exists(resource) { return resource !== missing; } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const popup = () => workbench.root.querySelector('.rb-home-popup-backdrop');
+  const key = value => popup().listeners.get('keydown')({ key: value,
+    preventDefault() {}, stopPropagation() {} });
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  const dialog = popup().children[0];
+  assert.match(dialog.className, /rb-project-recent-files/);
+  const rows = descendants(dialog).filter(element => element.className === 'rb-project-recent-row');
+  assert.deepEqual(rows.map(row => row.children[0].textContent), ['Greeter.java', 'App.java']);
+  assert.equal(rows[1].attributes.get('aria-selected'), 'true', 'the previous file is selected initially');
+  assert.equal(descendants(dialog).find(element => element.className === 'rb-project-recent-footer').textContent,
+    'src/App.java');
+  assert.deepEqual(descendants(dialog).filter(element => element.className === 'rb-home-recent-link')
+    .map(element => element.children[0].textContent),
+  ['Local History', 'Project', 'Build', 'Problems', 'Structure', 'Database',
+    'Terminal', 'Notifications', 'Recent Locations']);
+  key('Enter'); await flush();
+  assert.equal(popup(), undefined);
+  assert.equal(workbench.events.findLast(event => event[0] === 'open-editor')[1].resource, app);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  key('ArrowDown'); key('Enter'); await flush();
+  assert.equal(workbench.events.findLast(event => event[0] === 'open-editor')[1].resource, greeter);
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  key('Escape'); assert.equal(popup(), undefined);
+});
+
+test('Java project Recent Locations records a real editor switch and opens its saved cursor with a five-line preview', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const listeners = new Set();
+  const editor = (resource, line, column) => ({ getModel: () => ({ uri: resource }),
+    getPosition: () => ({ lineNumber: line, column }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }) });
+  const settings = {
+    workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: app },
+    activeTextEditorControl: editor(app, 4, 8),
+    onDidActiveEditorChange(listener) { listeners.add(listener); return { dispose() { listeners.delete(listener); } }; },
+    isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile(resource, options) {
+      assert.equal(resource, app); assert.equal(options.limits.size, 128 * 1024);
+      return { value: { toString: () => 'class App {\n  void main() {\n    Greeter g;\n    g.hello();\n  }\n}' } };
+    } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  settings.activeEditor = { resource: greeter };
+  settings.activeTextEditorControl = editor(greeter, 2, 3);
+  for (const listener of listeners) listener();
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  const popup = workbench.root.querySelector('.rb-home-popup-backdrop');
+  const dialog = popup.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.match(dialog.className, /rb-project-recent-locations/);
+  assert.equal(descendants(dialog).find(element => element.className === 'rb-home-recent-title').textContent,
+    'Recent Locations (1)');
+  const preview = descendants(dialog).find(element => element.className === 'rb-project-recent-preview');
+  assert.equal(preview.textContent.split('\n').length, 5);
+  popup.listeners.get('keydown')({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  const opened = workbench.events.findLast(event => event[0] === 'open-editor')[1];
+  assert.equal(opened.resource, app);
+  assert.equal(opened.options.selection.startLineNumber, 4);
+  assert.equal(opened.options.selection.startColumn, 8);
+});
+
+test('Java project Recent Locations recovers a late editor control before and during a file switch', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const editor = (resource, line, column) => ({ getModel: () => ({ uri: resource }),
+    getPosition: () => ({ lineNumber: line, column }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }), onDidChangeModel: () => ({ dispose() {} }) });
+  for (const readiness of ['visible-event', 'timer', 'departing-control']) {
+    const activeListeners = new Set(), visibleListeners = new Set();
+    const settings = {
+      workspaceFolders: [{ uri: uri('/project') }],
+      onDidActiveEditorChange(listener) { activeListeners.add(listener); return { dispose() { activeListeners.delete(listener); } }; },
+      onDidVisibleEditorsChange(listener) { visibleListeners.add(listener); return { dispose() { visibleListeners.delete(listener); } }; },
+      isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+      fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile(resource) {
+        assert.equal(resource.toString(), app.toString());
+        return { value: { toString: () => 'class App {\n  void run() {}\n}' } };
+      } },
+    };
+    const workbench = createWorkbench('intellij', false, 1, [], settings);
+    settings.activeEditor = { resource: app };
+    settings.activeTextEditorControl = undefined;
+    for (const listener of activeListeners) listener();
+    settings.activeTextEditorControl = editor(app, 4, 8);
+    if (readiness === 'visible-event') for (const listener of visibleListeners) listener({ isExplicit: true });
+    if (readiness === 'timer') await new Promise(resolve => setTimeout(resolve, 20));
+    settings.activeEditor = { resource: greeter };
+    if (readiness !== 'departing-control') settings.activeTextEditorControl = undefined;
+    for (const listener of activeListeners) listener();
+    settings.activeTextEditorControl = editor(greeter, 2, 3);
+    for (const listener of visibleListeners) listener({ isExplicit: true });
+    await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+    const dialog = workbench.root.querySelector('.rb-home-popup-backdrop').children[0];
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    assert.equal(descendants(dialog).find(element => element.className === 'rb-home-recent-title').textContent,
+      'Recent Locations (1)', readiness);
+    dialog.parentElement.listeners.get('keydown')({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
+    await flush();
+    const opened = workbench.events.findLast(event => event[0] === 'open-editor')[1];
+    assert.equal(opened.resource.toString(), app.toString(), readiness);
+    assert.equal(opened.options.selection.startLineNumber, 4, readiness);
+    assert.equal(opened.options.selection.startColumn, 8, readiness);
+    const diagnostics = await workbench.commands.executeCommand('rocketbrain.desktop.projectRecentDiagnostics');
+    assert.equal(diagnostics.schemaVersion, 1);
+    assert.equal(diagnostics.current.locations, 1);
+    assert.ok(diagnostics.events.some(event => event.phase === 'active-change-before'));
+    assert.doesNotMatch(JSON.stringify(diagnostics), /App\.java|Greeter\.java|\/project\/src/,
+      'diagnostics contain states and counts only, never project paths');
+    workbench.dispose();
+  }
+});
+
+test('Java project Recent Locations preserves the departing file when its anchor changes before the active event', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const activeListeners = new Set(), visibleListeners = new Set();
+  const editor = (resource, line, column) => ({ getModel: () => ({ uri: resource }),
+    getPosition: () => ({ lineNumber: line, column }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }) });
+  const settings = {
+    workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: app },
+    activeTextEditorControl: editor(app, 4, 8),
+    onDidActiveEditorChange(listener) { activeListeners.add(listener); return { dispose() { activeListeners.delete(listener); } }; },
+    onDidVisibleEditorsChange(listener) { visibleListeners.add(listener); return { dispose() { visibleListeners.delete(listener); } }; },
+    isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile() {
+      return { value: { toString: () => 'class App {}' } };
+    } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  settings.activeEditor = { resource: greeter };
+  settings.activeTextEditorControl = editor(greeter, 2, 3);
+  for (const listener of visibleListeners) listener({ isExplicit: true });
+  const early = await workbench.commands.executeCommand('rocketbrain.desktop.projectRecentDiagnostics');
+  assert.equal(early.current.anchorId, early.current.activeId,
+    'the new model replaced the anchor before the active-editor event');
+  for (const listener of activeListeners) listener();
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  const popup = workbench.root.querySelector('.rb-home-popup-backdrop');
+  const dialog = popup.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.equal(descendants(dialog).find(element => element.className === 'rb-home-recent-title').textContent,
+    'Recent Locations (1)');
+  popup.listeners.get('keydown')({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  const opened = workbench.events.findLast(event => event[0] === 'open-editor')[1];
+  assert.equal(opened.resource.toString(), app.toString());
+  assert.equal(opened.options.selection.startLineNumber, 4);
+  assert.equal(opened.options.selection.startColumn, 8);
+});
+
+test('Java project Recent Locations Show edited only filters actual model edits and restores all rows', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const third = uri('/project/src/Third.java');
+  const activeListeners = new Set();
+  let contentChange;
+  const editor = resource => ({ getModel: () => ({ uri: resource }),
+    getPosition: () => ({ lineNumber: 4, column: 8 }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }),
+    onDidChangeModelContent(listener) { contentChange = listener; return { dispose() {} }; } });
+  const settings = {
+    workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: app },
+    activeTextEditorControl: editor(app),
+    onDidActiveEditorChange(listener) { activeListeners.add(listener); return { dispose() { activeListeners.delete(listener); } }; },
+    isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async readFile() {
+      return { value: { toString: () => 'class Sample {}' } };
+    } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  contentChange({ changes: [{ text: 'edited' }] });
+  settings.activeEditor = { resource: greeter }; settings.activeTextEditorControl = editor(greeter);
+  for (const listener of activeListeners) listener();
+  settings.activeEditor = { resource: third }; settings.activeTextEditorControl = editor(third);
+  for (const listener of activeListeners) listener();
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  const popup = workbench.root.querySelector('.rb-home-popup-backdrop');
+  const dialog = popup.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const title = descendants(dialog).find(element => element.className === 'rb-home-recent-title');
+  const checkbox = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Show edited only');
+  const rows = () => descendants(dialog).filter(element => element.className ===
+    'rb-project-recent-row rb-project-recent-location');
+  assert.equal(title.textContent, 'Recent Locations (2)');
+  assert.deepEqual(rows().map(row => row.children[0].textContent), ['Greeter.java', 'App.java']);
+  checkbox.checked = true; checkbox.listeners.get('change')();
+  assert.equal(title.textContent, 'Recent Locations (1)');
+  assert.deepEqual(rows().map(row => row.children[0].textContent), ['App.java']);
+  checkbox.checked = false; checkbox.listeners.get('change')();
+  assert.equal(title.textContent, 'Recent Locations (2)');
+  assert.deepEqual(rows().map(row => row.children[0].textContent), ['Greeter.java', 'App.java']);
+  popup.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+});
+
+test('Java project Recent Locations records explicit API jumps once per position, without listing ordinary cursor moves', async () => {
+  const resource = { scheme: 'file', path: '/project/src/App.java',
+    toString: () => 'file:///project/src/App.java' };
+  let cursor;
+  const settings = {
+    workspaceFolders: [{ uri: { path: '/project' } }], activeEditor: { resource },
+    activeTextEditorControl: { getModel: () => ({ uri: resource }),
+      getPosition: () => ({ lineNumber: 4, column: 8 }),
+      onDidChangeCursorPosition(listener) { cursor = listener; return { dispose() {} }; } },
+    fileService: { onDidFilesChange: () => ({ dispose() {} }),
+      async readFile() { return { value: { toString: () => 'class App {}' } }; } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const move = (lineNumber, column, source, reason) => cursor({ position: { lineNumber, column }, source, reason });
+  move(5, 1, 'keyboard', 3);
+  move(10, 2, 'api', 3);
+  move(5, 1, 'api', 3);
+  move(10, 2, 'api', 3);
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  const dialog = workbench.root.querySelector('.rb-home-popup-backdrop').children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.equal(descendants(dialog).find(element => element.className === 'rb-home-recent-title').textContent,
+    'Recent Locations (2)', 'the repeated jump target replaces its earlier entry');
+  const rows = descendants(dialog).filter(element => element.className ===
+    'rb-project-recent-row rb-project-recent-location');
+  assert.equal(rows.length, 2);
+});
+
+test('Java project Recent popups remain empty for absent history and failed file reads', async () => {
+  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
+  const listeners = new Set();
+  const settings = {
+    workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: app },
+    activeTextEditorControl: { getModel: () => ({ uri: app }), getPosition: () => ({ lineNumber: 1, column: 1 }) },
+    onDidActiveEditorChange(listener) { listeners.add(listener); return { dispose() { listeners.delete(listener); } }; },
+    editorHistory: { getHistory() { throw Error('unavailable'); } },
+    isInsideWorkspace: resource => resource.path.startsWith('/project/'),
+    fileService: { onDidFilesChange: () => ({ dispose() {} }), async exists() { throw Error('offline'); },
+      async readFile() { throw Error('offline'); } },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const popup = () => workbench.root.querySelector('.rb-home-popup-backdrop');
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  assert.equal(descendants(popup()).find(element => element.className === 'rb-home-recent-empty').textContent,
+    'No recent files');
+  popup().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  settings.activeEditor = { resource: greeter };
+  settings.activeTextEditorControl = { getModel: () => ({ uri: greeter }),
+    getPosition: () => ({ lineNumber: 1, column: 1 }) };
+  for (const listener of listeners) listener();
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  assert.equal(descendants(popup()).find(element => element.className === 'rb-home-recent-empty').textContent,
+    'No matching items found.');
 });
 
 test('Java Home Quick Switch uses centered successor lists and applies bundled theme, view mode, and zoom', async () => {
@@ -5514,6 +5785,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     dispose() { for (const item of [...this.entries]) this.delete(item); }
   }
   const historyIdentifier = Symbol();
+  const editorHistoryIdentifier = Symbol();
   const explorerIdentifier = Symbol();
   const clipboardIdentifier = Symbol();
   const scmIdentifier = Symbol();
@@ -5618,6 +5890,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     _n: textFileIdentifier,
     Ce: fileIdentifier,
     pe: serviceId => {
+      if (serviceId === 'historyService') return editorHistoryIdentifier;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
     },
@@ -5667,7 +5940,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (service === contextIdentifier) return instance.context;
       if (service === descriptorIdentifier) return instance.descriptors;
       if (service === viewsIdentifier) return instance.views;
-      if (service === editorIdentifier) return { activeEditor: settings.activeEditor, activeTextEditorControl: settings.activeTextEditorControl };
+      if (service === editorIdentifier) return { get activeEditor() { return settings.activeEditor; },
+        get activeTextEditorControl() { return settings.activeTextEditorControl; } };
       if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [],
         refresh: async () => settings.refreshExplorer?.() };
       if (service === textFileIdentifier) return settings.textFileService ?? {files: {models: [], async resolve() {}}};
@@ -5693,6 +5967,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (service === keybindingEditingIdentifier) return settings.keybindingEditingService ?? {
         async addKeybinding() {}, async editKeybinding() {}, async removeKeybinding() {}, async resetKeybinding() {},
       };
+      if (service === editorHistoryIdentifier) return settings.editorHistory ?? { getHistory: () => [] };
       assert.equal(service, historyIdentifier);
       return settings.history;
     } };
@@ -5863,9 +6138,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     settings.notificationService ?? { error: settings.onNotificationError ?? assert.fail,
       info: message => events.push(['info', message]), warn: message => events.push(['warn', message]) },
     quickInput,
-    { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
-      activeTextEditorControl: settings.activeTextEditorControl,
+    { getEditors: () => settings.editors ?? [], get activeEditor() { return settings.activeEditor; },
+      get activeEditorPane() { return settings.activeEditorPane; },
+      get activeTextEditorControl() { return settings.activeTextEditorControl; },
       onDidActiveEditorChange: settings.onDidActiveEditorChange ?? (() => ({ dispose() {} })),
+      onDidVisibleEditorsChange: settings.onDidVisibleEditorsChange ?? (() => ({ dispose() {} })),
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
     { getGroup: settings.getGroup ?? (() => undefined) },
     { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true),
@@ -5886,7 +6163,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); },
       onDidChangeFocus: () => ({ dispose() {} }) },
     statusbarService,
-    settings.textFileService ?? { files: { models: [], onDidResolve: () => ({ dispose() {} }),
+    settings.textFileService ?? { files: { models: [], get: () => undefined,
+      onDidResolve: () => ({ dispose() {} }),
       onDidChangeDirty: () => ({ dispose() {} }), onDidSave: () => ({ dispose() {} }),
       onDidRevert: () => ({ dispose() {} }), onDidRemove: () => ({ dispose() {} }),
       onDidSaveError: () => ({ dispose() {} }) } },
@@ -10937,6 +11215,41 @@ test('Clone shows Java import stage without rendering a raw importer error', asy
   assert.match(status.textContent, /^Import Java project: The Java project import did not complete/);
   assert.doesNotMatch(status.textContent, /secret-token|private\.example/);
   assert.ok(action('Trust Project'), 'the user can retry after reviewing the import result');
+  assert.notEqual(workbench.root.children.find(child => child.className === 'rb-clone-backdrop')?.style.display,
+    'none', 'the Clone dialog returns for a failed import');
+});
+
+test('Clone releases its modal while Java first-import settings are reviewed', async () => {
+  let workbench;
+  const choices = [];
+  workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample' }),
+      'rocketbrain.openClonedProject': async () => {
+        const choice = await workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog',
+          { path: 'C:\\Projects\\sample', model: 'gradle', distribution: 'wrapper' });
+        choices.push(choice);
+        return { status: 'review-required' };
+      },
+    },
+    trustService: {
+      async setUrisTrust() {},
+      async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+    },
+  });
+  const { action, dialog, descendants } = await completeSyntheticClone(workbench);
+  const cloneBackdrop = workbench.root.children.find(child => child.className === 'rb-clone-backdrop');
+  action('Trust Project').click();
+  await flush(); await flush();
+  const settings = descendants(workbench.root).find(element =>
+    element.attributes.get('aria-label') === 'Gradle Settings');
+  assert.ok(settings, 'Java import can open the build-settings dialog');
+  assert.equal(cloneBackdrop.style.display, 'none');
+  descendants(settings).find(element => element.tag === 'button' && element.textContent === 'Continue').click();
+  await flush(); await flush();
+  assert.equal(choices[0].status, 'continue');
+  assert.equal(descendants(workbench.root).includes(dialog), false);
 });
 
 test('Clone accepts Java source-root recognition and reports whether it is a separate project', async () => {

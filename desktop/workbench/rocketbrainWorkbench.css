@@ -4201,6 +4201,42 @@
 }
 .monaco-workbench.rb-workbench .rb-home-recent-files { width: 500px; height: 350px; }
 .monaco-workbench.rb-workbench .rb-home-recent-locations { width: 700px; height: 500px; }
+.monaco-workbench.rb-workbench .rb-project-recent-files { width: 994px; height: 490px; }
+.monaco-workbench.rb-workbench .rb-project-recent-locations { width: 700px; height: 500px; }
+.monaco-workbench.rb-workbench .rb-project-recent-list {
+	box-sizing: border-box; flex: 1; min-width: 0; overflow: auto; padding: 7px;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-row {
+	box-sizing: border-box; display: flex; align-items: baseline; gap: 12px;
+	width: 100%; min-height: 27px; padding: 5px 8px; border: 0; border-radius: 4px;
+	background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-row:hover,
+.monaco-workbench.rb-workbench .rb-project-recent-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-name {
+	flex: 0 0 auto; white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-path {
+	min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-location {
+	display: grid; grid-template-columns: minmax(0, 1fr) auto;
+	gap: 3px 12px; margin-bottom: 5px; padding: 8px;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-location .rb-project-recent-path { grid-column: 1; }
+.monaco-workbench.rb-workbench .rb-project-recent-time { grid-column: 2; grid-row: 1; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-project-recent-preview {
+	grid-column: 1 / -1; margin: 3px 0 0; overflow: hidden; white-space: pre;
+	font: 12px/1.35 var(--monaco-monospace-font, monospace);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-footer {
+	min-height: 26px; padding: 5px 12px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .monaco-workbench.rb-workbench .rb-home-recent-heading {
 	display: flex; align-items: center; justify-content: space-between;
 	min-height: 40px; padding: 0 12px;

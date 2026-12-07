@@ -16,6 +16,9 @@ function definitionFeedback(phase, reason, engineState) {
     entry = engineState === 'configuration-required' ? unavailable['engine-unconfigured'] :
       engineState === 'restricted' ? unavailable['workspace-untrusted'] :
       engineState === 'disabled' ? unavailable['java-disabled'] :
+      engineState === 'eclipse-review-required'
+        ? ['Project import', 'Review this project before Java navigation can start.',
+          'rocketbrain.java.projectFromExistingSources'] :
       ['Engine not running', 'The Java engine has not started. Start it from Java Setup.', 'rocketbrain.java.setup'];
   } else if (phase === 'startup-error' || phase === 'jdt-error')
     entry = ['Definition error', 'Java navigation failed. Check Java Setup and the Java log.', 'rocketbrain.java.setup'];

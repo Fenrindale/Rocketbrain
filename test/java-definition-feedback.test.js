@@ -9,6 +9,8 @@ test('Java definition failures point to existing trust, mode, setup and project 
   assert.equal(definitionFeedback('unavailable', 'java-mode-inactive').command, 'rocketbrain.mode.intellij');
   assert.equal(definitionFeedback('unavailable', 'engine-unconfigured').command, 'rocketbrain.java.setup');
   assert.equal(definitionFeedback('startup-incomplete', undefined, 'disabled').label, 'Java disabled');
+  assert.equal(definitionFeedback('startup-incomplete', undefined, 'eclipse-review-required').command,
+    'rocketbrain.java.projectFromExistingSources');
   assert.equal(definitionFeedback('jdt-indexing-timeout').label, 'Still importing');
   assert.equal(definitionFeedback('jdt-empty').command, 'rocketbrain.javaProjects.focus');
   assert.equal(definitionFeedback('unavailable', 'container-owned'), null);

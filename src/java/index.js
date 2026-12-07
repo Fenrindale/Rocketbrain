@@ -269,7 +269,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) Rocketbrain Java · ${label}`;
     status.tooltip = navigationFeedback?.message || (indexing ?
       'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message);
-    status.command = navigationFeedback?.command || (desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport');
+    const eclipseReviewRoots = desktop && next === 'eclipse-review-required' ? workspacePaths() : [];
+    status.command = eclipseReviewRoots.length === 1
+      ? { command: 'rocketbrain.java.projectFromExistingSources',
+        title: 'Review project import',
+        arguments: [{ uri: vscode.Uri.file(eclipseReviewRoots[0]) }] }
+      : desktop && next === 'eclipse-review-required'
+        ? 'rocketbrain.java.projectFromExistingSources'
+        : navigationFeedback?.command || (desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport');
     if (visibleInContext && (navigationFeedback || javaModeActive() &&
         !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue))) status.show();
     else status.hide();

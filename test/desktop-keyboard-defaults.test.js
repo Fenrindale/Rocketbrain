@@ -711,15 +711,19 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.deepEqual(keys(id), ['shift+escape']);
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
-  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.homeRecentFiles')[2],
-    /rocketbrain\.homeFileMenu/, 'IntelliJ Home Ctrl+E uses its centered Recent Files popup');
-  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.homeRecentLocations')[2],
-    /rocketbrain\.homeFileMenu/, 'IntelliJ Home Ctrl+Shift+E uses its centered Recent Locations popup');
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e', 'ctrl+e']);
+  const fileRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentFiles');
+  assert.match(fileRoutes[0][2], /rocketbrain\.homeFileMenu/,
+    'IntelliJ Home Ctrl+E uses its centered empty Recent Files popup');
+  assert.match(fileRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/,
+    'IntelliJ project Ctrl+E uses its history-backed Recent Files popup');
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e', 'ctrl+shift+e']);
+  const locationRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentLocations');
+  assert.match(locationRoutes[0][2], /rocketbrain\.homeFileMenu/);
+  assert.match(locationRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/);
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
   assert.match(source.find(row => row[1] === 'rocketbrain.recentFiles')[2],
-    /!rocketbrain\.homeFileMenu/, 'the project and Database keep their existing file picker');
+    /rocketbrain\.workspaceMode == datagrip/, 'Database keeps its existing file picker');
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
     'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);

@@ -186,9 +186,14 @@ const newBindings = [
   ['ctrl+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', workspace, { tab: 'files' }],
   ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
     ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
-  ['ctrl+e', 'rocketbrain.recentFiles', workspace + ' && !rocketbrain.homeFileMenu && !inQuickInput'],
+  ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
+    ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
+  ['ctrl+e', 'rocketbrain.recentFiles', workspace +
+    ' && rocketbrain.workspaceMode == datagrip && !inQuickInput'],
   ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
     ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
+  ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
+    ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],

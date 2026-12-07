@@ -1210,8 +1210,10 @@ test('clone cancellation and status stay distinct from successful clone', async 
 });
 
 test('clone failure exposes only classified diagnostic fields to the status command', async () => {
+  const diagnosticLines = [];
   const diagnostic = { phase: 'git-clone', category: 'submodule', exitCode: 128 };
-  const app = harness({ runClone: async () => ({ status: 'failed', code: 'submodule-failed',
+  const app = harness({ onCloneFailureClassification: line => diagnosticLines.push(line),
+    runClone: async () => ({ status: 'failed', code: 'submodule-failed',
     message: 'A required submodule could not be cloned. Check access to each required submodule.',
     diagnostic }) });
   try {
@@ -1223,14 +1225,32 @@ test('clone failure exposes only classified diagnostic fields to the status comm
     assert.deepEqual(await app.execute('rocketbrain.cloneStatus'), {
       phase: 'failed', code: 'submodule-failed', diagnostic
     });
+    assert.deepEqual(diagnosticLines, [
+      '[Rocketbrain clone] failed: submodule-failed; git-clone/submodule; detail=none; exit=128; gitConfig=none/none'
+    ]);
+  } finally { app.registration.dispose(); }
+});
+
+test('clone failure log drops arbitrary diagnostic fields', async () => {
+  const lines = [];
+  const app = harness({ onCloneFailureClassification: line => lines.push(line),
+    runClone: async () => ({ status: 'failed', code: 'PRIVATE_TEST_TOKEN',
+      diagnostic: { phase: 'private-url', category: 'PRIVATE_TEST_TOKEN', exitCode: 999 } }) });
+  try {
+    await app.execute('rocketbrain.cloneRepository', { provider: 'url',
+      url: 'https://example.invalid/team/project.git',
+      destination: path.join(os.tmpdir(), 'rocketbrain-classification-probe') });
+    assert.deepEqual(lines, ['[Rocketbrain clone] failed: other; none/none; detail=none; exit=none; gitConfig=none/none']);
   } finally { app.registration.dispose(); }
 });
 
 test('unexpected credential and Git clone exceptions preserve safe failure stages', async () => {
+  const diagnosticLines = [];
   const request = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
     url: 'https://ghe.example.invalid/team/private.git',
     destination: path.join(os.tmpdir(), 'rocketbrain-stage-diagnostic-probe'), credentialMode: 'account' };
-  const credentialFailure = harness({ secrets: { get() {
+  const credentialFailure = harness({ onUnexpectedCloneException: line => diagnosticLines.push(line),
+    secrets: { get() {
     throw Error('private-test-token https://ghe.example.invalid/team/private.git');
   } } });
   try {
@@ -1244,7 +1264,8 @@ test('unexpected credential and Git clone exceptions preserve safe failure stage
     assert.ok(!JSON.stringify(result).includes(request.url));
   } finally { credentialFailure.registration.dispose(); }
 
-  const cloneFailure = harness({ runClone: async () => {
+  const cloneFailure = harness({ onUnexpectedCloneException: line => diagnosticLines.push(line),
+    runClone: async () => {
     throw Error('private-test-token https://ghe.example.invalid/team/private.git');
   } });
   try {
@@ -1256,6 +1277,23 @@ test('unexpected credential and Git clone exceptions preserve safe failure stage
     assert.ok(!JSON.stringify(result).includes('private-test-token'));
     assert.ok(!JSON.stringify(result).includes(request.url));
   } finally { cloneFailure.registration.dispose(); }
+  const hostileError = harness({ onUnexpectedCloneException: line => diagnosticLines.push(line),
+    runClone: async () => {
+      const error = Error('private-test-token');
+      error.name = 'private-test-token';
+      error.code = 'PRIVATE_TEST_TOKEN';
+      throw error;
+    } });
+  try {
+    await hostileError.execute('rocketbrain.cloneRepository', { ...request, credentialMode: 'git' });
+  } finally { hostileError.registration.dispose(); }
+  assert.deepEqual(diagnosticLines, [
+    '[Rocketbrain clone] credential-preparation: Error/UNKNOWN',
+    '[Rocketbrain clone] git-clone: Error/UNKNOWN',
+    '[Rocketbrain clone] git-clone: OtherError/UNKNOWN'
+  ]);
+  assert.ok(!diagnosticLines.join('\n').includes('private-test-token'));
+  assert.ok(!diagnosticLines.join('\n').includes(request.url));
 });
 
 test('cancelled clone remains cancelled when its Git operation rejects', async () => {

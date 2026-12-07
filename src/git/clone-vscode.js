@@ -18,6 +18,41 @@ function failed(code, message, diagnostic) {
   return { status: 'failed', code, message, ...(diagnostic && { diagnostic }) };
 }
 
+function safeRuntimeException(error) {
+  const knownNames = new Set(['Error', 'TypeError', 'ReferenceError', 'RangeError',
+    'SyntaxError', 'AggregateError', 'AbortError']);
+  const knownCodes = new Set(['ENOENT', 'EACCES', 'EPERM', 'EBUSY', 'EINVAL',
+    'ENOTDIR', 'EISDIR', 'ERR_INVALID_ARG_TYPE', 'ERR_INVALID_ARG_VALUE',
+    'ERR_OUT_OF_RANGE', 'ERR_MISSING_ARGS']);
+  const name = knownNames.has(error?.name) ? error.name : 'OtherError';
+  const code = knownCodes.has(error?.code) ? error.code : 'UNKNOWN';
+  return { name, code };
+}
+
+function safeCloneFailureLine(result) {
+  const codes = new Set(['invalid-request', 'invalid-destination', 'destination-exists',
+    'git-unavailable', 'invalid-clone', 'publish-failed', 'clone-failed', 'cleanup-failed',
+    'authentication-failed', 'sso-authorization-required', 'certificate-error',
+    'repository-not-found', 'network-error', 'submodule-failed']);
+  const phases = new Set(['git-clone', 'publish']);
+  const categories = new Set(['authentication', 'sso-authorization', 'certificate',
+    'repository-access', 'transport', 'submodule', 'filesystem', 'unknown']);
+  const details = new Set(['git-config-environment', 'git-config-file', 'git-config-key',
+    'credential-helper', 'checkout-path',
+    'git-command', 'remote-server']);
+  const code = codes.has(result?.code) ? result.code : 'other';
+  const phase = phases.has(result?.diagnostic?.phase) ? result.diagnostic.phase : 'none';
+  const category = categories.has(result?.diagnostic?.category) ? result.diagnostic.category : 'none';
+  const detail = details.has(result?.diagnostic?.detail) ? result.diagnostic.detail : 'none';
+  const exitCode = result?.diagnostic?.exitCode;
+  const exit = Number.isInteger(exitCode) && exitCode >= 0 && exitCode <= 255 ? exitCode : 'none';
+  const rawCount = result?.diagnostic?.gitConfigEnvironment?.count;
+  const configCount = Number.isInteger(rawCount) && rawCount >= -1 && rawCount <= 100 ? rawCount : 'none';
+  const rawComplete = result?.diagnostic?.gitConfigEnvironment?.complete;
+  const configComplete = typeof rawComplete === 'boolean' ? rawComplete : 'none';
+  return `[Rocketbrain clone] failed: ${code}; ${phase}/${category}; detail=${detail}; exit=${exit}; gitConfig=${configCount}/${configComplete}`;
+}
+
 function accountFrom(input) {
   const provider = String(input?.provider || '');
   if (!ACCOUNT_PROVIDERS.has(provider)) throw Error('Choose a supported account provider.');
@@ -696,6 +731,11 @@ function registerCloneRepository(context, vscode, options = {}) {
       }
       operationPhase = 'git-clone';
       const result = await cloneImpl(request, gitOptions);
+      if (result?.status === 'failed') {
+        try {
+          (options.onCloneFailureClassification || console.error)(safeCloneFailureLine(result));
+        } catch { /* Diagnostic output must never change the clone result. */ }
+      }
       state = { phase: result.status, ...(result.status === 'failed' ? {
         code: result.code, ...(result.diagnostic && { diagnostic: result.diagnostic })
       } : {}) };
@@ -721,6 +761,11 @@ function registerCloneRepository(context, vscode, options = {}) {
       const message = code === 'credential-unavailable'
         ? 'Account credentials could not be prepared. Reconnect the account or choose Git credentials.'
         : 'The repository could not be cloned.';
+      const safeException = safeRuntimeException(error);
+      try {
+        (options.onUnexpectedCloneException || console.error)(
+          `[Rocketbrain clone] ${operationPhase}: ${safeException.name}/${safeException.code}`);
+      } catch { /* Diagnostic output must never change the clone result. */ }
       const diagnostic = { phase: operationPhase, category: 'unexpected' };
       state = { phase: 'failed', code, diagnostic };
       return failed(code, message, diagnostic);
