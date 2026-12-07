@@ -10669,6 +10669,7 @@ test('Java Home divider stays in the observed position across window sizes and r
 
 test('Home and File open the observed remote dialog, and configured SSH and WSL actions reach their backends', async () => {
   const calls = [];
+  const probes = [];
   const profile = {id: 'reviewed', user: 'dev', host: 'example.invalid', root: '/srv/project'};
   const workbench = createWorkbench('intellij', false, 0, [], {
     configurationService: {keys: () => ({default: []}), inspect: () => ({}),
@@ -10676,6 +10677,7 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
       async updateValue() {}},
     externalCommands: {
       'rocketbrain.sshWorkspace.attach': selection => {calls.push(['ssh', selection]); return {scheme: 'rocketbrain-ssh'};},
+      'rocketbrain.sshWorkspace.probeHost': request => {probes.push(request); return {kind: 'refused', port: 22};},
       'rocketbrain.wsl.openProject': () => calls.push(['wsl']),
       'rocketbrain.java.openProject': () => calls.push(['local-project']),
     },
@@ -10698,15 +10700,23 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
     ['SSH', 'WSL', 'Dev Container', 'Link']);
   assert.equal(part('rb-remote-support'), undefined, 'the first screen has no implementation note below its actions');
   const host = part('rb-remote-input');
-  host.value = 'unknown@host'; host.listeners.get('input')(); inside('Connect').click();
-  assert.match(part('rb-remote-status').textContent, /profile/);
-  assert.equal(calls.length, 0, 'unknown hosts must not be sent to the SSH backend');
+  host.value = 'unknown@host'; host.listeners.get('input')(); inside('Connect').click(); await flush();
+  assert.equal(probes.length, 1);
+  assert.equal(probes[0].address, 'unknown@host');
+  assert.equal(host.value, 'unknown@host', 'the entered host remains after a failed attempt');
+  const feedback = descendants(dialog()).find(element => element.className === 'rb-remote-feedback');
+  assert.equal(feedback.classList.contains('rb-remote-feedback-error'), true);
+  assert.ok(descendants(feedback).some(element => /Connection refused/.test(element.textContent)));
+  assert.equal(calls.length, 0, 'unknown hosts must not be sent to the configured-profile backend');
+  inside('Troubleshooting').click();
+  assert.equal(part('rb-remote-feedback-details').hidden, false);
   const configuredHosts = descendants(dialog()).find(element =>
     element.attributes.get('aria-label') === 'Configured SSH hosts');
   configuredHosts.click();
   assert.equal(part('rb-remote-host-list').hidden, false);
   inside('dev@example.invalid · reviewed').click();
   assert.equal(host.value, 'dev@example.invalid');
+  assert.equal(part('rb-remote-feedback'), undefined);
   inside('Connect').click(); await flush();
   assert.equal(calls[0][0], 'ssh');
   assert.equal(calls[0][1].profileId, 'reviewed');

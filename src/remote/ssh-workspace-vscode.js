@@ -9,6 +9,7 @@ const { registerSshJavaDebug } = require('./ssh-java-debug-vscode');
 const { registerSshJavaCompile } = require('./ssh-java-compile-vscode');
 const { registerSshBuild, maven, gradle } = require('./ssh-build-vscode');
 const { registerSshBatch } = require('./ssh-batch-vscode');
+const { probeSshHost } = require('./ssh-host-probe');
 
 async function localText(uri) {
   if (uri?.scheme !== 'file') throw Error('Choose a local UTF-8 file.');
@@ -202,6 +203,7 @@ function registerSshWorkspace(context, vscode, { getLocalJava = () => undefined 
       documents.delete(document);
     }),
     vscode.window.registerTreeDataProvider('rocketbrain.sshWorkspace', treeProvider),
+    vscode.commands.registerCommand('rocketbrain.sshWorkspace.probeHost', request => probeSshHost(request?.address)),
     command('attach', async (selection) => {
       const configured = vscode.workspace.getConfiguration('rocketbrain.sshWorkspace').get('profiles', []);
       const profiles = Array.isArray(configured) ? configured.slice(0, 20) : [];

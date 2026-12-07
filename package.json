@@ -64,6 +64,7 @@
     "onCommand:rocketbrain.desktop.jetbrainsKeymap.validate",
     "onCommand:rocketbrain.desktop.jetbrainsKeymap.cancel",
     "onCommand:rocketbrain.cloneRepository",
+    "onCommand:rocketbrain.sshWorkspace.probeHost",
     "onCommand:rocketbrain.git.testExecutable",
     "onCommand:rocketbrain.cancelClone",
     "onCommand:rocketbrain.cloneStatus",

@@ -6345,6 +6345,8 @@ class RocketbrainWorkbench {
 		let sshAddress = '';
 		let busy = false;
 		let closed = false;
+		let sshAttempt = 0;
+		let feedback: HTMLElement | undefined;
 		const finish = () => {
 			if (closed) return;
 			closed = true;
@@ -6364,6 +6366,34 @@ class RocketbrainWorkbench {
 		const text = (tag: 'h3' | 'p', className: string, value: string) => {
 			const node = this.element(tag, className); node.textContent = value; return node;
 		};
+		const clearSshFeedback = () => {
+			feedback?.remove(); feedback = undefined; status.textContent = '';
+		};
+		const showSshFeedback = (heading: string, message: string, details: string, error = true) => {
+			clearSshFeedback();
+			const panel = this.element('div', 'rb-remote-feedback');
+			panel.classList.toggle('rb-remote-feedback-error', error);
+			panel.setAttribute('role', error ? 'alert' : 'status');
+			const line = this.element('div', 'rb-remote-feedback-heading');
+			line.append(text('h3', '', heading));
+			const dismissFeedback = this.element('button', 'rb-remote-feedback-close');
+			dismissFeedback.type = 'button'; dismissFeedback.textContent = '×';
+			dismissFeedback.setAttribute('aria-label', 'Dismiss connection result');
+			dismissFeedback.addEventListener('click', clearSshFeedback);
+			line.append(dismissFeedback);
+			panel.append(line, text('p', '', message));
+			const more = this.element('p', 'rb-remote-feedback-details');
+			more.textContent = details; more.hidden = true;
+			const help = this.element('button', 'rb-remote-feedback-link');
+			help.type = 'button'; help.textContent = 'Troubleshooting';
+			help.addEventListener('click', () => { more.hidden = !more.hidden; });
+			const settings = this.element('button', 'rb-remote-feedback-link');
+			settings.type = 'button'; settings.textContent = 'Open SSH Settings';
+			settings.addEventListener('click', () => {
+				void this.commands.executeCommand('workbench.action.openSettings', 'rocketbrain.sshWorkspace.profiles');
+			});
+			panel.append(help, settings, more); content.append(panel); feedback = panel;
+		};
 		const run = (command: string, requireResult = false) => {
 			void this.commands.executeCommand(command).then(result => {
 				if (closed) return;
@@ -6376,11 +6406,44 @@ class RocketbrainWorkbench {
 			if (busy) return;
 			const query = sshAddress.trim();
 			if (!query) { status.textContent = 'Enter a configured SSH host or choose one from the list.'; return; }
+			clearSshFeedback();
+			const attempt = ++sshAttempt;
 			const matches = profiles.filter(profile => query === profile.id || query === profile.host ||
 				query === `${profile.user}@${profile.host}`);
 			if (matches.length !== 1) {
-				status.textContent = matches.length ? 'Choose the exact SSH profile from the list.' :
-					'This host needs an SSH workspace profile with a verified host key and project root in Settings.';
+				if (matches.length) { status.textContent = 'Choose the exact SSH profile from the list.'; return; }
+				busy = true;
+				status.textContent = 'Checking the SSH port…';
+				void this.commands.executeCommand<{ kind?: string; port?: number } | undefined>(
+					'rocketbrain.sshWorkspace.probeHost', { address: query }).then(result => {
+						if (closed || attempt !== sshAttempt) return;
+						busy = false;
+						if (active !== 'ssh') return;
+						const port = result?.port || 22;
+						const profileHelp = 'To open a remote project, save an SSH workspace profile with a verified host key, authentication and an absolute project root.';
+						switch (result?.kind) {
+							case 'refused': showSshFeedback('Connection refused',
+								`No service accepted a connection on SSH port ${port}. Check the address and that the SSH server is running.`, profileHelp); break;
+							case 'unresolved': showSshFeedback('Host could not be resolved',
+								'Check the host name or network connection. SSH configuration aliases require a saved Rocketbrain profile.', profileHelp); break;
+							case 'timeout': showSshFeedback('Connection timed out',
+								`The host did not answer on port ${port}. Check the address, network and firewall.`, profileHelp); break;
+							case 'unreachable': showSshFeedback('Host unreachable',
+								'The network could not reach this host. Check the address and network connection.', profileHelp); break;
+							case 'reachable': showSshFeedback('SSH port reachable',
+								`TCP port ${port} responded. SSH identity, authentication and project access have not been checked.`, profileHelp, false); break;
+							case 'invalid': showSshFeedback('Check the SSH address',
+								'Enter a DNS host or IP address, optionally with user@ and a port.', profileHelp); break;
+							default: showSshFeedback('Connection check failed',
+								'The SSH port could not be checked. Try again or review the saved SSH profile.', profileHelp);
+						}
+					}, () => {
+						if (closed || attempt !== sshAttempt) return;
+						busy = false;
+						if (active !== 'ssh') return;
+						showSshFeedback('Connection check failed', 'The SSH port could not be checked.',
+							'Review the address and saved SSH profile, then try again.');
+					});
 				return;
 			}
 			busy = true;
@@ -6390,17 +6453,20 @@ class RocketbrainWorkbench {
 					if (closed) return;
 					busy = false;
 					if (result?.scheme !== 'rocketbrain-ssh') {
-						status.textContent = 'The SSH workspace did not open. Review its host, key and root settings.';
+						showSshFeedback('Connection failed',
+							'The SSH workspace did not open. Review its host, key and project root settings.',
+							'The saved profile requires verified host identity, authentication and a reachable project root.');
 						return;
 					}
 					finish();
 					void this.commands.executeCommand('workbench.view.extension.rocketbrain-infrastructure');
 				}, error => {
-					if (!closed) { busy = false; status.textContent = String(error?.message || error); }
+					if (!closed) { busy = false; showSshFeedback('Connection failed',
+							String(error?.message || error), 'Review the saved SSH profile and try again.'); }
 				});
 		};
 		const render = () => {
-			tabs.replaceChildren(); content.replaceChildren(); status.textContent = '';
+			tabs.replaceChildren(); content.replaceChildren(); feedback = undefined; status.textContent = '';
 			for (const [id, label] of [['ssh', 'SSH'], ['wsl', 'WSL'],
 				['container', 'Dev Container'], ['link', 'Link']] as const) {
 				const tab = this.element('button', 'rb-remote-tab');
@@ -6417,7 +6483,7 @@ class RocketbrainWorkbench {
 				const input = this.element('input', 'rb-remote-input');
 				input.type = 'text'; input.placeholder = 'user@host'; input.value = sshAddress;
 				input.setAttribute('aria-label', 'SSH host');
-				input.addEventListener('input', () => { sshAddress = input.value; status.textContent = ''; });
+				input.addEventListener('input', () => { sshAddress = input.value; sshAttempt++; busy = false; clearSshFeedback(); });
 				input.addEventListener('keydown', event => { if (event.key === 'Enter') connectSsh(); });
 				const recent = action('⌄', () => { list.hidden = !list.hidden; });
 				recent.classList.add('rb-remote-recent-toggle'); recent.setAttribute('aria-label', 'Configured SSH hosts');
@@ -6426,7 +6492,7 @@ class RocketbrainWorkbench {
 				for (const profile of profiles) {
 					const choice = action(`${profile.user}@${profile.host} · ${profile.id}`, () => {
 						sshAddress = profile.id; input.value = `${profile.user}@${profile.host}`;
-						list.hidden = true; status.textContent = '';
+						list.hidden = true; clearSshFeedback();
 					});
 					list.append(choice);
 				}
