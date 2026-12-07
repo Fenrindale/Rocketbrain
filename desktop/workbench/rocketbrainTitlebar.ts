@@ -8035,6 +8035,8 @@ class RocketbrainWorkbench {
 			this.button({ label: 'Plugins', icon: 'extensions',
 				run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) }),
 			this.button({ label: 'Theme', icon: 'color-mode', command: 'workbench.action.selectTheme' }),
+			this.button({ label: 'Keymap', icon: 'keyboard',
+				run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) }),
 		);
 		this.homeSidebar.append(projectHeader, projectActions, searchRow, this.homeRecentList);
 		sidebar.append(this.homeSidebar);

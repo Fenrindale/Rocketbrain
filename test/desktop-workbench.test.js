@@ -10556,7 +10556,16 @@ test('empty Java window shows Home actions and recent projects, then yields to a
     'Plugins and Theme belong below the central Home actions, not in the project pane');
   assert.equal(homeEditor.children.at(-1), homeSettings);
   assert.deepEqual(homeSettings.children.map(button => button.attributes.get('aria-label')),
-    ['Plugins', 'Theme']);
+    ['Plugins', 'Theme', 'Keymap']);
+  homeSettings.children[2].click();
+  await flush();
+  const keymapDialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  assert.ok(keymapDialog, 'Home Keymap opens the existing Settings dialog');
+  assert.ok(descendants(keymapDialog).some(element =>
+    String(element.textContent).includes('Keymap: Windows')));
+  descendants(keymapDialog).find(element => element.tag === 'button' && element.textContent === 'Cancel').click();
+  await flush();
+  assert.ok(!workbench.root.querySelector('.rb-settings-backdrop'));
   assert.deepEqual(homeSidebar.children.map(element => element.className),
     ['rb-home-project-header', 'rb-home-project-actions', 'rb-home-search-row', 'rb-home-recent-list']);
   assert.equal(descendants(homeSidebar).find(element => element.className === 'rb-home-search').placeholder,
