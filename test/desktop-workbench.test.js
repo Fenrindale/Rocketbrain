@@ -1812,7 +1812,7 @@ test('IntelliJ File menu closes the current, other, and all project windows thro
     externalCommands: { 'workbench.action.closeFolder': () => operations.push(['close-current']) } });
   const closeItems = workbench.menus.filter(row => row.id === 'file' && row.item.group === '6_close');
   assert.deepEqual(closeItems.map(row => row.item.command.title),
-    ['Close Project', 'Close All Projects', 'Close Other Projects']);
+    ['Close Project', 'Connect to Remote…', 'Close All Projects', 'Close Other Projects']);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.closeProject'), true);
   assert.deepEqual(operations, [['close-current']]);
   operations.length = 0;
