@@ -37,3 +37,5 @@
 0.155.0 격리 설치본의 1456×908 Home에서 `File`을 직접 열자 `Recent Projects` 앞에 최근 프로젝트의 실제 경로가 최상위 항목으로 여러 줄 나타났다(`rb-01550-home-file`). 이 메뉴 구성은 실패다. 0.155.1 격리 설치본에서 같은 Home 햄버거를 누르자 최상위 경로 나열이 사라지고 `Recent Projects`의 하위 메뉴 화살표가 나타났다(`rb-01551-home-file`). 그러나 하위 메뉴를 열기 전 다른 창이 전경으로 바뀌어 입력 검사를 중단했다. 원본 하위 메뉴 내부와 설치본 선택 결과는 아직 비교하지 않았다. 0.155.1의 펼친 상단 메뉴에는 `Navigate`가 여전히 없고 원본 Home `File`의 일부 항목도 빠져 있다. 동일 조건 P0 수락은 **0/322**다.
 
 같은 두 화면에서 Home `File` 최상위 항목을 다시 대조하니 0.155.1에는 `Local History ▸`, `Reload All from Disk`, 비활성 `Save File as Template…`, `Export ▸`, 비활성 `Print…`, `Power Save Mode`가 빠져 있다. `New Projects Setup`의 `Save Project as Template`은 이 목록의 `Save File as Template`과 서로 다른 명령이다. 여섯 항목의 하위 흐름·실행 결과는 이 화면만으로 판정하지 않는다.
+
+0.155.2 설치본에서는 같은 1456×908 Home 햄버거 아래 `File`의 20개 최상위 항목과 `Recent Projects`의 16개 목록·전체 목록 선택기, `Export` 하위 메뉴 화살표를 직접 확인했다. `Navigate`는 글자만 표시되고 클릭 시 메뉴가 열리지 않았다. `Export` 내부는 비활성 임시 문구이며 `Reload All from Disk`·`Power Save Mode` 등도 기능 구현 전 비활성이다. 원본과 동일한 환경의 전체 메뉴·팝업·실행 결과 쌍 검증은 아직 하지 않았고 P0 수락은 **0/322**다.
