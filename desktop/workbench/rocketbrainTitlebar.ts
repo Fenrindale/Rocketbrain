@@ -1301,6 +1301,8 @@ class RocketbrainWorkbench {
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
+	private mainMenuPlacementCustomized = false;
+	private homeMenuExpanded = false;
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private navigationBarPlacement: NavigationBarPlacement = 'status';
 	private readonly navigationBarPlacementContext: IContextKey<NavigationBarPlacement>;
@@ -1580,6 +1582,7 @@ class RocketbrainWorkbench {
 			const savedMenuPlacement = layoutStorage.getItem(mainMenuPlacementStorageKey);
 			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
 				this.mainMenuPlacement = savedMenuPlacement;
+				this.mainMenuPlacementCustomized = true;
 			}
 			const savedNavigationBarPlacement = layoutStorage.getItem(navigationBarPlacementStorageKey);
 			if (savedNavigationBarPlacement === 'top' || savedNavigationBarPlacement === 'status' || savedNavigationBarPlacement === 'hidden') {
@@ -1948,6 +1951,15 @@ class RocketbrainWorkbench {
 		this.root.append(this.javaRightTools);
 		this.root.append(this.homeRightTools);
 		this.titleBar?.append(header);
+		const homeTitleControls = this.group('Home header', 'rb-home-title-controls');
+		const homeBrand = this.element('span', 'rb-home-title-brand');
+		homeBrand.textContent = 'R';
+		const homeMenu = this.button({ label: 'Main Menu', icon: 'menu', compact: true,
+			run: () => this.expandHomeMainMenu() });
+		const homeTitle = this.element('span', 'rb-home-title-label');
+		homeTitle.textContent = 'Rocketbrain Home';
+		homeTitleControls.append(homeBrand, homeMenu, homeTitle);
+		this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')?.prepend(homeTitleControls);
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
@@ -2023,7 +2035,7 @@ class RocketbrainWorkbench {
 			this.restoreFirstRunFocus();
 			this.navigationBarEditorListener?.dispose();
 			this.navigationBarModelListener?.dispose();
-			for (const element of [style, header, rail, this.navigationBar]) {
+			for (const element of [style, header, homeTitleControls, rail, this.navigationBar]) {
 				element.remove();
 			}
 		} });
@@ -7786,8 +7798,11 @@ class RocketbrainWorkbench {
 			throw error;
 		}
 		this.mainMenuPlacement = value;
+		this.mainMenuPlacementCustomized = true;
+		this.homeMenuExpanded = false;
 		this.mainMenuPlacementContext.set(value);
 		this.applyMainMenuPlacementVisuals();
+		this.updateHomeMenuHeader();
 		this.layout.layout();
 		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
 	}
@@ -8358,11 +8373,30 @@ class RocketbrainWorkbench {
 			this.layoutPreferences.get('java') !== 'custom');
 		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
 		this.syncHomeRightToolRail();
+		if (!visible) this.homeMenuExpanded = false;
+		this.updateHomeMenuHeader();
 	}
 
 	private syncHomeRightToolRail(): void {
 		this.homeRightTools.hidden = !this.root.classList.contains('rb-home-default-layout') ||
 			(this.toolWindowBarsHidden && !this.temporaryToolWindowBarsVisible);
+	}
+
+	private updateHomeMenuHeader(): void {
+		const compact = this.root.classList.contains('rb-home-visible') &&
+			!this.mainMenuPlacementCustomized && this.mainMenuPlacement === 'merge';
+		this.root.classList.toggle('rb-home-compact-menu', compact);
+		this.root.classList.toggle('rb-home-menu-expanded', compact && this.homeMenuExpanded);
+	}
+
+	private expandHomeMainMenu(): void {
+		if (!this.root.classList.contains('rb-home-compact-menu')) return;
+		this.homeMenuExpanded = true;
+		this.updateHomeMenuHeader();
+		const file = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')
+			?.querySelector<HTMLElement>('.menubar')
+			?.querySelector<HTMLElement>('.menubar-menu-button');
+		file?.click();
 	}
 
 	private async openHomeNew(): Promise<void> {

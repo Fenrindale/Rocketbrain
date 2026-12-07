@@ -1433,6 +1433,38 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   button('Cancel').click();
 });
 
+test('Java Home starts with compact title and hamburger opens the native File menu', async () => {
+  const home = createWorkbench('intellij', false, 0);
+  const left = home.part('workbench.parts.titlebar').children[0].children[0];
+  const controls = left.querySelector('.rb-home-title-controls');
+  const menuButton = controls.children[1];
+  const nativeMenu = home.root.ownerDocument.createElement('div');
+  const fileButton = home.root.ownerDocument.createElement('button');
+  nativeMenu.className = 'menubar';
+  fileButton.className = 'menubar-menu-button';
+  let opens = 0;
+  fileButton.addEventListener('click', () => { opens++; });
+  nativeMenu.append(fileButton);
+  left.append(nativeMenu);
+
+  assert.equal(home.root.classList.contains('rb-home-compact-menu'), true);
+  assert.equal(controls.children[2].textContent, 'Rocketbrain Home');
+  assert.equal(menuButton.attributes.get('aria-label'), 'Main Menu');
+  menuButton.click(); await flush();
+  assert.equal(home.root.classList.contains('rb-home-menu-expanded'), true);
+  assert.equal(opens, 1, 'the hamburger opens the existing File menu');
+  home.updateContext('workspaceFolderCount', 1);
+  assert.equal(home.root.classList.contains('rb-home-compact-menu'), false,
+    'the project window returns to its configured menu layout');
+  assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false);
+
+  const custom = createWorkbench('intellij', false, 0, [], {
+    profileStorage: new Map([['rocketbrain.workbench.mainMenuPlacement.v1', 'merge']]),
+  });
+  assert.equal(custom.root.classList.contains('rb-home-compact-menu'), false,
+    'an explicit View menu choice takes precedence over the Home default');
+});
+
 test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
   const defaults = new Map([
     ['editor.fontSize', 14], ['editor.tabSize', 4],
