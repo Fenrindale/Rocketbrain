@@ -22,7 +22,7 @@
     "candidateInstalledWorkbenchSha256": "9471473132d53763f7356f4777ad45d45ebc7f26a52850c7baf4b5f61cd59a27",
     "selectedInstalledGuiVerified": "On a copied public Maven fixture with Eclipse metadata, trusting the folder led to eclipse-review-required. After the trust editor closed, clicking the Java status directly opened Project from Existing Sources. Cancel left six metadata files unchanged. Reopen, Maven review and backup, then Ctrl-hover showed the greet declaration and physical Ctrl-click opened Greeter.java line 4 column 19.",
     "currentSourceInstalledGuiVerified": true,
-    "installedGuiGap": "The Enterprise Gradle clone has an absent required common module in both checked-out copies and Java navigation there remains unpaired with IDEA. Original DataGrip MariaDB and exact grid placement are unpaired; error, cancellation and manual transactions remain. Screens differ in size, language and account state.",
+    "installedGuiGap": "The Enterprise Gradle clone has an absent required common module in both checked-out copies. IDEA's Gradle daemon logged 15 dependency-resolution failures and Rocketbrain JDT reported 45 related marker errors; the diagnostic counts use different tools. Java navigation there remains unpaired. Original DataGrip MariaDB and exact grid placement are unpaired; error, cancellation and manual transactions remain. Screens differ in size, language and account state.",
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
     "publishedRelease": false,
