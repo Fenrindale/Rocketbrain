@@ -8433,7 +8433,11 @@ class RocketbrainWorkbench {
 		const file = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')
 			?.querySelector<HTMLElement>('.menubar')
 			?.querySelector<HTMLElement>('.menubar-menu-button');
-		file?.click();
+		const NativeMouseEvent = file?.ownerDocument.defaultView?.MouseEvent;
+		if (file && NativeMouseEvent && typeof file.dispatchEvent === 'function') {
+			file.dispatchEvent(new NativeMouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+			file.dispatchEvent(new NativeMouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+		} else file?.click();
 	}
 
 	private async openHomeNew(): Promise<void> {

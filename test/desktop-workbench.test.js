@@ -1443,7 +1443,10 @@ test('Java Home starts with compact title and hamburger opens the native File me
   nativeMenu.className = 'menubar';
   fileButton.className = 'menubar-menu-button';
   let opens = 0;
-  fileButton.addEventListener('click', () => { opens++; });
+  home.root.ownerDocument.defaultView.MouseEvent = class {
+    constructor(type, options) {this.type = type; Object.assign(this, options);}
+  };
+  fileButton.dispatchEvent = event => {if (event.type === 'mousedown') opens++; return true;};
   nativeMenu.append(fileButton);
   left.append(nativeMenu);
 
