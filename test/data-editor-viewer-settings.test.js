@@ -228,16 +228,46 @@ test('table pagination moves between all four Data Editor positions and keeps pa
     await page.waitForFunction(() => document.getElementById('table-toolbar-local-filter').getAttribute('aria-pressed') === 'true');
     assert.equal(await page.locator('#grid .result-local-filter-icon').count(), 2);
     await page.locator('#table-toolbar-local-filter').click();
-    await page.locator('#table-toolbar-record').click();
-    assert.equal(await page.locator('#result-view').inputValue(), 'record');
-    assert.equal(await page.locator('#grid .result-record').count(), 1);
+    await page.locator('#grid tbody tr td[data-result-column="1"]').click();
     await page.locator('#table-toolbar-record').click();
     assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#result-record-panel').isVisible(), true);
+    assert.equal(await page.locator('#grid tbody tr').count(), 1, 'the grid remains beside Record');
+    const recordGeometry = await page.evaluate(() => ({
+      grid: document.getElementById('grid').getBoundingClientRect().toJSON(),
+      panel: document.getElementById('result-record-panel').getBoundingClientRect().toJSON(),
+      pager: document.getElementById('browse-pagination').getBoundingClientRect().toJSON()
+    }));
+    assert.ok(recordGeometry.grid.right <= recordGeometry.panel.left + 1);
+    assert.ok(Math.abs((recordGeometry.pager.left + recordGeometry.pager.right) / 2 -
+      (recordGeometry.grid.left + recordGeometry.grid.right) / 2) < 2);
+    assert.equal(await page.locator('.docked-record-fields dd').nth(1).textContent(), 'one');
+    await page.getByRole('tab', { name: 'Value' }).click();
+    assert.equal(await page.getByRole('textbox', { name: 'Selected cell value' }).inputValue(), 'one');
+    await page.getByRole('tab', { name: 'Aggregates' }).click();
+    const aggregate = await page.locator('.docked-record-aggregates').textContent();
+    assert.match(aggregate, /COLS1/);
+    assert.match(aggregate, /COUNT1/);
+    assert.match(aggregate, /ROWS1/);
+    await page.getByRole('button', { name: 'Close Record View' }).click();
+    assert.equal(await page.locator('#result-record-panel').isVisible(), false);
+    await page.locator('#table-toolbar-record').click();
+    await page.getByRole('tab', { name: 'Value' }).focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#result-record-panel').isVisible(), false);
     assert.equal(await page.locator('#table-toolbar-geo').isDisabled(), true);
     await page.locator('#table-toolbar-chart').click();
-    assert.equal(await page.locator('#result-view').inputValue(), 'chart');
-    await page.locator('#table-toolbar-chart').click();
     assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#result-chart-panel').isVisible(), true);
+    const chartGeometry = await page.evaluate(() => ({
+      grid: document.getElementById('grid').getBoundingClientRect().toJSON(),
+      panel: document.getElementById('result-chart-panel').getBoundingClientRect().toJSON(),
+      pager: document.getElementById('browse-pagination').getBoundingClientRect().toJSON()
+    }));
+    assert.ok(chartGeometry.grid.bottom <= chartGeometry.panel.top + 1);
+    assert.ok(chartGeometry.pager.bottom <= chartGeometry.panel.top + 1);
+    await page.getByRole('button', { name: 'Close Chart' }).click();
+    assert.equal(await page.locator('#result-chart-panel').isVisible(), false);
     const placement = () => page.evaluate(() => {
       const control = document.getElementById('browse-pagination');
       const rectangle = control.getBoundingClientRect();

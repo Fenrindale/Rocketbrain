@@ -152,6 +152,48 @@ test('central table double-click edits in place, Enter stages only, and grid Ctr
     assert.deepEqual(errors, []);
   });
 
+test('docked Record field opens the guarded implicit cell editor and stages into the retained grid',
+  { skip: runtime.skip, timeout: 30000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') return route.fulfill({
+        contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8') });
+      return route.abort();
+    });
+    const data = fixture(), view = host(data, page);
+    const id = await view.editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+      sql: 'SELECT * FROM transaction_probe', surface: 'table', tableKey: 'transaction_probe' });
+    view.results.openTablePanel(id);
+    await page.exposeFunction('__postToHost', message => view.receive(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({
+      postMessage: message => window.__postToHost(message), getState: () => undefined, setState() {}
+    }); });
+    await page.setContent(view.panel.webview.html, { waitUntil: 'networkidle' });
+    await view.posted();
+    await page.locator('#table-toolbar-record').click();
+    const field = page.locator('#result-record-panel').getByRole('button',
+      { name: 'Edit row row-1 column value_text' });
+    await field.press('Enter');
+    await page.locator('#cell-value-dialog').waitFor({ state: 'visible' });
+    assert.equal(data.modeChanges, 1, 'the read-only session first receives enableEdit');
+    assert.equal(data.session.readOnly, false);
+    assert.equal(await page.locator('#grid .inline-cell-input').count(), 0,
+      'the panel uses the full guarded editor without replacing the grid cell');
+    await page.locator('#cell-value').fill('after');
+    await page.getByRole('button', { name: 'Stage Cell' }).click();
+    assert.equal(await page.locator('#result-record-panel dd.modified').textContent(), 'after');
+    assert.equal(await page.locator('#grid td.modified').textContent(), 'after');
+    assert.equal(data.reviewed, 0);
+    assert.equal(data.applied, 0);
+    assert.deepEqual(errors, []);
+  });
+
 test('rectangular Revert Selected keeps edits outside the range and preserves single-cell and Discard Draft',
   { skip: runtime.skip, timeout: 60000 }, async t => {
     const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });

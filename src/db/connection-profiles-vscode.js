@@ -695,8 +695,36 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
    schemaCatalog,database,
-   async connectSaved({id,revision,engine,credential}){
+   async connectSaved({id,revision,engine,credential,openConsole}){
     trusted();
+    if(engine==='mysql'||engine==='mariadb'){
+     const current=manager.list().find(row=>row.id===id&&row.revision===revision&&
+      (!row.profile.provider||row.profile.provider===engine));
+     if(!current)throw Error('The saved data source changed before connecting. Reopen it.');
+     const connected=await manager.connect({id,password:credential?.password,
+      openBaoToken:credential?.openBaoToken,
+      clientIdentityPassphrase:credential?.clientIdentityPassphrase,
+      trustStorePassphrase:credential?.trustStorePassphrase,
+      sshCredential:credential?.sshCredential});
+     trusted();
+     const saved=manager.list().find(row=>row.id===id&&row.revision===revision&&
+      (!row.profile.provider||row.profile.provider===engine));
+     if(!saved)throw Error('The saved data source changed while connecting. Reopen it.');
+     database.refreshDatabaseExplorer?.();
+     const canOpenConsole=desktop&&getMode()==='datagrip'&&openConsole===true&&
+      (saved.hasAvailablePassword||saved.hasSavedPassword||saved.profile.auth?.kind==='password-free')&&
+      !profileUsesJksTrust(saved.profile)&&!profileRequiresClientPassphrase(saved.profile)&&
+      !profileRequiresSshCredential(saved.profile)&&!usesOpenBao(saved.profile);
+     if(canOpenConsole){
+      try{
+       const opened=await vscode.commands.executeCommand('rocketbrain.db.files.newConsole',{profileId:id});
+       if(!opened)throw Error('The query console did not open.');
+      }catch{
+       void vscode.window.showWarningMessage?.('The data source connected, but its query console did not open. Open a console from Files.');
+      }
+     }
+     return connected;
+    }
     const adapter={postgresql:jdbc?.dialogAdapter,sqlserver:sqlServerAdapter,
      oracle:oracleAdapter,clickhouse:clickhouseAdapter}[engine];
     if(!adapter?.list().some(row=>row.id===id&&row.revision===revision))

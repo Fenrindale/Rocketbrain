@@ -1,8 +1,40 @@
 {
-  "version": "0.305.13",
+  "version": "0.305.14",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source186Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-mariadb-docked-record-chart-and-apply-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.7",
+    "candidateExtensionVersion": "0.305.14",
+    "sourceChanges": [
+      "Dock Record View to the right of the retained result grid and pager, with Record, Value and Aggregates tabs",
+      "Dock Chart below the retained result grid and plot the current loaded page despite a local column filter",
+      "On Data Sources Apply or OK, save and connect a MySQL or MariaDB source and open a managed console when its credentials are reusable"
+    ],
+    "originalProductObserved": "On the same disposable MariaDB 11.4.8 table, DataGrip 2026.3 retained the narrowed grid and pager when Record View opened at the right; Value showed row1, Aggregates showed ROWS=1, COUNT=1 and COLS=1, and X closed it. With a 120-row page and id=1 local filter, Chart opened below the grid and plotted all current-page rows. Duplicating the MariaDB source in Data Sources and Drivers and applying it saved a second source, opened a new blank console and exposed rocketbrain_fixture when the duplicate was expanded.",
+    "sourceTests": "Docked panel focused tests 64/64, provider Apply and Connect tests 46/46, managed-console tests 22/22 and owned MySQL/MariaDB live tests 3/3 passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "87442f2ff3a13e367dcff84e54956a4fcb28de01a1983c62ed9692838e18ef40",
+    "candidateInstallerSha256": "47b5c8854e37e298838fcf3ecb65992e2114e92de813c43be749e392a05e981f",
+    "candidateInstalledWorkbenchSha256": "d952523ef3166b0e144496adfc59ee89720b783b6665ef00b38492669356e244",
+    "candidateInstalledExtensionManifestSha256": "3855463b6a4941154cc755313b5b1e41e65c5ec48c4154df1b41782791f22377",
+    "selectedInstalledGuiVerified": "The isolated Desktop 0.156.7 installation connected to the same disposable MariaDB 11.4.8 server and opened rocketbrain_fixture.rb_page_probe_01566 using physical F4. Selecting label row1 and clicking Record View retained the grid and pager in the left region while docking the panel at right. Value displayed row1; Aggregates displayed ROWS=1, COUNT=1, COLS=1, COUNT_NUMS=0 and SUM=0; X restored the full grid. After setting Custom 120 and filtering id=1, clicking Chart retained the grid and pager and plotted all 120 current-page group_id values in a panel below it. In central Data Sources and Drivers, duplicating the owned MariaDB source and clicking Apply connected it, displayed Connected and loaded database objects, then opened a new blank console and showed rocketbrain_fixture under the duplicate in Database Explorer.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The Record and Chart layouts and Data Sources Apply were paired on selected MariaDB inputs in the first 0.156.7 isolated installation. A final2 package added result-history state pruning, matched its installed source bytes and passed an isolated startup smoke observation, but the same GUI sequence was not repeated on final2. Complete settings, aggregation edge cases, keyboard paths, other authentication modes and all product providers were not accepted. The All result limit of 4999 rows or 4 MiB remains. The isolated test duplicate was removed after closing its dedicated SQL session and disconnecting it. No complete P0 screen gate was accepted.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01567-candidate-20261208.md",
+      "test/central-table-docked-panels.test.js",
+      "test/provider-apply-connect.test.js",
+      "test/data-source-dialog-live.integration.test.js"
+    ]
+  },
   "source185Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-same-mariadb-paging-and-grid-controls-partial",

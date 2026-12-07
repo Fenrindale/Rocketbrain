@@ -34,6 +34,8 @@
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
   let localFilterPopup;
   const charts = new Map();
+  const dockedCharts = new Map(), dockedPanels = new Map();
+  let recordPanel, chartPanel, chartPanelBody, gridWorkspace;
   const maps = new Map();
   const comparisons = new Map();
   const statementChoices = new Map();
@@ -65,6 +67,67 @@
   browseQueryBar.hidden = true;
   browseQueryBar.innerHTML = '<label for="browse-where">WHERE</label><input id="browse-where" type="text" autocomplete="off" spellcheck="false" maxlength="4096" aria-label="WHERE condition"><select id="browse-where-history" aria-label="WHERE history"><option value="">History</option></select><label for="browse-order">ORDER BY</label><input id="browse-order" type="text" autocomplete="off" spellcheck="false" maxlength="1024" aria-label="ORDER BY columns"><select id="browse-order-history" aria-label="ORDER BY history"><option value="">History</option></select><button id="browse-query-apply" type="button">Apply WHERE and ORDER BY</button><label class="browse-sort-mode"><input id="browse-sort-via-order" type="checkbox" checked>Sort via ORDER BY</label><span id="browse-query-error" role="alert"></span>';
   $('browse-tools').before(browseQueryBar);
+  if (centralTable) {
+    const grid = $('grid');
+    gridWorkspace = document.createElement('div');
+    gridWorkspace.id = 'result-grid-workspace';
+    recordPanel = document.createElement('aside');
+    recordPanel.id = 'result-record-panel';
+    recordPanel.setAttribute('aria-label', 'Record View panel');
+    recordPanel.hidden = true;
+    recordPanel.innerHTML = '<div class="docked-panel-header"><nav role="tablist" aria-label="Record panel tabs"><button type="button" role="tab" data-record-tab="record">Record</button><button type="button" role="tab" data-record-tab="value">Value</button><button type="button" role="tab" data-record-tab="aggregates">Aggregates</button></nav><button id="record-panel-settings" type="button" aria-label="Record panel settings" aria-expanded="false">⚙</button><button id="record-panel-close" type="button" aria-label="Close Record View">×</button></div><label id="record-panel-options" hidden><input id="record-panel-types" type="checkbox"> Show column types</label><div id="record-panel-content"></div>';
+    chartPanel = document.createElement('section');
+    chartPanel.id = 'result-chart-panel';
+    chartPanel.setAttribute('aria-label', 'Chart panel');
+    chartPanel.hidden = true;
+    chartPanel.innerHTML = '<div class="docked-chart-actions"><button id="chart-panel-close" type="button" aria-label="Close Chart">×</button><button id="chart-panel-export" type="button" aria-label="Export Chart Data" title="Export Chart Data">⇩</button><button id="chart-panel-settings" type="button" aria-label="Chart settings" aria-expanded="false" title="Chart settings">⚙</button></div><div id="chart-panel-options"></div><div id="chart-panel-body"></div>';
+    chartPanelBody = chartPanel.querySelector('#chart-panel-body');
+    grid.before(gridWorkspace);
+    gridWorkspace.append(grid, recordPanel);
+    gridWorkspace.after(chartPanel);
+    for (const tab of recordPanel.querySelectorAll('[data-record-tab]')) tab.onclick = () => {
+      const record = current();
+      if (!record) return;
+      dockedFor(record).recordTab = tab.dataset.recordTab;
+      renderDockedRecord(record);
+    };
+    $('record-panel-close').onclick = () => closeDockedPanel('record', true);
+    $('record-panel-settings').onclick = () => {
+      const record = current();
+      if (!record) return;
+      const state = dockedFor(record);
+      state.recordSettings = !state.recordSettings;
+      renderDockedRecord(record);
+    };
+    $('record-panel-types').onchange = () => {
+      const record = current();
+      if (!record) return;
+      dockedFor(record).showTypes = $('record-panel-types').checked;
+      renderDockedRecord(record);
+    };
+    recordPanel.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+          event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault(); event.stopPropagation();
+      closeDockedPanel('record', true);
+    });
+    $('chart-panel-close').onclick = () => closeDockedPanel('chart', true);
+    $('chart-panel-export').onclick = () => { if (!$('chart-export').disabled) $('chart-export').click(); };
+    $('chart-panel-settings').onclick = () => {
+      const record = current();
+      if (!record) return;
+      const state = dockedFor(record);
+      state.chartSettings = !state.chartSettings;
+      $('chart-panel-settings').setAttribute('aria-expanded', String(state.chartSettings));
+      $('chart-tools').hidden = !state.chartSettings;
+    };
+    chartPanel.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+          event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault(); event.stopPropagation();
+      closeDockedPanel('chart', true);
+    });
+  }
   if (centralTable) {
     const header = $('result-toolbar');
     $('show-result-sql').setAttribute('aria-controls', 'result-sql');
@@ -161,9 +224,8 @@
       ['table-toolbar-geo', 'map'], ['table-toolbar-chart', 'chart']]) {
       middleButton(id).onclick = () => {
         if ($(id).disabled) return;
+        if (mode === 'record' || mode === 'chart') { toggleDockedPanel(mode); return; }
         updateResultLayout(layout => {
-          if (mode === 'record' && layout.mode === 'grid' && gridTabCell)
-            layout.row = gridTabCell.parentElement.sectionRowIndex;
           layout.mode = layout.mode === mode ? 'grid' : mode;
         });
       };
@@ -259,7 +321,8 @@
         ['table-toolbar-geo', 'map'], ['table-toolbar-chart', 'chart']]) {
         const button = $(id), option = selector.querySelector(`option[value="${mode}"]`);
         button.disabled = !ready || option?.disabled || mode === 'record' && !record.result.rows.length;
-        button.setAttribute('aria-pressed', String(selector.value === mode));
+        const docked = mode !== 'map' && record && selector.value === 'grid' && dockedFor(record)[mode + 'Open'];
+        button.setAttribute('aria-pressed', String(Boolean(docked || selector.value === mode)));
       }
       for (const [id] of middleControls) {
         const source = middleButton(id), overflow = overflowViews.querySelector(`[data-overflow-action="${id}"]`);
@@ -1753,6 +1816,174 @@
     return layout;
   }
 
+  function dockedFor(record) {
+    let state = dockedPanels.get(record.id);
+    if (!state) {
+      state = { recordOpen: false, chartOpen: false, recordTab: 'record',
+        recordSettings: false, chartSettings: false, showTypes: false };
+      dockedPanels.set(record.id, state);
+    }
+    return state;
+  }
+
+  function toggleDockedPanel(mode) {
+    const record = current();
+    if (!centralTable || !record?.result) return;
+    const state = dockedFor(record), key = mode + 'Open';
+    state[key] = resultLayout(record).mode === 'grid' ? !state[key] : true;
+    resultLayout(record).mode = 'grid';
+    render();
+  }
+
+  function closeDockedPanel(mode, restoreFocus = false) {
+    const record = current();
+    if (!centralTable || !record) return;
+    dockedFor(record)[mode + 'Open'] = false;
+    render();
+    if (restoreFocus) {
+      const button = $('table-toolbar-' + mode);
+      (button?.getClientRects().length ? button : $('table-toolbar-more-toggle')).focus({ preventScroll: true });
+    }
+  }
+
+  function dockedGridCell(record, row, index) {
+    const model = record.result.edit || record.result.relatedRows;
+    return findDataCell({ result: record.id, model: model?.modelId,
+      window: record.result.browse?.window?.id, mode: 'grid', rowId: row.id,
+      number: row.number, inserted: row.inserted, column: index });
+  }
+
+  function editDockedCell(record, row, index) {
+    const cell = dockedGridCell(record, row, index), column = record.result.edit?.columns[index];
+    if (!cell?.classList.contains('editable') || !column) return;
+    openCell(record, row.id, column, localRowValue(record, row, index), row.inserted,
+      cellPositions.get(cell), true);
+  }
+
+  function renderDockedRecord(record, rows, columns, enabled) {
+    if (!centralTable) return;
+    const state = dockedFor(record), layout = resultLayout(record);
+    if (enabled === undefined) enabled = state.editEnabled === true;
+    else state.editEnabled = enabled;
+    recordPanel.hidden = !state.recordOpen || layout.mode !== 'grid';
+    document.body.dataset.recordPanelOpen = String(!recordPanel.hidden);
+    if (recordPanel.hidden) return;
+    rows ||= localSortedRows(record, resultRows(record));
+    columns ||= columnOrder(layout).filter(index => !layout.hidden.has(index));
+    const selected = gridTabCell?.isConnected ? cellPositions.get(gridTabCell) : undefined;
+    const visibleRow = $('grid').querySelector('tbody tr:not([hidden])');
+    const rowIndex = selected && selected.result === record.id
+      ? Number(gridTabCell.closest('[data-result-row-index]')?.dataset.resultRowIndex)
+      : visibleRow ? Number(visibleRow.dataset.resultRowIndex) : -1;
+    const row = rows[rowIndex];
+    const columnIndex = selected?.column ?? columns[0];
+    for (const tab of recordPanel.querySelectorAll('[data-record-tab]')) {
+      const active = tab.dataset.recordTab === state.recordTab;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+    }
+    $('record-panel-settings').setAttribute('aria-expanded', String(state.recordSettings));
+    $('record-panel-options').hidden = !state.recordSettings;
+    $('record-panel-types').checked = state.showTypes;
+    const content = $('record-panel-content');
+    content.replaceChildren();
+    if (!row || !columns.length) {
+      content.textContent = 'Select a visible row.';
+      return;
+    }
+    if (state.recordTab === 'record') {
+      const fields = document.createElement('dl');
+      fields.className = 'docked-record-fields';
+      for (const index of columns) {
+        const name = document.createElement('dt'), value = document.createElement('dd');
+        name.textContent = record.result.columns[index];
+        const type = record.result.edit?.columns[index]?.type;
+        if (state.showTypes && type) name.textContent += ' · ' + type;
+        registerDataCell(value, record, row, index, 'record');
+        presentDataCell(value, record, row, index, enabled);
+        if (value.classList.contains('editable')) {
+          value.ondblclick = () => editDockedCell(record, row, index);
+          value.onkeydown = event => {
+            if (event.target !== value || event.defaultPrevented || event.isComposing ||
+                event.ctrlKey || event.altKey || event.metaKey ||
+                !['Enter', 'F2'].includes(event.key)) return;
+            event.preventDefault(); event.stopPropagation();
+            if (!event.repeat) editDockedCell(record, row, index);
+          };
+          value.onpaste = null;
+        }
+        fields.append(name, value);
+      }
+      content.append(fields);
+    } else if (state.recordTab === 'value') {
+      const value = document.createElement('textarea');
+      value.className = 'docked-record-value';
+      value.setAttribute('aria-label', 'Selected cell value');
+      value.readOnly = true;
+      value.value = text(localRowValue(record, row, columnIndex));
+      content.append(value);
+      if (dockedGridCell(record, row, columnIndex)?.classList.contains('editable')) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Edit Value';
+        edit.onclick = () => editDockedCell(record, row, columnIndex);
+        content.append(edit);
+      }
+    } else {
+      const cells = selectedGridRange.filter(cell => cell.isConnected &&
+        cell.classList.contains('result-cell-range-selected'));
+      if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
+      const rowSet = new Set(), columnSet = new Set(), numbers = [];
+      let countValues = 0;
+      for (const cell of cells) {
+        const position = cellPositions.get(cell), index = Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex);
+        const currentRow = rows[index];
+        if (!position || !currentRow) continue;
+        rowSet.add(index); columnSet.add(position.column);
+        const value = localRowValue(record, currentRow, position.column);
+        if (value !== null && value !== undefined) countValues++;
+        const numeric = typeof value === 'number' ? value : typeof value === 'string' &&
+          /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) ? Number(value) : NaN;
+        if (Number.isFinite(numeric)) numbers.push(numeric);
+      }
+      numbers.sort((a, b) => a - b);
+      const enough = numbers.length > 1;
+      const sum = numbers.reduce((total, value) => total + value, 0);
+      const average = enough ? sum / numbers.length : null;
+      const middle = Math.floor(numbers.length / 2);
+      const median = enough ? numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2 : null;
+      const stats = [
+        ['AVG', average], ['COEFFICIENT_OF_VARIATION', enough && average ?
+          Math.sqrt(numbers.reduce((total, value) => total + (value - average) ** 2, 0) / numbers.length) / Math.abs(average) : null],
+        ['COLS', columnSet.size], ['COUNT', countValues], ['COUNT_NUMS', numbers.length],
+        ['MAX', enough ? numbers.at(-1) : null], ['MEDIAN', median],
+        ['MIN', enough ? numbers[0] : null], ['ROWS', rowSet.size], ['SUM', sum]
+      ];
+      const list = document.createElement('dl');
+      list.className = 'docked-record-aggregates';
+      for (const [name, value] of stats) {
+        const label = document.createElement('dt'), result = document.createElement('dd');
+        label.textContent = name;
+        result.textContent = value === null ? 'Not enough values' : String(value);
+        list.append(label, result);
+      }
+      content.append(list);
+    }
+  }
+
+  function renderDockedChart(record, busy) {
+    if (!centralTable) return;
+    const state = dockedFor(record);
+    chartPanel.hidden = !state.chartOpen || resultLayout(record).mode !== 'grid';
+    document.body.dataset.chartPanelOpen = String(!chartPanel.hidden);
+    if (chartPanel.hidden) return;
+    chartPanelBody.replaceChildren();
+    renderChart(record, busy, true);
+    $('chart-tools').hidden = !state.chartSettings;
+    $('chart-panel-settings').setAttribute('aria-expanded', String(state.chartSettings));
+    $('chart-panel-export').disabled = $('chart-export').disabled;
+  }
+
   const rowNumber = (result, index) => (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + index + 1;
   const columnWidth = (layout, index) => layout.widths[index] || layout.defaultWidths?.[index] || 180;
   const columnOrder = layout => [true, false].flatMap(pinned => layout.order.filter(index => layout.pinned.has(index) === pinned));
@@ -2270,6 +2501,9 @@
     updateCellTools(cell);
     if (showQuick) renderCellQuickToolbar(cell);
     else if (quickCell && quickCell !== cell) closeCellQuickToolbar();
+    const active = current();
+    if (centralTable && active?.id === position.result && dockedFor(active).recordOpen)
+      renderDockedRecord(active);
   }
 
   function focusGridCell(cell) {
@@ -2597,6 +2831,9 @@
   function clearGridRange() {
     for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
     selectedGridRange = [];
+    const record = current();
+    if (centralTable && record?.result && dockedFor(record).recordOpen &&
+        dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
   }
 
   function selectGridRange(anchor, cell) {
@@ -2616,6 +2853,8 @@
     if (!cells.length || cells.some(item => !item.classList.contains('editable'))) return;
     selectedGridRange = cells;
     for (const item of cells) item.classList.add('result-cell-range-selected');
+    if (centralTable && dockedFor(record).recordOpen && dockedFor(record).recordTab === 'aggregates')
+      renderDockedRecord(record);
   }
 
   function selectedExpressionCells(cell) {
@@ -3078,14 +3317,19 @@
 
   const chartPageSize = 24;
   const chartCountOps = new Set(['count', 'nonnull']);
-  function chartFor(record) {
+  function chartFor(record, docked = false) {
     const revision = record.chart.revision;
-    let chart = charts.get(record.id);
+    const store = docked ? dockedCharts : charts;
+    let chart = store.get(record.id);
     if (chart?.revision !== revision) {
       const signature = JSON.stringify(record.result.columns);
-      const previous = chart?.signature === signature ? chartOptions(chart) : { category: null, operation: 'count', measure: null };
-      chart = { revision, signature, shape: chart?.shape || 'bar', ...previous, page: 0 };
-      charts.set(record.id, chart);
+      const numeric = record.chart.numeric || [];
+      const defaults = docked && numeric.length
+        ? { category: numeric[0], operation: 'values', measure: numeric.at(-1) }
+        : { category: null, operation: 'count', measure: null };
+      const previous = chart?.signature === signature ? chartOptions(chart) : defaults;
+      chart = { revision, signature, shape: chart?.shape || (docked && numeric.length ? 'line' : 'bar'), ...previous, page: 0 };
+      store.set(record.id, chart);
     }
     return chart;
   }
@@ -3103,7 +3347,7 @@
     group.negativeZero ? '-0' : typeof group.category === 'string' && /^(?:NULL|\(empty text\)|true|false|-?\d)/.test(group.category) ?
       JSON.stringify(group.category) : text(group.category);
 
-  function drawResultChart(canvas, groups, axis, shape) {
+  function drawResultChart(canvas, groups, axis, shape, docked = false) {
     const width = canvas.clientWidth, height = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
     if (width < 25 || height < 25) return;
     canvas.width = Math.round(width * ratio);
@@ -3130,7 +3374,8 @@
     ctx.moveTo(left, origin);
     ctx.lineTo(right, origin);
     ctx.stroke();
-    const positive = color('charts-blue', '#3794ff'), negative = color('charts-orange', '#d18616');
+    const positive = docked ? color('charts-red', '#e25e65') : color('charts-blue', '#3794ff');
+    const negative = color('charts-orange', '#d18616');
     if (shape === 'line') {
       ctx.strokeStyle = positive;
       ctx.lineWidth = 2;
@@ -3174,8 +3419,10 @@
       ctx.fillText(label.length > 14 ? label.slice(0, 13) + '…' : label, x(index), bottom + 20, Math.min(88, step * cadence));
     }
   }
-  function renderChart(record, busy) {
-    const chart = chartFor(record), all = record.result.columns;
+  function renderChart(record, busy, docked = false) {
+    const chart = chartFor(record, docked), all = record.result.columns;
+    if (docked) $('chart-panel-options').append($('chart-tools'));
+    else if (centralTable) gridWorkspace.before($('chart-tools'));
     $('chart-tools').hidden = false;
     $('chart-shape').value = chart.shape;
     $('chart-operation').value = chart.operation;
@@ -3188,20 +3435,26 @@
     $('chart-shape').disabled = $('chart-operation').disabled = $('chart-category').disabled = busy;
     $('chart-measure').disabled = busy || chart.operation === 'count';
     $('chart-export').disabled = busy || !chart.analysis;
-    if (busy) { $('chart-status').textContent = 'Waiting for the current table action…'; return; }
+    if (busy) {
+      $('chart-status').textContent = 'Waiting for the current table action…';
+      if (docked) chartPanelBody.textContent = $('chart-status').textContent;
+      return;
+    }
     if (!chart.analysis && !chart.error && !chart.pending) useChart(record, chart, 'analyzeResult');
     if (!chart.analysis) {
       $('chart-status').textContent = chart.error || 'Calculating captured results…';
+      if (docked) chartPanelBody.textContent = $('chart-status').textContent;
       return;
     }
-    const analysis = chart.analysis, grid = $('grid');
+    const analysis = chart.analysis, target = docked ? chartPanelBody : $('grid');
     const coverage = analysis.page === undefined ? 'captured rows' : analysis.lastPage > analysis.page
       ? `captured rows on table pages ${analysis.page}–${analysis.lastPage}` : 'captured rows on table page ' + analysis.page;
     const partial = analysis.truncated || analysis.hasPrevious || (analysis.page !== undefined && analysis.hasNext !== false);
     $('chart-status').textContent = analysis.rows + ' ' + coverage + ' · ' + analysis.groups.length + ' plotted categories' +
       (partial ? ' · preview can omit other rows' : '') +
       (analysis.uncommitted ? ' · includes this session’s uncommitted values' : '');
-    const groupStart = chart.page * chartPageSize, groups = analysis.groups.slice(groupStart, groupStart + chartPageSize);
+    const groupStart = docked ? 0 : chart.page * chartPageSize;
+    const groups = docked ? analysis.groups : analysis.groups.slice(groupStart, groupStart + chartPageSize);
     if (!groups.length) return;
     const panel = document.createElement('section'), extent = document.createElement('div'), canvas = document.createElement('canvas');
     panel.className = 'chart-panel';
@@ -3210,7 +3463,7 @@
     canvas.className = 'result-chart-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     panel.append(extent, canvas);
-    if (analysis.groups.length > chartPageSize) {
+    if (!docked && analysis.groups.length > chartPageSize) {
       const controls = document.createElement('div'), range = document.createElement('span');
       controls.className = 'chart-navigation';
       range.textContent = `${groupStart + 1}–${groupStart + groups.length} of ${analysis.groups.length} categories`;
@@ -3240,8 +3493,8 @@
       }
     }
     panel.append(table);
-    grid.append(panel);
-    const draw = () => drawResultChart(canvas, groups, analysis.axis, chart.shape);
+    target.append(panel);
+    const draw = () => drawResultChart(canvas, groups, analysis.axis, chart.shape, docked);
     draw();
     chartObserver = new ResizeObserver(draw);
     chartObserver.observe(canvas);
@@ -3953,6 +4206,10 @@
     grid.replaceChildren();
     $('chart-tools').hidden = true;
     $('compare-tools').hidden = true;
+    if (centralTable) {
+      recordPanel.hidden = chartPanel.hidden = true;
+      document.body.dataset.recordPanelOpen = document.body.dataset.chartPanelOpen = 'false';
+    }
     const exportable = Boolean(active?.state === 'done' && active.result?.columns.length && !active.editBusy &&
       !active.hasDraft && !active.review && !active.sessionState?.outcomeUnknown && !draft(active).pendingRequestId);
     $('copy').disabled = $('export').disabled = $('export-format').disabled = !exportable;
@@ -4025,6 +4282,10 @@
     if (layout.mode === 'grid') {
       renderGrid(active, result, rows, enabled, layout, columns, queryPageRows);
       renderGridFind();
+      if (centralTable) {
+        renderDockedRecord(active, rows, columns, enabled);
+        renderDockedChart(active, busy);
+      }
       $('result-cell-tools').hidden = !gridTabCell;
       if (windowId) {
         grid.tabIndex = 0;
@@ -4171,12 +4432,15 @@
       return;
     }
     if (event.data?.type === 'resultAnalysis') {
-      const { id, revision, requestId, analysis, error } = event.data, chart = charts.get(id);
-      if (chart?.revision === revision && chart.pending === requestId) {
+      const { id, revision, requestId, analysis, error } = event.data;
+      for (const store of [charts, dockedCharts]) {
+        const chart = store.get(id);
+        if (chart?.revision !== revision || chart.pending !== requestId) continue;
         chart.pending = undefined;
         chart.analysis = analysis;
         chart.error = error;
         if (current()?.id === id) render();
+        break;
       }
       return;
     }
@@ -4256,6 +4520,8 @@
     for (const id of selectedCells.keys()) if (!history.some(record => record.id === id)) selectedCells.delete(id);
     for (const id of selectedRows.keys()) if (!history.some(record => record.id === id)) selectedRows.delete(id);
     for (const id of charts.keys()) if (!history.some(record => record.id === id)) charts.delete(id);
+    for (const id of dockedCharts.keys()) if (!history.some(record => record.id === id)) dockedCharts.delete(id);
+    for (const id of dockedPanels.keys()) if (!history.some(record => record.id === id)) dockedPanels.delete(id);
     for (const id of maps.keys()) if (!history.some(record => record.id === id)) maps.delete(id);
     for (const id of comparisons.keys()) if (!history.some(record => record.id === id)) comparisons.delete(id);
     for (const id of statementChoices.keys()) if (!history.some(record => record.id === id)) statementChoices.delete(id);
@@ -4525,13 +4791,13 @@
   $('chart-shape').onchange = () => {
     const record = current();
     if (!record?.chart) return;
-    chartFor(record).shape = $('chart-shape').value;
+    chartFor(record, centralTable && resultLayout(record).mode === 'grid' && dockedFor(record).chartOpen).shape = $('chart-shape').value;
     render();
   };
   function changeChartOptions() {
     const record = current();
     if (!record?.chart) return;
-    const chart = chartFor(record);
+    const chart = chartFor(record, centralTable && resultLayout(record).mode === 'grid' && dockedFor(record).chartOpen);
     const category = $('chart-category').value;
     chart.category = category === '' ? null : Number(category);
     chart.operation = $('chart-operation').value;
@@ -4546,7 +4812,7 @@
   $('chart-export').onclick = () => {
     const record = current();
     if (!record?.chart) return;
-    const chart = chartFor(record);
+    const chart = chartFor(record, centralTable && resultLayout(record).mode === 'grid' && dockedFor(record).chartOpen);
     if (chart.analysis) useChart(record, chart, 'exportAnalysis');
   };
   $('compare-source').onchange = () => {

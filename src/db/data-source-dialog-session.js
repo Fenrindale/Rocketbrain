@@ -997,8 +997,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       passwordPolicy:row.passwordPolicy,
       rememberPassword:row.passwordPolicy==='forever',verify:row.passwordPolicy==='forever'});
      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
-     if(connectSaved&&['postgresql','sqlserver','oracle','clickhouse'].includes(row.engine))
-      pendingConnection={id:result.id,revision:result.revision,engine:row.engine,draftId:id};
+     if(connectSaved&&['mysql','mariadb','postgresql','sqlserver','oracle','clickhouse'].includes(row.engine))
+      pendingConnection={id:result.id,revision:result.revision,engine:row.engine,draftId:id,
+       ...(row.created===true&&['mysql','mariadb'].includes(row.engine)&&{openConsole:true})};
     }
     for(const [id,revision] of driverRemovals){
      await driverAdapter.remove({id,expectedRevision:revision});

@@ -4,6 +4,51 @@
 #result-content { display:flex; flex-direction:column; flex:1; min-height:0; }
 #result-content { overflow-y:auto; }
 #result-content > :not(#grid) { flex-shrink:0; }
+#result-content > #result-grid-workspace { display:flex; flex:1 1 auto; min-width:0; min-height:50px; position:relative; }
+#result-grid-workspace > #grid { flex:1 1 0; min-width:0; }
+body[data-result-surface="table"] { --docked-record-width:min(275px, 35vw); --docked-chart-height:clamp(190px, 25vh, 260px); }
+#result-record-panel { flex:0 0 var(--docked-record-width); width:var(--docked-record-width); min-width:0;
+  overflow:auto; border-left:1px solid var(--vscode-panel-border); background:var(--vscode-editor-background); }
+.docked-panel-header { display:flex; align-items:center; min-height:31px; border-bottom:1px solid var(--vscode-panel-border); }
+.docked-panel-header nav { display:flex; flex:1; min-width:0; overflow-x:auto; }
+.docked-panel-header button, .docked-chart-actions button { border:0; border-radius:0; padding:3px 6px; }
+.docked-panel-header [role="tab"] { min-width:0; white-space:nowrap; }
+.docked-panel-header [role="tab"][aria-selected="true"] { color:var(--vscode-foreground); background:var(--vscode-list-activeSelectionBackground); }
+#record-panel-options { display:block; padding:4px 8px; font-size:11px; border-bottom:1px solid var(--vscode-panel-border); }
+#record-panel-content { min-width:0; }
+.docked-record-fields { margin:0; padding:5px 8px; font:12px var(--vscode-editor-font-family); }
+.docked-record-fields dt { padding:7px 0 2px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.docked-record-fields dd { margin:0; padding:2px 5px; min-height:24px; border:1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  background:var(--vscode-input-background); color:var(--vscode-input-foreground); white-space:pre-wrap; overflow-wrap:anywhere; }
+.docked-record-fields dd.editable { cursor:text; }
+.docked-record-fields dd.modified { box-shadow:inset 0 -2px var(--vscode-charts-yellow); }
+.docked-record-value { display:block; width:100%; min-height:170px; resize:vertical; padding:5px;
+  border:0; background:var(--vscode-editor-background); color:var(--vscode-editor-foreground); font:12px var(--vscode-editor-font-family); }
+#record-panel-content > button { margin:7px; }
+.docked-record-aggregates { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 8px; margin:0; padding:0 8px; font:11px var(--vscode-editor-font-family); }
+.docked-record-aggregates dt, .docked-record-aggregates dd { min-width:0; margin:0; padding:7px 0; border-bottom:1px solid var(--vscode-panel-border);
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.docked-record-aggregates dd { color:var(--vscode-descriptionForeground); }
+#result-chart-panel { position:relative; flex:0 0 var(--docked-chart-height); height:var(--docked-chart-height);
+  min-width:0; overflow:hidden; border-top:1px solid var(--vscode-panel-border); }
+.docked-chart-actions { position:absolute; right:2px; top:2px; z-index:2; display:flex; flex-direction:column; }
+.docked-chart-actions button { width:24px; height:25px; font-size:16px; }
+#chart-panel-options #chart-tools { position:absolute; left:6px; right:30px; top:5px; z-index:3; max-height:calc(100% - 10px); overflow:auto;
+  background:var(--vscode-menu-background, var(--vscode-editor-background)); border:1px solid var(--vscode-panel-border); }
+#chart-panel-body { height:100%; padding-right:27px; overflow:auto; }
+#result-chart-panel .chart-panel { padding:0 6px 0 0; height:100%; }
+#result-chart-panel .chart-extent { height:21px; padding:2px 6px; }
+#result-chart-panel .result-chart-canvas { height:calc(var(--docked-chart-height) - 28px); }
+#result-chart-panel .chart-data { display:none; }
+body[data-result-surface="table"][data-record-panel-open="true"][data-pagination-position="gridBottom"] #browse-pagination {
+  left:calc((100% - var(--docked-record-width)) / 2); }
+body[data-result-surface="table"][data-chart-panel-open="true"][data-pagination-position^="gridBottom"] #browse-pagination {
+  bottom:calc(39px + var(--docked-chart-height)); }
+@media(max-width:600px) {
+  #result-record-panel { position:absolute; top:0; bottom:0; right:0; z-index:6; width:min(275px, calc(100% - 36px));
+    box-shadow:-4px 0 14px var(--vscode-widget-shadow); }
+  body[data-result-surface="table"][data-record-panel-open="true"][data-pagination-position="gridBottom"] #browse-pagination { left:50%; }
+}
 #result-toolbar { flex-wrap:nowrap; min-height:34px; padding:4px 10px; gap:6px; overflow-x:auto; overflow-y:hidden; }
 #result-toolbar > * { flex-shrink:0; white-space:nowrap; }
 #result-toolbar #source { max-width:180px; overflow:hidden; text-overflow:ellipsis; }
