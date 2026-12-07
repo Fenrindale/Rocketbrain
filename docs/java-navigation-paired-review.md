@@ -195,3 +195,14 @@ This establishes a first-run installed Ctrl+click success on one public local
 Maven project. The earlier 0.152.6 delayed result is still unexplained. This
 run did not exercise an Enterprise clone or accept an original/installed
 same-viewport pair; the broader P0 UI gate remains open.
+
+On 2026-12-07 the final isolated 0.153.0 desktop package reopened the same
+public Maven sample with the managed JDK 25 and JDT LS profile. The default
+Java layout showed only the right tool rail; the Database Explorer content
+pane stayed closed. Opening `App.java`, hovering over `greet` while holding
+Ctrl showed the `Greeter.greet(String name)` declaration link. Ctrl+click
+opened `Greeter.java` at line 4. Private exact-window evidence is under
+`rb-01530-final-java-layout`, `rb-01530-final-greet-hover`, and
+`rb-01530-final-greet-click`. This confirms the final installed navigation
+path for one public Maven project. It does not establish a paired original
+IDEA result at the same viewport or Enterprise installed UI parity.

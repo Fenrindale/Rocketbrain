@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "source168Cohort": {
     "date": "2026-12-07",
-    "status": "source-tested-initial-install-remote-home-pass-final-install-gui-pending",
+    "status": "final-isolated-install-selected-gui-pass-full-parity-pending",
     "branch": "codex/source-152-integrate",
     "candidateDesktopVersion": "0.153.0",
     "candidateExtensionVersion": "0.303.0",
@@ -23,6 +23,7 @@
     "latestFocusedDesktopTestsPassed": 3,
     "latestFocusedProfileTestsPassed": 21,
     "currentSourceInstalledGuiVerified": false,
+    "selectedFinalInstalledGuiVerified": "Home remote SSH first screen and Close; Java default right DB pane collapsed; public Maven Ctrl-hover and Ctrl-click to Greeter.java line 4",
     "finalPackageInstalledAndPayloadMatched": true,
     "finalVsixSha256": "fa2a6963db4547576385483c5fe1596f6280386d7c817f5d9fd64705683fa9c0",
     "finalInstallerSha256": "039042a56102569b7921680dc6dab57f467c6acbb3710595ad008d1984eb7a2b",
@@ -34,6 +35,7 @@
     "baseline216RowStatusesChanged": 3,
     "canonicalP0PairedAccepted": 0,
     "largeEnterpriseCloneImportFixturePassed": true,
+    "largeEnterpriseHeadlessJdtVerified": "new private checkout: 15 Gradle projects, 44 source roots, JDT ServiceReady and one actual Java method definition navigation; 5015 Java files in checkout, 4994 in bounded verification copy",
     "largeEnterpriseProjectVerifiedForThisSource": false,
     "publishedRelease": false,
     "evidence": [
