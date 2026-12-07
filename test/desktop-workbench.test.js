@@ -1453,6 +1453,13 @@ test('Java Home starts with compact title and hamburger opens the native File me
   menuButton.click(); await flush();
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), true);
   assert.equal(opens, 1, 'the hamburger opens the existing File menu');
+  home.documentListeners.get('click')({target: home.root});
+  assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false,
+    'clicking outside the File menu restores the compact Home header');
+  menuButton.click();
+  home.documentListeners.get('keyup')({key: 'Escape'});
+  assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false,
+    'Escape restores the compact Home header');
   home.updateContext('workspaceFolderCount', 1);
   assert.equal(home.root.classList.contains('rb-home-compact-menu'), false,
     'the project window returns to its configured menu layout');
@@ -10766,6 +10773,11 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
   host.listeners.get('keydown')({key: 'ArrowDown', preventDefault() {}});
   assert.equal(part('rb-remote-host-list').hidden, false);
   assert.equal(configuredHosts.attributes.get('aria-expanded'), 'true');
+  workbench.documentListeners.get('keydown')({key: 'Escape', preventDefault() {}, stopPropagation() {}});
+  assert.ok(dialog(), 'the first Escape closes only the saved-host dropdown');
+  assert.equal(part('rb-remote-host-list').hidden, true);
+  assert.equal(configuredHosts.attributes.get('aria-expanded'), 'false');
+  host.listeners.get('keydown')({key: 'ArrowDown', preventDefault() {}});
   host.listeners.get('keydown')({key: 'Escape', preventDefault() {}});
   assert.equal(part('rb-remote-host-list').hidden, true);
   assert.equal(configuredHosts.attributes.get('aria-expanded'), 'false');

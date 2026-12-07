@@ -1960,6 +1960,25 @@ class RocketbrainWorkbench {
 		homeTitle.textContent = 'Rocketbrain Home';
 		homeTitleControls.append(homeBrand, homeMenu, homeTitle);
 		this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')?.prepend(homeTitleControls);
+		const collapseHomeMenuOnOutside = (event: MouseEvent) => {
+			if (!this.homeMenuExpanded) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest?.('.rb-home-title-controls, .menubar, .context-view, .monaco-menu-container')) return;
+			this.homeMenuExpanded = false;
+			this.updateHomeMenuHeader();
+		};
+		const collapseHomeMenuOnEscape = (event: KeyboardEvent) => {
+			if (this.homeMenuExpanded && event.key === 'Escape') {
+				this.homeMenuExpanded = false;
+				this.updateHomeMenuHeader();
+			}
+		};
+		this.root.ownerDocument.addEventListener('click', collapseHomeMenuOnOutside, true);
+		this.root.ownerDocument.addEventListener('keyup', collapseHomeMenuOnEscape, true);
+		this.disposables.add({ dispose: () => {
+			this.root.ownerDocument.removeEventListener('click', collapseHomeMenuOnOutside, true);
+			this.root.ownerDocument.removeEventListener('keyup', collapseHomeMenuOnEscape, true);
+		} });
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
@@ -6375,7 +6394,16 @@ class RocketbrainWorkbench {
 			backdrop.remove(); previous?.focus?.();
 		};
 		const keydown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+			if (event.key !== 'Escape') return;
+			const hosts = content.querySelector<HTMLElement>('.rb-remote-host-list');
+			if (active === 'ssh' && hosts && !hosts.hidden) {
+				hosts.hidden = true;
+				content.querySelector<HTMLElement>('.rb-remote-address-row')
+					?.lastElementChild?.setAttribute('aria-expanded', 'false');
+				event.preventDefault(); event.stopPropagation();
+				return;
+			}
+			event.preventDefault(); finish();
 		};
 		const action = (label: string, handler: () => void, disabled = false): HTMLButtonElement => {
 			const button = this.element('button', 'rb-remote-action');
