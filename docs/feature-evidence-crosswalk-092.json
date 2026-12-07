@@ -5,9 +5,9 @@
   "summary": {
     "rows": 216,
     "declaredImplemented": 178,
-    "declaredPartial": 20,
+    "declaredPartial": 21,
     "declaredNotImplemented": 6,
-    "declaredHostProvided": 12,
+    "declaredHostProvided": 11,
     "implementedWithDeliveryNone": 0,
     "noDirectSourceFileCited": 0,
     "noDirectTestFileCited": 12,
@@ -299,7 +299,7 @@
     },
     {
       "id": "IDEA-013",
-      "declaredStatus": "host-provided",
+      "declaredStatus": "partial",
       "declaredDelivery": "vscode-core",
       "source": {
         "citedFiles": [

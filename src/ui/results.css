@@ -461,6 +461,26 @@ body[data-result-surface="table"] #table-compact-actions {
   scrollbar-width: none;
 }
 body[data-result-surface="table"] #table-compact-actions::-webkit-scrollbar { display: none; }
+body[data-result-surface="table"] .table-compact-group {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 3px;
+  min-width: 0;
+}
+body[data-result-surface="table"] .table-compact-transaction,
+body[data-result-surface="table"] .table-compact-trailing {
+  border-inline-start: 1px solid var(--vscode-panel-border);
+  padding-inline-start: 6px;
+}
+body[data-result-surface="table"] .table-compact-trailing { margin-inline-start: auto; }
+@media (max-width: 420px) {
+  body[data-result-surface="table"] #table-compact-actions { gap: 3px; }
+  body[data-result-surface="table"] .table-compact-leading > :not([data-command="reload"]),
+  body[data-result-surface="table"] .table-compact-trailing > :not([data-command="show-result-sql"]) {
+    display: none !important;
+  }
+}
 body[data-result-surface="table"] #transaction-mode-label { flex: 0 0 auto; font-size: 11px; }
 body[data-result-surface="table"] #transaction-mode { flex: 0 0 60px; width: 60px; height: 26px; padding: 2px; }
 body[data-result-surface="table"] .table-compact-command,
@@ -533,13 +553,14 @@ body[data-result-surface="table"] #table-filter-options {
 }
 body[data-result-surface="table"] #browse-query-bar {
   position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 23px auto minmax(0, 1fr) 23px 24px;
   flex: 0 0 32px;
   min-height: 32px;
   padding: 3px 5px;
   gap: 3px;
-  flex-wrap: nowrap;
 }
-body[data-result-surface="table"] #browse-query-bar:has(#browse-query-error:not(:empty)) { flex-wrap: wrap; }
+body[data-result-surface="table"] #browse-query-error { grid-column: 1 / -1; }
 body[data-result-surface="table"] #browse-query-bar > input {
   flex: 1 1 0;
   min-width: 0;
@@ -574,3 +595,5 @@ body[data-result-surface="table"] #browse-query-apply::after {
   font-size: 16px;
   line-height: 22px;
 }
+body[data-result-surface="table"] #grid th,
+body[data-result-surface="table"] #grid td { padding-block: 3px; }

@@ -1,8 +1,32 @@
 {
-  "version": "0.305.10",
+  "version": "0.305.11",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source183Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-datagrip-grid-toolbar-and-live-submit-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.4",
+    "candidateExtensionVersion": "0.305.11",
+    "sourceChanges": [
+      "Split existing result-grid toolbar commands into left editing, middle transaction and DDL, and right SQL and export groups",
+      "Divide WHERE and ORDER BY filter areas and reduce grid header and row height"
+    ],
+    "sourceTests": "Focused table toolbar and related data-editor UI tests 12/12 passed; VSIX 41-file CRC and payload checks passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "666fbed4e7c833386371cb3e21500305491b0ac3f619d2a115e35b3cec39978e",
+    "candidateInstallerSha256": "06d59ae6f54b824d9ff353a370a63d305260d8781578335cea4bae2e44c808b5",
+    "candidateInstalledWorkbenchSha256": "d952523ef3166b0e144496adfc59ee89720b783b6665ef00b38492669356e244",
+    "selectedInstalledGuiVerified": "At 1400x992 with a prior disposable MariaDB user-data profile and a separate shared-data directory, F4 opened the two-row transaction_probe grid. The toolbar actions and transaction were left, SQL and export were right, WHERE and ORDER BY occupied roughly half the row each, and rows were compact. Visible Refresh reloaded two rows. SQL preview appeared on a second click after the first did not open it. Selecting id 1 value_text and F2 editing, Enter staging, a visible Submit changes button, independent server reads before and after submit, conditional restore, and a final visible Refresh were verified against MariaDB 11.4.8. In Java mode with isolated shared data, Home > Recent Projects opened an empty quick pick, confirming previous paths came from reused QA storage.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "Original DataGrip row-count popup showed Count Rows and page sizes 10, 100, 250, checked 500 Default, 1,000, All and Custom; Rocketbrain still shows bottom pagination and Rows 200. Page-size action results, remaining toolbar actions, column-filter popup and Data Sources internal layout are not paired. The first SQL toolbar click did not display its preview; a second click at the verified button position did. P0 same-condition profile, screen and complete outcome comparison remains unaccepted.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01564-candidate-20261208.md", "docs/desktop-01563-candidate-20261208.md", "test/table-compact-toolbar.test.js"]
+  },
   "source182Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-database-default-layout-and-auxiliary-style-partial",

@@ -75,9 +75,15 @@
     const actions = document.createElement('nav');
     actions.id = 'table-compact-actions';
     actions.setAttribute('aria-label', 'Table data actions');
+    const leadingActions = document.createElement('div');
+    leadingActions.className = 'table-compact-group table-compact-leading';
+    const transactionActions = document.createElement('div');
+    transactionActions.className = 'table-compact-group table-compact-transaction';
+    const trailingActions = document.createElement('div');
+    trailingActions.className = 'table-compact-group table-compact-trailing';
     const transactionLabel = $('transaction-mode-label'), transactionMode = $('transaction-mode');
     transactionLabel.textContent = 'Tx';
-    actions.append(transactionLabel, transactionMode);
+    transactionActions.append(transactionLabel, transactionMode);
     const ddl = document.createElement('button');
     ddl.id = 'table-toolbar-ddl';
     ddl.type = 'button';
@@ -91,22 +97,22 @@
       vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
         revision: record.chart?.revision });
     };
-    actions.append(ddl);
+    transactionActions.append(ddl);
     const commands = [
-      ['show-result-sql', 'Show table SQL', 'SQL'],
-      ['result-columns', 'Manage Columns', '☷'],
-      ['reload', 'Refresh table', '↻'],
-      ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
-      ['add-row', 'Add row', '+', 'edit-tools'],
-      ['revert-selected', 'Revert selected', '↶', 'edit-tools'],
-      ['commit', 'Commit', '✓', 'edit-tools'],
-      ['rollback', 'Roll back', '↩', 'edit-tools'],
-      ['browse-options', 'Sort and filter', '▽', 'browse-tools'],
-      ['copy', 'Copy TSV', '⧉'],
-      ['export', 'Export', '⇧']
+      ['reload', 'Refresh table', '↻', undefined, leadingActions],
+      ['add-row', 'Add row', '+', 'edit-tools', leadingActions],
+      ['revert-selected', 'Revert selected', '↶', 'edit-tools', leadingActions],
+      ['submit-changes', 'Submit changes', '↑', 'edit-tools', leadingActions],
+      ['commit', 'Commit', '✓', 'edit-tools', leadingActions],
+      ['rollback', 'Roll back', '↩', 'edit-tools', leadingActions],
+      ['result-columns', 'Manage Columns', '☷', undefined, leadingActions],
+      ['browse-options', 'Sort and filter', '▽', 'browse-tools', leadingActions],
+      ['show-result-sql', 'Show table SQL', 'SQL', undefined, trailingActions],
+      ['copy', 'Copy TSV', '⧉', undefined, trailingActions],
+      ['export', 'Export', '⇧', undefined, trailingActions]
     ];
     const proxies = [];
-    for (const [id, label, icon, groupId] of commands) {
+    for (const [id, label, icon, groupId, placement] of commands) {
       const target = $(id) || sourceControls.querySelector('#' + id), group = groupId && $(groupId);
       if (!target) throw Error('Missing table toolbar action: ' + id);
       const button = document.createElement('button');
@@ -118,9 +124,10 @@
       button.title = label;
       button.textContent = icon;
       button.onclick = () => { if (!button.disabled && !button.hidden) target.click(); };
-      actions.append(button);
+      placement.append(button);
       proxies.push({ button, target, group });
     }
+    actions.append(leadingActions, transactionActions, trailingActions);
     const more = document.createElement('button');
     more.id = 'table-toolbar-more-toggle';
     more.type = 'button';
