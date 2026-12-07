@@ -38,4 +38,4 @@
 
 같은 두 화면에서 Home `File` 최상위 항목을 다시 대조하니 0.155.1에는 `Local History ▸`, `Reload All from Disk`, 비활성 `Save File as Template…`, `Export ▸`, 비활성 `Print…`, `Power Save Mode`가 빠져 있다. `New Projects Setup`의 `Save Project as Template`은 이 목록의 `Save File as Template`과 서로 다른 명령이다. 여섯 항목의 하위 흐름·실행 결과는 이 화면만으로 판정하지 않는다.
 
-0.155.2 설치본에서는 같은 1456×908 Home 햄버거 아래 `File`의 20개 최상위 항목과 `Recent Projects`의 16개 목록·전체 목록 선택기, `Export` 하위 메뉴 화살표를 직접 확인했다. `Navigate`는 글자만 표시되고 클릭 시 메뉴가 열리지 않았다. `Export` 내부는 비활성 임시 문구이며 `Reload All from Disk`·`Power Save Mode` 등도 기능 구현 전 비활성이다. 원본과 동일한 환경의 전체 메뉴·팝업·실행 결과 쌍 검증은 아직 하지 않았고 P0 수락은 **0/322**다.
+0.155.2 설치본에서는 같은 1456×908 Home 햄버거 아래 `File`의 20개 최상위 항목과 `Recent Projects`의 16개 목록·전체 목록 선택기, `Export` 하위 메뉴 화살표를 직접 확인했다. `Navigate` 제목도 표시됐다. `File`에서 해당 제목으로 포인터를 옮기며 클릭한 뒤 하위 메뉴가 보이지 않았으나, Code OSS가 포인터 진입 때 메뉴를 열고 클릭 때 닫았을 수 있으므로 이동만 하는 입력으로 다시 확인해야 한다. `Export` 내부는 비활성 임시 문구이며 `Reload All from Disk`·`Power Save Mode` 등도 기능 구현 전 비활성이다. 원본과 동일한 환경의 전체 메뉴·팝업·실행 결과 쌍 검증은 아직 하지 않았고 P0 수락은 **0/322**다.

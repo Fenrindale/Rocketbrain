@@ -22,7 +22,7 @@
     "candidateInstalledWorkbenchSha256": "feecb8400ad8a169f418bdd6b1091b25cb14357fc247be43d4dc25eafbfaa5dc",
     "selectedInstalledGuiVerified": "At 1456x908, installed Home File showed 20 ordered rows; Recent Projects showed 16 bounded rows and Browse All opened a picker; Export arrow opened a disabled placeholder",
     "currentSourceInstalledGuiVerified": true,
-    "installedGuiGap": "Navigate title rendered but clicking it opened no Home menu; Export submenu contains a placeholder; recent project selection and View customization were not directly compared with the original",
+    "installedGuiGap": "Navigate title rendered, but the click after a File-menu hover may have closed its dropdown; a move-only check is needed. Export submenu contains a placeholder; recent project selection and View customization were not directly compared with the original",
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
     "publishedRelease": false,
