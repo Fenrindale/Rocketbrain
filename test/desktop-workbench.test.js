@@ -10719,6 +10719,8 @@ test('Java Home divider stays in the observed position across window sizes and r
     'Home honors a width saved through View customization');
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
   assert.match(css, /rb-home-default-layout \.rb-home-editor\s*\{\s*padding-inline-end: 66px;/);
+  assert.match(css, /\.rb-home-right-tools\s*\{\s*z-index: 35;/,
+    'the notification rail must paint above the Home editor overlay');
   assert.match(css, /rb-home-default-layout \.rb-workbench-tool-rail > \.rb-workbench-tool-group[\s\S]*?not\(\[aria-label='Project'\]\):not\(\[aria-label='Terminal'\]\)/);
 });
 

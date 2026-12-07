@@ -980,6 +980,10 @@
 	display: none;
 }
 
+.monaco-workbench.rb-workbench .rb-home-right-tools {
+	z-index: 35;
+}
+
 .monaco-workbench.rb-workbench.rb-home-default-layout .rb-workbench-tool-rail > .rb-workbench-tool-group
 	.rb-workbench-button:not([aria-label='Project']):not([aria-label='Terminal']) {
 	display: none;
