@@ -446,3 +446,55 @@ test('project PostgreSQL password metadata loads and persists without writing pa
   await assert.rejects(reopened.update('rocketbrain.jdbc.postgresqlSecretScope.v1', randomUUID()),
     /credential scope cannot be changed/);
 });
+
+test('version 1 projects with a shared PostgreSQL scope upgrade separately and keep new passwords', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), legacyScope = randomUUID();
+  const scopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+  const savedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+  const policiesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+  const first = await createDataGripProjectProfileState(f);
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  for (const state of [first, defaultProject]) {
+    const record = JSON.parse(await fs.readFile(state.recordPath, 'utf8'));
+    record.version = 1;
+    record.values[scopeKey] = legacyScope;
+    record.values[savedKey] = [id];
+    record.values[policiesKey] = { [id]: 'forever' };
+    await fs.writeFile(state.recordPath, JSON.stringify(record, null, 2) + '\n');
+  }
+  const oldKey = `rocketbrain.jdbc.postgresql.${legacyScope}.${id}`;
+  const secretValues = new Map([[oldKey, 'legacy-password']]);
+  let reads = 0;
+  const secrets = {
+    async get(key) { reads++; return secretValues.get(key); },
+    async store(key, value) { secretValues.set(key, value); },
+    async delete(key) { secretValues.delete(key); }
+  };
+
+  const [left, right] = await Promise.all([
+    createDataGripProjectProfileState(f), createDataGripProjectProfileState(f)
+  ]);
+  const upgradedDefault = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  assert.equal(left.get(scopeKey), right.get(scopeKey), 'simultaneous opens share one upgraded record');
+  assert.notEqual(left.get(scopeKey), legacyScope);
+  assert.notEqual(upgradedDefault.get(scopeKey), legacyScope);
+  assert.notEqual(left.get(scopeKey), upgradedDefault.get(scopeKey));
+  for (const state of [left, upgradedDefault]) {
+    assert.equal(state.get(savedKey), undefined);
+    assert.equal(state.get(policiesKey), undefined);
+    assert.equal(JSON.parse(await fs.readFile(state.recordPath, 'utf8')).version, 2);
+    const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'new-session' });
+    assert.equal(await store.read(id), undefined);
+  }
+  assert.equal(reads, 0, 'upgraded records must not read the old SecretStorage namespace');
+  assert.equal(secretValues.get(oldKey), 'legacy-password');
+
+  const store = createPostgreSqlPasswordStore(left, secrets, { sessionId: 'new-session' });
+  await store.withPolicyChange(id, 'forever', 'project-password', async () => true);
+  const reopened = await createDataGripProjectProfileState(f);
+  const restored = createPostgreSqlPasswordStore(reopened, secrets, { sessionId: 'later-session' });
+  assert.equal(reopened.get(scopeKey), left.get(scopeKey));
+  assert.equal(await restored.read(id), 'project-password');
+  assert.equal(secretValues.get(oldKey), 'legacy-password');
+});

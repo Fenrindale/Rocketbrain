@@ -291,7 +291,7 @@ function checkedRecord(contents, identity, scopeId) {
   let record;
   try { record = JSON.parse(contents); }
   catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
-  if (record?.version !== 1 || record.identity !== identity || !record.values ||
+  if (![1, 2].includes(record?.version) || record.identity !== identity || !record.values ||
       typeof record.values !== 'object' || Array.isArray(record.values) ||
       Object.keys(record.values).some(key => !allowed.has(key)) ||
       record.values[secretScopeKey] !== 'datagrip-' + scopeId) {
@@ -348,7 +348,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
 
   let values;
   async function replace(next, expectedHash) {
-    const text = JSON.stringify({ version: 1, identity, values: next }, null, 2) + '\n';
+    const text = JSON.stringify({ version: 2, identity, values: next }, null, 2) + '\n';
     if (Buffer.byteLength(text, 'utf8') > maxBytes) throw fail('The project has too many data source settings.');
     const temp = path.join(directory, '.' + scopeId + '.' + randomUUID() + '.tmp');
     const lockPath = recordPath + '.lock';
@@ -459,6 +459,33 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
         contents = created.text;
       }
       await workspaceState.update(markerKey, 'complete');
+    });
+  }
+
+  // Version 1 records could have copied the same PostgreSQL SecretStorage
+  // namespace into an ordinary and the default project. Upgrade under the
+  // shared migration lock so simultaneous windows converge on one new scope.
+  // Legacy secrets stay untouched; each project asks for its password again.
+  const recordVersion = text => {
+    try { return JSON.parse(text).version; }
+    catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
+  };
+  if (recordVersion(contents) === 1) {
+    await withLock(fileSystem, path.join(directory, 'legacy-migration.lock'), async () => {
+      const current = await readRecord();
+      if (current === undefined) throw fail('The project data source record is missing. Restore it before opening connections.');
+      const currentValues = checkedRecord(current, identity, scopeId);
+      if (recordVersion(current) === 1) {
+        const next = { ...currentValues, [postgresqlScopeKey]: randomUUID() };
+        delete next[postgresqlSavedKey];
+        delete next[postgresqlPoliciesKey];
+        const upgraded = await replace(next, sha256(current));
+        contents = upgraded.text;
+        values = next;
+      } else {
+        contents = current;
+        values = currentValues;
+      }
     });
   }
 
