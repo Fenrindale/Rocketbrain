@@ -18,6 +18,7 @@
   let menuCell;
   let sqlPreviewResultId;
   let querySqlPopupResultId;
+  let rowCountButton, rowCountMenu;
   let columnPicker, rowPicker, resultFind, headerColumn;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
@@ -214,6 +215,265 @@
     document.body.dataset.paginationPosition = dataEditorPreferences.paginationPosition;
   }
   positionPagination();
+  if (centralTable) {
+    $('page-size').tabIndex = -1;
+    const pagination = $('browse-pagination');
+    const first = document.createElement('button');
+    first.id = 'page-first';
+    first.type = 'button';
+    first.textContent = 'First Page';
+    pagination.prepend(first);
+    rowCountButton = document.createElement('button');
+    rowCountButton.id = 'row-count-button';
+    rowCountButton.type = 'button';
+    rowCountButton.setAttribute('aria-haspopup', 'menu');
+    rowCountButton.setAttribute('aria-expanded', 'false');
+    rowCountButton.textContent = '0 rows';
+    const total = document.createElement('button');
+    total.id = 'row-count-total';
+    total.type = 'button';
+    total.title = 'Count Rows';
+    const last = document.createElement('button');
+    last.id = 'page-last';
+    last.type = 'button';
+    last.textContent = 'Last Page';
+    const more = document.createElement('button');
+    more.id = 'row-count-more';
+    more.type = 'button';
+    more.textContent = '⋮';
+    more.setAttribute('aria-label', 'More row-count actions');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('aria-expanded', 'false');
+    rowCountMenu = document.createElement('div');
+    rowCountMenu.id = 'row-count-menu';
+    rowCountMenu.setAttribute('role', 'menu');
+    rowCountMenu.setAttribute('aria-label', 'Rows and page size');
+    rowCountMenu.hidden = true;
+    const positionMenu = document.createElement('div');
+    positionMenu.id = 'row-count-position-menu';
+    positionMenu.setAttribute('role', 'menu');
+    positionMenu.setAttribute('aria-label', 'Paging position');
+    positionMenu.hidden = true;
+    for (const [position, label] of [
+      ['gridBottom', 'Move This Paging To Center'],
+      ['gridBottomLeft', 'Move This Paging To Left'],
+      ['gridBottomRight', 'Move This Paging To Right'],
+      ['toolbar', 'Move This Paging To Editor Toolbar']
+    ]) {
+      const choice = document.createElement('button');
+      choice.type = 'button';
+      choice.dataset.paginationPosition = position;
+      choice.setAttribute('role', 'menuitem');
+      choice.textContent = label;
+      positionMenu.append(choice);
+    }
+    const countButton = document.createElement('button');
+    countButton.id = 'row-count-exact';
+    countButton.type = 'button';
+    countButton.setAttribute('role', 'menuitem');
+    countButton.textContent = 'Count Rows';
+    const pageSizeHeading = document.createElement('div');
+    pageSizeHeading.className = 'row-count-menu-heading';
+    pageSizeHeading.textContent = 'Page Size';
+    rowCountMenu.append(countButton, pageSizeHeading);
+    for (const size of [10, 100, 250, 500, 1000]) {
+      const choice = document.createElement('button');
+      choice.type = 'button';
+      choice.dataset.pageSize = String(size);
+      choice.setAttribute('role', 'menuitemradio');
+      choice.setAttribute('aria-checked', 'false');
+      choice.textContent = size.toLocaleString('en-US') + (size === 500 ? ' Default' : '');
+      rowCountMenu.append(choice);
+    }
+    const all = document.createElement('button');
+    all.id = 'row-count-all';
+    all.type = 'button';
+    all.setAttribute('role', 'menuitemradio');
+    all.setAttribute('aria-checked', 'false');
+    all.textContent = 'All';
+    const custom = document.createElement('button');
+    custom.id = 'row-count-custom';
+    custom.type = 'button';
+    custom.setAttribute('role', 'menuitem');
+    custom.textContent = 'Custom...';
+    const customDialog = document.createElement('div');
+    customDialog.id = 'row-count-custom-dialog';
+    customDialog.setAttribute('role', 'dialog');
+    customDialog.setAttribute('aria-modal', 'true');
+    customDialog.setAttribute('aria-label', 'Change Page Size');
+    customDialog.hidden = true;
+    const customForm = document.createElement('form');
+    customForm.id = 'row-count-custom-form';
+    customForm.innerHTML = '<h2>Change Page Size</h2><label><input id="row-count-custom-limited" type="checkbox"> Limit page size to</label><input id="row-count-custom-size" type="number" min="1" max="1000" step="1" value="500" disabled><div class="row-count-dialog-actions"><button type="submit">OK</button><button id="row-count-custom-cancel" type="button">Cancel</button></div>';
+    customDialog.append(customForm);
+    document.body.append(customDialog);
+    rowCountMenu.append(all, custom);
+    $('page-next').before(rowCountButton, total);
+    $('page-next').after(last, more);
+    pagination.append(rowCountMenu, positionMenu);
+    const closeRowCountMenu = () => {
+      rowCountMenu.hidden = true;
+      rowCountButton.setAttribute('aria-expanded', 'false');
+    };
+    const closePositionMenu = () => {
+      positionMenu.hidden = true;
+      more.setAttribute('aria-expanded', 'false');
+    };
+    const closeCustomDialog = () => { customDialog.hidden = true; rowCountButton.focus(); };
+    const choosePageSize = size => {
+      const select = $('page-size');
+      if (![...select.options].some(option => option.value === String(size))) {
+        const option = document.createElement('option');
+        option.value = option.textContent = String(size);
+        select.append(option);
+      }
+      select.value = String(size);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      closeRowCountMenu();
+      rowCountButton.focus();
+    };
+    rowCountButton.onclick = () => {
+      closePositionMenu();
+      rowCountMenu.hidden = !rowCountMenu.hidden;
+      rowCountButton.setAttribute('aria-expanded', String(!rowCountMenu.hidden));
+      if (!rowCountMenu.hidden) {
+        if (document.body.dataset.paginationPosition === 'gridBottom') {
+          rowCountMenu.style.left = `${rowCountButton.offsetLeft + 7}px`;
+        } else rowCountMenu.style.left = '';
+        countButton.focus();
+      }
+    };
+    first.onclick = () => { if (!first.disabled) browse(0); };
+    last.onclick = () => {
+      const record = current();
+      if (record?.result?.edit && !last.disabled) send('lastTablePage', { modelId: record.result.edit.modelId });
+    };
+    more.onclick = () => {
+      closeRowCountMenu();
+      positionMenu.hidden = !positionMenu.hidden;
+      more.setAttribute('aria-expanded', String(!positionMenu.hidden));
+      if (!positionMenu.hidden) {
+        const currentPosition = dataEditorPreferences.paginationPosition;
+        const order = currentPosition === 'gridBottomLeft'
+          ? ['gridBottomRight', 'gridBottom', 'toolbar']
+          : currentPosition === 'gridBottomRight'
+            ? ['gridBottomLeft', 'gridBottom', 'toolbar']
+            : currentPosition === 'toolbar'
+              ? ['gridBottomLeft', 'gridBottomRight', 'gridBottom']
+              : ['gridBottomLeft', 'gridBottomRight', 'toolbar'];
+        const choices = [...positionMenu.querySelectorAll('[data-pagination-position]')];
+        for (const position of order) positionMenu.append(choices.find(choice => choice.dataset.paginationPosition === position));
+        for (const choice of choices) {
+          choice.hidden = choice.dataset.paginationPosition === dataEditorPreferences.paginationPosition;
+        }
+        positionMenu.querySelector('button:not([hidden])')?.focus();
+      }
+    };
+    for (const choice of positionMenu.querySelectorAll('[data-pagination-position]')) {
+      choice.onclick = () => {
+        const record = current();
+        if (!record?.result?.browse) return;
+        dataEditorPreferences.paginationPosition = choice.dataset.paginationPosition;
+        positionPagination();
+        closePositionMenu();
+        vscode.postMessage({ type: 'setPaginationPosition', id: record.id,
+          position: dataEditorPreferences.paginationPosition });
+        more.focus();
+      };
+    }
+    countButton.onclick = () => {
+      total.click();
+      closeRowCountMenu();
+      rowCountButton.focus();
+    };
+    total.onclick = () => {
+      const record = current();
+      if (record?.result?.edit && !total.disabled) send('countTableRows', { modelId: record.result.edit.modelId });
+    };
+    for (const choice of rowCountMenu.querySelectorAll('[data-page-size]')) {
+      choice.onclick = () => choosePageSize(Number(choice.dataset.pageSize));
+    }
+    custom.onclick = () => {
+      closeRowCountMenu();
+      customDialog.hidden = false;
+      const limited = $('row-count-custom-limited'), browse = current()?.result?.browse;
+      limited.checked = !browse?.all;
+      const input = $('row-count-custom-size');
+      input.value = browse?.all ? '500' : String(normalPageSize(browse) || 500);
+      input.disabled = !limited.checked;
+      limited.focus();
+    };
+    $('row-count-custom-limited').onchange = () => {
+      const limited = $('row-count-custom-limited'), input = $('row-count-custom-size');
+      input.disabled = !limited.checked;
+      if (limited.checked) { input.focus(); input.select(); }
+    };
+    customForm.onsubmit = event => {
+      event.preventDefault();
+      if (!$('row-count-custom-limited').checked) {
+        closeCustomDialog();
+        all.click();
+        return;
+      }
+      const size = Number($('row-count-custom-size').value);
+      if (!Number.isInteger(size) || size < 1 || size > 1000) return;
+      closeCustomDialog();
+      choosePageSize(size);
+    };
+    $('row-count-custom-cancel').onclick = closeCustomDialog;
+    all.onclick = () => {
+      const record = current();
+      if (record?.result?.edit && !all.disabled) send('allTableRows', { modelId: record.result.edit.modelId });
+      closeRowCountMenu();
+      rowCountButton.focus();
+    };
+    document.addEventListener('pointerdown', event => {
+      if (!pagination.contains(event.target)) {
+        if (!rowCountMenu.hidden) closeRowCountMenu();
+        if (!positionMenu.hidden) closePositionMenu();
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !customDialog.hidden) {
+        closeCustomDialog();
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (event.key === 'Escape' && !positionMenu.hidden) {
+        closePositionMenu();
+        more.focus();
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!rowCountMenu.hidden && rowCountMenu.contains(document.activeElement) &&
+          !event.ctrlKey && !event.altKey && !event.metaKey) {
+        const choices = [...rowCountMenu.querySelectorAll('button:not([disabled])')];
+        const currentIndex = choices.indexOf(document.activeElement);
+        let next;
+        if (event.key === 'ArrowDown') next = choices[(currentIndex + 1) % choices.length];
+        else if (event.key === 'ArrowUp') next = choices[(currentIndex - 1 + choices.length) % choices.length];
+        else if (event.key === 'Home') next = choices[0];
+        else if (event.key === 'End') next = choices.at(-1);
+        else if (event.key.length === 1 && /^[a-z0-9]$/i.test(event.key)) {
+          const letter = event.key.toLocaleLowerCase();
+          next = choices.find(choice => choice.textContent.trim().toLocaleLowerCase().startsWith(letter));
+        }
+        if (next) {
+          next.focus();
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+      }
+      if (event.key !== 'Escape' || rowCountMenu.hidden) return;
+      closeRowCountMenu();
+      rowCountButton.focus();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
   const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
   const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
@@ -954,7 +1214,11 @@
     $('browse-tools').hidden = !browse || !model;
     $('browse-pagination').hidden = !browse || !model;
     document.body.dataset.paginationVisible = String(Boolean(browse && model));
-    if (!browse || !model) return;
+    if (!browse || !model) {
+      if (rowCountMenu) rowCountMenu.hidden = true;
+      if (rowCountButton) rowCountButton.setAttribute('aria-expanded', 'false');
+      return;
+    }
     let form = browseForms.get(record.id);
     if (form?.pendingBar && record.editResponseId === form.pendingBar.requestId) {
       if (!record.editError) {
@@ -978,13 +1242,42 @@
     renderBrowseQueryBar(record, form, blocked);
     $('page-previous').disabled = blocked || !browse.pageable || !browse.hasPrevious;
     $('page-next').disabled = blocked || !browse.pageable || browse.hasNext !== true || (!browse.keyset && browse.page >= 2000);
-    $('continuous-scroll-choice').hidden = !browse.keyset;
+    $('continuous-scroll-choice').hidden = !browse.keyset || Boolean(browse.all);
     $('continuous-scroll').checked = item.pendingScrollMode ?? Boolean(browse.window);
     $('continuous-scroll').disabled = blocked;
     $('page-size').disabled = blocked;
     $('page-size').value = String(browse.pageSize);
     if (!$('page-size').value) {
       const option = document.createElement('option'); option.value = option.textContent = String(browse.pageSize); $('page-size').append(option); $('page-size').value = option.value;
+    }
+    if (rowCountButton) {
+      const exact = record.countedRowsModelId === model.modelId && /^\d+$/.test(record.countedRows || '')
+        ? record.countedRows : null;
+      const pageStart = browse.page * browse.pageSize + 1;
+      const pageEnd = browse.page * browse.pageSize + result.rowCount;
+      const paged = !browse.all && (browse.hasNext === true || browse.hasPrevious ||
+        exact !== null && BigInt(exact) > BigInt(browse.pageSize));
+      $('row-count-all').setAttribute('aria-checked', String(Boolean(browse.all)));
+      document.body.dataset.pagedTable = String(paged);
+      rowCountButton.textContent = paged ? `${pageStart}-${pageEnd} ∨`
+        : `${result.rowCount.toLocaleString('en-US')} rows ∨`;
+      rowCountButton.title = paged ? 'Page size' : 'Rows and page size';
+      $('row-count-total').textContent = paged ? 'of ' + (exact !== null
+        ? BigInt(exact).toLocaleString('en-US')
+        : browse.hasNext === true ? `${(pageEnd + 1).toLocaleString('en-US')}+`
+          : pageEnd.toLocaleString('en-US')) : '';
+      $('row-count-total').disabled = blocked;
+      $('page-first').disabled = blocked || !browse.pageable || !browse.hasPrevious;
+      $('page-last').disabled = blocked || !browse.pageable || browse.keyset || browse.hasNext !== true;
+      $('row-count-more').disabled = Boolean(pending);
+      rowCountButton.disabled = Boolean(pending);
+      $('row-count-exact').disabled = blocked;
+      $('row-count-all').disabled = blocked;
+      $('row-count-custom').disabled = blocked;
+      for (const choice of rowCountMenu.querySelectorAll('[data-page-size]')) {
+        choice.disabled = blocked;
+        choice.setAttribute('aria-checked', String(choice.dataset.pageSize === String(browse.pageSize)));
+      }
     }
     const range = browse.window;
     $('page-label').textContent = (range && range.firstPage !== range.lastPage ? `Pages ${range.firstPage + 1}–${range.lastPage + 1}` : `Page ${(range?.firstPage ?? browse.page) + 1}`) +
@@ -2496,7 +2789,7 @@
     const rule = literal === null
       ? { column: column.name, operator: operator === 'ne' || operator === 'isNotNull' ? 'isNotNull' : 'isNull' }
       : { column: column.name, operator, value: { kind: 'value', text: literal } };
-    return { page: 0, pageSize: browse.pageSize, sort: browse.sort || [],
+    return { page: 0, pageSize: normalPageSize(browse), sort: browse.sort || [],
       filters: [...existing, rule] };
   }
 
@@ -2525,7 +2818,7 @@
       return;
     }
     const sort = [...other, ...(direction ? [{ ...(previous || { column }), direction }] : [])];
-    send('browseTable', { query: { page: 0, pageSize: browse.pageSize,
+    send('browseTable', { query: { page: 0, pageSize: normalPageSize(browse),
       sort, filters: browse.filters || [] } });
   }
 
@@ -4387,7 +4680,14 @@
     const [index,resultSet]=$('script-result-selection').value.split('|').map(Number);
     send('openScriptStatement',{index,...(resultSet!==undefined&&{resultSet})});
   };
-  function browse(page, size) { const record = current(), query = record?.result?.edit?.query; if (query) send('browseTable', { query: { ...query, page, pageSize: size ?? query.pageSize } }); }
+  function normalPageSize(browse) { return browse?.all ? 500 : browse?.pageSize; }
+  function browse(page, size) {
+    const record = current(), query = record?.result?.edit?.query;
+    if (query) {
+      const { all: _all, ...paged } = query;
+      send('browseTable', { query: { ...paged, page, pageSize: size ?? normalPageSize(query) } });
+    }
+  }
   const movePage = direction => {
     const record = current(), view = record?.result?.browse;
     if (!view) {
@@ -4656,7 +4956,7 @@
       const sort = parseOrderBar(form.orderText,
         browse.sortOptions?.columns || record.result.edit.columns.filter(column => !['binary', 'json', 'unsupported'].includes(column.kind)));
       form.barError = '';
-      const requestId = send('browseTable', { query: { page: 0, pageSize: browse.pageSize, sort, filters } });
+      const requestId = send('browseTable', { query: { page: 0, pageSize: normalPageSize(browse), sort, filters } });
       if (requestId) form.pendingBar = { requestId, where: form.whereText, order: form.orderText };
     } catch (error) {
       form.barError = error.message;
@@ -4698,7 +4998,7 @@
     render();
   };
   $('browse-options').onclick = () => { const form = browseForms.get(current()?.id); if (form) { form.expanded = !form.expanded; render(); } };
-  $('browse-form').onsubmit = event => { event.preventDefault(); const record = current(), form = browseForms.get(record?.id); if (form) send('browseTable', { query: { page: 0, pageSize: record.result.browse.pageSize, sort: form.sort, filters: filterInput(form.filters) } }); };
-  $('clear-browse').onclick = () => send('browseTable', { query: { page: 0, pageSize: current().result.browse.pageSize, sort: [], filters: [] } });
+  $('browse-form').onsubmit = event => { event.preventDefault(); const record = current(), form = browseForms.get(record?.id); if (form) send('browseTable', { query: { page: 0, pageSize: normalPageSize(record.result.browse), sort: form.sort, filters: filterInput(form.filters) } }); };
+  $('clear-browse').onclick = () => send('browseTable', { query: { page: 0, pageSize: normalPageSize(current().result.browse), sort: [], filters: [] } });
   vscode.postMessage({ type: 'ready' });
 })();

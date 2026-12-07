@@ -1,8 +1,34 @@
 {
-  "version": "0.305.11",
+  "version": "0.305.12",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source184Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-datagrip-row-count-paging-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.5",
+    "candidateExtensionVersion": "0.305.12",
+    "sourceChanges": [
+      "Match compact and multi-page table pagination at the result editor bottom center, with server-backed row counting",
+      "Use the observed page-size choices, bounded All loading, Change Page Size dialog, and separate paging-placement menu",
+      "Default newly opened table pages to 500 rows and keep existing saved preferences"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 F4 on a disposable credential-free SQLite table with 1250 rows showed 1-500 of 501+; clicking total counted 1250. Page Size All displayed all 1250 rows and a compact 1250 rows bar; Custom checked at 120 restored pagination. A separate more menu moved the bar left and offered center return. The id header local filter applied one checked value without an Apply button; Escape closed the popup while the server paging total stayed 1250. The disposable data source was removed through the original UI.",
+    "sourceTests": "Focused UI and unit, real MariaDB 11.4.8 integration, toolbar, and reviewer regression checks passed; source integration covered 1250-row All and Custom 120",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "a8866f31c74785b4115a188d5438f9dde8e2e5c469774d0cda3561fa1b6ae47c",
+    "candidateInstallerSha256": "a53f01d90b803d96ff994a11acfabe583f543d0eb2205cd7e377863c8eb1baa0",
+    "candidateInstalledWorkbenchSha256": "d952523ef3166b0e144496adfc59ee89720b783b6665ef00b38492669356e244",
+    "selectedInstalledGuiVerified": "At 1400x992, the isolated Desktop 0.156.5 installation opened the saved MariaDB 11.4.8 transaction_probe table with physical F4 and displayed two rows with a bottom-center 2 rows paging bar. The visible arrow opened Count Rows and page-size choices. Clicking Count Rows produced the Craft UIA status 2 rows counted by the server. Physical A then Enter selected All; reopening showed checked All and the bounded-all status. The central Change Page Size dialog accepted its checkbox, 120 typed digits and OK. The separate more menu moved the paging bar to the editor bottom left after a visible click. The installed GUI was not tested with 1250 rows.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The original 1250-row table was SQLite; the isolated installed GUI was exercised on a two-row MariaDB table. The 1250-row installed GUI flow and same-condition full-screen pairing remain unaccepted. Bounded All supports at most 4999 rows and 4 MiB; original behavior beyond that range and original restart persistence are unverified. The original per-column local-filter popup and the installed source matching flow remain unpaired.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01565-candidate-20261208.md", "test/data-editor-viewer-settings.test.js", "test/grid-browse.integration.test.js"]
+  },
   "source183Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-datagrip-grid-toolbar-and-live-submit-partial",

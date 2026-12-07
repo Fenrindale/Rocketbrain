@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.11",
+  "version": "0.305.12",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3668,8 +3668,8 @@
         },
         "rocketbrain.database.dataEditor.pageSize": {
           "type": "number",
-          "default": 200,
-          "enum": [25, 50, 100, 200, 500],
+          "default": 500,
+          "enum": [10, 25, 50, 100, 200, 250, 500, 1000],
           "scope": "window",
           "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
         },

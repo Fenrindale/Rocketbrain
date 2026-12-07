@@ -1746,6 +1746,7 @@ class MysqlService {
   }
   joinCompletionCatalog(request) { return this._relationshipCatalog(readJoinCatalog, request); }
   previewTable(name, options) { return this._editor.previewTable(name, options); }
+  countTableRows(options) { return this._editor.countTableRows(options); }
   openKeysetBrowser(name, options) { return this._editor.openKeysetBrowser(name, options); }
   readKeysetPage(id, options, adjacentTo) { return this._editor.readKeysetPage(id, options, adjacentTo); }
   closeKeysetBrowser(id) { return this._editor.closeKeysetBrowser(id); }

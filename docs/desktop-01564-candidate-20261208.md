@@ -4,7 +4,7 @@
 
 ## 원본에서 관찰한 행 수 메뉴
 
-DataGrip 2026.3의 임시 MariaDB 11.4.8 데이터 소스에서 `transaction_probe`를 `F4`로 열고 오른쪽 아래 `2 rows` 버튼을 눌렀다. 위로 열리는 메뉴에는 `Count Rows`, `Page Size`, `10`, `100`, `250`, 선택된 `500 Default`, `1,000`, `All`, `Custom...`가 있었다. `Escape`로 메뉴가 닫혔다. 임시 데이터 소스를 UI에서 삭제했고 검증 행은 `original`, `version=0` 그대로였다. 페이지 크기 선택과 `Count Rows`의 실행 결과는 아직 시험하지 않았다.
+DataGrip 2026.3의 임시 MariaDB 11.4.8 데이터 소스에서 `transaction_probe`를 `F4`로 열고 결과 편집기 아래쪽 중앙의 `2 rows` 버튼을 눌렀다. 위로 열리는 메뉴에는 `Count Rows`, `Page Size`, `10`, `100`, `250`, 선택된 `500 Default`, `1,000`, `All`, `Custom...`가 있었다. `Escape`로 메뉴가 닫혔다. 임시 데이터 소스를 UI에서 삭제했고 검증 행은 `original`, `version=0` 그대로였다. 페이지 크기 선택과 `Count Rows`의 실행 결과는 아직 시험하지 않았다.
 
 ## 실제 Rocketbrain 설치본
 
