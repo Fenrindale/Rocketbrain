@@ -11714,33 +11714,82 @@ class RocketbrainWorkbench {
 	}
 
 	private openHomeQuickSwitchScheme(): void {
+		this.openHomeSwitchList('Switch', 'Quick Switch Scheme', [
+			{ label: 'Theme', run: () => this.openHomeThemeSwitch() },
+			{ label: 'Editor Color Scheme' },
+			{ label: 'Code Style Scheme' },
+			{ label: 'Keymap', run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) },
+			{ label: 'View Mode', run: () => this.openHomeViewModeSwitch() },
+			{ label: 'Layout', run: () => this.quickSwitchLayout() },
+			{ label: 'Zoom', run: () => this.openHomeZoomSwitch() },
+		]);
+	}
+
+	private openHomeThemeSwitch(): void {
+		// Only these three theme IDs are present in the pinned Code OSS theme-defaults
+		// extension. JetBrains-specific names stay visible without an invented effect.
+		const current = this.configuration.getValue<string>('workbench.colorTheme') ?? 'Dark 2026';
+		const theme = (id: string) => () => this.configuration.updateValue('workbench.colorTheme', id, ConfigurationTarget.USER);
+		this.openHomeSwitchList('Theme', 'Quick Switch Theme', [
+			{ label: 'Islands Dark' },
+			{ label: 'Islands Light' },
+			{ label: 'Islands Darcula' },
+			{ label: 'High Contrast', run: theme('Default High Contrast'), selected: current === 'Default High Contrast' },
+			{ label: 'Dark', run: theme('Dark 2026'), selected: current === 'Dark 2026', separatorBefore: true },
+			{ label: 'Light', run: theme('Light 2026'), selected: current === 'Light 2026' },
+			{ label: 'Light with Light Header' },
+			{ label: 'Darcula' },
+			{ label: 'Get More Themes…', separatorBefore: true },
+		], 'theme');
+	}
+
+	private openHomeViewModeSwitch(): void {
+		this.openHomeSwitchList('View Mode', 'Quick Switch View Mode', [
+			{ label: 'Start Presentation Mode', run: () => this.toggleFocusViewMode('presentation') },
+			{ label: 'Start Distraction Free Mode', run: () => this.toggleFocusViewMode('distraction') },
+			{ label: 'Start Full Screen', run: () => this.toggleBuiltInViewingMode('fullscreen') },
+			{ label: 'Start Zen Mode', run: () => this.toggleBuiltInViewingMode('zen') },
+			{ label: 'Compact Mode', run: () => this.toggleCompactMode(), selected: this.compactMode },
+			{ label: 'Presentation Assistant' },
+		], 'view-mode');
+	}
+
+	private openHomeZoomSwitch(): void {
+		const level = this.configuration.getValue<number>('window.zoomLevel');
+		const percent = Number.isFinite(level) ? Math.pow(1.2, level) * 100 : 100;
+		const choices = [70, 80, 90, 100, 110, 125, 150, 175, 200].map(value => ({
+			label: `${value}%`,
+			selected: Math.abs(percent - value) < 0.5,
+			run: () => this.configuration.updateValue('window.zoomLevel',
+				Math.log(value / 100) / Math.log(1.2), ConfigurationTarget.USER),
+		}));
+		this.openHomeSwitchList('Zoom', 'Quick Switch Zoom', choices, 'zoom');
+	}
+
+	private openHomeSwitchList(headingLabel: string, ariaLabel: string,
+		choices: { label: string; run?: () => Promise<unknown> | void; selected?: boolean; separatorBefore?: boolean }[],
+		variant = ''): void {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-home-popup-backdrop');
-		const popup = this.element('div', 'rb-home-switch-popup');
-		popup.setAttribute('role', 'menu'); popup.setAttribute('aria-label', 'Quick Switch Scheme');
+		const popup = this.element('div', `rb-home-switch-popup${variant ? ` rb-home-switch-popup-${variant}` : ''}`);
+		popup.setAttribute('role', 'menu'); popup.setAttribute('aria-label', ariaLabel);
 		popup.tabIndex = -1;
-		const heading = this.element('div', 'rb-home-switch-heading'); heading.textContent = 'Switch';
+		const heading = this.element('div', 'rb-home-switch-heading'); heading.textContent = headingLabel;
 		popup.append(heading);
-		const choices: { label: string; run?: () => Promise<unknown> }[] = [
-			{ label: 'Theme', run: () => this.commands.executeCommand('workbench.action.selectTheme') },
-			{ label: 'Editor Color Scheme' },
-			{ label: 'Code Style Scheme' },
-			{ label: 'Keymap', run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) },
-			{ label: 'View Mode', run: () => this.quickSwitchViewMode() },
-			{ label: 'Layout', run: () => this.quickSwitchLayout() },
-			{ label: 'Zoom' },
-		];
 		const buttons = choices.map((choice, index) => {
 			const button = this.element('button', 'rb-home-switch-item'); button.type = 'button';
 			button.setAttribute('role', 'menuitem'); button.setAttribute('aria-keyshortcuts', String(index + 1));
 			button.textContent = `${index + 1}  ${choice.label}`;
 			button.title = choice.label;
+			if (choice.selected) button.setAttribute('aria-current', 'true');
+			if (choice.separatorBefore) button.classList.add('rb-home-switch-separator-before');
 			button.disabled = !choice.run;
 			popup.append(button); return button;
 		});
-		let closed = false, selected = 0;
+		let closed = false;
+		let selected = Math.max(0, choices.findIndex(choice => choice.selected && choice.run));
 		const close = () => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
@@ -11774,7 +11823,7 @@ class RocketbrainWorkbench {
 			}
 		});
 		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = close;
-		select(0, 1);
+		select(selected, 1);
 	}
 
 	private openHomeRecentFiles(): void {

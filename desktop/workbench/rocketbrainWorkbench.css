@@ -4167,6 +4167,9 @@
 .monaco-workbench.rb-workbench .rb-home-switch-popup {
 	width: 160px; max-width: calc(100vw - 32px); min-width: 0; padding: 7px;
 }
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-theme { width: 182px; }
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-view-mode { width: 225px; }
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-zoom { width: 134px; }
 .monaco-workbench.rb-workbench .rb-home-switch-heading {
 	padding: 6px 8px 8px; text-align: center; font-weight: 600;
 }
@@ -4179,6 +4182,14 @@
 .monaco-workbench.rb-workbench .rb-home-switch-item:hover,
 .monaco-workbench.rb-workbench .rb-home-switch-item:focus-visible {
 	background: var(--vscode-list-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item[aria-current="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item.rb-home-switch-separator-before {
+	margin-top: 3px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 0;
 }
 .monaco-workbench.rb-workbench .rb-home-switch-item:disabled,
 .monaco-workbench.rb-workbench .rb-home-recent-link:disabled {

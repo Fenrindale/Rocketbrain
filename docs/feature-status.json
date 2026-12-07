@@ -1,8 +1,33 @@
 {
-  "version": "0.305.6",
+  "version": "0.305.7",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source179Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-home-quick-switch-successors-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.155.9",
+    "candidateExtensionVersion": "0.305.7",
+    "sourceChanges": [
+      "Add centered Theme, View Mode and Zoom successor popups to Home Quick Switch Scheme in observed order",
+      "Connect only bundled High Contrast, Dark and Light themes, five existing view modes and nine persistent zoom values; visibly disable unsupported choices",
+      "Reuse keyboard and focus behavior across centered successor popups while preserving non-Home Quick Switch routes"
+    ],
+    "sourceTests": "Focused nested-popup tests 2/2, Workbench 408/408, keyboard defaults 35/35 and command registration 3/3 passed separately (446 broad total)",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "12b5194ffac3ed3fb4d0c0eef6bc74860dbc740698a705a60abde558e6e84091",
+    "candidateInstallerSha256": "44f7b255ac2dcc7ec79c76c099e69c0d8f0a9d56c270575991728ab7e19b7eed",
+    "candidateInstalledWorkbenchSha256": "ad60ebe4479d783589155ffdef56b20dddb591b8f152882c5073ee9f628bc903",
+    "selectedInstalledGuiVerified": "Craft Anything CLI opened centered Theme 9-row, View Mode 6-row and Zoom 9-row popups; Light applied and Dark restored, Compact Mode toggled on and off, 110% zoom enlarged the Home Open button from 579x34 to 639x38 and 100% restored 579x34; physical Escape closed Theme",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "JetBrains-specific Islands and Darcula themes, Light with Light Header, Get More Themes, Presentation Assistant and Keymap/Layout successor flows are unsupported or unverified. Rocketbrain Recent Files and Recent Locations remain empty-only although nonempty original lists and Enter navigation were observed in a public fixture. Exact same-size and same-language P0 pairing is pending",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01559-candidate-20261207.md", "docs/idea-home-view-menu-observation-20261207.md", "test/desktop-workbench.test.js"]
+  },
   "source178Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-home-view-popups-partial",

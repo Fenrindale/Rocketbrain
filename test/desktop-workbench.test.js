@@ -1670,15 +1670,20 @@ test('Java Home opens centered Quick Switch and Recent popups while projects kee
     '1  Theme', '2  Editor Color Scheme', '3  Code Style Scheme', '4  Keymap',
     '5  View Mode', '6  Layout', '7  Zoom',
   ]);
-  assert.deepEqual(switchRows.map(row => row.disabled), [false, true, true, false, false, false, true]);
+  assert.deepEqual(switchRows.map(row => row.disabled), [false, true, true, false, false, false, false]);
   assert.equal(switchRows[1].title, 'Editor Color Scheme',
     'a clipped label remains available in the narrow original-sized popup');
-  popup().listeners.get('keydown')({ key: '7', preventDefault() {}, stopPropagation() {} });
-  assert.ok(popup(), 'an unsupported number does not open an unrelated command');
   popup().listeners.get('keydown')({ key: '1', preventDefault() {}, stopPropagation() {} });
   await flush();
+  assert.equal(popup()?.children[0].attributes.get('aria-label'), 'Quick Switch Theme');
+  assert.equal(options(popup()).filter(row => row.disabled).length, 6,
+    'unbundled JetBrains-specific themes remain visible but unavailable');
+  popup().listeners.get('keydown')({ key: '1', preventDefault() {}, stopPropagation() {} });
+  assert.ok(popup(), 'an unsupported theme does not open an unrelated picker');
+  popup().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(popup(), undefined);
-  assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.selectTheme'));
+  assert.equal(home.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.selectTheme'), false,
+    'Home Theme does not fall back to the Code OSS top picker');
 
   await home.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
   const files = popup()?.children[0];
@@ -1720,6 +1725,59 @@ test('Java Home opens centered Quick Switch and Recent popups while projects kee
   assert.match(css, /\.rb-home-recent-files\s*\{\s*width:\s*500px;\s*height:\s*350px/);
   assert.match(css, /\.rb-home-recent-locations\s*\{\s*width:\s*700px;\s*height:\s*500px/);
   assert.match(css, /\.rb-home-recent-link-label\s*\{[^}]*white-space:\s*nowrap/);
+});
+
+test('Java Home Quick Switch uses centered successor lists and applies bundled theme, view mode, and zoom', async () => {
+  const values = new Map([['workbench.colorTheme', 'Dark 2026'], ['window.zoomLevel', 0]]);
+  const writes = [];
+  const configurationService = {
+    getValue: key => values.get(key), keys: () => ({ default: [] }), inspect: () => ({}),
+    async updateValue(key, value, target) { writes.push([key, value, target]); values.set(key, value); },
+  };
+  const home = createWorkbench('intellij', false, 0, [], { configurationService });
+  const popup = () => home.root.querySelector('.rb-home-popup-backdrop');
+  const rows = () => popup().children[0].children.filter(element => element.tag === 'button');
+  const key = value => popup().listeners.get('keydown')({ key: value, preventDefault() {}, stopPropagation() {} });
+  const open = () => home.commands.executeCommand('rocketbrain.desktop.quickSwitchScheme');
+
+  await open(); key('1');
+  assert.equal(popup().children[0].attributes.get('aria-label'), 'Quick Switch Theme');
+  assert.deepEqual(rows().map(row => row.textContent), [
+    '1  Islands Dark', '2  Islands Light', '3  Islands Darcula', '4  High Contrast',
+    '5  Dark', '6  Light', '7  Light with Light Header', '8  Darcula', '9  Get More Themes…',
+  ]);
+  assert.deepEqual(rows().map(row => row.disabled), [true, true, true, false, false, false, true, true, true]);
+  assert.equal(rows()[4].attributes.get('aria-current'), 'true');
+  assert.equal(home.activeElement, rows()[4]);
+  key('ArrowUp'); assert.equal(home.activeElement, rows()[3]);
+  key('Enter'); await flush();
+  assert.equal(values.get('workbench.colorTheme'), 'Default High Contrast');
+  assert.equal(popup(), undefined);
+
+  await open(); key('5');
+  assert.equal(popup().children[0].attributes.get('aria-label'), 'Quick Switch View Mode');
+  assert.deepEqual(rows().map(row => row.textContent), [
+    '1  Start Presentation Mode', '2  Start Distraction Free Mode', '3  Start Full Screen',
+    '4  Start Zen Mode', '5  Compact Mode', '6  Presentation Assistant',
+  ]);
+  assert.equal(rows()[5].disabled, true);
+  key('5'); await flush();
+  assert.equal(home.root.classList.contains('rb-compact-mode'), true);
+  assert.equal(popup(), undefined);
+
+  await open(); key('7');
+  assert.equal(popup().children[0].attributes.get('aria-label'), 'Quick Switch Zoom');
+  assert.deepEqual(rows().map(row => row.textContent),
+    ['1  70%', '2  80%', '3  90%', '4  100%', '5  110%', '6  125%',
+      '7  150%', '8  175%', '9  200%']);
+  assert.equal(rows()[3].attributes.get('aria-current'), 'true');
+  key('5'); await flush();
+  assert.ok(Math.abs(values.get('window.zoomLevel') - Math.log(1.1) / Math.log(1.2)) < 1e-10);
+  assert.equal(popup(), undefined);
+  await open(); key('7');
+  assert.equal(rows()[4].attributes.get('aria-current'), 'true');
+  key('Escape'); assert.equal(popup(), undefined);
+  assert.equal(writes.length, 2);
 });
 
 test('Home File entries use their own Main Menu customization without changing the project File menu', async () => {

@@ -36,6 +36,12 @@
 
 `Recent Locations`는 이보다 넓은 중앙 팝업을 열었다. 제목 옆에 현재 항목 수 `(0)`이 있었고, 오른쪽 위에는 `Show edited only` 체크박스와 `Ctrl+Shift+E`가 표시됐다. 본문에는 일치하는 항목이 없다는 빈 상태가 보였다. `Escape`로 닫혔다.
 
+## 공개 Java 프로젝트에서 채워진 최근 목록
+
+공개 합성 Maven 프로젝트에서 `App.java`와 `Greeter.java`를 순서대로 열고 실제 `Ctrl+E`를 눌렀다. 편집기 위의 중앙 `Recent Files` 창은 빈 Home 화면의 창보다 넓으며, 오른쪽에 현재 파일 `Greeter.java`와 앞서 연 `App.java`를 최근 순서로 표시했다. 이전 파일 `App.java`가 기본 선택 상태였고 아래에는 선택 파일의 위치가 보였다. 왼쪽에는 Project·Build·Problems·Structure·Database·Terminal·Notifications·Recent Locations 등 프로젝트·설치 플러그인에 따라 달라지는 도구창 이동 항목이 들어갔다. 창의 위쪽에는 `Show edited only`와 `Ctrl+E`가 그대로 있다. 따라서 빈 Home의 두 열 팝업만으로 프로젝트의 최근 파일 흐름이 구현됐다고 판정할 수 없다.
+
+최근 파일 창 왼쪽의 `Recent Locations`를 누르거나 편집기에서 `Ctrl+Shift+E`를 누르면, 중앙 `Recent Locations (1)` 창이 열렸다. `App.java` 한 항목에 상대 시각과 코드 미리보기 첫 다섯 줄이 보였고, 선택한 뒤 `Enter`를 누르면 창이 닫히며 `App.java` 편집기의 해당 위치로 이동했다. `Escape`는 창을 닫았다. 공개 시험 파일 외의 최근 기록·경로는 문서에 기록하지 않았다. 원본 화면은 비공개 `research/captures/paired/idea-20263-public-*`에 보관한다.
+
 ## 0.155.6 설치본과의 차이
 
 Craft Anything CLI로 격리 설치본 Home의 `View`와 `Appearance`를 열어 읽었다. `View`는 Appearance, Editor Layout, Tool Windows, Show Bytecode, Quick Switch Scheme의 **5개** 항목이다. 원본의 13개 중 9개가 이 위치에 없고, 원본 Home의 `View`에는 없는 Editor Layout이 추가돼 있다. Appearance는 원본의 모드·배치 항목 일부를 제공하지만 상위 순서가 다르며, VS Code의 사이드바·패널·편집기 배치 및 확대/축소 항목이 그대로 들어와 있다. 현재 소스의 `MenubarViewMenu`와 `MenubarAppearanceMenu` 등록도 이 결과와 일치한다. 설치본 자료는 비공개 `rb-01556-view-top-craft.json`과 `rb-01556-view-appearance-craft.json`에 있다.
