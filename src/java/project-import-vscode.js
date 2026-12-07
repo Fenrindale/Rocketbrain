@@ -31,12 +31,29 @@ const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
 const PENDING_IMPORT_PREFIX = 'rocketbrain.java.pendingProjectImport.v1.';
 const PENDING_ECLIPSE_WORKSPACE_PREFIX = 'rocketbrain.java.pendingEclipseWorkspaceImport.v1.';
+const PENDING_NESTED_BUILDS_PREFIX = 'rocketbrain.java.pendingNestedBuildImport.v1.';
 const PENDING_IMPORT_TTL_MS = 2 * 60 * 60 * 1000;
 const same = (left, right) => path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase();
 const pendingKey = root => PENDING_IMPORT_PREFIX + createHash('sha256')
   .update(path.resolve(root).toLowerCase()).digest('hex');
 const eclipsePendingKey = root => PENDING_ECLIPSE_WORKSPACE_PREFIX + createHash('sha256')
   .update(path.resolve(root).toLowerCase()).digest('hex');
+const nestedPendingKey = root => PENDING_NESTED_BUILDS_PREFIX + createHash('sha256')
+  .update(path.resolve(root).toLowerCase()).digest('hex');
+function independentNestedCandidates(candidates) {
+  const contained = new Set();
+  for (const candidate of candidates) {
+    const root = path.dirname(candidate.path);
+    let members = [];
+    try {
+      members = candidate.model === 'maven'
+        ? mavenReactorMembers(root, [root]) || []
+        : candidate.model === 'gradle' ? gradleStaticReview(root, [root])?.members || [] : [];
+    } catch { /* A broken model remains selectable for its own review. */ }
+    for (const member of members) contained.add(path.normalize(member).toLowerCase());
+  }
+  return candidates.filter(candidate => !contained.has(path.normalize(path.dirname(candidate.path)).toLowerCase()));
+}
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
   name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
 function partialGradleCounts(review, components) {
@@ -174,9 +191,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 
   async function sourceFallbackDetached() {
     const record = await pendingForWorkspace();
-    if (!record || record.reason !== 'source-indexed') return { status: 'none' };
-    await persistPending(record, 'import', 'retry-required');
-    return { status: 'retry-required', root: record.root };
+    if (record?.reason === 'source-indexed') {
+      await persistPending(record, 'import', 'retry-required');
+      return { status: 'retry-required', root: record.root };
+    }
+    const nested = await nestedPendingForWorkspace();
+    if (nested?.reason !== 'source-indexed') return { status: 'none' };
+    const retry = { ...nested, state: 'retry-required', reason: 'import' };
+    await pendingState.update(nestedPendingKey(nested.root), retry);
+    publishNested(retry, 'retry-required');
+    return { status: 'retry-required', root: nested.root, completed: nested.completed };
   }
 
   async function pendingForWorkspace() {
@@ -224,7 +248,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (resumeInFlight) return resumeInFlight;
     resumeInFlight = (async () => {
       const record = await pendingForWorkspace();
-      if (!record) { publish(null); return { status: 'none' }; }
+      if (!record) {
+        if (!await nestedPendingForWorkspace()) publish(null);
+        return { status: 'none' };
+      }
       const indexed = await indexedContinuation(record);
       if (indexed) return indexed;
       if (record.state === 'retry-required' && !manual) {
@@ -447,7 +474,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   async function cancelPendingImport(argument) {
     if (resumeInFlight || modelReviewInFlight) return { status: 'in-progress' };
     const record = await pendingForWorkspace();
-    if (!record || argument?.root && !same(argument.root, record.root)) return { status: 'none' };
+    if (!record || argument?.root && !same(argument.root, record.root)) {
+      return cancelNestedBuildImport(argument);
+    }
     const choice = await window.showWarningMessage('Stop Java project import?', {
       modal: true,
       detail: 'The cloned files and open folder stay on disk. This removes the pending Java import from this workspace.'
@@ -461,6 +490,26 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     await clearPending(record.root);
     return { status: 'stopped', root: record.root };
+  }
+
+  async function cancelNestedBuildImport(argument) {
+    if (nestedResumeInFlight) return { status: 'in-progress' };
+    const record = await nestedPendingForWorkspace();
+    if (!record || argument?.root && !same(argument.root, record.root)) return { status: 'none' };
+    const choice = await window.showWarningMessage('Stop nested Java project import?', {
+      modal: true,
+      detail: `${record.completed} of ${record.selected.length} projects have been imported. ` +
+        'The cloned files and completed imports remain. The pending projects will be removed.'
+    }, 'Stop Import');
+    if (choice !== 'Stop Import') return { status: 'cancelled', root: record.root };
+    if (nestedResumeInFlight) return { status: 'in-progress' };
+    const current = await nestedPendingForWorkspace();
+    if (!current || !same(current.root, record.root) ||
+        current.createdAt !== record.createdAt || current.fingerprint !== record.fingerprint ||
+        current.completed !== record.completed) return { status: 'changed', root: record.root };
+    await pendingState.update(nestedPendingKey(record.root), undefined);
+    publish(null);
+    return { status: 'stopped', root: record.root, completed: record.completed };
   }
 
   function verifyReviewedProject(review, pending, selectedModel) {
@@ -1344,6 +1393,210 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     finally { eclipseResumeInFlight = undefined; }
   }
 
+  const nestedContinuation = record => {
+    const item = record?.selected?.[record.completed];
+    if (!item) return null;
+    return { root: record.root, projectRoot: path.dirname(path.join(record.root, item.file)),
+      model: { model: item.model }, ...(record.origin === 'clone' && { origin: 'clone' }) };
+  };
+  const publishNested = (record, state) => publish(nestedContinuation(record), state);
+  let nestedResumeInFlight;
+  async function nestedPendingForWorkspace() {
+    if (!pendingState) return null;
+    for (const root of workspaceRoots()) {
+      const record = pendingState.get(nestedPendingKey(root));
+      if (!record) continue;
+      const valid = record.version === 1 && same(record.root || '', root) &&
+        /^[a-f0-9]{64}$/.test(record.fingerprint || '') &&
+        Array.isArray(record.selected) && record.selected.length >= 2 &&
+        record.selected.length <= 16 && Number.isInteger(record.completed) &&
+        record.completed >= 0 && record.completed < record.selected.length &&
+        Array.isArray(record.outcomes) && record.outcomes.length === record.completed &&
+        record.selected.every(item => item && typeof item.file === 'string' &&
+          item.file.length > 0 && !path.isAbsolute(item.file) &&
+          !item.file.split(/[\\/]/).includes('..') &&
+          /^[a-f0-9]{64}$/.test(item.digest || '') &&
+          ['maven', 'gradle'].includes(item.model)) &&
+        new Set(record.selected.map(item => path.dirname(item.file).toLowerCase())).size ===
+          record.selected.length &&
+        record.outcomes.every((item, index) => item?.file === record.selected[index].file &&
+          item.model === record.selected[index].model &&
+          Number.isInteger(item.components) && item.components >= 0 &&
+          Number.isInteger(item.sourceRoots) && item.sourceRoots >= 0) &&
+        (record.safeMode === undefined || record.safeMode === true) &&
+        (record.origin === undefined || record.origin === 'clone') &&
+        Number.isFinite(record.createdAt) && now() - record.createdAt <= PENDING_IMPORT_TTL_MS &&
+        record.createdAt <= now() + 60_000;
+      if (!valid) {
+        await pendingState.update(nestedPendingKey(root), undefined);
+        continue;
+      }
+      return record;
+    }
+    return null;
+  }
+
+  async function runNestedBuildImport(record) {
+    if (!workspaceRoots().some(root => same(root, record.root))) {
+      return { status: 'opened', root: record.root, requiresContinuation: true };
+    }
+    if (record.safeMode || !vscode.workspace.isTrusted) {
+      publishNested(record, 'trust-needed');
+      return { status: 'trust-needed', root: record.root, completed: record.completed };
+    }
+    const ordinary = await pendingForWorkspace(), eclipse = await eclipsePendingForWorkspace();
+    if ((ordinary && same(ordinary.root, record.root)) ||
+        (eclipse && same(eclipse.root, record.root))) {
+      return { status: 'another-import', root: record.root, completed: record.completed };
+    }
+    for (let index = record.completed; index < record.selected.length; index++) {
+      const current = reviewNestedBuilds(record.root);
+      if (current.fingerprint !== record.fingerprint) {
+        throw Error('The nested build list changed. Review the repository again.');
+      }
+      const item = record.selected[index];
+      const candidate = current.candidates.find(row => row.file === item.file &&
+        row.digest === item.digest && row.model === item.model);
+      if (!candidate || !independentNestedCandidates(current.candidates).includes(candidate)) {
+        throw Error('A selected nested build changed or joined another model. Review the repository again.');
+      }
+      const reviewed = reviewProjectSelection(candidate.path);
+      const model = reviewed.available.find(row => row.file === path.basename(candidate.path) &&
+        row.model === item.model);
+      if (!model) throw Error('A selected nested build model changed. Review the repository again.');
+      const pending = { root: record.root, projectRoot: reviewed.root,
+        selected: reviewed.selected, reviewId: reviewed.reviewId,
+        model: { model: model.model, file: model.file, digest: model.digest },
+        reason: 'trust' };
+      publishNested(record, 'syncing');
+      const result = await importProject({ uri: vscode.Uri.file(candidate.path),
+        workspaceRoot: record.root }, pending, { silentUntrusted: true, silentResult: true,
+        origin: record.origin,
+        onBeforeConfiguration: () => pendingState.update(nestedPendingKey(record.root),
+          { ...record, state: 'retry-required', reason: 'indeterminate' }) });
+      if (result.status !== 'imported') {
+        return { ...result, workspaceRoot: record.root, completed: index,
+          selected: record.selected.length, current: item.file };
+      }
+      const afterImport = reviewNestedBuilds(record.root);
+      if (afterImport.fingerprint !== record.fingerprint ||
+          !independentNestedCandidates(afterImport.candidates).some(candidate =>
+            candidate.file === item.file && candidate.digest === item.digest &&
+            candidate.model === item.model)) {
+        throw Error('The nested build list or project membership changed during import. Review the repository again.');
+      }
+      const outcome = { file: item.file, model: item.model,
+        components: Array.isArray(result.components) ? result.components.length : 0,
+        sourceRoots: Array.isArray(result.sourceRoots) ? result.sourceRoots.length : 0,
+        ...(result.completeness === 'partial' && { completeness: 'partial' }) };
+      record = { ...record, completed: index + 1, outcomes: [...record.outcomes, outcome],
+        state: 'open-requested', reason: undefined };
+      await pendingState.update(nestedPendingKey(record.root),
+        index + 1 === record.selected.length ? undefined : record);
+    }
+    publish(null);
+    const partial = record.outcomes.some(item => item.completeness === 'partial');
+    const notice = `${record.completed} nested Java projects were imported under this repository. ` +
+      `${record.outcomes.reduce((total, item) => total + item.sourceRoots, 0)} source roots are available in Java Projects.` +
+      (partial ? ' Some build models remain partially verified.' : '');
+    void (partial ? window.showWarningMessage(notice) : window.showInformationMessage(notice))
+      .catch(error => output?.appendLine('Nested project import notice: ' + error.message));
+    return { status: 'imported', root: record.root, tool: 'nested-builds',
+      selected: record.selected.length, completed: record.completed,
+      outcomes: record.outcomes, ...(partial && { completeness: 'partial' }) };
+  }
+
+  async function resumeNestedBuildImport({ manual = false } = {}) {
+    if (nestedResumeInFlight) return nestedResumeInFlight;
+    nestedResumeInFlight = (async () => {
+      let record = await nestedPendingForWorkspace();
+      if (!record) return { status: 'none' };
+      if (record.safeMode && manual && vscode.workspace.isTrusted) {
+        record = { ...record, safeMode: undefined };
+        await pendingState.update(nestedPendingKey(record.root), record);
+      }
+      if (record.reason === 'indeterminate') {
+        publishNested(record, 'review-required');
+        return { status: 'review-required', root: record.root, completed: record.completed };
+      }
+      if (record.reason === 'source-indexed') {
+        publishNested(record, 'source-indexed');
+        return { status: 'source-indexed', root: record.root, completed: record.completed };
+      }
+      if (record.state === 'retry-required' && !manual) {
+        publishNested(record, record.reason === 'engine' ? 'setup-needed' :
+          record.reason === 'model' ? 'model-review' :
+            record.reason === 'discovery' ? 'not-discovered' : 'retry-required');
+        return { status: 'retry-required', root: record.root, completed: record.completed };
+      }
+      try {
+        const result = await runNestedBuildImport(record);
+        if (!['imported', 'opened', 'trust-needed'].includes(result.status)) {
+          const latest = pendingState.get(nestedPendingKey(record.root)) || record;
+          await pendingState.update(nestedPendingKey(record.root), { ...latest,
+            state: 'retry-required', reason: ['engine-not-ready', 'setup-needed'].includes(result.status) ? 'engine' :
+              result.status === 'not-discovered' ? 'discovery' :
+              result.status === 'source-indexed' ? 'source-indexed' :
+              ['model-ambiguous', 'descriptor-ambiguous', 'unsupported'].includes(result.status)
+                ? 'model' : result.status === 'existing-observation' ||
+                  result.status === 'review-required' ? 'indeterminate' : 'import' });
+          publishNested(latest, ['engine-not-ready', 'setup-needed'].includes(result.status) ? 'setup-needed' :
+            result.status === 'not-discovered' ? 'not-discovered' :
+              result.status === 'source-indexed' ? 'source-indexed' :
+            result.status === 'existing-observation' || result.status === 'review-required'
+              ? 'review-required' : 'retry-required');
+        }
+        return result;
+      } catch (error) {
+        const latest = pendingState.get(nestedPendingKey(record.root)) || record;
+        const reason = /changed/i.test(error.message || '') ? 'model' :
+          /may still be running/i.test(error.message || '') ? 'indeterminate' : 'import';
+        await pendingState.update(nestedPendingKey(record.root),
+          { ...latest, state: 'retry-required', reason });
+        publishNested(latest, reason === 'model' ? 'model-review' :
+          reason === 'indeterminate' ? 'review-required' : 'retry-required');
+        output?.appendLine('Nested project import: ' + error.message);
+        if (!manual) void window.showErrorMessage('Nested project import: ' + error.message)
+          .catch(noticeError => output?.appendLine('Nested project import notice: ' + noticeError.message));
+        return { status: 'error', root: record.root, completed: latest.completed,
+          message: error.message };
+      }
+    })();
+    try { return await nestedResumeInFlight; }
+    finally { nestedResumeInFlight = undefined; }
+  }
+
+  async function reviewNestedBuildModel(record) {
+    if (nestedResumeInFlight) return { status: 'in-progress' };
+    const choice = await window.showWarningMessage('Nested Java build files changed.', {
+      modal: true,
+      detail: `${record.completed} of ${record.selected.length} project imports completed. ` +
+        'Choose projects again to review the changed build list. Completed projects remain in the Java engine and may be refreshed if selected again.'
+    }, 'Choose Projects Again', 'Stop Import');
+    if (!choice) return { status: 'cancelled', root: record.root };
+    const current = await nestedPendingForWorkspace();
+    if (nestedResumeInFlight || !current || current.createdAt !== record.createdAt ||
+        current.completed !== record.completed || current.fingerprint !== record.fingerprint) {
+      return { status: 'changed', root: record.root };
+    }
+    await pendingState.update(nestedPendingKey(record.root), undefined);
+    publish(null);
+    if (choice === 'Stop Import') return { status: 'stopped', root: record.root,
+      completed: record.completed };
+    try {
+      const result = await openProject({ uri: vscode.Uri.file(record.root),
+        ...(record.origin === 'clone' && { origin: 'clone' }) });
+      if (result.status !== 'cancelled') return result;
+      await pendingState.update(nestedPendingKey(record.root), record);
+      publishNested(record, 'model-review');
+      return result;
+    } catch (error) {
+      await pendingState.update(nestedPendingKey(record.root), record);
+      publishNested(record, 'model-review');
+      throw error;
+    }
+  }
+
   async function importEclipseWorkspace(review, argument, selectedProject) {
     if (!review.projects.length) {
       await window.showWarningMessage('No importable Eclipse Java project was found. ' +
@@ -1616,31 +1869,101 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const nested = reviewNestedBuilds(selectedPath);
     let folderOnly = false;
     if (nested.candidates.length) {
-      const rows = nested.candidates.map(item => ({
+      const independent = independentNestedCandidates(nested.candidates);
+      const independentRoots = new Set(independent.map(item =>
+        path.dirname(item.path).toLowerCase()));
+      const rows = independent.map(item => ({
         label: path.relative(selectedPath, path.dirname(item.path)),
         description: `${item.label} · ${path.basename(item.path)}`,
         detail: item.file, descriptor: item
       }));
       rows.push({ label: 'Open Repository Folder Only',
         description: 'Skip Java import for now', descriptor: null });
-      const selectedModel = await window.showQuickPick(rows, {
+      const multiple = independentRoots.size > 1;
+      const chosen = await window.showQuickPick(rows, {
         title: path.basename(selectedPath) + ' · Nested Java Projects',
+        ...(multiple && { canPickMany: true }),
         placeHolder: nested.truncated
-          ? 'This bounded scan may omit deeper modules. Choose a listed project or open the folder only.'
-          : 'Choose one nested Maven or Gradle project to import, or open the repository only.'
+          ? 'This bounded scan may omit deeper modules. Select up to 16 listed projects or open the folder only.'
+          : multiple
+            ? 'Select independent Maven or Gradle projects to import, or open the repository only.'
+            : 'Choose one nested Maven or Gradle project to import, or open the repository only.'
       });
-      if (!selectedModel) return { status: 'cancelled', step: 'nested-model', root: selectedPath };
-      if (selectedModel.descriptor) {
+      const selectedRows = Array.isArray(chosen) ? chosen : chosen ? [chosen] : [];
+      if (!selectedRows.length) return { status: 'cancelled', step: 'nested-model', root: selectedPath };
+      if (selectedRows.some(row => !rows.includes(row)) ||
+          selectedRows.length > 1 && selectedRows.some(row => !row.descriptor)) {
+        throw Error('Choose either the repository folder or reviewed Java projects.');
+      }
+      if (selectedRows.length > 16) throw Error('Choose no more than 16 nested Java projects at once.');
+      const selectedDescriptors = selectedRows.filter(row => row.descriptor).map(row => row.descriptor);
+      if (new Set(selectedDescriptors.map(item => path.dirname(item.path).toLowerCase())).size !==
+          selectedDescriptors.length) {
+        throw Error('Choose one build descriptor per nested project directory.');
+      }
+      if (selectedDescriptors.length === 1) {
+        const selectedModel = selectedDescriptors[0];
         const current = reviewNestedBuilds(selectedPath);
         if (current.fingerprint !== nested.fingerprint ||
-            !current.candidates.some(item => item.path === selectedModel.descriptor.path &&
-              item.digest === selectedModel.descriptor.digest)) {
+            !current.candidates.some(item => item.path === selectedModel.path &&
+              item.digest === selectedModel.digest)) {
           throw Error('The nested project list changed. Review the repository again.');
         }
-        return importProject({ uri: vscode.Uri.file(selectedModel.descriptor.path), workspaceRoot: nested.root,
+        return importProject({ uri: vscode.Uri.file(selectedModel.path), workspaceRoot: nested.root,
           ...(argument?.safeMode === true && { safeMode: true }),
           ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
         undefined, { origin: argument?.origin });
+      }
+      if (selectedDescriptors.length > 1) {
+        if (!pendingState) throw Error('Multi-project import needs persistent workspace state.');
+        const current = reviewNestedBuilds(selectedPath);
+        const currentIndependent = independentNestedCandidates(current.candidates);
+        if (current.fingerprint !== nested.fingerprint || selectedDescriptors.some(selected =>
+          !currentIndependent.some(item => item.file === selected.file &&
+            item.digest === selected.digest && item.model === selected.model))) {
+          throw Error('The nested project list changed. Review the repository again.');
+        }
+        const existing = pendingState.get(nestedPendingKey(nested.root));
+        if (existing) throw Error('A nested project import is already pending. Resume or stop it first.');
+        if (pendingState.get(pendingKey(nested.root)) ||
+            pendingState.get(eclipsePendingKey(nested.root))) {
+          throw Error('Another Java project import is pending for this repository. Finish or stop it first.');
+        }
+        const trust = argument?.safeMode === true ? { status: 'safe-mode' } :
+          await projectTrustChoice(nested.root);
+        if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: nested.root };
+        const choice = await projectWindowChoice(nested.root, argument,
+          'Choose where to open this repository');
+        if (!choice) return { status: 'cancelled', step: 'window', root: nested.root };
+        const record = { version: 1, root: nested.root, fingerprint: nested.fingerprint,
+          selected: selectedDescriptors.map(item => ({ file: item.file, digest: item.digest,
+            model: item.model })), completed: 0, outcomes: [], createdAt: now(),
+          state: 'open-requested', ...(trust?.status === 'safe-mode' && { safeMode: true }),
+          ...(argument?.origin === 'clone' && { origin: 'clone' }) };
+        await pendingState.update(nestedPendingKey(nested.root), record);
+        if (!workspaceRoots().some(root => same(root, nested.root))) {
+          let opened;
+          try {
+            opened = await vscode.commands.executeCommand('vscode.openFolder',
+              vscode.Uri.file(nested.root), { forceNewWindow: choice.newWindow });
+          } catch (error) {
+            await pendingState.update(nestedPendingKey(nested.root), undefined);
+            throw error;
+          }
+          if (opened === false) {
+            await pendingState.update(nestedPendingKey(nested.root), undefined);
+            return { status: 'cancelled', step: 'open-folder', root: nested.root };
+          }
+          return { status: 'opened', root: nested.root, model: 'nested-builds',
+            requiresContinuation: true, selected: selectedDescriptors.length,
+            ...(record.safeMode && { safeMode: true }) };
+        }
+        if (record.safeMode) {
+          publishNested(record, 'trust-needed');
+          return { status: 'trust-needed', root: nested.root, completed: 0,
+            selected: selectedDescriptors.length, safeMode: true };
+        }
+        return resumeNestedBuildImport({ manual: true });
       }
       folderOnly = true;
     }
@@ -1926,6 +2249,11 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           if (record.reason === 'model') return reviewPendingModel({ root: record.root });
           return resumePendingImport({ manual: true });
         }
+        const nestedRecord = await nestedPendingForWorkspace();
+        if (nestedRecord && (!argument || picked && same(picked, nestedRecord.root))) {
+          if (nestedRecord.reason === 'model') return reviewNestedBuildModel(nestedRecord);
+          return resumeNestedBuildImport({ manual: true });
+        }
         return await importProject(argument);
       } catch (error) {
         output?.appendLine('Project import: ' + error.message);
@@ -1934,7 +2262,13 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       }
     }),
     vscode.commands.registerCommand(REVIEW_PENDING_MODEL_COMMAND, async argument => {
-      try { return await reviewPendingModel(argument); }
+      try {
+        const nestedRecord = await nestedPendingForWorkspace();
+        if (nestedRecord && (!argument?.root || same(argument.root, nestedRecord.root))) {
+          return reviewNestedBuildModel(nestedRecord);
+        }
+        return await reviewPendingModel(argument);
+      }
       catch (error) {
         output?.appendLine('Project model review: ' + error.message);
         await window.showErrorMessage('Project model review: ' + error.message);
@@ -1975,6 +2309,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       output?.appendLine('Eclipse workspace import continuation: ' + error.message);
       void window.showErrorMessage('Eclipse workspace import continuation: ' + error.message);
     });
+    void resumeNestedBuildImport().catch(error => {
+      output?.appendLine('Nested project import continuation: ' + error.message);
+      void window.showErrorMessage('Nested project import continuation: ' + error.message);
+    });
   };
   if (vscode.workspace?.onDidGrantWorkspaceTrust) {
     subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(autoResumePending));
@@ -1983,10 +2321,22 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(autoResumePending));
   }
   const resumeTimer = autoResume ? setTimeout(autoResumePending, 0) : null;
-  if (onContinuationState) void pendingForWorkspace().then(record => publish(record)).catch(error =>
+  if (onContinuationState) void pendingForWorkspace().then(async record => {
+    if (record) publish(record);
+    else {
+      const nested = await nestedPendingForWorkspace();
+      if (nested) publishNested(nested, nested.reason === 'model' ? 'model-review' :
+        nested.reason === 'indeterminate' ? 'review-required' :
+          nested.reason === 'engine' ? 'setup-needed' :
+            nested.reason === 'discovery' ? 'not-discovered' :
+              nested.reason === 'source-indexed' ? 'source-indexed' :
+            nested.state === 'retry-required' ? 'retry-required' : undefined);
+      else publish(null);
+    }
+  }).catch(error =>
     output?.appendLine('Project import status: ' + error.message));
   return { openProject, importProject, projectFromExistingSources, resumePendingImport,
-    resumeEclipseWorkspaceImport,
+    resumeEclipseWorkspaceImport, resumeNestedBuildImport,
     reviewPendingModel, cancelPendingImport,
     sourceFallbackDetached,
     reviewSourceRoots, editSourceRoots, reviewProjectModules,
