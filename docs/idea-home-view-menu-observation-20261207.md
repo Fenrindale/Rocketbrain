@@ -28,6 +28,8 @@
 
 `Quick Switch Scheme`을 누르면 별도 중앙 팝업에 Theme, Editor Color Scheme, Code Style Scheme, Keymap, View Mode, Layout, Zoom이 숫자 1–7과 함께 이 순서로 나타난다. 메뉴 항목 자체에는 하위 메뉴 화살표가 없다. 항목 선택 후의 설정 결과는 아직 조사하지 않았다.
 
+후속 화면도 일부 눌러 확인했다. `Theme`은 중앙의 두 번째 숫자 목록을 열며 Islands Dark(선택), Islands Light, Islands Darcula, High Contrast, Dark, Light, Light with Light Header, Darcula, Get More Themes 순서다. `View Mode`는 Start Presentation Mode, Start Distraction Free Mode, Start Full Screen, Start Zen Mode, Compact Mode, Presentation Assistant의 여섯 항목을 별도 중앙 목록에 표시했다. `Zoom`은 70%, 80%, 90%, 100%(관찰 시 선택), 110%, 125%, 150%, 175%, 200% 목록을 중앙에 연다. 각 항목을 실제로 적용한 결과는 아직 판정하지 않는다. 빈 Home에서 `Keymap`과 `Layout`을 눌렀을 때는 후속 화면이 관찰되지 않아 동작을 판정하지 않는다.
+
 `Bidi Text Base Direction` 하위 메뉴는 Content Based(관찰 시 선택), Left to Right, Right to Left 순서다. 선택 후 편집기 입력 방향 변화는 아직 조사하지 않았다.
 
 빈 Home에서 `Recent Files`를 누르면 중앙의 넓은 팝업이 열린다. 위에는 `Recent Files` 제목과 `Show edited only` 체크박스(`Ctrl+E`), 왼쪽에는 Local History·Project(`Alt+1`)·Terminal(`Alt+F12`)·Notifications·Recent Locations(`Ctrl+Shift+E`) 순서의 이동 항목, 오른쪽에는 최근 파일이 없다는 빈 상태가 보였다. Code OSS의 일반 파일 선택기와 같은 화면이라고 가정하지 않는다.

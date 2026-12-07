@@ -711,9 +711,15 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.deepEqual(keys(id), ['shift+escape']);
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.homeRecentFiles')[2],
+    /rocketbrain\.homeFileMenu/, 'IntelliJ Home Ctrl+E uses its centered Recent Files popup');
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.homeRecentLocations')[2],
+    /rocketbrain\.homeFileMenu/, 'IntelliJ Home Ctrl+Shift+E uses its centered Recent Locations popup');
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
-  assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.recentFiles')[2], /workspaceFolderCount/,
-    'IntelliJ Home Ctrl+E remains reachable without an open project');
+  assert.match(source.find(row => row[1] === 'rocketbrain.recentFiles')[2],
+    /!rocketbrain\.homeFileMenu/, 'the project and Database keep their existing file picker');
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
     'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);

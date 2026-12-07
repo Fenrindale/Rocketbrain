@@ -1610,10 +1610,14 @@ test('Java Home View follows the observed menu hierarchy while preserving projec
   ]);
   assert.equal(homeView[10].command.id, 'rocketbrain.desktop.quickSwitchScheme',
     'the original Home Quick Switch Scheme is a direct command, not a submenu');
+  assert.equal(homeView[6].command.id, 'rocketbrain.desktop.homeRecentLocations');
+  assert.equal(homeView[7].command.id, 'rocketbrain.desktop.homeRecentFiles');
+  assert.equal(homeView[6].command.precondition, undefined,
+    'Home Recent Locations opens its own centered popup');
   assert.equal(homeView.find(item => item.title === 'Appearance').submenu.id,
     'RocketbrainHomeAppearanceMenu');
   const disabled = ['Quick Definition', 'Show Sibling Methods', 'Quick Type Definition',
-    'Show Bytecode', 'Recent Locations', 'Recently Changed Files', 'Recent Changes',
+    'Show Bytecode', 'Recently Changed Files', 'Recent Changes',
     'Reset Font Size in All Editors'];
   for (const title of disabled) {
     const item = homeView.find(row => row.command?.title === title);
@@ -1650,6 +1654,72 @@ test('Java Home View follows the observed menu hierarchy while preserving projec
     assert.equal(view.some(item => item.title === 'Bidi Text Base Direction'), false,
       'Home-only rows do not leak into other modes');
   }
+});
+
+test('Java Home opens centered Quick Switch and Recent popups while projects keep the file picker', async () => {
+  const home = createWorkbench('intellij', false, 0);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const popup = () => home.root.querySelector('.rb-home-popup-backdrop');
+  const options = element => descendants(element).filter(child => child.tag === 'button');
+
+  await home.commands.executeCommand('rocketbrain.desktop.quickSwitchScheme');
+  assert.equal(popup()?.children[0].attributes.get('role'), 'menu');
+  assert.equal(popup()?.children[0].attributes.get('aria-label'), 'Quick Switch Scheme');
+  const switchRows = options(popup());
+  assert.deepEqual(switchRows.map(row => row.textContent), [
+    '1  Theme', '2  Editor Color Scheme', '3  Code Style Scheme', '4  Keymap',
+    '5  View Mode', '6  Layout', '7  Zoom',
+  ]);
+  assert.deepEqual(switchRows.map(row => row.disabled), [false, true, true, false, false, false, true]);
+  assert.equal(switchRows[1].title, 'Editor Color Scheme',
+    'a clipped label remains available in the narrow original-sized popup');
+  popup().listeners.get('keydown')({ key: '7', preventDefault() {}, stopPropagation() {} });
+  assert.ok(popup(), 'an unsupported number does not open an unrelated command');
+  popup().listeners.get('keydown')({ key: '1', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.selectTheme'));
+
+  await home.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  const files = popup()?.children[0];
+  assert.equal(files?.attributes.get('aria-label'), 'Recent Files');
+  assert.equal(files?.attributes.get('role'), 'dialog');
+  assert.equal(descendants(files).find(element => element.className === 'rb-home-recent-empty')?.textContent,
+    'No recent files');
+  assert.equal(descendants(files).find(element => element.attributes.get('aria-label') === 'Show edited only')?.type,
+    'checkbox');
+  const links = options(files);
+  assert.deepEqual(links.map(link => link.children[0]?.textContent),
+    ['Local History', 'Project', 'Terminal', 'Notifications', 'Recent Locations']);
+  assert.ok(links.every(link => link.children[0]?.className === 'rb-home-recent-link-label'),
+    'each sidebar label has its own shrinkable one-line slot');
+  assert.equal(links.at(-1).children[1]?.textContent, 'Ctrl+Shift+E');
+  assert.equal(links[0].disabled, true, 'Local History stays visibly unavailable without its real view');
+  links.at(-1).click();
+  assert.equal(popup()?.children[0].attributes.get('aria-label'), 'Recent Locations');
+  assert.equal(descendants(popup()).find(element => element.className === 'rb-home-recent-empty')?.textContent,
+    'No matching items found.');
+  popup().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(popup(), undefined);
+
+  await home.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  assert.equal(popup()?.children[0].attributes.get('aria-label'), 'Recent Locations');
+  popup().listeners.get('click')({ target: popup() });
+  assert.equal(popup(), undefined, 'clicking outside closes the popup');
+
+  home.updateContext('workspaceFolderCount', 1);
+  await home.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.recentFiles'),
+    'project context delegates to the existing file picker');
+
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.rb-home-switch-popup\s*\{\s*width:\s*160px;\s*max-width:[^;]+;\s*min-width:\s*0/);
+  assert.match(css, /\.rb-home-switch-item\s*\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(css, /\.rb-home-recent-files\s*\{\s*width:\s*500px;\s*height:\s*350px/);
+  assert.match(css, /\.rb-home-recent-locations\s*\{\s*width:\s*700px;\s*height:\s*500px/);
+  assert.match(css, /\.rb-home-recent-link-label\s*\{[^}]*white-space:\s*nowrap/);
 });
 
 test('Home File entries use their own Main Menu customization without changing the project File menu', async () => {

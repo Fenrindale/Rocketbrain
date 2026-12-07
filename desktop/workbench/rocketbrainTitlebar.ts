@@ -932,8 +932,8 @@ const homeViewMenuItems: DesktopMenuItem[] = ([
 	{ group: '02_code', order: 3, command: { id: 'rocketbrain.java.showBytecode',
 		title: 'Show Bytecode', precondition: ContextKeyExpr.false() } },
 	{ group: '03_recent', order: 0, command: { id: 'rocketbrain.desktop.homeRecentLocations',
-		title: 'Recent Locations', precondition: ContextKeyExpr.false() } },
-	{ group: '03_recent', order: 1, command: { id: 'rocketbrain.recentFiles', title: 'Recent Files' } },
+		title: 'Recent Locations' } },
+	{ group: '03_recent', order: 1, command: { id: 'rocketbrain.desktop.homeRecentFiles', title: 'Recent Files' } },
 	{ group: '03_recent', order: 2, command: { id: 'rocketbrain.desktop.homeRecentlyChangedFiles',
 		title: 'Recently Changed Files', precondition: ContextKeyExpr.false() } },
 	{ group: '03_recent', order: 3, command: { id: 'rocketbrain.desktop.homeLocalHistoryRecentChanges',
@@ -2386,6 +2386,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchScheme', () => this.quickSwitchScheme()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchLayout', () => this.quickSwitchLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentFiles', () => this.openHomeRecentFiles()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentLocations', () => this.openHomeRecentLocations()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.captureCurrentLayout', () => this.captureCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refreshGitHeader', () => this.refreshHeaderWidgets()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
@@ -11699,12 +11701,160 @@ class RocketbrainWorkbench {
 	private async quickSwitchScheme(): Promise<void> {
 		await this.pending;
 		if (this.disposed) return;
+		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
+			this.openHomeQuickSwitchScheme();
+			return;
+		}
 		const mode = this.currentMode();
 		const chosen = await this.quickInput.pick([{ label: 'Layout', id: 'layout' },
 			{ label: 'View Mode', id: 'viewMode' }],
 			{ placeHolder: 'Quick Switch Scheme', ignoreFocusLost: true });
 		if (chosen?.id === 'layout' && this.currentMode() === mode) await this.quickSwitchLayout();
 		if (chosen?.id === 'viewMode' && this.currentMode() === mode) await this.quickSwitchViewMode();
+	}
+
+	private openHomeQuickSwitchScheme(): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-home-popup-backdrop');
+		const popup = this.element('div', 'rb-home-switch-popup');
+		popup.setAttribute('role', 'menu'); popup.setAttribute('aria-label', 'Quick Switch Scheme');
+		popup.tabIndex = -1;
+		const heading = this.element('div', 'rb-home-switch-heading'); heading.textContent = 'Switch';
+		popup.append(heading);
+		const choices: { label: string; run?: () => Promise<unknown> }[] = [
+			{ label: 'Theme', run: () => this.commands.executeCommand('workbench.action.selectTheme') },
+			{ label: 'Editor Color Scheme' },
+			{ label: 'Code Style Scheme' },
+			{ label: 'Keymap', run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) },
+			{ label: 'View Mode', run: () => this.quickSwitchViewMode() },
+			{ label: 'Layout', run: () => this.quickSwitchLayout() },
+			{ label: 'Zoom' },
+		];
+		const buttons = choices.map((choice, index) => {
+			const button = this.element('button', 'rb-home-switch-item'); button.type = 'button';
+			button.setAttribute('role', 'menuitem'); button.setAttribute('aria-keyshortcuts', String(index + 1));
+			button.textContent = `${index + 1}  ${choice.label}`;
+			button.title = choice.label;
+			button.disabled = !choice.run;
+			popup.append(button); return button;
+		});
+		let closed = false, selected = 0;
+		const close = () => {
+			if (closed) return;
+			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		const execute = (index: number) => {
+			const run = choices[index]?.run;
+			if (!run || closed) return;
+			close(); void Promise.resolve(run()).catch(error => this.notifications.error(error));
+		};
+		buttons.forEach((button, index) => button.addEventListener('click', () => execute(index)));
+		const select = (start: number, direction: 1 | -1) => {
+			for (let offset = 0; offset < buttons.length; offset++) {
+				const index = (start + offset * direction + buttons.length * 2) % buttons.length;
+				if (buttons[index].disabled) continue;
+				selected = index; buttons[index].focus(); return;
+			}
+		};
+		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
+		backdrop.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); event.stopPropagation();
+				const direction = event.key === 'ArrowDown' ? 1 : -1;
+				select(selected + direction, direction); return;
+			}
+			if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); execute(selected); return; }
+			const index = Number(event.key) - 1;
+			if (Number.isInteger(index) && index >= 0 && index < buttons.length) {
+				event.preventDefault(); event.stopPropagation(); execute(index);
+			}
+		});
+		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = close;
+		select(0, 1);
+	}
+
+	private openHomeRecentFiles(): void {
+		if (this.context.getContextKeyValue(homeFileMenuKey) !== true) {
+			void this.commands.executeCommand('rocketbrain.recentFiles').catch(error => this.notifications.error(error));
+			return;
+		}
+		this.openHomeRecentPopup('files');
+	}
+
+	private openHomeRecentLocations(): void {
+		if (this.context.getContextKeyValue(homeFileMenuKey) !== true) return;
+		this.openHomeRecentPopup('locations');
+	}
+
+	private openHomeRecentPopup(kind: 'files' | 'locations'): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const files = kind === 'files';
+		const backdrop = this.element('div', 'rb-home-popup-backdrop');
+		const popup = this.element('div', files ? 'rb-home-recent-popup rb-home-recent-files' :
+			'rb-home-recent-popup rb-home-recent-locations');
+		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-modal', 'true');
+		popup.setAttribute('aria-label', files ? 'Recent Files' : 'Recent Locations');
+		popup.tabIndex = -1;
+		const heading = this.element('div', 'rb-home-recent-heading');
+		const title = this.element('strong', 'rb-home-recent-title');
+		title.textContent = files ? 'Recent Files' : 'Recent Locations (0)';
+		const edited = this.element('label', 'rb-home-recent-edited');
+		const checkbox = this.element('input', ''); checkbox.type = 'checkbox';
+		checkbox.setAttribute('aria-label', 'Show edited only');
+		const label = this.element('span', ''); label.textContent = 'Show edited only';
+		const shortcut = this.element('span', 'rb-home-recent-shortcut');
+		shortcut.textContent = files ? 'Ctrl+E' : 'Ctrl+Shift+E';
+		edited.append(checkbox, label, shortcut); heading.append(title, edited);
+		const body = this.element('div', 'rb-home-recent-body');
+		const empty = this.element('div', 'rb-home-recent-empty');
+		empty.textContent = files ? 'No recent files' : 'No matching items found.';
+		let closed = false;
+		const close = () => {
+			if (closed) return;
+			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		if (files) {
+			const sidebar = this.element('div', 'rb-home-recent-sidebar');
+			const links: { label: string; shortcut?: string; run?: () => Promise<unknown> | void }[] = [
+				{ label: 'Local History' },
+				{ label: 'Project', shortcut: 'Alt+1', run: () => this.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow') },
+				{ label: 'Terminal', shortcut: 'Alt+F12', run: () => this.commands.executeCommand('workbench.action.terminal.toggleTerminal') },
+				{ label: 'Notifications', run: () => this.commands.executeCommand('notifications.showList') },
+				{ label: 'Recent Locations', shortcut: 'Ctrl+Shift+E', run: () => this.openHomeRecentLocations() },
+			];
+			for (const link of links) {
+				const button = this.element('button', 'rb-home-recent-link'); button.type = 'button';
+				button.setAttribute('aria-label', link.label);
+				button.title = link.label;
+				const linkLabel = this.element('span', 'rb-home-recent-link-label');
+				linkLabel.textContent = link.label; button.append(linkLabel);
+				if (link.shortcut) {
+					const hint = this.element('span', 'rb-home-recent-shortcut'); hint.textContent = link.shortcut;
+					button.append(hint);
+				}
+				button.disabled = !link.run;
+				button.addEventListener('click', () => {
+					if (!link.run) return;
+					close(); void Promise.resolve(link.run()).catch(error => this.notifications.error(error));
+				});
+				sidebar.append(button);
+			}
+			body.append(sidebar, empty);
+		} else body.append(empty);
+		popup.append(heading, body); backdrop.append(popup); this.root.append(backdrop);
+		this.closeDialog = close;
+		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
+		backdrop.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+		});
+		popup.focus();
 	}
 
 	private async quickSwitchLayout(): Promise<void> {
