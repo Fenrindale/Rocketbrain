@@ -10665,6 +10665,7 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
   assert.equal(dialog().classList.contains('rb-remote-home'), true);
   assert.deepEqual(dialog().querySelector('.rb-remote-tabs').children.map(button => button.textContent),
     ['SSH', 'WSL', 'Dev Container', 'Link']);
+  assert.equal(part('rb-remote-support'), undefined, 'the first screen has no implementation note below its actions');
   const host = part('rb-remote-input');
   host.value = 'unknown@host'; host.listeners.get('input')(); inside('Connect').click();
   assert.match(part('rb-remote-status').textContent, /profile/);
@@ -10683,18 +10684,21 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
 
   await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
   inside('WSL').click();
+  assert.equal(part('rb-remote-support'), undefined);
   assert.equal(inside('New Project').disabled, true);
   inside('Open…').click(); await flush();
   assert.deepEqual(calls[1], ['wsl']);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
   inside('Dev Container').click();
+  assert.equal(part('rb-remote-support'), undefined);
   assert.equal(inside('New Dev Container').disabled, true);
   inside('Open…').click(); await flush();
   assert.deepEqual(calls[2], ['local-project']);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
   inside('Link').click();
+  assert.equal(part('rb-remote-support'), undefined);
   assert.equal(inside('Connect').disabled, true);
   inside('Close').click();
   assert.equal(dialog(), undefined);

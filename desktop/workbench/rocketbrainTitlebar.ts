@@ -6432,8 +6432,6 @@ class RocketbrainWorkbench {
 				}
 				if (!profiles.length) list.append(text('p', 'rb-remote-description', 'No configured SSH hosts.'));
 				content.append(list, action('Connect', connectSsh));
-				content.append(text('p', 'rb-remote-support',
-					'SSH connections use configured project roots and verified host keys. Add profiles in Settings before connecting.'));
 			} else if (active === 'wsl') {
 				content.append(text('p', 'rb-remote-banner',
 					'Projects open in your Linux distribution by default. Configure advanced behavior in Settings.'));
@@ -6443,8 +6441,7 @@ class RocketbrainWorkbench {
 				actions.append(action('New Project', () => {}, true), action('Open…', () => run('rocketbrain.wsl.openProject', true)));
 				empty.append(text('p', 'rb-remote-empty-icon', '🐧'),
 					text('p', '', 'Open a project in a WSL instance'), actions);
-				content.append(empty, text('p', 'rb-remote-support',
-					'New WSL project creation and recent WSL projects are not available yet.'));
+				content.append(empty);
 			} else if (active === 'container') {
 				content.append(text('p', 'rb-remote-banner',
 					'Dev Container projects open through the local project chooser.'));
@@ -6452,17 +6449,14 @@ class RocketbrainWorkbench {
 				heading.append(text('h3', '', 'Dev Containers'),
 					action('New Dev Container', () => {}, true),
 					action('Open…', () => run('rocketbrain.java.openProject')));
-				content.append(heading, text('p', 'rb-remote-container-list', 'No managed Dev Containers for this project.'),
-					text('p', 'rb-remote-support',
-					'Open a local project with a Dev Container configuration, then inspect and start its managed container. Direct remote opening is not available yet.'));
+				content.append(heading, text('p', 'rb-remote-container-list', 'No managed Dev Containers for this project.'));
 			} else {
 				content.append(text('h3', 'rb-remote-section', 'Connect to running IDE'),
 					text('p', 'rb-remote-description', 'Connect to a running IDE backend through an HTTP or Gateway link.'));
 				const row = this.element('div', 'rb-remote-address-row');
 				const input = this.element('input', 'rb-remote-input');
 				input.type = 'url'; input.placeholder = 'Enter URL'; input.setAttribute('aria-label', 'Remote IDE URL');
-				row.append(input, action('Connect', () => {}, true)); content.append(row,
-					text('p', 'rb-remote-support', 'Gateway link connections are not available yet.'));
+				row.append(input, action('Connect', () => {}, true)); content.append(row);
 			}
 		};
 		closeButton.addEventListener('click', finish); dismiss.addEventListener('click', finish);
