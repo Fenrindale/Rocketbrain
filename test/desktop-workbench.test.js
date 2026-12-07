@@ -10562,8 +10562,8 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, false);
   assert.equal(homeEditor.hidden, false);
   assert.equal(workbench.databaseHomeEditor.hidden, true);
-  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 468,
-    'Empty Java Home gets the wider reference-style project pane');
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 625,
+    'Empty Java Home keeps the project/editor divider at the observed position');
   assert.equal(workbench.header.children[2].hidden, true, 'Run configuration is absent before a project opens');
   assert.equal(workbench.header.children[4].hidden, true, 'Run actions are absent before a project opens');
   assert.equal(workbench.button('Home').attributes.get('aria-label'), 'Home');
@@ -10634,6 +10634,37 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
   assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 440);
+});
+
+test('Java Home divider stays in the observed position across window sizes and respects View resizing', async () => {
+  for (const workbenchWidth of [1456, 1936]) {
+    const home = createWorkbench('intellij', false, 0, [], { workbenchWidth });
+    await flush();
+    assert.equal(home.homeSidebar.hidden, false);
+    assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 625,
+      `Home pane width at ${workbenchWidth}px`);
+    home.updateContext('workspaceFolderCount', 1);
+    assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 440,
+      'opening a project restores its project tool window width');
+  }
+
+  const narrowHome = createWorkbench('intellij', false, 0, [], { workbenchWidth: 960 });
+  await flush();
+  assert.equal(narrowHome.partSizes.get('workbench.parts.sidebar').width, 540,
+    'a narrow Home leaves room for the editor');
+
+  const customized = createWorkbench('intellij', false, 1, [], { workbenchWidth: 1456 });
+  await flush();
+  customized.partSizes.set('workbench.parts.sidebar', { width: 510, height: 800 });
+  customized.button('Database Mode').click();
+  await flush();
+  customized.button('Java Mode').click();
+  await flush();
+  assert.equal(customized.partSizes.get('workbench.parts.sidebar').width, 510);
+  customized.updateContext('workspaceFolderCount', 0);
+  assert.equal(customized.homeSidebar.hidden, false);
+  assert.equal(customized.partSizes.get('workbench.parts.sidebar').width, 510,
+    'Home honors a width saved through View customization');
 });
 
 test('Home and File open the observed remote dialog, and configured SSH and WSL actions reach their backends', async () => {

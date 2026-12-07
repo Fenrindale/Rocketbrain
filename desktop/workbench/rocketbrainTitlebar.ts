@@ -8258,7 +8258,10 @@ class RocketbrainWorkbench {
 		if (visible && this.homeSidebarAdjustedWidth === undefined &&
 			this.layoutPreferences.get('java') !== 'custom' && this.layout.isVisible(Parts.SIDEBAR_PART)) {
 			const size = this.layout.getSize(Parts.SIDEBAR_PART);
-			const width = Math.max(280, Math.min(560, Math.round(this.root.getBoundingClientRect().width * 0.325)));
+			// IDEA Home keeps the project/editor divider near x=680 at both
+			// 1456px and 1936px window widths. Leave room for the editor on
+			// smaller windows; explicit View layouts bypass this default.
+			const width = Math.max(280, Math.min(625, Math.round(this.root.getBoundingClientRect().width - 420)));
 			if (Math.abs(size.width - width) > 2) {
 				this.homeSidebarRestoreWidth = this.defaultSideBarWidth('java');
 				this.homeSidebarAdjustedWidth = width;
