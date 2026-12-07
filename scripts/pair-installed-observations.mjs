@@ -167,7 +167,7 @@ function load(file, channel) {
         input.recoveryEventsSent !== input.recoveryEventsExpected) {
       throw Error('Click input was not fully dispatched on its exact target.');
     }
-    if (beforeState.capturedAtUtc !== data.beforeCapturedAtUtc ||
+    if (!sameUtcInstant(beforeState.capturedAtUtc, data.beforeCapturedAtUtc) ||
         beforeState.pid !== input.expectedPid ||
         beforeState.hwnd !== input.expectedWindowHandle ||
         !same(beforeState.beforeWindow, data.beforeWindow)) {

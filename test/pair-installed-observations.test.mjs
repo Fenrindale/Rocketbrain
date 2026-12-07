@@ -247,6 +247,23 @@ test('Ctrl+click pair accepts only equivalent full-resolution UTC spellings', t 
   assert.match(altered.stderr, /sealed prior Control hover link/);
 });
 
+test('Ctrl+click pair compares sealed Before capture timestamps as instants', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const slot = item.slots[0];
+  slot.clickManifest.beforeCapturedAtUtc =
+    slot.clickManifest.beforeCapturedAtUtc.replace(/(\.\d{3})Z$/, '$10000Z');
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  assert.equal(item.run().status, 0);
+  fs.rmSync(path.join(item.folder, 'linked-pair.json'));
+  slot.clickManifest.beforeCapturedAtUtc =
+    slot.clickManifest.beforeCapturedAtUtc.replace(/0Z$/, '1Z');
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  const altered = item.run();
+  assert.notEqual(altered.status, 0);
+  assert.match(altered.stderr, /Click Before state differs/);
+});
+
 test('Ctrl+click pair rejects an absent prior hover', t => {
   const item = linkedFixture();
   t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
