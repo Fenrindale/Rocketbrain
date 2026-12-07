@@ -9,7 +9,7 @@
 - Control 호버 watchdog은 합성 임대에서 제한 시간 도달·상태 파일 생성을 확인했다. 이 시험은 `-SelfTest`로 키 입력 없이 수행했다. 실제 Control 유지·화면 촬영·Craft 읽기 성공은 설치본에서 아직 확인하지 않았다.
 - 캡처 명령은 합성 요청의 문법과 인터롭 컴파일만 확인했다. 실제 제품의 픽셀과 팝업 캡처는 아직 확인하지 않았다.
 - 쌍 결합기는 합성 파일의 동일 fixture 결합, 바뀐 사진·불완전한 입력·다른 viewport 거부, `unreviewed` 출력만 확인했다.
-- 2026-12-07 격리 IntelliJ IDEA 2026.3의 공개 Java 표본에서 프로젝트 트리 확장, 파일 열기, Project Structure·SDK 목록, `greet` 메서드 Ctrl 호버와 Ctrl+클릭 선언 이동을 실제 입력으로 관찰했다. [원본 관찰 기록](java-navigation-paired-review.md)을 참조한다. 프로젝트 JDK가 없는 상태에서도 로컬 선언 이동은 동작했다. Rocketbrain 설치본 입력과 원본·설치본 동일 조건 수락은 **0건**이다. 합성 시험은 설치본 증거로 기록하지 않는다.
+- 2026-12-07 격리 IntelliJ IDEA 2026.3의 공개 Java 표본에서 프로젝트 트리 확장, 파일 열기, Project Structure·SDK 목록, `greet` 메서드 Ctrl 호버와 Ctrl+클릭 선언 이동을 실제 입력으로 관찰했다. [원본 관찰 기록](java-navigation-paired-review.md)을 참조한다. 프로젝트 JDK가 없는 상태에서도 로컬 선언 이동은 동작했다. 이후 Rocketbrain 0.152.7 격리 설치본의 재사용 프로필에서 Ctrl+B·Ctrl 호버·Ctrl+클릭 선언 이동을 확인했고, 0.152.8 격리 설치본의 새 프로필에서도 JDK 25와 JDT LS를 화면에서 설치한 뒤 Ctrl 호버·Ctrl+클릭으로 `Greeter.java` 4행에 도달했다. [설치본 관찰 기록](java-navigation-paired-review.md)에 입력 거부와 재시도도 남겼다. 원본·설치본 동일 조건 쌍 수락은 **0건**이다.
 
 ## 실행 조건
 

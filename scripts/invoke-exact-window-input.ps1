@@ -223,9 +223,9 @@ public static class ExactObservationInput {
     }
     public static bool OtherInputDown() {
         for (int key=1; key<=0xFE; key++)
-            // VK_HANGUL can remain reported as active for the Korean IME mode.
-            // It is not a held modifier or mouse button in this observation.
-            if (key != 0x15 && (GetAsyncKeyState(key) & 0x8000) != 0) return true;
+            // VK_HANGUL and VK_HANJA can remain reported as active by the Korean IME.
+            // Neither indicates a held modifier or mouse button in this observation.
+            if (key != 0x15 && key != 0x19 && (GetAsyncKeyState(key) & 0x8000) != 0) return true;
         return false;
     }
     public static bool ControlDown() { return (GetAsyncKeyState(0x11) & 0x8000)!=0; }

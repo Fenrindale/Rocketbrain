@@ -9,6 +9,9 @@ const liveOnly = new Set(['db-authoring-grants.test.js']);
 const files = fs.readdirSync(path.join(root, 'test'))
   .filter(name => name.endsWith('.test.js') && !name.endsWith('.integration.test.js') && !liveOnly.has(name))
   .sort().map(name => 'test/' + name);
+// Project import lives alongside its implementation; keep the Enterprise
+// clone-to-Java model path in the public offline gate.
+files.push('src/java/project-import.test.js');
 if (!files.length) throw Error('No offline source tests were selected.');
 console.log(`Running ${files.length} offline test files; real-server integration files are excluded.`);
 console.log('Tests requiring explicitly configured Java, browser or native extension runtimes may skip.');

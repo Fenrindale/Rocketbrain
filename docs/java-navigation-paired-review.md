@@ -164,3 +164,34 @@ This establishes one successful installed run and clears the previously
 observed missing Ctrl+B command in that profile. It does not explain the
 0.152.6 19,871 ms delay or establish cold-profile and enterprise-project
 coverage. The screen pair remains unaccepted for the broader UI contract.
+
+## Rocketbrain 0.152.8 fresh-profile installed navigation
+
+The isolated 0.152.8 installation opened a new disposable user-data profile
+and a copy of the same public Maven source fixture. The first window displayed
+Import Settings; Skip Import opened the project. A first sample copy included
+Eclipse metadata and correctly asked for explicit Eclipse review, so the
+navigation run used a Maven-only copy of the public `pom.xml` and `src` tree.
+The Project window initially entered Restricted Mode. The on-screen Trust
+action opened Java Setup. Its managed-engine button downloaded and installed
+Temurin JDK 25.0.5.1, Eclipse JDT LS 1.63.0 and the loopback debugger in the
+disposable profile. Java Setup then reported `Java is ready`.
+
+In that **same new profile**, the Project tree expanded through
+`src/main/java/dev/rocketbrain`; Enter on `App.java` opened the editor.
+Holding Ctrl on the `greet` call underlined it and displayed a `Greeter`
+preview with `public String greet(String name)`. The first follow-up click was
+refused because the pointer was no longer at the sealed hover point. A second
+hover lost the exact target while its popup appeared and was recorded as
+`unknown`. After moving the pointer away, a new guarded hover completed; a
+separately guarded Ctrl+click on that same point opened `Greeter.java` at line
+4, with the `greet(String name)` declaration selected. The private records
+are `rb-01528-cold-initial-001`, `rb-01528-engine-start-001`,
+`rb-01528-engine-ready-001`, `rb-01528-open-app-enter-001`,
+`rb-01528-greet-hover-001`, `rb-01528-greet-hover-002` (unknown),
+`rb-01528-greet-hover-003`, and `rb-01528-greet-click-002`.
+
+This establishes a first-run installed Ctrl+click success on one public local
+Maven project. The earlier 0.152.6 delayed result is still unexplained. This
+run did not exercise an Enterprise clone or accept an original/installed
+same-viewport pair; the broader P0 UI gate remains open.
