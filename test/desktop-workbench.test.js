@@ -1456,6 +1456,9 @@ test('Java Home starts with compact title and hamburger opens the native File me
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
   assert.match(css, /rb-home-title-controls\s*\{[^}]*-webkit-app-region:\s*no-drag/,
     'the native titlebar must deliver clicks to the Home hamburger');
+  assert.match(css, /rb-home-menu-expanded[\s\S]*?\.menubar\s*\{\s*margin-inline-start:\s*34px;/,
+    'the expanded File entry must cover the original Home hamburger pointer position');
+  assert.match(css, /rb-home-menu-expanded[\s\S]*?\.menubar-menu-button:first-child\s*\{\s*min-width:\s*48px;/);
   menuButton.click(); await flush();
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), true);
   assert.equal(opens, 1, 'the hamburger opens the existing File menu');

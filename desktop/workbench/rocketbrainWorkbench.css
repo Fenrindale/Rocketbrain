@@ -710,6 +710,12 @@
 .monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
 	.part.titlebar > .titlebar-container > .titlebar-left .rb-home-title-controls { display: none; }
 
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar { margin-inline-start: 34px; }
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar-menu-button:first-child { min-width: 48px; }
+
 .monaco-workbench.rb-workbench:is(.rb-main-menu-merge, .rb-main-menu-above)
 	.part.titlebar > .titlebar-container > .titlebar-left .menubar {
 	width: max-content;
