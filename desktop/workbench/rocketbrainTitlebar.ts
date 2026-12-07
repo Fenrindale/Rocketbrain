@@ -11625,7 +11625,7 @@ class RocketbrainWorkbench {
 
 	private async arrange(mode: WorkspaceMode, forceDefault = false): Promise<void> {
 		this.applySideToolWindowBars(mode);
-		const firstJavaLayout = !forceDefault && !this.appliedMode && !this.layoutPreferences.has(mode) && mode === 'java';
+		const firstJavaLayout = !forceDefault && !this.appliedMode && this.layoutPreferences.get(mode) !== 'custom' && mode === 'java';
 		if (!forceDefault && !this.appliedMode && this.layoutPreferences.get(mode) !== 'custom' && !firstJavaLayout
 			&& !(mode === 'java' && this.legacyJavaDefaultWidth)) {
 			const sidebar = this.views.getVisibleViewContainer(ViewContainerLocation.Sidebar)?.id;

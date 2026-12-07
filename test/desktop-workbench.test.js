@@ -6483,6 +6483,32 @@ test('a pre-right-rail default Java profile migrates Database Explorer without c
   assert.equal(customStorage.get('rocketbrain.workbench.layout.java'), 'custom');
 });
 
+test('a reopened Java default hides a Code OSS-restored Database pane while preserving user-opened panes', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.layout.java', 'default']]);
+  const restored = [
+    [0, 'workbench.view.extension.rocketbrain'],
+    [2, 'workbench.view.extension.rocketbrain-database'],
+  ];
+  const defaultJava = createWorkbench('intellij', false, 1, restored, { profileStorage });
+  await flush();
+  assert.equal(defaultJava.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(defaultJava.visible.has(2), false, 'the default IDEA right rail starts collapsed');
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'default');
+  defaultJava.button('Database Mode').click(); await flush();
+  assert.equal(defaultJava.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(defaultJava.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+
+  const chosenJava = createWorkbench('intellij');
+  await flush();
+  chosenJava.button('Database Explorer').click(); await flush();
+  assert.equal(chosenJava.profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
+  const reopened = createWorkbench('intellij', false, 1, restored,
+    { profileStorage: chosenJava.profileStorage });
+  await flush();
+  assert.equal(reopened.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(reopened.profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
+});
+
 test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layout across modes and restart', async () => {
   const workbench = createWorkbench('datagrip', false, 1, [], { workbenchWidth: 1366 });
   const { button, partSizes, profileStorage, visible } = workbench;
