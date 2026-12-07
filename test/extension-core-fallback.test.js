@@ -53,10 +53,15 @@ test('extension keeps Java activation and mode available after database initiali
 
 test('invalid global database settings do not stop Java or project database startup', async () => {
   const events = [];
+  const registeredCommands = new Map();
   const java = { setWorkspaceMode(mode) { events.push(`mode:${mode}`); }, dispose() {} };
   const output = { appendLine(value) { events.push(value); }, dispose() {} };
   const disposable = () => ({ dispose() {} });
-  const vscode = { window: {
+  const vscode = { commands: { registerCommand(id, handler) {
+    registeredCommands.set(id, handler);
+    events.push('registered:' + id);
+    return disposable();
+  } }, window: {
     createOutputChannel: () => output,
     showWarningMessage: value => { events.push(value); },
     showErrorMessage: value => { events.push(value); }
@@ -64,6 +69,7 @@ test('invalid global database settings do not stop Java or project database star
   const imports = new Map([
     ['vscode', vscode],
     ['./navigation', {}],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => 'navigated' }],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
@@ -104,6 +110,9 @@ test('invalid global database settings do not stop Java or project database star
   } };
   const api = await module.exports.activate(context);
   assert.equal(api.java, java);
+  assert.ok(events.indexOf('registered:rocketbrain.goToDeclarationOrUsages') <
+    events.indexOf('project-database'));
+  assert.equal(await registeredCommands.get('rocketbrain.goToDeclarationOrUsages')(), 'navigated');
   assert.ok(events.some(value => value.includes('Global database settings could not load')));
   assert.ok(events.some(value => value.includes('Java and project database tools remain available')));
   assert.deepEqual(events.filter(value =>
@@ -120,11 +129,13 @@ test('desktop startup keeps Java and database active without registering Agent S
   const database = { dispose() {} };
   const disposable = () => ({ dispose() {} });
   const output = { appendLine(value) { events.push(value); }, dispose() {} };
-  const vscode = { window: { createOutputChannel: () => output,
+  const vscode = { commands: { registerCommand: () => disposable() },
+    window: { createOutputChannel: () => output,
     showWarningMessage: value => { events.push(value); },
     showErrorMessage: value => { events.push(value); } } };
   const imports = new Map([
     ['vscode', vscode], ['./navigation', {}],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],

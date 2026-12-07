@@ -446,6 +446,13 @@ test('Search Everywhere direct action key has an activatable extension command',
   assert.match(action?.[2] ?? '', /!inQuickOpen.*!terminalFocus/);
 });
 
+test('Ctrl+B declaration route activates before other extension tools finish loading', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.goToDeclarationOrUsages'));
+  assert.ok(manifest.contributes.commands.some(row =>
+    row.command === 'rocketbrain.goToDeclarationOrUsages'));
+});
+
 test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps Generate', () => {
   const bindings = evaluateProfile(false);
   const explorer = bindings.find(row => row[0] === 'alt+insert' &&

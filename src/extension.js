@@ -10,6 +10,11 @@ const { SchemaTree } = require('./db/database-explorer-tree');
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  // Keep the editor navigation key available even if a database tool fails
+  // before the broader navigation workbench can finish registering.
+  if (desktop) context.subscriptions.push(vscode.commands.registerCommand(
+    'rocketbrain.goToDeclarationOrUsages',
+    require('./declaration-or-usages').createDeclarationOrUsages(vscode)));
   if (desktop) {
     const cache = await require('./java/cache-invalidation').applyPendingCacheInvalidation(context, vscode);
     if (cache.status === 'completed') {
@@ -195,7 +200,7 @@ async function activate(context) {
   context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()),
-    getMode: () => workspaceMode, desktop
+    getMode: () => workspaceMode, desktop, declarationCommandRegistered: desktop
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),

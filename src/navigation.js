@@ -32,7 +32,7 @@ function databaseKindCommand(value) {
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
 function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false,
-  getMode = () => undefined, desktop = false } = {}) {
+  getMode = () => undefined, desktop = false, declarationCommandRegistered = false } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
   let historyTask = Promise.resolve();
@@ -511,8 +511,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   ];
   if (desktop) {
     registrations.push(vscode.commands.registerCommand('rocketbrain.findAction', () =>
-      vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' })),
-    vscode.commands.registerCommand('rocketbrain.goToDeclarationOrUsages', createDeclarationOrUsages(vscode, () => !disposed)));
+      vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' })));
+    if (!declarationCommandRegistered) registrations.push(vscode.commands.registerCommand(
+      'rocketbrain.goToDeclarationOrUsages', createDeclarationOrUsages(vscode, () => !disposed)));
   }
 
   const subscription = vscode.Disposable.from(...registrations, {

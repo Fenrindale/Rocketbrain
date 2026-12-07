@@ -24,6 +24,7 @@
     "onCommand:rocketbrain.db.notifications.open",
     "onCommand:rocketbrain.searchEverywhere",
     "onCommand:rocketbrain.findAction",
+    "onCommand:rocketbrain.goToDeclarationOrUsages",
     "onCommand:rocketbrain.project.revealUri",
     "onCommand:rocketbrain.project.openLibraryEntry",
     "onCommand:rocketbrain.project.optionState",
@@ -823,6 +824,7 @@
         "icon": "$(search)"
       },
       { "command": "rocketbrain.findAction", "title": "Find Action", "category": "Navigate" },
+      { "command": "rocketbrain.goToDeclarationOrUsages", "title": "Go to Declaration or Usages", "category": "Navigate" },
       { "command": "rocketbrain.contextActions", "title": "Context Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.contextActions.results", "title": "Query Result Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.keyboardProfile", "title": "Keyboard Profile", "category": "Rocketbrain" },
