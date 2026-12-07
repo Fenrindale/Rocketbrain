@@ -86,6 +86,31 @@ test('managed batch stops on parameter cancellation and server failure; changed 
     assert.equal(await shell.run('rocketbrain.runQuery'), undefined);
     assert.equal(dialogOpens, 3, 'the stale confirmed value must not remain cached after the prior refusal');
     assert.equal(api.results().length, 1, 'neither refusal may run parameterized SQL');
+
+    select('SELECT :rb_mode_probe AS value;');
+    editor.selection = { isEmpty: true, start: 5, end: 5, active: 5 };
+    const displays = [];
+    shell.vscode.commands.registerCommand('rocketbrain.desktop.parametersDialog', async request => {
+      assert.equal(request.purpose, 'execute');
+      const pending = await shell.run('rocketbrain.sql.inspectParameters', request);
+      displays.push(pending.rows[0].displayValue);
+      if (displays.length === 2) {
+        await shell.run('rocketbrain.sql.cancelParameters', { reviewId: pending.reviewId });
+        return false;
+      }
+      if (displays.length === 1) await shell.run('rocketbrain.sql.setParameterValue',
+        { reviewId: pending.reviewId, key: 'rb_mode_probe', value: '42' });
+      await shell.run('rocketbrain.sql.confirmParameters', { reviewId: pending.reviewId });
+      return true;
+    });
+    const firstId = await shell.run('rocketbrain.runQuery');
+    assert.deepEqual(api.results().find(row => row.id === firstId)?.result?.rows, [['42']]);
+    const countAfterFirst = api.results().length;
+    assert.equal(await shell.run('rocketbrain.runQuery'), undefined);
+    assert.equal(api.results().length, countAfterFirst, 'Close must not run the SQL');
+    const repeatedId = await shell.run('rocketbrain.runQuery');
+    assert.deepEqual(api.results().find(row => row.id === repeatedId)?.result?.rows, [['42']]);
+    assert.deepEqual(displays, ['<null>', '42', '42']);
   } finally {
     MysqlService.prototype.observeSqlExecutionContext = originalObserve;
     await api?.dispose();

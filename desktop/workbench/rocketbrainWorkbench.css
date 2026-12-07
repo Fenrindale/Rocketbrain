@@ -4424,3 +4424,5 @@
 .rb-sql-parameters-status { flex: 1; color: var(--vscode-errorForeground); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rb-sql-parameters-ok { min-width: 72px; height: 27px; border: 0; border-radius: 4px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); cursor: pointer; }
 .rb-sql-parameters-ok:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+.rb-sql-parameters-dismiss { min-width: 72px; height: 27px; border: 1px solid var(--vscode-button-secondaryBackground); border-radius: 4px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); cursor: pointer; }
+.rb-sql-parameters-dismiss:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }

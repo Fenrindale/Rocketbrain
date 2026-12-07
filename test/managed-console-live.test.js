@@ -94,6 +94,10 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           const boundResult = shell.api.results().find(row => row.id === boundId);
           assert.deepEqual(boundResult?.result?.rows, [['bound-' + engine]],
             boundResult?.error || 'The reviewed parameter value was not bound to the owned server.');
+          const retainedReview = await shell.run('rocketbrain.sql.inspectParameters', address);
+          assert.deepEqual(retainedReview.rows.map(row => row.displayValue), ['bound-' + engine],
+            'the next execution review must show the last confirmed value');
+          await shell.run('rocketbrain.sql.cancelParameters', { reviewId: retainedReview.reviewId });
           document.text = 'SELECT DATABASE() AS current_schema;\n';
           document.version++;
           const auto = await shell.run('rocketbrain.consoleToolbar.transactionState');

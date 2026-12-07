@@ -2538,7 +2538,7 @@ class RocketbrainWorkbench {
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.parametersDialog',
-			(_, request?: URI | { resource: URI; sql?: string }) =>
+			(_, request?: URI | { resource: URI; sql?: string; purpose?: 'execute' }) =>
 				this.sqlConsoleToolbarController?.showParameters(request) ?? Promise.resolve(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));

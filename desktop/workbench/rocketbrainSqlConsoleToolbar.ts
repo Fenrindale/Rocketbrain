@@ -14,7 +14,9 @@ interface SqlConsoleToolbarOptions {
 
 interface SqlConsoleParameterRow { key: string; name: string; statementKind: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
-type SqlConsoleParameterRequest = { toString(): string } | { resource: { toString(): string }; sql?: string };
+type SqlConsoleParameterRequest = { toString(): string } | {
+	resource: { toString(): string }; sql?: string; purpose?: 'execute'
+};
 
 export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>; dispose(): void
@@ -118,6 +120,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			options.context('isWorkspaceTrusted') !== true) return false;
 		closeMenu?.();
 		const resource = request && 'resource' in request ? request.resource : request ?? options.activeResource();
+		const executeOnConfirm = Boolean(request && 'purpose' in request && request.purpose === 'execute');
 		const resourceKey = resource?.toString();
 		if (!resourceKey) return false;
 		const review = await options.execute<SqlConsoleParameterReview | null>('rocketbrain.sql.inspectParameters', request ?? resource);
@@ -180,7 +183,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const footer = element('div', 'rb-sql-parameters-footer');
 		const status = element('span', 'rb-sql-parameters-status'); status.setAttribute('role', 'status');
 		const ok = element<HTMLButtonElement>('button', 'rb-sql-parameters-ok');
-		ok.type = 'button'; ok.textContent = 'OK'; footer.append(status, ok);
+		ok.type = 'button'; ok.textContent = executeOnConfirm ? 'Execute' : 'OK'; footer.append(status, ok);
+		const dismiss = executeOnConfirm ? element<HTMLButtonElement>('button', 'rb-sql-parameters-dismiss') : undefined;
+		if (dismiss) { dismiss.type = 'button'; dismiss.textContent = 'Close'; footer.append(dismiss); }
 		dialog.append(header, list, footer); backdrop.append(dialog); root.append(backdrop);
 		return new Promise<boolean>(resolve => {
 			let completed = false, busy = false;
@@ -203,6 +208,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); event.stopPropagation(); ok.click(); }
 			};
 			close.addEventListener('click', cancel);
+			dismiss?.addEventListener('click', cancel);
 			backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) cancel(); });
 			ok.addEventListener('click', () => {
 				if (completed || busy) return;

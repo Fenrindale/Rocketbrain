@@ -1251,40 +1251,32 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const parameterRows = scanSqlConsoleParameters(sql, { sqlMode: parseContext.sqlMode }).rows;
       if (parameterRows.length) {
         const source = parameterSource({ document }, sql);
-        const matches = entry => entry && entry.expiresAt > Date.now() &&
-          entry.source.version === source.version && entry.source.text === source.text &&
-          sameExplainTarget(entry.source.target, source.target) &&
-          JSON.stringify(entry.sqlMode) === JSON.stringify(parseContext.sqlMode);
-        let entry = parameterValues.get(source.uri);
-        if (!matches(entry)) {
-          parameterValues.delete(source.uri);
-          if (!desktop || !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog',
-            { resource: document.uri, sql })) return;
-          entry = parameterValues.get(source.uri);
+        let entry = matchingParameterValues(source, parseContext.sqlMode);
+        if (desktop) {
+          if (!await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog',
+            { resource: document.uri, sql, purpose: 'execute' })) return;
+          entry = matchingParameterValues(source, parseContext.sqlMode);
         }
-        if (!matches(entry)) {
-          parameterValues.delete(source.uri);
+        if (!entry) {
+          if (!desktop) return;
           throw Error('The SQL parameters or connection changed. Review the values again.');
         }
-        try {
-          const observed = await db.observeSqlExecutionContext(binding.id);
-          if (document.isClosed || document.version !== documentVersion ||
-              !sameExplainTarget(source.target, captureExplainTarget(document)) ||
-              observed.connectionId !== source.target.connectionId ||
-              JSON.stringify(observed.sqlMode) !== JSON.stringify(entry.sqlMode)) {
-            throw Error('The SQL document or connection changed while reviewing parameters. Run it again.');
-          }
-          const script = require('./db/sql-script');
-          const bound = script.bindScript(script.analyzeScript(sql,
-            { sqlMode: observed.sqlMode, readOnly: session.readOnly }), entry.parameters);
-          if (bound.statements.length !== 1) throw Error('Run multiple parameterized statements through the reviewed SQL script flow.');
-          executionSql = bound.statements[0].preparedSql;
-          executionValues = bound.statements[0].values;
-          parameterExecutionContext = { expectedSqlMode: [...observed.sqlMode],
-            expectedConnectionId: observed.connectionId };
-        } finally {
+        const observed = await db.observeSqlExecutionContext(binding.id);
+        if (document.isClosed || document.version !== documentVersion ||
+            !sameExplainTarget(source.target, captureExplainTarget(document)) ||
+            observed.connectionId !== source.target.connectionId ||
+            JSON.stringify(observed.sqlMode) !== JSON.stringify(entry.sqlMode)) {
           parameterValues.delete(source.uri);
+          throw Error('The SQL document or connection changed while reviewing parameters. Run it again.');
         }
+        const script = require('./db/sql-script');
+        const bound = script.bindScript(script.analyzeScript(sql,
+          { sqlMode: observed.sqlMode, readOnly: session.readOnly }), entry.parameters);
+        if (bound.statements.length !== 1) throw Error('Run multiple parameterized statements through the reviewed SQL script flow.');
+        executionSql = bound.statements[0].preparedSql;
+        executionValues = bound.statements[0].values;
+        parameterExecutionContext = { expectedSqlMode: [...observed.sqlMode],
+          expectedConnectionId: observed.connectionId };
       } else {
         parameterValues.delete(document.uri.toString());
       }
@@ -1409,6 +1401,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (target.kind !== 'profile') throw Error('Reconnect the managed SQL console before viewing parameters.');
     return { uri: document.uri.toString(), version: document.version, text: sql, target };
   }
+  function matchingParameterValues(source, sqlMode) {
+    const entry = parameterValues.get(source.uri);
+    if (!entry) return undefined;
+    if (entry.expiresAt > Date.now() && entry.source.version === source.version &&
+        entry.source.text === source.text &&
+        sameExplainTarget(entry.source.target, source.target) &&
+        JSON.stringify(entry.sqlMode) === JSON.stringify(sqlMode)) return entry;
+    parameterValues.delete(source.uri);
+    return undefined;
+  }
   function currentParameterSource(record) {
     const editor = sqlEditorForAction(vscode, record.document.uri);
     if (editor?.document !== record.document) throw Error('The SQL editor changed. Open Parameters again.');
@@ -1425,8 +1427,22 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!sameExplainTarget(source.target, captureExplainTarget(editor.document))) {
       throw Error('The SQL connection changed. Open Parameters again.');
     }
-    const review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
+    let review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
     if (!review) return null;
+    const retained = matchingParameterValues(source, observed.sqlMode);
+    if (retained) {
+      try {
+        for (const row of review.snapshot().rows) {
+          const value = retained.style === 'positional' ? retained.parameters[Number(row.key) - 1] :
+            retained.parameters[row.key];
+          if (value?.kind === 'text') review.setValue(row.key, value.value);
+          else if (value?.kind !== 'null') throw Error('The previous parameter value is no longer usable.');
+        }
+      } catch {
+        review.cancel(); parameterValues.delete(source.uri);
+        review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
+      }
+    }
     while (parameterReviews.size >= 8) {
       const oldest = parameterReviews.keys().next().value;
       parameterReviews.get(oldest)?.review.cancel(); parameterReviews.delete(oldest);
@@ -1450,9 +1466,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const { parameters, style } = record.review.confirm(source);
     parameterReviews.delete(reviewId);
     const parameterUri = source.uri, expiresAt = Date.now() + 120000;
-    parameterValues.set(parameterUri, { source, parameters, style, sqlMode: record.sqlMode, expiresAt });
+    const entry = { source, parameters, style, sqlMode: record.sqlMode, expiresAt };
+    parameterValues.set(parameterUri, entry);
     const expiry = setTimeout(() => {
-      if (parameterValues.get(parameterUri)?.expiresAt === expiresAt) parameterValues.delete(parameterUri);
+      if (parameterValues.get(parameterUri) === entry) parameterValues.delete(parameterUri);
     }, 120000);
     expiry.unref?.();
     return true;

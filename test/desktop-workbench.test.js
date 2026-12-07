@@ -431,16 +431,17 @@ test('managed console editor-title actions yield to the local row while ordinary
   }
 });
 
-test('managed SQL Parameters opens the observed separate dialog and confirms edited values without running SQL', async () => {
+test('managed SQL Parameters overlay confirms values and uses Execute or Close for a later run', async () => {
   const calls = [];
+  let savedValue = '<null>';
   const resource = { toString: () => 'console-parameters' };
   const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource }, externalCommands: {
     'rocketbrain.sql.inspectParameters': request => {
       calls.push(['inspect', request]);
       return { reviewId: 'review-1', rows: [{ key: 'rb_probe_param', name: 'rb_probe_param',
-        statementKind: 'SELECT', displayValue: '<null>' }] };
+        statementKind: 'SELECT', displayValue: savedValue }] };
     },
-    'rocketbrain.sql.setParameterValue': input => { calls.push(['set', input]); return true; },
+    'rocketbrain.sql.setParameterValue': input => { calls.push(['set', input]); savedValue = input.value; return true; },
     'rocketbrain.sql.confirmParameters': input => { calls.push(['confirm', input]); return true; },
     'rocketbrain.sql.cancelParameters': input => calls.push(['cancel', input])
   } });
@@ -477,6 +478,25 @@ test('managed SQL Parameters opens the observed separate dialog and confirms edi
   await flush();
   assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
   assert.equal(calls.at(-1)[0], 'cancel');
+
+  const executeRequest = { resource, sql: 'SELECT :rb_probe_param;', purpose: 'execute' };
+  const firstExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
+  await flush();
+  const executionDialog = workbench.root.querySelector('.rb-sql-parameters-backdrop')?.children[0];
+  assert.equal(executionDialog?.children[1].children[0].children[2].textContent, 'safe probe');
+  assert.deepEqual(executionDialog.children[2].children.slice(1).map(child => child.textContent),
+    ['Execute', 'Close']);
+  executionDialog.children[2].children[2].click();
+  assert.equal(await firstExecute, false, 'Close must not authorize query execution');
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'), false);
+
+  const secondExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
+  await flush();
+  workbench.root.querySelector('.rb-sql-parameters-backdrop').children[0].children[2].children[1].click();
+  assert.equal(await secondExecute, true, 'Execute confirms the reviewed value');
+  assert.equal(calls.filter(item => item[0] === 'confirm').length, 2);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'), false,
+    'the dialog returns consent to the query runner instead of launching a second query');
 });
 
 test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {
