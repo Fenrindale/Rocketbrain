@@ -2720,8 +2720,29 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { return await db.explainGroundedQuery(scope, proposal, fingerprint, { guard, signal }); }
       finally { state.running.delete(key); updateStatus(); }
     },
-    async measureQueryPlan(sql, { confirmed, cancellation, beforeDispatch } = {}) {
+    async measureQueryPlan(sql, { confirmed, cancellation, beforeDispatch, sourceDocument, target } = {}) {
       if (confirmed !== true) throw Error('Approve execution of the selected read-only SQL before measuring it.');
+      if (target?.kind === 'profile') {
+        if (!sourceDocument) throw Error('The dedicated measurement source is missing. Select the query again.');
+        const current = () => {
+          if (cancellation?.isCancellationRequested) throw Error('The query measurement was cancelled.');
+          if (!sameExplainTarget(target, captureExplainTarget(sourceDocument))) {
+            throw Error('The dedicated profile connection changed. Review the query again.');
+          }
+          beforeDispatch?.();
+        };
+        current();
+        return withSession(target.sessionId, async (id, db) => {
+          if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Review the query again.');
+          current();
+          const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation });
+          current();
+          return plan;
+        });
+      }
+      if (sourceDocument && isProfileConsole(sourceDocument)) {
+        throw Error('The dedicated profile target is missing. Review the query again.');
+      }
       assertExclusiveReady();
       const { db, epoch } = state, key = 'visual-explain';
       const assertCurrent = () => {

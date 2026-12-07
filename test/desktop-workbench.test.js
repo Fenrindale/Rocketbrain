@@ -356,12 +356,17 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   button('Explain').click();
   const explain = workbench.root.querySelector('.rb-sql-console-explain-menu');
   assert.deepEqual(explain.children.map(child => child.textContent), ['Explain Plan', 'Explain Analyse']);
-  assert.equal(explain.children[1].disabled, true, 'measured plans require a separate reviewed profile route');
+  assert.equal(explain.children[1].disabled, false, 'measured plans use this managed console profile');
   explain.children[0].click();
   await flush();
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'));
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.queryHistory'));
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.explainVisual' &&
+    event[2]?.toString() === 'console-a'));
+  button('Explain').click();
+  workbench.root.querySelector('.rb-sql-console-explain-menu').children[1].click();
+  await flush();
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.measurePlan' &&
     event[2]?.toString() === 'console-a'));
   button('Tx Auto').click(); await flush();
   const menu = workbench.root.querySelector('.rb-sql-console-menu');

@@ -270,8 +270,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			menu.append(button);
 		};
 		item('Explain Plan', 'rocketbrain.sql.explainVisual', true);
-		item('Explain Analyse', 'rocketbrain.sql.measurePlan', false,
-			'Unavailable for a dedicated console until reviewed query measurement supports its profile session.');
+		item('Explain Analyse', 'rocketbrain.sql.measurePlan', true);
 		root.append(menu);
 		opener.setAttribute('aria-expanded', 'true');
 		root.ownerDocument.addEventListener('pointerdown', outside, true);

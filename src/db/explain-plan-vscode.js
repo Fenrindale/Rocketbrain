@@ -140,9 +140,9 @@ function registerExplainPlans(context, vscode, { database }) {
 
   function prepareMeasurement({ document, selection }) {
     trusted();
-    const source = captureSource(document, selection, profileScoped);
+    const source = captureSource(document, selection, profileScoped, { allowProfile: true });
     validatePlanQuery(source.sql, undefined, { measured: true });
-    const target = database.savedQueryTarget();
+    const target = explainTarget(document);
     while (reviews.size >= MAX_PANELS) reviews.delete(reviews.keys().next().value);
     const id = randomUUID(), expiresAt = Date.now() + 120000;
     reviews.set(id, { source, target, expiresAt });
@@ -167,7 +167,8 @@ function registerExplainPlans(context, vscode, { database }) {
     try {
       unchanged();
       const report = measured
-        ? await database.measureQueryPlan(source.sql, { confirmed: true, cancellation, beforeDispatch: unchanged })
+        ? await database.measureQueryPlan(source.sql, { confirmed: true, cancellation,
+          beforeDispatch: unchanged, sourceDocument: source.document, target })
         : await database.explainQueryPlan(source.sql,
           { cancellation, beforeDispatch: unchanged, sourceDocument: source.document, target });
       unchanged();
@@ -577,9 +578,11 @@ function registerExplainPlans(context, vscode, { database }) {
     try {
       const editor = sqlEditorForAction(vscode, resource);
       review = prepareMeasurement({ document: editor?.document, selection: editor?.selection });
-      const approval = await vscode.window.showWarningMessage('Run this read-only SQL on ' + review.destination + ' to measure its plan?',
-        { modal: true, detail: 'The server executes the selected query in a separate read-only session. Rocketbrain requests a server timeout and closes its measurement connection on cancellation or timeout.' }, 'Measure plan');
-      if (approval !== 'Measure plan') return;
+      if (!profileScoped(editor?.document)) {
+        const approval = await vscode.window.showWarningMessage('Run this read-only SQL on ' + review.destination + ' to measure its plan?',
+          { modal: true, detail: 'The server executes the selected query in a separate read-only session. Rocketbrain requests a server timeout and closes its measurement connection on cancellation or timeout.' }, 'Measure plan');
+        if (approval !== 'Measure plan') return;
+      }
       return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Measure SQL plan', cancellable: true },
         (_, cancellation) => measure(review.id, { confirmed: true, cancellation }));
     } catch (error) { await vscode.window.showErrorMessage(error.message); }
