@@ -22,9 +22,31 @@ The focused keyboard, Java navigation, Maven metadata, project import and
 Project view run reported 93 passed, one environment-only Windows 8.3 alias
 skip, and zero failures. The broader targeted metadata/import run reported
 96 passed, one environment-only alias skip, and zero failures. The source
-census and 5,135-file public worktree audit passed. The public GitHub CI and
-installed GUI actions are pending; no canonical original/installed P0 screen
-pair is accepted and no public release was published.
+census and 5,135-file public worktree audit passed. Public GitHub CI is
+running. No public release was published.
+
+The installed GUI check used the public `java-navigation-sample-152` Maven
+fixture, a fresh profile pointing to the previously installed managed Java
+engine, and the same 1400 × 992 window bounds as the original IntelliJ
+observation. The Java log reached JDT LS `ServiceReady`. The Project tree
+expanded, and pressing Enter on selected `App.java` opened the editor. At the
+original screen position (1121,238), Ctrl hover underlined `greet` and showed
+the `Greeter` / `public String greet(String name)` popup. The subsequent
+Ctrl+click at that exact point left `App.java` open with the caret on the call;
+it did **not** open `Greeter.java`. The click dispatched 4/4 input events to
+the exact QA window. JDT returned a nonempty definition result in the Java
+log, so the installed navigation failure is after, or concurrent with, the
+provider response. The private records are
+`rb-01525-app-open-enter-001`, `rb-01525-greet-hover-canonical-001`, and
+`rb-01525-greet-click-canonical-001`. The QA process was closed before the
+five-minute screen-input period ended.
+
+The same-input hover and click pairs were packaged for manual review and
+remain unaccepted. The evidence comparator initially rejected equivalent
+UTC fractional-second spellings; that comparator was corrected and the pair
+records were produced without changing the sealed input records. The observed
+click outcome fails the canonical success gate. No P0 navigation pair is
+accepted.
 
 The first metadata scan remains synchronous. The review measured about
 1.16 seconds for initial inspection and 2.24 seconds to capture provenance

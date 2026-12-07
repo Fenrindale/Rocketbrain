@@ -98,3 +98,39 @@ tree entry route only; it does not verify the repaired Enter binding or accept
 the same-position Java navigation pair. The private records are
 `rb-01524-trust-accept-001` and
 `rb-01524-expand-{src,main,java,dev,rocketbrain}-001`.
+
+## Rocketbrain 0.152.5 installed follow-up
+
+The isolated 0.152.5 installation reused an actually installed managed Java
+engine from a fresh profile and reached JDT LS `ServiceReady` on the same
+public fixture at 1400 × 992. Enter on the selected Project `App.java` row
+opened the editor. At the original IntelliJ screen point (1121,238), holding
+Ctrl underlined `greet` and showed `Greeter` with
+`public String greet(String name)`. Ctrl+click sent all four guarded input
+events to the same process, but `App.java` remained open and the caret moved
+to the call. The Java log reported a nonempty JDT definition result during
+the click. Therefore Enter and Ctrl hover are installed-observed, while the
+Ctrl+click success gate **failed** and no canonical P0 navigation pair was
+accepted. The private records are `rb-01525-app-open-enter-001`,
+`rb-01525-greet-hover-canonical-001`, and
+`rb-01525-greet-click-canonical-001`.
+The original/installed hover and click pairs are sealed as
+`idea-rb-01525-greet-hover-pair.json` and
+`idea-rb-01525-greet-click-pair.json` for review. Both remain unaccepted;
+the click result visibly fails the success gate.
+
+## Rocketbrain 0.152.6 installed follow-up
+
+The isolated 0.152.6 build preserved the Code OSS mouse-up guard in its
+compiled gesture handler. On another clean copy of the public Maven fixture,
+Project Enter opened `App.java` and Ctrl hover at the original screen point
+(1121,238) displayed the expected `Greeter` signature popup. Ctrl-click at
+that point again left `App.java` open with its caret on `greet`. The hover
+request returned a JDT result; the two definition requests started during
+the click did not record a result before the QA process closed. The sealed
+records are `rb-01526-app-open-enter-001`,
+`rb-01526-greet-hover-canonical-001`, and
+`rb-01526-greet-click-canonical-001`; the paired records are
+`idea-rb-01526-greet-{hover,click}-pair.json`. This candidate also fails the
+canonical click success gate. The diagnostic command and Ctrl+B comparison
+were not entered before the screen-input period ended.
