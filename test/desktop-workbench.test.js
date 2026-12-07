@@ -5575,7 +5575,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const element = {
         ownerDocument: document,
         tag, className: '', classList: {
-          add(name) { classes.add(name); },
+          add(...names) { for (const name of names) classes.add(name); },
           toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
           remove(name) { classes.delete(name); }, contains(name) { return classes.has(name); },
         },
@@ -5711,7 +5711,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     async open(options) {
       if (settings.failAuxiliaryOpen?.(options)) throw new Error('Auxiliary window unavailable');
       const container = document.createElement('div');
-      container.className = 'monaco-workbench rb-workbench';
+      container.className = settings.auxiliaryContainerClass ?? 'monaco-workbench rb-workbench';
       container.ownerDocument = { createElement() {
         throw new Error('Code OSS forbids creating elements in an auxiliary document');
       } };
@@ -6651,8 +6651,7 @@ test('the native shell docks Java and database tools around the editor and resto
     'DataGrip returns native Outline to its Explorer container instead of showing a right-dock tab');
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files',
-    'DataGrip starts with Database Explorer left and Files right');
+  assert.equal(visible.has(2), false, 'DataGrip starts with the Files tool window closed');
   assert.equal(visible.has(1), false);
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 480);
 
@@ -7197,7 +7196,7 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   workbench.button('Database Mode').click(); await flush();
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 0);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(workbench.visible.has(2), false);
   assert.equal(workbench.javaRightTools.hidden, true);
   workbench.button('Java Mode').click(); await flush();
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
@@ -7282,7 +7281,7 @@ test('a reopened Java default hides a Code OSS-restored Database pane while pres
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'default');
   defaultJava.button('Database Mode').click(); await flush();
   assert.equal(defaultJava.visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(defaultJava.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(defaultJava.visible.has(2), false);
 
   const chosenJava = createWorkbench('intellij');
   await flush();
@@ -7295,18 +7294,18 @@ test('a reopened Java default hides a Code OSS-restored Database pane while pres
   assert.equal(reopened.profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
 });
 
-test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layout across modes and restart', async () => {
+test('fresh DataGrip closes Files by default and preserves a user-opened Files layout across modes and restart', async () => {
   const workbench = createWorkbench('datagrip', false, 1, [], { workbenchWidth: 1366 });
   const { button, partSizes, profileStorage, visible } = workbench;
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 455);
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
-  assert.equal(workbench.viewExpanded.get('rocketbrain.dbFiles'), true);
+  assert.equal(visible.has(2), false);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
   button('Files').listeners.get('click')();
   await flush();
-  assert.equal(visible.has(2), false);
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(workbench.viewExpanded.get('rocketbrain.dbFiles'), true);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
   partSizes.set('workbench.parts.sidebar', { width: 520, height: 800 });
   button('Java Mode').listeners.get('click')();
@@ -7314,17 +7313,19 @@ test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layo
   assert.equal(visible.has(2), false, 'Java does not inherit the DataGrip Files tool window');
   button('Database Mode').listeners.get('click')();
   await flush();
-  assert.equal(visible.has(2), false);
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 520);
 
   const restored = createWorkbench('datagrip', false, 1,
-    [[0, 'workbench.view.extension.rocketbrain-database']], { profileStorage, workbenchWidth: 1366 });
+    [[0, 'workbench.view.extension.rocketbrain-database'],
+      [2, 'workbench.view.extension.rocketbrain-database-files']],
+    { profileStorage, workbenchWidth: 1366 });
   await flush();
-  assert.equal(restored.visible.has(2), false);
+  assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 520);
   await restored.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(restored.visible.has(2), false);
   assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 455);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
 
@@ -7335,22 +7336,40 @@ test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layo
       initialFilesLocation: 2, initialDebugLocation: 1 });
   await flush();
   assert.equal(defaultAfterRestart.visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(defaultAfterRestart.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(defaultAfterRestart.visible.has(2), false);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
 });
 
-test('an older DataGrip default profile gains Files on the right', async () => {
+test('an older DataGrip default profile closes a restored Files pane without marking the layout custom', async () => {
   const profileStorage = new Map([
     ['rocketbrain.workbench.layout.database', 'default'],
     ['rocketbrain.workbench.defaultSideBarWidth.database', '480'],
   ]);
   const restored = createWorkbench('datagrip', false, 1,
-    [[0, 'workbench.view.extension.rocketbrain-database']],
+    [[0, 'workbench.view.extension.rocketbrain-database'],
+      [2, 'workbench.view.extension.rocketbrain-database-files']],
     { profileStorage, initialSideBarWidth: 480, initialFilesLocation: 2, initialDebugLocation: 1 });
   await flush();
   assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(restored.visible.has(2), false);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
+});
+
+test('DataGrip keeps a persisted custom hidden Files pane even when Code OSS restores it open', async () => {
+  const chosen = createWorkbench('datagrip');
+  await flush();
+  chosen.button('Files').click(); await flush();
+  chosen.button('Files').click(); await flush();
+  assert.equal(chosen.profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
+  assert.equal(chosen.visible.has(2), false);
+
+  const restored = createWorkbench('datagrip', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain-database'],
+      [2, 'workbench.view.extension.rocketbrain-database-files']],
+    { profileStorage: chosen.profileStorage, initialFilesLocation: 2 });
+  await flush();
+  assert.equal(restored.visible.has(2), false);
+  assert.equal(restored.profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
 });
 
 test('DataGrip Files and Alt+4 open its own tree in the right dock and restore native Explorer in Java', async () => {
@@ -9127,6 +9146,13 @@ test('View and Window menus use the active mode, preserve hidden bars, and resto
   await flush();
   assert.ok(toolMenu().some(item => item.command.title === 'Database Explorer'));
   assert.equal(toolMenu().some(item => item.command.title === 'Project'), false);
+  assert.equal(visible.has(2), false);
+  const files = toolMenu().find(item => item.command.title === 'Files');
+  assert.ok(files, 'View > Tool Windows keeps Files available when its pane starts closed');
+  await commands.executeCommand(files.command.id);
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  await commands.executeCommand(files.command.id);
+  assert.equal(visible.has(2), false);
   assert.equal(events.filter(event => event[0] === 'hidden' && event[1] === false &&
     event[2] === 'workbench.parts.activitybar').length, 1);
 
@@ -14380,7 +14406,7 @@ test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', a
 test('Data Sources and Drivers opens a separate window and discards drafts on both close paths', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   let session, cancelled = 0;
-  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+  const workbench = createWorkbench('datagrip', false, 0, [], { auxiliaryContainerClass: 'auxiliary-window', externalCommands: {
     'rocketbrain.connections.dialogOpen'(options) {
       session = createDataSourceDialogSession(manager, { engine: options?.engine });
       return { sessionId: 'separate-dialog-session', ...session.snapshot() };
@@ -14395,6 +14421,13 @@ test('Data Sources and Drivers opens a separate window and discards drafts on bo
   assert.deepEqual([first.options.bounds.width, first.options.bounds.height], [996, 757]);
   assert.equal(first.options.frameless, true);
   assert.equal(first.options.nativeTitlebar, false);
+  assert.equal(first.container.classList.contains('monaco-workbench'), true,
+    'the auxiliary host starts without workbench classes and receives the CSS scope');
+  assert.equal(first.container.classList.contains('rb-workbench'), true);
+  const dialogStyle = first.container.children.find(child => child.tag === 'style' &&
+    child.className === 'rb-workbench-style');
+  assert.ok(dialogStyle?.textContent.includes('.monaco-workbench.rb-workbench .rb-datasources-dialog {'),
+    'the auxiliary document contains the scoped dialog rules');
   assert.ok(dataSourcesBackdrop(workbench)?.querySelector('.rb-datasources-dialog'));
   assert.ok(workbench.root.querySelector('.rb-datasources-main-blocker'));
   assert.equal(workbench.root.inert, true);
@@ -16142,7 +16175,7 @@ test('Java custom Terminal and Structure return after the first Database default
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
   await click('Database Mode');
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(visible.has(2), false);
   assert.equal(visible.has(1), false);
   await click('Java Mode');
   assert.equal(visible.get(2), 'outline');
@@ -16164,7 +16197,7 @@ test('a Java Project moved right returns right after Database uses its own defau
   button('Database Mode').listeners.get('click')();
   await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(visible.has(2), false);
   button('Java Mode').listeners.get('click')();
   await flush();
   assert.equal(kinds.get('workbench.view.extension.rocketbrain'), 2);
@@ -16536,8 +16569,7 @@ test('the native tool window toggle restores only the open panes and preserves a
   await click('Structure');
   await toggle();
   await click('Database Mode');
-  const databaseTools = new Map([[0, 'workbench.view.extension.rocketbrain-database'],
-    [2, 'workbench.view.extension.rocketbrain-database-files']]);
+  const databaseTools = new Map([[0, 'workbench.view.extension.rocketbrain-database']]);
   assert.deepEqual(visible, databaseTools);
   await toggle();
   assert.equal(visible.size, 0);
@@ -16659,9 +16691,9 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Documentation');
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
-  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
-  await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
+  await click('Files');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('More Tools');
   assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Documentation', 'Services', 'TODO', 'Notifications', 'Infrastructure']]);
   assert.equal(descendants(databaseTools).some(item =>

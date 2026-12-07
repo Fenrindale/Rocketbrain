@@ -1,8 +1,32 @@
 {
   "version": "0.305.10",
-  "asOf": "2026-12-07",
+  "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source182Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-database-default-layout-and-auxiliary-style-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.3",
+    "candidateExtensionVersion": "0.305.10",
+    "sourceChanges": [
+      "Apply workbench-scoped styles inside the separate Data Sources and Drivers window",
+      "Start Database mode with Files closed while retaining user-customized layouts and Files reopening routes"
+    ],
+    "sourceTests": "Desktop workbench 417/417 passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "44c8242cc5cef67203c823a1c754ac8610d3caf7ce138affc3559bea3fcd1f0c",
+    "candidateInstallerSha256": "8ecbfbf0a002b435ee5d2a04d95f0336c836e199e92cd852af38b4813d3c2bc8",
+    "candidateInstalledWorkbenchSha256": "d952523ef3166b0e144496adfc59ee89720b783b6665ef00b38492669356e244",
+    "selectedInstalledGuiVerified": "At 1400x992 in a fresh profile, Database mode opened with Files closed. The top Files button opened and closed its right pane; Alt+4 opened it from hidden and focused it when already open. New Data Source opened a styled auxiliary Data Sources and Drivers window and Cancel closed it. Reopening the earlier disposable DB profile prompted for its session password; after connecting to MariaDB 11.4.8, expanding the saved source, schema and tables, F4 opened transaction_probe as a full-width two-row grid with Files closed.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The original DataGrip Data Sources arrangement and the result-grid toolbar, filters, row height and row-count placement still differ. Original DataGrip and Rocketbrain 0.156.2 each completed MariaDB F4, direct cell edit, Enter stage and Ctrl+Enter commit on the same disposable server. Rocketbrain 0.156.3 reopened the two-row MariaDB grid at full width, but cell editing and commit were not repeated in this build. Profiles and initial screen state were not matched for a canonical paired gate.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01563-candidate-20261208.md", "docs/datagrip-maria-grid-pair-01562-20261208.md", "test/desktop-workbench.test.js"]
+  },
   "source181Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-eclipse-import-status-and-java-navigation-partial",
@@ -22,11 +46,11 @@
     "candidateInstalledWorkbenchSha256": "9471473132d53763f7356f4777ad45d45ebc7f26a52850c7baf4b5f61cd59a27",
     "selectedInstalledGuiVerified": "On a copied public Maven fixture with Eclipse metadata, trusting the folder led to eclipse-review-required. After the trust editor closed, clicking the Java status directly opened Project from Existing Sources. Cancel left six metadata files unchanged. Reopen, Maven review and backup, then Ctrl-hover showed the greet declaration and physical Ctrl-click opened Greeter.java line 4 column 19.",
     "currentSourceInstalledGuiVerified": true,
-    "installedGuiGap": "The Enterprise Gradle clone has an absent required common module in both checked-out copies. IDEA's Gradle daemon logged 15 dependency-resolution failures and Rocketbrain JDT reported 45 related marker errors; the diagnostic counts use different tools. Java navigation there remains unpaired. Original DataGrip MariaDB and exact grid placement are unpaired; error, cancellation and manual transactions remain. Screens differ in size, language and account state.",
+    "installedGuiGap": "The Enterprise Gradle clone has an absent required common module in both checked-out copies. IDEA's Gradle daemon logged 15 dependency-resolution failures and Rocketbrain JDT reported 45 related marker errors; the diagnostic counts use different tools. Java navigation there remains unpaired. Original DataGrip and Rocketbrain 0.156.2 each completed MariaDB F4, double-click edit, Enter stage and Ctrl+Enter commit on the same disposable server and 1400x992 viewport, but the initial profiles and screen layouts differ. The Rocketbrain Data Sources auxiliary window rendered unstyled HTML and its right Files pane narrowed the grid. Error, cancellation and manual transactions remain unpaired.",
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
     "publishedRelease": false,
-    "evidence": ["docs/desktop-01562-candidate-20261207.md", "docs/java-ctrl-click-live-01561-20261207.md", "test/java-jdt-metadata-engine.test.js", "test/java-definition-feedback.test.js"]
+    "evidence": ["docs/desktop-01562-candidate-20261207.md", "docs/java-ctrl-click-live-01561-20261207.md", "docs/datagrip-maria-grid-pair-01562-20261208.md", "test/java-jdt-metadata-engine.test.js", "test/java-definition-feedback.test.js"]
   },
   "source180Cohort": {
     "date": "2026-12-07",

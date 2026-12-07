@@ -3325,7 +3325,10 @@ class RocketbrainWorkbench {
 		const previousInert = this.root.inert;
 		this.root.append(mainBlocker);
 		this.root.inert = true;
-		auxiliary.container.classList.add('rb-workbench');
+		auxiliary.container.classList.add('monaco-workbench', 'rb-workbench');
+		const auxiliaryStyle = this.element('style', 'rb-workbench-style');
+		auxiliaryStyle.textContent = shellStyles;
+		auxiliary.container.append(auxiliaryStyle);
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-datasources-backdrop rb-datasources-window-backdrop');
 		const dialog = this.element('div', 'rb-clone-dialog rb-datasources-dialog');
 		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
@@ -12916,7 +12919,7 @@ class RocketbrainWorkbench {
 		return result;
 	}
 
-	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesHidden = false,
+	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesVisible = false,
 		legacyJavaDatabaseOnLeft = false): boolean {
 		const database = mode === 'database';
 		const location = (id: string) => {
@@ -12936,7 +12939,7 @@ class RocketbrainWorkbench {
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
 			&& this.layout.getPanelPosition() === Position.BOTTOM
-			&& (database && !legacyDatabaseFilesHidden
+			&& (database && legacyDatabaseFilesVisible
 				? this.layout.isVisible(Parts.AUXILIARYBAR_PART) && this.views.isViewContainerVisible(filesContainer)
 				: !this.layout.isVisible(Parts.AUXILIARYBAR_PART))
 			&& !this.layout.isVisible(Parts.PANEL_PART);
@@ -12970,11 +12973,11 @@ class RocketbrainWorkbench {
 			const legacyDatabaseLayout = mode === 'database' && sidebar === projectContainer
 				&& this.layout.isVisible(Parts.PANEL_PART)
 				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
-			const legacyHiddenFilesDefault = mode === 'database' && sidebar === databaseContainer
+			const legacyVisibleFilesDefault = mode === 'database' && sidebar === databaseContainer
 				&& this.matchesDefaultLayout(mode, true);
 			const legacyJavaDatabaseOnLeft = mode === 'java' && sidebar === projectContainer
 				&& this.matchesDefaultLayout(mode, false, true);
-			if (existingLayout && !legacyDatabaseLayout && !legacyHiddenFilesDefault &&
+			if (existingLayout && !legacyDatabaseLayout && !legacyVisibleFilesDefault &&
 				!legacyJavaDatabaseOnLeft && !this.matchesDefaultLayout(mode)) {
 				this.rememberLayout('custom');
 			}
@@ -13032,8 +13035,8 @@ class RocketbrainWorkbench {
 
 		if (database) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
-			await openDatabaseFiles(this.views);
 			await this.views.openViewContainer(databaseContainer);
+			this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 		} else {
 			await this.views.openViewContainer(projectContainer);
 			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {
