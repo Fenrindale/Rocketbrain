@@ -202,8 +202,14 @@ function registerSshWorkspace(context, vscode, { getLocalJava = () => undefined 
       documents.delete(document);
     }),
     vscode.window.registerTreeDataProvider('rocketbrain.sshWorkspace', treeProvider),
-    command('attach', async () => {
-      const profiles = vscode.workspace.getConfiguration('rocketbrain.sshWorkspace').get('profiles', []);
+    command('attach', async (selection) => {
+      const configured = vscode.workspace.getConfiguration('rocketbrain.sshWorkspace').get('profiles', []);
+      const profiles = Array.isArray(configured) ? configured.slice(0, 20) : [];
+      if (selection?.profileId !== undefined) {
+        const matches = profiles.filter(profile => profile?.id === selection.profileId);
+        if (matches.length !== 1) throw Error('Choose an existing configured SSH workspace profile.');
+        return attach(matches[0]);
+      }
       const choices = profiles.slice(0, 20).map(profile => ({ label: String(profile.id), description: String(profile.host), profile }));
       const selected = await vscode.window.showQuickPick(choices, { title: 'Open Configured SSH Workspace' });
       if (selected) return attach(selected.profile);

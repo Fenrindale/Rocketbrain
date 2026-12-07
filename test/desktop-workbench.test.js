@@ -10569,9 +10569,9 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(workbench.button('Home').attributes.get('aria-label'), 'Home');
   assert.equal(workbench.header.children[1].children[0].hidden, true);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
-  for (const label of ['Open', 'New', 'Clone Repository', 'All Recent']) assert.ok(action(label));
+  for (const label of ['Open', 'New', 'Clone Repository', 'Connect to Remote', 'All Recent']) assert.ok(action(label));
   assert.deepEqual(homeSidebar.children[1].children.map(button => button.attributes.get('aria-label')),
-    ['Open', 'New', 'Clone Repository']);
+    ['Open', 'New', 'Clone Repository', 'Connect to Remote']);
   assert.equal(homeEditor.querySelector('.rb-home-center').children.length, 1,
     'The center of Home only contains the quick actions');
   const quickActions = descendants(homeEditor).find(element => element.className === 'rb-home-quick-actions');
@@ -10634,6 +10634,70 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
   assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 440);
+});
+
+test('Home and File open the observed remote dialog, and configured SSH and WSL actions reach their backends', async () => {
+  const calls = [];
+  const profile = {id: 'reviewed', user: 'dev', host: 'example.invalid', root: '/srv/project'};
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    configurationService: {keys: () => ({default: []}), inspect: () => ({}),
+      getValue: key => key === 'rocketbrain.sshWorkspace.profiles' ? [profile] : undefined,
+      async updateValue() {}},
+    externalCommands: {
+      'rocketbrain.sshWorkspace.attach': selection => {calls.push(['ssh', selection]); return {scheme: 'rocketbrain-ssh'};},
+      'rocketbrain.wsl.openProject': () => calls.push(['wsl']),
+      'rocketbrain.java.openProject': () => calls.push(['local-project']),
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const homeAction = descendants(workbench.homeSidebar).find(element =>
+    element.attributes.get('aria-label') === 'Connect to Remote');
+  const dialog = () => workbench.root.querySelector('.rb-remote-backdrop')?.children[0];
+  const inside = text => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === text);
+  const part = className => descendants(dialog()).find(element => element.className === className);
+  assert.ok(workbench.menus.some(row => row.id === 'file' &&
+    row.item.command?.id === 'rocketbrain.desktop.connectToRemote'));
+  await flush();
+  homeAction.click();
+  await flush();
+  assert.ok(dialog(), JSON.stringify(workbench.root.children.map(child => child.className)));
+  assert.equal(dialog().attributes.get('aria-label'), 'Connect to Remote');
+  assert.equal(dialog().classList.contains('rb-remote-home'), true);
+  assert.deepEqual(dialog().querySelector('.rb-remote-tabs').children.map(button => button.textContent),
+    ['SSH', 'WSL', 'Dev Container', 'Link']);
+  const host = part('rb-remote-input');
+  host.value = 'unknown@host'; host.listeners.get('input')(); inside('Connect').click();
+  assert.match(part('rb-remote-status').textContent, /profile/);
+  assert.equal(calls.length, 0, 'unknown hosts must not be sent to the SSH backend');
+  const configuredHosts = descendants(dialog()).find(element =>
+    element.attributes.get('aria-label') === 'Configured SSH hosts');
+  configuredHosts.click();
+  assert.equal(part('rb-remote-host-list').hidden, false);
+  inside('dev@example.invalid · reviewed').click();
+  assert.equal(host.value, 'dev@example.invalid');
+  inside('Connect').click(); await flush();
+  assert.equal(calls[0][0], 'ssh');
+  assert.equal(calls[0][1].profileId, 'reviewed');
+  assert.equal(dialog(), undefined, 'successful SSH connection closes the entry dialog');
+  assert.ok(workbench.events.some(event => event[1] === 'workbench.view.extension.rocketbrain-infrastructure'));
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
+  inside('WSL').click();
+  assert.equal(inside('New Project').disabled, true);
+  inside('Open…').click(); await flush();
+  assert.deepEqual(calls[1], ['wsl']);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
+  inside('Dev Container').click();
+  assert.equal(inside('New Dev Container').disabled, true);
+  inside('Open…').click(); await flush();
+  assert.deepEqual(calls[2], ['local-project']);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.connectToRemote');
+  inside('Link').click();
+  assert.equal(inside('Connect').disabled, true);
+  inside('Close').click();
+  assert.equal(dialog(), undefined);
 });
 
 test('Home repairs a moved local recent project only after the replacement opens', async () => {

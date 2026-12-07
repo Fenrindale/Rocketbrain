@@ -1101,6 +1101,9 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 0,
 		when: ContextKeyExpr.greater('workspaceFolderCount', 0),
 		command: { id: 'rocketbrain.desktop.closeProject', title: 'Close Project' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 0.5,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.connectToRemote', title: 'Connect to Remote…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 1,
 		when: ContextKeyExpr.and(ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 			ContextKeyExpr.greater('workspaceFolderCount', 0)),
@@ -2246,6 +2249,7 @@ class RocketbrainWorkbench {
 			(_, request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }) =>
 				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.connectToRemote', () => this.openRemoteConnection()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeProjectIconDialog',
 			(accessor, key: string) => this.openHomeProjectIconDialog(key, accessor.get(IFileDialogService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
@@ -6307,6 +6311,168 @@ class RocketbrainWorkbench {
 		win?.requestAnimationFrame(() => categories.querySelector<HTMLElement>('.rb-clone-tab')?.focus());
 	}
 
+	private openRemoteConnection(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-remote-backdrop');
+		const dialog = this.element('div', 'rb-remote-dialog');
+		dialog.classList.toggle('rb-remote-home', !Number(this.context.getContextKeyValue('workspaceFolderCount')));
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Connect to Remote');
+		const header = this.element('div', 'rb-remote-header');
+		const title = this.element('h2', 'rb-remote-title'); title.textContent = 'Connect to Remote';
+		const closeButton = this.element('button', 'rb-remote-close');
+		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const tabs = this.element('div', 'rb-remote-tabs');
+		tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Remote connection type');
+		const content = this.element('div', 'rb-remote-content');
+		const status = this.element('p', 'rb-remote-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const footer = this.element('div', 'rb-remote-footer');
+		const dismiss = this.element('button', 'rb-remote-action');
+		dismiss.type = 'button'; dismiss.textContent = 'Close'; footer.append(dismiss);
+		dialog.append(header, tabs, content, status, footer); backdrop.append(dialog); this.root.append(backdrop);
+		const configured = this.configuration.getValue<unknown>('rocketbrain.sshWorkspace.profiles');
+		const profiles = (Array.isArray(configured) ? configured : []).filter(profile =>
+			profile && typeof profile === 'object' && typeof profile.id === 'string' &&
+			typeof profile.host === 'string' && typeof profile.user === 'string' && typeof profile.root === 'string'
+		).slice(0, 20) as { id: string; host: string; user: string; root: string }[];
+		type RemoteTab = 'ssh' | 'wsl' | 'container' | 'link';
+		let active: RemoteTab = 'ssh';
+		let sshAddress = '';
+		let busy = false;
+		let closed = false;
+		const finish = () => {
+			if (closed) return;
+			closed = true;
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeDialog === finish) this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+		};
+		const action = (label: string, handler: () => void, disabled = false): HTMLButtonElement => {
+			const button = this.element('button', 'rb-remote-action');
+			button.type = 'button'; button.textContent = label; button.disabled = disabled;
+			button.addEventListener('click', handler);
+			return button;
+		};
+		const text = (tag: 'h3' | 'p', className: string, value: string) => {
+			const node = this.element(tag, className); node.textContent = value; return node;
+		};
+		const run = (command: string, requireResult = false) => {
+			void this.commands.executeCommand(command).then(result => {
+				if (closed) return;
+				if (requireResult && !result) { status.textContent = 'No WSL project opened.'; return; }
+				finish();
+			},
+				error => { if (!closed) status.textContent = String(error?.message || error); });
+		};
+		const connectSsh = () => {
+			if (busy) return;
+			const query = sshAddress.trim();
+			if (!query) { status.textContent = 'Enter a configured SSH host or choose one from the list.'; return; }
+			const matches = profiles.filter(profile => query === profile.id || query === profile.host ||
+				query === `${profile.user}@${profile.host}`);
+			if (matches.length !== 1) {
+				status.textContent = matches.length ? 'Choose the exact SSH profile from the list.' :
+					'This host needs an SSH workspace profile with a verified host key and project root in Settings.';
+				return;
+			}
+			busy = true;
+			status.textContent = 'Connecting to the configured SSH workspace…';
+			void this.commands.executeCommand<{ scheme?: string } | undefined>('rocketbrain.sshWorkspace.attach',
+				{ profileId: matches[0].id }).then(result => {
+					if (closed) return;
+					busy = false;
+					if (result?.scheme !== 'rocketbrain-ssh') {
+						status.textContent = 'The SSH workspace did not open. Review its host, key and root settings.';
+						return;
+					}
+					finish();
+					void this.commands.executeCommand('workbench.view.extension.rocketbrain-infrastructure');
+				}, error => {
+					if (!closed) { busy = false; status.textContent = String(error?.message || error); }
+				});
+		};
+		const render = () => {
+			tabs.replaceChildren(); content.replaceChildren(); status.textContent = '';
+			for (const [id, label] of [['ssh', 'SSH'], ['wsl', 'WSL'],
+				['container', 'Dev Container'], ['link', 'Link']] as const) {
+				const tab = this.element('button', 'rb-remote-tab');
+				tab.type = 'button'; tab.textContent = label; tab.setAttribute('role', 'tab');
+				tab.setAttribute('aria-selected', String(active === id));
+				tab.addEventListener('click', () => { active = id; render(); }); tabs.append(tab);
+			}
+			if (active === 'ssh') {
+				const heading = this.element('div', 'rb-remote-step-heading');
+				heading.append(text('h3', '', 'Connect to remote project'), text('p', '', 'Step 1/2'));
+				content.append(heading, text('p', 'rb-remote-description',
+					'Enter user@host, host, or an SSH configuration name.'));
+				const row = this.element('div', 'rb-remote-address-row');
+				const input = this.element('input', 'rb-remote-input');
+				input.type = 'text'; input.placeholder = 'user@host'; input.value = sshAddress;
+				input.setAttribute('aria-label', 'SSH host');
+				input.addEventListener('input', () => { sshAddress = input.value; status.textContent = ''; });
+				input.addEventListener('keydown', event => { if (event.key === 'Enter') connectSsh(); });
+				const recent = action('⌄', () => { list.hidden = !list.hidden; });
+				recent.classList.add('rb-remote-recent-toggle'); recent.setAttribute('aria-label', 'Configured SSH hosts');
+				row.append(input, recent); content.append(row);
+				const list = this.element('div', 'rb-remote-host-list'); list.hidden = true;
+				for (const profile of profiles) {
+					const choice = action(`${profile.user}@${profile.host} · ${profile.id}`, () => {
+						sshAddress = profile.id; input.value = `${profile.user}@${profile.host}`;
+						list.hidden = true; status.textContent = '';
+					});
+					list.append(choice);
+				}
+				if (!profiles.length) list.append(text('p', 'rb-remote-description', 'No configured SSH hosts.'));
+				content.append(list, action('Connect', connectSsh));
+				content.append(text('p', 'rb-remote-support',
+					'SSH connections use configured project roots and verified host keys. Add profiles in Settings before connecting.'));
+			} else if (active === 'wsl') {
+				content.append(text('p', 'rb-remote-banner',
+					'Projects open in your Linux distribution by default. Configure advanced behavior in Settings.'));
+				content.append(text('h3', 'rb-remote-section', 'Recent WSL projects'));
+				const empty = this.element('div', 'rb-remote-empty');
+				const actions = this.element('div', 'rb-remote-empty-actions');
+				actions.append(action('New Project', () => {}, true), action('Open…', () => run('rocketbrain.wsl.openProject', true)));
+				empty.append(text('p', 'rb-remote-empty-icon', '🐧'),
+					text('p', '', 'Open a project in a WSL instance'), actions);
+				content.append(empty, text('p', 'rb-remote-support',
+					'New WSL project creation and recent WSL projects are not available yet.'));
+			} else if (active === 'container') {
+				content.append(text('p', 'rb-remote-banner',
+					'Dev Container projects open through the local project chooser.'));
+				const heading = this.element('div', 'rb-remote-section-row');
+				heading.append(text('h3', '', 'Dev Containers'),
+					action('New Dev Container', () => {}, true),
+					action('Open…', () => run('rocketbrain.java.openProject')));
+				content.append(heading, text('p', 'rb-remote-container-list', 'No managed Dev Containers for this project.'),
+					text('p', 'rb-remote-support',
+					'Open a local project with a Dev Container configuration, then inspect and start its managed container. Direct remote opening is not available yet.'));
+			} else {
+				content.append(text('h3', 'rb-remote-section', 'Connect to running IDE'),
+					text('p', 'rb-remote-description', 'Connect to a running IDE backend through an HTTP or Gateway link.'));
+				const row = this.element('div', 'rb-remote-address-row');
+				const input = this.element('input', 'rb-remote-input');
+				input.type = 'url'; input.placeholder = 'Enter URL'; input.setAttribute('aria-label', 'Remote IDE URL');
+				row.append(input, action('Connect', () => {}, true)); content.append(row,
+					text('p', 'rb-remote-support', 'Gateway link connections are not available yet.'));
+			}
+		};
+		closeButton.addEventListener('click', finish); dismiss.addEventListener('click', finish);
+		backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) finish(); });
+		document.addEventListener('keydown', keydown, true);
+		this.closeDialog = finish;
+		render();
+		tabs.querySelector<HTMLElement>('.rb-remote-tab')?.focus();
+	}
+
 	private openCloneRepository(): void {
 		if (this.closeDialog || this.disposed) return;
 		const cloneMode = this.currentMode();
@@ -8018,6 +8184,7 @@ class RocketbrainWorkbench {
 			this.button({ label: 'Open', icon: 'folder-opened', command: 'rocketbrain.java.openProject' }),
 			this.button({ label: 'New', icon: 'add', run: () => this.openHomeNew() }),
 			this.button({ label: 'Clone Repository', icon: 'repo-clone', run: () => this.openCloneRepository() }),
+			this.button({ label: 'Connect to Remote', icon: 'remote', run: () => this.openRemoteConnection() }),
 		);
 		const searchRow = this.element('div', 'rb-home-search-row');
 		const searchIcon = this.element('span', 'codicon codicon-search');
