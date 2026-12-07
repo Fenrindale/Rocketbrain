@@ -226,6 +226,27 @@ test('Ctrl+click pair requires a sealed, recent Control hover link on both sides
   assert.equal(pair.pairedSameConditionsAccepted, false);
 });
 
+test('Ctrl+click pair accepts only equivalent full-resolution UTC spellings', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const slot = item.slots[0];
+  const padded = value => value.replace(/(\.\d{3})Z$/, '$10000Z');
+  slot.clickManifest.priorHoverEvidence = {
+    ...slot.priorHoverEvidence,
+    completedAtUtc: padded(slot.priorHoverEvidence.completedAtUtc),
+    recordedAtUtc: padded(slot.priorHoverEvidence.recordedAtUtc)
+  };
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  assert.equal(item.run().status, 0);
+  fs.rmSync(path.join(item.folder, 'linked-pair.json'));
+  slot.clickManifest.priorHoverEvidence.completedAtUtc =
+    slot.clickManifest.priorHoverEvidence.completedAtUtc.replace(/0Z$/, '1Z');
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  const altered = item.run();
+  assert.notEqual(altered.status, 0);
+  assert.match(altered.stderr, /sealed prior Control hover link/);
+});
+
 test('Ctrl+click pair rejects an absent prior hover', t => {
   const item = linkedFixture();
   t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
