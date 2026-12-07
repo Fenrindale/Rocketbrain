@@ -15,7 +15,8 @@ const { planImlJdtBridge, createImlJdtBridge, observedImlJdtBridge } =
 function fixture(t) {
   const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-existing-iml-')));
   t.after(() => {
-    assert.ok(path.resolve(workspace).startsWith(path.resolve(os.tmpdir()) + path.sep));
+    const tempRoot = fs.realpathSync.native(os.tmpdir());
+    assert.match(path.relative(tempRoot, workspace), /^rb-existing-iml-[^\\/]+$/);
     fs.rmSync(workspace, { recursive: true, force: true });
   });
   const root = path.join(workspace, 'current-project');
