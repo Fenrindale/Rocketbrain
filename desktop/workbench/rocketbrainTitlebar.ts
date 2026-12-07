@@ -31,6 +31,7 @@ import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
+import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
@@ -1455,13 +1456,7 @@ class RocketbrainWorkbench {
 	private readonly javaOverflowActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
 	private readonly databaseOverflowActions: WorkbenchAction[];
-	private sqlConsoleToolbar: HTMLElement | undefined;
-	private sqlConsoleToolbarHost: HTMLElement | undefined;
-	private sqlConsoleExecuteButton: HTMLButtonElement | undefined;
-	private sqlConsoleTransactionButton: HTMLButtonElement | undefined;
-	private sqlConsoleResultsButton: HTMLButtonElement | undefined;
-	private sqlConsoleCancelButton: HTMLButtonElement | undefined;
-	private closeSqlConsoleMenu: (() => void) | undefined;
+	private sqlConsoleToolbarController: ReturnType<typeof createSqlConsoleToolbar> | undefined;
 	private readonly utilityNavigation: HTMLElement;
 	private readonly toolbarButtons = new Map<ToolbarSection, Map<string, HTMLButtonElement>>();
 	private readonly toolbarMoreButtons = new Map<ToolbarSection, HTMLButtonElement>();
@@ -2155,23 +2150,7 @@ class RocketbrainWorkbench {
 		}
 
 		const style = this.element('style', 'rb-workbench-style');
-		style.textContent = shellStyles + `
-.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host { position: relative; min-width: 0; }
-.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .monaco-breadcrumbs { display: none !important; }
-.rb-sql-console-toolbar { height: 100%; min-height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 7px; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); }
-.rb-sql-console-toolbar .rb-sql-console-action { border: 0; background: transparent; color: inherit; min-width: 24px; height: 21px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
-.rb-sql-console-toolbar .rb-sql-console-action:hover:not(:disabled), .rb-sql-console-menu button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
-.rb-sql-console-toolbar .rb-sql-console-action:disabled, .rb-sql-console-menu button:disabled { opacity: .45; cursor: default; }
-.rb-sql-console-toolbar .rb-sql-console-action[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
-.rb-sql-console-toolbar .rb-sql-console-spacer { flex: 1; min-width: 8px; }
-.rb-sql-console-menu { position: fixed; z-index: 3000; box-sizing: border-box; width: 180px; min-width: 180px; max-width: 180px; padding: 7px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
-.rb-sql-console-menu .rb-sql-console-heading { font-size: 11px; opacity: .65; padding: 6px 5px 3px; }
-.rb-sql-console-menu .rb-sql-console-heading-separated { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 5px; padding-top: 9px; }
-.rb-sql-console-menu button { box-sizing: border-box; width: 100%; text-align: left; border: 0; border-radius: 3px; background: transparent; color: inherit; min-height: 24px; padding: 3px 9px; cursor: pointer; }
-.rb-sql-console-menu button:focus { outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-.rb-sql-console-menu button[aria-checked="true"]::before { content: '✓ '; }
-.rb-sql-console-menu .rb-sql-console-description { color: var(--vscode-descriptionForeground); font-size: 11px; line-height: 15px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 7px; padding: 8px 5px 1px; }
-`;
+		style.textContent = shellStyles;
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
 		this.root.append(this.homeRightTools);
@@ -8624,180 +8603,24 @@ class RocketbrainWorkbench {
 	}
 
 	private installSqlConsoleToolbar(window: Window): void {
-		const editorPart = this.layout.getContainer(window, Parts.EDITOR_PART);
-		const refresh = () => this.updateSqlConsoleToolbar();
-		const editorChange = this.editors.onDidActiveEditorChange?.(() => window.setTimeout(refresh, 0));
-		if (editorChange) this.disposables.add(editorChange);
-		if (editorPart && typeof MutationObserver !== 'undefined') {
-			const observer = new MutationObserver(refresh);
-			observer.observe(editorPart, { childList: true, subtree: true });
-			this.disposables.add({ dispose: () => observer.disconnect() });
-		}
-		this.disposables.add({ dispose: () => {
-			this.closeSqlConsoleMenu?.();
-			this.sqlConsoleToolbar?.remove();
-			this.sqlConsoleToolbarHost?.classList.remove('rb-sql-console-host');
-		} });
-		window.setTimeout(refresh, 0);
+		this.sqlConsoleToolbarController = createSqlConsoleToolbar({
+			root: this.root,
+			window,
+			editorPart: this.layout.getContainer(window, Parts.EDITOR_PART) ?? undefined,
+			mode: () => this.currentMode(),
+			context: key => this.context.getContextKeyValue(key),
+			activeResource: () => this.editors.activeEditor?.resource,
+			globalExecute: () => this.toolbarButtons.get('database')?.get('Run SQL'),
+			onEditorChange: listener => this.editors.onDidActiveEditorChange?.(listener),
+			execute: <T = unknown>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
+			error: error => this.notifications.error(error instanceof Error ? error : String(error)),
+		});
+		this.disposables.add(this.sqlConsoleToolbarController);
 	}
 
 	private updateSqlConsoleToolbar(): void {
-		const managed = this.currentMode() === 'database' &&
-			this.context.getContextKeyValue('rocketbrain.dbFiles.managedConsoleActive') === true;
-		const activeGroup = managed ? this.root.querySelector<HTMLElement>(
-			'.part.editor .editor-group-container.active') : undefined;
-		const row = activeGroup?.querySelector<HTMLElement>('.breadcrumbs-below-tabs');
-		const globalExecute = this.toolbarButtons.get('database')?.get('Run SQL');
-		if (globalExecute) globalExecute.hidden = Boolean(row);
-		if (this.sqlConsoleToolbarHost !== row) {
-			this.closeSqlConsoleMenu?.();
-			this.sqlConsoleToolbar?.remove();
-			this.sqlConsoleToolbarHost?.classList.remove('rb-sql-console-host');
-			this.sqlConsoleToolbar = undefined;
-			this.sqlConsoleToolbarHost = undefined;
-			this.sqlConsoleExecuteButton = undefined;
-			this.sqlConsoleTransactionButton = undefined;
-			this.sqlConsoleResultsButton = undefined;
-			this.sqlConsoleCancelButton = undefined;
-		}
-		if (!row) return;
-		if (!this.sqlConsoleToolbar) {
-			const toolbar = this.element('div', 'rb-sql-console-toolbar');
-			toolbar.setAttribute('role', 'toolbar');
-			toolbar.setAttribute('aria-label', 'SQL Console');
-			const action = (label: string, icon: string, run: () => void): HTMLButtonElement => {
-				const button = this.element('button', 'rb-sql-console-action');
-				button.type = 'button';
-				button.title = label;
-				button.setAttribute('aria-label', label);
-				const symbol = this.element('span', `codicon codicon-${icon}`);
-				symbol.setAttribute('aria-hidden', 'true');
-				button.append(symbol);
-				button.addEventListener('click', run);
-				toolbar.append(button);
-				return button;
-			};
-			const invoke = (id: string) => {
-				void this.commands.executeCommand(id, this.editors.activeEditor?.resource)
-					.catch(error => this.notifications.error(error));
-			};
-			const execute = action('Execute Ctrl+Enter', 'play', () => invoke('rocketbrain.runQuery'));
-			execute.setAttribute('aria-keyshortcuts', 'Control+Enter');
-			const history = action('Browse Query History Ctrl+Alt+E', 'history', () => invoke('rocketbrain.sql.queryHistory'));
-			history.setAttribute('aria-keyshortcuts', 'Control+Alt+E');
-			const results = action('In-Editor Results', 'layout-panel', () => {
-				const id = this.context.getContextKeyValue('rocketbrain.sqlInEditorResults') === true
-					? 'rocketbrain.results.disableInEditorForFile' : 'rocketbrain.results.enableInEditorForFile';
-				invoke(id);
-			});
-			const transaction = action('Tx Auto', 'chevron-down', () => void this.openSqlConsoleTransactionMenu(transaction));
-			transaction.setAttribute('aria-haspopup', 'menu');
-			const modeLabel = this.element('span', 'rb-sql-console-mode-label');
-			modeLabel.textContent = 'Tx Auto';
-			transaction.append(modeLabel);
-			const cancel = action('Cancel Running Statements Ctrl+F2', 'debug-stop', () => invoke('rocketbrain.cancelQuery'));
-			cancel.setAttribute('aria-keyshortcuts', 'Control+F2');
-			const spacer = this.element('span', 'rb-sql-console-spacer');
-			toolbar.append(spacer);
-			row.classList.add('rb-sql-console-host');
-			row.prepend(toolbar);
-			this.sqlConsoleToolbar = toolbar;
-			this.sqlConsoleToolbarHost = row;
-			this.sqlConsoleExecuteButton = execute;
-			this.sqlConsoleTransactionButton = transaction;
-			this.sqlConsoleResultsButton = results;
-			this.sqlConsoleCancelButton = cancel;
-		}
-		const ready = this.context.getContextKeyValue('rocketbrain.sqlToolbarRunnable') === true;
-		const auto = this.context.getContextKeyValue('rocketbrain.sqlToolbarAutocommit') === true;
-		this.sqlConsoleExecuteButton!.disabled = !ready;
-		this.sqlConsoleTransactionButton!.disabled = !ready;
-		this.sqlConsoleTransactionButton!.title = auto ? 'Tx Auto' : 'Tx Manual';
-		this.sqlConsoleTransactionButton!.setAttribute('aria-label', auto ? 'Tx Auto' : 'Tx Manual');
-		const transactionLabel = auto ? 'Tx Auto' : 'Tx Manual';
-		if (this.sqlConsoleTransactionButton!.lastElementChild!.textContent !== transactionLabel)
-			this.sqlConsoleTransactionButton!.lastElementChild!.textContent = transactionLabel;
-		this.sqlConsoleCancelButton!.disabled = this.context.getContextKeyValue('rocketbrain.sqlToolbarCanCancel') !== true;
-		this.sqlConsoleResultsButton!.setAttribute('aria-pressed',
-			String(this.context.getContextKeyValue('rocketbrain.sqlInEditorResults') === true));
+		this.sqlConsoleToolbarController?.refresh();
 	}
-
-	private async openSqlConsoleTransactionMenu(opener: HTMLButtonElement): Promise<void> {
-		this.closeSqlConsoleMenu?.();
-		const resource = this.editors.activeEditor?.resource;
-		const resourceKey = resource?.toString();
-		const observed = await this.commands.executeCommand<{
-			id: string; connectionEpoch: number; connectionId: number | string | null;
-			autocommit: boolean; transactionIsolation: string;
-			transactionIsolationSelection: 'database-default' | 'explicit' | 'unknown'; inTransaction: boolean;
-			outcomeUnknown: boolean; needsReconnect: boolean;
-		}>('rocketbrain.consoleToolbar.transactionState', resource);
-		if (!observed || this.sqlConsoleTransactionButton !== opener ||
-			this.editors.activeEditor?.resource?.toString() !== resourceKey ||
-			this.context.getContextKeyValue('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
-		const menu = this.element('div', 'rb-sql-console-menu');
-		menu.setAttribute('role', 'menu');
-		menu.setAttribute('aria-label', 'Transaction settings');
-		const bounds = opener.getBoundingClientRect();
-		menu.style.left = `${Math.max(0, Math.min(bounds.left, (this.root.ownerDocument.defaultView?.innerWidth ?? 1440) - 188))}px`;
-		menu.style.top = `${bounds.bottom}px`;
-		const close = () => {
-			menu.remove();
-			opener.setAttribute('aria-expanded', 'false');
-			this.root.ownerDocument.removeEventListener('pointerdown', outside, true);
-			this.root.ownerDocument.removeEventListener('keydown', escape, true);
-			if (this.closeSqlConsoleMenu === close) this.closeSqlConsoleMenu = undefined;
-		};
-		const outside = (event: Event) => { if (!menu.contains(event.target as Node) && event.target !== opener) close(); };
-		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close(); opener.focus(); } };
-		const heading = (label: string, separated = false) => {
-			const element = this.element('div', separated
-				? 'rb-sql-console-heading rb-sql-console-heading-separated' : 'rb-sql-console-heading');
-			element.textContent = label; menu.append(element);
-		};
-		const item = (label: string, checked: boolean, enabled: boolean, command: string, argument: object) => {
-			const button = this.element('button', 'rb-sql-console-menu-item');
-			button.type = 'button'; button.textContent = label;
-			button.setAttribute('role', 'menuitemradio');
-			button.setAttribute('aria-checked', String(checked));
-			if (label === 'Database Default') button.title = `Effective server isolation: ${observed.transactionIsolation}`;
-			button.disabled = !enabled;
-			button.addEventListener('click', () => {
-				close();
-				void this.commands.executeCommand(command, { resource, observed, ...argument })
-					.then(() => this.updateSqlConsoleToolbar())
-					.catch(error => this.notifications.error(error));
-			});
-			menu.append(button);
-		};
-		const changeable = !observed.inTransaction && !observed.outcomeUnknown && !observed.needsReconnect;
-		heading('Transaction Mode');
-		item('Auto', observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: true });
-		item('Manual', !observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: false });
-		heading('Transaction Isolation', true);
-		for (const [label, level] of [
-			['Database Default', 'DATABASE DEFAULT'], ['Read Uncommitted', 'READ UNCOMMITTED'],
-			['Read Committed', 'READ COMMITTED'], ['Repeatable Read', 'REPEATABLE READ'],
-			['Serializable', 'SERIALIZABLE']
-		] as const) {
-			item(label, level === 'DATABASE DEFAULT'
-				? observed.transactionIsolationSelection === 'database-default'
-				: observed.transactionIsolationSelection === 'explicit' && observed.transactionIsolation === level, changeable,
-				'rocketbrain.consoleToolbar.setIsolation', { level });
-		}
-		const description = this.element('div', 'rb-sql-console-description');
-		description.textContent = observed.autocommit
-			? 'Changes submitted to the database are auto-committed'
-			: 'Changes remain pending until you commit or roll back';
-		menu.append(description);
-		this.root.append(menu);
-		opener.setAttribute('aria-expanded', 'true');
-		this.root.ownerDocument.addEventListener('pointerdown', outside, true);
-		this.root.ownerDocument.addEventListener('keydown', escape, true);
-		this.closeSqlConsoleMenu = close;
-		menu.querySelector<HTMLButtonElement>('button[aria-checked="true"]:not(:disabled)')?.focus();
-	}
-
 	private button(action: WorkbenchAction): HTMLButtonElement {
 		const button = this.element('button', 'rb-workbench-button');
 		const icon = this.element('span', 'codicon codicon-' + action.icon);

@@ -23,8 +23,8 @@ const OPEN_SAMPLES = 'rocketbrain.sql.openPlanSamples';
 const MAX_PANELS = 8;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
-function captureSource(document, selection, profileScoped = isProfileConsole) {
-  if (profileScoped(document)) throw Error('Use an active database console for execution plan review. This SQL editor has a dedicated profile.');
+function captureSource(document, selection, profileScoped = isProfileConsole, { allowProfile = false } = {}) {
+  if (!allowProfile && profileScoped(document)) throw Error('Use an active database console for execution plan review. This SQL editor has a dedicated profile.');
   if (!document || document.isClosed || document.languageId !== 'sql' || !selection) {
     throw Error('Open a SQL editor and select a query or place the cursor in one.');
   }
@@ -61,6 +61,25 @@ function registerExplainPlans(context, vscode, { database }) {
   const profileScoped = database.isProfileSql ?? isProfileConsole;
   let disposed = false, opening = false;
 
+  function explainTarget(document) {
+    const target = database.captureExplainTarget?.(document) ?? database.savedQueryTarget();
+    if (profileScoped(document) && target?.kind !== 'profile') {
+      throw Error('The dedicated profile console has no live database session. Reopen it from its data source.');
+    }
+    return target;
+  }
+
+  function sameTarget(left, right) {
+    if (left?.kind === 'profile' || right?.kind === 'profile') {
+      return left?.kind === right?.kind && left.sourceUri === right.sourceUri &&
+        left.sourceVersion === right.sourceVersion &&
+        left.sessionId === right.sessionId && left.connectionEpoch === right.connectionEpoch &&
+        left.connectionId === right.connectionId && left.profileId === right.profileId &&
+        left.key === right.key && left.database === right.database;
+    }
+    return left?.connectionEpoch === right?.connectionEpoch && left?.key === right?.key;
+  }
+
   function trusted(cancellation) {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Use a trusted workspace to open and compare SQL plans.');
     if (cancellation?.isCancellationRequested) throw Error('Visual EXPLAIN was cancelled.');
@@ -72,7 +91,10 @@ function registerExplainPlans(context, vscode, { database }) {
     if (!source) throw Error('Open an existing visual EXPLAIN plan with a source query.');
     if (source.document.isClosed && source.uri.scheme === 'untitled') throw Error('The unsaved source editor has closed.');
     const document = source.document.isClosed ? await vscode.workspace.openTextDocument(source.uri) : source.document;
-    if (profileScoped(document)) throw Error('The SQL editor now uses a dedicated database profile.');
+    if (panels.get(id).target?.kind === 'profile' && !sameTarget(panels.get(id).target, explainTarget(document))) {
+      throw Error('The dedicated profile connection changed. Explain the query again.');
+    }
+    if (panels.get(id).target?.kind !== 'profile' && profileScoped(document)) throw Error('The SQL editor now uses a dedicated database profile.');
     if (hash(document.getText()) !== source.digest) throw Error('The SQL source changed after capture. Explain the current query again.');
     trusted();
     const editor = await vscode.window.showTextDocument(document, { preview: false });
@@ -92,18 +114,19 @@ function registerExplainPlans(context, vscode, { database }) {
     const { source, target } = record;
     const current = () => {
       trusted(cancellation);
-      const connection = database.savedQueryTarget();
-      if (!panels.has(id) || connection.key !== target.key || connection.connectionEpoch !== target.connectionEpoch) {
+      const connection = explainTarget(source.document);
+      if (!panels.has(id) || !sameTarget(connection, target)) {
         throw Error('The plan or its database connection changed. Capture a new visual EXPLAIN plan.');
       }
-      if (profileScoped(source.document) || source.document.isClosed || hash(source.document.getText()) !== source.digest) {
+      if (source.document.isClosed || hash(source.document.getText()) !== source.digest) {
         throw Error('The SQL source changed after capture. Explain the current query again.');
       }
     };
     current();
     record.loadingTree = true;
     try {
-      const result = await database.explainQueryPlan(source.sql, { format: 'tree', cancellation, beforeDispatch: current });
+      const result = await database.explainQueryPlan(source.sql,
+        { format: 'tree', cancellation, beforeDispatch: current, sourceDocument: source.document, target });
       current();
       record.tree = result;
       return structuredClone(result);
@@ -111,7 +134,8 @@ function registerExplainPlans(context, vscode, { database }) {
   }
 
   async function open({ document, selection, cancellation } = {}) {
-    return capture({ source: captureSource(document, selection, profileScoped), target: database.savedQueryTarget(), cancellation });
+    return capture({ source: captureSource(document, selection, profileScoped, { allowProfile: true }),
+      target: explainTarget(document), cancellation });
   }
 
   function prepareMeasurement({ document, selection }) {
@@ -144,7 +168,8 @@ function registerExplainPlans(context, vscode, { database }) {
       unchanged();
       const report = measured
         ? await database.measureQueryPlan(source.sql, { confirmed: true, cancellation, beforeDispatch: unchanged })
-        : await database.explainQueryPlan(source.sql, { cancellation, beforeDispatch: unchanged });
+        : await database.explainQueryPlan(source.sql,
+          { cancellation, beforeDispatch: unchanged, sourceDocument: source.document, target });
       unchanged();
       const id = randomUUID();
       const name = report.engine === 'mariadb' ? 'MariaDB' : 'MySQL';
@@ -186,11 +211,11 @@ function registerExplainPlans(context, vscode, { database }) {
 
   function checkCapture(source, target, cancellation) {
     trusted(cancellation);
-    if (profileScoped(source.document) || source.document.isClosed || source.document.version !== source.version) {
+    if (source.document.isClosed || source.document.version !== source.version) {
       throw Error('The SQL source or its connection changed before capture.');
     }
-    const current = database.savedQueryTarget();
-    if (target.connectionEpoch !== current.connectionEpoch || target.key !== current.key) {
+    const current = explainTarget(source.document);
+    if (!sameTarget(target, current)) {
       throw Error('The database connection changed. Review the query again.');
     }
   }

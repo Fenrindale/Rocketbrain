@@ -7,6 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
+const { registerExplainPlans } = require('../src/db/explain-plan-vscode');
 const { identifyConnection } = require('../src/db/connection-security');
 const { createManagedConsoleFiles } = require('../src/db/managed-console-files');
 const { workstation } = require('./sql-file-profiles-host');
@@ -62,6 +63,18 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           const connectionId = shell.api.sessions().find(row => row.id === opened.sessionId)?.connectionId;
           assert.ok(connectionId);
           await shell.vscode.window.showTextDocument(document);
+          const planTarget = shell.api.captureExplainTarget(document);
+          const plan = await shell.api.explainQueryPlan('SELECT DATABASE() AS current_schema',
+            { sourceDocument: document, target: planTarget });
+          assert.equal(plan.engine, engine);
+          assert.equal(plan.database, fixture.config.database);
+          shell.vscode.workspace.isTrusted = false;
+          await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: planTarget }), /trusted/);
+          shell.vscode.workspace.isTrusted = true;
+          document.version++;
+          await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: planTarget }), /dedicated profile connection changed/);
           const resultId = await shell.run('rocketbrain.runQuery');
           await trace(engine, 'query-returned');
           const result = shell.api.results().find(row => row.id === resultId);
@@ -91,9 +104,12 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
             .includes(defaulted.transactionIsolation));
           assert.equal(defaulted.transactionIsolationSelection, 'database-default');
           const staleMenu = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          const stalePlan = shell.api.captureExplainTarget(document);
           await shell.run('rocketbrain.reconnectSession');
           const reconnected = await shell.run('rocketbrain.consoleToolbar.transactionState');
           assert.notEqual(reconnected.connectionId, staleMenu.connectionId);
+          await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: stalePlan }), /dedicated profile connection changed/);
           assert.equal(reconnected.transactionIsolationSelection, 'database-default');
           assert.equal(await shell.run('rocketbrain.consoleToolbar.setAutocommit',
             { observed: staleMenu, enabled: false }), undefined);
@@ -122,6 +138,72 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
     const actual = await fs.realpath(folder);
     assert.equal(path.dirname(actual), await fs.realpath(os.tmpdir()));
     assert.match(path.basename(actual), /^rocketbrain-managed-console-live-/);
+    await fs.rm(actual, { recursive: true, force: true });
+  }
+});
+
+test('two managed consoles explain only their own MySQL and MariaDB profiles', {
+  skip: process.env.ROCKETBRAIN_MANAGED_CONSOLE_LIVE !== '1', timeout: 360000
+}, async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-managed-console-plan-'));
+  let mysqlFixture, mariaFixture, shell, api;
+  try {
+    mysqlFixture = await engines[1][1]();
+    mariaFixture = await engines[0][1]();
+    shell = workstation(folder, new Map());
+    api = await registerDatabaseWorkbench(shell.context, shell.vscode, Tree, Tree);
+    const storage = { scheme: 'file', fsPath: path.join(folder, 'global-storage') };
+    const files = createManagedConsoleFiles(storage);
+    const profiles = [mysqlFixture, mariaFixture].map((fixture, index) =>
+      ({ ...fixture.config, password: undefined, id: randomUUID(), name: index ? 'Maria plan' : 'MySQL plan' }));
+    const configs = [mysqlFixture, mariaFixture].map((fixture, index) => identifyConnection(fixture.config, profiles[index]));
+    await api.connectMysql(configs[0]);
+    const entries = [];
+    for (const [index, config] of configs.entries()) {
+      const file = await files.createConsole(profiles[index].id);
+      await fs.writeFile(file, 'SELECT DATABASE() AS current_schema;\n');
+      const address = shell.vscode.Uri.file(file);
+      const opened = await api.openProfileConsole(config, { fileUri: address.toString() });
+      const document = await shell.vscode.workspace.openTextDocument(address);
+      entries.push({ document, opened, target: api.captureExplainTarget(document) });
+      assert.equal(api.managedConsoleSession(address).sessionId, opened.sessionId);
+    }
+    assert.notEqual(entries[0].target.sessionId, entries[1].target.sessionId);
+    for (const [index, entry] of entries.entries()) {
+      const plan = await api.explainQueryPlan('SELECT DATABASE() AS current_schema',
+        { sourceDocument: entry.document, target: entry.target });
+      assert.equal(plan.engine, index ? 'mariadb' : 'mysql');
+      assert.equal(plan.database, configs[index].database);
+    }
+    shell.vscode.window.withProgress = async (_options, run) => run({}, { isCancellationRequested: false });
+    shell.vscode.window.createWebviewPanel = () => ({
+      webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }) },
+      onDidDispose: () => ({ dispose() {} }), dispose() {}
+    });
+    registerExplainPlans(shell.context, shell.vscode, { database: api });
+    const editor = await shell.vscode.window.showTextDocument(entries[1].document);
+    editor.selection = { isEmpty: true, active: 0, start: 0, end: 0 };
+    const commandPlan = await shell.run('rocketbrain.sql.explainVisual', entries[1].document.uri);
+    assert.equal(commandPlan?.engine, 'mariadb', shell.errors.at(-1) || 'The SQL console Explain Plan command failed.');
+    assert.equal(commandPlan.database, configs[1].database);
+    assert.equal(api.activeConnectionProfile().id, profiles[0].id);
+    await assert.rejects(api.explainQueryPlan('SELECT 1', { sourceDocument: entries[1].document }),
+      /dedicated profile target is missing/);
+    await assert.rejects(api.explainQueryPlan('SELECT 1',
+      { sourceDocument: entries[1].document, target: entries[0].target }), /dedicated profile connection changed/);
+    let checks = 0;
+    await assert.rejects(api.explainQueryPlan('SELECT 1', {
+      sourceDocument: entries[1].document, target: entries[1].target,
+      beforeDispatch: () => { if (++checks === 2) entries[1].document.version++; }
+    }), /dedicated profile connection changed/);
+    assert.equal(checks, 2, 'the changed document is rejected before EXPLAIN dispatch');
+  } finally {
+    await api?.dispose();
+    await mariaFixture?.stop();
+    await mysqlFixture?.stop();
+    const actual = await fs.realpath(folder);
+    assert.equal(path.dirname(actual), await fs.realpath(os.tmpdir()));
+    assert.match(path.basename(actual), /^rocketbrain-managed-console-plan-/);
     await fs.rm(actual, { recursive: true, force: true });
   }
 });

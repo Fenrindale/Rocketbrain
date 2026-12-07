@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.15",
+  "version": "0.305.16",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -674,7 +674,7 @@
       { "command": "rocketbrain.acp.removeSavedSession", "title": "Remove a Saved ACP Session", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.acp.recoverSavedSessions", "title": "Recover Saved ACP Workspace Storage", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.localSqlAssistant.compareProposals", "title": "Compare Local SQL Proposals", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive" },
-      { "command": "rocketbrain.sql.explainVisual", "title": "Explain Plan", "category": "Database", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted", "icon": "$(graph)" },
+      { "command": "rocketbrain.sql.explainVisual", "title": "Explain Plan", "category": "Database", "enablement": "editorLangId == sql && isWorkspaceTrusted && (rocketbrain.mysqlConnected || (rocketbrain.dbFiles.managedConsoleActive && rocketbrain.sqlToolbarRunnable))", "icon": "$(graph)" },
       { "command": "rocketbrain.sql.measurePlan", "title": "Explain Analyse", "category": "Database", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.comparePlans", "title": "Compare Captured SQL Plans", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.measurePlanSeries", "title": "Measure SQL Plan Series", "category": "Rocketbrain", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
@@ -2512,7 +2512,7 @@
         { "command": "rocketbrain.sql.changeRoutineSignature", "group": "refactor@5" }
       ],
       "rocketbrain.sql.explainMenu": [
-        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
+        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog || (rocketbrain.dbFiles.managedConsoleActive && rocketbrain.sqlToolbarRunnable)", "group": "navigation@1" },
         { "command": "rocketbrain.sql.measurePlan", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@2" }
       ],
       "rocketbrain.sql.sessionMenu": [

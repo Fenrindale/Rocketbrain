@@ -345,16 +345,23 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   const button = label => toolbar.children.find(child => child.getAttribute?.('aria-label') === label);
   assert.equal(toolbar.getAttribute('aria-label'), 'SQL Console');
   assert.deepEqual(toolbar.children.filter(child => child.tag === 'button').map(child =>
-    child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Browse Query History Ctrl+Alt+E',
-    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
+    child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Explain',
+    'Browse Query History Ctrl+Alt+E', 'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
   assert.ok(row.classList.contains('rb-sql-console-host'));
   assert.equal(workbench.button('Run SQL').hidden, true, 'the global Execute action is replaced locally');
   assert.equal(button('Execute Ctrl+Enter').disabled, false);
   button('Execute Ctrl+Enter').click();
   button('Browse Query History Ctrl+Alt+E').click();
+  button('Explain').click();
+  const explain = workbench.root.querySelector('.rb-sql-console-explain-menu');
+  assert.deepEqual(explain.children.map(child => child.textContent), ['Explain Plan', 'Explain Analyse']);
+  assert.equal(explain.children[1].disabled, true, 'measured plans require a separate reviewed profile route');
+  explain.children[0].click();
   await flush();
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'));
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.queryHistory'));
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.explainVisual' &&
+    event[2]?.toString() === 'console-a'));
   button('Tx Auto').click(); await flush();
   const menu = workbench.root.querySelector('.rb-sql-console-menu');
   assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,

@@ -1,8 +1,42 @@
 {
-  "version": "0.305.15",
+  "version": "0.305.16",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source188Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-managed-console-explain-plan-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.9",
+    "candidateExtensionVersion": "0.305.16",
+    "sourceChanges": [
+      "Place Explain after Execute in the managed SQL console toolbar, before Query History",
+      "Bind visual Explain Plan to its captured console document, source profile and live connection state, refusing a stale document or connection; execute through that profile's separate metadata connection",
+      "Move SQL console toolbar implementation into a separate Workbench module so the Windows publication size audit passes"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 showed Explain Plan and Explain Analyse in the dropdown directly after Execute. View Parameters opened a separate editable Parameters dialog only for a draft with a named parameter. Query Execution Settings opened Settings – default at Database > Query Execution > Execute with observed defaults and alternatives. Neither original Explain item was run; no setting was saved and no SQL was executed.",
+    "sourceTests": "Desktop Workbench tests 420/420 and plan tests 7/7 passed; owned MySQL 8.4.13 and MariaDB 11.4.8 managed-console live tests 3/3 passed, including separate simultaneous profile routing and stale-session refusal",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "5afb1503438f52a8d3efcefab028088c3de9a5d8de9e5d8d655a85424a29c50a",
+    "candidateInstallerSha256": "9eca0a26ea2371e8d2c3c4208234dd96115528ecdac1aa4c9ed1c6ead4a01c69",
+    "candidateInstalledWorkbenchSha256": "d28730883070feb0d704ff0d93a20b2ee7548644501da0bd62ee20cddc5f2f69",
+    "candidateInstalledExtensionManifestSha256": "c6ef0cf2621435a18cc1788745b41f471bad64ff83701f316d0d8225e5373bed",
+    "selectedInstalledGuiVerified": "The first 0.156.9 isolated installation opened an owned MariaDB 11.4.8 managed SQL console. Clicking Explain showed Explain Plan enabled and Explain Analyse disabled. After entering the safe SELECT 1 draft and clicking Explain Plan, a right-side Visual EXPLAIN panel with two plan nodes and a lower Database Output Query Plan record appeared. The draft was removed and the empty console saved. This first package had History before Explain, unlike the observed original. The final corrected package matched installed Workbench and extension-manifest payload hashes. It connected the saved MariaDB source and opened console_3.sql; its visible toolbar showed Execute, Explain, History in the observed original order, and clicking Explain showed Explain Plan enabled and Explain Analyse disabled. Plan execution was not repeated in that final installation.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The original Explain result screen was not observed; the installed result is therefore not a same-condition UI acceptance. The corrected final package's toolbar and Explain menu clicks were verified, but Plan execution and result were not repeated. Session temporary tables, variables and transaction state are not verified on the separate metadata connection. View Parameters, Query Execution Settings, managed Explain Analyse, Playground, AI and schema selector remain absent or incomplete. No complete P0 same-condition screen gate was accepted.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01569-observation-20261208.md",
+      "docs/desktop-01569-candidate-20261208.md",
+      "src/database-workbench.js",
+      "src/db/explain-plan-vscode.js",
+      "test/desktop-workbench.test.js",
+      "test/managed-console-live.test.js"
+    ]
+  },
   "source187Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-datagrip-console-toolbar-transaction-and-data-sources-rail-partial",
@@ -10557,6 +10591,7 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
+      "currentSource188": { "state": "selected-installed-and-live-partial", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "첫 0.156.9 설치본의 MariaDB 관리형 콘솔에서 Explain Plan을 눌러 Visual EXPLAIN 두 노드와 Database Output 기록을 확인했다. 최종 패키지에서는 Explain 메뉴를 눌렀지만 Plan 실행 결과는 반복하지 않았고 원본의 결과 UI도 아직 짝지어 수락하지 않았다." },
       "scope": "지원하는 읽기 쿼리의 서버 원본 EXPLAIN JSON과 트리·표를 표시하고 정확한 SQL로 돌아간다. MySQL의 서버 TREE 원문도 요청할 수 있다.",
       "remaining": [
         "모든 서버의 추가 EXPLAIN 형식과 읽기 쿼리 밖의 형태를 확장한다."
@@ -10588,6 +10623,7 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
+      "currentSource188": { "state": "profile-routed-source-and-selected-installed", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "관리형 SQL 콘솔의 문서·프로필·세션·연결 번호에 시각 계획을 묶었다. 두 실제 서버의 동시 프로필은 소스 실서버 시험으로 확인했고, 첫 설치본에서는 MariaDB 계획 패널을 직접 확인했다. 원본 계획 결과 UI와 최종 패키지의 동일 조건 비교는 남았다." },
       "scope": "계획 비교의 후보 결정과 캡처 정보를 저장한다. 작성한 프로필은 서명을 확인해 다시 적용할 수 있고, 다른 프로필은 같은 측정 시리즈를 열어 후보마다 다시 승인한다. 실행 카탈로그가 있는 SQL 편집기 상단에 시각 실행 계획 버튼을 표시한다.",
       "remaining": [
         "비교와 승인 내역을 요약하여 내보내고 구조가 달라진 캡처의 검토 범위를 넓힌다."
@@ -10624,6 +10660,7 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
+      "currentSource188": { "state": "managed-console-entry-unwired", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본 Explain 드롭다운에서 Explain Analyse 항목을 관찰했다. Rocketbrain 첫 0.156.9 설치본의 같은 관리형 콘솔 메뉴에는 항목이 있으나 비활성이다. 기존 활성 카탈로그의 측정 기능 검증 이력과 구분한다." },
       "scope": "저장한 반복 실측 표본을 열어 실측값과 원본 계획을 복원하고 같은 두 캡처에 대해 다른 프로필의 후보 결정도 검토한다.",
       "remaining": [
         "수집 환경과 출처 확인, 다른 환경에서 저장한 표본의 비교 및 요약 내보내기를 확대한다."
@@ -11895,6 +11932,7 @@
       "label": "부분 구현",
       "delivery": "rocketbrain",
       "currentSource187": { "state": "selected-installed-partial", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "SQL 콘솔 탭 아래 다섯 도구와 Data Sources의 다섯 레일을 배치했다. 원본의 나머지 SQL 도구, 드라이버 세부 설정, 템플릿·클라우드·DDL 흐름은 동일하지 않다." },
+      "currentSource188": { "state": "selected-installed-partial", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본의 Execute 다음 Explain 메뉴를 관찰하고 첫 Rocketbrain 설치본에서 메뉴와 MariaDB 결과를 눌렀다. 순서를 고친 최종 패키지에서도 Execute→Explain→History 배치와 메뉴를 직접 눌러 확인했다. Parameters·Query Execution Settings와 원본 계획 결과 화면은 아직 일치하지 않는다." },
       "scope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, SQL 실행 결과는 아래 Database Output에, 탐색기에서 연 테이블 데이터는 중앙 편집기 탭에 표시한다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",

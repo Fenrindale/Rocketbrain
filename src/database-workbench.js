@@ -1186,6 +1186,31 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return { connectionEpoch:state.epoch, label:state.label, key:state.mysql?state.tableLayoutConnection:sampleData?demoHistoryKey:null,
       profile:state.profile?{id:state.profile.id,database:state.profile.database}:null };
   }
+  function captureExplainTarget(document) {
+    if (!document || document.isClosed || document.languageId !== 'sql') throw Error('Open a SQL editor to explain a query.');
+    if (!isProfileConsole(document)) return { ...savedQueryTarget(), kind: 'active' };
+    if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw Error('Open a trusted, connected profile console to explain a query.');
+    assertFileRouteIdle(document);
+    const binding = existingBinding(document);
+    if (!binding) throw Error('The dedicated profile console is not connected. Reopen it from its data source.');
+    assertBinding(document, binding);
+    const record = profileSessions.get(binding.id);
+    if (!record || record.epoch !== binding.epoch) throw Error('The dedicated profile console changed. Reopen it from its data source.');
+    const session = record.db.getSessionState(binding.id);
+    if (!session.connected || session.needsReconnect || session.outcomeUnknown || session.connectionId == null) {
+      throw Error('Reconnect or resolve the dedicated profile console before explaining a query.');
+    }
+    return { kind: 'profile', sourceUri: document.uri.toString(), sourceVersion: document.version, sessionId: binding.id,
+      connectionEpoch: binding.epoch, connectionId: session.connectionId, profileId: record.profile.id,
+      key: record.routeKey, label: record.label, database: record.profile.database };
+  }
+  function sameExplainTarget(target, current) {
+    return target?.kind === current.kind && target.sourceUri === current.sourceUri &&
+      target.sourceVersion === current.sourceVersion &&
+      target.sessionId === current.sessionId && target.connectionEpoch === current.connectionEpoch &&
+      target.connectionId === current.connectionId && target.profileId === current.profileId &&
+      target.key === current.key && target.database === current.database;
+  }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false, userQuery = false, beforeRun } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
@@ -2195,6 +2220,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
+    captureExplainTarget,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
@@ -2467,7 +2493,28 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const key='schema-program-analysis';state.running.add(key);updateStatus();
       try{const input=structuredClone({routines:request.routines,...(request.inputs!==undefined?{inputs:request.inputs}:{}),...(request.sessionVariables!==undefined?{sessionVariables:request.sessionVariables}:{})});const report=await db.analyzeSchemaPrograms(input);if(!databaseGuard(db,epoch)())throw new Error('The database changed during stored-program analysis. Inspect again.');return{...report,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
     },
-    async explainQueryPlan(sql, { cancellation, beforeDispatch, format } = {}) {
+    async explainQueryPlan(sql, { cancellation, beforeDispatch, format, sourceDocument, target } = {}) {
+      if (target?.kind === 'profile') {
+        if (!sourceDocument) throw Error('The dedicated plan source is missing. Select the query again.');
+        const current = () => {
+          if (cancellation?.isCancellationRequested) throw Error('Visual EXPLAIN was cancelled.');
+          if (!sameExplainTarget(target, captureExplainTarget(sourceDocument))) {
+            throw Error('The dedicated profile connection changed. Explain the query again.');
+          }
+          beforeDispatch?.();
+        };
+        current();
+        return withSession(target.sessionId, async (id, db) => {
+          if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Explain the query again.');
+          current();
+          const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current });
+          current();
+          return plan;
+        });
+      }
+      if (sourceDocument && isProfileConsole(sourceDocument)) {
+        throw Error('The dedicated profile target is missing. Explain the query again.');
+      }
       assertExclusiveReady();
       const { db, epoch } = state, key = 'visual-explain';
       const assertCurrent = () => {
