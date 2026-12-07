@@ -3,9 +3,32 @@
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
-  "source169Cohort": {
+  "source170Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-payload-pass-gui-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.154.1",
+    "candidateExtensionVersion": "0.304.0",
+    "sourceChanges": [
+      "Keep the SSH saved-host list open to handle its first Escape before the remote dialog Escape",
+      "Restore the compact Home header after dismissing its expanded menu",
+      "Deliver the native File menu mouse event path from the Home hamburger",
+      "Make the Home hamburger a clickable no-drag region in the desktop titlebar"
+    ],
+    "sourceTests": "21 Home/remote/SSH focused Workbench tests passed; full Workbench 397 passed before the final no-drag CSS correction",
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "173e2b59ffcfb83fcaf7f31972165a903d02aa35a49cc75bf314ddbb056eda1b",
+    "candidateInstallerSha256": "68d5fe8240405a4d5606bda98f2885356d787d9d7a0b1ba902b694b9ed97a652",
+    "candidateInstalledWorkbenchSha256": "ec1e5668bd9de6227fbed821f4f444cdc8962da3859b04f8e62ce9656ded0931",
+    "currentSourceInstalledGuiVerified": false,
+    "priorInstalledFinding": "0.154.0 Home divider and right Notifications rail clicked, remote SSH input and inline refusal clicked, Home hamburger failed to open",
+    "canonicalP0PairedAccepted": 0,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01541-candidate-20261207.md", "docs/desktop-01540-candidate-20261207.md", "docs/idea-home-header-observation-20261207.md", "test/desktop-workbench.test.js"]
+  },
+  "source169Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-selected-gui-partial-hamburger-failed",
     "branch": "codex/source-152-integrate",
     "candidateDesktopVersion": "0.154.0",
     "candidateExtensionVersion": "0.304.0",
@@ -27,6 +50,8 @@
     "candidateInstallerSha256": "53184b795c40f659d50933d60059b17a691f7ae995498e855cb73b82d275f3f4",
     "candidateInstalledWorkbenchSha256": "6e05bf93351d1b2d44189f675c0f8c895a436ebc03ea3faaf3fcdc4fcfc20003",
     "candidateInstalledExtensionBundleSha256": "3b4a20f41cce067bee572cda9e529773b586346768be42b8db84c12a68901810",
+    "selectedInstalledGuiVerified": "First-run Skip Import; 1456x908 Home left boundary and right Notifications rail; Home remote SSH combo and inline localhost refusal; dialog Close and Notifications click",
+    "installedGuiFailure": "Home hamburger click delivered but native File menu did not open",
     "currentSourceInstalledGuiVerified": false,
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
