@@ -10,7 +10,7 @@ DataGrip 2026.3의 임시 MariaDB 11.4.8 데이터 소스에서 `transaction_pro
 
 - 이전의 일회용 MariaDB 사용자 데이터 프로필을 재사용하고 Code OSS 공유 저장소에는 별도 시험 경로를 지정했다. 1400×992 창에서 데이터 소스에 연결하고 탐색기를 펼쳐 `transaction_probe`를 선택한 뒤 실제 `F4`를 눌렀다. 오른쪽 Files 창은 닫혀 있었고 두 행이 표시됐다.
 - 표 도구막대의 작업 버튼과 트랜잭션 선택은 왼쪽, SQL·복사·내보내기는 오른쪽에 보였다. `WHERE`와 `ORDER BY` 입력 영역은 대략 절반씩 나뉘었고 헤더와 행 높이는 줄었다. 보이는 새로고침 버튼을 직접 눌러 두 행을 다시 읽었다.
-- 오른쪽 SQL 버튼의 첫 클릭에서는 미리보기가 나타나지 않았다. 버튼 위치를 다시 확인한 두 번째 클릭에서 조회 SQL이 표 위에 표시됐고, 다시 누르면 숨겨졌다. 이 입력 흐름은 추가 조사가 필요하다.
+- 첫 입력은 SQL 버튼을 겨냥했지만 `x=1518,y=114`로 옆의 Copy TSV 버튼을 눌렀다. 직전 Craft Anything UI 기록에서 SQL 버튼은 `x=1470..1505`, Copy TSV 버튼은 `x=1508..1535`였다. 실제 SQL 버튼을 누른 다음 입력(`x=1487,y=114`)에서 조회 SQL이 표 위에 표시됐고 다시 누르면 숨겨졌다. 입력 좌표와 버튼 위치의 원시 기록은 `research/captures/paired/rocketbrain-maria-01564/qa-show-sql-button/input.json` 및 `before-craft-ui.json`에 보관했다.
 - id=1의 `value_text` 셀을 선택하고 `F2`로 `RBRocketMaria01564`를 입력했다. `Enter`로 보류한 뒤 별도 서버 연결에서는 여전히 `original`, `version=0`이었다. 보이는 상단 제출 버튼을 직접 누르자 별도 연결에서 새 값과 `version=0`을 확인했다. 조건부 UPDATE로 값을 `original`로 복원하고 설치본의 새로고침 버튼으로 원래 값이 다시 표시되는 것도 확인했다.
 - 별도 Code OSS 공유 저장소를 쓴 같은 설치본에서 Database 표를 떠나 Java 모드의 Home → Recent Projects를 눌렀다. 목록은 비어 있었다. 이전 시험의 최근 프로젝트 경로가 나타난 것은 공유 시험 저장소 상태에 따른 것으로 확인했으며, 제품의 기본 표시 오류로 판정하지 않았다.
 
