@@ -84,14 +84,31 @@ async function activate(context) {
   }
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
+  const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
+    { java, desktop, backgroundTasks, getMode: () => workspaceMode });
+  const { debugTool: javaDebugTool, temporaryRuns: temporaryJavaRuns, fx: javaFx,
+    inspections: javaInspections, sourceAnalysis: javaSourceAnalysis,
+    jvmDiagnostics, navigation: javaNavigation, editing: javaEditing,
+    utilities: javaUtilities, springRegistration, springProjects,
+    testing: javaTesting, testResults: javaTestResults } = javaTools;
+  javaRunTools = javaTools.runTools;
+  javaContextLaunch = javaTools.contextLaunch;
+  activeJavaInspections = javaInspections;
+  activeJavaSourceAnalysis = javaSourceAnalysis;
+  activeJvmDiagnostics = jvmDiagnostics;
+  activeJavaNavigation = javaNavigation;
+  activeJavaUtilities = javaUtilities;
+  activeSpringProjects = springProjects;
+  activeJavaTesting = javaTesting;
   if (databaseError) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);
     startupOutput.appendLine(`Database tools could not start: ${databaseError?.stack || databaseError}`);
     await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
     void vscode.window.showErrorMessage('Database tools could not start. Java support remains available; see Rocketbrain Startup output.');
-    return { java };
+    return { java, javaTools };
   }
+  let projectProfileError;
   try {
   activeDatabase=database;
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode,
@@ -103,9 +120,17 @@ async function activate(context) {
   const firstFolder = desktop ? vscode.workspace.workspaceFolders?.[0]?.uri : undefined;
   const localProject = !firstFolder || firstFolder.scheme === 'file' && !firstFolder.authority &&
     typeof firstFolder.fsPath === 'string';
-  const profileState = desktop && localProject ? await require('./db/datagrip-project-profile-state')
-    .createDataGripProjectProfileState({ storageDirectory: applicationStorage,
-      workspaceState: context.workspaceState, projectRoot: firstFolder?.fsPath }) : context.workspaceState;
+  let profileState = context.workspaceState;
+  if (desktop && localProject) {
+    try {
+      profileState = await require('./db/datagrip-project-profile-state')
+        .createDataGripProjectProfileState({ storageDirectory: applicationStorage,
+          workspaceState: context.workspaceState, projectRoot: firstFolder?.fsPath });
+    } catch (error) {
+      projectProfileError = error;
+      throw error;
+    }
+  }
   const getJavaHome = require('./db/java-home').createDatabaseJavaHome(context, vscode);
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
@@ -228,63 +253,14 @@ async function activate(context) {
   const docker = require('./docker/vscode').registerDockerWorkbench(vscode);
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
-  const javaDebugTool = desktop && require('./java/debug-tool-vscode').registerJavaDebugTool(vscode,
-    { debuggerController: java.debug, getMode: () => workspaceMode, workspaceState: context.workspaceState });
-  if (javaDebugTool) context.subscriptions.push(javaDebugTool);
   if (desktop) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
     database.setProjectImportedProjects(() => java.workbench.getSnapshot().projects);
     context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
   }
-  const temporaryJavaRuns = desktop && require('./java/temporary-run-configurations').createTemporaryRunConfigurations();
-  if (desktop) context.subscriptions.push(require('./java/run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns,
-      {workspaceState:context.workspaceState,testing:()=>activeJavaTesting}));
-  javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
-    { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks,
-      springRuntime: java.spring.runtime });
-  if (javaRunTools) context.subscriptions.push(javaRunTools);
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);
-  const javaFx = require('./java/javafx-vscode').registerJavaFx(vscode, { java, context });
-  java.fx = javaFx;
-  context.subscriptions.push(javaFx);
-  java.dependencyAdvisories = require('./java/dependency-advisories-vscode').registerDependencyAdvisories(vscode, context);
-  context.subscriptions.push(java.dependencyAdvisories);
-  const javaInspections=require('./java/inspections-vscode').registerJavaInspections(context,vscode,{java});
-  activeJavaInspections=javaInspections;
-  context.subscriptions.push(javaInspections);
-  const javaSourceAnalysis=require('./java/source-analysis-vscode').registerJavaSourceAnalysis(context,vscode,{java});
-  activeJavaSourceAnalysis=javaSourceAnalysis;
-  context.subscriptions.push(javaSourceAnalysis);
-  const jvmDiagnostics=require('./java/jvm-diagnostics-vscode').registerJvmDiagnostics(context,vscode,{java});
-  activeJvmDiagnostics=jvmDiagnostics;
-  context.subscriptions.push(jvmDiagnostics);
-  const javaNavigation = require('./java/navigation-vscode').registerJavaNavigation(context, vscode, {
-    java, inspectCopyReference: javaSourceAnalysis.inspectCopyReference, desktop
-  });
-  activeJavaNavigation = javaNavigation;
-  context.subscriptions.push(javaNavigation);
-  if (desktop) context.subscriptions.push(require('./java/create-test-vscode').registerCreateTest(vscode, java));
-  const javaEditing = require('./java/editing-vscode').registerJavaEditing(context,vscode,{java});
-  context.subscriptions.push(javaEditing);
-  const javaImplementOverride = require('./java/implement-override-vscode').registerJavaImplementOverride(context,vscode,{java});
-  context.subscriptions.push(javaImplementOverride);
-  if (desktop) context.subscriptions.push(require('./java/bytecode-viewer-vscode')
-    .registerJavaBytecodeViewer(context,vscode,{java,getMode:()=>workspaceMode}));
-  const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });
-  activeJavaUtilities = javaUtilities;
-  context.subscriptions.push(javaUtilities);
   if (desktop) database.setProjectJavaScratchSource(javaUtilities);
-  const springRegistration = require('./spring/registration-trace-vscode').registerSpringRegistrationTrace(context, vscode);
-  const springProjects=require('./spring/project-vscode').registerSpringProjectTools(context,vscode,{java});activeSpringProjects=springProjects;
-  const javaTesting=require('./java/testing-vscode').registerJavaTesting(context,vscode,{java,backgroundTasks});
-  activeJavaTesting=javaTesting;context.subscriptions.push(javaTesting);
-  const javaTestResults=desktop && require('./java/test-results-vscode').registerTestResultsView(vscode,javaTesting);
-  if (javaTestResults) context.subscriptions.push(javaTestResults);
-  javaContextLaunch=desktop && require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
-    {java,testing:javaTesting,getMode:()=>workspaceMode,temporaryConfigurations:temporaryJavaRuns});
-  if (javaContextLaunch) context.subscriptions.push(javaContextLaunch);
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);
@@ -400,7 +376,11 @@ async function activate(context) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);
     startupOutput.appendLine(`Optional tools could not finish loading: ${error?.stack || error}`);
-    void vscode.window.showErrorMessage('Some tools could not start. Java navigation remains available; see Rocketbrain Startup output.');
+    if (projectProfileError === error) {
+      require('./db/project-profile-recovery-vscode').reportProjectProfileFailure(vscode, startupOutput, error);
+    } else {
+      void vscode.window.showErrorMessage('Some tools could not start. Java navigation remains available; see Rocketbrain Startup output.');
+    }
     return { java, database };
   }
 }

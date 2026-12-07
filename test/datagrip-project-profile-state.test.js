@@ -291,7 +291,11 @@ test('corruption and failed replacement preserve the last committed project data
   assert.equal((await createDataGripProjectProfileState(f)).get('rocketbrain.oracle.profiles.v1')
     .profiles[0].name, 'old');
   await fs.writeFile(initial.recordPath, '{}');
-  await assert.rejects(createDataGripProjectProfileState(f), /does not match this project/);
+  await assert.rejects(createDataGripProjectProfileState(f), error => {
+    assert.match(error.message, /does not match this project/);
+    assert.equal(error.recordPath, initial.recordPath);
+    return true;
+  });
   assert.equal(await fs.readFile(initial.recordPath, 'utf8'), '{}');
 });
 

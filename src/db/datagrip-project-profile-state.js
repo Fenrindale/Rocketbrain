@@ -329,6 +329,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   const markerKey = migrationKey + '.' + scopeId;
   const directory = path.join(path.resolve(storageDirectory), 'datagrip-project-sources');
   const recordPath = path.join(directory, scopeId + '.json');
+  try {
   await fileSystem.mkdir(directory, { recursive: true });
   await regularDirectoryPath(fileSystem, directory);
 
@@ -526,6 +527,12 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     }
   };
   return state;
+  } catch (error) {
+    // The caller can offer a read-only review of the exact failed record.
+    // Error reporting itself must never replace or remove the record.
+    if (error && typeof error === 'object') error.recordPath = recordPath;
+    throw error;
+  }
 }
 
 module.exports = { createDataGripProjectProfileState, profileKeys, migrationKey, checkedRecord };

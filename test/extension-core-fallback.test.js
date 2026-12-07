@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
@@ -20,6 +21,7 @@ test('extension keeps Java activation and mode available after database initiali
     ['./navigation', {}],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
     ['./java/javadoc-vscode', { registerJavadocActions: () => ({ dispose() {} }) }],
+    ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
@@ -74,6 +76,7 @@ test('invalid global database settings do not stop Java or project database star
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
@@ -140,6 +143,7 @@ test('desktop startup keeps Java and database active without registering Agent S
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
@@ -196,6 +200,7 @@ test('a later optional registration failure does not deactivate Java navigation'
     ['./java/javadoc-vscode', { registerJavadocActions: () => {
       throw Error('Javadoc registration failed');
     } }],
+    ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
@@ -227,5 +232,96 @@ test('a later optional registration failure does not deactivate Java navigation'
   assert.ok(events.some(event => event.includes('DuckDB registration failed')));
   assert.ok(events.some(event => event.includes('Java navigation remains available')));
   assert.ok(context.subscriptions.includes(java));
+  await module.exports.deactivate();
+});
+
+test('invalid project data source record leaves Java Run and Test registered and offers read-only review', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-profile-startup-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const recordPath = path.join(directory, 'invalid.json');
+  fs.writeFileSync(recordPath, '{invalid json', 'utf8');
+  const initialRecord = fs.readFileSync(recordPath, 'utf8');
+  const events = [], commands = new Map(), outputLines = [];
+  let opened;
+  const openedRecord = new Promise(resolve => { opened = resolve; });
+  const disposable = () => ({ dispose() {} });
+  const java = { setWorkspaceMode() {}, dispose() {} };
+  const database = { dispose() {} };
+  const output = { appendLine(line) { outputLines.push(line); }, show() { events.push('show-log'); }, dispose() {} };
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) },
+    workspace: { workspaceFolders: [{ uri: { scheme: 'file', authority: '', fsPath: directory } }] },
+    commands: {
+      registerCommand(id, handler) { commands.set(id, handler); return disposable(); },
+      async executeCommand(id, uri) { events.push([id, uri.fsPath]); opened(); }
+    },
+    window: {
+      createOutputChannel: () => output,
+      showErrorMessage(message, ...actions) {
+        events.push([message, ...actions]);
+        return Promise.resolve('Review Data Source Record');
+      }
+    }
+  };
+  const imports = new Map([
+    ['vscode', vscode], ['./navigation', {}],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
+    ['./java', { registerJavaFeatures: () => java }],
+    ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
+    ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
+    ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => {
+      commands.set('rocketbrain.java.runContextConfiguration', () => 'run');
+      commands.set('rocketbrain.java.testing.run', () => 'test');
+      events.push('java-tools');
+      return {};
+    } }],
+    ['./core-workbenches', { registerCoreWorkbenches }],
+    ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
+      ({ vscode, allows: () => false, desktop: true }) }],
+    ['./desktop-settings-import', { registerDesktopSettingsImport() {} }],
+    ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport() {} }],
+    ['./jetbrains-keymap-import', { registerJetBrainsKeymapImport() {} }],
+    ['./desktop-git-widget', { registerDesktopGitWidget: disposable }],
+    ['./git/clone-vscode', { registerCloneRepository: disposable }],
+    ['./java/new-project-vscode', { registerNewProject: disposable }],
+    ['./desktop-background-tasks', { registerDesktopBackgroundTasks: disposable }],
+    ['./project-tree', { ProjectTree: class {} }],
+    ['./db/database-explorer-tree', { SchemaTree: class {} }],
+    ['./database-workbench', { registerDatabaseWorkbench: () => database }],
+    ['./workspace-mode', { registerWorkspaceMode: async (_context, _vscode, changed) => changed('intellij') }],
+    ['./db/duckdb-vscode', { registerDuckDb: disposable }],
+    ['./db/sqlite-file-vscode', { registerSqliteFile: disposable }],
+    ['./db/mongodb-vscode', { registerMongoDb: disposable }],
+    ['./db/local-storage-uri', { localGlobalStorageUri: () => ({ fsPath: directory }) }],
+    ['./db/datagrip-project-profile-state', { createDataGripProjectProfileState: async () => {
+      events.push('profile-failed');
+      throw Object.assign(Error('invalid project data source record'), { recordPath });
+    } }],
+    ['./db/project-profile-recovery-vscode', require('../src/db/project-profile-recovery-vscode')]
+  ]);
+  const source = fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8');
+  const module = { exports: {} };
+  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {})(name => {
+    if (!imports.has(name)) throw Error(`Unexpected activation dependency: ${name}`);
+    return imports.get(name);
+  }, module, module.exports);
+  const context = { subscriptions: [], workspaceState: { get() {}, update() { throw Error('must not mutate workspace'); } } };
+  const api = await module.exports.activate(context);
+  let timeout;
+  try {
+    await Promise.race([openedRecord, new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(Error('Data source review did not open the record')), 2000);
+    })]);
+  } finally { clearTimeout(timeout); }
+  assert.equal(api.java, java);
+  assert.equal(api.database, database);
+  assert.equal(commands.get('rocketbrain.java.runContextConfiguration')(), 'run');
+  assert.equal(commands.get('rocketbrain.java.testing.run')(), 'test');
+  assert.ok(events.indexOf('java-tools') < events.indexOf('profile-failed'));
+  assert.ok(outputLines.some(line => line.includes(recordPath)));
+  assert.deepEqual(events.find(event => Array.isArray(event) && event[0] === 'vscode.open'),
+    ['vscode.open', recordPath]);
+  assert.equal(fs.readFileSync(recordPath, 'utf8'), initialRecord);
   await module.exports.deactivate();
 });
