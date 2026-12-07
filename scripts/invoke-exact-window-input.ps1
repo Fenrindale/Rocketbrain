@@ -223,7 +223,9 @@ public static class ExactObservationInput {
     }
     public static bool OtherInputDown() {
         for (int key=1; key<=0xFE; key++)
-            if ((GetAsyncKeyState(key) & 0x8000) != 0) return true;
+            // VK_HANGUL can remain reported as active for the Korean IME mode.
+            // It is not a held modifier or mouse button in this observation.
+            if (key != 0x15 && (GetAsyncKeyState(key) & 0x8000) != 0) return true;
         return false;
     }
     public static bool ControlDown() { return (GetAsyncKeyState(0x11) & 0x8000)!=0; }
@@ -478,7 +480,7 @@ if ($kind -eq 'controlHover') {
         $info.CreateNoWindow = $true
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
-        foreach ($arg in @('--clean-room','runtime-ui-read','--pid',[string]$expectedPid,
+        foreach ($arg in @('--clean-room','--allow-run','runtime-ui-read','--pid',[string]$expectedPid,
                 '--window-id',[string]$expectedHwnd,'--max-nodes','2000','--output-format','json')) {
             [void]$info.ArgumentList.Add($arg)
         }

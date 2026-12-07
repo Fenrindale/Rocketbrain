@@ -22,6 +22,7 @@
     "selectedKeymapPairedAccepted": 0,
     "popupPairedAccepted": 0,
     "installedGuiInputAccepted": 0,
+    "referenceOnlyObservationStarted": true,
     "installedPackageProduced": false,
     "isolatedQaInstallVerified": false,
     "publishedRelease": false,
@@ -31,7 +32,8 @@
       "docs/confirm-drop-multi-01520-source.md",
       "docs/idea-existing-iml-module-source-152.md",
       "docs/java-run-services-view-registration-152.md",
-      "docs/datagrip-extract-routine-audit-153.md"
+      "docs/datagrip-extract-routine-audit-153.md",
+      "docs/java-navigation-paired-review.md"
     ]
   },
   "source159Cohort": {
