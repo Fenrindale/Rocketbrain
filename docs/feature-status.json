@@ -1,8 +1,41 @@
 {
-  "version": "0.303.0",
+  "version": "0.304.0",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source169Cohort": {
+    "date": "2026-12-07",
+    "status": "source-integrated-isolated-install-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.154.0",
+    "candidateExtensionVersion": "0.304.0",
+    "sourceChanges": [
+      "Keep the Java Home project divider at the observed default position across window sizes while preserving saved View widths",
+      "Show the observed Project, More and Terminal left rail and the right Notifications rail on the default Java Home",
+      "Collapse the Java Home top menu into the observed title and hamburger entry, while preserving explicit View menu placement",
+      "Probe an arbitrary SSH host port and render a refused connection in the remote dialog without treating TCP reachability as SSH authentication",
+      "Render SSH host text and saved-host arrow as one accessible combo field",
+      "Canonicalize Windows test fixture aliases before comparing reviewed Java import roots"
+    ],
+    "priorInstalledCandidate": "0.153.0 installed Home and File remote first screens, WSL/Dev Container/Link first screens, Java default right pane and public Maven Ctrl-hover/Ctrl-click passed selected direct inputs",
+    "priorLocalOfflineSuite": "0.153.0 source: 4236 passed, 329 conditionally skipped, 0 failed on a Windows rerun",
+    "latestDesktopWorkbenchTests": "396 passed after SSH host probe and Home divider; Home rail follow-up tests pending",
+    "latestJavaImportTests": "103 passed including Windows path-alias fixture regression",
+    "latestSshProbeTests": "2 passed on reachable and refused loopback ports",
+    "currentSourceInstalledGuiVerified": false,
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "largeEnterpriseProjectVerifiedForThisSource": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01530-candidate-20261207.md",
+      "docs/idea-home-header-observation-20261207.md",
+      "docs/idea-remote-entry-observation-20261207.md",
+      "test/desktop-workbench.test.js",
+      "test/ssh-host-probe.test.js",
+      "src/java/project-import.test.js"
+    ]
+  },
   "source168Cohort": {
     "date": "2026-12-07",
     "status": "final-isolated-install-selected-gui-pass-full-parity-pending",
@@ -4363,6 +4396,7 @@
         "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다.",
         "IntelliJ Home의 Open·New·Clone에서 프로젝트 선택·신뢰·JDK·첫 동기화·완료 화면까지의 가져오기 흐름을 별도 대조·구현해야 한다. docs/idea-project-import-audit-20261201.md 참고.",
         "원본 Home과 File 메뉴의 원격 연결 모달과 네 탭 첫 화면을 실측했고, 연결 거부 오류와 Home 왼쪽 경계도 추가 관찰했다. Rocketbrain 0.153.0 설치본에서 Home/File 진입점과 네 탭 첫 화면을 눌렀지만 임의 SSH 주소의 다음 단계, WSL 새 프로젝트, 새 Dev Container, 링크 연결과 동일 입력 결과 대조는 남았다. docs/idea-remote-entry-observation-20261207.md 참고.",
+        "원본 Home의 접힌 상단 제목·햄버거 메뉴 전환과 양쪽 도구 레일을 관찰했다. 0.154.0 후보 소스는 왼쪽 경계와 양쪽 레일을 수정했지만 설치본 입력·화면 쌍 검증은 남았다. docs/idea-home-header-observation-20261207.md 참고.",
         "과거 0.28.1 설치본의 Clone은 상단 Code OSS Quick Pick이었다. 현행 소스에는 중앙 Clone 대화창이 있으나 원본의 GitHub Enterprise 분기·대상 폴더·얕은 복제 입력과 같은 위치·결과인지 설치본에서 다시 검증하지 않았다. docs/desktop-ui-parity-baseline-20261202.md 참고."
       ],
       "verification": {
@@ -7494,7 +7528,7 @@
       "delivery": "rocketbrain",
       "scope": "인증한 SSH 작업공간의 편집·외부 변경 감지, 터미널과 Java 컴파일·디버깅, 표준 Maven·Gradle 빌드, 여러 파일의 검토 기반 전송과 재접속 대조를 제공한다.",
       "remaining": [
-        "원본 Home/File의 원격 연결 SSH 탭은 user@host·호스트·SSH 명령 입력과 연결 1/2 단계를 제공하며 연결 거부는 모달 안의 오류와 진단 안내로 나타난다. Rocketbrain 0.153.0 설치본은 Home/File 첫 화면과 저장된 SSH 프로필 연결을 갖췄지만 임의 주소의 2단계 설정·연결과 오류 결과 대조는 아직 없다."
+        "원본 Home/File의 원격 연결 SSH 탭은 user@host·호스트·SSH 명령 입력과 연결 1/2 단계를 제공하며 연결 거부는 모달 안의 오류와 진단 안내로 나타난다. Rocketbrain 0.154.0 후보 소스는 임의 주소의 TCP 포트 검사와 모달 내 연결 거부 안내를 추가했다. 이 검사는 SSH 인증을 뜻하지 않으며 임의 호스트의 인증·호스트 키 승인·원격 프로젝트 선택과 설치본 오류 결과 대조는 아직 없다."
       ],
       "verification": {
         "state": "v0.142-installed-coverage",
