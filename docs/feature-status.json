@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "source160Cohort": {
     "date": "2026-12-07",
-    "status": "source-integration-in-progress-original-and-installed-input-pending",
+    "status": "packaged-isolated-install-verified-paired-input-pending",
     "branch": "codex/source-152-integrate",
     "candidateDesktopVersion": "0.152.0",
     "candidateExtensionVersion": "0.302.0",
@@ -23,8 +23,17 @@
     "popupPairedAccepted": 0,
     "installedGuiInputAccepted": 0,
     "referenceOnlyObservationStarted": true,
-    "installedPackageProduced": false,
-    "isolatedQaInstallVerified": false,
+    "focusedWindowsImlPathTestsPassed": 9,
+    "offlineTests": { "total": 4403, "passed": 4075, "skipped": 328, "failed": 0 },
+    "publicCiChecksPassed": 8,
+    "publicationAuditFiles": 5126,
+    "publicationAuditFailures": 0,
+    "vsixFilesVerified": 41,
+    "vsixSha256": "fbf58addd83595f91d8a99b8256052168904c0cb69ed91baa2e4e2b62095356a",
+    "installerSha256": "df4539a2c8179368ba4a5fd16c6bac06c507c7433c7e5c6055063ddc477778e2",
+    "workbenchSha256": "9e628c656426b849ceb56ce42c2acdfd5a6bfd5246c39c23a84fe5c06d61b233",
+    "installedPackageProduced": true,
+    "isolatedQaInstallVerified": true,
     "publishedRelease": false,
     "evidence": [
       "docs/datagrip-grid-cell-expression-source-152.md",
@@ -34,7 +43,8 @@
       "docs/java-run-services-view-registration-152.md",
       "docs/datagrip-extract-routine-audit-153.md",
       "docs/java-navigation-paired-review.md",
-      "docs/datagrip-reference-paired-review.md"
+      "docs/datagrip-reference-paired-review.md",
+      "docs/desktop-01520-package-candidate-20261207.md"
     ]
   },
   "source159Cohort": {
