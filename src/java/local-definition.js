@@ -16,16 +16,38 @@ function pathKey(file) {
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
+function noLinkedComponent(file) {
+  const root = path.parse(file).root;
+  let cursor = root;
+  for (const part of file.slice(root.length).split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, part);
+    if (fs.lstatSync(cursor).isSymbolicLink()) return false;
+  }
+  return true;
+}
+
+function physicalPathKey(file) {
+  try { return pathKey(fs.realpathSync.native(file)); }
+  catch { return pathKey(file); }
+}
+
 function physical(root, file, directory = false) {
   if (!path.isAbsolute(root) || !path.isAbsolute(file) ||
       /^(?:\\\\|\/\/)/u.test(root) || /^(?:\\\\|\/\/)/u.test(file)) return false;
   const resolvedRoot = path.resolve(root), resolvedFile = path.resolve(file);
-  const relative = path.relative(resolvedRoot, resolvedFile);
-  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return false;
   try {
-    const stat = fs.lstatSync(resolvedFile);
+    if (!noLinkedComponent(resolvedRoot) || !noLinkedComponent(resolvedFile)) return false;
+    const stat = fs.lstatSync(resolvedFile, { bigint: true });
     if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile())) return false;
-    return pathKey(fs.realpathSync.native(resolvedFile)) === pathKey(resolvedFile);
+    // Windows realpath expands 8.3 aliases such as RUNNER~1. Compare canonical
+    // physical paths, after rejecting every link in the spelling we opened.
+    const canonicalRoot = pathKey(fs.realpathSync.native(resolvedRoot));
+    const canonicalFile = pathKey(fs.realpathSync.native(resolvedFile));
+    const relative = path.relative(canonicalRoot, canonicalFile);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return false;
+    const after = fs.lstatSync(resolvedFile, { bigint: true });
+    return !after.isSymbolicLink() &&
+      ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].every(field => after[field] === stat[field]);
   } catch { return false; }
 }
 
@@ -96,7 +118,7 @@ function readPhysicalSource(root, file) {
 function localTarget(document, workspaceRoot, name, packageName, openDocuments) {
   const file = path.join(path.dirname(document.uri.fsPath), name + '.java');
   if (openDocuments.some(open => !open.isClosed && open.isDirty &&
-      open.uri?.scheme === 'file' && pathKey(open.uri.fsPath) === pathKey(file))) return;
+      open.uri?.scheme === 'file' && physicalPathKey(open.uri.fsPath) === physicalPathKey(file))) return;
   const text = readPhysicalSource(workspaceRoot, file);
   if (!text) return;
   if (/\bimport\s+static\b/u.test(text)) return;

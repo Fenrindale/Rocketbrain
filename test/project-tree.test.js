@@ -103,6 +103,29 @@ test('Project view exposes observed project settings and imported external libra
     'the External Libraries node disappears after the Java project model is cleared');
 });
 
+test('Project hides only verified JDT-generated Maven files and keeps user metadata visible', async () => {
+  const { vscode } = fixture();
+  const originalRead = vscode.workspace.fs.readDirectory;
+  vscode.workspace.fs.readDirectory = async item => item.fsPath === root.fsPath
+    ? [...await originalRead(item), ['.project', 1], ['.classpath', 1], ['.settings', 2]]
+    : originalRead(item);
+  let verified = false;
+  const tree = new ProjectTree(vscode, { generatedMetadataForDirectory: directory =>
+    verified && directory === root.fsPath ? ['.project', '.classpath'] : [] });
+  const [workspace] = await tree.getChildren();
+  const labels = async () => (await tree.getChildren(workspace)).map(item => item.label);
+  assert.ok((await labels()).includes('.project'), 'unknown Eclipse metadata remains visible');
+  verified = true;
+  assert.equal((await labels()).includes('.project'), false);
+  assert.equal((await labels()).includes('.classpath'), false);
+  assert.ok((await labels()).includes('.settings'), 'unfingerprinted .settings files remain visible');
+  tree.setViewMode('projectFiles');
+  assert.ok((await labels()).includes('.project'), 'Project Files exposes generated metadata');
+  tree.setViewMode('project');
+  tree.setOption('excludedFiles', true);
+  assert.ok((await labels()).includes('.classpath'), 'Show Excluded Files exposes generated metadata');
+});
+
 test('Select In reveals and focuses the current Project file and ignores stale picker choices', async () => {
   const { vscode, tree } = fixture();
   const observed = [];

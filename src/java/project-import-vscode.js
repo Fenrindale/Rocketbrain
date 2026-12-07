@@ -14,7 +14,7 @@ const { existingSourceLibraries, inspectExistingIdeaMetadata, prepareExistingSou
   createExistingSourcesProject } = require('./existing-sources-create');
 const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
-const { reviewEclipseIsolatedModel, hasEclipseMetadata } = require('./eclipse-isolated-model');
+const { reviewEclipseIsolatedModel, hasEclipseMetadata, reviewSettingsOnlyMaven } = require('./eclipse-isolated-model');
 const { reviewBuildImportSettings } = require('./build-import-settings');
 const { existingProjectDirectoryUri } = require('./project-directory-default');
 
@@ -780,6 +780,13 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (!pending && !reviewedModel && !skipEclipseLocationReview) {
       const candidate = typeof picked === 'string' ? picked : picked.fsPath;
       if (typeof candidate === 'string' && path.isAbsolute(candidate)) {
+        const directory = fs.lstatSync(candidate).isDirectory() ? candidate : path.dirname(candidate);
+        if (argument?.safeMode !== true && reviewSettingsOnlyMaven(directory)) {
+          return projectFromExistingSources({ uri: directory,
+            ...(argument?.origin === 'clone' && { origin: 'clone' }),
+            ...(argument?.workspaceRoot && { workspaceRoot: argument.workspaceRoot }),
+            ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) });
+        }
         const eclipse = await importEclipseSelection(path.resolve(candidate), argument);
         if (eclipse) return eclipse;
       }
@@ -1517,6 +1524,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return importEclipseWorkspace(reviewEclipseWorkspace(projectRoot), argument, '');
     }
     if (!stat.isDirectory() || !hasEclipseMetadata([selectedPath])) return null;
+    const settingsMaven = reviewSettingsOnlyMaven(selectedPath);
+    if (settingsMaven) return null;
     if (fs.existsSync(path.join(selectedPath, '.project')) ||
         fs.existsSync(path.join(selectedPath, '.classpath'))) {
       if (['pom.xml', 'build.gradle', 'build.gradle.kts'].some(file =>
@@ -1709,6 +1718,26 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ...(model && { model: { file: model.file, model: model.model, digest: model.digest } }),
         review: verified };
       if (choice.branch === 'external') {
+        const settingsOnly = model.model === 'maven' ? reviewSettingsOnlyMaven(verified.root) : null;
+        if (settingsOnly && argument?.safeMode !== true) {
+          if (typeof java.prepareSettingsOnlyMaven !== 'function') {
+            throw Error('Settings-only Maven protection is unavailable. Update Rocketbrain before importing.');
+          }
+          const affected = [
+            ...settingsOnly.settings.flatMap(directory => directory.children.map(child =>
+              path.relative(verified.root, path.join(directory.path, child.name)))),
+            ...settingsOnly.files.map(file => path.relative(verified.root, file.path))
+          ].sort();
+          const preview = affected.slice(0, 12).map(relative => relative.length > 120
+            ? relative.slice(0, 117) + '...' : relative);
+          const more = affected.length > preview.length ? `\n... and ${affected.length - preview.length} more files` : '';
+          const approved = await window.showWarningMessage('Protect existing Eclipse metadata before Maven import?',
+            { modal: true, detail: `${settingsOnly.count} settings files and ${settingsOnly.files.length} project files will be backed up in Rocketbrain app data.\n\n${preview.join('\n')}${more}\n\nThe Java engine can then update the originals. Any later changes require another review before Java import.` },
+            'Back Up Metadata and Import');
+          if (approved !== 'Back Up Metadata and Import') {
+            return { status: 'cancelled', step: 'settings-only-review', root: verified.root };
+          }
+        }
         if (model.model === 'eclipse') {
           const location = await window.showQuickPick([
             { label: 'Keep project files in a separate directory', kind: 'isolated',
@@ -1727,25 +1756,35 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
             throw Error('The original Eclipse model route is unavailable. Update Rocketbrain before importing.');
           }
         }
-        let preparedOriginal;
+        let preparedOriginal, preparedSettings;
         let result;
         try {
           result = await importProject({ uri: vscode.Uri.file(verified.root),
+            ...(argument?.safeMode === true && { safeMode: true }),
+            ...(argument?.workspaceRoot && { workspaceRoot: argument.workspaceRoot }),
             ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
           undefined, { reviewedModel: { reviewId: verified.reviewId,
             file: model.file, model: model.model, digest: model.digest },
-            ...(model.model === 'eclipse' && { onBeforeJavaStart: async () => {
-              preparedOriginal = await java.prepareOriginalEclipseModel(verified.root);
+            ...(argument?.origin === 'clone' && { origin: 'clone' }),
+            ...((model.model === 'eclipse' || settingsOnly) && { onBeforeJavaStart: async () => {
+              if (settingsOnly) preparedSettings = await java.prepareSettingsOnlyMaven(verified.root);
+              else preparedOriginal = await java.prepareOriginalEclipseModel(verified.root);
             } }) });
         } catch (error) {
           if (preparedOriginal) await java.restoreEclipseModel?.(verified.root,
             preparedOriginal.previous);
+          if (preparedSettings) await java.restoreSettingsOnlyMaven?.(verified.root,
+            preparedSettings.previous);
           throw error;
         }
         if (preparedOriginal && !['opened', 'imported', 'existing-observation'].includes(result?.status)) {
           await java.restoreEclipseModel?.(verified.root, preparedOriginal.previous);
         }
-        return { ...result, branch: 'external', model: model.model };
+        if (preparedSettings && !['opened', 'imported', 'existing-observation'].includes(result?.status)) {
+          await java.restoreSettingsOnlyMaven?.(verified.root, preparedSettings.previous);
+        }
+        return { ...result, branch: 'external', model: model.model,
+          ...(preparedSettings && { settingsBackup: preparedSettings.backupRoot }) };
       }
       let config;
       const libraries = !verified.available.length &&

@@ -55,7 +55,7 @@ function activeDatabaseTreeSchema(schemaTree, state) {
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
-    getJavaWorkbench } = {}) {
+    getJavaWorkbench, generatedMetadataForDirectory } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -112,7 +112,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   let sequence = 0;
   let tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
   const relatedSources = new Map();
-  const project = new ProjectTree(vscode), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
+  const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
     relatedAction: chooseRelatedRows,
     relatedReturn: returnToRelatedSource,

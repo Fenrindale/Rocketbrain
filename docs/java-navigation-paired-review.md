@@ -85,3 +85,16 @@ screen (1121,238) Ctrl hover and click could be performed. This candidate has
 the Project Enter command path are source tested, but the latter failed through
 the installed keyboard path. The private records are `rb-01523-app-open-002`
 and `rb-01523-editor-baseline-001`.
+
+## Rocketbrain 0.152.4 installed follow-up
+
+The 0.152.4 package passed payload and isolated-install checks. In a fresh
+profile on the same public Maven fixture and 1400 × 992 viewport, exact-window
+clicks opened the source tree through `dev/rocketbrain`, exposing `App.java`.
+The profile had no compatible JDK or JDT LS and displayed Java Setup. The
+permitted screen-input period ended before selecting `App.java`, pressing
+Enter, or performing Ctrl hover/click. Thus this run verifies the Project
+tree entry route only; it does not verify the repaired Enter binding or accept
+the same-position Java navigation pair. The private records are
+`rb-01524-trust-accept-001` and
+`rb-01524-expand-{src,main,java,dev,rocketbrain}-001`.

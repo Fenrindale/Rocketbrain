@@ -15,10 +15,19 @@ selection. Focused Project and keyboard tests passed 70/70.
 
 The candidate is installed in a separate QA destination; the registered user
 installation was unchanged. The installed extension version is 0.302.3 and
-the installed Workbench hash matches the package receipt. A fresh installed
-GUI Enter action and same-position Ctrl hover/click have not yet been
-recorded. No canonical P0 paired screen gate is accepted, and no public
-release was published.
+the installed Workbench hash matches the package receipt. In a fresh profile,
+the first-run settings import was skipped, the public Maven fixture was
+trusted, and exact-window clicks expanded `src/main/java/dev/rocketbrain` to
+show `App.java` and the other fixture classes. The private records are
+`rb-01524-skip-import-001`, `rb-01524-trust-accept-001`, and
+`rb-01524-expand-{src,main,java,dev,rocketbrain}-001`. All input went to
+the isolated 0.152.4 process, which was closed after the permitted period.
+
+This fresh profile displayed Java Setup with no compatible JDK or JDT LS.
+There was insufficient screen-input time to select `App.java`, test Enter,
+configure the engine, or perform same-position Ctrl hover/click. Those actions
+remain unverified in 0.152.4. No canonical P0 paired screen gate is accepted,
+and no public release was published.
 
 The earlier full offline run reported 4,093 passed, 328 skipped and one
 SQLite file-snapshot failure across 4,422 tests. The focused SQLite test

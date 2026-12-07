@@ -10,6 +10,119 @@ const { pathToFileURL } = require('node:url');
 const { registerProjectImport: registerProjectImportHost } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
 
+test('Project from Existing Sources requires reviewed backup before settings-only Maven import', async t => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-settings-import-')));
+  t.after(() => {
+    assert.equal(path.dirname(base), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(base), /^rb-settings-import-/);
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const root = path.join(base, 'project'), source = path.join(root, 'src', 'main', 'java');
+  fs.mkdirSync(source, { recursive: true });
+  fs.mkdirSync(path.join(root, '.settings'));
+  fs.writeFileSync(path.join(root, '.settings', 'user.prefs'), 'user=true\n');
+  fs.writeFileSync(path.join(root, 'pom.xml'),
+    '<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId>' +
+    '<artifactId>app</artifactId><version>1.0</version></project>');
+  fs.writeFileSync(path.join(source, 'App.java'), 'class App {}');
+  const review = reviewProjectSelection(root), maven = review.available.find(item => item.model === 'maven');
+  assert.ok(maven);
+  let approve = false, backupFails = false, prepared = 0, imported = 0;
+  let openRoots = [root];
+  const metadataDialogs = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath, scheme: 'file' }) },
+    ProgressLocation: { Notification: 1 }, workspace: { isTrusted: true },
+    commands: { registerCommand: () => ({ dispose() {} }), async executeCommand(command) {
+      if (command === 'rocketbrain.desktop.existingSourcesChoiceDialog') {
+        return { branch: 'external', file: maven.file, model: 'maven' };
+      }
+      return undefined;
+    } },
+    window: {
+      async showWarningMessage(message, options, ...actions) {
+        if (message.startsWith('Protect existing Eclipse metadata')) metadataDialogs.push(options.detail);
+        return approve && actions.includes('Back Up Metadata and Import')
+          ? 'Back Up Metadata and Import' : actions.includes('Continue') ? 'Continue' : undefined;
+      },
+      async showInformationMessage() {}, async showQuickPick() { throw Error('Unexpected picker'); },
+      async withProgress(_options, run) { return run({}, { isCancellationRequested: false }); }
+    }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }),
+      async prepareSettingsOnlyMaven(candidate) {
+        assert.equal(candidate, root);
+        prepared++;
+        if (backupFails) throw Error('Backup verification failed');
+        return { status: 'prepared', backupRoot: path.join(base, 'backup'), previous: undefined };
+      }, async restoreSettingsOnlyMaven() { throw Error('A successful import must retain the backup.'); } },
+    workspaceRoots: () => openRoots, configuredJdks: () => [], autoResume: false,
+    async resyncProject(options) {
+      assert.equal(prepared, imported + 2, 'verified backup must precede every Java import request');
+      assert.equal(options.expectedModel, 'maven');
+      imported++;
+      return { projects: [{ root, natures: ['org.eclipse.m2e.core.maven2Nature'],
+        sourceRoots: [{ path: source, name: 'src/main/java' }] }] };
+    }
+  });
+  try {
+    assert.equal((await importer.projectFromExistingSources({ uri: root })).status, 'cancelled');
+    assert.equal(prepared, 0);
+    assert.equal(imported, 0);
+    assert.match(metadataDialogs[0], /\.settings[\\/]user\.prefs/,
+      'the approval shows the exact affected file');
+    for (let index = 0; index < 14; index++) {
+      fs.writeFileSync(path.join(root, '.settings', `extra-${index}.prefs`), 'review=true\n');
+    }
+    approve = true;
+    backupFails = true;
+    await assert.rejects(importer.projectFromExistingSources({ uri: root }),
+      /Backup verification failed/);
+    assert.match(metadataDialogs.at(-1), /and 3 more files/,
+      'a long file list is bounded and states the omitted count');
+    assert.equal(imported, 0, 'backup failure must leave JDT import unstarted');
+    backupFails = false;
+    const result = await importer.projectFromExistingSources({ uri: root });
+    assert.equal(result.status, 'imported');
+    assert.equal(result.settingsBackup, path.join(base, 'backup'));
+    assert.equal(prepared, 2);
+    assert.equal(imported, 1);
+    assert.equal((await importer.importProject({ uri: vscode.Uri.file(root) })).status, 'imported',
+      'standard Import Project routes through the metadata review');
+    assert.equal((await importer.openProject({ uri: vscode.Uri.file(root) })).status, 'imported',
+      'Open Project routes through the same metadata review');
+    assert.equal(prepared, 4);
+    assert.equal(imported, 3);
+    const safeImport = await importer.importProject({ uri: vscode.Uri.file(root), safeMode: true });
+    assert.equal(safeImport.safeMode, true);
+    const safeOpen = await importer.openProject({ uri: vscode.Uri.file(root), safeMode: true });
+    assert.equal(safeOpen.safeMode, true);
+    assert.equal(prepared, 4, 'Safe Mode never prepares metadata for JDT');
+    assert.equal(imported, 3, 'Safe Mode never runs Java import');
+    openRoots = [base];
+    assert.equal((await importer.importProject({ uri: vscode.Uri.file(root),
+      workspaceRoot: base })).status, 'imported',
+    'a nested Maven project retains its repository workspace root through the review route');
+    assert.equal(prepared, 5);
+    assert.equal(imported, 4);
+    openRoots = [root];
+    fs.writeFileSync(path.join(root, '.classpath'), '<classpath/>');
+    assert.equal((await importer.openProject({ uri: vscode.Uri.file(root) })).status, 'imported',
+      'a settings-only Maven project remains reviewable after a classpath appears');
+    assert.equal(prepared, 6);
+    assert.equal(imported, 5);
+    const nestedEclipse = path.join(root, 'modules', 'child');
+    fs.mkdirSync(nestedEclipse, { recursive: true });
+    fs.writeFileSync(path.join(nestedEclipse, '.project'), '<projectDescription><name>child</name></projectDescription>');
+    assert.equal((await importer.openProject({ uri: vscode.Uri.file(root) })).status, 'imported',
+      'Maven aggregator with settings and a nested .project stays on the reviewed Maven route');
+    assert.equal((await importer.importProject({ uri: vscode.Uri.file(root) })).status, 'imported');
+    assert.equal(prepared, 8);
+    assert.equal(imported, 7);
+  } finally { importer.dispose(); }
+});
+
 // These legacy host fixtures do not provide the standalone Desktop import dialog.
 function registerProjectImport(vscode, options) {
   const execute = vscode.commands.executeCommand;

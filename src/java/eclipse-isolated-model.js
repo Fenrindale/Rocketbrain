@@ -185,18 +185,350 @@ function createEclipseIsolatedModel(plan, storageRoot) {
 }
 
 function hasEclipseMetadata(workspaceRoots) {
-  if (!Array.isArray(workspaceRoots) || !workspaceRoots.length) return false;
-  const metadata = directory => fs.existsSync(path.join(directory, '.project')) ||
-    fs.existsSync(path.join(directory, '.classpath'));
-  return workspaceRoots.some(root => {
-    if (typeof root !== 'string' || !path.isAbsolute(root)) return false;
-    if (metadata(root)) return true;
-    try {
-      return fs.readdirSync(root, { withFileTypes: true }).some(entry =>
-        entry.isDirectory() && !entry.isSymbolicLink() && metadata(path.join(root, entry.name)));
-    } catch { return false; }
-  });
+  return inspectEclipseMetadata(workspaceRoots).present;
 }
+
+function inspectEclipseMetadata(workspaceRoots) {
+  if (!Array.isArray(workspaceRoots) || !workspaceRoots.length) return { present: false, incomplete: false };
+  const roots = canonicalJdtRoots(workspaceRoots);
+  if (!roots) return { present: false, incomplete: true, unsafe: true,
+    reason: 'Workspace roots could not be inspected physically' };
+  let reason, unsafe = false, present = false, metadataFiles = 0,
+    projectFiles = 0, projectDescriptors = 0;
+  for (const root of roots) {
+    const scan = walkJdtDirectories(root.path, false);
+    for (const directory of scan.directories) {
+      for (const name of ['.project', '.classpath', '.settings']) {
+        if (fs.existsSync(path.join(directory, name))) {
+          present = true; metadataFiles++;
+          if (name !== '.settings') projectFiles++;
+          if (name === '.project') projectDescriptors++;
+        }
+      }
+      if (metadataFiles > 1024) return { present: true, incomplete: true, unsafe: true,
+        reason: 'Eclipse metadata scan exceeded 1024 files' };
+    }
+    if (!scan.complete) reason ||= scan.reason;
+    unsafe ||= scan.unsafe;
+  }
+  return { present, projectFiles, projectDescriptors, incomplete: Boolean(reason), unsafe, reason };
+}
+
+// JDT's Maven importer writes Eclipse metadata into an otherwise plain Maven
+// checkout. A verified, app-owned snapshot prevents that output from being
+// mistaken for a pre-existing Eclipse project on the next launch. Unknown or
+// changed metadata still takes the explicit Eclipse review path.
+const JDT_METADATA_LIMIT = 1024 * 1024;
+const JDT_SCAN_SKIP = new Set(['.git', '.gradle', '.idea', '.mvn', '.rocketbrain', '.settings',
+  '.vscode', 'node_modules', 'target', 'build', 'dist', 'out', 'bin']);
+const JDT_SCAN_DIRECTORIES = 20000;
+const JDT_SCAN_ENTRIES = 100000;
+const JDT_LINK_LIMIT = 64;
+const JDT_METADATA_FILES = 1024;
+const JDT_SETTINGS_DIRECTORIES = 512;
+const JDT_TOTAL_METADATA_BYTES = 32 * 1024 * 1024;
+function withoutLinkedComponents(location) {
+  let current = path.resolve(location);
+  for (;;) {
+    if (fs.lstatSync(current).isSymbolicLink()) return false;
+    const parent = path.dirname(current);
+    if (parent === current) return true;
+    current = parent;
+  }
+}
+
+function canonicalJdtRoots(roots) {
+  if (!Array.isArray(roots) || !roots.length || roots.length > 16) return null;
+  try {
+    return roots.map(input => {
+      if (typeof input !== 'string' || !path.isAbsolute(input) || !withoutLinkedComponents(input)) {
+        throw Error('JDT provenance requires physical workspace roots.');
+      }
+      const pathName = fs.realpathSync.native(path.resolve(input));
+      const stat = fs.lstatSync(pathName);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('JDT workspace root is not a directory.');
+      return { path: pathName, stat };
+    });
+  } catch { return null; }
+}
+
+function walkJdtDirectories(root, strict) {
+  try {
+    const found = [], links = [], stack = [{ directory: root, depth: 0 }];
+    const visited = new Set();
+    let entriesSeen = 0, reason;
+    while (stack.length) {
+      const { directory, depth } = stack.pop();
+      if (visited.has(directory)) continue;
+      visited.add(directory);
+      const stat = fs.lstatSync(directory);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        reason = 'A linked or unavailable directory was skipped';
+        if (strict) return { directories: found, complete: false, unsafe: false, reason };
+        continue;
+      }
+      found.push(directory);
+      if (found.length > JDT_SCAN_DIRECTORIES) return { directories: found, complete: false,
+        unsafe: true, reason: 'Directory scan exceeded 20000 directories' };
+      const entries = fs.readdirSync(directory, { withFileTypes: true });
+      entriesSeen += entries.length;
+      if (entriesSeen > JDT_SCAN_ENTRIES) return { directories: found, complete: false,
+        unsafe: true, reason: 'Directory scan exceeded 100000 entries' };
+      for (const entry of entries) {
+        if (JDT_SCAN_SKIP.has(entry.name)) continue;
+        if (entry.isSymbolicLink()) {
+          reason = 'Linked resources prevent complete provenance';
+          const linked = path.join(directory, entry.name);
+          try {
+            const target = fs.realpathSync.native(linked), targetStat = fs.statSync(linked);
+            if (strict) {
+              const stat = fs.lstatSync(linked);
+              links.push({ path: linked, target, directory: targetStat.isDirectory(),
+                dev: stat.dev, ino: stat.ino, birthtimeMs: stat.birthtimeMs });
+              continue;
+            }
+            if (targetStat.isDirectory()) {
+              if (depth >= 64) return { directories: found, complete: false, unsafe: true,
+                reason: 'Directory scan exceeded 64 levels' };
+              stack.push({ directory: target, depth: depth + 1 });
+            }
+          } catch {
+            if (strict) return { directories: found, complete: false, unsafe: true,
+              reason: 'A linked resource could not be inspected' };
+          }
+          continue;
+        }
+        if (!entry.isDirectory()) continue;
+        if (depth >= 64) return { directories: found, complete: false,
+          unsafe: true, reason: 'Directory scan exceeded 64 levels' };
+        stack.push({ directory: path.join(directory, entry.name), depth: depth + 1 });
+      }
+    }
+    links.sort((a, b) => a.path.localeCompare(b.path));
+    return { directories: found, links, entriesSeen, complete: strict || !reason, unsafe: false, reason };
+  } catch { return { directories: [], complete: false, unsafe: true,
+    reason: 'Directory scan could not finish' }; }
+}
+
+const jdtMetadataKey = roots => {
+  const canonical = canonicalJdtRoots(roots);
+  return canonical && 'rocketbrain.jdtGeneratedMetadata.v1.' + crypto.createHash('sha256')
+    .update(JSON.stringify(canonical.map(root => root.path.toLowerCase()))).digest('hex');
+};
+
+function jdtMetadataSnapshot(roots) {
+  const canonical = canonicalJdtRoots(roots);
+  if (!canonical) return null;
+  try {
+    const rootRecords = [], files = [], settings = [], links = [];
+    let metadataBytes = 0, settingsFiles = 0, linkedDirectories = 0, linkedEntries = 0;
+    for (const { path: root, stat: rootStat } of canonical) {
+      rootRecords.push({ path: root, dev: rootStat.dev, ino: rootStat.ino,
+        birthtimeMs: rootStat.birthtimeMs });
+      const scan = walkJdtDirectories(root, true);
+      if (!scan.complete || scan.links.length > JDT_LINK_LIMIT) return null;
+      for (const link of scan.links) {
+        if (link.directory) {
+          const targetScan = walkJdtDirectories(link.target, false);
+          linkedDirectories += targetScan.directories.length;
+          linkedEntries += targetScan.entriesSeen || 0;
+          if (linkedDirectories > JDT_SCAN_DIRECTORIES || linkedEntries > JDT_SCAN_ENTRIES) return null;
+          if (targetScan.unsafe || targetScan.directories.some(directory =>
+            fs.existsSync(path.join(directory, '.project')) ||
+            fs.existsSync(path.join(directory, '.classpath')) ||
+            fs.existsSync(path.join(directory, '.settings')))) return null;
+        }
+        links.push(link);
+      }
+      for (const directory of scan.directories) {
+        if (fs.lstatSync(directory).isSymbolicLink()) return null;
+        const settingsPath = path.join(directory, '.settings');
+        if (fs.existsSync(settingsPath)) {
+          if (!withoutLinkedComponents(settingsPath) || !fs.lstatSync(settingsPath).isDirectory()) return null;
+          const names = fs.readdirSync(settingsPath, { withFileTypes: true });
+          if (names.length > 128) return null;
+          const children = [];
+          for (const entry of names) {
+            if (!entry.isFile() || entry.isSymbolicLink()) return null;
+            const file = path.join(settingsPath, entry.name), stat = fs.lstatSync(file);
+            if (!stat.isFile() || stat.isSymbolicLink() || stat.size > JDT_METADATA_LIMIT) return null;
+            metadataBytes += stat.size;
+            if (++settingsFiles > 4096 || metadataBytes > JDT_TOTAL_METADATA_BYTES) return null;
+            children.push({ name: entry.name, dev: stat.dev, ino: stat.ino,
+              birthtimeMs: stat.birthtimeMs, mtimeMs: stat.mtimeMs, size: stat.size,
+              sha256: crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') });
+          }
+          children.sort((a, b) => a.name.localeCompare(b.name));
+          settings.push({ path: settingsPath, children });
+          if (settings.length > JDT_SETTINGS_DIRECTORIES) return null;
+        }
+        for (const name of ['.project', '.classpath']) {
+          const file = path.join(directory, name);
+          if (!fs.existsSync(file)) continue;
+          const stat = fs.lstatSync(file);
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > JDT_METADATA_LIMIT) return null;
+          metadataBytes += stat.size;
+          if (metadataBytes > JDT_TOTAL_METADATA_BYTES) return null;
+          const content = fs.readFileSync(file);
+          files.push({ path: file, dev: stat.dev, ino: stat.ino,
+            birthtimeMs: stat.birthtimeMs, mtimeMs: stat.mtimeMs, size: stat.size,
+            sha256: crypto.createHash('sha256').update(content).digest('hex') });
+          if (files.length > JDT_METADATA_FILES) return null;
+        }
+      }
+    }
+    files.sort((a, b) => a.path.localeCompare(b.path));
+    settings.sort((a, b) => a.path.localeCompare(b.path));
+    links.sort((a, b) => a.path.localeCompare(b.path));
+    return { roots: rootRecords, files, settings, links };
+  } catch { return null; }
+}
+
+function beginJdtGeneratedMetadata(roots) {
+  const snapshot = jdtMetadataSnapshot(roots);
+  if (!snapshot || snapshot.files.length || snapshot.settings.length) return null;
+  return { version: 1, phase: 'pending', ...snapshot };
+}
+
+function completeJdtGeneratedMetadata(pending, roots) {
+  const current = jdtMetadataSnapshot(roots);
+  if (pending?.version !== 1 || pending.phase !== 'pending' || !current ||
+      JSON.stringify(current.roots) !== JSON.stringify(pending.roots) ||
+      JSON.stringify(current.links) !== JSON.stringify(pending.links) ||
+      pending.files?.length !== 0 || !Array.isArray(pending.settings) || pending.settings.length !== 0 ||
+      !current.files.length) return null;
+  const groups = new Map();
+  for (const file of current.files) {
+    const directory = path.dirname(file.path);
+    if (!groups.has(directory)) groups.set(directory, new Set());
+    groups.get(directory).add(path.basename(file.path));
+  }
+  for (const [directory, names] of groups) {
+    if (!names.has('.project')) return null;
+    const pom = path.join(directory, 'pom.xml');
+    if (!fs.existsSync(pom) || !fs.lstatSync(pom).isFile() || fs.lstatSync(pom).size > JDT_METADATA_LIMIT ||
+        !withoutLinkedComponents(pom)) return null;
+    const project = fs.readFileSync(path.join(directory, '.project'), 'utf8');
+    if (!project.includes('<projectDescription>') ||
+        !project.includes('org.eclipse.m2e.core.maven2Nature') ||
+        !project.includes('org.eclipse.m2e.core.maven2Builder')) return null;
+    if (names.has('.classpath')) {
+      const classpath = fs.readFileSync(path.join(directory, '.classpath'), 'utf8');
+      if (!classpath.includes('<classpath>') || !classpath.includes('maven.pomderived')) return null;
+    } else if (!/<packaging>\s*pom\s*<\/packaging>/i.test(fs.readFileSync(pom, 'utf8'))) {
+      return null;
+    }
+  }
+  return { version: 1, phase: 'verified', roots: current.roots, files: current.files,
+    settings: current.settings, links: current.links,
+    createdSettings: current.settings.map(item => item.path) };
+}
+
+function validJdtGeneratedMetadata(record, roots, trusted) {
+  if (!trusted || record?.version !== 1 || record.phase !== 'verified' ||
+      !Array.isArray(record.files) || !record.files.length) return false;
+  const current = jdtMetadataSnapshot(roots);
+  return Boolean(current && JSON.stringify(current.roots) === JSON.stringify(record.roots) &&
+    JSON.stringify(current.files) === JSON.stringify(record.files) &&
+    JSON.stringify(current.settings) === JSON.stringify(record.settings) &&
+    JSON.stringify(current.links) === JSON.stringify(record.links));
+}
+
+function refreshJdtGeneratedMetadata(record, roots, trusted) {
+  return validJdtGeneratedMetadata(record, roots, trusted) ? record : null;
+}
+
+function reviewSettingsOnlyMaven(root) {
+  const snapshot = jdtMetadataSnapshot([root]);
+  if (!snapshot || !snapshot.settings.length ||
+      !fs.existsSync(path.join(root, 'pom.xml'))) return null;
+  const canonical = snapshot.roots[0].path, pom = path.join(canonical, 'pom.xml');
+  if (!fs.lstatSync(pom).isFile() || !withoutLinkedComponents(pom)) return null;
+  return { root: canonical, settings: snapshot.settings,
+    files: snapshot.files, roots: snapshot.roots, links: snapshot.links,
+    count: snapshot.settings.reduce((sum, item) => sum + item.children.length, 0) };
+}
+
+function createSettingsOnlyMavenBackup(root, storageRoot) {
+  const review = reviewSettingsOnlyMaven(root);
+  if (!review) throw Error('Review a physical Maven project with only existing Eclipse settings.');
+  const storage = physicalDestination(storageRoot, review.root);
+  fs.mkdirSync(storage, { recursive: true });
+  const physicalStorage = fs.realpathSync.native(storage);
+  physicalDestination(physicalStorage, review.root);
+  const base = path.join(physicalStorage, 'settings-only-maven-backups');
+  fs.mkdirSync(base, { recursive: true });
+  if (!withoutLinkedComponents(base)) throw Error('Maven metadata backup storage contains a linked directory.');
+  physicalDestination(fs.realpathSync.native(base), review.root);
+  const backupRoot = fs.mkdtempSync(path.join(base, 'review-'));
+  const backupFiles = [];
+  const originals = [
+    ...review.settings.flatMap(directory => directory.children.map(child => ({
+      path: path.join(directory.path, child.name), sha256: child.sha256 }))),
+    ...review.files.map(file => ({ path: file.path, sha256: file.sha256 }))
+  ];
+  for (const item of originals) {
+    const original = item.path;
+    const relative = path.relative(review.root, original);
+    if (!inside(review.root, original) || relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw Error('The reviewed Eclipse setting is outside the Maven project.');
+    }
+    const content = fs.readFileSync(original);
+    if (crypto.createHash('sha256').update(content).digest('hex') !== item.sha256) {
+      throw Error('Eclipse settings changed while the backup was prepared. Review them again.');
+    }
+    const destination = path.join(backupRoot, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, content, { flag: 'wx' });
+    backupFiles.push({ relative: relative.split(path.sep).join('/'), sha256: item.sha256 });
+  }
+  const current = jdtMetadataSnapshot([root]);
+  if (!current || JSON.stringify(current) !== JSON.stringify({ roots: review.roots,
+    files: review.files, settings: review.settings, links: review.links })) {
+    throw Error('Eclipse settings changed while the backup was prepared. Review them again.');
+  }
+  return { version: 1, mode: 'settings-only-maven', root: review.root,
+    roots: review.roots, files: review.files, settings: review.settings, links: review.links,
+    backupRoot, backupFiles };
+}
+
+function validSettingsOnlyMavenBackup(record, root, storageRoot, checkCurrent = true) {
+  if (record?.version !== 1 || record.mode !== 'settings-only-maven' ||
+      !Array.isArray(record.backupFiles) || !Array.isArray(record.settings) ||
+      !Array.isArray(record.files) || !Array.isArray(record.links)) return false;
+  try {
+    const canonical = canonicalJdtRoots([root]);
+    if (!canonical || !same(canonical[0].path, record.root)) return false;
+    const storage = fs.realpathSync.native(storageRoot);
+    if (!inside(storage, record.backupRoot) || !withoutLinkedComponents(record.backupRoot) ||
+        record.backupFiles.length > 5120) return false;
+    const expected = new Map([
+      ...record.settings.flatMap(directory => directory.children.map(child => [
+        path.relative(record.root, path.join(directory.path, child.name)).split(path.sep).join('/'), child.sha256])),
+      ...record.files.map(file => [path.relative(record.root, file.path).split(path.sep).join('/'), file.sha256])
+    ]);
+    if (expected.size !== record.backupFiles.length) return false;
+    const seen = new Set();
+    for (const item of record.backupFiles) {
+      if (typeof item.relative !== 'string' || !item.relative || item.relative.split('/').some(
+        part => !part || part === '.' || part === '..')) return false;
+      if (seen.has(item.relative) || expected.get(item.relative) !== item.sha256) return false;
+      seen.add(item.relative);
+      const file = path.join(record.backupRoot, ...item.relative.split('/'));
+      if (!inside(record.backupRoot, file) || !withoutLinkedComponents(file)) return false;
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > JDT_METADATA_LIMIT ||
+          crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== item.sha256) return false;
+    }
+    if (!checkCurrent) return true;
+    const current = jdtMetadataSnapshot([root]);
+    return Boolean(current && JSON.stringify(current.roots) === JSON.stringify(record.roots) &&
+      JSON.stringify(current.files) === JSON.stringify(record.files) &&
+      JSON.stringify(current.settings) === JSON.stringify(record.settings) &&
+      JSON.stringify(current.links) === JSON.stringify(record.links));
+  } catch { return false; }
+}
+
 
 function linkedDestination(link) {
   const uri = eclipseChild(link, 'locationURI')?.text.trim();
@@ -349,4 +681,8 @@ function refreshEclipseIsolatedModelDigests(record, storageRoot, workspaceRoots)
 }
 
 module.exports = { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
-  hasEclipseMetadata, validEclipseIsolatedModel, refreshEclipseIsolatedModelDigests };
+  hasEclipseMetadata, inspectEclipseMetadata, validEclipseIsolatedModel, refreshEclipseIsolatedModelDigests,
+  jdtMetadataKey, beginJdtGeneratedMetadata, completeJdtGeneratedMetadata,
+  validJdtGeneratedMetadata, refreshJdtGeneratedMetadata,
+  reviewSettingsOnlyMaven, createSettingsOnlyMavenBackup,
+  validSettingsOnlyMavenBackup };

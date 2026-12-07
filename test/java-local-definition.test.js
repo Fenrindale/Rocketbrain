@@ -69,6 +69,72 @@ test('an unconfigured Java engine can locate one physical local method declarati
   assert.equal(target.owner, 'Greeter');
 });
 
+test('a canonical path spelling may expand a Windows short-path alias without escaping the workspace', t => {
+  const { root, document, targetFile } = fixture(t);
+  const native = fs.realpathSync.native;
+  const expandedRoot = path.join(path.dirname(root), 'expanded-profile-name');
+  fs.realpathSync.native = file => {
+    const real = native(file);
+    const relative = path.relative(root, file);
+    const withinFixture = relative === '' ||
+      relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    return withinFixture ? path.join(expandedRoot, relative) : real;
+  };
+  try {
+    assert.equal(inspectLocalDefinition(document, position(document), root, token)?.file, targetFile);
+  } finally {
+    fs.realpathSync.native = native;
+  }
+});
+
+test('a canonical source escaping the workspace is never accepted', t => {
+  const { root, document, targetFile } = fixture(t);
+  const native = fs.realpathSync.native;
+  fs.realpathSync.native = file => file === targetFile
+    ? path.join(path.dirname(root), 'outside', 'Greeter.java') : native(file);
+  try {
+    assert.equal(inspectLocalDefinition(document, position(document), root, token), undefined);
+  } finally {
+    fs.realpathSync.native = native;
+  }
+});
+
+test('a directory junction inside the workspace cannot disguise a Java source path', t => {
+  const { root, appFile } = fixture(t);
+  const linked = path.join(root, 'linked-source');
+  try {
+    fs.symlinkSync(path.dirname(appFile), linked, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip('Directory links unavailable');
+    throw error;
+  }
+  try {
+    const document = documentFor(path.join(linked, 'App.java'), app);
+    assert.equal(inspectLocalDefinition(document, position(document), root, token), undefined);
+  } finally {
+    fs.unlinkSync(linked);
+  }
+});
+
+test('a source changed while its physical path is checked is not used for navigation', t => {
+  const { root, document, targetFile } = fixture(t);
+  const native = fs.realpathSync.native;
+  let replaced = false;
+  fs.realpathSync.native = file => {
+    if (file === targetFile && !replaced) {
+      replaced = true;
+      fs.writeFileSync(targetFile, 'package dev.rocketbrain; class Greeter {}\n');
+    }
+    return native(file);
+  };
+  try {
+    assert.equal(inspectLocalDefinition(document, position(document), root, token), undefined);
+    assert.equal(replaced, true);
+  } finally {
+    fs.realpathSync.native = native;
+  }
+});
+
 test('unrelated Spring and library imports preserve a proven same-package binding', t => {
   const springSource = app.replace('public class App',
     'import org.springframework.stereotype.Service;\nimport java.util.List;\n@Service\npublic class App');

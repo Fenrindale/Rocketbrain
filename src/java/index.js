@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const fs = require('node:fs');
 const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
@@ -34,8 +35,11 @@ const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceS
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
 const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
-  hasEclipseMetadata, validEclipseIsolatedModel,
-  refreshEclipseIsolatedModelDigests } = require('./eclipse-isolated-model');
+  hasEclipseMetadata, inspectEclipseMetadata, validEclipseIsolatedModel,
+  refreshEclipseIsolatedModelDigests, jdtMetadataKey,
+  beginJdtGeneratedMetadata, completeJdtGeneratedMetadata,
+  validJdtGeneratedMetadata, refreshJdtGeneratedMetadata,
+  createSettingsOnlyMavenBackup, validSettingsOnlyMavenBackup } = require('./eclipse-isolated-model');
 const { createHash } = require('node:crypto');
 const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
@@ -53,6 +57,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const eclipseStorage = path.join(localStorage.globalPath, 'eclipse-isolated');
   const eclipseKey = root => 'rocketbrain.eclipseIsolated.v1.' + createHash('sha256')
     .update(path.resolve(root).toLowerCase()).digest('hex');
+  const settingsOnlyKey = root => jdtMetadataKey([root])?.replace('jdtGeneratedMetadata', 'settingsOnlyMaven');
   let sourceFallbackRecord = context.workspaceState?.get?.(sourceFallbackKey);
   const workspacePaths = () => (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
   const managedEngine = path.join(localStorage.globalPath, 'java-engine');
@@ -70,6 +75,56 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let sourceFallbackClient, sourceFallbackStarting, sourceFallbackError;
   let eclipseClient, eclipseStarting;
+  let managedJdtRecord, managedJdtKey, managedJdtRoots, managedJdtPending, managedJdtPendingKey, managedJdtPendingRoots;
+  let managedJdtReady = false;
+  let managedJdtWrite = Promise.resolve();
+  let generatedMetadataValidation, generatedMetadataKeyCache;
+  const generatedMetadataCacheMs = 5000;
+  const generatedMetadataListeners = new Set();
+  const notifyGeneratedMetadata = () => {
+    generatedMetadataValidation = undefined;
+    generatedMetadataKeyCache = undefined;
+    for (const listener of generatedMetadataListeners) {
+      try { listener(); }
+      catch (error) { output.appendLine('Project metadata display refresh failed: ' + error.message); }
+    }
+  };
+  const validGeneratedForTree = (record, roots, key) => {
+    const now = Date.now();
+    if (generatedMetadataValidation && generatedMetadataValidation.record === record &&
+        generatedMetadataValidation.key === key &&
+        now - generatedMetadataValidation.checkedAt < generatedMetadataCacheMs) return generatedMetadataValidation.valid;
+    const valid = validJdtGeneratedMetadata(record, roots, true);
+    generatedMetadataValidation = { record, key, checkedAt: Date.now(), valid };
+    return valid;
+  };
+  const generatedKeyForTree = roots => {
+    const signature = JSON.stringify(roots);
+    const now = Date.now();
+    if (generatedMetadataKeyCache?.signature === signature &&
+        now - generatedMetadataKeyCache.checkedAt < generatedMetadataCacheMs) return generatedMetadataKeyCache.key;
+    const key = jdtMetadataKey(roots);
+    generatedMetadataKeyCache = { signature, key, checkedAt: Date.now() };
+    return key;
+  };
+  const completePendingJdtMetadata = () => {
+    if (!managedJdtReady || !managedJdtPending || !managedJdtPendingKey || !managedJdtPendingRoots ||
+        !context.globalState?.update || !vscode.workspace.isTrusted) return false;
+    const currentRoots = workspacePaths();
+    if (JSON.stringify(currentRoots) !== JSON.stringify(managedJdtPendingRoots) ||
+        jdtMetadataKey(currentRoots) !== managedJdtPendingKey) return false;
+    const record = completeJdtGeneratedMetadata(managedJdtPending, managedJdtPendingRoots);
+    if (!record) return false;
+    const key = managedJdtPendingKey, roots = managedJdtPendingRoots;
+    managedJdtPending = managedJdtPendingKey = managedJdtPendingRoots = undefined;
+    managedJdtWrite = context.globalState.update(key, record).then(() => {
+      managedJdtRecord = record;
+      managedJdtKey = key;
+      managedJdtRoots = roots;
+      notifyGeneratedMetadata();
+    }, error => output.appendLine('JDT metadata provenance could not be saved: ' + error.message));
+    return true;
+  };
   let workspaceMode, setup, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
@@ -101,6 +156,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   sourceFallbackStatus.text = '$(link) Java source index';
   sourceFallbackStatus.command = 'rocketbrain.java.stopSourceFallback';
   const subscriptions = [output, status, analysisStatus, sourceFallbackStatus];
+  if (desktop) {
+    const metadataWatcher = vscode.workspace.createFileSystemWatcher?.('**/{.project,.classpath,.settings,.settings/**}');
+    if (metadataWatcher) {
+      const changed = () => notifyGeneratedMetadata();
+      for (const event of ['onDidChange', 'onDidCreate', 'onDidDelete']) {
+        const subscription = metadataWatcher[event]?.(changed);
+        if (subscription) subscriptions.push(subscription);
+      }
+      subscriptions.push(metadataWatcher);
+    }
+  }
   function canRestoreSourceFallback(record) {
     if (!validGradleSourceShadow(record, sourceFallbackStorage, workspacePaths())) return false;
     try {
@@ -236,12 +302,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     state={...state,nullChecks:profile};
   }
   async function stopNow(strict = false) {
+    const jdtReadyAtStop = managedJdtReady && definitionReadiness?.isReady;
     refreshProjectModel.cancelAll();
     if (!strict) {
       await api.workbench?.stop();
       await debuggerController?.stopSessions();
     }
-    const previous = client; client = undefined; lastSettings = undefined;
+    const previous = client;
+    client = undefined; lastSettings = undefined;
     const previousEclipse = eclipseClient; eclipseClient = undefined;
     if (previousEclipse) {
       await previousEclipse.stop();
@@ -266,6 +334,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         throw Error(state.message);
       }
     });
+    if (previous) await managedJdtWrite;
+    if (previous && jdtReadyAtStop) { completePendingJdtMetadata(); await managedJdtWrite; }
+    managedJdtReady = false;
+    managedJdtPending = managedJdtPendingKey = managedJdtPendingRoots = undefined;
+    if (previous && managedJdtRecord && managedJdtKey && managedJdtRoots &&
+        context.globalState?.update && vscode.workspace.isTrusted) {
+      const refreshed = refreshJdtGeneratedMetadata(managedJdtRecord, managedJdtRoots, true);
+      if (refreshed) {
+        managedJdtRecord = refreshed;
+        await context.globalState.update(managedJdtKey, refreshed).catch(error =>
+          output.appendLine('JDT metadata provenance could not be refreshed: ' + error.message));
+      }
+    }
     if (!disposed) update('stopped', 'Java server is stopped.');
   }
   function currentIndex() {
@@ -296,7 +377,22 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if (!config.get('enabled', true)) { update('disabled', 'Enable rocketbrain.java.enabled to start Java support.'); return { ...state }; }
     if (!vscode.workspace.isTrusted) { update('restricted', 'Java project import requires a trusted workspace.'); return { ...state }; }
     const roots = workspacePaths();
-    const eclipsePresent = hasEclipseMetadata(roots);
+    const generatedKey = desktop && roots.length ? jdtMetadataKey(roots) : undefined;
+    const previousGenerated = generatedKey && context.globalState?.get?.(generatedKey);
+    const generatedVerified = desktop && validJdtGeneratedMetadata(previousGenerated, roots,
+      vscode.workspace.isTrusted);
+    managedJdtRecord = generatedVerified ? previousGenerated : undefined;
+    managedJdtKey = generatedVerified ? generatedKey : undefined;
+    managedJdtRoots = generatedVerified ? roots : undefined;
+    const eclipseInspection = inspectEclipseMetadata(roots);
+    if (eclipseInspection.incomplete) output.appendLine('Eclipse metadata scan incomplete: ' +
+      eclipseInspection.reason + '. JDT-generated metadata provenance will not be inferred from this workspace.');
+    if (eclipseInspection.unsafe) {
+      update('eclipse-scan-incomplete', 'Java project import is paused because the workspace metadata scan could not finish. ' +
+        'Reduce nested project size or fix unreadable directories, then restart Java support.');
+      return { ...state };
+    }
+    const eclipsePresent = eclipseInspection.present && !generatedVerified;
     if (eclipsePresent && roots.length !== 1) {
       update('eclipse-review-required', 'Open one Eclipse workspace at a time in Project from Existing Sources. ' +
         'Automatic Java import is paused to protect the original Eclipse metadata.');
@@ -304,7 +400,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     const eclipseRoot = eclipsePresent ? roots[0] : undefined;
     const eclipseChoice = eclipseRoot && context.globalState?.get?.(eclipseKey(eclipseRoot));
-    if (eclipseRoot && eclipseChoice?.mode !== 'original') {
+    const settingsOnlyChoice = eclipseRoot && context.globalState?.get?.(settingsOnlyKey(eclipseRoot));
+    const settingsOnlyApproved = eclipseRoot && settingsOnlyChoice?.mode === 'settings-only-maven' &&
+      validSettingsOnlyMavenBackup(settingsOnlyChoice, eclipseRoot, eclipseStorage);
+    const originalProjectFile = eclipseRoot && path.join(eclipseRoot, '.project');
+    let originalChoiceAllowed = false;
+    if (eclipseChoice?.mode === 'original' && originalProjectFile) try {
+      const stat = fs.lstatSync(originalProjectFile);
+      originalChoiceAllowed = stat.isFile() && !stat.isSymbolicLink();
+    } catch { /* The original Eclipse descriptor is unavailable. */ }
+    if (eclipseRoot && !originalChoiceAllowed && !settingsOnlyApproved) {
       const root = eclipseRoot;
       const record = eclipseChoice;
       if (!record || !validEclipseIsolatedModel(record, eclipseStorage, workspacePaths())) {
@@ -354,6 +459,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         'Set rocketbrain.java.serverPath to an extracted official JDT LS distribution and rocketbrain.java.javaHome to an independent JDK 25+.');
       return { ...state };
     }
+    const generatedBefore = generatedKey && !generatedVerified && !eclipseInspection.present
+      ? beginJdtGeneratedMetadata(roots) : null;
+    if (generatedKey && !generatedVerified && !eclipseInspection.present && !generatedBefore) {
+      output.appendLine('JDT metadata provenance is unavailable: pre-existing Eclipse settings, linked resources, ' +
+        'or the bounded scan limits (1024 metadata files, 32 MiB, 20000 directories) need review.');
+    }
+    managedJdtPending = generatedBefore || undefined;
+    managedJdtPendingKey = generatedBefore ? generatedKey : undefined;
+    managedJdtPendingRoots = generatedBefore ? roots : undefined;
+    managedJdtReady = false;
     try {
       const index = override || storedIndex();
       const gradleAnnotationProcessing = config.get('annotationProcessing.gradleEnabled',false) === true;
@@ -411,6 +526,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       const { LanguageClient, ErrorAction, CloseAction } = require('vscode-languageclient/node');
+      if (generatedBefore && context.globalState?.update) {
+        await context.globalState.update(generatedKey, generatedBefore);
+      }
       if (!fileWatcher) {
         fileWatcher = vscode.workspace.createFileSystemWatcher('**/{*.java,pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle.properties}');
         subscriptions.push(fileWatcher);
@@ -503,7 +621,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             return Object.values(ACTIONS).some(action => action.command === item.command?.command) ? item : resolve(item,token);
           }
         },
-        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', 'Java server exited. Check Rocketbrain Java output, then restart.'); } return { action: CloseAction.DoNotRestart }; } },
+        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; managedJdtReady = false; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', 'Java server exited. Check Rocketbrain Java output, then restart.'); } return { action: CloseAction.DoNotRestart }; } },
         markdown: { isTrusted: false }
       });
       state = { ...state, serverPath: launch.serverPath, javaHome: launch.javaHome, debugBundlePath: launch.bundles[0], debugBuild: launch.debugBuild, runtimeIdentity: launch.identity,
@@ -516,7 +634,24 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       next.onNotification('language/status', event => {
         if (event.type === 'ServiceReady') {
           readiness.complete();
+          if (client === next && generatedBefore && JSON.stringify(workspacePaths()) === JSON.stringify(roots) &&
+              jdtMetadataKey(workspacePaths()) === generatedKey) managedJdtReady = true;
           if (client === next) projectAnalysis.ready();
+          if (client === next && generatedKey && context.globalState?.update &&
+              vscode.workspace.isTrusted) {
+            if (generatedBefore) completePendingJdtMetadata();
+            const record = !generatedBefore && generatedVerified
+              ? refreshJdtGeneratedMetadata(previousGenerated, workspacePaths(), true) : null;
+            if (record) {
+              managedJdtWrite = context.globalState.update(generatedKey, record).then(() => {
+                managedJdtRecord = record;
+                managedJdtKey = generatedKey;
+                managedJdtRoots = roots;
+                managedJdtPending = managedJdtPendingKey = managedJdtPendingRoots = undefined;
+                notifyGeneratedMetadata();
+              }, error => output.appendLine('JDT metadata provenance could not be saved: ' + error.message));
+            }
+          }
           if (client === next && state.state === 'running') {
             showStatus();
             refreshProjectModel(next);
@@ -560,6 +695,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     } catch (error) {
       refreshProjectModel.cancelAll();
       const failed = client; client = undefined; lastSettings = undefined;
+      managedJdtReady = false;
       definitionReadiness?.stop();
       definitionReadiness = undefined;
       if (failed) await failed.stop(1000).catch(() => {});
@@ -568,6 +704,66 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { ...state };
   }
   const api = {
+    async prepareSettingsOnlyMaven(root) {
+      if (!context.globalState?.update || typeof root !== 'string' ||
+          !path.isAbsolute(root)) {
+        throw Error('Choose an absolute reviewed Maven project before protecting its settings.');
+      }
+      if (client || eclipseClient) await serial(() => stopNow(true));
+      const record = createSettingsOnlyMavenBackup(root, eclipseStorage);
+      if (!validSettingsOnlyMavenBackup(record, root, eclipseStorage)) {
+        throw Error('The Maven settings backup could not be verified. Java import remains paused.');
+      }
+      const key = settingsOnlyKey(root), previous = context.globalState.get?.(key);
+      await context.globalState.update(key, record);
+      output.appendLine('Reviewed Maven metadata backup: ' + record.backupRoot);
+      return { status: 'prepared', root, previous, backupRoot: record.backupRoot,
+        settingsFiles: record.backupFiles.length };
+    },
+    async restoreSettingsOnlyMaven(root, previous) {
+      const key = settingsOnlyKey(root);
+      if (!key || !context.globalState?.update || previous &&
+          !validSettingsOnlyMavenBackup(previous, root, eclipseStorage, false)) {
+        throw Error('The previous Maven settings review is unavailable.');
+      }
+      await context.globalState.update(key, previous);
+    },
+    generatedMetadataForDirectory(directory) {
+      if (!desktop || !vscode.workspace.isTrusted || typeof directory !== 'string' ||
+          !path.isAbsolute(directory)) return [];
+      const roots = workspacePaths();
+      if (!roots.some(root => samePath(root, directory) || samePath(root, path.dirname(directory)))) return [];
+      const key = generatedKeyForTree(roots);
+      if (client && definitionReadiness?.isReady && managedJdtPendingKey === key) completePendingJdtMetadata();
+      const record = managedJdtKey === key ? managedJdtRecord : context.globalState?.get?.(key);
+      if (!validGeneratedForTree(record, roots, key)) return [];
+      let canonicalDirectory;
+      try {
+        if (fs.lstatSync(directory).isSymbolicLink()) return [];
+        canonicalDirectory = fs.realpathSync.native(directory);
+      } catch { return []; }
+      const files = record.files.filter(file => samePath(path.dirname(file.path), canonicalDirectory));
+      for (const file of files) {
+        try {
+          const stat = fs.lstatSync(file.path);
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.dev !== file.dev ||
+              stat.ino !== file.ino || stat.birthtimeMs !== file.birthtimeMs ||
+              stat.mtimeMs !== file.mtimeMs || stat.size !== file.size) {
+            generatedMetadataValidation = undefined;
+            return [];
+          }
+        } catch { generatedMetadataValidation = undefined; return []; }
+      }
+      return files.map(file => path.basename(file.path));
+    },
+    invalidateGeneratedMetadataCache() {
+      generatedMetadataValidation = undefined;
+      generatedMetadataKeyCache = undefined;
+    },
+    onDidChangeGeneratedMetadata(listener) {
+      generatedMetadataListeners.add(listener);
+      return { dispose: () => generatedMetadataListeners.delete(listener) };
+    },
     async prepareEclipseIsolatedModel(plan, root) {
       if (!context.globalState?.update) throw Error('Eclipse project storage is unavailable.');
       if (vscode.debug.activeDebugSession) throw Error('Stop the Java debugger before switching project models.');
@@ -920,6 +1116,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.workbench);
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     workspaceResetting=true;
+    generatedMetadataValidation = generatedMetadataKeyCache = undefined;
     refreshProjectModel.cancelAll();
     if (sourceFallbackRecord && !validGradleSourceShadow(sourceFallbackRecord,
       sourceFallbackStorage, workspacePaths())) {

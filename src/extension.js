@@ -51,7 +51,8 @@ async function activate(context) {
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
       { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
-        getJavaWorkbench: () => activeJava?.workbench }),
+        getJavaWorkbench: () => activeJava?.workbench,
+        generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [] }),
     async java => {
       context.subscriptions.push(java);
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
@@ -66,6 +67,9 @@ async function activate(context) {
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
+  if (database && java?.onDidChangeGeneratedMetadata) {
+    context.subscriptions.push(java.onDidChangeGeneratedMetadata(() => database.refreshProjectTree()));
+  }
   try {
     context.subscriptions.push(require('./java/javadoc-vscode').registerJavadocActions(vscode, { java }));
   } catch (error) {
