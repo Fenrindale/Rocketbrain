@@ -209,8 +209,13 @@ function patchJavaNavigationGestureTrace(source, compiled = false) {
     source = replaceOriginal(source,
       'this._register(this._editor.onMouseUp(i=>this._onEditorMouseUp(new Jbt(i,this._opts))))',
       `this._register(this._editor.onMouseUp(i=>{!vt&&${isJava}&&i.event.ctrlKey&&globalThis.__rocketbrainRecordJavaNavigation?.("ctrl-up");this._onEditorMouseUp(new Jbt(i,this._opts))}))`);
+    // The upstream minifier emits `guard&&this._onExecute.fire(e)`. Keep the
+    // recorder and fire call in one parenthesized operand: a bare comma would
+    // make the fire call run on every mouse-up, even when the guard is false.
+    // Spell `fire` as a property key because replaceOriginal removes the
+    // first occurrence of its literal anchor from the expanded text.
     return replaceOriginal(source, 'this._onExecute.fire(e)',
-      `!vt&&${isJava}&&e.isLeftClick&&e.hasTriggerModifier&&globalThis.__rocketbrainRecordJavaNavigation?.("gesture-execute"),this._onExecute.fire(e)`);
+      `(!vt&&${isJava}&&e.isLeftClick&&e.hasTriggerModifier&&globalThis.__rocketbrainRecordJavaNavigation?.("gesture-execute"),this._onExecute["fire"](e))`);
   }
   const record = phase => `(globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.('${phase}')`;
   const isJava = "!platform.isMacintosh && this._editor.getModel()?.getLanguageId() === 'java'";
