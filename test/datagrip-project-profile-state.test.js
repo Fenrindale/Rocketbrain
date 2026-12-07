@@ -299,6 +299,56 @@ test('corruption and failed replacement preserve the last committed project data
   assert.equal(await fs.readFile(initial.recordPath, 'utf8'), '{}');
 });
 
+test('Windows transient rename denial retries the atomic project record replacement',
+  { skip: process.platform !== 'win32' }, async t => {
+    const f = await fixture(t);
+    const original = await createDataGripProjectProfileState(f);
+    let attempts = 0;
+    const transientFileSystem = { ...fs, async rename(source, target) {
+      attempts++;
+      if (attempts <= 2) throw Object.assign(Error('temporary file sharing denial'), { code: 'EPERM' });
+      return fs.rename(source, target);
+    } };
+    const state = await createDataGripProjectProfileState({ ...f, fileSystem: transientFileSystem });
+    await state.update('rocketbrain.oracle.profiles.v1', { version: 1, profiles: [{ name: 'saved' }] });
+    assert.equal(attempts, 3);
+    assert.equal(JSON.parse(await fs.readFile(original.recordPath, 'utf8'))
+      .values['rocketbrain.oracle.profiles.v1'].profiles[0].name, 'saved');
+    await assert.rejects(fs.lstat(original.recordPath + '.lock'), { code: 'ENOENT' });
+  });
+
+test('Windows permanent rename denial and changed records fail without overwriting project data',
+  { skip: process.platform !== 'win32' }, async t => {
+    const f = await fixture(t);
+    const initial = await createDataGripProjectProfileState(f);
+    const committed = await fs.readFile(initial.recordPath, 'utf8');
+    let attempts = 0;
+    const deniedFileSystem = { ...fs, async rename() {
+      attempts++;
+      throw Object.assign(Error('file access denied'), { code: 'EACCES' });
+    } };
+    const denied = await createDataGripProjectProfileState({ ...f, fileSystem: deniedFileSystem });
+    await assert.rejects(denied.update('rocketbrain.oracle.profiles.v1',
+      { version: 1, profiles: [{ name: 'blocked' }] }), { code: 'EACCES' });
+    assert.equal(attempts, 6);
+    assert.equal(await fs.readFile(initial.recordPath, 'utf8'), committed);
+    await assert.rejects(fs.lstat(initial.recordPath + '.lock'), { code: 'ENOENT' });
+
+    const changed = JSON.parse(committed);
+    changed.values['rocketbrain.oracle.profiles.v1'] = { version: 1, profiles: [{ name: 'external' }] };
+    const external = JSON.stringify(changed, null, 2) + '\n';
+    const racedFileSystem = { ...fs, async rename() {
+      await fs.writeFile(initial.recordPath, external);
+      throw Object.assign(Error('temporary file sharing denial'), { code: 'EPERM' });
+    } };
+    const raced = await createDataGripProjectProfileState({ ...f, fileSystem: racedFileSystem });
+    await assert.rejects(raced.update('rocketbrain.oracle.profiles.v1',
+      { version: 1, profiles: [{ name: 'ours' }] }),
+    { code: 'ROCKETBRAIN_DATAGRIP_PROJECT_PROFILES_STALE' });
+    assert.equal(await fs.readFile(initial.recordPath, 'utf8'), external);
+    await assert.rejects(fs.lstat(initial.recordPath + '.lock'), { code: 'ENOENT' });
+  });
+
 test('an interrupted legacy marker write resumes from the committed project file', async t => {
   const f = await fixture(t);
   f.values.set('rocketbrain.sqlite.profiles.v1', sqliteRecord(f));

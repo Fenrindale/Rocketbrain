@@ -369,7 +369,20 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       if ((current === undefined ? null : sha256(current)) !== expectedHash) {
         throw stale();
       }
-      await fileSystem.rename(temp, recordPath);
+      // Windows can briefly deny replacement while a scanner or another
+      // reader holds the existing file. Keep the atomic rename and the
+      // compare-and-swap check; never delete the committed record to retry.
+      for (let attempt = 0; ; attempt++) {
+        try { await fileSystem.rename(temp, recordPath); break; }
+        catch (error) {
+          if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error?.code) || attempt === 5) {
+            throw error;
+          }
+          await delay(50 * (attempt + 1));
+          const latest = await readRecord();
+          if ((latest === undefined ? null : sha256(latest)) !== expectedHash) throw stale();
+        }
+      }
     } finally {
       try { await fileSystem.unlink(temp).catch(error => { if (error?.code !== 'ENOENT') throw error; }); }
       finally {
