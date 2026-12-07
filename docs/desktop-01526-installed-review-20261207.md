@@ -3,8 +3,8 @@
 2026-12-07. This candidate restores the original compiled Code OSS
 mouse-up guard around the Java Ctrl-click execution event. The 0.152.5
 installed screen showed the correct link popup but did not navigate on
-Ctrl-click. This source change fixes an unconditional renderer event; its
-installed navigation result was checked directly and still fails.
+Ctrl-click. This source change fixes an unconditional renderer event; the
+first installed check did not navigate before its QA process closed.
 
 | Item | Verified value |
 | --- | --- |
@@ -37,3 +37,22 @@ diagnostic chord and Ctrl+B comparison could be pressed. Both remain
 unverified. The compiled mouse-up guard fix is retained because it restores
 the upstream execution condition, but it did not restore this installed
 Ctrl-click action by itself. No canonical P0 screen pair is accepted.
+
+A second isolated run with the same installed binary and profile captured the
+later outcome. The same-position Ctrl-click started a link lookup that returned
+in 9 ms, then a definition action request that returned in 19,871 ms.
+`Greeter.java` opened 48 ms after that result. The renderer diagnostic recorded
+`gesture-execute`, `definition-command`, `definition-results`, and
+`editor-opened`; no Java server error was logged during the wait. The immediate
+after-click capture still showed `App.java`, so the original/installed click
+pair remains unaccepted. This is a severe delay, not a permanently absent
+navigation action. The private records are `rb-01526b-hover-001`,
+`rb-01526b-click-001`, and `rb-01526b-diagnostic-002`.
+
+With the caret on the same `greet` token, Ctrl+B displayed
+`command 'rocketbrain.goToDeclarationOrUsages' not found` in the installed
+screen (`rb-01526b-ctrlb-001`). The Startup log showed an earlier optional
+tool registration failure: the project data source store rejected the
+PostgreSQL credential-scope metadata key. That exception occurs before the
+later navigation command registration. The source changes for this failure
+and the 19 project data source keys require a new installed candidate test.

@@ -21,10 +21,33 @@ const profileKeys = Object.freeze([
   'rocketbrain.sqlite.profiles.v1',
   'rocketbrain.sqlserver.profiles.v1',
   'rocketbrain.oracle.profiles.v1',
-  'rocketbrain.h2.profiles.v1'
+  'rocketbrain.h2.profiles.v1',
+  'rocketbrain.jdbc.postgresqlSecretScope.v1',
+  'rocketbrain.jdbc.postgresqlSavedPasswords.v1',
+  'rocketbrain.jdbc.postgresqlPasswordPolicies.v1',
+  'rocketbrain.jdbc.logSettings.v1',
+  'rocketbrain.jdbc.sources.v1',
+  'rocketbrain.duckdb.profiles.v1',
+  'rocketbrain.hsqldb.profiles.v1',
+  'rocketbrain.derby.profiles.v1',
+  'rocketbrain.cockroach.profiles.v1',
+  'rocketbrain.firebird.profiles.v1',
+  'rocketbrain.clickhouse.profiles.v1',
+  'rocketbrain.dynamodbLocal.profiles.v1'
 ]);
 const mysqlKey = 'rocketbrain.database.profiles.v1';
 const secretScopeKey = 'rocketbrain.database.secretScope.v1';
+const postgresqlScopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+const postgresqlSavedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+const postgresqlPoliciesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+const jdbcLogSettingsKey = 'rocketbrain.jdbc.logSettings.v1';
+const jdbcSourcesKey = 'rocketbrain.jdbc.sources.v1';
+const additionalProfileKeys = new Set([
+  'rocketbrain.duckdb.profiles.v1', 'rocketbrain.hsqldb.profiles.v1',
+  'rocketbrain.derby.profiles.v1', 'rocketbrain.cockroach.profiles.v1',
+  'rocketbrain.firebird.profiles.v1', 'rocketbrain.clickhouse.profiles.v1',
+  'rocketbrain.dynamodbLocal.profiles.v1'
+]);
 const allowed = new Set(profileKeys);
 const migrationKey = 'rocketbrain.datagripProjectProfileMigration.v2';
 const legacyOwnerKey = 'rocketbrain.datagripProjectProfileLegacyOwner.v1';
@@ -60,7 +83,27 @@ function checkedLegacy(value) {
 }
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
+const postgresqlUuid = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+function postgresqlMetadata(key, value) {
+  if (key === postgresqlScopeKey && postgresqlUuid(value)) return value;
+  if (key === postgresqlSavedKey && Array.isArray(value) && value.length <= 20 &&
+      value.every(postgresqlUuid) && new Set(value).size === value.length) return value;
+  if (key === postgresqlPoliciesKey && value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.keys(value).length <= 20 && Object.entries(value).every(([id, policy]) =>
+        postgresqlUuid(id) && ['forSession', 'untilRestart', 'forever'].includes(policy))) return value;
+  throw fail('The PostgreSQL password metadata is invalid. Review it before opening connections.');
+}
+function additionalMetadata(key, value) {
+  if (additionalProfileKeys.has(key) && value?.version === 1 &&
+      Array.isArray(value.profiles) && value.profiles.length <= 32) return value;
+  if (key === jdbcSourcesKey && value?.version === 1 && Array.isArray(value.sources) &&
+      value.sources.length <= 32) return value;
+  if (key === jdbcLogSettingsKey && value?.version === 1 &&
+      Array.isArray(value.entries) && value.entries.length <= 128) return value;
+  throw fail('The project data source metadata is invalid. Review it before opening connections.');
+}
 function profileCollection(value, maximum) {
   if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > maximum) {
     throw fail('The legacy data source record is invalid. Review it before migration.');
@@ -80,6 +123,12 @@ function approval(value, driverClass, jar) {
 function migratedValue(key, value) {
   const safe = checkedLegacy(value);
   try {
+    if (key === postgresqlScopeKey || key === postgresqlSavedKey || key === postgresqlPoliciesKey) {
+      return postgresqlMetadata(key, safe);
+    }
+    if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
+      return additionalMetadata(key, safe);
+    }
     if (key === mysqlKey) {
       if (!Array.isArray(safe) || safe.length > 32) throw Error('invalid MySQL profile list');
       return safe.map(item => ({ profile: normalizeProfile(item?.profile, { allowUnconfigured: true }),
@@ -160,6 +209,12 @@ function checkedRecord(contents, identity, scopeId) {
       Object.keys(record.values).some(key => !allowed.has(key)) ||
       record.values[secretScopeKey] !== 'datagrip-' + scopeId) {
     throw fail('The project data source record does not match this project. Restore it before opening connections.');
+  }
+  for (const key of [postgresqlScopeKey, postgresqlSavedKey, postgresqlPoliciesKey]) {
+    if (Object.hasOwn(record.values, key)) postgresqlMetadata(key, record.values[key]);
+  }
+  for (const key of [...additionalProfileKeys, jdbcSourcesKey, jdbcLogSettingsKey]) {
+    if (Object.hasOwn(record.values, key)) additionalMetadata(key, checkedLegacy(record.values[key]));
   }
   return record.values;
 }
@@ -327,6 +382,17 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       if (!allowed.has(key)) return Promise.reject(fail('Unknown project data source setting: ' + key));
       if (key === secretScopeKey && value !== 'datagrip-' + scopeId) {
         return Promise.reject(fail('The project credential scope cannot be changed.'));
+      }
+      if (value !== undefined && [postgresqlScopeKey, postgresqlSavedKey, postgresqlPoliciesKey].includes(key)) {
+        try { postgresqlMetadata(key, value); }
+        catch (error) { return Promise.reject(error); }
+      }
+      if (value !== undefined && (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey)) {
+        try { additionalMetadata(key, checkedLegacy(value)); }
+        catch (error) { return Promise.reject(error); }
+      }
+      if (key === postgresqlScopeKey && values[key] !== undefined && value !== values[key]) {
+        return Promise.reject(fail('The project PostgreSQL credential scope cannot be changed.'));
       }
       const operation = pending.then(async () => {
         const next = { ...values };

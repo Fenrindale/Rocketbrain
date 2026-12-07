@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { createDataGripProjectProfileState, profileKeys, migrationKey } =
   require('../src/db/datagrip-project-profile-state');
 const { createConnectionProfiles, normalizeProfile } = require('../src/db/connection-profiles');
+const { createPostgreSqlPasswordStore } = require('../src/db/postgresql-password-store');
 
 async function fixture(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-project-sources-'));
@@ -336,9 +337,54 @@ test('a held write lock and linked storage path fail closed without losing profi
 test('only declared data source metadata keys enter a project record', async t => {
   const f = await fixture(t);
   const state = await createDataGripProjectProfileState(f);
-  assert.equal(profileKeys.length, 7);
+  assert.equal(profileKeys.length, 19);
   assert.throws(() => state.get('rocketbrain.workspaceMode'), /Unknown project data source setting/);
   await assert.rejects(state.update('rocketbrain.workspaceMode', 'datagrip'),
     /Unknown project data source setting/);
   assert.equal(f.workspaceState.get('rocketbrain.workspaceMode'), undefined);
+});
+
+test('every database adapter receives its declared project metadata key on first open and after restart', async t => {
+  const f = await fixture(t);
+  const collectionKeys = profileKeys.filter(key =>
+    /^(?:rocketbrain\.(?:duckdb|hsqldb|derby|cockroach|firebird|clickhouse|dynamodbLocal)\.profiles\.v1)$/u.test(key));
+  assert.equal(collectionKeys.length, 7);
+  for (const key of collectionKeys) f.values.set(key, { version: 1, profiles: [] });
+  f.values.set('rocketbrain.jdbc.sources.v1', { version: 1, sources: [] });
+  f.values.set('rocketbrain.jdbc.logSettings.v1', { version: 1, entries: [] });
+
+  const state = await createDataGripProjectProfileState(f);
+  for (const key of collectionKeys) assert.deepEqual(state.get(key), { version: 1, profiles: [] });
+  assert.deepEqual(state.get('rocketbrain.jdbc.sources.v1'), { version: 1, sources: [] });
+  assert.deepEqual(state.get('rocketbrain.jdbc.logSettings.v1'), { version: 1, entries: [] });
+  const reopened = await createDataGripProjectProfileState(f);
+  for (const key of collectionKeys) assert.deepEqual(reopened.get(key), { version: 1, profiles: [] });
+  await assert.rejects(reopened.update('rocketbrain.jdbc.sources.v1',
+    { version: 1, sources: [{ password: 'private-password' }] }),
+  /credential field/);
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+});
+
+test('project PostgreSQL password metadata loads and persists without writing passwords to the project record', async t => {
+  const f = await fixture(t);
+  const state = await createDataGripProjectProfileState(f);
+  const values = new Map();
+  const secrets = {
+    get: async key => values.get(key),
+    store: async (key, value) => { values.set(key, value); },
+    delete: async key => { values.delete(key); }
+  };
+  const id = randomUUID();
+  const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'test-session' });
+  await store.withPolicyChange(id, 'forever', 'private-password', async () => true);
+  assert.equal(await store.read(id), 'private-password');
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+
+  const reopened = await createDataGripProjectProfileState(f);
+  const restored = createPostgreSqlPasswordStore(reopened, secrets, { sessionId: 'next-session' });
+  assert.equal(await restored.read(id), 'private-password');
+  await assert.rejects(reopened.update('rocketbrain.jdbc.postgresqlSavedPasswords.v1',
+    ['private-password']), /PostgreSQL password metadata is invalid/);
+  await assert.rejects(reopened.update('rocketbrain.jdbc.postgresqlSecretScope.v1', randomUUID()),
+    /credential scope cannot be changed/);
 });

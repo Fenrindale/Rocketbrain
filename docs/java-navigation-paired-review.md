@@ -134,3 +134,33 @@ records are `rb-01526-app-open-enter-001`,
 `idea-rb-01526-greet-{hover,click}-pair.json`. This candidate also fails the
 canonical click success gate. The diagnostic command and Ctrl+B comparison
 were not entered before the screen-input period ended.
+
+A later run of the same 0.152.6 installation exposed a delayed result. The
+Ctrl-click link lookup returned in 9 ms, but the definition action request
+took 19,871 ms. The renderer recorded its gesture and definition action and
+opened `Greeter.java` 48 ms after the result. The immediate after-click
+capture still showed `App.java`, so this is not an accepted same-position
+interaction. With the caret on `greet`, Ctrl+B displayed
+`command 'rocketbrain.goToDeclarationOrUsages' not found`. The extension
+Startup log revealed that an unrecognized PostgreSQL project metadata key
+stopped optional tool registration before the Ctrl+B command was registered.
+Private captures: `rb-01526b-hover-001`, `rb-01526b-click-001`,
+`rb-01526b-diagnostic-002`, and `rb-01526b-ctrlb-001`. The next candidate
+must test both the repaired startup registration and the delayed LSP path.
+
+## Rocketbrain 0.152.7 installed navigation retest
+
+The isolated 0.152.7 package used the same public Maven fixture and managed
+JDK 25/JDT LS settings. Ctrl+B at the `App.java` `greet` call opened
+`Greeter.java` line 4; the opt-in provider/LSP trace took 27 ms. Ctrl hover at
+the original reference screen point (1121,238) showed the `Greeter` signature
+popup. A Ctrl-click there opened `Greeter.java` line 4, with a 7 ms LSP
+response for the navigation request. The renderer recorded the gesture,
+definition result and editor opening. No optional-startup error output was
+produced. The private records are `rb-01527-ctrlb-001`, `rb-01527-hover-001`,
+`rb-01527-click-001`, and `rb-01527-diagnostic-001`.
+
+This establishes one successful installed run and clears the previously
+observed missing Ctrl+B command in that profile. It does not explain the
+0.152.6 19,871 ms delay or establish cold-profile and enterprise-project
+coverage. The screen pair remains unaccepted for the broader UI contract.
