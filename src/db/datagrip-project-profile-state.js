@@ -416,12 +416,17 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
           owner = scopeId;
         }
         if (marker() === undefined) await workspaceState.update(markerKey, 'pending');
-        values = { [secretScopeKey]: 'datagrip-' + scopeId };
+        // A copied profile must never inherit another project's SecretStorage
+        // namespace or saved-password markers. Keep legacy secrets untouched;
+        // the newly scoped source asks for its password again.
+        values = { [secretScopeKey]: 'datagrip-' + scopeId,
+          [postgresqlScopeKey]: randomUUID() };
         // An ordinary root can receive legacy profiles only if it claimed the
         // workspace donor first. Default may make one separate metadata copy.
         if (owner === scopeId || identity === 'default') {
           for (const key of profileKeys) {
-            if (key === secretScopeKey) continue;
+            if (key === secretScopeKey || key === postgresqlScopeKey ||
+                key === postgresqlSavedKey || key === postgresqlPoliciesKey) continue;
             const value = workspaceState.get(key);
             if (value === undefined) continue;
             // Persist only provider-validated DTO fields. Unknown legacy

@@ -387,6 +387,42 @@ test('new provider migration projects known fields and keeps valid names that re
   assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
 });
 
+test('PostgreSQL legacy credentials cannot cross project scopes during migration', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), legacyScope = randomUUID();
+  const scopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+  const savedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+  const policiesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+  f.values.set(scopeKey, legacyScope);
+  f.values.set(savedKey, [id]);
+  f.values.set(policiesKey, { [id]: 'forever' });
+  const legacySecretKey = `rocketbrain.jdbc.postgresql.${legacyScope}.${id}`;
+  const secretValues = new Map([[legacySecretKey, 'legacy-password']]);
+  let secretReads = 0;
+  const secrets = {
+    async get(key) { secretReads++; return secretValues.get(key); },
+    async store(key, value) { secretValues.set(key, value); },
+    async delete(key) { secretValues.delete(key); }
+  };
+
+  const ordinary = await createDataGripProjectProfileState(f);
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  const other = await createDataGripProjectProfileState({ ...f, projectRoot: f.second });
+  const scopes = [ordinary, defaultProject, other].map(state => state.get(scopeKey));
+  assert.equal(new Set(scopes).size, 3);
+  assert.equal(scopes.includes(legacyScope), false);
+  for (const state of [ordinary, defaultProject, other]) {
+    assert.equal(state.get(savedKey), undefined);
+    assert.equal(state.get(policiesKey), undefined);
+    const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'new-session' });
+    assert.equal(await store.read(id), undefined);
+    assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes(legacyScope), false);
+  }
+  assert.equal(secretReads, 0);
+  assert.equal(secretValues.get(legacySecretKey), 'legacy-password',
+    'legacy SecretStorage must remain untouched for older installations');
+});
+
 test('project PostgreSQL password metadata loads and persists without writing passwords to the project record', async t => {
   const f = await fixture(t);
   const state = await createDataGripProjectProfileState(f);
