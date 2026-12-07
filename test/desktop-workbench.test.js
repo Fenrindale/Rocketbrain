@@ -1453,6 +1453,9 @@ test('Java Home starts with compact title and hamburger opens the native File me
   assert.equal(home.root.classList.contains('rb-home-compact-menu'), true);
   assert.equal(controls.children[2].textContent, 'Rocketbrain Home');
   assert.equal(menuButton.attributes.get('aria-label'), 'Main Menu');
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /rb-home-title-controls\s*\{[^}]*-webkit-app-region:\s*no-drag/,
+    'the native titlebar must deliver clicks to the Home hamburger');
   menuButton.click(); await flush();
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), true);
   assert.equal(opens, 1, 'the hamburger opens the existing File menu');

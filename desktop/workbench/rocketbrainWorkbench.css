@@ -669,7 +669,10 @@
 	max-width: 38px;
 }
 
-.monaco-workbench.rb-workbench .rb-home-title-controls { display: none; }
+.monaco-workbench.rb-workbench .rb-home-title-controls {
+	display: none;
+	-webkit-app-region: no-drag;
+}
 
 .monaco-workbench.rb-workbench.rb-home-compact-menu .part.titlebar > .titlebar-container > .titlebar-left .rb-home-title-controls {
 	display: flex;
@@ -693,6 +696,7 @@
 	padding: 0;
 	border-color: transparent;
 	background: transparent;
+	-webkit-app-region: no-drag;
 }
 
 .monaco-workbench.rb-workbench.rb-home-compact-menu .rb-home-title-label {
