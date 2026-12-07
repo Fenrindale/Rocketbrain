@@ -48,7 +48,7 @@ const samePath = (left, right) => process.platform === 'win32'
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
-  const definitionTrace = process.env.ROCKETBRAIN_JAVA_DEFINITION_TRACE === '1'
+  const definitionTrace = globalThis.process?.env?.ROCKETBRAIN_JAVA_DEFINITION_TRACE === '1'
     ? createDefinitionTransportTrace(output, vscode.LogLevel.Trace) : undefined;
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
   const analysisStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);

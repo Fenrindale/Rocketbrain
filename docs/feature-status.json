@@ -1,8 +1,36 @@
 {
-  "version": "0.302.6",
+  "version": "0.302.7",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source167Cohort": {
+    "date": "2026-12-07",
+    "status": "source-fixes-built-install-retest-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.152.8",
+    "candidateExtensionVersion": "0.302.7",
+    "sourceChanges": [
+      "Project validated provider data source metadata to known fields during legacy migration",
+      "Assign each new project a separate PostgreSQL password scope without copying legacy saved password markers",
+      "Upgrade existing version 1 project records to version 2 with a separate PostgreSQL scope and no legacy saved-password markers",
+      "Keep optional Java definition tracing compatible with isolated test runtimes"
+    ],
+    "baseline216RowStatusesChanged": 0,
+    "canonicalP0PairedAccepted": 0,
+    "providerPairedAccepted": 0,
+    "selectedKeymapPairedAccepted": 0,
+    "popupPairedAccepted": 0,
+    "candidateInstalledGuiVerified": false,
+    "previousCandidateCtrlBOpenedDefinition": true,
+    "previousCandidateCtrlClickOpenedDefinition": true,
+    "coldProfileVerified": false,
+    "largeEnterpriseProjectVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01528-source-review-20261207.md",
+      "docs/desktop-01527-installed-review-20261207.md"
+    ]
+  },
   "source166Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-ctrl-b-and-ctrl-click-pass-on-reused-public-fixture",
