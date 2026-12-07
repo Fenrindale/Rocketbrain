@@ -73,12 +73,50 @@ function definitionUnavailableReason({ disposed, containerOwner, modeActive, tru
   return undefined;
 }
 
-function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, unavailableReason = () => 'unknown', onAttempt = () => {} }) {
+function readyJdtDefinitionProvider(client, state, readiness, document) {
+  if (!client || state?.state !== 'running' || !readiness?.isReady) return;
+  return client.getFeature('textDocument/definition')?.getProvider(document);
+}
+
+function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, unavailableReason = () => 'unknown',
+    providerRegistered = provider, fallback, onAttempt = () => {} }) {
+  async function localDefinition(document, position, token, eligible, version = document.version) {
+    if (!fallback || !eligible() || token.isCancellationRequested || document.isClosed ||
+        document.version !== version) return;
+    try {
+      const target = await fallback(document, position, token);
+      if (target && eligible() && !provider(document) && !token.isCancellationRequested &&
+          !document.isClosed && document.version === version) {
+        onAttempt('local-source-result');
+        return target;
+      }
+    } catch { /* An uncertain local source never replaces the Java engine. */ }
+  }
+  function recoveredProvider(document, position, token, version, registeredAtRequest) {
+    if (!isAvailable() || token.isCancellationRequested || document.isClosed ||
+        document.version !== version) return { available: false };
+    const current = provider(document);
+    if (!current) return { available: false };
+    onAttempt('provider-ready');
+    return { available: true,
+      result: current.direct === true || current !== registeredAtRequest
+        ? current.provideDefinition(document, position, token) : undefined };
+  }
   return vscode.languages.registerDefinitionProvider(javaDocumentSelector, {
     async provideDefinition(document, position, token) {
       onAttempt('request');
       if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
-      if (!isAvailable()) { onAttempt('unavailable', unavailableReason()); return; }
+      if (!isAvailable()) {
+        const reason = unavailableReason();
+        if (reason === 'engine-unconfigured') {
+          const target = await localDefinition(document, position, token,
+            () => !isAvailable() && unavailableReason() === 'engine-unconfigured');
+          if (target) return target;
+        }
+        onAttempt('unavailable', reason);
+        return;
+      }
+      const registeredAtRequest = providerRegistered(document);
       const existing = provider(document);
       if (existing) {
         onAttempt('provider-ready');
@@ -86,8 +124,21 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
       }
       const version = document.version;
       try {
-        if (await start(token) === false) { onAttempt('startup-incomplete'); return; }
+        if (await start(token) === false) {
+          const target = await localDefinition(document, position, token, isAvailable, version);
+          if (target) return target;
+          const recovered = recoveredProvider(document, position, token, version,
+            registeredAtRequest);
+          if (recovered.available) return recovered.result;
+          onAttempt('startup-incomplete');
+          return;
+        }
       } catch {
+        const target = await localDefinition(document, position, token, isAvailable, version);
+        if (target) return target;
+        const recovered = recoveredProvider(document, position, token, version,
+          registeredAtRequest);
+        if (recovered.available) return recovered.result;
         // Java startup already publishes the failure and recovery action in its status item.
         onAttempt('startup-error');
         return;
@@ -97,7 +148,19 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
         return;
       }
       const ready = provider(document);
-      if (!ready) { onAttempt('provider-missing'); return; }
+      if (!ready) {
+        const target = await localDefinition(document, position, token, isAvailable, version);
+        if (target) return target;
+        const recovered = recoveredProvider(document, position, token, version,
+          registeredAtRequest);
+        if (recovered.available) return recovered.result;
+        onAttempt('provider-missing');
+        return;
+      }
+      if (registeredAtRequest === ready && ready.direct !== true) {
+        onAttempt('provider-ready');
+        return; // JDT's already-registered provider owns this same editor request.
+      }
       onAttempt('forwarded');
       return ready.provideDefinition(document, position, token);
     }
@@ -176,6 +239,7 @@ function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
 }
 
 module.exports = {registerJavaAutostart, shouldRestartJavaAfterSettings,
-  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
+  registerJavaDefinitionStartup, definitionUnavailableReason, readyJdtDefinitionProvider,
+  createDefinitionReadiness,
   javaDocumentSelector,
   createProjectModelRefresh, javaEngineAllowed};

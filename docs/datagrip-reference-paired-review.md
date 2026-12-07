@@ -15,7 +15,14 @@ dialog became the only titled DataGrip window. The isolated process later
 exited. The license dialog was not captured because it could contain account
 details.
 
+On a second isolated start with the same empty public project, the trust
+dialog appeared again. Its Defender exclusion box was explicitly unchecked
+and visually verified before `Trust Project` was clicked. The next exact
+window was `Manage Licenses` (860 × 580 pixels). No license content was
+captured, and no DataGrip Home was reached. The private input and trust-dialog
+records are in `dg-defender-uncheck-002` and `dg-trust-public-002`.
+
 No DataGrip Home, provider setup or Rocketbrain installed action was observed
 in this run. No provider or P0 pair is accepted. The next reference run must
-use a usable isolated license state, explicitly leave the Defender exclusion
-disabled, and record the Home and data source entry paths.
+use a usable isolated license state and record the Home and data source entry
+paths.

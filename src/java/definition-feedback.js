@@ -28,6 +28,7 @@ function definitionFeedback(phase, reason, engineState) {
   return entry ? { label: entry[0], message: entry[1], command: entry[2] } : null;
 }
 
-const clearsDefinitionFeedback = phase => ['request', 'jdt-result', 'source-index-result'].includes(phase);
+const clearsDefinitionFeedback = phase => ['request', 'jdt-result', 'source-index-result',
+  'local-source-result'].includes(phase);
 
 module.exports = { definitionFeedback, clearsDefinitionFeedback };

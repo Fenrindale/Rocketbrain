@@ -16,15 +16,54 @@ the ignored `research/captures/paired` directory.
 | Open SDK list | The owned popup showed `<No SDK>`, detected Oracle OpenJDK 20.0.2, `Download JDK...` and `Add JDK from disk...`. | `idea-sdk-dropdown-001`, `idea-sdk-dropdown-002/popup.png` |
 | Hold Ctrl over `greet` in `App.java` | The call became an underlined link and a popup showed `Greeter` and `public String greet(String name)`. The Control key was released and the hover watchdog did not fire. | `idea-greet-hover-001` |
 | Ctrl+click the same `greet` call | `Greeter.java` opened at the `greet(String name)` declaration on line 4. The click record links to the sealed hover record. | `idea-greet-click-001` |
+| Repeat Ctrl hover with the canonical popup gate | The same call was underlined and an owned popup showed `Greeter` and `public String greet(String name)`. The exact window remained targeted, Ctrl was released, and the hover watchdog did not fire. | `idea-greet-hover-canonical-001` |
+| Repeat Ctrl+click with the canonical success gate | `Greeter.java` opened at the declaration on line 4. The click record links to the canonical hover record. | `idea-greet-click-canonical-001` |
 
 The fresh IntelliJ profile has no project JDK. The editor displayed `Project
 JDK is not defined` and unresolved standard Java types, yet local method
 navigation still worked. The JDK setup outcome and broader imported-project
-behavior remain unreviewed. No Rocketbrain installed build was exercised in
-this observation. No original/Rocketbrain pair or canonical P0 acceptance is
-recorded. The first hover and click requests used the diagnostic `entryPoint`
-gate. The canonical `dialogOrPopup` and `successOutcome` gates must be repeated
-with the same public fixture when the current Rocketbrain package is ready.
+behavior remain unreviewed. No Rocketbrain installed build passed the paired
+GUI check in this observation. No original/Rocketbrain pair or canonical P0
+acceptance is recorded. The first hover and click requests used the diagnostic
+`entryPoint` gate. The second original-only run used canonical `dialogOrPopup`
+and `successOutcome` gates; Rocketbrain must be run on the same public fixture
+and reviewed before either gate can be accepted as a pair.
+
+The first isolated Rocketbrain 0.152.0 installer opened a black workbench.
+Its Electron console recorded `ReferenceError: ContextKeyExpr is not defined`.
+That package cannot enter the navigation pair. In the corrected 0.152.1
+installer, the first-run Import Settings, project trust and Java Setup screens
+opened. The managed engine button downloaded Temurin but failed extracting it
+under the Korean Windows user path; the private installed-screen record is
+`rb-01521-engine-error-001`. These runs do not count as a successful Java
+navigation action. The 0.152.2 build tests the corrected setup path below.
+
+## Rocketbrain 0.152.2 installed result
+
+The isolated 0.152.2 installer opened its Import Settings, Project and Java
+Setup screens. In a short, separate profile under the Korean Windows user
+directory, the on-screen managed engine button installed Temurin 25.0.5.1,
+JDT LS 1.63.0 and the Java debug adapter. The Java log reached `ServiceReady`.
+The `App.java` tree row selected on click, but Enter did not open it; an exact
+double-click prepared the editor. This is an additional Project interaction
+gap.
+
+At a 1400 × 992 viewport, holding Ctrl over `greet` at screen (975,255)
+underlined the call and showed `Greeter` with
+`public String greet(String name)`. The exact hover record is
+`rb-01522-greet-hover-002`; the guard released Ctrl and did not time out.
+Ctrl+click at that point opened `Greeter.java` on declaration line 4, recorded
+in `rb-01522-greet-click-002`. This confirms the installed 0.152.2 navigation
+action on this public fixture.
+
+The original IntelliJ click was at (1121,238) in the same sized window. The
+Project pane and editor header placed the same symbol differently in
+Rocketbrain. The pairing tool requires the same intended input position as
+well as the same fixture and viewport. Therefore **no canonical P0 paired
+gate is accepted yet**; functional declaration navigation and positional UI
+parity remain separate results. The short-profile engine installation also
+does not establish behavior under a deeply nested profile where the JDK
+itself exceeds Windows path limits.
 
 The observation harness needed three repairs during this run: pass Craft's
 explicit `--allow-run` flag, read a Swing modal from the process tree when
@@ -32,3 +71,17 @@ UI Automation cannot select its HWND, and ignore the Korean IME mode key in
 the held-input guard. The exact-window photo and process identity checks
 remain required. Failed or incomplete captures stay outside the acceptance
 count.
+
+## Rocketbrain 0.152.3 installed follow-up
+
+A fresh isolated 0.152.3 profile opened the public Maven fixture in a
+1400 × 992 window. The Project pane and editor rows were closer to the original
+reference layout. Five exact-window clicks expanded the source tree and one
+selected `App.java`. The installed Enter key dispatched 2/2 events but left the
+selected tree and empty editor unchanged. A guarded double-click opened the
+file. The accepted five-minute screen-input period ended before the original
+screen (1121,238) Ctrl hover and click could be performed. This candidate has
+**no newly accepted paired P0 gate**. The no-JDK local definition resolver and
+the Project Enter command path are source tested, but the latter failed through
+the installed keyboard path. The private records are `rb-01523-app-open-002`
+and `rb-01523-editor-baseline-001`.

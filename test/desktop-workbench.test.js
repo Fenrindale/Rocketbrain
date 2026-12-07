@@ -5092,7 +5092,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
-    ContextKeyExpr: {
+    D: {
       equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; },
       greater(key, value) { return { key, value, serialize: () => `${key} > ${value}` }; },
       and(...expressions) { return { expressions, serialize: () => expressions.map(expr => expr.serialize()).join(' && ') }; },
@@ -5876,7 +5876,7 @@ test('the native shell docks Java and database tools around the editor and resto
   assert.equal(viewContainers.get('outline'), 'outline', 'Java restores Structure in the right dock');
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain');
   assert.equal(visible.has(2), false);
-  assert.equal(partSizes.get('workbench.parts.sidebar').width, 300);
+  assert.equal(partSizes.get('workbench.parts.sidebar').width, 440);
   assert.ok(events.some(event => event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain'));
 });
 
@@ -10598,7 +10598,7 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   workbench.updateContext('workspaceFolderCount', 1);
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
-  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 300);
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 440);
 });
 
 test('Home repairs a moved local recent project only after the replacement opens', async () => {
@@ -15202,11 +15202,38 @@ test('Default layout returns the primary side bar to the left', async () => {
   assert.ok(events.some(event => event[1] === 'workbench.action.moveSideBarLeft'));
 });
 
+test('Java default pane migrates the old 300px width while keeping View resized layouts', async () => {
+  const fresh = createWorkbench('intellij', false, 1, [], { workbenchWidth: 1400 });
+  await flush();
+  assert.equal(fresh.partSizes.get('workbench.parts.sidebar').width, 440);
+
+  const profileStorage = new Map([
+    ['rocketbrain.workbench.layout.java', 'default'],
+    ['rocketbrain.workbench.defaultSideBarWidth.java', '300'],
+  ]);
+  const workbench = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']],
+    { profileStorage, initialSideBarWidth: 300, workbenchWidth: 1400 });
+  await flush();
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 440,
+    'at the paired 1400px viewport the project/editor boundary approaches the IDEA capture');
+  assert.equal(profileStorage.get('rocketbrain.workbench.defaultSideBarWidth.java'), '440');
+  workbench.partSizes.set('workbench.parts.sidebar', { width: 520, height: 800 });
+  workbench.button('Database Mode').click();
+  await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
+  workbench.button('Java Mode').click();
+  await flush();
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 520);
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 440);
+});
+
 test('an unnamed View side bar move survives mode switches, restart, and Default reset', async () => {
   const workbench = createWorkbench('intellij');
   const { button, commands, profileStorage, partSizes } = workbench;
   await flush();
-  assert.equal(partSizes.get('workbench.parts.sidebar').width, 300);
+  assert.equal(partSizes.get('workbench.parts.sidebar').width, 440);
   await commands.executeCommand('workbench.action.moveSideBarRight');
   button('Database Mode').listeners.get('click')();
   await flush();
@@ -15244,7 +15271,7 @@ test('an unnamed side bar resize persists before close and restores per mode', a
   await flush();
   assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 430);
   await restored.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
-  assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 300);
+  assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 440);
 });
 
 test('an unnamed Database side bar resize survives Java and restores after restart', async () => {
@@ -15256,7 +15283,7 @@ test('an unnamed Database side bar resize survives Java and restores after resta
   partSizes.set('workbench.parts.sidebar', { width: 525, height: 800 });
   button('Java Mode').listeners.get('click')();
   await flush();
-  assert.equal(partSizes.get('workbench.parts.sidebar').width, 300);
+  assert.equal(partSizes.get('workbench.parts.sidebar').width, 440);
   button('Database Mode').listeners.get('click')();
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 525);
@@ -15532,7 +15559,7 @@ test('desktop closes previously restored exclusive native panels', async () => {
     [1, '~remote.forwardedPorts'], [2, 'workbench.panel.chatSidebar'],
   ]);
   await flush();
-  assert.deepEqual(events.slice(-2), [
+  assert.deepEqual(events.filter(event => event[0] === 'hidden').slice(-2), [
     ['hidden', true, 'workbench.parts.panel'], ['hidden', true, 'workbench.parts.auxiliarybar'],
   ]);
 });

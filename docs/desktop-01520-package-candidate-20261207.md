@@ -1,5 +1,11 @@
 # Desktop 0.152.0 패키지 후보
 
+**철회:** 격리 설치본을 실제 화면에서 실행하자 작업 화면이 검게 비었다.
+Electron 콘솔은 `ReferenceError: ContextKeyExpr is not defined`를 기록했다.
+따라서 이 설치 파일은 사용하거나 공개 릴리스로 배포하지 않는다. 뒤의
+해시·시험 수치는 포장과 오프라인 검사 결과이며 실행 화면의 성공을 뜻하지
+않는다. 수정본은 Desktop 0.152.1로 별도 포장한다.
+
 2026-12-07. Code OSS 기반 Rocketbrain Desktop **0.152.0**과 내장 확장 **0.302.0**의 Windows x64 설치 파일을 만들고 별도 위치에 설치했다. 설치된 앱의 제품 버전은 0.152.0이고, 내장 확장은 0.302.0이다. 설치 파일의 크기와 SHA-256, 설치본 Workbench의 SHA-256이 패키지 영수증과 일치한다. 등록된 사용자 설치본을 교체하지 않았다.
 
 이번 후보에는 Value Editor 셀 SQL 표현식 메뉴, 범위를 제한한 SQL Subquery as CTE, MySQL/MariaDB의 여러 테이블·뷰에 대한 Confirm Drop, 검토를 거친 기존 `.iml` 모듈의 JDT 가져오기, Java Run·Services 기본 화면 등록이 포함된다. 각 기능의 범위는 [Value Editor](datagrip-grid-cell-expression-source-152.md), [CTE](datagrip-sql-subquery-cte-source-152.md), [다중 Drop](confirm-drop-multi-01520-source.md), [`.iml` 모듈](idea-existing-iml-module-source-152.md), [Run·Services](java-run-services-view-registration-152.md)에 적었다.

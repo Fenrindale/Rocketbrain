@@ -1429,6 +1429,7 @@ class RocketbrainWorkbench {
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
 	private zenModeActive = false;
 	private readonly defaultSideBarWidths = new Map<WorkspaceMode, number>();
+	private legacyJavaDefaultWidth = false;
 	private toolWindowBarsHidden = false;
 	private temporaryToolWindowBarsVisible = false;
 	private temporaryToolWindowBarFocus: HTMLElement | null = null;
@@ -1599,7 +1600,12 @@ class RocketbrainWorkbench {
 				const explicit = layoutStorage.getItem(`rocketbrain.workbench.toolWindowBarsExplicit.${mode}`);
 				this.sideToolWindowBarsExplicit.set(mode, explicit === 'true' || (explicit === null && saved !== null));
 				const width = Number(layoutStorage.getItem(`rocketbrain.workbench.defaultSideBarWidth.${mode}`));
-				if (Number.isFinite(width) && width >= 100 && width <= 10000) this.defaultSideBarWidths.set(mode, width);
+				// Older Java defaults inherited Code OSS's 300px pane. Retain every other
+				// saved width, and leave View layouts marked custom untouched.
+				if (mode === 'java' && width === 300) this.legacyJavaDefaultWidth = true;
+				if (Number.isFinite(width) && width >= 100 && width <= 10000 && (mode !== 'java' || width !== 300)) {
+					this.defaultSideBarWidths.set(mode, width);
+				}
 			}
 			this.toolWindowBarsHidden = this.effectiveSideToolWindowBarsHidden(this.currentMode());
 			try {
@@ -8091,7 +8097,7 @@ class RocketbrainWorkbench {
 			const size = this.layout.getSize(Parts.SIDEBAR_PART);
 			const width = Math.max(280, Math.min(560, Math.round(this.root.getBoundingClientRect().width * 0.325)));
 			if (Math.abs(size.width - width) > 2) {
-				this.homeSidebarRestoreWidth = size.width;
+				this.homeSidebarRestoreWidth = this.defaultSideBarWidth('java');
 				this.homeSidebarAdjustedWidth = width;
 				this.layout.setSize(Parts.SIDEBAR_PART, { width, height: size.height });
 			}
@@ -11566,8 +11572,8 @@ class RocketbrainWorkbench {
 		if (stored !== undefined) return stored;
 		const width = mode === 'database'
 			? Math.max(280, Math.min(900, Math.round(this.root.getBoundingClientRect().width / 3)))
-			: this.homeSidebarRestoreWidth ?? (this.appliedMode ? 300 : Math.round(this.layout.getSize(Parts.SIDEBAR_PART).width));
-		const result = Number.isFinite(width) && width >= 100 && width <= 10000 ? width : 300;
+			: Math.max(280, Math.min(440, Math.round(this.root.getBoundingClientRect().width * 0.315)));
+		const result = Number.isFinite(width) && width >= 100 && width <= 10000 ? width : 440;
 		this.defaultSideBarWidths.set(mode, result);
 		try { this.layoutStorage?.setItem(`rocketbrain.workbench.defaultSideBarWidth.${mode}`, String(result)); }
 		catch { /* Use this window's measured default. */ }
@@ -11618,7 +11624,8 @@ class RocketbrainWorkbench {
 	private async arrange(mode: WorkspaceMode, forceDefault = false): Promise<void> {
 		this.applySideToolWindowBars(mode);
 		const firstJavaLayout = !forceDefault && !this.appliedMode && !this.layoutPreferences.has(mode) && mode === 'java';
-		if (!forceDefault && !this.appliedMode && this.layoutPreferences.get(mode) !== 'custom' && !firstJavaLayout) {
+		if (!forceDefault && !this.appliedMode && this.layoutPreferences.get(mode) !== 'custom' && !firstJavaLayout
+			&& !(mode === 'java' && this.legacyJavaDefaultWidth)) {
 			const sidebar = this.views.getVisibleViewContainer(ViewContainerLocation.Sidebar)?.id;
 			const project = this.descriptors.getViewContainerById(projectContainer);
 			const existingLayout = sidebar === projectContainer || sidebar === databaseContainer
@@ -11710,6 +11717,7 @@ class RocketbrainWorkbench {
 		}
 		this.updateHomeVisibility();
 		this.rememberLayout('default');
+		if (mode === 'java') this.legacyJavaDefaultWidth = false;
 	}
 
 	private dockPanelAtBottom(): void {

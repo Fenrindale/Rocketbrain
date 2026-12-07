@@ -114,6 +114,11 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.configurationDefaults = {
     ...contributions.configurationDefaults,
+    '[java]': {
+      ...(contributions.configurationDefaults?.['[java]'] ?? {}),
+      'editor.codeLens': false,
+      'editor.lineHeight': 22,
+    },
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,

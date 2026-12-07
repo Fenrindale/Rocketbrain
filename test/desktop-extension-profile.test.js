@@ -97,6 +97,8 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.value'], 10);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.perEditorGroup'], true);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.excludeDirty'], false);
+  assert.equal(contributions.configurationDefaults['[java]']['editor.codeLens'], false);
+  assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], 22);
   assert.ok(contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.toggleToolWindows'));
   assert.deepEqual(applyDesktopExtensionProfile(desktop), desktop);
   assert.deepEqual(manifest, original);

@@ -106,11 +106,29 @@ const sqlCompletion = editorInput + ' && !codeActionMenuVisible && isWorkspaceTr
   databaseMode + ' && !editorReadonly && !editorHasMultipleSelections && !editorHasSelection';
 const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
+const javaProjectTree = 'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project' +
+  ' && listFocus && !editorTextFocus && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus';
 
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
 // Product editor overrides need weight above their pinned Code OSS competitors.
 // in their product's editor while preserving native text-field shortcuts elsewhere.
 const newBindings = [
+  // The desktop resolver retains Code OSS list input commands but filters
+  // extension-owned keybindings. Re-register Project's native row actions at
+  // a higher weight so Enter opens a selected file instead of list.select.
+  ['enter', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['shift+enter', 'rocketbrain.project.openInRightSplit', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['space', 'rocketbrain.project.preview', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['shift+enter', 'rocketbrain.project.openSpecialRight', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['space', 'rocketbrain.project.previewSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['alt+left', 'rocketbrain.project.previousView', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+right', 'rocketbrain.project.nextView', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+down', 'rocketbrain.desktop.showProjectViewList', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
+  ['alt+insert', 'rocketbrain.project.newItem', javaProjectTree + ' && rocketbrain.project.directorySelected && isWorkspaceTrusted'],
+  ['shift+f6', 'rocketbrain.project.renameSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
+  ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['ctrl+s', 'workbench.action.files.saveAll', workspace],
   ['ctrl+shift+z', 'redo', editor],
   ['alt+f4', 'workbench.action.closeWindow', ''],
@@ -434,6 +452,13 @@ function expression(registry, parser, conditions) {
     const clipboardHistoryOverrides = new Set(['rocketbrain.editor.copyWithHistory',
       'rocketbrain.editor.cutWithHistory']);
     const javaCompletionOverride = 'rocketbrain.java.invokeBasicCompletion';
+    const projectTreeOverrides = new Set(['rocketbrain.project.openSelected',
+      'rocketbrain.project.openInRightSplit', 'rocketbrain.project.preview',
+      'rocketbrain.project.openSpecial', 'rocketbrain.project.openSpecialRight',
+      'rocketbrain.project.previewSpecial', 'rocketbrain.project.previousView',
+      'rocketbrain.project.nextView', 'rocketbrain.desktop.showProjectViewList',
+      'rocketbrain.project.newSpecial', 'rocketbrain.project.newItem',
+      'rocketbrain.project.renameSpecialConsole', 'rocketbrain.project.deleteSpecialConsole']);
     const completionAlias = ${parser}('ctrl+i');
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
@@ -451,7 +476,8 @@ function expression(registry, parser, conditions) {
       if (keybinding) desktopBindings.push({
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
-        weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ? 101 :
+        weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
+          projectTreeOverrides.has(command) ? 101 :
           command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }

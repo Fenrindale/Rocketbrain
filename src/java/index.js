@@ -19,9 +19,11 @@ const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
 const { registerJavaAutostart, shouldRestartJavaAfterSettings,
   registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
-  createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
+  createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector,
+  readyJdtDefinitionProvider } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
+const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
@@ -782,9 +784,26 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       trusted: vscode.workspace.isTrusted, enabled: config().get('enabled', true), hasClient: Boolean(client),
       javaHome: paths.javaHome, serverPath: paths.serverPath });
   };
+  if (desktop) subscriptions.push(registerLocalDefinitionHover(vscode, document => {
+    const unavailable = definitionAvailability();
+    if (unavailable) return unavailable === 'engine-unconfigured';
+    if (eclipseClient) return false;
+    if (['error', 'configuration-required'].includes(state.state)) return true;
+    return state.state === 'running' && Boolean(definitionReadiness?.isReady) &&
+      !readyJdtDefinitionProvider(client, state, definitionReadiness, document);
+  }));
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
     onAttempt: reportDefinitionPhase,
     unavailableReason: () => definitionAvailability() || 'unknown',
+    fallback: desktop ? (document, position, token) => {
+      const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+      const target = folder && inspectLocalDefinition(document, position, folder.uri.fsPath,
+        token, vscode.workspace.textDocuments);
+      if (!target) return;
+      const { start, end } = target.range;
+      return new vscode.Location(vscode.Uri.file(target.file),
+        new vscode.Range(start.line, start.character, end.line, end.character));
+    } : undefined,
     async start(token) {
       // An unexpected JDT exit sets state to error. Let a subsequent native
       // definition request recover the server without requiring a palette command.
@@ -798,9 +817,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         throw error;
       }
     },
+    providerRegistered: document => eclipseClient ? undefined :
+      client?.getFeature('textDocument/definition')?.getProvider(document),
     provider: document => eclipseClient ? { direct: true,
       provideDefinition: (source, position, token) => eclipseClient.definition(source, position, token)
-    } : client?.getFeature('textDocument/definition')?.getProvider(document),
+    } : readyJdtDefinitionProvider(client, state, definitionReadiness, document),
     isAvailable: () => !definitionAvailability()
   }));
   const refactoringRequest=async(method,params,cancellation)=>{

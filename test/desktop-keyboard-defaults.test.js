@@ -24,8 +24,11 @@ const incoming = [
   rule('ctrl+shift+right', 'cursorWordEndRightSelect', null,
     'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
   rule('down', 'list.focusDown'),
+  rule('enter', 'list.select', null, 'listFocus', 100),
   rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
+  rule('enter', 'rocketbrain.project.openSelected', extension,
+    'focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected'),
   rule('tab', 'rocketbrain.java.acceptSuggestionByTab'),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
@@ -95,6 +98,66 @@ function evaluateProfile(compiled, raw = false) {
     binding.keybinding.label, binding.command, binding.when?.serialize(), JSON.stringify(binding.commandArgs)
   ]);
 }
+
+test('Project Enter, Shift+Enter and Space resolve through the native desktop keymap', () => {
+  const matches = (clause, state) => !clause || clause.split(' && ').every(term => {
+    const equality = /^([\w.]+) == ([\w.]+)$/.exec(term);
+    if (equality) return state[equality[1]] === equality[2];
+    if (term.startsWith('!')) return !state[term.slice(1)];
+    return Boolean(state[term]);
+  });
+  const file = {
+    'rocketbrain.workspaceMode': 'intellij', focusedView: 'rocketbrain.project',
+    listFocus: true, editorTextFocus: false, inputFocus: false,
+    inQuickInput: false, inQuickOpen: false, terminalFocus: false,
+    'rocketbrain.project.fileSelected': true,
+    'rocketbrain.project.specialFileSelected': false,
+    'rocketbrain.project.directorySelected': false,
+    'rocketbrain.project.specialFolderSelected': false,
+    'rocketbrain.project.specialConsoleSelected': false,
+    'rocketbrain.project.groupTabs': 'false',
+    isWorkspaceTrusted: true,
+  };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    const resolved = (keyName, state) => bindings
+      .filter(item => item.keybinding.label === keyName && matches(item.when?.serialize(), state))
+      .sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0]?.command;
+    const projectEnter = bindings.filter(item => item.keybinding.label === 'enter' &&
+      item.command === 'rocketbrain.project.openSelected');
+    assert.equal(projectEnter.length, 1, 'filtered extension contribution must be replaced once');
+    assert.equal(projectEnter[0].extensionId, null);
+    assert.equal(projectEnter[0].weight1, 101);
+    assert.equal(resolved('enter', file), 'rocketbrain.project.openSelected');
+    assert.equal(resolved('shift+enter', file), 'rocketbrain.project.openInRightSplit');
+    assert.equal(resolved('space', file), 'rocketbrain.project.preview');
+    const special = { ...file, 'rocketbrain.project.fileSelected': false,
+      'rocketbrain.project.specialFileSelected': true };
+    assert.equal(resolved('enter', special), 'rocketbrain.project.openSpecial');
+    assert.equal(resolved('shift+enter', special), 'rocketbrain.project.openSpecialRight');
+    assert.equal(resolved('space', special), 'rocketbrain.project.previewSpecial');
+    assert.equal(resolved('alt+left', file), 'rocketbrain.project.previousView');
+    assert.equal(resolved('alt+right', file), 'rocketbrain.project.nextView');
+    assert.equal(resolved('alt+down', file), 'rocketbrain.desktop.showProjectViewList');
+    const directory = { ...file, 'rocketbrain.project.fileSelected': false,
+      'rocketbrain.project.directorySelected': true };
+    assert.equal(resolved('alt+insert', directory), 'rocketbrain.project.newItem');
+    const specialFolder = { ...directory, 'rocketbrain.project.directorySelected': false,
+      'rocketbrain.project.specialFolderSelected': true };
+    assert.equal(resolved('alt+insert', specialFolder), 'rocketbrain.project.newSpecial');
+    const specialConsole = { ...special, 'rocketbrain.project.specialConsoleSelected': true };
+    assert.equal(resolved('shift+f6', specialConsole), 'rocketbrain.project.renameSpecialConsole');
+    assert.equal(resolved('delete', specialConsole), 'rocketbrain.project.deleteSpecialConsole');
+    assert.notEqual(resolved('alt+left', { ...file, 'rocketbrain.project.groupTabs': 'true' }),
+      'rocketbrain.project.previousView');
+    for (const state of [
+      { ...file, focusedView: 'rocketbrain.gradleProjects' },
+      { ...file, inputFocus: true },
+      { ...file, 'rocketbrain.workspaceMode': 'datagrip' },
+      { ...file, 'rocketbrain.project.fileSelected': false },
+    ]) assert.notEqual(resolved('enter', state), 'rocketbrain.project.openSelected');
+  }
+});
 
 test('Java Implement and Override use the IntelliJ Windows keys only in a writable Java editor', () => {
   for (const compiled of [false, true]) {

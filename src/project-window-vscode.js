@@ -157,7 +157,12 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
   const persist = () => context.workspaceState?.update(STORAGE_KEY, project.getState());
-  const current = item => (item?.resourceUri || item?.nodeKind === 'libraryEntry') ? item : projectView.activeItem;
+  // TreeView.selection is the public API. A row click may update selection
+  // without updating the host-specific activeItem at the same time.
+  const selectedItem = () => Array.isArray(projectView.selection)
+    ? projectView.selection.length === 1 ? projectView.selection[0] : projectView.activeItem
+    : projectView.activeItem;
+  const current = item => (item?.resourceUri || item?.nodeKind === 'libraryEntry') ? item : selectedItem();
   const requireCurrent = item => {
     if (disposed || !projectView.visible || item?.viewMode !== project.viewMode || !localUri(item?.resourceUri) ||
         !project.containingFolder(item.resourceUri)) throw Error('Select a current local Project item.');
@@ -183,7 +188,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     catch (error) { reportError(error); return null; }
   }));
   const publishSelection = () => {
-    const item = projectView.activeItem;
+    const item = selectedItem();
     const current = projectView.visible && item?.viewMode === project.viewMode;
     const special = current && project.viewMode === 'project' &&
       project.options.scratchesAndConsoles && item?.nodeKind === 'specialFiles';
@@ -361,10 +366,10 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       return selected;
     }
     const uri = selected.resourceUri, mode = project.viewMode;
-    const activeSelection = projectView.activeItem?.resourceUri?.toString();
+    const activeSelection = selectedItem()?.resourceUri?.toString();
     const checked = () => !disposed && mode === project.viewMode && projectView.visible &&
       Boolean(project.containingFolder(uri)) &&
-      (!activeSelection || projectView.activeItem?.resourceUri?.toString() === activeSelection);
+      (!activeSelection || selectedItem()?.resourceUri?.toString() === activeSelection);
     const resolved = await fileTypes.resolveProjectOpen(uri, () => vscode.workspace.openTextDocument(uri), checked);
     if (resolved.kind !== 'document') return resolved;
     const document = resolved.document;
