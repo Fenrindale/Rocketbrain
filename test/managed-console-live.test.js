@@ -68,6 +68,37 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
           assert.deepEqual(result.result.rows, [[fixture.config.database]]);
+          const auto = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          assert.equal(auto.id, opened.sessionId);
+          assert.equal(auto.autocommit, true);
+          assert.equal(auto.transactionIsolationSelection, 'database-default');
+          const manual = await shell.run('rocketbrain.consoleToolbar.setAutocommit',
+            { observed: auto, enabled: false });
+          assert.equal(manual.autocommit, false);
+          const manualObserved = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          const restored = await shell.run('rocketbrain.consoleToolbar.setAutocommit',
+            { observed: manualObserved, enabled: true });
+          assert.equal(restored.autocommit, true);
+          const beforeIsolation = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          const committed = await shell.run('rocketbrain.consoleToolbar.setIsolation',
+            { observed: beforeIsolation, level: 'READ COMMITTED' });
+          assert.equal(committed.transactionIsolation, 'READ COMMITTED');
+          assert.equal(committed.transactionIsolationSelection, 'explicit');
+          const beforeDefault = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          const defaulted = await shell.run('rocketbrain.consoleToolbar.setIsolation',
+            { observed: beforeDefault, level: 'DATABASE DEFAULT' });
+          assert.ok(['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']
+            .includes(defaulted.transactionIsolation));
+          assert.equal(defaulted.transactionIsolationSelection, 'database-default');
+          const staleMenu = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          await shell.run('rocketbrain.reconnectSession');
+          const reconnected = await shell.run('rocketbrain.consoleToolbar.transactionState');
+          assert.notEqual(reconnected.connectionId, staleMenu.connectionId);
+          assert.equal(reconnected.transactionIsolationSelection, 'database-default');
+          assert.equal(await shell.run('rocketbrain.consoleToolbar.setAutocommit',
+            { observed: staleMenu, enabled: false }), undefined);
+          assert.equal((await shell.run('rocketbrain.consoleToolbar.transactionState')).autocommit, true,
+            'a menu opened on the old connection cannot change the replacement');
           shell.close(document);
           assert.equal((await shell.api.releaseManagedConsoleFile(address)).state, 'released');
           assert.equal(await fs.readFile(file, 'utf8'), 'SELECT DATABASE() AS current_schema;\n');

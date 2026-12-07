@@ -123,9 +123,22 @@ function preserveNativeResult(field, next) {
 function newSession(id, readOnly, database) {
   return { id, readOnly, database, autocommit: true, inTransaction: false, transactionState: 'idle',
     everWritable: !readOnly,
-    transactionIsolation: null,
+    transactionIsolation: null, transactionIsolationSelection: 'database-default',
     outcomeUnknown: false, needsReconnect: false, connected: false, connection: null, connectionId: null,
     queue: Promise.resolve(), active: null, closed: false, cancellationVersion: 0 };
+}
+function changesTransactionIsolation(sql) {
+  // A raw SET can precede the first SHOW SESSION VARIABLES. In that case the
+  // effective value alone cannot prove that the connection still uses its default.
+  if (typeof sql !== 'string' || !/^\s*(?:SET\b|\/\*|--|#)/i.test(sql)) return false;
+  let tokens;
+  try { tokens = tokenize(sql, false); } catch { return false; }
+  if (tokens[0]?.upper !== 'SET') return false;
+  return tokens.some((token, index) =>
+    ['TRANSACTION_ISOLATION', 'TX_ISOLATION'].includes(token.upper) ||
+    token.kind === 'variable' && /^@@(?:(?:SESSION|LOCAL|GLOBAL)\.)?(?:TRANSACTION_ISOLATION|TX_ISOLATION)$/i.test(token.value) ||
+    token.upper === 'TRANSACTION' && tokens[index + 1]?.upper === 'ISOLATION' &&
+      tokens[index + 2]?.upper === 'LEVEL');
 }
 
 /**
@@ -198,8 +211,10 @@ class MysqlService {
     return session;
   }
   _state(session) {
-    const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation, connected, connectionId, database, outcomeUnknown, needsReconnect } = session;
-    return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation, connected, connectionId, database, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
+    const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
+      transactionIsolationSelection, connected, connectionId, database, outcomeUnknown, needsReconnect } = session;
+    return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
+      transactionIsolationSelection, connected, connectionId, database, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
       ...(this._writeProtection && { writeProtection: structuredClone(this._writeProtection) }),
       ...(session.lifecycle && { lifecycle: { initializedStatements: session.lifecycle.initializedStatements,
         keepAliveChecks: session.lifecycle.keepAliveChecks, disconnectedByIdleTimeout: session.lifecycle.disconnectedByIdleTimeout } }) };
@@ -299,7 +314,7 @@ class MysqlService {
     const connection = session.connection, active = session.active;
     session.outcomeUnknown ||= !session.readOnly && (Boolean(session.inTransaction) || mayWrite || Boolean(active?.mayWrite));
     session.connection = null; session.connected = false; session.connectionId = null;
-    session.transactionIsolation = null;
+    session.transactionIsolation = null; session.transactionIsolationSelection = 'unknown';
     session.needsReconnect = true; session.inTransaction = null; session.transactionState = 'unknown';
     if (connection) connection.destroy();
     if (abort && active) active.abort(reason);
@@ -421,6 +436,7 @@ class MysqlService {
     } catch (error) { this._lose(session, error); throw error; }
   }
   _control(session, sql, timeoutMs = 5000, mayWrite = false) {
+    if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     if (this._writeProtection?.connectionReadOnly && /\bREAD[\s]+WRITE\b/i.test(sql)) {
       return Promise.reject(protectionError('This connection profile is locked to read-only mode.'));
     }
@@ -1253,6 +1269,7 @@ class MysqlService {
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
   _executeStream(session, sql, values, { maxRows, timeoutMs }, mayWrite, activity) {
+    if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let finished = false, bytes = 0, reportOutcome;
@@ -1375,18 +1392,26 @@ class MysqlService {
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
       await this._ensureConnection(session);
+      if (options.expectedConnectionId !== undefined && session.connectionId !== options.expectedConnectionId) {
+        throw new Error('This console reconnected after the transaction menu opened. Open it again.');
+      }
       if (session.inTransaction) throw new Error('Commit or roll back before changing autocommit; enabling it would implicitly commit.');
+      options.beforeChange?.();
       const result = await this._control(session, 'SET SESSION autocommit = ' + (enabled ? '1' : '0'));
       this._observe(session, result); this._editor.invalidate(session.id); return this._state(session);
     });
   }
-  async _observeIsolation(session) {
+  async _observeIsolation(session, { expectedChange = false } = {}) {
+    const previous = session.transactionIsolation;
     session.transactionIsolation = null;
     const result = await this._stream(session,
       "SHOW SESSION VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
       [], { maxRows: 2, timeoutMs: 5000 }, false);
     await this._refreshState(session);
     session.transactionIsolation = serverIsolationLevel(result);
+    if (!expectedChange && previous && previous !== session.transactionIsolation) {
+      session.transactionIsolationSelection = 'unknown';
+    }
     return this._state(session);
   }
   async getTransactionIsolation(options = {}) {
@@ -1396,7 +1421,9 @@ class MysqlService {
       return this._observeIsolation(session);
     });
   }
-  async setTransactionIsolation(value, { sessionId, expectedConnectionId, expectedIsolation, beforeChange } = {}) {
+  async setTransactionIsolation(value, { sessionId, expectedConnectionId, expectedIsolation, beforeChange,
+    selection = 'explicit' } = {}) {
+    if (!['explicit', 'database-default'].includes(selection)) throw new Error('Choose a valid isolation selection.');
     const level = isolationLevel(value), session = this._session(sessionId);
     return this._enqueue(session, async () => {
       await this._ensureConnection(session);
@@ -1411,15 +1438,19 @@ class MysqlService {
         throw new Error('This console isolation level changed after the picker opened. Open it again.');
       }
       beforeChange?.();
-      if (session.transactionIsolation === level) return this._state(session);
+      if (session.transactionIsolation === level) {
+        session.transactionIsolationSelection = selection;
+        return this._state(session);
+      }
       const result = await this._control(session, 'SET SESSION TRANSACTION ISOLATION LEVEL ' + level);
       this._editor.invalidate(session.id);
       for (const [id, review] of this._scriptReviews) if (review.sessionId === session.id) this._scriptReviews.delete(id);
       try {
         this._observe(session, result);
-        const state = await this._observeIsolation(session);
+        const state = await this._observeIsolation(session, { expectedChange: true });
         if (state.transactionIsolation !== level) throw fail('ROCKETBRAIN_ISOLATION_NOT_OBSERVED', 'The server reported a different isolation level.');
-        return state;
+        session.transactionIsolationSelection = selection;
+        return this._state(session);
       } catch (error) {
         this._lose(session, error);
         error.state = this._state(session);
@@ -1441,7 +1472,7 @@ class MysqlService {
       if (session.connection) { const connection = session.connection; session.connection = null; connection.destroy(); }
       session.connected = false; session.connectionId = null; session.needsReconnect = false;
       session.autocommit = true; session.inTransaction = false; session.transactionState = 'idle';
-      session.transactionIsolation = null;
+      session.transactionIsolation = null; session.transactionIsolationSelection = 'database-default';
       // Reconnect does not prove an earlier write's outcome and replays no SQL.
       this._editor.invalidate(session.id);
       for(const [reviewId,review]of this._scriptReviews)if(review.sessionId===id)this._scriptReviews.delete(reviewId);

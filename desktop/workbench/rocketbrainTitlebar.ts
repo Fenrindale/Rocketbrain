@@ -509,7 +509,10 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 
 interface DataSourceDialogState {
 	sessionId?: string;
-	section: 'Data Sources' | 'Drivers' | 'Data Source Templates'; tab: string;
+	section: 'Data Sources' | 'Data Source Templates' | 'Clouds' | 'Drivers' | 'DDL Mappings'; tab: string;
+	canBack?: boolean; canForward?: boolean;
+	clouds?: unknown[]; ddlMappings?: unknown[];
+	sectionAvailability?: { canAdd: boolean; reason?: string } | null;
 	selectedId: string | null; driverId: string | null; selectedTemplateId?: string | null;
 	selectedDriverId?: string | null;
 	restricted: boolean; busy: boolean; appliedChanges: number;
@@ -802,6 +805,8 @@ const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
+	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarCanCancel',
+	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
@@ -1450,6 +1455,13 @@ class RocketbrainWorkbench {
 	private readonly javaOverflowActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
 	private readonly databaseOverflowActions: WorkbenchAction[];
+	private sqlConsoleToolbar: HTMLElement | undefined;
+	private sqlConsoleToolbarHost: HTMLElement | undefined;
+	private sqlConsoleExecuteButton: HTMLButtonElement | undefined;
+	private sqlConsoleTransactionButton: HTMLButtonElement | undefined;
+	private sqlConsoleResultsButton: HTMLButtonElement | undefined;
+	private sqlConsoleCancelButton: HTMLButtonElement | undefined;
+	private closeSqlConsoleMenu: (() => void) | undefined;
 	private readonly utilityNavigation: HTMLElement;
 	private readonly toolbarButtons = new Map<ToolbarSection, Map<string, HTMLButtonElement>>();
 	private readonly toolbarMoreButtons = new Map<ToolbarSection, HTMLButtonElement>();
@@ -2143,7 +2155,23 @@ class RocketbrainWorkbench {
 		}
 
 		const style = this.element('style', 'rb-workbench-style');
-		style.textContent = shellStyles;
+		style.textContent = shellStyles + `
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host { position: relative; min-width: 0; }
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .monaco-breadcrumbs { display: none !important; }
+.rb-sql-console-toolbar { height: 100%; min-height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 7px; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); }
+.rb-sql-console-toolbar .rb-sql-console-action { border: 0; background: transparent; color: inherit; min-width: 24px; height: 21px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+.rb-sql-console-toolbar .rb-sql-console-action:hover:not(:disabled), .rb-sql-console-menu button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
+.rb-sql-console-toolbar .rb-sql-console-action:disabled, .rb-sql-console-menu button:disabled { opacity: .45; cursor: default; }
+.rb-sql-console-toolbar .rb-sql-console-action[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.rb-sql-console-toolbar .rb-sql-console-spacer { flex: 1; min-width: 8px; }
+.rb-sql-console-menu { position: fixed; z-index: 3000; box-sizing: border-box; width: 180px; min-width: 180px; max-width: 180px; padding: 7px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
+.rb-sql-console-menu .rb-sql-console-heading { font-size: 11px; opacity: .65; padding: 6px 5px 3px; }
+.rb-sql-console-menu .rb-sql-console-heading-separated { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 5px; padding-top: 9px; }
+.rb-sql-console-menu button { box-sizing: border-box; width: 100%; text-align: left; border: 0; border-radius: 3px; background: transparent; color: inherit; min-height: 24px; padding: 3px 9px; cursor: pointer; }
+.rb-sql-console-menu button:focus { outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.rb-sql-console-menu button[aria-checked="true"]::before { content: '✓ '; }
+.rb-sql-console-menu .rb-sql-console-description { color: var(--vscode-descriptionForeground); font-size: 11px; line-height: 15px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 7px; padding: 8px 5px 1px; }
+`;
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
 		this.root.append(this.homeRightTools);
@@ -2212,6 +2240,7 @@ class RocketbrainWorkbench {
 			this.closeJavaGutterMenu?.();
 		} });
 		this.installIntentionPreview();
+		this.installSqlConsoleToolbar(window);
 		this.disposables.add(new RocketbrainFileConflictController(this.root, this.editors, this.textFiles, this.fileService, this.hostService));
 		this.installFirstRun();
 		this.installToolWindowHeaders();
@@ -2654,6 +2683,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
+				this.updateSqlConsoleToolbar();
 				this.updateHomeVisibility();
 				this.updateDatabaseQuickStart();
 				this.updateVersionControlMenu();
@@ -3362,6 +3392,8 @@ class RocketbrainWorkbench {
 		let dialogDuplicateButton: HTMLButtonElement | undefined;
 		let dialogRemoveButton: HTMLButtonElement | undefined;
 		let dialogGoToDriverButton: HTMLButtonElement | undefined;
+		let dialogBackButton: HTMLButtonElement | undefined;
+		let dialogForwardButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
@@ -3688,39 +3720,58 @@ class RocketbrainWorkbench {
 			}
 			rail.replaceChildren(); sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); testAction.replaceChildren();
 			if (!preserveDrafts) { pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined; }
-			for (const section of ['Data Sources', 'Drivers', 'Data Source Templates'] as const) {
+			for (const section of ['Data Sources', 'Data Source Templates', 'Clouds', 'Drivers', 'DDL Mappings'] as const) {
 				const button = makeButton(section, () => { void (async () => {
 					if (!await flush()) return; showingProviders = false; await command('section', { value: section });
 				})(); });
 				button.setAttribute('aria-label', section);
 				button.setAttribute('title', section);
 				button.classList.add(section === 'Data Sources' ? 'rb-datasources-rail-sources' :
-					section === 'Drivers' ? 'rb-datasources-rail-drivers' : 'rb-datasources-rail-templates');
+					section === 'Data Source Templates' ? 'rb-datasources-rail-templates' :
+					section === 'Clouds' ? 'rb-datasources-rail-clouds' :
+					section === 'Drivers' ? 'rb-datasources-rail-drivers' : 'rb-datasources-rail-ddl');
 				button.classList.toggle('rb-datasources-selected', state.section === section);
 				rail.append(button);
 			}
 			const sidebarHeader = this.element('div', 'rb-datasources-sidebar-header');
 			const sidebarTitle = this.element('strong', '');
 			sidebarTitle.textContent = showingProviders ? 'New Data Source' : state.section;
-			sidebarHeader.append(sidebarTitle); sidebar.append(sidebarHeader);
+			const historyControls = this.element('div', 'rb-datasources-history-controls');
+			const back = makeButton('←', () => { void (async () => {
+				if (await flush()) await command('back');
+			})(); }, false, !state.canBack || busy);
+			back.setAttribute('aria-label', 'Back'); back.setAttribute('title', 'Back (Ctrl+Alt+Left)');
+			const forward = makeButton('→', () => { void (async () => {
+				if (await flush()) await command('forward');
+			})(); }, false, !state.canForward || busy);
+			forward.setAttribute('aria-label', 'Forward'); forward.setAttribute('title', 'Forward (Ctrl+Alt+Right)');
+			dialogBackButton = back; dialogForwardButton = forward;
+			historyControls.append(back, forward); sidebarHeader.append(sidebarTitle, historyControls);
+			sidebar.append(sidebarHeader);
 			const tools = this.element('div', 'rb-datasources-tools');
+			const unsupportedSection = state.section === 'Clouds' || state.section === 'DDL Mappings';
 			const add = makeButton('+', () => { void (async () => { if (!await flush()) return;
 				if (state?.section === 'Drivers') await command('driverAdd');
-				else { showingProviders = !showingProviders; render(); }
-			})(); }, false, state.restricted || busy || state.section === 'Data Source Templates');
-			add.setAttribute('aria-label', state.section === 'Drivers' ? 'Add driver' : 'Add data source');
+				else if (state?.section === 'Data Sources') { showingProviders = !showingProviders; render(); }
+			})(); }, false, state.restricted || busy || state.section === 'Data Source Templates' ||
+				state.sectionAvailability?.canAdd === false);
+			add.setAttribute('aria-label', state.section === 'Drivers' ? 'Add driver' :
+				state.section === 'DDL Mappings' ? 'Add DDL mapping' :
+				state.section === 'Clouds' ? 'Add cloud data source' : 'Add data source');
+			if (state.sectionAvailability?.reason) add.setAttribute('title', state.sectionAvailability.reason);
 			const duplicate = makeButton('⧉', () => { void (async () => {
 				if (await flush()) await command(state?.section === 'Drivers' ? 'driverDuplicate' : 'duplicate');
 			})(); }, false,
 				!(state.section === 'Drivers' ? state.selectedDriverId :
-					state.section === 'Data Source Templates' ? null : state.selectedId) || state.restricted || busy);
+					state.section === 'Data Source Templates' || unsupportedSection ? null : state.selectedId) || state.restricted || busy);
 			duplicate.setAttribute('aria-label', state.section === 'Drivers' ? 'Duplicate driver' : 'Duplicate data source');
 			const remove = makeButton('−', () => { void (async () => {
 				if (await flush()) await command(state?.section === 'Drivers' ? 'driverRemove' :
 					state?.section === 'Data Source Templates' ? 'templateRemove' : 'remove');
 			})(); }, false,
 				!(state.section === 'Drivers' ? state.selectedDriverId :
-					state.section === 'Data Source Templates' ? state.selectedTemplateId : state.selectedId) || state.restricted || busy);
+					state.section === 'Data Source Templates' ? state.selectedTemplateId :
+					unsupportedSection ? null : state.selectedId) || state.restricted || busy);
 			remove.setAttribute('aria-label', state.section === 'Drivers' ? 'Remove driver' :
 				state.section === 'Data Source Templates' ? 'Remove template' : 'Remove data source');
 			const linkedDriver = state.selected?.engine === 'custom-jdbc' ?
@@ -3744,6 +3795,7 @@ class RocketbrainWorkbench {
 			if (state.section === 'Data Source Templates') {
 				for (const template of state.templates || []) {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+					item.dataset.templateId = template.id;
 					item.textContent = template.name + (template.created ? ' *' : '');
 					item.setAttribute('aria-label', template.name + ' data source template');
 					item.classList.toggle('rb-datasources-selected', state.selectedTemplateId === template.id);
@@ -3751,6 +3803,9 @@ class RocketbrainWorkbench {
 						if (await flush()) await command('templateSelect', { id: template.id });
 					})(); }); list.append(item);
 				}
+			} else if (unsupportedSection) {
+				const empty = this.element('div', 'rb-datasources-list-empty');
+				empty.textContent = 'No matches found'; list.append(empty);
 			} else if (showingProviders || state.section === 'Drivers') {
 				for (const provider of state.drivers) {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
@@ -3776,6 +3831,7 @@ class RocketbrainWorkbench {
 					heading.textContent = 'User Drivers'; list.append(heading);
 					for (const driver of state.customDrivers) {
 						const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+						item.dataset.driverId = driver.id;
 						item.textContent = driver.name + (driver.dirty ? ' *' : '');
 						item.setAttribute('aria-label', driver.name + ' custom driver');
 						item.classList.toggle('rb-datasources-selected', state.selectedDriverId === driver.id);
@@ -3788,6 +3844,7 @@ class RocketbrainWorkbench {
 			} else {
 				for (const row of state.dataSources) {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+					item.dataset.sourceId = row.id;
 					item.textContent = row.name + (row.dirty ? ' *' : '');
 					item.setAttribute('aria-label', row.name + ' data source');
 					item.classList.toggle('rb-datasources-selected', state.selectedId === row.id);
@@ -3971,6 +4028,11 @@ class RocketbrainWorkbench {
 					empty.textContent = 'Save a data source as a template to reuse its connection settings.';
 					content.append(empty);
 				}
+			} else if (unsupportedSection) {
+				const note = this.element('p', 'rb-datasources-note');
+				note.textContent = state.sectionAvailability?.reason ||
+					`${state.section} are unavailable in this dialog.`;
+				content.append(note);
 			} else if (state.selected) {
 				const profile = state.selected.profile;
 				if (state.clipboardImport) {
@@ -4962,9 +5024,11 @@ class RocketbrainWorkbench {
 				state.selected?.problems.length || state.selectedDriver?.test?.problem));
 			const canReviewTrust = state.restricted && (state.section === 'Drivers' ?
 				Boolean(state.selectedDriver) : Boolean(state.selected));
-			testAction.append(makeButton('Test Connection', () => {
-				void act(state?.section === 'Drivers' ? 'driverTest' : 'test');
-			}, false, !state.actions.test && !canReviewTrust || busy));
+			if (!unsupportedSection && state.section !== 'Data Source Templates') {
+				testAction.append(makeButton('Test Connection', () => {
+					void act(state?.section === 'Drivers' ? 'driverTest' : 'test');
+				}, false, !state.actions.test && !canReviewTrust || busy));
+			}
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
 			const pendingChanges = state.dataSources.some(row => row.dirty) ||
 				Boolean(state.pendingRemovals?.length) || state.customDrivers?.some(row => row.dirty) || state.actions.apply;
@@ -4975,24 +5039,47 @@ class RocketbrainWorkbench {
 				pendingPolicy !== undefined)) markPending();
 		};
 		closeButton.addEventListener('click', () => { void cancel(); });
-		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void cancel(); }
-			else if (event.altKey && event.key === 'Insert' && !event.ctrlKey && !event.shiftKey) {
+		const dialogKeydown = (event: KeyboardEvent) => {
+			if (closed || templateOverlay || resolveSessionModeReview || dismissTrustReview) return;
+			const focused = document.activeElement as HTMLElement | null;
+			const target = event.target as HTMLElement | null;
+			const isListItem = (element: HTMLElement | null): boolean =>
+				Boolean(element?.className?.split(/\s+/).includes('rb-datasources-list-item'));
+			const listItem = isListItem(focused) ? focused : isListItem(target) ? target : null;
+			const editable = [focused, target].some(element => {
+				const tag = element?.tagName?.toLowerCase() ||
+					(element as HTMLElement & { tag?: string } | null)?.tag?.toLowerCase();
+				return tag === 'input' || tag === 'textarea' || tag === 'select' || element?.isContentEditable;
+			});
+			const focusLost = !focused || focused === document.body || !dialog.contains(focused);
+			const selectedRow = !listItem ||
+				state?.section === 'Data Sources' && listItem.dataset.sourceId === state.selectedId ||
+				state?.section === 'Drivers' && listItem.dataset.driverId === state.selectedDriverId ||
+				state?.section === 'Data Source Templates' && listItem.dataset.templateId === state.selectedTemplateId;
+			const listContext = !editable && (focusLost || Boolean(listItem && selectedRow));
+			if (event.ctrlKey && event.altKey && !event.shiftKey &&
+				(event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
 				event.preventDefault(); event.stopPropagation();
-				dialogAddButton?.click();
-			}
-			else if ((event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.shiftKey ||
-				event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') &&
-				(event.target as HTMLElement | null)?.classList?.contains('rb-datasources-list-item')) {
+				if (event.key === 'ArrowLeft' && state?.canBack) dialogBackButton?.click();
+				else if (event.key === 'ArrowRight' && state?.canForward) dialogForwardButton?.click();
+			} else if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation(); void cancel();
+			} else if (event.altKey && event.key === 'Insert' && !event.ctrlKey && !event.shiftKey) {
+				event.preventDefault(); event.stopPropagation(); dialogAddButton?.click();
+			} else if (listContext && (event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.shiftKey ||
+				event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd')) {
 				event.preventDefault(); event.stopPropagation();
 				if (event.ctrlKey) dialogDuplicateButton?.click(); else dialogRemoveButton?.click();
-			}
-			else if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b' &&
-				(event.target as HTMLElement | null)?.classList?.contains('rb-datasources-list-item') &&
-				state?.section === 'Data Sources' && !dialogGoToDriverButton?.disabled) {
+			} else if (listContext && event.ctrlKey && !event.altKey && !event.shiftKey &&
+				event.key.toLowerCase() === 'b' && state?.section === 'Data Sources' &&
+				!showingProviders && !dialogGoToDriverButton?.disabled) {
 				event.preventDefault(); event.stopPropagation(); dialogGoToDriverButton?.click();
 			}
-			else if (event.key === 'Tab') {
+		};
+		auxiliary.window.addEventListener('keydown', dialogKeydown, true);
+		auxiliaryListeners.add({ dispose: () => auxiliary.window.removeEventListener('keydown', dialogKeydown, true) });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Tab') {
 				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
 				const first = focusable[0], last = focusable.at(-1);
 				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -8534,6 +8621,181 @@ class RocketbrainWorkbench {
 		document.addEventListener('keydown', keydown, true);
 		this.closeMainGearMenu = close;
 		settings.focus();
+	}
+
+	private installSqlConsoleToolbar(window: Window): void {
+		const editorPart = this.layout.getContainer(window, Parts.EDITOR_PART);
+		const refresh = () => this.updateSqlConsoleToolbar();
+		const editorChange = this.editors.onDidActiveEditorChange?.(() => window.setTimeout(refresh, 0));
+		if (editorChange) this.disposables.add(editorChange);
+		if (editorPart && typeof MutationObserver !== 'undefined') {
+			const observer = new MutationObserver(refresh);
+			observer.observe(editorPart, { childList: true, subtree: true });
+			this.disposables.add({ dispose: () => observer.disconnect() });
+		}
+		this.disposables.add({ dispose: () => {
+			this.closeSqlConsoleMenu?.();
+			this.sqlConsoleToolbar?.remove();
+			this.sqlConsoleToolbarHost?.classList.remove('rb-sql-console-host');
+		} });
+		window.setTimeout(refresh, 0);
+	}
+
+	private updateSqlConsoleToolbar(): void {
+		const managed = this.currentMode() === 'database' &&
+			this.context.getContextKeyValue('rocketbrain.dbFiles.managedConsoleActive') === true;
+		const activeGroup = managed ? this.root.querySelector<HTMLElement>(
+			'.part.editor .editor-group-container.active') : undefined;
+		const row = activeGroup?.querySelector<HTMLElement>('.breadcrumbs-below-tabs');
+		const globalExecute = this.toolbarButtons.get('database')?.get('Run SQL');
+		if (globalExecute) globalExecute.hidden = Boolean(row);
+		if (this.sqlConsoleToolbarHost !== row) {
+			this.closeSqlConsoleMenu?.();
+			this.sqlConsoleToolbar?.remove();
+			this.sqlConsoleToolbarHost?.classList.remove('rb-sql-console-host');
+			this.sqlConsoleToolbar = undefined;
+			this.sqlConsoleToolbarHost = undefined;
+			this.sqlConsoleExecuteButton = undefined;
+			this.sqlConsoleTransactionButton = undefined;
+			this.sqlConsoleResultsButton = undefined;
+			this.sqlConsoleCancelButton = undefined;
+		}
+		if (!row) return;
+		if (!this.sqlConsoleToolbar) {
+			const toolbar = this.element('div', 'rb-sql-console-toolbar');
+			toolbar.setAttribute('role', 'toolbar');
+			toolbar.setAttribute('aria-label', 'SQL Console');
+			const action = (label: string, icon: string, run: () => void): HTMLButtonElement => {
+				const button = this.element('button', 'rb-sql-console-action');
+				button.type = 'button';
+				button.title = label;
+				button.setAttribute('aria-label', label);
+				const symbol = this.element('span', `codicon codicon-${icon}`);
+				symbol.setAttribute('aria-hidden', 'true');
+				button.append(symbol);
+				button.addEventListener('click', run);
+				toolbar.append(button);
+				return button;
+			};
+			const invoke = (id: string) => {
+				void this.commands.executeCommand(id, this.editors.activeEditor?.resource)
+					.catch(error => this.notifications.error(error));
+			};
+			const execute = action('Execute Ctrl+Enter', 'play', () => invoke('rocketbrain.runQuery'));
+			execute.setAttribute('aria-keyshortcuts', 'Control+Enter');
+			const history = action('Browse Query History Ctrl+Alt+E', 'history', () => invoke('rocketbrain.sql.queryHistory'));
+			history.setAttribute('aria-keyshortcuts', 'Control+Alt+E');
+			const results = action('In-Editor Results', 'layout-panel', () => {
+				const id = this.context.getContextKeyValue('rocketbrain.sqlInEditorResults') === true
+					? 'rocketbrain.results.disableInEditorForFile' : 'rocketbrain.results.enableInEditorForFile';
+				invoke(id);
+			});
+			const transaction = action('Tx Auto', 'chevron-down', () => void this.openSqlConsoleTransactionMenu(transaction));
+			transaction.setAttribute('aria-haspopup', 'menu');
+			const modeLabel = this.element('span', 'rb-sql-console-mode-label');
+			modeLabel.textContent = 'Tx Auto';
+			transaction.append(modeLabel);
+			const cancel = action('Cancel Running Statements Ctrl+F2', 'debug-stop', () => invoke('rocketbrain.cancelQuery'));
+			cancel.setAttribute('aria-keyshortcuts', 'Control+F2');
+			const spacer = this.element('span', 'rb-sql-console-spacer');
+			toolbar.append(spacer);
+			row.classList.add('rb-sql-console-host');
+			row.prepend(toolbar);
+			this.sqlConsoleToolbar = toolbar;
+			this.sqlConsoleToolbarHost = row;
+			this.sqlConsoleExecuteButton = execute;
+			this.sqlConsoleTransactionButton = transaction;
+			this.sqlConsoleResultsButton = results;
+			this.sqlConsoleCancelButton = cancel;
+		}
+		const ready = this.context.getContextKeyValue('rocketbrain.sqlToolbarRunnable') === true;
+		const auto = this.context.getContextKeyValue('rocketbrain.sqlToolbarAutocommit') === true;
+		this.sqlConsoleExecuteButton!.disabled = !ready;
+		this.sqlConsoleTransactionButton!.disabled = !ready;
+		this.sqlConsoleTransactionButton!.title = auto ? 'Tx Auto' : 'Tx Manual';
+		this.sqlConsoleTransactionButton!.setAttribute('aria-label', auto ? 'Tx Auto' : 'Tx Manual');
+		const transactionLabel = auto ? 'Tx Auto' : 'Tx Manual';
+		if (this.sqlConsoleTransactionButton!.lastElementChild!.textContent !== transactionLabel)
+			this.sqlConsoleTransactionButton!.lastElementChild!.textContent = transactionLabel;
+		this.sqlConsoleCancelButton!.disabled = this.context.getContextKeyValue('rocketbrain.sqlToolbarCanCancel') !== true;
+		this.sqlConsoleResultsButton!.setAttribute('aria-pressed',
+			String(this.context.getContextKeyValue('rocketbrain.sqlInEditorResults') === true));
+	}
+
+	private async openSqlConsoleTransactionMenu(opener: HTMLButtonElement): Promise<void> {
+		this.closeSqlConsoleMenu?.();
+		const resource = this.editors.activeEditor?.resource;
+		const resourceKey = resource?.toString();
+		const observed = await this.commands.executeCommand<{
+			id: string; connectionEpoch: number; connectionId: number | string | null;
+			autocommit: boolean; transactionIsolation: string;
+			transactionIsolationSelection: 'database-default' | 'explicit' | 'unknown'; inTransaction: boolean;
+			outcomeUnknown: boolean; needsReconnect: boolean;
+		}>('rocketbrain.consoleToolbar.transactionState', resource);
+		if (!observed || this.sqlConsoleTransactionButton !== opener ||
+			this.editors.activeEditor?.resource?.toString() !== resourceKey ||
+			this.context.getContextKeyValue('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+		const menu = this.element('div', 'rb-sql-console-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Transaction settings');
+		const bounds = opener.getBoundingClientRect();
+		menu.style.left = `${Math.max(0, Math.min(bounds.left, (this.root.ownerDocument.defaultView?.innerWidth ?? 1440) - 188))}px`;
+		menu.style.top = `${bounds.bottom}px`;
+		const close = () => {
+			menu.remove();
+			opener.setAttribute('aria-expanded', 'false');
+			this.root.ownerDocument.removeEventListener('pointerdown', outside, true);
+			this.root.ownerDocument.removeEventListener('keydown', escape, true);
+			if (this.closeSqlConsoleMenu === close) this.closeSqlConsoleMenu = undefined;
+		};
+		const outside = (event: Event) => { if (!menu.contains(event.target as Node) && event.target !== opener) close(); };
+		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close(); opener.focus(); } };
+		const heading = (label: string, separated = false) => {
+			const element = this.element('div', separated
+				? 'rb-sql-console-heading rb-sql-console-heading-separated' : 'rb-sql-console-heading');
+			element.textContent = label; menu.append(element);
+		};
+		const item = (label: string, checked: boolean, enabled: boolean, command: string, argument: object) => {
+			const button = this.element('button', 'rb-sql-console-menu-item');
+			button.type = 'button'; button.textContent = label;
+			button.setAttribute('role', 'menuitemradio');
+			button.setAttribute('aria-checked', String(checked));
+			if (label === 'Database Default') button.title = `Effective server isolation: ${observed.transactionIsolation}`;
+			button.disabled = !enabled;
+			button.addEventListener('click', () => {
+				close();
+				void this.commands.executeCommand(command, { resource, observed, ...argument })
+					.then(() => this.updateSqlConsoleToolbar())
+					.catch(error => this.notifications.error(error));
+			});
+			menu.append(button);
+		};
+		const changeable = !observed.inTransaction && !observed.outcomeUnknown && !observed.needsReconnect;
+		heading('Transaction Mode');
+		item('Auto', observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: true });
+		item('Manual', !observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: false });
+		heading('Transaction Isolation', true);
+		for (const [label, level] of [
+			['Database Default', 'DATABASE DEFAULT'], ['Read Uncommitted', 'READ UNCOMMITTED'],
+			['Read Committed', 'READ COMMITTED'], ['Repeatable Read', 'REPEATABLE READ'],
+			['Serializable', 'SERIALIZABLE']
+		] as const) {
+			item(label, level === 'DATABASE DEFAULT'
+				? observed.transactionIsolationSelection === 'database-default'
+				: observed.transactionIsolationSelection === 'explicit' && observed.transactionIsolation === level, changeable,
+				'rocketbrain.consoleToolbar.setIsolation', { level });
+		}
+		const description = this.element('div', 'rb-sql-console-description');
+		description.textContent = observed.autocommit
+			? 'Changes submitted to the database are auto-committed'
+			: 'Changes remain pending until you commit or roll back';
+		menu.append(description);
+		this.root.append(menu);
+		opener.setAttribute('aria-expanded', 'true');
+		this.root.ownerDocument.addEventListener('pointerdown', outside, true);
+		this.root.ownerDocument.addEventListener('keydown', escape, true);
+		this.closeSqlConsoleMenu = close;
+		menu.querySelector<HTMLButtonElement>('button[aria-checked="true"]:not(:disabled)')?.focus();
 	}
 
 	private button(action: WorkbenchAction): HTMLButtonElement {

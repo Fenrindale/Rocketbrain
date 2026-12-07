@@ -326,6 +326,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sqlInEditorResults: document?.languageId === 'sql' &&
         results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: Boolean(action?.run),
+      sqlToolbarAutocommit: Boolean(session?.autocommit),
       sqlToolbarActiveCatalog: Boolean(action?.live),
       sqlToolbarIdleSession: sessionActions && !session?.inTransaction,
       sqlToolbarPendingTransaction: sessionActions && Boolean(session?.inTransaction),
@@ -2540,7 +2541,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         ...await db.getTransactionIsolation({ sessionId: id }), connectionEpoch: binding.epoch
       }));
     },
-    async setConsoleIsolation(document, level, observed) {
+    async setConsoleIsolation(document, level, observed, selection = 'explicit') {
       const binding = document && existingBinding(document);
       if (!binding || document.isClosed || document.languageId !== 'sql' || binding.id !== observed?.id || binding.epoch !== observed?.connectionEpoch) {
         throw new Error('This SQL console changed. Open the isolation picker again.');
@@ -2555,7 +2556,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         beforeChange();
         const next = await db.setTransactionIsolation(level, {
           sessionId: id, expectedConnectionId: observed.connectionId,
-          expectedIsolation: observed.transactionIsolation, beforeChange
+          expectedIsolation: observed.transactionIsolation, beforeChange, selection
         });
         return { ...next, connectionEpoch: binding.epoch };
       });
@@ -2756,6 +2757,66 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await closeConsoleBindings(id);
     })
   };
+  // These controls address the open managed query console, never a profile
+  // connection or a different SQL editor's transaction.
+  const managedToolbarDocument = resource => {
+    const document = sqlEditorForAction(vscode, resource)?.document;
+    if (!document || document.isClosed || document.languageId !== 'sql' || !isManagedConsole(document)) {
+      throw Error('Open an active managed query console to change its transaction settings.');
+    }
+    return document;
+  };
+  command('rocketbrain.consoleToolbar.transactionState', resource =>
+    api.inspectConsoleIsolation(managedToolbarDocument(resource)));
+  command('rocketbrain.consoleToolbar.setAutocommit', async ({ resource, observed, enabled } = {}) => {
+    if (typeof enabled !== 'boolean') throw Error('Choose Auto or Manual transaction mode.');
+    const document = managedToolbarDocument(resource);
+    const binding = existingBinding(document);
+    if (!binding || binding.id !== observed?.id || binding.epoch !== observed?.connectionEpoch) {
+      throw Error('This query console changed. Open the transaction menu again.');
+    }
+    return sessionAction(async (id, db) => {
+      const beforeChange = () => {
+        if (document.isClosed || !vscode.workspace.isTrusted ||
+            managedToolbarDocument(document.uri) !== document ||
+            profileSessions.get(id)?.epoch !== binding.epoch || consoleDatabase(id) !== db) {
+          throw Error('This query console changed. Open the transaction menu again.');
+        }
+        assertBinding(document, binding);
+        const current = db.getSessionState(id);
+        if (current.connectionId !== observed.connectionId || current.autocommit !== observed.autocommit ||
+            current.needsReconnect || current.outcomeUnknown) {
+          throw Error('The transaction state changed. Open the transaction menu again.');
+        }
+        if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing transaction mode.');
+      };
+      beforeChange();
+      return db.setAutocommit(enabled, {
+        sessionId: id, expectedConnectionId: observed.connectionId, beforeChange
+      });
+    }, document.uri);
+  });
+  command('rocketbrain.consoleToolbar.setIsolation', async ({ resource, observed, level } = {}) => {
+    const document = managedToolbarDocument(resource);
+    let requested = level;
+    if (level === 'DATABASE DEFAULT') {
+      const binding = existingBinding(document);
+      if (!binding || binding.id !== observed?.id || binding.epoch !== observed?.connectionEpoch) {
+        throw Error('This query console changed. Open the transaction menu again.');
+      }
+      requested = await sessionAction(async (id, db) => {
+        const current = db.getSessionState(id);
+        if (current.connectionId !== observed.connectionId || current.inTransaction || current.outcomeUnknown) {
+          throw Error('The transaction state changed. Open the transaction menu again.');
+        }
+        const result = await db.query("SHOW GLOBAL VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
+          { sessionId: id, maxRows: 2, timeoutMs: 5000 });
+        return require('./db/transaction-isolation').serverIsolationLevel(result);
+      }, document.uri);
+    }
+    return api.setConsoleIsolation(document, requested, observed,
+      level === 'DATABASE DEFAULT' ? 'database-default' : 'explicit');
+  });
   Object.defineProperty(api, 'setDatasetProfileSource', { value: source => { datasetProfileSource = source; } });
   return api;
 }

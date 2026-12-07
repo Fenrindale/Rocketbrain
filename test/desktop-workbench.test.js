@@ -317,6 +317,112 @@ const exclusiveNativeCommands = [
   'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
 ];
 
+test('managed SQL consoles alone replace breadcrumbs with working local controls and the observed transaction menu', async () => {
+  const calls = [];
+  let delayedState, releaseState;
+  const observed = { id: 'profile-console-7', connectionEpoch: 4, connectionId: 29,
+    autocommit: true, transactionIsolation: 'REPEATABLE READ', transactionIsolationSelection: 'database-default', inTransaction: false,
+    outcomeUnknown: false, needsReconnect: false };
+  const settings = { activeEditor: { resource: { toString: () => 'console-a' } }, externalCommands: {
+    'rocketbrain.consoleToolbar.transactionState': () => delayedState || observed,
+    'rocketbrain.consoleToolbar.setAutocommit': input => calls.push(input),
+  } };
+  const workbench = createWorkbench('datagrip', false, 1, [], settings);
+  const document = workbench.root.ownerDocument;
+  const group = document.createElement('div'); group.className = 'editor-group-container active';
+  const row = document.createElement('div'); row.className = 'breadcrumbs-below-tabs';
+  const breadcrumbs = document.createElement('div'); breadcrumbs.className = 'monaco-breadcrumbs';
+  row.append(breadcrumbs); group.append(row);
+  let activeGroup = group;
+  const nativeQuery = workbench.root.querySelector.bind(workbench.root);
+  workbench.root.querySelector = selector => selector === '.part.editor .editor-group-container.active'
+    ? activeGroup : nativeQuery(selector);
+  workbench.updateContext('rocketbrain.sqlToolbarRunnable', true);
+  assert.equal(row.children[0], breadcrumbs, 'ordinary SQL editors retain breadcrumbs');
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
+  workbench.updateContext('rocketbrain.sqlToolbarAutocommit', true);
+  const toolbar = row.children[0];
+  const button = label => toolbar.children.find(child => child.getAttribute?.('aria-label') === label);
+  assert.equal(toolbar.getAttribute('aria-label'), 'SQL Console');
+  assert.deepEqual(toolbar.children.filter(child => child.tag === 'button').map(child =>
+    child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Browse Query History Ctrl+Alt+E',
+    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
+  assert.ok(row.classList.contains('rb-sql-console-host'));
+  assert.equal(workbench.button('Run SQL').hidden, true, 'the global Execute action is replaced locally');
+  assert.equal(button('Execute Ctrl+Enter').disabled, false);
+  button('Execute Ctrl+Enter').click();
+  button('Browse Query History Ctrl+Alt+E').click();
+  await flush();
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'));
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.queryHistory'));
+  button('Tx Auto').click(); await flush();
+  const menu = workbench.root.querySelector('.rb-sql-console-menu');
+  assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,
+    /\.rb-sql-console-menu \{[^}]*width: 180px; min-width: 180px; max-width: 180px/u);
+  assert.deepEqual(menu.children.map(child => child.textContent).filter(Boolean), [
+    'Transaction Mode', 'Auto', 'Manual', 'Transaction Isolation', 'Database Default',
+    'Read Uncommitted', 'Read Committed', 'Repeatable Read', 'Serializable',
+    'Changes submitted to the database are auto-committed'
+  ]);
+  const checked = (popup, label) => popup.children.find(child => child.textContent === label).getAttribute('aria-checked');
+  assert.equal(checked(menu, 'Database Default'), 'true');
+  assert.equal(checked(menu, 'Repeatable Read'), 'false');
+  assert.equal(menu.children.find(child => child.textContent === 'Database Default').title,
+    'Effective server isolation: REPEATABLE READ');
+  observed.transactionIsolationSelection = 'explicit';
+  button('Tx Auto').click(); await flush();
+  const explicitMenu = workbench.root.querySelector('.rb-sql-console-menu');
+  assert.equal(checked(explicitMenu, 'Database Default'), 'false');
+  assert.equal(checked(explicitMenu, 'Repeatable Read'), 'true');
+  explicitMenu.children.find(child => child.textContent === 'Manual').click(); await flush();
+  assert.deepEqual(calls.map(({ observed: state, enabled }) => ({ observed: state, enabled })),
+    [{ observed, enabled: false }]);
+  observed.autocommit = false;
+  workbench.updateContext('rocketbrain.sqlToolbarAutocommit', false);
+  assert.ok(button('Tx Manual'));
+  button('Tx Manual').click(); await flush();
+  assert.equal(workbench.root.querySelector('.rb-sql-console-menu').children.at(-1).textContent,
+    'Changes remain pending until you commit or roll back');
+  observed.autocommit = true;
+  workbench.updateContext('rocketbrain.sqlToolbarAutocommit', true);
+  workbench.updateContext('rocketbrain.sqlToolbarCanCancel', true);
+  button('Cancel Running Statements Ctrl+F2').click();
+  button('In-Editor Results').click(); await flush();
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.cancelQuery'));
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.results.enableInEditorForFile'));
+  delayedState = new Promise(resolve => { releaseState = resolve; });
+  button('Tx Auto').click();
+  settings.activeEditor = { resource: { toString: () => 'console-b' } };
+  releaseState(observed); await flush();
+  assert.equal(workbench.root.querySelector('.rb-sql-console-menu'), undefined,
+    'a transaction menu requested by another console must not appear on the current editor');
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', false);
+  assert.equal(row.children[0], breadcrumbs);
+  assert.equal(row.classList.contains('rb-sql-console-host'), false);
+  assert.equal(workbench.button('Run SQL').hidden, false);
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
+  assert.equal(row.children[0].getAttribute('aria-label'), 'SQL Console');
+  activeGroup = undefined; // A result grid or another editor group takes focus.
+  workbench.updateContext('rocketbrain.sqlToolbarRunnable', false);
+  assert.equal(row.children[0], breadcrumbs);
+  activeGroup = group;
+  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
+  assert.equal(row.children[0], breadcrumbs, 'Java mode cannot retain the SQL controls');
+});
+
+test('managed console editor-title actions yield to the local row while ordinary SQL keeps them', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const title = manifest.contributes.menus['editor/title'];
+  for (const id of ['rocketbrain.runQuery', 'rocketbrain.cancelQuery', 'rocketbrain.consoleMode',
+    'rocketbrain.showQueryResults', 'rocketbrain.results.enableInEditorForFile',
+    'rocketbrain.results.disableInEditorForFile']) {
+    const action = title.find(item => item.command === id);
+    assert.ok(action, id);
+    assert.match(action.when, /!rocketbrain\.dbFiles\.managedConsoleActive/u, id);
+    assert.match(action.when, /resourceLangId == sql/u, id);
+  }
+});
+
 test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {
   const calls = [];
   let failApply = true;
@@ -14445,6 +14551,98 @@ test('Data Sources and Drivers opens a separate window and discards drafts on bo
   assert.notEqual(workbench.root.inert, true);
 });
 
+test('Data Sources dialog keeps the observed rail order and scopes Back and Forward to source history', async () => {
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local MySQL',
+    provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306,
+    user: 'dev', database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  const manager = { list: () => [{ id: profile.id, profile: structuredClone(profile), revision: 1,
+    hasSavedPassword: false }], async test() {}, async save() {}, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { selectedId: profile.id });
+      return { sessionId: 'rail-history-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const findClass = name => descendants(dialog()).find(child => child.className.split(/\s+/).includes(name));
+  const labelledButton = label => descendants(dialog()).find(child => child.tag === 'button' &&
+    child.attributes.get('aria-label') === label);
+  const key = (name, { ctrlKey = false, altKey = false, shiftKey = false, target = null } = {}) => {
+    let prevented = 0;
+    workbench.auxiliaryWindows.at(-1).window.sendKey({ key: name, ctrlKey, altKey,
+      shiftKey, target, preventDefault() { prevented++; }, stopPropagation() {} });
+    return prevented;
+  };
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  assert.deepEqual(findClass('rb-datasources-rail').children.map(child =>
+    child.attributes.get('aria-label')),
+  ['Data Sources', 'Data Source Templates', 'Clouds', 'Drivers', 'DDL Mappings']);
+  labelledButton('Clouds').click(); await flush();
+  assert.equal(session.snapshot().section, 'Clouds');
+  assert.equal(labelledButton('Add cloud data source').disabled, true);
+  assert.match(labelledButton('Add cloud data source').attributes.get('title'), /not yet supported/);
+  assert.equal(findClass('rb-datasources-list-empty').textContent, 'No matches found');
+  assert.equal(labelledButton('Back').disabled, true);
+  labelledButton('DDL Mappings').click(); await flush();
+  assert.equal(labelledButton('Add DDL mapping').disabled, true);
+  assert.equal(session.snapshot().canBack, false);
+  labelledButton('Data Sources').click(); await flush();
+  assert.equal(labelledButton('Go to Driver').disabled, false);
+  labelledButton('Go to Driver').click(); await flush();
+  assert.equal(session.snapshot().section, 'Drivers');
+  assert.equal(labelledButton('Back').disabled, false);
+  dialog().ownerDocument.activeElement = null; // Rerender removed the clicked button from focus.
+  assert.equal(key('ArrowLeft', { ctrlKey: true, altKey: true }), 1); await flush();
+  assert.equal(session.snapshot().section, 'Data Sources');
+  assert.equal(labelledButton('Forward').disabled, false);
+  dialog().ownerDocument.activeElement = null;
+  assert.equal(key('ArrowRight', { ctrlKey: true, altKey: true }), 1); await flush();
+  assert.equal(session.snapshot().section, 'Drivers');
+  labelledButton('Back').click(); await flush();
+  assert.equal(session.snapshot().section, 'Data Sources');
+  const sourceRow = labelledButton('Local MySQL data source');
+  sourceRow.focus();
+  assert.equal(key('b', { ctrlKey: true, target: sourceRow }), 1); await flush();
+  assert.equal(session.snapshot().section, 'Drivers');
+  labelledButton('Back').click(); await flush();
+  assert.equal(session.snapshot().section, 'Data Sources');
+  dialog().ownerDocument.activeElement = null;
+  assert.equal(key('ArrowRight', { ctrlKey: true, altKey: true }), 1); await flush();
+  assert.equal(session.snapshot().section, 'Drivers');
+  labelledButton('DDL Mappings').click(); await flush();
+  assert.equal(session.snapshot().canBack, false);
+  assert.equal(labelledButton('Back').disabled, true);
+  dialog().ownerDocument.activeElement = null;
+  assert.equal(key('Escape'), 1); await flush();
+  assert.equal(dialog(), undefined, 'Escape closes the dialog after its contents are rerendered');
+  assert.equal(key('ArrowLeft', { ctrlKey: true, altKey: true }), 0,
+    'closing the auxiliary dialog removes its capture listener');
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  const nameInput = descendants(dialog()).find(child => child.tag === 'input' &&
+    child.attributes.get('aria-label') === 'Name');
+  nameInput.focus();
+  assert.equal(key('Delete', { target: nameInput }), 0, 'Delete keeps editing the field');
+  assert.equal(key('d', { ctrlKey: true, target: nameInput }), 0, 'Ctrl+D keeps the field shortcut');
+  assert.equal(session.snapshot().dataSources.length, 1);
+  const originalRow = labelledButton('Local MySQL data source');
+  originalRow.focus();
+  assert.equal(key('d', { ctrlKey: true, target: originalRow }), 1); await flush();
+  assert.equal(session.snapshot().dataSources.length, 2);
+  const duplicateRow = descendants(dialog()).find(child => child.dataset.sourceId === session.snapshot().selectedId);
+  duplicateRow.focus();
+  assert.equal(key('Delete', { target: duplicateRow }), 1); await flush();
+  assert.equal(session.snapshot().dataSources.length, 1);
+  dialog().ownerDocument.activeElement = null;
+  assert.equal(key('Insert', { altKey: true }), 1);
+  await flush();
+  assert.equal(findClass('rb-datasources-sidebar-header').children[0].textContent, 'New Data Source');
+  assert.equal(key('Escape'), 1); await flush();
+  assert.equal(dialog(), undefined);
+});
+
 test('DataGrip Test Connection asks to trust an untrusted project and resumes only after approval', async () => {
   const uri = { scheme: 'file', fsPath: 'C:\\owned\\project', path: 'C:\\owned\\project' };
   const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local dev', group: '',
@@ -15033,7 +15231,7 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
     'a Basic row must not offer a source path when the custom source adapter is absent');
   assert.equal(descendants(dialog()).some(child =>
     String(child.textContent || '').includes('User driver setup is unavailable')), true);
-  dialog().listeners.get('keydown')({ key: 'Insert', altKey: true, ctrlKey: false, shiftKey: false,
+  workbench.auxiliaryWindows[0].window.sendKey({ key: 'Insert', altKey: true, ctrlKey: false, shiftKey: false,
     preventDefault() {}, stopPropagation() {} });
   await flush();
   assert.equal(labeled('Class').length, 1);
@@ -15229,9 +15427,11 @@ test('a saved custom driver creates a central read-only data source with Test an
   const id = [...stored.keys()][0];
   const sourceItem = descendants(dialog()).find(child => child.attributes.get('aria-label') ===
     'New Fixture JDBC Data Source data source');
-  dialog().listeners.get('keydown')({ key: 'b', ctrlKey: true, altKey: false, shiftKey: false,
+  sourceItem.focus();
+  workbench.auxiliaryWindows[0].window.sendKey({ key: 'b', ctrlKey: true, altKey: false, shiftKey: false,
     target: sourceItem, preventDefault() {}, stopPropagation() {} });
   await flush();
+  assert.equal(session.snapshot().section, 'Drivers');
   assert.equal(session.snapshot().selectedDriverId, driverId);
   button('Data Sources').click(); await flush();
   assert.ok(button('Open Connection'));

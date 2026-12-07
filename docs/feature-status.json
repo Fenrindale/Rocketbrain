@@ -1,8 +1,42 @@
 {
-  "version": "0.305.14",
+  "version": "0.305.15",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source187Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-datagrip-console-toolbar-transaction-and-data-sources-rail-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.8",
+    "candidateExtensionVersion": "0.305.15",
+    "sourceChanges": [
+      "Place Execute, Query History, In-Editor Results, Tx and Cancel under a managed SQL console tab in Database mode",
+      "Bind Auto, Manual and isolation choices to the active console document, profile and connection before changing the server session",
+      "Add the observed five-section Data Sources rail and source-to-driver Back and Forward navigation with auxiliary-window keyboard handling"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 placed eleven controls under the SQL console tab and showed Transaction Mode and Transaction Isolation choices in a narrow Tx popup. Data Sources and Drivers used Data Sources, Data Source Templates, Clouds, Drivers and DDL Mappings in that order. Go to Driver opened the selected MariaDB driver, and Back and Forward returned to the source and driver.",
+    "sourceTests": "Desktop, Data Sources session and MySQL regression tests 486/486; owned MySQL 8.4.13 and MariaDB 11.4.8 managed-console live tests 2/2",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "3deb6a41b33c94300511362482af4c4d2a67ab4b5f032fa9a1d68e80bf77bee3",
+    "candidateInstallerSha256": "ef60bcbc11e59dd0b106b9eac33228b941817459b8e180cee327cf75a3d0ace8",
+    "candidateInstalledWorkbenchSha256": "e7c15b7fa8899e080afd0ef80210512fff16a2f5089a2791b60230f9beda274f",
+    "candidateInstalledExtensionManifestSha256": "bf607e9a5b93be6757b677bbdb1048c3b838c148c915abb20b0d3c55e0e9e2d6",
+    "selectedInstalledGuiVerified": "An initial 0.156.8 installation opened the managed MariaDB console and showed the five wired controls under its tab. A second installation showed a narrow Tx menu with Database Default checked, changed Tx Auto to Manual and back by clicking the visible menu. A third installation opened the selected MariaDB source's driver with the visible Go to Driver button, navigated Back and Forward with physical Ctrl+Alt+Left and Ctrl+Alt+Right, and closed the auxiliary dialog with physical Escape after rerender. The final installed package opened the Data Sources auxiliary window and closed it with physical Escape.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The final package's complete Tx and MariaDB navigation sequence was not repeated after the source-only custom JDBC and raw isolation provenance fixes. Custom JDBC Go to Driver Back and Forward and first-observation raw isolation changes have source tests but no installed GUI pair. Six original console controls and much of the driver/details and template flows remain absent or different; no complete P0 same-condition screen gate was accepted.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01568-observation-20261208.md",
+      "docs/desktop-01568-candidate-20261208.md",
+      "test/desktop-workbench.test.js",
+      "test/data-source-dialog-session.test.js",
+      "test/mysql.test.js",
+      "test/managed-console-live.test.js"
+    ]
+  },
   "source186Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-mariadb-docked-record-chart-and-apply-partial",
@@ -10253,6 +10287,7 @@
       "remaining": [
         "연결 중단 write의 결과 불명확 상태는 사용자의 명시적 확인이 필요하다."
       ],
+      "currentSource187": { "state": "selected-installed-and-live", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "관리형 콘솔 탭 아래 Tx 메뉴의 Auto·Manual 전환을 설치본에서 직접 눌렀다. MySQL·MariaDB 실제 서버 시험은 문서와 연결에 묶인 변경을 검사했으며 전체 동등성 수락은 아니다." },
       "verification": {
         "state": "source-and-scoped-execution",
         "scopeProvenance": {
@@ -10297,6 +10332,7 @@
       "delivery": "rocketbrain",
       "scope": "SQL 콘솔에서 네 가지 트랜잭션 격리 수준을 선택한다. 적용은 현재 서버 세션에 한정하며 다시 읽은 서버 값을 표시한다. 열린 트랜잭션 및 그리드 초안의 상태를 보호한다.",
       "remaining": [],
+      "currentSource187": { "state": "selected-installed-and-live", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "설치본 Tx 팝업의 Database Default 표시와 실제 두 서버의 선택·복원·오래된 연결 거부를 확인했다. 임의 SQL이 첫 관찰 전에 격리를 바꾼 경우의 표시 보정은 소스 시험만 거쳤다." },
       "verification": {
         "state": "v0.28-installed-coverage",
         "scopeProvenance": {
@@ -11858,6 +11894,7 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
+      "currentSource187": { "state": "selected-installed-partial", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "SQL 콘솔 탭 아래 다섯 도구와 Data Sources의 다섯 레일을 배치했다. 원본의 나머지 SQL 도구, 드라이버 세부 설정, 템플릿·클라우드·DDL 흐름은 동일하지 않다." },
       "scope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, SQL 실행 결과는 아래 Database Output에, 탐색기에서 연 테이블 데이터는 중앙 편집기 탭에 표시한다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",
@@ -11924,6 +11961,7 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
+      "currentSource187": { "state": "selected-installed-partial", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "Data Sources 별도 창에서 실제 Ctrl+Alt+Left·Ctrl+Alt+Right·Escape를 눌렀다. 목록의 다른 키와 SQL 콘솔 전체 키·결과 이동은 이 설치본에서 짝지어 수락하지 않았다." },
       "scope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
       "remaining": [],
       "verification": {

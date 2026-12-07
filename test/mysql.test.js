@@ -26,6 +26,8 @@ function fakeServer(behaviors = []) {
         if (response.error) { q.emit('error', response.error); return; }
         if (/^(INSERT|UPDATE|DELETE|REPLACE)/i.test(request.sql) && !(c.status & 2)) c.status |= 1;
         if (/^(ALTER|CREATE TABLE|DROP TABLE|TRUNCATE)/i.test(request.sql)) c.status &= ~1;
+        const rawIsolation = /^SET SESSION TRANSACTION ISOLATION LEVEL (.+)$/i.exec(request.sql);
+        if (rawIsolation) c.isolation = rawIsolation[1].replaceAll(' ', '-');
         if (response.header || /^(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|SET)/i.test(request.sql)) {
           q.emit('fields', undefined);
           q.emit('result', { affectedRows: 1, warningStatus: 0, serverStatus: c.status, ...(response.header || {}) });
@@ -250,6 +252,39 @@ test('metadata has its own connection and a stale selected transaction cannot co
   });
 });
 
+test('queued autocommit change checks the connection and binding immediately before SET', async () => {
+  const server = fakeServer();
+  await withService(server, async service => {
+    await service.openSession('managed');
+    const original = service.getSessionState('managed');
+    const reconnecting = service.reconnect('managed');
+    const stale = service.setAutocommit(false, {
+      sessionId: 'managed', expectedConnectionId: original.connectionId
+    });
+    await reconnecting;
+    await assert.rejects(stale, /reconnected/);
+    const replacement = service.getSessionState('managed');
+    assert.notEqual(replacement.connectionId, original.connectionId);
+    assert.equal(replacement.autocommit, true);
+    assert.equal(server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'SET SESSION autocommit = 0').length, 0);
+
+    let bindingCurrent = true;
+    const invalidated = service.setAutocommit(false, {
+      sessionId: 'managed', expectedConnectionId: replacement.connectionId,
+      beforeChange() { if (!bindingCurrent) throw Error('The editor binding changed.'); }
+    });
+    bindingCurrent = false;
+    await assert.rejects(invalidated, /binding changed/);
+    assert.equal(service.getSessionState('managed').autocommit, true);
+    assert.equal(server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'SET SESSION autocommit = 0').length, 0);
+
+    assert.equal((await service.setAutocommit(false, { sessionId: 'managed' })).autocommit, false,
+      'existing callers without optimistic guards still work');
+  });
+});
+
 test('single shared nested introspection stays in owner order and an expired context cannot bypass its queue', async () => {
   const server = fakeServer();
   const service = new MysqlService({ ...config, sessionControl: 'single-shared' }, server);
@@ -315,6 +350,7 @@ test('transaction isolation is verified for a single console and rejects active 
     await service.openSession('b');
     const observed = await service.getTransactionIsolation({ sessionId: 'a' });
     assert.equal(observed.transactionIsolation, 'REPEATABLE READ');
+    assert.equal(observed.transactionIsolationSelection, 'database-default');
     await service.begin({ sessionId: 'a' });
     await assert.rejects(service.setTransactionIsolation('SERIALIZABLE', { sessionId: 'a' }), /active or uncertain/);
     assert.equal(service.getSessionState('a').inTransaction, true);
@@ -324,13 +360,54 @@ test('transaction isolation is verified for a single console and rejects active 
       sessionId: 'a', expectedConnectionId: observed.connectionId, expectedIsolation: observed.transactionIsolation
     });
     assert.equal(updated.transactionIsolation, 'SERIALIZABLE');
+    assert.equal(updated.transactionIsolationSelection, 'explicit');
     assert.equal(updated.connectionId, observed.connectionId);
     assert.equal((await service.getTransactionIsolation({ sessionId: 'b' })).transactionIsolation, 'REPEATABLE READ');
     await assert.rejects(service.setTransactionIsolation('READ COMMITTED', { sessionId: 'a', expectedIsolation: observed.transactionIsolation }), /changed after the picker/);
     await service.reconnect('a');
     assert.equal(service.getSessionState('a').transactionIsolation, null);
+    assert.equal(service.getSessionState('a').transactionIsolationSelection, 'database-default');
     await assert.rejects(service.setTransactionIsolation('READ COMMITTED', { sessionId: 'a', expectedConnectionId: observed.connectionId }), /reconnected/);
     assert.equal((await service.getTransactionIsolation({ sessionId: 'a' })).transactionIsolation, 'REPEATABLE READ');
+    const sameEffective = await service.setTransactionIsolation('REPEATABLE READ', { sessionId: 'a' });
+    assert.equal(sameEffective.transactionIsolationSelection, 'explicit',
+      'an explicit selection remains explicit even when it matches the server default');
+    const restoredDefault = await service.setTransactionIsolation('REPEATABLE READ',
+      { sessionId: 'a', selection: 'database-default' });
+    assert.equal(restoredDefault.transactionIsolationSelection, 'database-default');
+    server.connections.at(-1).isolation = 'READ-COMMITTED';
+    const externalChange = await service.getTransactionIsolation({ sessionId: 'a' });
+    assert.equal(externalChange.transactionIsolation, 'READ COMMITTED');
+    assert.equal(externalChange.transactionIsolationSelection, 'unknown',
+      'an outside server change must not remain labelled as a default choice');
+  });
+});
+test('raw session isolation SET before the first observation cannot masquerade as Database Default', async () => {
+  const isolation = (sql, values, connection) => sql.startsWith('SHOW SESSION VARIABLES WHERE Variable_name')
+    ? { columns: ['Variable_name', 'Value'], rows: [['transaction_isolation', connection.isolation]] } : undefined;
+  const server = fakeServer([{ resolve: isolation }, { resolve: isolation }, { resolve: isolation }]);
+  await withService(server, async service => {
+    for (const id of ['untouched', 'control', 'stream']) await service.openSession(id);
+    const untouched = service._session('untouched');
+    await service._executeStream(untouched, 'SET @example = 1', [], { maxRows: 1, timeoutMs: 5000 }, false);
+    assert.equal((await service.getTransactionIsolation({ sessionId: 'untouched' }))
+      .transactionIsolationSelection, 'database-default');
+
+    const controlled = service._session('control');
+    await service._control(controlled, 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    const afterControl = await service.getTransactionIsolation({ sessionId: 'control' });
+    assert.equal(afterControl.transactionIsolation, 'READ COMMITTED');
+    assert.equal(afterControl.transactionIsolationSelection, 'unknown');
+
+    const streamed = service._session('stream');
+    await service._executeStream(streamed, 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED', [],
+      { maxRows: 1, timeoutMs: 5000 }, false, { category: 'script', operation: 'SET' });
+    const afterStream = await service.getTransactionIsolation({ sessionId: 'stream' });
+    assert.equal(afterStream.transactionIsolation, 'READ COMMITTED');
+    assert.equal(afterStream.transactionIsolationSelection, 'unknown');
+    assert.equal((await service.setTransactionIsolation('SERIALIZABLE', { sessionId: 'stream' }))
+      .transactionIsolationSelection, 'explicit');
+    assert.equal((await service.reconnect('stream')).transactionIsolationSelection, 'database-default');
   });
 });
 test('bound values use binary execute, duplicate columns and precision-safe cells survive, DML reports affected rows', async () => {
