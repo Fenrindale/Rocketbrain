@@ -1765,11 +1765,18 @@
 .monaco-workbench.rb-workbench .rb-remote-description { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-remote-step-heading p { margin: 0 0 12px; font-size: 11px; }
 .monaco-workbench.rb-workbench .rb-remote-description { margin: 3px 0 10px; }
-.monaco-workbench.rb-workbench .rb-remote-address-row { display: flex; gap: 8px; width: 100%; }
-.monaco-workbench.rb-workbench .rb-remote-input {
-	box-sizing: border-box; min-width: 0; flex: 1 1 auto; min-height: 32px;
-	padding: 5px 8px; border: 1px solid var(--vscode-input-border, var(--rb-border));
+.monaco-workbench.rb-workbench .rb-remote-address-row {
+	box-sizing: border-box; display: flex; width: 100%; min-height: 32px;
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
 	border-radius: 4px; background: var(--vscode-input-background);
+}
+.monaco-workbench.rb-workbench .rb-remote-address-row:focus-within {
+	border-color: var(--vscode-focusBorder);
+}
+.monaco-workbench.rb-workbench .rb-remote-input {
+	box-sizing: border-box; min-width: 0; flex: 1 1 auto; min-height: 30px;
+	padding: 5px 8px; border: 0; outline: 0;
+	background: transparent;
 	color: var(--vscode-input-foreground); font: inherit;
 }
 .monaco-workbench.rb-workbench .rb-remote-action {
@@ -1780,7 +1787,13 @@
 }
 .monaco-workbench.rb-workbench .rb-remote-action:disabled { opacity: .5; cursor: default; }
 .monaco-workbench.rb-workbench .rb-remote-recent-toggle {
-	flex: 0 0 30px; min-height: 32px; margin: 0; padding: 0;
+	flex: 0 0 29px; min-height: 30px; margin: 0; padding: 0;
+	border: 0; border-left: 1px solid var(--vscode-input-border, var(--rb-border));
+	border-radius: 0 3px 3px 0; background: transparent;
+	color: var(--vscode-input-foreground);
+}
+.monaco-workbench.rb-workbench .rb-remote-recent-toggle:hover {
+	background: var(--vscode-list-hoverBackground);
 }
 .monaco-workbench.rb-workbench .rb-remote-host-list {
 	display: grid; max-height: 140px; overflow: auto;

@@ -6504,15 +6504,24 @@ class RocketbrainWorkbench {
 				input.type = 'text'; input.placeholder = 'user@host'; input.value = sshAddress;
 				input.setAttribute('aria-label', 'SSH host');
 				input.addEventListener('input', () => { sshAddress = input.value; sshAttempt++; busy = false; clearSshFeedback(); });
-				input.addEventListener('keydown', event => { if (event.key === 'Enter') connectSsh(); });
-				const recent = action('⌄', () => { list.hidden = !list.hidden; });
+				input.addEventListener('keydown', event => {
+					if (event.key === 'Enter') connectSsh();
+					else if (event.key === 'ArrowDown') { list.hidden = false; recent.setAttribute('aria-expanded', 'true'); event.preventDefault(); }
+					else if (event.key === 'Escape' && !list.hidden) { list.hidden = true; recent.setAttribute('aria-expanded', 'false'); event.preventDefault(); }
+				});
+				const recent = action('⌄', () => {
+					list.hidden = !list.hidden; recent.setAttribute('aria-expanded', String(!list.hidden));
+				});
 				recent.classList.add('rb-remote-recent-toggle'); recent.setAttribute('aria-label', 'Configured SSH hosts');
+				recent.setAttribute('aria-controls', 'rb-remote-ssh-profiles');
+				recent.setAttribute('aria-expanded', 'false');
 				row.append(input, recent); content.append(row);
 				const list = this.element('div', 'rb-remote-host-list'); list.hidden = true;
+				list.setAttribute('id', 'rb-remote-ssh-profiles');
 				for (const profile of profiles) {
 					const choice = action(`${profile.user}@${profile.host} · ${profile.id}`, () => {
 						sshAddress = profile.id; input.value = `${profile.user}@${profile.host}`;
-						list.hidden = true; clearSshFeedback();
+						list.hidden = true; recent.setAttribute('aria-expanded', 'false'); clearSshFeedback();
 					});
 					list.append(choice);
 				}

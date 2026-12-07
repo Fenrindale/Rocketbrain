@@ -10757,6 +10757,18 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
     ['SSH', 'WSL', 'Dev Container', 'Link']);
   assert.equal(part('rb-remote-support'), undefined, 'the first screen has no implementation note below its actions');
   const host = part('rb-remote-input');
+  const configuredHosts = descendants(dialog()).find(element =>
+    element.attributes.get('aria-label') === 'Configured SSH hosts');
+  assert.deepEqual(part('rb-remote-address-row').children, [host, configuredHosts],
+    'SSH input and recent-host arrow share one combo control');
+  assert.equal(configuredHosts.attributes.get('aria-expanded'), 'false');
+  assert.equal(configuredHosts.attributes.get('aria-controls'), part('rb-remote-host-list').attributes.get('id'));
+  host.listeners.get('keydown')({key: 'ArrowDown', preventDefault() {}});
+  assert.equal(part('rb-remote-host-list').hidden, false);
+  assert.equal(configuredHosts.attributes.get('aria-expanded'), 'true');
+  host.listeners.get('keydown')({key: 'Escape', preventDefault() {}});
+  assert.equal(part('rb-remote-host-list').hidden, true);
+  assert.equal(configuredHosts.attributes.get('aria-expanded'), 'false');
   host.value = 'unknown@host'; host.listeners.get('input')(); inside('Connect').click(); await flush();
   assert.equal(probes.length, 1);
   assert.equal(probes[0].address, 'unknown@host');
@@ -10767,12 +10779,11 @@ test('Home and File open the observed remote dialog, and configured SSH and WSL 
   assert.equal(calls.length, 0, 'unknown hosts must not be sent to the configured-profile backend');
   inside('Troubleshooting').click();
   assert.equal(part('rb-remote-feedback-details').hidden, false);
-  const configuredHosts = descendants(dialog()).find(element =>
-    element.attributes.get('aria-label') === 'Configured SSH hosts');
   configuredHosts.click();
   assert.equal(part('rb-remote-host-list').hidden, false);
   inside('dev@example.invalid · reviewed').click();
   assert.equal(host.value, 'dev@example.invalid');
+  assert.equal(configuredHosts.attributes.get('aria-expanded'), 'false');
   assert.equal(part('rb-remote-feedback'), undefined);
   inside('Connect').click(); await flush();
   assert.equal(calls[0][0], 'ssh');
