@@ -740,6 +740,7 @@ const dbServicesContainer = 'workbench.view.extension.rocketbrain-db-services-pa
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const homeFileMenu = MenuId.for('RocketbrainHomeFileMenu');
 const filePropertiesMenu = MenuId.for('RocketbrainFilePropertiesMenu');
 const fileNewProjectsSetupMenu = MenuId.for('RocketbrainFileNewProjectsSetupMenu');
 const fileManageIdeSettingsMenu = MenuId.for('RocketbrainFileManageIdeSettingsMenu');
@@ -877,11 +878,33 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 		? { ...item, title: 'Navigate' } : item);
 
 type DesktopMenuItem = ReturnType<typeof defaultDesktopMenuItems>[number];
+const homeFileMenuKey = 'rocketbrain.homeFileMenu';
+const homeFileMenuWhen = ContextKeyExpr.equals(homeFileMenuKey, true);
+const standardFileMenuWhen = ContextKeyExpr.notEquals(homeFileMenuKey, true);
+// The empty Java Home has its own File menu. Keep native editor/workspace entries
+// available after a project opens, while giving Home only routes observed there.
+const homeFileMenuItems: DesktopMenuItem[] = ([
+	{ group: '01_project', order: 0, submenu: fileNewMenu, title: 'New' },
+	{ group: '01_project', order: 1, command: { id: 'rocketbrain.java.openProject', title: 'Open…' } },
+	{ group: '01_project', order: 2, command: { id: 'workbench.action.openRecent', title: 'Recent Projects' } },
+	{ group: '02_remote', order: 0, command: { id: 'rocketbrain.desktop.connectToRemote', title: 'Connect to Remote…' } },
+	{ group: '03_settings', order: 0, command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } },
+	{ group: '03_settings', order: 1, command: { id: 'rocketbrain.desktop.projectStructureDialog', title: 'Project Structure…' } },
+	{ group: '03_settings', order: 2, command: { id: 'rocketbrain.desktop.pluginsDialog', title: 'Plugins…' } },
+	{ group: '03_settings', order: 3, submenu: filePropertiesMenu, title: 'File Properties' },
+	{ group: '04_file', order: 0, command: { id: 'workbench.action.files.saveAll', title: 'Save All' } },
+	{ group: '05_recovery', order: 0, command: { id: 'rocketbrain.recovery.repairIde', title: 'Repair IDE…' } },
+	{ group: '05_recovery', order: 1, command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } },
+	{ group: '06_setup', order: 0, submenu: fileManageIdeSettingsMenu, title: 'Manage IDE Settings' },
+	{ group: '06_setup', order: 1, submenu: fileNewProjectsSetupMenu, title: 'New Projects Setup' },
+	{ group: '07_exit', order: 0, command: { id: 'workbench.action.quit', title: 'Exit' } },
+] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
 const mainMenuId = (menu: MenuId | undefined): string => !menu ? '' : typeof menu === 'string' ? menu : menu.id;
 const mainMenuSectionKey = (menu: MenuId): MainMenuSection => menu === MenuId.MenubarViewMenu ? 'view'
 	: menu === MenuId.MenubarAppearanceMenu ? 'appearance' : mainMenuId(menu);
-const menuItemKey = (item: DesktopMenuItem): string => 'submenu' in item
-	? `submenu:${mainMenuId(item.submenu)}` : `command:${item.command.id}`;
+const menuItemKey = (item: DesktopMenuItem): string =>
+	`${'rocketbrainHomeOnly' in item && item.rocketbrainHomeOnly === true ? 'home:' : ''}${'submenu' in item
+		? `submenu:${mainMenuId(item.submenu)}` : `command:${item.command.id}`}`;
 const menuItemTitle = (item: DesktopMenuItem): string => {
 	const title = 'submenu' in item ? item.title : item.command.title;
 	return typeof title === 'string' ? title : title?.value || menuItemKey(item);
@@ -900,6 +923,7 @@ const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId
 		.map(item => mainMenuId(item.submenu)));
 	const roots = [
 		{ label: 'File', menu: MenuId.MenubarFileMenu },
+		{ label: 'Home › File', menu: homeFileMenu },
 		{ label: 'Edit', menu: MenuId.MenubarEditMenu },
 		{ label: 'View', menu: MenuId.MenubarViewMenu },
 		{ label: 'Navigate', menu: MenuId.MenubarGoMenu },
@@ -981,7 +1005,14 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 };
 MenuRegistry.getMenuItems = menu => {
 	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
-	return customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+	const standard = customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+	if (mainMenuId(menu) !== mainMenuId(MenuId.MenubarFileMenu)) return standard;
+	return [
+		...standard.map(item => ({ ...item, when: item.when
+			? ContextKeyExpr.and(item.when, standardFileMenuWhen) : standardFileMenuWhen })),
+		...customizedMainMenuItems(homeFileMenu, defaultDesktopMenuItems(homeFileMenu))
+			.map(item => ({ ...item, when: homeFileMenuWhen })),
+	];
 };
 const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 	// MenuService rebuilds a menu after its registry emits a change. Both
@@ -990,6 +1021,9 @@ const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 		MenuRegistry.appendMenuItem(section.menu, { group: 'rocketbrain_refresh',
 			command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } }).dispose();
 	}
+	if (keys.includes(homeFileMenu.id)) MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
+		group: 'rocketbrain_refresh', command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' }
+	}).dispose();
 };
 
 // File quick search remains available, including ordinary editor navigation providers.
@@ -1090,6 +1124,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference'
 });
 
 MenuRegistry.appendMenuItems([
+	...homeFileMenuItems.map(item => ({ id: homeFileMenu, item })),
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 0,
 		submenu: fileNewMenu, title: 'New' } },
 	{ id: fileNewMenu, item: { group: 'project', order: 0,
@@ -1118,8 +1153,10 @@ MenuRegistry.appendMenuItems([
 	{ id: filePropertiesMenu, item: { group: 'association', order: 0,
 		command: { id: 'rocketbrain.project.associateFileType', title: 'Associate with File Type…' } } },
 	{ id: fileNewMenu, item: { group: 'file', order: 0,
+		when: ContextKeyExpr.greater('workspaceFolderCount', 0),
 		command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } } },
 	{ id: fileNewMenu, item: { group: 'database', order: 0,
+		when: ContextKeyExpr.equals(modeKey, 'datagrip'),
 		command: { id: 'rocketbrain.desktop.newDataSourceDialog', title: 'Data Source…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_database', order: 0,
 		command: { id: 'rocketbrain.desktop.dataSourcesDialog', title: 'Data Sources…' } } },
@@ -1303,7 +1340,9 @@ class RocketbrainWorkbench {
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
 	private homeMenuExpanded = false;
+	private homeProblemsVisible = false;
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
+	private readonly homeFileMenuContext: IContextKey<boolean>;
 	private navigationBarPlacement: NavigationBarPlacement = 'status';
 	private readonly navigationBarPlacementContext: IContextKey<NavigationBarPlacement>;
 	private navigationBarShowMembers = true;
@@ -1664,11 +1703,13 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
+		this.homeProblemsVisible = layoutStorage?.getItem('rocketbrain.workbench.homeProblemsVisible') === 'true';
 		try { this.homeRecentGroups = readHomeRecentGroups(layoutStorage?.getItem(homeRecentGroupsStorageKey)); }
 		catch { this.homeRecentGroups = []; }
 		try { this.homeRecentIcons = readHomeRecentIcons(layoutStorage?.getItem(homeRecentIconsStorageKey)); }
 		catch { this.homeRecentIcons = new Map(); }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
+		this.homeFileMenuContext = this.context.createKey(homeFileMenuKey, false);
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
@@ -2321,6 +2362,8 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
+			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
 			this.notificationsSnapshot()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationClearOne',
@@ -7738,7 +7781,8 @@ class RocketbrainWorkbench {
 		if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return state;
 		const source = saved as Record<string, unknown>;
 		const validKey = (key: unknown): key is string => typeof key === 'string' && key.length <= 256 &&
-			(/^(command|submenu):\S+$/.test(key) || /^separator:\d+$/.test(key));
+			(/^(?:home:)?(?:command|submenu):\S+$/.test(key) || /^separator:\d+$/.test(key));
+		const commandKey = (key: string): boolean => key.startsWith('command:') || key.startsWith('home:command:');
 		for (const [section, value] of Object.entries(source).slice(0, 128)) {
 			// A mode-dependent action may be absent while this profile starts in the other mode.
 			// Retain only inert IDs; the live menu catalog must still supply a real command.
@@ -7756,14 +7800,14 @@ class RocketbrainWorkbench {
 			const icons: Record<string, string> = {};
 			if (draft.icons && typeof draft.icons === 'object' && !Array.isArray(draft.icons)) {
 				for (const [key, icon] of Object.entries(draft.icons).slice(0, 128)) {
-					if (validKey(key) && key.startsWith('command:') &&
+					if (validKey(key) && commandKey(key) &&
 						typeof icon === 'string' && toolbarIconChoices.includes(icon)) icons[key] = icon;
 				}
 			}
 			const titles: Record<string, string> = {};
 			if (draft.titles && typeof draft.titles === 'object' && !Array.isArray(draft.titles)) {
 				for (const [key, title] of Object.entries(draft.titles).slice(0, 128)) {
-					if (validKey(key) && key.startsWith('command:') && typeof title === 'string' &&
+					if (validKey(key) && commandKey(key) && typeof title === 'string' &&
 						title.length <= 120 && !/[\x00-\x1f\x7f]/.test(title)) titles[key] = title;
 				}
 			}
@@ -8380,6 +8424,7 @@ class RocketbrainWorkbench {
 	private updateHomeVisibility(): void {
 		const visible = this.currentMode() === 'java' &&
 			!Number(this.context.getContextKeyValue('workspaceFolderCount')) && !this.editors.activeEditor;
+		this.homeFileMenuContext.set(visible);
 		const databaseVisible = this.currentMode() === 'database' && !this.editors.activeEditor;
 		if (visible && this.homeSidebarAdjustedWidth === undefined &&
 			this.layoutPreferences.get('java') !== 'custom' && this.layout.isVisible(Parts.SIDEBAR_PART)) {
@@ -8408,6 +8453,7 @@ class RocketbrainWorkbench {
 		this.root.classList.toggle('rb-home-visible', visible);
 		this.root.classList.toggle('rb-home-default-layout', visible &&
 			this.layoutPreferences.get('java') !== 'custom');
+		this.root.classList.toggle('rb-home-show-problems', this.homeProblemsVisible);
 		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
 		this.syncHomeRightToolRail();
 		if (!visible) this.homeMenuExpanded = false;
@@ -11083,6 +11129,10 @@ class RocketbrainWorkbench {
 				group, order, command: { id, title },
 			}));
 		};
+		// Code OSS hides Go in an empty window; IDEA Home still shows Navigate.
+		this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, {
+			order: 4.5, submenu: MenuId.MenubarGoMenu, title: 'Navigate', when: homeFileMenuWhen,
+		}));
 		root(codeMenu, 'Code', 5.1);
 		root(refactorMenu, 'Refactor', 5.2);
 		if (mode === 'java') root(buildMenu, 'Build', 5.3);
@@ -11136,6 +11186,7 @@ class RocketbrainWorkbench {
 		this.versionControlMenuItem?.dispose();
 		this.versionControlMenuItem = MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, {
 			order: 7.25, submenu: kind === 'git' ? gitMenu : vcsMenu,
+			when: standardFileMenuWhen,
 			title: kind === 'git'
 				? { value: 'Git', original: 'Git', mnemonicTitle: '&&Git' }
 				: { value: 'VCS', original: 'VCS', mnemonicTitle: '&&VCS' },
@@ -11470,15 +11521,31 @@ class RocketbrainWorkbench {
 				const sequence = ++this.statusBarWidgetCommandSequence;
 				const id = `rocketbrain.desktop.statusBarWidget.${sequence}`;
 				const contextKey = `rocketbrain.statusBarWidget.${sequence}`;
-				const visible = this.context.createKey(contextKey, this.statusbar.isEntryVisible(entry.id));
+				const homeProblems = entry.id === 'status.problems' || entry.id === 'status.problemsVisibility';
+				const effectiveVisible = () => this.statusbar.isEntryVisible(entry.id) &&
+					(!homeProblems || !this.root.classList.contains('rb-home-default-layout') || this.homeProblemsVisible);
+				const visible = this.context.createKey(contextKey, effectiveVisible());
 				const registration = CommandsRegistry.registerCommand(id, () => {
+				if (homeProblems && this.root.classList.contains('rb-home-default-layout')) {
+					this.homeProblemsVisible = !effectiveVisible();
+					if (this.homeProblemsVisible && !this.statusbar.isEntryVisible(entry.id)) {
+						this.statusbar.updateEntryVisibility(entry.id, true);
+					}
+					this.root.classList.toggle('rb-home-show-problems', this.homeProblemsVisible);
+					try { this.layoutStorage?.setItem('rocketbrain.workbench.homeProblemsVisible', String(this.homeProblemsVisible)); }
+					catch { /* Keep the Home choice for this window. */ }
+					visible.set(effectiveVisible());
+					return;
+				}
 					this.statusbar.updateEntryVisibility(entry.id, !this.statusbar.isEntryVisible(entry.id));
 					visible.set(this.statusbar.isEntryVisible(entry.id));
 				});
 				widget = { id, contextKey, visible, registration };
 				this.statusBarWidgetCommands.set(entry.id, widget);
 			} else {
-				widget.visible.set(this.statusbar.isEntryVisible(entry.id));
+				widget.visible.set(this.statusbar.isEntryVisible(entry.id) &&
+					(!(entry.id === 'status.problems' || entry.id === 'status.problemsVisibility') ||
+						!this.root.classList.contains('rb-home-default-layout') || this.homeProblemsVisible));
 			}
 			items.push({ group: 'widgets', order: items.length, command: {
 				id: widget.id, title: entry.name,
@@ -16475,7 +16542,7 @@ class RocketbrainWorkbench {
 				row.textContent = key.startsWith(menuSeparatorPrefix) ? '──────── Separator'
 					: savedTitle && cachedMainMenuTitles?.get(key)?.has(savedTitle) ? savedTitle : menuItemTitle(catalog.get(key)!);
 				const icon = state[mainMenuSection]?.icons?.[key];
-				if (icon && key.startsWith('command:')) {
+				if (icon && (key.startsWith('command:') || key.startsWith('home:command:'))) {
 					const preview = this.element('span', `codicon codicon-${icon}`); preview.setAttribute('aria-hidden', 'true');
 					row.prepend(preview);
 				}
@@ -16592,7 +16659,8 @@ class RocketbrainWorkbench {
 				mainMenuIndex++; stage(next);
 			});
 			control('Edit Icon…', mainMenuIndex >= 0 && mainMenuIndex < rows.length &&
-				rows[mainMenuIndex].startsWith('command:') && catalog.has(rows[mainMenuIndex]), () => {
+				(rows[mainMenuIndex].startsWith('command:') || rows[mainMenuIndex].startsWith('home:command:')) &&
+				catalog.has(rows[mainMenuIndex]), () => {
 				const panel = popup('Choose Action Icon');
 				const key = rows[mainMenuIndex];
 				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Menu action icon');

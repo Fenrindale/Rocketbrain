@@ -134,6 +134,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
+  const hasJavaStatusContext = () => !desktop || Boolean(vscode.workspace.workspaceFolders?.length) ||
+    ['java', 'kotlin', 'groovy'].includes(vscode.window.activeTextEditor?.document?.languageId);
   status.command = desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport';
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
@@ -190,7 +192,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         sourceFallbackClient ?
           'Source-only Java navigation is active. Click to detach the cache index. Gradle build model and dependencies are not verified.' :
           'The cache source index is waiting for its separate Java engine. Click to detach it.';
-      sourceFallbackStatus.show();
+      if (hasJavaStatusContext()) sourceFallbackStatus.show();
+      else sourceFallbackStatus.hide();
     } else sourceFallbackStatus.hide();
   }
   function fallbackOptions(record) {
@@ -241,8 +244,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   function showStatus() {
     const next = state.state;
     const analysis = projectAnalysis.snapshot();
+    const visibleInContext = hasJavaStatusContext();
     if (desktop && analysis.active && javaModeActive()) {
-      if (navigationFeedback) {
+      if (visibleInContext && navigationFeedback) {
         status.text = `$(warning) Java · ${navigationFeedback.label}`;
         status.tooltip = navigationFeedback.message;
         status.command = navigationFeedback.command;
@@ -251,7 +255,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       analysisStatus.text = `$(sync~spin) ${analysis.label}${analysis.percent === null ? '' : ` · ${analysis.percent}%`}`;
       analysisStatus.tooltip = 'Click to view project analysis in Processes. Java navigation may be limited until analysis finishes.';
       analysisStatus.command = 'rocketbrain.desktop.projectAnalysisDialog';
-      analysisStatus.show();
+      if (visibleInContext) analysisStatus.show();
+      else analysisStatus.hide();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', 'indexing');
       setup?.refresh();
       return;
@@ -265,8 +270,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     status.tooltip = navigationFeedback?.message || (indexing ?
       'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message);
     status.command = navigationFeedback?.command || (desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport');
-    if (navigationFeedback || javaModeActive() &&
-        !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)) status.show();
+    if (visibleInContext && (navigationFeedback || javaModeActive() &&
+        !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue))) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
     setup?.refresh();
@@ -1144,6 +1149,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       void service?.stop().catch(error => output.appendLine('Source-only Java index stop: ' + error.message));
       void context.workspaceState?.update(sourceFallbackKey, undefined);
     }
+    showStatus();
+    showSourceFallback();
   }));
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output,context);
   subscriptions.push(api.buildToolWindows);
@@ -1485,6 +1492,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   }, error => output.appendLine(error.message), javaModeActive);
   subscriptions.push(autostart);
+  if (vscode.window.onDidChangeActiveTextEditor) {
+    subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => {
+      showStatus();
+      showSourceFallback();
+    }));
+  }
+  subscriptions.push(vscode.workspace.onDidOpenTextDocument(showStatus));
   subscriptions.push(vscode.workspace.onDidCloseTextDocument(showStatus));
   return api;
 }

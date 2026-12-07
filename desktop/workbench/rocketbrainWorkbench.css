@@ -485,6 +485,11 @@
 	padding-inline-end: 66px;
 }
 
+.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problems"],
+.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problemsVisibility"] {
+	display: none !important;
+}
+
 .monaco-workbench.rb-workbench .rb-home-center {
 	max-width: 100%;
 }

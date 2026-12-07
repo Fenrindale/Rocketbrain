@@ -1,8 +1,31 @@
 {
-  "version": "0.304.0",
+  "version": "0.305.0",
   "asOf": "2026-12-07",
   "total": 216,
   "fullProductParityVerified": false,
+  "source172Cohort": {
+    "date": "2026-12-07",
+    "status": "isolated-install-payload-pass-gui-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.155.0",
+    "candidateExtensionVersion": "0.305.0",
+    "sourceChanges": [
+      "Separate the observed Java Home File menu from project and DataGrip File menus, with 14 connected Home entries and persistent Home-specific Main Menu edits",
+      "Show Navigate and omit VCS on the compact Java Home header",
+      "Hide Java engine and Problems status on the default empty Home while retaining project status and a Home View widget override"
+    ],
+    "sourceTests": "Workbench and Java Home status 401/401 passed; extension build passed",
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "dcfc5784523a4d741fceae44607d2cb0691eb1c981ed1c6b1fef888f62e75525",
+    "candidateInstallerSha256": "89118f9bdb7e94cc8401b3b3f6d01a5c258224a5fdb6244d1d69132ec430f9b2",
+    "candidateInstalledWorkbenchSha256": "fd66eeaff34e775574aada8b86e7b13f0ac5684dbe4bb95806405718957185db",
+    "currentSourceInstalledGuiVerified": false,
+    "priorInstalledFinding": "0.154.2 Home hamburger opened File at 1456x908; the full File item order and View interaction were not accepted",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01550-candidate-20261207.md", "docs/idea-home-file-menu-acceptance-20261207.md", "test/desktop-workbench.test.js", "test/java-home-status.test.js"]
+  },
   "source171Cohort": {
     "date": "2026-12-07",
     "status": "isolated-install-selected-home-file-menu-pass",

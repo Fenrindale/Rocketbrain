@@ -1481,6 +1481,81 @@ test('Java Home starts with compact title and hamburger opens the native File me
     'an explicit View menu choice takes precedence over the Home default');
 });
 
+test('Java Home File menu follows its observed routes without leaking workspace or DataGrip entries', async () => {
+  const home = createWorkbench('intellij', false, 0);
+  const visible = (workbench, id) => workbench.menuRegistry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }));
+  const labels = rows => Array.from(rows, item => item.submenu ? item.title : item.command?.title).filter(Boolean);
+  assert.equal(home.contextValue('rocketbrain.homeFileMenu'), true);
+  assert.deepEqual(labels(visible(home, 'file')), [
+    'New', 'Open…', 'Recent Projects', 'Connect to Remote…', 'Settings…',
+    'Project Structure…', 'Plugins…', 'File Properties', 'Save All',
+    'Repair IDE…', 'Invalidate Caches…', 'Manage IDE Settings',
+    'New Projects Setup', 'Exit'
+  ]);
+  assert.equal(visible(home, { id: 'RocketbrainFileNewMenu' })
+    .some(item => item.command?.id === 'rocketbrain.desktop.newDataSourceDialog'), false);
+  assert.equal(visible(home, { id: 'RocketbrainFileNewMenu' })
+    .some(item => item.command?.id === 'workbench.action.files.newUntitledFile'), false);
+  const homeNavigate = home.menuRegistry.getMenuItems('main').find(item =>
+    item.submenu === 'go' && item.when?.serialize() === 'rocketbrain.homeFileMenu == true');
+  assert.ok(homeNavigate, 'the empty Home keeps the Navigate root');
+  assert.equal(visible(home, 'main').some(item => item.submenu?.id === 'RocketbrainVcsMenu'), false,
+    'the Home header omits the project VCS root');
+
+  await home.commands.executeCommand('rocketbrain.desktop.pluginsDialog');
+  assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.settingsDialog' &&
+    event[2]?.page === 'plugins'), 'Home File > Plugins opens the existing Plugins settings page');
+  home.updateContext('workspaceFolderCount', 1);
+  assert.equal(home.contextValue('rocketbrain.homeFileMenu'), false);
+  assert.ok(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.java.importProject'),
+    'the project menu retains Java import');
+  assert.equal(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.desktop.pluginsDialog'), false);
+
+  const database = createWorkbench('datagrip', false, 0);
+  assert.equal(database.contextValue('rocketbrain.homeFileMenu'), false);
+  assert.ok(visible(database, 'file').some(item => item.command?.id === 'rocketbrain.desktop.dataSourcesDialog'));
+  assert.ok(visible(database, { id: 'RocketbrainFileNewMenu' })
+    .some(item => item.command?.id === 'rocketbrain.desktop.newDataSourceDialog'));
+});
+
+test('Home File entries use their own Main Menu customization without changing the project File menu', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 0, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const visibleIds = () => workbench.menuRegistry.getMenuItems('file')
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))
+    .map(item => item.command?.id);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click();
+  assert.ok(button('Home › File'), 'the observed Home list is editable in the View menu settings');
+  button('Home › File').click();
+  button('Plugins…').click(); button('Remove').click();
+  assert.ok(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), 'Cancel/Apply owns the draft');
+  button('Apply').click(); await flush();
+  assert.equal(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), false);
+  const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
+  assert.ok(saved.RocketbrainHomeFileMenu.hidden.includes('home:command:rocketbrain.desktop.pluginsDialog'));
+  workbench.updateContext('workspaceFolderCount', 1);
+  assert.ok(visibleIds().includes('rocketbrain.java.importProject'),
+    'a Home customization does not alter the project File menu');
+
+  workbench = createWorkbench('intellij', false, 0, [], { profileStorage });
+  assert.equal(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), false,
+    'the Home-specific customization persists in a new window');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('Home › File').click();
+  button('Exit').click(); button('Move Up').click(); button('Apply').click(); await flush();
+  const labels = workbench.menuRegistry.getMenuItems('file')
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))
+    .map(item => item.submenu ? item.title : item.command?.title);
+  assert.ok(labels.indexOf('Exit') < labels.indexOf('New Projects Setup'),
+    'the saved Home File order changes the menu that opens from the hamburger');
+});
+
 test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
   const defaults = new Map([
     ['editor.fontSize', 14], ['editor.tabSize', 4],
@@ -4835,6 +4910,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const key = typeof menu === 'string' ? menu : menu?.id;
       const registered = menus.filter(row => (typeof row.id === 'string' ? row.id : row.id?.id) === key)
         .map(row => row.item);
+      if (key === 'RocketbrainHomeFileMenu') return registered;
       if (key === 'view') return [...nativeMenus, ...nativeViewMenus,
         { submenu: 'appearance', title: 'Appearance' }, ...registered];
       if (key === 'appearance') return registered;
@@ -5141,9 +5217,15 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
     D: {
-      equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; },
-      greater(key, value) { return { key, value, serialize: () => `${key} > ${value}` }; },
-      and(...expressions) { return { expressions, serialize: () => expressions.map(expr => expr.serialize()).join(' && ') }; },
+      equals(key, value) { return { key, value, serialize: () => `${key} == ${value}`,
+        evaluate: context => context.getValue(key) === value }; },
+      notEquals(key, value) { return { key, value, serialize: () => `${key} != ${value}`,
+        evaluate: context => context.getValue(key) !== value }; },
+      greater(key, value) { return { key, value, serialize: () => `${key} > ${value}`,
+        evaluate: context => Number(context.getValue(key)) > value }; },
+      and(...expressions) { return { expressions,
+        serialize: () => expressions.map(expr => expr.serialize()).join(' && '),
+        evaluate: context => expressions.every(expr => expr.evaluate(context)) }; },
     },
     P: Store,
     L: {
@@ -5769,6 +5851,43 @@ test('View Appearance Status Bar Widgets toggles live native entries and reflect
     .find(item => item.title === 'Status Bar Widgets');
   assert.deepEqual(Array.from(database.menuRegistry.getMenuItems(databaseWidgets.submenu),
     item => item.command.title), ['Git Branch', 'Indentation']);
+});
+
+test('empty Java Home hides default Problems counts until View explicitly enables them', async () => {
+  const profileStorage = new Map();
+  const statusbarEntries = [{ id: 'status.problems', name: 'Problems' }];
+  const settings = { profileStorage, statusbarEntries, hiddenStatusbarEntries: new Set() };
+  const workbench = createWorkbench('intellij', false, 0, [], settings);
+  const widgets = workbench.menuRegistry.getMenuItems('appearance')
+    .find(item => item.title === 'Status Bar Widgets');
+  const problemItem = () => workbench.menuRegistry.getMenuItems(widgets.submenu)
+    .find(item => item.command?.title === 'Problems');
+  assert.ok(problemItem());
+  assert.equal(workbench.root.classList.contains('rb-home-default-layout'), true);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), false);
+  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true,
+    'Home presentation does not mutate the native visibility preference');
+
+  await workbench.commands.executeCommand(problemItem().command.id);
+  assert.equal(workbench.root.classList.contains('rb-home-show-problems'), true);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.homeProblemsVisible'), 'true');
+  workbench.updateContext('workspaceFolderCount', 1);
+  assert.equal(workbench.root.classList.contains('rb-home-default-layout'), false);
+  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true,
+    'Home View selection leaves the project Problems preference intact');
+
+  workbench.updateContext('workspaceFolderCount', 0);
+  problemItem();
+  await workbench.commands.executeCommand(problemItem().command.id);
+  assert.equal(workbench.root.classList.contains('rb-home-show-problems'), false);
+  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.homeProblemsVisible'), 'false');
+  const reopened = createWorkbench('intellij', false, 0, [], settings);
+  assert.equal(reopened.root.classList.contains('rb-home-show-problems'), false);
+  const database = createWorkbench('datagrip', false, 0, [], settings);
+  assert.equal(database.root.classList.contains('rb-home-default-layout'), false);
+  assert.equal(database.statusbarService.isEntryVisible('status.problems'), true);
 });
 
 test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, folder, file and active symbol', async () => {
