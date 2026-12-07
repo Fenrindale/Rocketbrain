@@ -80,6 +80,8 @@
     leadingActions.className = 'table-compact-group table-compact-leading';
     const transactionActions = document.createElement('div');
     transactionActions.className = 'table-compact-group table-compact-transaction';
+    const viewActions = document.createElement('div');
+    viewActions.className = 'table-compact-group table-compact-views';
     const trailingActions = document.createElement('div');
     trailingActions.className = 'table-compact-group table-compact-trailing';
     const transactionLabel = $('transaction-mode-label'), transactionMode = $('transaction-mode');
@@ -128,7 +130,45 @@
       placement.append(button);
       proxies.push({ button, target, group });
     }
-    actions.append(leadingActions, transactionActions, trailingActions);
+    const middleControls = [
+      ['table-toolbar-find', 'Find on Current Page', '⌕'],
+      ['table-toolbar-local-filter', 'Enable Local Filter', '▽'],
+      ['table-toolbar-record', 'Record View', '▣'],
+      ['table-toolbar-geo', 'Show Geo Viewer', '◎'],
+      ['table-toolbar-chart', 'Show Chart', '⌁']
+    ];
+    for (const [id, label, icon] of middleControls) {
+      const button = document.createElement('button');
+      button.id = id;
+      button.type = 'button';
+      button.className = 'table-compact-command';
+      button.textContent = icon;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      if (id !== 'table-toolbar-find') button.setAttribute('aria-pressed', 'false');
+      viewActions.append(button);
+    }
+    const middleButton = id => viewActions.querySelector('#' + id);
+    middleButton('table-toolbar-find').onclick = () => {
+      const record = current();
+      if (record?.result && !$('table-toolbar-find').disabled)
+        openGridFind(record, gridTabCell || $('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)'));
+    };
+    middleButton('table-toolbar-local-filter').onclick = () => {
+      if (!$('table-toolbar-local-filter').disabled) $('result-local-filter-toggle').click();
+    };
+    for (const [id, mode] of [['table-toolbar-record', 'record'],
+      ['table-toolbar-geo', 'map'], ['table-toolbar-chart', 'chart']]) {
+      middleButton(id).onclick = () => {
+        if ($(id).disabled) return;
+        updateResultLayout(layout => {
+          if (mode === 'record' && layout.mode === 'grid' && gridTabCell)
+            layout.row = gridTabCell.parentElement.sectionRowIndex;
+          layout.mode = layout.mode === mode ? 'grid' : mode;
+        });
+      };
+    }
+    actions.append(leadingActions, transactionActions, viewActions, trailingActions);
     const more = document.createElement('button');
     more.id = 'table-toolbar-more-toggle';
     more.type = 'button';
@@ -147,10 +187,21 @@
     menu.setAttribute('role', 'dialog');
     menu.setAttribute('aria-label', 'More table actions');
     menu.hidden = true;
+    const overflowViews = document.createElement('nav');
+    overflowViews.id = 'table-more-view-actions';
+    overflowViews.setAttribute('aria-label', 'View actions');
+    for (const [id, label] of middleControls) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.overflowAction = id;
+      button.textContent = label;
+      button.onclick = () => middleButton(id).click();
+      overflowViews.append(button);
+    }
     const filterOptions = document.createElement('section');
     filterOptions.id = 'table-filter-options';
     filterOptions.append(document.createTextNode('Filter options'), $('browse-sort-via-order').closest('label'));
-    menu.append(sourceControls, $('result-layout'), $('browse-tools'), $('edit-tools'), filterOptions, $('edit-status'));
+    menu.append(sourceControls, overflowViews, $('result-layout'), $('browse-tools'), $('edit-tools'), filterOptions, $('edit-status'));
     header.append(actions, notice, more, menu);
 
     const closeMore = () => {
@@ -198,13 +249,35 @@
           button.setAttribute('aria-expanded', target.getAttribute('aria-expanded') || 'false');
         }
       }
+      const record = current(), selector = $('result-view');
+      const ready = Boolean(record?.state === 'done' && record.result?.columns.length && !selector.disabled);
+      $('table-toolbar-find').disabled = !ready || selector.value !== 'grid' || !$('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)');
+      const localFilter = $('result-local-filter-toggle'), localButton = $('table-toolbar-local-filter');
+      localButton.disabled = !ready || selector.value !== 'grid' || localFilter.hidden || localFilter.disabled;
+      localButton.setAttribute('aria-pressed', localFilter.getAttribute('aria-pressed') || 'false');
+      for (const [id, mode] of [['table-toolbar-record', 'record'],
+        ['table-toolbar-geo', 'map'], ['table-toolbar-chart', 'chart']]) {
+        const button = $(id), option = selector.querySelector(`option[value="${mode}"]`);
+        button.disabled = !ready || option?.disabled || mode === 'record' && !record.result.rows.length;
+        button.setAttribute('aria-pressed', String(selector.value === mode));
+      }
+      for (const [id] of middleControls) {
+        const source = middleButton(id), overflow = overflowViews.querySelector(`[data-overflow-action="${id}"]`);
+        overflow.disabled = source.disabled;
+        if (source.hasAttribute('aria-pressed'))
+          overflow.setAttribute('aria-pressed', source.getAttribute('aria-pressed'));
+      }
     };
     const stateObserver = new MutationObserver(syncCommands);
     for (const { target, group } of proxies) {
       stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-expanded'] });
       if (group) stateObserver.observe(group, { attributes: true, attributeFilter: ['hidden'] });
     }
-    syncCommands();
+    stateObserver.observe($('grid'), { childList: true });
+    stateObserver.observe($('result-view'), { attributes: true, attributeFilter: ['disabled'] });
+    stateObserver.observe($('result-local-filter-toggle'),
+      { attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-pressed'] });
+    queueMicrotask(syncCommands);
   }
   function positionPagination() {
     const control = $('browse-pagination');
@@ -1628,6 +1701,7 @@
   function resultLayout(record) {
     const columns = record.result.columns;
     const signature = JSON.stringify(columns);
+    const defaultWidths = columns.map(name => Math.min(300, Math.max(120, 100 + name.length * 10)));
     let layout = layouts.get(record.id);
     const saved = savedLayouts.get(record.id);
     if (record.tableLayout) {
@@ -1653,9 +1727,13 @@
         layouts.set(record.id, layout);
       }
       savedLayouts.delete(record.id);
+      layout.defaultWidths = defaultWidths;
       return layout;
     }
-    if (layout?.signature === signature) return layout;
+    if (layout?.signature === signature) {
+      layout.defaultWidths = defaultWidths;
+      return layout;
+    }
     const validIndex = index => Number.isInteger(index) && index >= 0 && index < columns.length;
     if (saved?.signature === signature && Array.isArray(saved.order) && saved.order.length === columns.length &&
         new Set(saved.order).size === columns.length && saved.order.every(validIndex)) {
@@ -1670,12 +1748,13 @@
         widths: {}, mode: 'grid', row: 0, open: false };
     }
     savedLayouts.delete(record.id);
+    layout.defaultWidths = defaultWidths;
     layouts.set(record.id, layout);
     return layout;
   }
 
   const rowNumber = (result, index) => (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + index + 1;
-  const columnWidth = (layout, index) => layout.widths[index] || 180;
+  const columnWidth = (layout, index) => layout.widths[index] || layout.defaultWidths?.[index] || 180;
   const columnOrder = layout => [true, false].flatMap(pinned => layout.order.filter(index => layout.pinned.has(index) === pinned));
 
   function saveColumnLayout(record, layout, reset = false) {
@@ -1693,6 +1772,8 @@
     const pinned = visible.filter(column => layout.pinned.has(column));
     const available = $('grid').clientWidth || document.body.clientWidth || 800;
     const numberWidth = $('grid').querySelector('th.row-number')?.getBoundingClientRect().width || 56;
+    if (!pinned.length) return visible.length > 1 &&
+      numberWidth + columnWidth(layout, index) <= available;
     return pinned.length + 1 < visible.length &&
       numberWidth + pinned.reduce((width, column) => width + columnWidth(layout, column), 0) +
       columnWidth(layout, index) <= available - 96;
@@ -1898,8 +1979,9 @@
     if (!state.enabled || !state.rules.size || row.inserted || row.deleted || row.pending) return true;
     for (const [index, rule] of state.rules) {
       const value = localRowValue(record, row, index);
-      if (rule.excluded.has(localValueKey(value)) ||
-          rule.search && !text(value).toLocaleLowerCase().includes(rule.search.toLocaleLowerCase())) return false;
+      const key = localValueKey(value);
+      if ((rule.selected && !rule.selected.has(key)) || rule.excluded?.has(key) ||
+          (rule.search && !text(value).toLocaleLowerCase().includes(rule.search.toLocaleLowerCase()))) return false;
     }
     return true;
   }
@@ -1914,6 +1996,7 @@
     localFilterPopup = undefined;
     $('result-local-filter-popup').hidden = true;
     $('result-local-filter-values').replaceChildren();
+    if (previous?.anchor?.isConnected) previous.anchor.setAttribute('aria-expanded', 'false');
     if (restoreFocus && previous?.anchor?.isConnected) previous.anchor.focus({ preventScroll: true });
   }
 
@@ -1921,52 +2004,86 @@
     if (localFilterBlocked(record)) return;
     closeLocalFilterPopup();
     const state = localFilterState(record), rule = state.rules.get(index);
-    const excluded = new Set(rule?.excluded || []), values = new Map();
+    const selected = new Set(rule?.selected || []), values = new Map();
     for (const row of resultRows(record)) {
       if (row.inserted) continue;
       const value = localRowValue(record, row, index), key = localValueKey(value);
-      if (!values.has(key)) values.set(key, text(value));
+      const entry = values.get(key);
+      if (entry) entry.count++;
+      else values.set(key, { label: text(value), count: 1 });
     }
-    const list = $('result-local-filter-values');
+    if (rule?.excluded) for (const key of values.keys()) if (!rule.excluded.has(key)) selected.add(key);
+    const list = $('result-local-filter-values'), search = $('result-local-filter-search');
+    const selectAll = $('result-local-filter-select-all');
+    const visibleValues = () => [...values].filter(([, entry]) =>
+      entry.label.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
+    const updateSelectAll = () => {
+      const keys = visibleValues().map(([key]) => key);
+      const count = keys.filter(key => selected.has(key)).length;
+      selectAll.disabled = !keys.length;
+      selectAll.checked = Boolean(keys.length && count === keys.length);
+      selectAll.indeterminate = count > 0 && count < keys.length;
+    };
+    const applySelection = () => {
+      state.enabled = true;
+      if (selected.size) state.rules.set(index, { selected: new Set(selected) });
+      else state.rules.delete(index);
+      anchor.setAttribute('aria-pressed', String(selected.size > 0));
+      const rows = localSortedRows(record, resultRows(record));
+      if (current()?.id === record.id) {
+        for (const element of $('grid').querySelectorAll('tbody tr[data-result-row-index]')) {
+          const row = rows[Number(element.dataset.resultRowIndex)];
+          if (row) element.hidden = !localFilterVisible(record, row);
+        }
+        renderLocalFilterToolbar(record, rows, resultLayout(record));
+      }
+      const matches = rows.filter(row => localFilterVisible(record, row)).length;
+      $('result-local-filter-summary').textContent = selected.size
+        ? `Number of matches ${matches}` : 'Select a checkbox to filter rows';
+      updateSelectAll();
+    };
     const renderValues = () => {
       const fragment = document.createDocumentFragment();
-      for (const [key, label] of values) {
+      for (const [key, entry] of visibleValues()) {
         const item = document.createElement('label'), checkbox = document.createElement('input');
-        checkbox.type = 'checkbox'; checkbox.checked = !excluded.has(key);
-        checkbox.setAttribute('aria-label', 'Include ' + label);
-        checkbox.onchange = () => checkbox.checked ? excluded.delete(key) : excluded.add(key);
-        const value = document.createElement('span'); value.textContent = label;
-        item.append(checkbox, value); fragment.append(item);
+        checkbox.type = 'checkbox'; checkbox.checked = selected.has(key);
+        checkbox.setAttribute('aria-label', 'Include ' + entry.label);
+        checkbox.onchange = () => {
+          if (checkbox.checked) selected.add(key);
+          else selected.delete(key);
+          applySelection();
+        };
+        const value = document.createElement('span');
+        value.className = 'result-local-filter-value';
+        value.textContent = entry.label;
+        const count = document.createElement('span');
+        count.className = 'result-local-filter-count';
+        count.textContent = String(entry.count);
+        item.append(checkbox, value, count); fragment.append(item);
       }
       list.replaceChildren(fragment);
+      updateSelectAll();
+    };
+    $('result-local-filter-title').textContent = `Local Filter For '${record.result.columns[index]}'`;
+    search.value = '';
+    search.oninput = renderValues;
+    selectAll.onchange = () => {
+      for (const [key] of visibleValues()) {
+        if (selectAll.checked) selected.add(key);
+        else selected.delete(key);
+      }
+      applySelection(); renderValues();
     };
     renderValues();
-    $('result-local-filter-title').textContent = record.result.columns[index];
-    const search = $('result-local-filter-search');
-    search.value = rule?.search || '';
-    $('result-local-filter-select-all').onclick = () => { excluded.clear(); renderValues(); };
-    $('result-local-filter-deselect-all').onclick = () => {
-      for (const key of values.keys()) excluded.add(key);
-      renderValues();
-    };
-    $('result-local-filter-apply').onclick = () => {
-      const phrase = search.value.trim();
-      if (phrase || excluded.size) state.rules.set(index, { search: phrase, excluded });
-      else state.rules.delete(index);
-      closeLocalFilterPopup(); render();
-    };
-    $('result-local-filter-clear').onclick = () => {
-      state.rules.delete(index); closeLocalFilterPopup(); render();
-    };
-    $('result-local-filter-clear-all').onclick = () => {
-      state.rules.clear(); closeLocalFilterPopup(); render();
-    };
-    $('result-local-filter-cancel').onclick = () => closeLocalFilterPopup(true);
+    $('result-local-filter-summary').textContent = selected.size
+      ? `Number of matches ${resultRows(record).filter(row => localFilterVisible(record, row)).length}`
+      : 'Select a checkbox to filter rows';
     const popup = $('result-local-filter-popup'), rect = anchor.getBoundingClientRect();
     localFilterPopup = { id: record.id, index, anchor };
     popup.hidden = false;
+    anchor.setAttribute('aria-expanded', 'true');
     popup.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 4)) + 'px';
-    popup.style.top = Math.max(4, Math.min(rect.bottom + 2, window.innerHeight - popup.offsetHeight - 4)) + 'px';
+    popup.style.top = Math.max(4, Math.min(rect.top - 2, window.innerHeight - popup.offsetHeight - 4)) + 'px';
     search.focus();
   }
 
@@ -3604,17 +3721,16 @@
     head.append(corner);
     const pins = new Map();
     const lastPinned = columns.filter(index => layout.pinned.has(index)).at(-1);
-    const numberWidth = enabled ? 104 : active.readOnly && (result.edit || result.relatedRows) ? 80 : 56;
-    if (columns.some(index => layout.pinned.has(index) || layout.widths[index])) {
-      let width = numberWidth;
-      corner.style.width = numberWidth + 'px';
-      for (const index of columns) {
-        if (layout.pinned.has(index)) pins.set(index, width);
-        width += columnWidth(layout, index);
-      }
-      table.classList.add('result-grid-sized');
-      table.style.width = width + 'px';
+    const lastRowNumber = rows.reduce((max, row) => Math.max(max, row.number || 0), 1);
+    const numberWidth = enabled ? 104 : 22 + String(lastRowNumber).length * 4;
+    let width = numberWidth;
+    corner.style.width = numberWidth + 'px';
+    for (const index of columns) {
+      if (layout.pinned.has(index)) pins.set(index, width);
+      width += columnWidth(layout, index);
     }
+    table.classList.add('result-grid-sized');
+    table.style.width = width + 'px';
     const pin = (cell, index) => {
       if (pins.has(index)) {
         cell.classList.add('result-pinned');
@@ -3651,18 +3767,19 @@
         th.append(button);
       }
       const localFilter = localFilterState(active);
-      if (localFilter.enabled) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'result-local-filter-icon';
-        button.setAttribute('aria-label', `Local Filter ${result.columns[index]}`);
-        button.setAttribute('aria-pressed', String(localFilter.rules.has(index)));
-        button.title = 'Filter loaded values in this column';
-        button.disabled = localFilterBlocked(active);
-        button.onclick = () => openLocalFilterPopup(active, index, button);
-        th.append(button);
-      }
-      if (table.classList.contains('result-grid-sized')) th.style.width = columnWidth(layout, index) + 'px';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'result-local-filter-icon';
+      button.setAttribute('aria-label', `Local Filter ${result.columns[index]}`);
+      button.setAttribute('aria-pressed', String(localFilter.rules.has(index)));
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', 'result-local-filter-popup');
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.title = 'Filter loaded values in this column';
+      button.disabled = localFilterBlocked(active);
+      button.onclick = () => openLocalFilterPopup(active, index, button);
+      th.append(button);
+      th.style.width = columnWidth(layout, index) + 'px';
       pin(th, index);
       head.append(th);
     }
@@ -4774,10 +4891,6 @@
   $('result-local-filter-popup').addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.preventDefault(); event.stopPropagation(); closeLocalFilterPopup(true);
-  });
-  $('result-local-filter-search').addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
-    event.preventDefault(); $('result-local-filter-apply').click();
   });
   $('result-cell-menu').addEventListener('keydown', event => {
     if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;

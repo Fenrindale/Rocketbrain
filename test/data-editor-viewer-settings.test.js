@@ -212,6 +212,32 @@ test('table pagination moves between all four Data Editor positions and keeps pa
     });
     await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
     await page.locator('#browse-pagination').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.getElementById('table-toolbar-find').disabled);
+    const gridWidth = await page.evaluate(() => {
+      const grid = document.getElementById('grid').getBoundingClientRect();
+      const table = document.querySelector('#grid table').getBoundingClientRect();
+      return { grid: grid.width, table: table.width, blank: grid.right - table.right };
+    });
+    assert.ok(gridWidth.table < gridWidth.grid && gridWidth.blank > 100,
+      'default columns leave editor space after the last column: ' + JSON.stringify(gridWidth));
+    await page.getByRole('button', { name: 'Find on Current Page' }).click();
+    await page.locator('#result-find-input').fill('one');
+    assert.match(await page.locator('#result-find-status').textContent(), /1 of 1 matches/);
+    await page.locator('#result-find-close').click();
+    await page.locator('#table-toolbar-local-filter').click();
+    await page.waitForFunction(() => document.getElementById('table-toolbar-local-filter').getAttribute('aria-pressed') === 'true');
+    assert.equal(await page.locator('#grid .result-local-filter-icon').count(), 2);
+    await page.locator('#table-toolbar-local-filter').click();
+    await page.locator('#table-toolbar-record').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'record');
+    assert.equal(await page.locator('#grid .result-record').count(), 1);
+    await page.locator('#table-toolbar-record').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#table-toolbar-geo').isDisabled(), true);
+    await page.locator('#table-toolbar-chart').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'chart');
+    await page.locator('#table-toolbar-chart').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
     const placement = () => page.evaluate(() => {
       const control = document.getElementById('browse-pagination');
       const rectangle = control.getBoundingClientRect();
@@ -319,6 +345,9 @@ test('table pagination moves between all four Data Editor positions and keeps pa
     await page.locator('#row-count-more').click();
     assert.deepEqual(await positionChoices(), ['Move This Paging To Right',
       'Move This Paging To Center', 'Move This Paging To Editor Toolbar']);
+    const leftMenu = await page.locator('#row-count-position-menu').boundingBox();
+    assert.ok(leftMenu && leftMenu.x >= 0 && leftMenu.x + leftMenu.width <= 900,
+      'the left paging menu stays inside the editor: ' + JSON.stringify(leftMenu));
     await page.getByRole('menuitem', { name: 'Move This Paging To Center' }).click();
     await page.waitForFunction(() => document.body.dataset.paginationPosition === 'gridBottom');
     assert.equal(values.get('dataEditor.paginationPosition'), 'gridBottom');

@@ -1,8 +1,35 @@
 {
-  "version": "0.305.12",
+  "version": "0.305.13",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source185Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-same-mariadb-paging-and-grid-controls-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.156.6",
+    "candidateExtensionVersion": "0.305.13",
+    "sourceChanges": [
+      "Expose compact result-table columns, the header local-filter funnel, and Find, Local Filter, Record View, Geo and Chart toolbar entries",
+      "Apply checked local-filter values immediately and retain them when Escape closes the popup",
+      "Keep the paging placement menu visible after moving the bar to the left"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 opened the disposable MariaDB 11.4.8 rocketbrain_fixture.rb_page_probe_01566 with 1250 rows using F4. Its bottom-center bar first showed 1-500 of 501+, counting showed 1250, All changed the bar to 1250 rows and removed page navigation, and Custom 120 restored 1-120 of 1250. On the same MariaDB table, checking id value 1 in the header funnel immediately left one row and a green funnel dot; Escape kept the selection and the paging total remained 1250. Record View opened a right-side panel with Record, Value, Aggregates, settings and close controls; the narrowed grid remained with its pager centered beneath it. Value showed row1, Aggregates showed ROWS=1, COUNT=1 and COLS=1, and X closed the panel and restored grid width. With id=1 filtered and a 120-row page, Chart plotted all 120 current-page rows in a bottom panel rather than the one locally visible row.",
+    "sourceTests": "The corrected 320px compact toolbar regression 1/1, focused results 50/50 and Data Editor viewer settings 5/5 passed; extension build and VSIX verification passed",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "095d3b5b1e2003b89897c7e32b3ae84ad9c12113a54f116c60bb80859a19d301",
+    "candidateInstallerSha256": "d51de4420046f3c65d6933a63345f6d5cbfacee1c62df162d5d9ddea57b59b46",
+    "candidateInstalledWorkbenchSha256": "d952523ef3166b0e144496adfc59ee89720b783b6665ef00b38492669356e244",
+    "candidateInstalledExtensionManifestSha256": "3134a5998fb6d266a52b967e9f94915e40ead0a51b36b903e2312f9d67fdc635",
+    "selectedInstalledGuiVerified": "The earlier isolated Desktop 0.156.6 installation opened the same disposable MariaDB 11.4.8 rocketbrain_fixture.rb_page_probe_01566 with 1250 rows using F4. Its bottom-center bar first showed 1-500 of 501+, clicking the total displayed 1250, All changed the bar to 1250 rows and removed page navigation, and Custom 120 restored 1-120 of 1250. The installed id header funnel checked value 1, immediately left one row with one match, and retained it after Escape. The original and installed id funnel outcomes were observed against the same MariaDB table. Visible Find and Local Filter toggle controls were clicked in the installed app. Record View replaced the grid across the result area, unlike the original side panel. Chart used 120 captured rows, matching the original current-page scope, but replaced the grid instead of opening a bottom panel. Geo was disabled for a nonspatial table. The moved-left paging more menu stayed visible and restored the center position. The corrected final2 package was installed at D:\\Rocketbrain-CodeOSS\\qa-install-01566-final2-20261208\\Rocketbrain.exe and launched at 1400x992, PID 238540. Physical F4 on the same saved disposable MariaDB table showed a compact 500-row grid and 1-500 of 501+; clicking the id header funnel and checking value 1 immediately left one row and Number of matches 1. Physical Escape closed the popup and retained that filter. Final2 All and Custom were not directly retested after the 320px toolbar fix.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The same MariaDB table now has paired evidence for selected paging inputs and the id header filter outcome, but this does not accept a complete P0 screen gate. Other columns, multiple selected values and error flows remain unpaired. Original Record View directly opened a right-side panel and retained the narrowed grid and pager; its Value and Aggregates tabs and X close were observed. Installed Record View replaced the grid, and equivalent tab and close outcomes are not accepted. Original Chart with id=1 local filter plotted the 120 current-page rows, matching installed 120 captured rows, but original Chart opened a bottom panel and installed Chart replaced the grid. Find search and select-all parity and original behavior above the Rocketbrain All limit of 4999 rows or 4 MiB remain unverified.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": ["docs/desktop-01566-candidate-20261208.md", "test/results.test.js", "test/data-editor-viewer-settings.test.js"]
+  },
   "source184Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-datagrip-row-count-paging-partial",

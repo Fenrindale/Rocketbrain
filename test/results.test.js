@@ -1125,12 +1125,14 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await grid.locator('th.result-pinned').count(), 1);
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Unpin All Columns' }).click();
+    const defaultWidth = await grid.locator('thead th').nth(2).evaluate(element => element.style.width);
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Fit Columns to Window' }).click();
-    assert.ok(Number.parseInt(await grid.locator('thead th').nth(2).evaluate(element => element.style.width)) >= 96);
+    const fittedWidth = await grid.locator('thead th').nth(2).evaluate(element => element.style.width);
+    assert.ok(Number.parseInt(fittedWidth) >= 96 && fittedWidth !== defaultWidth);
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Reset Columns Width' }).click();
-    assert.equal(await grid.locator('thead th').nth(2).evaluate(element => element.style.width), '');
+    assert.equal(await grid.locator('thead th').nth(2).evaluate(element => element.style.width), defaultWidth);
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Manage Columns' }).click();
     assert.equal(await dialog.isVisible(), true);
@@ -1226,6 +1228,15 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
     for (const mode of ['grid','record']) {
       await page.locator('#result-view').selectOption(mode);
+      if (mode === 'grid') {
+        const hit = await page.getByRole('button',{name:'Open related rows for row 1'}).evaluate(button => {
+          const rect = button.getBoundingClientRect();
+          const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return { clickable: target === button || button.contains(target),
+            button: rect.toJSON(), target: target?.outerHTML.slice(0, 120) };
+        });
+        assert.equal(hit.clickable, true, JSON.stringify(hit));
+      }
       await page.getByRole('button',{name:'Open related rows for row 1'}).click();
       await page.waitForFunction(value => window.__completed.filter(message => message.type==='openRelatedRows' && message.id===value.id).length >= value.count,
         {id,count:mode==='grid'?1:2});
@@ -2009,7 +2020,7 @@ test('actual result Webview renders database values as text and routes history/c
       message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'aardvark')), id);
   });
 
-  await t.test('local filter uses only loaded rows, retains conditions on toggle, and keeps staged edits visible', async () => {
+  await t.test('header funnel filters loaded values immediately, retains conditions on toggle, and keeps staged edits visible', async () => {
     const id = host.begin('SELECT id, label FROM local_demo', 'DB');
     host.finish(id, { columns: ['id', 'label'], rows: [[1, 'red'], [2, 'blue'], [3, 'red'], [4, null]],
       rowCount: 4, durationMs: 1 });
@@ -2019,15 +2030,31 @@ test('actual result Webview renders database values as text and routes history/c
     const sentBrowse = resultId => page.evaluate(value => window.__sent.filter(message =>
       message.id === value && message.type === 'browseTable').length, resultId);
     assert.equal(await visibleRows(), 4);
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Local Filter label' }).isVisible(), true,
+      'the header funnel is available before enabling the toolbar local filter');
     await page.getByRole('button', { name: 'Local Filter label' }).click();
-    await page.getByRole('checkbox', { name: 'Include blue' }).uncheck();
-    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    assert.equal(await page.getByRole('dialog', { name: "Local Filter For 'label'" }).isVisible(), true);
+    assert.equal(await page.getByRole('checkbox', { name: 'Include blue' }).isChecked(), false);
+    assert.equal(await page.locator('#result-local-filter-values label').filter({ hasText: 'red' })
+      .locator('.result-local-filter-count').textContent(), '2');
+    await page.getByRole('checkbox', { name: 'Include blue' }).check();
+    assert.equal(await visibleRows(), 1, 'selecting one value filters rows without Apply');
+    assert.equal(await page.getByRole('dialog', { name: "Local Filter For 'label'" }).isVisible(), true,
+      'the popup stays open after the selection');
+    assert.equal(await page.locator('#result-local-filter-summary').textContent(), 'Number of matches 1');
+    await page.getByRole('checkbox', { name: 'Include red' }).check();
     assert.equal(await visibleRows(), 3);
-    assert.match(await page.locator('#result-local-filter-status').textContent(), /3 of 4 loaded rows/);
+    await page.getByRole('checkbox', { name: 'Include blue' }).uncheck();
+    assert.equal(await visibleRows(), 2);
+    await page.getByRole('searchbox', { name: 'Search loaded values' }).fill('bl');
+    assert.equal(await page.locator('#result-local-filter-values label').count(), 1,
+      'Search narrows the displayed value choices');
+    assert.equal(await visibleRows(), 2, 'searching choices does not change the applied filter');
+    await page.getByRole('searchbox', { name: 'Search loaded values' }).press('Escape');
+    assert.equal(await page.locator('#result-local-filter-popup').isVisible(), false);
+    assert.equal(await visibleRows(), 2, 'Escape keeps the selected filter');
     await page.getByRole('button', { name: 'Local Filter id' }).click();
-    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('1');
-    await page.getByRole('searchbox', { name: 'Filter loaded values' }).press('Enter');
+    await page.getByRole('checkbox', { name: 'Include 1' }).check();
     assert.equal(await visibleRows(), 1, 'different columns combine on the loaded rows');
     assert.equal(await sentBrowse(id), 0, 'query results do not send a server filter request');
     await page.getByRole('button', { name: 'Enable Local Filter' }).click();
@@ -2035,7 +2062,10 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Enable Local Filter' }).click();
     assert.equal(await visibleRows(), 1, 'toggling the local filter retains both conditions');
     await page.getByRole('button', { name: 'Local Filter id' }).click();
-    await page.getByRole('button', { name: 'Clear All' }).click();
+    await page.getByRole('checkbox', { name: 'Include 1' }).uncheck();
+    await page.getByRole('dialog', { name: "Local Filter For 'id'" }).press('Escape');
+    await page.getByRole('button', { name: 'Local Filter label' }).click();
+    await page.getByRole('checkbox', { name: 'Include red' }).uncheck();
     assert.equal(await visibleRows(), 4);
 
     const tableId = host.begin('SELECT id, label FROM local_table', 'DB', { readOnly: false });
@@ -2048,10 +2078,8 @@ test('actual result Webview renders database values as text and routes history/c
         query, canEdit: true } });
     await lastPost;
     await page.getByRole('tab', { name: `Result ${tableId}`, exact: true }).click();
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
     await page.getByRole('button', { name: 'Local Filter label' }).click();
-    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('One');
-    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Include One' }).check();
     assert.equal(await visibleRows(), 1);
     await page.getByRole('button', { name: 'Edit row one column label' }).press('Enter');
     await page.locator('#cell-value').fill('Other');
@@ -2060,8 +2088,9 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await visibleRows(), 1, 'the edited row remains visible even when its draft does not match');
     assert.equal(await page.getByRole('button', { name: 'Local Filter label' }).isDisabled(), false);
     await page.getByRole('button', { name: 'Local Filter label' }).click();
-    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('No match');
-    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Search loaded values' }).fill('No match');
+    assert.equal(await page.locator('#result-local-filter-values label').count(), 0);
+    await page.getByRole('searchbox', { name: 'Search loaded values' }).press('Escape');
     assert.equal(await visibleRows(), 1, 'the staged row remains visible after changing the local filter');
     assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td').nth(2).textContent(), 'Other');
     await page.getByRole('button', { name: 'Preview Pending Changes' }).click();
