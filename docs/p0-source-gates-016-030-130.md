@@ -20,7 +20,7 @@ The reference gate text is in `docs/requirements-coverage-ledger-20261202-p0Scre
 
 | Gate | Status | Source finding | Evidence |
 | --- | --- | --- | --- |
-| entry | partial | JUnit/TestNG run results reveal a dedicated view and discovered tests support Run/Debug; the complete gutter, Project folder, Structure and widget entry matrix is unpaired. | `src/extension.js` `registerTestResultsView`; `src/java/test-results-vscode.js`; `test/java-test-results-view.test.js` |
+| entry | partial | JUnit/TestNG run results reveal a dedicated view and discovered tests support Run/Debug; the complete gutter, Project folder, Structure and widget entry matrix is unpaired. | `src/extension.js` `registerIndependentJavaTools`; `src/java/independent-tools-vscode.js` `registerTestResultsView`; `src/java/test-results-vscode.js`; `test/java-test-results-view.test.js` |
 | enablement | partial | Exact run/test IDs distinguish running, failed and stale sessions; every pre-discovery, ignored, stopped and stale-build branch is not covered. | `src/java/test-results-model.js` `createTestResultsStore`; `test/java-test-results-model.test.js` |
 | surface | partial | Split tree/console, filters, sort, Test History and assertion diff exist; coverage result presentation and complete Test Runner Settings are absent. | `src/java/test-results-vscode.js`; `test/java-test-results-view.test.js` |
 | inputCancel | partial | Selection, `F4`, diff, selected Debug and rerun are routed; automatic rerun, all scroll preferences and close/Stop parity remain. | `src/java/test-results-vscode.js`; `test/java-test-results-view.test.js` |
