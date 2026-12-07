@@ -28,10 +28,12 @@ function registerProjectImport(vscode, options) {
       (async root => ({ status: 'prepared', root })) } });
 }
 
-function fixture(t, files = ['pom.xml'], { conventionalSources = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-project-import-'));
+function fixture(t, files = ['pom.xml'], { conventionalSources = true, tempRoot = os.tmpdir() } = {}) {
+  // CI may expose its temporary directory through a junction. Import reviews
+  // intentionally return the physical path, so fixtures must use that path too.
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(tempRoot, 'rocketbrain-project-import-')));
   t.after(() => {
-    assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
+    assert.ok(path.resolve(root).startsWith(fs.realpathSync.native(os.tmpdir()) + path.sep));
     fs.rmSync(root, { recursive: true, force: true });
   });
   for (const file of files) fs.writeFileSync(path.join(root, file), file === 'pom.xml' ?
@@ -93,6 +95,20 @@ function fakeVscode(root, options = {}) {
     grantTrust() { vscode.workspace.isTrusted = true; for (const listener of trustListeners) listener(); },
     changeFolders() { for (const listener of folderListeners) listener(); } };
 }
+
+test('an aliased temporary folder yields the physical path used by import review', t => {
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-import-alias-')));
+  t.after(() => {
+    assert.ok(parent.startsWith(fs.realpathSync.native(os.tmpdir()) + path.sep));
+    fs.rmSync(parent, { recursive: true, force: true });
+  });
+  const physical = path.join(parent, 'physical'), alias = path.join(parent, 'alias');
+  fs.mkdirSync(physical);
+  fs.symlinkSync(physical, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const root = fixture(t, ['pom.xml'], { tempRoot: alias });
+  assert.equal(root, fs.realpathSync.native(root));
+  assert.equal(reviewProjectSelection(path.join(alias, path.basename(root))).root, root);
+});
 
 function pendingState() {
   const values = new Map();
