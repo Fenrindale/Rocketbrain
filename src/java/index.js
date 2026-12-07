@@ -26,6 +26,7 @@ const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat'
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
+const { createDefinitionTransportTrace } = require('./definition-transport-trace');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
@@ -47,6 +48,8 @@ const samePath = (left, right) => process.platform === 'win32'
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
+  const definitionTrace = process.env.ROCKETBRAIN_JAVA_DEFINITION_TRACE === '1'
+    ? createDefinitionTransportTrace(output, vscode.LogLevel.Trace) : undefined;
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
   const analysisStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   const sourceFallbackStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 28);
@@ -525,7 +528,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
-      const { LanguageClient, ErrorAction, CloseAction } = require('vscode-languageclient/node');
+      const { LanguageClient, ErrorAction, CloseAction, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
       }
@@ -537,6 +540,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const next = new LanguageClient('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         outputChannel: output,
+        ...(definitionTrace ? { traceOutputChannel: definitionTrace.traceOutputChannel } : {}),
         initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
         middleware: {
@@ -558,35 +562,45 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             return compact;
           },
           async provideDefinition(document, position, token, provide) {
-            reportDefinitionPhase('jdt-request');
-            const version = document.version;
-            if (sourceFallbackClient && sourceFallbackRecord && document.uri.scheme === 'file') {
-              try {
-                const sourceResult = await sourceFallbackClient.definition(document, position, token);
-                if (sourceResult && (!Array.isArray(sourceResult) || sourceResult.length)) {
-                  reportDefinitionPhase('source-index-result');
-                  return sourceResult;
-                }
-              } catch (error) { output.appendLine('Source-only Java definition: ' + error.message); }
-            }
-            const indexed = await readiness.wait(token);
-            if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
-                document.version !== version || !vscode.workspace.isTrusted) {
-              reportDefinitionPhase(!vscode.workspace.isTrusted ? 'unavailable' :
-                !indexed && !token.isCancellationRequested && client === next &&
-                !document.isClosed && document.version === version && vscode.workspace.isTrusted ?
-                'jdt-indexing-timeout' : 'jdt-request-abandoned',
-              !vscode.workspace.isTrusted ? 'workspace-untrusted' : undefined);
-              return;
-            }
+            const trace = definitionTrace?.begin(token);
             try {
-              const result = await provide(document, position, token);
-              reportDefinitionPhase(result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
-              return result;
-            } catch (error) {
-              reportDefinitionPhase('jdt-error');
-              throw error;
-            }
+              reportDefinitionPhase('jdt-request');
+              const version = document.version;
+              if (sourceFallbackClient && sourceFallbackRecord && document.uri.scheme === 'file') {
+                try {
+                  trace?.mark('source-index-await');
+                  const sourceResult = await sourceFallbackClient.definition(document, position, token);
+                  trace?.mark('source-index-returned');
+                  if (sourceResult && (!Array.isArray(sourceResult) || sourceResult.length)) {
+                    reportDefinitionPhase('source-index-result');
+                    return sourceResult;
+                  }
+                } catch (error) { output.appendLine('Source-only Java definition: ' + error.message); }
+              }
+              trace?.mark('readiness-await');
+              const indexed = await readiness.wait(token);
+              trace?.mark(indexed ? 'readiness-ready' : 'readiness-not-ready');
+              if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
+                  document.version !== version || !vscode.workspace.isTrusted) {
+                reportDefinitionPhase(!vscode.workspace.isTrusted ? 'unavailable' :
+                  !indexed && !token.isCancellationRequested && client === next &&
+                  !document.isClosed && document.version === version && vscode.workspace.isTrusted ?
+                  'jdt-indexing-timeout' : 'jdt-request-abandoned',
+                !vscode.workspace.isTrusted ? 'workspace-untrusted' : undefined);
+                return;
+              }
+              try {
+                trace?.mark('provider-await');
+                const result = await provide(document, position, token);
+                trace?.mark('provider-returned');
+                reportDefinitionPhase(result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
+                return result;
+              } catch (error) {
+                trace?.mark('provider-error');
+                reportDefinitionPhase('jdt-error');
+                throw error;
+              }
+            } finally { trace?.finish(); }
           },
           workspace:{willRenameFiles(event,next){
             // This exact folder change already includes approved JDT-equivalent text edits.
@@ -665,6 +679,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         projectAnalysis.progress(event);
       });
       await next.start();
+      if (definitionTrace) await next.setTrace(Trace.Messages).catch(() => {
+        output.appendLine('definition diagnostic protocol trace unavailable');
+      });
       await next.sendNotification('workspace/didChangeConfiguration', { settings });
       lastSettings=settings;
       if (restoreSavedFallback && usableSourceFallback && sourceFallbackRecord && !sourceFallbackClient &&
