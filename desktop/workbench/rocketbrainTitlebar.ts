@@ -1283,6 +1283,7 @@ class RocketbrainWorkbench {
 	private readonly javaTools: HTMLElement;
 	private readonly toolWindowRail: HTMLElement;
 	private readonly javaRightTools: HTMLElement;
+	private readonly homeRightTools: HTMLElement;
 	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
 	private readonly databaseBottomTools: HTMLElement;
@@ -1913,6 +1914,12 @@ class RocketbrainWorkbench {
 		this.javaRightTools.append(...this.javaSupplementaryActions
 			.filter(action => action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
+		this.homeRightTools = this.group('Home right tool windows',
+			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
+		this.homeRightTools.tabIndex = -1;
+		this.homeRightTools.append(this.button({ label: 'Notifications', icon: 'bell',
+			command: 'notifications.showList', compact: true }));
+		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		this.javaBottomTools.append(this.button(this.javaActions.find(action => action.label === 'Build')!),
 			...this.javaToolActions.slice(3).map(action => this.button(action)));
@@ -1939,6 +1946,7 @@ class RocketbrainWorkbench {
 		style.textContent = shellStyles;
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
+		this.root.append(this.homeRightTools);
 		this.titleBar?.append(header);
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
@@ -8346,7 +8354,15 @@ class RocketbrainWorkbench {
 		if (this.homeEditor) this.homeEditor.hidden = !visible;
 		if (this.databaseHomeEditor) this.databaseHomeEditor.hidden = !databaseVisible;
 		this.root.classList.toggle('rb-home-visible', visible);
+		this.root.classList.toggle('rb-home-default-layout', visible &&
+			this.layoutPreferences.get('java') !== 'custom');
 		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
+		this.syncHomeRightToolRail();
+	}
+
+	private syncHomeRightToolRail(): void {
+		this.homeRightTools.hidden = !this.root.classList.contains('rb-home-default-layout') ||
+			(this.toolWindowBarsHidden && !this.temporaryToolWindowBarsVisible);
 	}
 
 	private async openHomeNew(): Promise<void> {
@@ -9755,6 +9771,7 @@ class RocketbrainWorkbench {
 		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
 		this.javaRightTools.hidden = database || !hasProject ||
 			(this.toolWindowBarsHidden && !this.temporaryToolWindowBarsVisible);
+		this.syncHomeRightToolRail();
 		for (const element of [this.databaseNavigation, this.databaseTools, this.databaseBottomTools]) {
 			element.hidden = !database;
 		}
@@ -11418,6 +11435,7 @@ class RocketbrainWorkbench {
 			}
 			this.javaRightTools.hidden = this.currentMode() !== 'java' ||
 				!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+			this.syncHomeRightToolRail();
 			event.preventDefault();
 		};
 		const keyup = (event: KeyboardEvent) => {
@@ -11451,6 +11469,7 @@ class RocketbrainWorkbench {
 		}
 		this.javaRightTools.hidden = this.toolWindowBarsHidden || this.currentMode() !== 'java' ||
 			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+		this.syncHomeRightToolRail();
 		const focused = this.root.ownerDocument.activeElement;
 		if (focused && (this.toolWindowRail.contains(focused) || this.javaRightTools.contains(focused))) {
 			this.temporaryToolWindowBarFocus?.focus();
@@ -11466,6 +11485,7 @@ class RocketbrainWorkbench {
 		this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
 		this.javaRightTools.hidden = this.toolWindowBarsHidden || this.currentMode() === 'database' ||
 			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+		this.syncHomeRightToolRail();
 		try {
 			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsHidden.${this.currentMode()}`, String(this.toolWindowBarsHidden));
 			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsExplicit.${this.currentMode()}`, 'true');
@@ -11496,6 +11516,7 @@ class RocketbrainWorkbench {
 		}
 		this.javaRightTools.hidden = this.toolWindowBarsHidden || mode === 'database' ||
 			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+		this.syncHomeRightToolRail();
 	}
 
 	private hideActiveToolWindow(): void {
@@ -11630,6 +11651,10 @@ class RocketbrainWorkbench {
 
 	private rememberLayout(preference: LayoutPreference, mode = this.currentMode()): void {
 		this.layoutPreferences.set(mode, preference);
+		if (mode === 'java' && this.root.classList.contains('rb-home-visible')) {
+			this.root.classList.toggle('rb-home-default-layout', preference !== 'custom');
+			this.syncHomeRightToolRail();
+		}
 		if (preference === 'default') this.modeLayouts.delete(mode);
 		try {
 			this.layoutStorage?.setItem(`rocketbrain.workbench.layout.${mode}`, preference);

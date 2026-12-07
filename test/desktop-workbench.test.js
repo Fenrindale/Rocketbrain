@@ -10641,11 +10641,28 @@ test('Java Home divider stays in the observed position across window sizes and r
     const home = createWorkbench('intellij', false, 0, [], { workbenchWidth });
     await flush();
     assert.equal(home.homeSidebar.hidden, false);
+    const homeRight = home.root.querySelector('.rb-home-right-tools');
+    assert.equal(home.root.classList.contains('rb-home-default-layout'), true);
+    assert.equal(homeRight.hidden, false, 'default Home keeps the notification rail on the right');
+    assert.deepEqual(homeRight.children.map(button => button.attributes.get('aria-label')), ['Notifications']);
+    assert.equal(home.javaRightTools.hidden, true, 'project-only tools stay off the Home rail');
+    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 3),
+      ['Project', 'Structure', 'Commit']);
+    assert.ok(home.javaBottomTools.children.some(button => button.attributes.get('aria-label') === 'Terminal'));
     assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 625,
       `Home pane width at ${workbenchWidth}px`);
+    homeRight.children[0].click();
+    await flush();
+    assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'notifications.showList'));
+    await home.commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
+    assert.equal(homeRight.hidden, true, 'View hides both Home rails');
+    await home.commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
+    assert.equal(homeRight.hidden, false, 'View restores the Home right rail');
     home.updateContext('workspaceFolderCount', 1);
     assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 440,
       'opening a project restores its project tool window width');
+    assert.equal(homeRight.hidden, true, 'the Home-only rail leaves the project screen');
+    assert.equal(home.javaRightTools.hidden, false, 'project tools return to the project right rail');
   }
 
   const narrowHome = createWorkbench('intellij', false, 0, [], { workbenchWidth: 960 });
@@ -10663,8 +10680,14 @@ test('Java Home divider stays in the observed position across window sizes and r
   assert.equal(customized.partSizes.get('workbench.parts.sidebar').width, 510);
   customized.updateContext('workspaceFolderCount', 0);
   assert.equal(customized.homeSidebar.hidden, false);
+  assert.equal(customized.root.classList.contains('rb-home-default-layout'), false,
+    'a saved View layout keeps its own tool-window placement');
+  assert.equal(customized.root.querySelector('.rb-home-right-tools').hidden, true);
   assert.equal(customized.partSizes.get('workbench.parts.sidebar').width, 510,
     'Home honors a width saved through View customization');
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /rb-home-default-layout \.rb-home-editor\s*\{\s*padding-inline-end: 66px;/);
+  assert.match(css, /rb-home-default-layout \.rb-workbench-tool-rail > \.rb-workbench-tool-group[\s\S]*?not\(\[aria-label='Project'\]\):not\(\[aria-label='Terminal'\]\)/);
 });
 
 test('Home and File open the observed remote dialog, and configured SSH and WSL actions reach their backends', async () => {

@@ -468,6 +468,10 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-home-settings-footer {
+	right: 42px;
+}
+
 .monaco-workbench.rb-workbench .rb-home-editor {
 	display: flex;
 	align-items: center;
@@ -475,6 +479,10 @@
 	padding: 24px 24px 72px;
 	background: var(--vscode-editor-background);
 	color: var(--vscode-editor-foreground);
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-home-editor {
+	padding-inline-end: 66px;
 }
 
 .monaco-workbench.rb-workbench .rb-home-center {
@@ -932,6 +940,11 @@
 }
 
 .monaco-workbench.rb-workbench .rb-workbench-right-tools[hidden] {
+	display: none;
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-workbench-tool-rail > .rb-workbench-tool-group
+	.rb-workbench-button:not([aria-label='Project']):not([aria-label='Terminal']) {
 	display: none;
 }
 
