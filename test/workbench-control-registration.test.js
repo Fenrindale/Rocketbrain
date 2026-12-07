@@ -69,22 +69,20 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   assert.ok(!titlebar.includes('rocketbrain.editor.pushChanges'), 'remove the dead Push command target');
 });
 
-test('Workbench tool-window buttons resolve to view/container registrations, with separately owned pending views explicit', () => {
-  const pending = new Set(['rocketbrain.java.servicesTool', 'rocketbrain.agentSessions.view']);
+test('Workbench tool-window buttons resolve to view/container registrations', () => {
   const core = new Set(['outline', 'terminal', 'workbench.panel.markers.view', 'workbench.panel.output',
     'workbench.view.scm', 'workbench.view.debug', 'workbench.view.explorer']);
   const windows = controlWindows();
   const unresolved = windows.filter(item => !item.target || !(item.container
     ? containerIds.has(item.target) || core.has(item.target)
-    : viewIds.has(item.target) || core.has(item.target) || pending.has(item.target)));
+    : viewIds.has(item.target) || core.has(item.target)));
   assert.deepEqual(unresolved, [], 'a tool-window button must point to a contributed view or container');
   assert.ok(windows.some(item => item.label === 'Services' && item.target === 'rocketbrain.java.servicesTool'));
   assert.ok(windows.some(item => item.label === 'Services' && item.target === 'rocketbrain.dbServices'));
   assert.ok(windows.length >= 25, 'the test must inspect all Java and Database tool-window buttons');
 });
 
-test('Workbench view providers have manifest entries except the separately owned pending fixes', () => {
-  const pending = new Set(['rocketbrain.java.runTool', 'rocketbrain.java.servicesTool', 'rocketbrain.agentSessions.view']);
+test('Workbench view providers have manifest entries', () => {
   const providers = [];
   for (const file of sourceFiles(path.join(root, 'src'))) {
     const source = fs.readFileSync(file, 'utf8');
@@ -99,6 +97,6 @@ test('Workbench view providers have manifest entries except the separately owned
       if (id?.startsWith('rocketbrain.')) providers.push({ id, file: path.relative(root, file) });
     }
   }
-  assert.ok(providers.length >= 28, 'the test must enumerate actual view providers');
-  assert.deepEqual(providers.filter(item => !viewIds.has(item.id) && !pending.has(item.id)), []);
+  assert.ok(providers.length >= 27, 'the test must enumerate actual view providers');
+  assert.deepEqual(providers.filter(item => !viewIds.has(item.id)), []);
 });

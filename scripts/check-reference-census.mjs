@@ -6,6 +6,8 @@ import { checkDatagrip75FlowMap } from './build-datagrip-75-flow-map-158.mjs';
 import { checkDatagrip35AcceptanceBacklog } from './build-datagrip-35-acceptance-backlog-158.mjs';
 import { checkIdea124FlowMap } from './build-idea-124-flow-map-151.mjs';
 import { checkIdea124AcceptanceContracts } from './build-idea-124-acceptance-contracts-152.mjs';
+import './check-idea-124-source-coverage-152.mjs';
+import './build-datagrip-35-source-audit-153.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = name => JSON.parse(readFileSync(path.join(root, 'docs', name), 'utf8'));

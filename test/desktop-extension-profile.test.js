@@ -75,7 +75,11 @@ test('Desktop projection removes exclusive extension contributions and leaves or
         ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);
       assert.deepEqual(original.contributes.views[id].map(view => view.id),
         ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);
-    } else assert.equal(original.contributes.views[id], undefined);
+    } else {
+      assert.deepEqual(contributions.views[id].map(view => view.id), ['rocketbrain.java.servicesTool']);
+      assert.deepEqual(original.contributes.views[id].map(view => view.id), ['rocketbrain.java.servicesTool']);
+      assert.equal(original.contributes.views[id][0].when, 'rocketbrain.workspaceMode != datagrip');
+    }
   }
   assert.ok(!contributions.viewsContainers.panel.some(item => item.id === 'rocketbrain-agent-sessions'));
   assert.equal(contributions.views['rocketbrain-agent-sessions'], undefined);
@@ -115,6 +119,7 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   const expectedViews = structuredClone(manifest.contributes.views);
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
   delete expectedViews['rocketbrain-java-run'];
+  delete expectedViews['rocketbrain-java-services'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,
     ...sharedViews } = contributes.views;
   assert.ok(run && services);

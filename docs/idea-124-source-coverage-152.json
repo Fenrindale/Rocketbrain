@@ -18,7 +18,7 @@
       "route": "View > Tool Windows > Services in Java mode",
       "missingLink": "contributes.views has no rocketbrain.java.servicesTool despite a registered provider and native button",
       "observedAtSourceSnapshot": "b5eae1f557dcd80ad30227cc67ff160d1528e12b",
-      "afterSourceFix": "pending-source-recheck",
+      "afterSourceFix": "base-and-desktop-view-contract-passed",
       "installedCheck": "pending",
       "evidence": [
         "package.json",
@@ -276,7 +276,7 @@
       "routeProbe": [
         "using-services-tool-window"
       ],
-      "gap": "Java Services has a provider and native tool-window button, but package.json does not contribute rocketbrain.java.servicesTool as a view; the installed route is unverified.",
+      "gap": "The source snapshot lacked the base Java Services view declaration. The current base and desktop view contract passes; original and installed tool-window behavior remains unverified.",
       "originalAppObserved": false,
       "rocketbrainInstalledObserved": false,
       "pairedAccepted": false
