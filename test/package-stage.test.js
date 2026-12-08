@@ -97,3 +97,47 @@ test('VSIX staging refuses paths outside its payload allowlist and cleanup owner
   assert.throws(() => removeVsixStage(fixture, os.tmpdir()), /Refusing to remove/);
   assert.equal(fs.readFileSync(path.join(fixture, 'keep.txt'), 'utf8'), 'keep');
 });
+
+test('VSIX staging rejects a regular payload reached through a private or external junction', (t) => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-stage-fixture-'));
+  const links = [];
+  t.after(() => {
+    for (const link of links) fs.unlinkSync(link);
+    assert.equal(path.dirname(fs.realpathSync(fixture)), fs.realpathSync(os.tmpdir()));
+    fs.rmSync(fixture, { recursive: true });
+  });
+  const source = path.join(fixture, 'source');
+  const stagingBase = path.join(fixture, 'staging');
+  const privateDir = path.join(source, '_local', 'debug');
+  const externalDir = path.join(fixture, 'external');
+  fs.mkdirSync(path.join(source, 'dist'), { recursive: true });
+  fs.mkdirSync(privateDir, { recursive: true });
+  fs.mkdirSync(externalDir);
+  fs.mkdirSync(stagingBase);
+  fs.writeFileSync(path.join(source, '.vscodeignore'), '**/*\n!dist/**\n');
+  fs.writeFileSync(path.join(privateDir, 'LocalValueInspection.java'), 'private sentinel');
+  fs.writeFileSync(path.join(externalDir, 'TaskTrace.java'), 'external sentinel');
+  const junctionType = process.platform === 'win32' ? 'junction' : 'dir';
+  try {
+    const privateLink = path.join(source, 'dist', 'java-debug');
+    fs.symlinkSync(privateDir, privateLink, junctionType);
+    links.push(privateLink);
+    const externalLink = path.join(source, 'dist', 'java-async');
+    fs.symlinkSync(externalDir, externalLink, junctionType);
+    links.push(externalLink);
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) {
+      t.skip(`Directory links are unavailable: ${error.code}`);
+      return;
+    }
+    throw error;
+  }
+
+  assert.throws(() => stageVsixPayload(source, ['dist/java-debug/LocalValueInspection.java'], stagingBase),
+    /resolves into private _local data/);
+  assert.throws(() => stageVsixPayload(source, ['dist/java-async/TaskTrace.java'], stagingBase),
+    /resolves outside the source tree/);
+  assert.deepEqual(fs.readdirSync(stagingBase), []);
+  assert.equal(fs.readFileSync(path.join(privateDir, 'LocalValueInspection.java'), 'utf8'), 'private sentinel');
+  assert.equal(fs.readFileSync(path.join(externalDir, 'TaskTrace.java'), 'utf8'), 'external sentinel');
+});

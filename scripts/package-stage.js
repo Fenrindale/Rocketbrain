@@ -25,6 +25,7 @@ function removeVsixStage(stage, stagingBase = os.tmpdir()) {
 }
 
 function stageVsixPayload(sourceRoot, payloads, stagingBase = os.tmpdir()) {
+  const resolvedRoot = fs.realpathSync(sourceRoot);
   const stage = fs.mkdtempSync(path.join(stagingBase, STAGE_PREFIX));
   try {
     const ignore = path.join(sourceRoot, '.vscodeignore');
@@ -32,11 +33,22 @@ function stageVsixPayload(sourceRoot, payloads, stagingBase = os.tmpdir()) {
     fs.copyFileSync(ignore, path.join(stage, '.vscodeignore'), fs.constants.COPYFILE_EXCL);
     for (const name of payloads) {
       const parts = relativePayloadPath(name);
+      if (parts.some((part) => part.toLowerCase() === '_local')) {
+        throw new Error(`VSIX payload points into private _local data: ${name}`);
+      }
       const source = path.join(sourceRoot, ...parts);
       if (!fs.lstatSync(source).isFile()) throw new Error(`VSIX payload is not a regular file: ${name}`);
+      const resolvedSource = fs.realpathSync(source);
+      const relativeSource = path.relative(resolvedRoot, resolvedSource);
+      if (relativeSource === '..' || relativeSource.startsWith(`..${path.sep}`) || path.isAbsolute(relativeSource)) {
+        throw new Error(`VSIX payload resolves outside the source tree: ${name}`);
+      }
+      if (relativeSource.split(path.sep).some((part) => part.toLowerCase() === '_local')) {
+        throw new Error(`VSIX payload resolves into private _local data: ${name}`);
+      }
       const target = path.join(stage, ...parts);
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+      fs.copyFileSync(resolvedSource, target, fs.constants.COPYFILE_EXCL);
     }
     return stage;
   } catch (error) {
