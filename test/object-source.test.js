@@ -127,6 +127,7 @@ test('retained routine usages require the same live definition before and after 
 
 test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
   const providers = new Map(), events = {};
+  const languageSelections = [];
   const noop = () => ({ dispose() {} });
   class Emitter {
     listeners = new Set();
@@ -134,24 +135,32 @@ test('managed SQL definitions use their own profile source and invalidate after 
     fire(value) { for (const listener of this.listeners) listener(value); }
     dispose() {}
   }
-  const uri = (scheme, path) => ({ scheme, path, toString: () => scheme + ':' + path });
+  const uri = (scheme, path, query) => ({ scheme, path, query,
+    toString: () => scheme + ':' + path + (query ? '?' + query : '') });
   const vscode = {
-    EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path) },
+    EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path, value.query) },
     Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
     Location: class { constructor(value, range) { Object.assign(this, { uri: value, range }); } },
-    window: {}, commands: { registerCommand: noop }, languages: { registerReferenceProvider: noop },
+    window: {}, commands: { registerCommand: noop }, languages: { registerReferenceProvider: noop,
+      async setTextDocumentLanguage(document, languageId) {
+        languageSelections.push(languageId);
+        document.languageId = languageId;
+        return document;
+      } },
     workspace: { isTrusted: true, onDidCloseTextDocument: noop,
       registerTextDocumentContentProvider(scheme, provider) { providers.set(scheme, provider); return noop(); },
       async openTextDocument(target) {
         const source = providers.get(target.scheme).provideTextDocumentContent(target);
-        return { uri: target, getText: () => source, positionAt(offset) {
+        return { uri: target, languageId: 'plaintext', getText: () => source, positionAt(offset) {
           const lines = source.slice(0, offset).split('\n');
           return { line: lines.length - 1, character: lines.at(-1).length };
         } };
       } }
   };
   events.database = new Emitter(); events.profiles = new Emitter(); events.mode = new Emitter();
-  const alive = { first: true, second: true }, sources = {
+  const alive = { first: true, second: true }, labels = {
+    first: 'RB Maria Page 01566', second: 'RB Maria Page 01566'
+  }, sources = {
     first: 'CREATE TABLE `app`.`people` (`id` bigint)',
     second: 'CREATE TABLE `app`.`people` (`id` int)'
   };
@@ -170,7 +179,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
         return { rows: [['people', source]], columns: ['Table', 'Create Table'] };
       };
       return { result: await action({ query, assertActive() { assert(alive[key]); } }),
-        sourceKey: 'profile:' + key, sourceAlive: () => alive[key] };
+        sourceKey: 'profile:' + key, sourceLabel: labels[key], sourceAlive: () => alive[key] };
     }
   };
   const app = registerObjectSources(vscode, { database });
@@ -179,15 +188,33 @@ test('managed SQL definitions use their own profile source and invalidate after 
     const first = await app.definitionForManagedConsole({ key: 'first' }, { object });
     const second = await app.definitionForManagedConsole({ key: 'second' }, { object });
     assert.notEqual(first.uri.toString(), second.uri.toString());
-    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), sources.first);
-    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), sources.second);
+    assert.equal(first.uri.path, '/Database/RB Maria Page 01566/app/tables/people (DDL) [RB Maria Page 01566]');
+    assert.equal(second.uri.path, first.uri.path);
+    assert.match(first.uri.query, /^id=[0-9a-f-]{36}$/);
+    assert.deepEqual(languageSelections, ['sql', 'sql']);
+    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
+      '-- auto-generated definition\n' + sources.first);
+    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
+      '-- auto-generated definition\n' + sources.second);
+    assert.deepEqual(first.range.start, { line: 1, character: sources.first.indexOf('`people`') });
+    assert.deepEqual(first.range.end, { line: 1, character: sources.first.indexOf('`people`') + '`people`'.length });
     assert.equal(globalReads, 0);
+    labels.first = 'Renamed Maria';
+    const renamed = await app.definitionForManagedConsole({ key: 'first' }, { object });
+    assert.notEqual(renamed.uri.toString(), first.uri.toString(),
+      'the same live session must not reuse the old tab title after a profile rename');
+    assert.equal(renamed.uri.path, '/Database/Renamed Maria/app/tables/people (DDL) [Renamed Maria]');
+    assert.equal(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri),
+      '-- auto-generated definition\n' + sources.first);
     events.database.fire({ mysql: false, epoch: 2 });
-    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), sources.first);
+    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
+      '-- auto-generated definition\n' + sources.first);
     alive.first = false;
     events.profiles.fire();
     assert.match(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), /no longer available/);
-    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), sources.second);
+    assert.match(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri), /no longer available/);
+    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
+      '-- auto-generated definition\n' + sources.second);
     alive.second = false;
     events.mode.fire();
     assert.match(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), /no longer available/);
