@@ -2,6 +2,15 @@
 interface SqlConsoleToolbarOptions {
 	root: HTMLElement;
 	window: Window;
+	styles: string;
+	openParametersWindow(bounds: { width: number; height: number }): Promise<{
+		container: HTMLElement;
+		window: Window;
+		whenStylesHaveLoaded: Promise<void>;
+		onBeforeUnload(listener: (event: { veto(reason: string): void }) => void): { dispose(): void };
+		onUnload(listener: () => void): { dispose(): void };
+		dispose(): void;
+	}>;
 	editorPart: HTMLElement | undefined;
 	mode(): string;
 	context(key: string): unknown;
@@ -283,6 +292,42 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			return false;
 		}
 		const previous = root.ownerDocument.activeElement as HTMLElement | null;
+		let cancelledWhileOpening = false;
+		let reviewCancelled = false;
+		const cancelReview = async () => {
+			if (reviewCancelled) return;
+			reviewCancelled = true;
+			try { await options.execute('rocketbrain.sql.cancelParameters', { reviewId: review.reviewId }); }
+			catch (error) { options.error(error); }
+		};
+		const cancelOpening = () => { cancelledWhileOpening = true; void cancelReview(); };
+		closeParametersDialog = cancelOpening;
+		let auxiliary: Awaited<ReturnType<typeof options.openParametersWindow>>;
+		try {
+			const availableHeight = window.screen?.availHeight ?? window.innerHeight;
+			auxiliary = await options.openParametersWindow({ width: 440,
+				height: Math.min(Math.max(134, 108 + review.rows.length * 26), 520, Math.max(134, availableHeight - 32)) });
+		} catch (error) {
+			if (closeParametersDialog === cancelOpening) closeParametersDialog = undefined;
+			await cancelReview();
+			throw error;
+		}
+		if (cancelledWhileOpening || options.activeResource()?.toString() !== resourceKey ||
+			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) {
+			auxiliary.dispose();
+			if (closeParametersDialog === cancelOpening) closeParametersDialog = undefined;
+			await cancelReview();
+			return false;
+		}
+		const previousInert = root.inert;
+		const blocker = element('div', 'rb-sql-parameters-main-blocker');
+		blocker.setAttribute('aria-hidden', 'true');
+		root.append(blocker);
+		root.inert = true;
+		auxiliary.container.classList.add('monaco-workbench', 'rb-workbench', 'rb-sql-parameters-window');
+		const style = element('style', 'rb-workbench-style');
+		style.textContent = options.styles;
+		auxiliary.container.append(style);
 		const backdrop = element('div', 'rb-sql-parameters-backdrop');
 		const dialog = element('div', 'rb-sql-parameters-dialog');
 		dialog.setAttribute('role', 'dialog');
@@ -338,24 +383,29 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		ok.type = 'button'; ok.textContent = executeOnConfirm ? 'Execute' : 'OK'; footer.append(status, ok);
 		const dismiss = executeOnConfirm ? element<HTMLButtonElement>('button', 'rb-sql-parameters-dismiss') : undefined;
 		if (dismiss) { dismiss.type = 'button'; dismiss.textContent = 'Close'; footer.append(dismiss); }
-		dialog.append(header, list, footer); backdrop.append(dialog); root.append(backdrop);
+		dialog.append(header, list, footer); backdrop.append(dialog); auxiliary.container.append(backdrop);
 		return new Promise<boolean>(resolve => {
-			let completed = false, busy = false;
+			let completed = false, busy = false, windowUnloaded = false;
+			let beforeUnloadListener: { dispose(): void } | undefined;
+			let unloadListener: { dispose(): void } | undefined;
 			const finish = (accepted: boolean) => {
 				if (completed) return;
-				completed = true; backdrop.remove();
-				root.ownerDocument.removeEventListener('keydown', onKey, true);
+				completed = true;
+				auxiliary.window.removeEventListener('keydown', onKey, true);
+				beforeUnloadListener?.dispose(); unloadListener?.dispose();
+				backdrop.remove(); style.remove();
+				root.inert = previousInert; blocker.remove();
 				if (closeParametersDialog === cancel) closeParametersDialog = undefined;
+				if (!windowUnloaded) auxiliary.dispose();
 				if (previous?.isConnected) previous.focus();
 				resolve(accepted);
 			};
 			const cancel = () => {
 				if (completed || busy) return;
-				void options.execute('rocketbrain.sql.cancelParameters', { reviewId: review.reviewId })
-					.catch(options.error).finally(() => finish(false));
+				void cancelReview().finally(() => finish(false));
 			};
 			const onKey = (event: KeyboardEvent) => {
-				if (!backdrop.isConnected || activeEdit) return;
+				if (completed || activeEdit) return;
 				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
 				if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); event.stopPropagation(); ok.click(); }
 			};
@@ -380,9 +430,16 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 					busy = false; ok.disabled = false;
 				});
 			});
-			root.ownerDocument.addEventListener('keydown', onKey, true);
+			beforeUnloadListener = auxiliary.onBeforeUnload(event => {
+				if (busy) event.veto('The parameter value is being confirmed. Wait for it to finish.');
+			});
+			unloadListener = auxiliary.onUnload(() => { windowUnloaded = true; if (!busy) cancel(); });
+			auxiliary.window.addEventListener('keydown', onKey, true);
 			closeParametersDialog = cancel;
-			dialog.focus();
+			void auxiliary.whenStylesHaveLoaded.then(() => {
+				if (completed) return;
+				auxiliary.window.focus(); dialog.focus();
+			}).catch(error => { options.error(error); cancel(); });
 		});
 	};
 	const openExplainMenu = (opener: HTMLButtonElement): void => {

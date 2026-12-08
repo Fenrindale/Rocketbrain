@@ -466,11 +466,13 @@ test('managed console editor-title actions yield to the local row while ordinary
   }
 });
 
-test('managed SQL Parameters overlay confirms values and uses Execute or Close for a later run', async () => {
-  const calls = [];
+test('managed SQL Parameters auxiliary window confirms values and uses Execute or Close for a later run', async () => {
+  const calls = [], errors = [];
+  let failOpen = false;
   let savedValue = '<null>';
   const resource = { toString: () => 'console-parameters' };
-  const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource }, externalCommands: {
+  const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource },
+    failAuxiliaryOpen: () => failOpen, onNotificationError: error => errors.push(error), externalCommands: {
     'rocketbrain.sql.inspectParameters': request => {
       calls.push(['inspect', request]);
       return { reviewId: 'review-1', rows: [{ key: 'rb_probe_param', name: 'rb_probe_param',
@@ -490,34 +492,44 @@ test('managed SQL Parameters overlay confirms values and uses Execute or Close f
   workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
   workbench.updateContext('rocketbrain.sqlToolbarRunnable', true);
   const toolbar = row.children[0];
+  const latest = () => workbench.auxiliaryWindows.at(-1);
+  const backdrop = () => latest()?.container.querySelector('.rb-sql-parameters-backdrop');
   toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
   await flush();
-  const dialog = workbench.root.querySelector('.rb-sql-parameters-backdrop')?.children[0];
+  const dialog = backdrop()?.children[0];
   assert.equal(dialog?.getAttribute('aria-label'), 'Parameters');
-  assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,
-    /\.rb-sql-parameters-dialog \{[^}]*width: min\(440px, 100%\)/u);
+  assert.deepEqual(JSON.parse(JSON.stringify(latest().options.bounds)), { width: 440, height: 134 });
+  assert.equal(latest().options.frameless, true);
+  assert.equal(latest().options.notResizable, true);
+  assert.equal(workbench.root.inert, true);
+  assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
+  assert.ok(workbench.root.querySelector('.rb-sql-parameters-main-blocker'));
+  assert.match(latest().container.querySelector('.rb-workbench-style').textContent,
+    /\.rb-sql-parameters-window \.rb-sql-parameters-dialog \{[^}]*height: 100%/u);
   const fields = dialog.children[1].children[0].children;
   assert.deepEqual(fields.map(child => child.textContent), ['rb_probe_param', 'SELECT', '<null>']);
   fields[2].click();
   const input = fields[2].children[0]; input.value = 'safe probe';
   dialog.children[2].children[1].click();
   await flush();
-  assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
+  assert.equal(backdrop(), undefined);
+  assert.equal(Boolean(workbench.root.inert), false);
+  assert.equal(workbench.root.querySelector('.rb-sql-parameters-main-blocker'), undefined);
   assert.deepEqual(calls.map(item => item[0]), ['inspect', 'set', 'confirm']);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1][1])),
     { reviewId: 'review-1', key: 'rb_probe_param', value: 'safe probe' });
   assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'), false);
   toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
   await flush();
-  workbench.root.querySelector('.rb-sql-parameters-backdrop').children[0].children[0].children[1].click();
+  backdrop().children[0].children[0].children[1].click();
   await flush();
-  assert.equal(workbench.root.querySelector('.rb-sql-parameters-backdrop'), undefined);
+  assert.equal(backdrop(), undefined);
   assert.equal(calls.at(-1)[0], 'cancel');
 
   const executeRequest = { resource, sql: 'SELECT :rb_probe_param;', purpose: 'execute' };
   const firstExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
   await flush();
-  const executionDialog = workbench.root.querySelector('.rb-sql-parameters-backdrop')?.children[0];
+  const executionDialog = backdrop()?.children[0];
   assert.equal(executionDialog?.children[1].children[0].children[2].textContent, 'safe probe');
   assert.deepEqual(executionDialog.children[2].children.slice(1).map(child => child.textContent),
     ['Execute', 'Close']);
@@ -527,11 +539,36 @@ test('managed SQL Parameters overlay confirms values and uses Execute or Close f
 
   const secondExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
   await flush();
-  workbench.root.querySelector('.rb-sql-parameters-backdrop').children[0].children[2].children[1].click();
+  backdrop().children[0].children[2].children[1].click();
   assert.equal(await secondExecute, true, 'Execute confirms the reviewed value');
   assert.equal(calls.filter(item => item[0] === 'confirm').length, 2);
   assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.runQuery'), false,
     'the dialog returns consent to the query runner instead of launching a second query');
+
+  toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
+  await flush();
+  latest().window.sendKey({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(backdrop(), undefined);
+  assert.equal(calls.at(-1)[0], 'cancel');
+  assert.equal(Boolean(workbench.root.inert), false);
+
+  toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
+  await flush();
+  latest().closeByUser();
+  await flush();
+  assert.equal(backdrop(), undefined);
+  assert.equal(calls.at(-1)[0], 'cancel');
+  assert.equal(Boolean(workbench.root.inert), false);
+
+  const opened = workbench.auxiliaryWindows.length;
+  failOpen = true;
+  toolbar.children.find(child => child.getAttribute?.('aria-label') === 'View Parameters').click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, opened);
+  assert.equal(workbench.root.querySelector('.rb-sql-parameters-main-blocker'), undefined);
+  assert.equal(calls.at(-1)[0], 'cancel');
+  assert.match(String(errors[0]), /Auxiliary window unavailable/u);
 });
 
 test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {

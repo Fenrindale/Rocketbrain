@@ -8611,6 +8611,11 @@ class RocketbrainWorkbench {
 		this.sqlConsoleToolbarController = createSqlConsoleToolbar({
 			root: this.root,
 			window,
+			styles: shellStyles,
+			openParametersWindow: bounds => this.auxiliaryWindows.open({
+				bounds, compact: true, frameless: true, nativeTitlebar: false,
+				disableFullscreen: true, disableMaximize: true, notResizable: true,
+			}),
 			editorPart: this.layout.getContainer(window, Parts.EDITOR_PART) ?? undefined,
 			mode: () => this.currentMode(),
 			context: key => this.context.getContextKeyValue(key),
