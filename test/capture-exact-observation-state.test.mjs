@@ -79,3 +79,12 @@ test('Control hover capture request validates without screen capture', { skip: !
   assert.equal(JSON.parse(hover.stdout).capturePerformed, false);
   assert.equal(hover.captureExists, false);
 });
+
+test('continuous Control hover and click capture request validates without screen capture',
+  { skip: !windows }, () => {
+    const result = run(data => { data.action = { kind: 'controlHoverClick',
+      intent: 'open method declaration', screenX: 200, screenY: 240,
+      modifiers: ['Control'], hoverMillis: 700 }; }, ['-ValidateOnly']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.captureExists, false);
+  });

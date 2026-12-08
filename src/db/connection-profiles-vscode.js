@@ -289,7 +289,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
  const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
- const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
+ const editors=new Map(),dialogSessions=new Map(),dialogAutoConsoles=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const firebirdConsoles=new Map(),clickhouseConsoles=new Map(),dynamoDbLocalConsoles=new Map();
  const clickhouseNavigationBindings=new Map();
  const clickhouseProjectionDocuments=new Map(),clickhouseProjectionScheme='rocketbrain-clickhouse-projection';
@@ -643,16 +643,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     finally{cancellation.dispose();}
   });
  });
- command('rocketbrain.connections.homeState',()=>{
+ function savedSourceCount(){
   if(closed)throw Error('Connection management is closed.');
   let jdbcProfiles=[],customJdbcSources=[];
   try{jdbcProfiles=jdbc?.dialogAdapter?.list()||[];
    customJdbcSources=jdbc?.dialogSourceAdapter?.list()||[];
   }catch{ /* The untrusted home still shows the provider menu. */ }
-  return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||customJdbcSources.length>0||Boolean(sqliteAdapter?.list().length)||
-   Boolean(duckDbAdapter?.list().length)||
-   sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0||
-    hsqldbAdapter.list().length>0||derbyAdapter.list().length>0||cockroachAdapter.list().length>0||firebirdAdapter.list().length>0||clickhouseAdapter.list().length>0||dynamoDbLocalAdapter.list().length>0,
+  return manager.list().length+jdbcProfiles.length+customJdbcSources.length+(sqliteAdapter?.list().length||0)+
+   (duckDbAdapter?.list().length||0)+sqlServerAdapter.list().length+oracleAdapter.list().length+h2Adapter.list().length+
+   hsqldbAdapter.list().length+derbyAdapter.list().length+cockroachAdapter.list().length+firebirdAdapter.list().length+
+   clickhouseAdapter.list().length+dynamoDbLocalAdapter.list().length;
+ }
+ command('rocketbrain.connections.homeState',()=>{
+  return {hasProfiles:savedSourceCount()>0,
    providers:providers.map(provider=>{
     const {id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus}=provider;
     const userJdbc=userJdbcEntryAvailable(provider,jdbc?.dialogDriverAdapter,jdbc?.dialogSourceAdapter);
@@ -685,6 +688,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    trusted();
    clipboardProfile=parseDataSourceSnippet(await vscode.env.clipboard.readText());
   }
+  const sessionId=randomUUID();
   const session=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
    selectedId:clipboardProfile?undefined:options?.selectedId,
@@ -716,12 +720,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       !profileUsesJksTrust(saved.profile)&&!profileRequiresClientPassphrase(saved.profile)&&
       !profileRequiresSshCredential(saved.profile)&&!usesOpenBao(saved.profile);
      if(canOpenConsole){
-      try{
-       const opened=await vscode.commands.executeCommand('rocketbrain.db.files.newConsole',{profileId:id});
-       if(!opened)throw Error('The query console did not open.');
-      }catch{
-       void vscode.window.showWarningMessage?.('The data source connected, but its query console did not open. Open a console from Files.');
-      }
+      // The main editor cannot open until the auxiliary modal is closed.
+      const queued=dialogAutoConsoles.get(sessionId)||new Set();
+      queued.add(id);dialogAutoConsoles.set(sessionId,queued);
      }
      return connected;
     }
@@ -743,7 +744,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return connected;
    }
   });
-  const sessionId=randomUUID();dialogSessions.set(sessionId,session);
+  dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};
  });
  command('rocketbrain.connections.dialogAction',async request=>{
@@ -752,9 +753,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(!session)throw Error('Reopen Data Sources and Drivers.');
   const {sessionId,...action}=request;
   const result=await session.dispatch(action);
-  if(result?.closed){dialogSessions.delete(sessionId);session.dispose();}
+  const autoConsoleProfileIds=[...(dialogAutoConsoles.get(sessionId)||[])];
+  if(result?.closed){dialogSessions.delete(sessionId);dialogAutoConsoles.delete(sessionId);session.dispose();}
   if(action.action==='apply'||action.action==='ok')publishProfiles();
-  return result;
+  return autoConsoleProfileIds.length?{...result,autoConsoleProfileIds}:result;
  });
  command('rocketbrain.connections.sqlitePickFile',async()=>{
   trusted();
@@ -1855,7 +1857,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));
  }
  publishProfiles();
- const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
+ const api={...manager,savedSourceCount,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
   releaseProviderConsoleBinding(uri){
@@ -1868,7 +1870,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
-   editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
+   editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();dialogAutoConsoles.clear();
    sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
    clickhouseProjectionDocuments.clear();clickhouseNavigationBindings.clear();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;

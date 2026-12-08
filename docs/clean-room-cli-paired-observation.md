@@ -140,7 +140,7 @@ pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
 
 `Before`와 `After`는 주 창 PNG와 SHA-256, Craft `runtime-ui-read` JSON을 저장한다. 입력 전에는 요청의 정확한 제목·사각형을 요구한다. 입력 뒤에는 같은 실행 파일·시작 시각·PID·HWND·창 클래스·전경 소유권을 유지한 창에서 새 제목·사각형을 `afterWindow`에 기록하고 PNG/Craft 캡처 전후 상태도 다시 확인한다. 별도 모달 HWND가 예상되면 요청에 `"expectedDialog":{"title":"정확한 제목","class":"정확한 클래스"}`를 넣는다. `After`는 같은 PID의 그 창이 정확히 하나일 때만 `dialog.png`를 저장한다. Craft의 Windows UIA가 Swing 내부를 노출하지 않을 수 있으므로 PNG도 직접 검토해야 한다.
 
-Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `action`을 아래처럼 둔다. `Before → invoke-exact-window-input.ps1 -AllowInput → After`는 같은 요청 파일을 사용한다. 입력 명령은 별도 watchdog이 준비된 뒤 Control down과 포인터 이동을 보내고 700ms 후 **보이는 대상 창 영역**을 `hover.png`로 촬영한다. Control을 유지한 상태에서 Craft `runtime-ui-read`도 실행한다. `finally`에서 Control key-up을 보내고 외부 watchdog은 최대 8초 뒤 키가 남아 있으면 해제를 시도한다. 대상 창이나 전면이 바뀌고, Craft가 3.5초를 넘기고, watchdog이 동작하거나 키 해제가 불완전하면 `input.json`을 `unknown`으로 기록하고 호버 PNG·UI 기록을 버린다. 이 동작은 제품에서 아직 시험하지 않았으므로 실제 링크 UI의 성공 판정은 남아 있다.
+Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `action`을 아래처럼 둔다. `Before → invoke-exact-window-input.ps1 -AllowInput → After`는 같은 요청 파일을 사용한다. 입력 명령은 별도 watchdog이 준비된 뒤 Control down과 포인터 이동을 보내고 700ms 후 **보이는 대상 창 영역**을 `hover.png`로 촬영한다. Control을 유지한 상태에서 Craft `runtime-ui-read`도 실행한다. `finally`에서 Control key-up을 보내고 외부 watchdog은 10초 기한이 지나거나 입력 프로세스가 종료되면 키 해제를 시도한다. 대상 창이나 전면이 바뀌고, Craft가 3.5초를 넘기고, watchdog이 동작하거나 키 해제가 불완전하면 `input.json`을 `unknown`으로 기록하고 호버 PNG·UI 기록을 버린다. 실제 링크 UI의 성공은 캡처를 검토해 판정한다.
 
 ```json
 "action": {
@@ -154,6 +154,8 @@ Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `acti
 ```
 
 Ctrl+클릭은 호버 관찰이 `After`까지 봉인된 뒤 **새 출력 폴더의 별도 요청**에서 `kind: "click"`, `modifiers: ["Control"]`, `requireHover: true`, `priorHoverObservationPath`를 사용한다. 마지막 필드에는 **같은 제품**의 직전 호버 폴더에 있는 `observation.json`의 절대 경로를 넣는다. 입력 명령은 같은 실행 파일·PID·HWND·창 제목·크기·프로젝트·좌표, 완료 후 2분 이내, Control 해제와 watchdog, Before·입력·PNG·Craft 파일의 해시를 확인하고 현재 커서가 지정 좌표에 있을 때만 클릭한다. 쌍 결합기도 참조한 호버 기록의 누락·변조·만료를 거부한다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
+
+Ctrl을 계속 누른 상태로 호버한 뒤 클릭하는 실제 입력 흐름은 한 요청에서 `controlHoverClick`으로 기록한다. 좌표와 수정키는 위 `controlHover` 예시와 같게 두고 `kind`만 바꾼다. 이 동작은 500–1000ms 동안 Control 호버를 유지한 채 `hover.png`를 남기고, 동일 창·좌표·전경과 Control 상태를 다시 확인한 뒤 **Control을 해제하지 않고** 마우스 down/up을 보낸다. 이후 마우스와 Control을 해제한다. Craft UI 조회는 Control을 누르기 전 `Before`와 해제한 뒤 `After`에 실행한다. 조회가 늦어도 클릭과 10초 watchdog이 서로 충돌하지 않도록, 이 연속 동작에는 호버 중 Craft 트리를 요구하지 않는다. 독립 watchdog의 10초 기한까지 2초 미만이 남았으면 클릭하지 않는다. `input.json`의 `controlHeldThroughClick`, `clickTargetMatchedImmediatelyBefore`, `leftReleased`, `controlReleased`, `watchdogFired` 및 5개 입력 이벤트를 확인한 다음 `After`를 실행한다. 이 요청은 별도 `priorHoverObservationPath`를 사용하지 않는다.
 
 ## 쌍 비교와 원장
 

@@ -1,0 +1,120 @@
+name: Code OSS source build (Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-build:
+    name: Build pinned Code OSS and Rocketbrain installer
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Build Rocketbrain extension
+        shell: pwsh
+        run: |
+          node scripts/publication-audit.js --tracked
+          if ($LASTEXITCODE -ne 0) { throw 'Publication audit failed.' }
+          node --test test/verify-source-contributions.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Source contribution proof test failed.' }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Extension dependency install failed.' }
+          pnpm run package
+          if ($LASTEXITCODE -ne 0) { throw 'VSIX packaging failed.' }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Fetch pinned Code OSS source
+        shell: pwsh
+        run: |
+          $lock = Get-Content -Raw desktop/windows-x64.json | ConvertFrom-Json
+          $root = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss'
+          $source = Join-Path $root 'CodeOSS'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          git clone --depth 1 --single-branch --branch $lock.source.codeOssTag https://github.com/microsoft/vscode.git $source
+          if ($LASTEXITCODE -ne 0) { throw 'Code OSS clone failed.' }
+          $head = git -C $source rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $lock.source.codeOssCommit) {
+            throw "Code OSS tag did not resolve to the pinned commit: $head"
+          }
+          if ((Get-Content -Raw (Join-Path $source '.nvmrc')).Trim() -cne (node --version).TrimStart('v')) {
+            throw 'The installed Node version does not match the pinned Code OSS source.'
+          }
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
+
+      - name: Verify DDL URI contract against pinned Code OSS source
+        shell: pwsh
+        run: |
+          $env:ROCKETBRAIN_CODEOSS_SOURCE = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss/CodeOSS'
+          node --test test/db-ddl-tab-label-pinned-uri.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned URI contract test failed.' }
+
+      - name: Install Code OSS dependencies and compile Windows app
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss'
+          $source = Join-Path $root 'CodeOSS'
+          Push-Location $source
+          try {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw 'Code OSS dependency install failed.' }
+          } finally {
+            Pop-Location
+          }
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
+
+          node scripts/source-patch-manifest.cjs --apply $source
+          if ($LASTEXITCODE -ne 0) { throw 'Rocketbrain source patch failed.' }
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.0.26100.0\x64'
+          if (!(Test-Path -LiteralPath (Join-Path $sdk 'signtool.exe') -PathType Leaf)) {
+            throw 'The Windows SDK signtool.exe was not found.'
+          }
+          $env:PATH = "$sdk;$env:PATH"
+          Push-Location $source
+          try {
+            npm run gulp -- vscode-win32-x64
+            if ($LASTEXITCODE -ne 0) { throw 'Code OSS Windows source build failed.' }
+          } finally {
+            Pop-Location
+          }
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
+
+      - name: Attest and package Rocketbrain installer
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss'
+          $source = Join-Path $root 'CodeOSS'
+          $build = Join-Path $root 'VSCode-win32-x64'
+          $vsix = @(Get-ChildItem -File -Filter 'rocketbrain-*.vsix')
+          if ($vsix.Count -ne 1) { throw 'Expected exactly one Rocketbrain VSIX.' }
+          $compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (!$compiler) { $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+          if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'Inno Setup compiler was not found.' }
+          ./scripts/attest-source-build.ps1 -SourceCheckoutPath $source -SourceBuildPath $build
+          $output = Join-Path $env:RUNNER_TEMP 'rocketbrain-source-package'
+          ./scripts/package-desktop.ps1 -SourceCheckoutPath $source -SourceBuildPath $build -ExtensionVsix $vsix[0].FullName -Compiler $compiler -OutputDirectory $output
+          Copy-Item -LiteralPath (Join-Path $build 'rocketbrain-source-build.json') -Destination $output
+          "ROCKETBRAIN_SOURCE_OUTPUT=$output" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rocketbrain-codeoss-source-build-${{ github.sha }}
+          path: |
+            ${{ env.ROCKETBRAIN_SOURCE_OUTPUT }}/RocketbrainDesktop-*-win32-x64-setup.exe
+            ${{ env.ROCKETBRAIN_SOURCE_OUTPUT }}/RocketbrainDesktop-*-win32-x64-update.json
+            ${{ env.ROCKETBRAIN_SOURCE_OUTPUT }}/desktop-package-receipt.json
+            ${{ env.ROCKETBRAIN_SOURCE_OUTPUT }}/rocketbrain-source-build.json
+          if-no-files-found: error
+          retention-days: 7

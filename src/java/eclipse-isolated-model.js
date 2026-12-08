@@ -492,6 +492,11 @@ function createSettingsOnlyMavenBackup(root, storageRoot) {
     backupRoot, backupFiles };
 }
 
+function sameMetadataContentAndIdentity(left, right) {
+  const withoutModifiedTime = (key, value) => key === 'mtimeMs' ? undefined : value;
+  return JSON.stringify(left, withoutModifiedTime) === JSON.stringify(right, withoutModifiedTime);
+}
+
 function validSettingsOnlyMavenBackup(record, root, storageRoot, checkCurrent = true) {
   if (record?.version !== 1 || record.mode !== 'settings-only-maven' ||
       !Array.isArray(record.backupFiles) || !Array.isArray(record.settings) ||
@@ -522,10 +527,10 @@ function validSettingsOnlyMavenBackup(record, root, storageRoot, checkCurrent = 
     }
     if (!checkCurrent) return true;
     const current = jdtMetadataSnapshot([root]);
-    return Boolean(current && JSON.stringify(current.roots) === JSON.stringify(record.roots) &&
-      JSON.stringify(current.files) === JSON.stringify(record.files) &&
-      JSON.stringify(current.settings) === JSON.stringify(record.settings) &&
-      JSON.stringify(current.links) === JSON.stringify(record.links));
+    return Boolean(current && sameMetadataContentAndIdentity(current.roots, record.roots) &&
+      sameMetadataContentAndIdentity(current.files, record.files) &&
+      sameMetadataContentAndIdentity(current.settings, record.settings) &&
+      sameMetadataContentAndIdentity(current.links, record.links));
   } catch { return false; }
 }
 

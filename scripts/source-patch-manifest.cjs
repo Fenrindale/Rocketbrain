@@ -1,0 +1,136 @@
+// Record and recheck every source file changed by the pinned Code OSS patch.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const [mode, checkoutArg] = process.argv.slice(2);
+if (!['--apply', '--verify'].includes(mode) || !checkoutArg) {
+  console.error('Usage: node scripts/source-patch-manifest.cjs <--apply|--verify> <Code OSS checkout>');
+  process.exit(2);
+}
+
+const repository = path.resolve(__dirname, '..');
+const checkout = path.resolve(checkoutArg);
+const manifestPath = path.join(checkout, '.rocketbrain-source-patch.json');
+const patchPath = path.join(repository, 'desktop/patch-workbench.cjs');
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const tracked = [
+  'build/gulpfile.extensions.ts',
+  'build/gulpfile.vscode.ts',
+  'src/vs/base/browser/ui/list/listWidget.ts',
+  'src/vs/base/browser/ui/menu/menu.ts',
+  'src/vs/base/browser/ui/menu/menubar.ts',
+  'src/vs/editor/browser/controller/mouseHandler.ts',
+  'src/vs/editor/browser/view/viewController.ts',
+  'src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts',
+  'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts',
+  'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts',
+  'src/vs/editor/contrib/suggest/browser/suggestController.ts',
+  'src/vs/platform/actionWidget/browser/actionList.ts',
+  'src/vs/platform/actions/common/actions.ts',
+  'src/vs/workbench/browser/parts/editor/editorGroupView.ts',
+  'src/vs/workbench/browser/parts/editor/editorHeaderControl.ts',
+  'src/vs/workbench/browser/parts/editor/editorTitleControl.ts',
+  'src/vs/workbench/browser/parts/editor/editorsObserver.ts',
+  'src/vs/workbench/browser/parts/editor/multiEditorTabsControl.ts',
+  'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts',
+  'src/vs/workbench/browser/parts/views/treeView.ts',
+  'src/vs/workbench/common/editor/editorGroupModel.ts',
+  'src/vs/workbench/common/editor/textResourceEditorInput.ts',
+  'src/vs/workbench/contrib/debug/browser/breakpointEditorContribution.ts',
+  'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
+  'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts',
+  'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts',
+  'src/vs/workbench/services/keybinding/browser/keybindingService.ts',
+  'src/vs/workbench/workbench.desktop.main.ts',
+];
+const added = [
+  'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
+  'rocketbrainDataSourceDialogState.ts',
+  'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
+  'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
+].map(name => `src/vs/workbench/browser/${name}`);
+const expected = new Map([
+  ...tracked.map(name => [name, ' M']),
+  ...added.map(name => [name, '??']),
+  ['.rocketbrain-source-patch.json', '??'],
+]);
+
+function git(...args) {
+  return execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim();
+}
+
+function status() {
+  return execFileSync('git', ['-C', checkout, 'status', '--porcelain=v1', '-z', '--untracked-files=all'], { encoding: 'utf8' })
+    .split('\0').filter(Boolean).map(line => ({ code: line.slice(0, 2), name: line.slice(3) }));
+}
+
+function checkStatus(withManifest) {
+  const entries = status();
+  const expectedCount = tracked.length + added.length + (withManifest ? 1 : 0);
+  if (entries.length !== expectedCount) throw new Error(`Unexpected Code OSS source status count: ${entries.length}, expected ${expectedCount}.`);
+  for (const { code, name } of entries) {
+    const wanted = expected.get(name);
+    if (!wanted || (!withManifest && name === '.rocketbrain-source-patch.json') || wanted !== code) {
+      throw new Error(`Unexpected Code OSS source status: ${code} ${name}`);
+    }
+  }
+}
+
+function pinnedBuildEdit(name, originalSha256, before, after) {
+  const file = path.join(checkout, name);
+  const original = fs.readFileSync(file);
+  if (hash(original) !== originalSha256) throw new Error(`Unexpected pinned Code OSS build source: ${name}`);
+  const text = original.toString('utf8');
+  if (text.split(before).length !== 2) throw new Error(`Code OSS build patch anchor changed: ${name}`);
+  return { file, content: text.replace(before, after) };
+}
+
+try {
+  const lock = JSON.parse(fs.readFileSync(path.join(repository, 'desktop/windows-x64.json'), 'utf8'));
+  const head = git('rev-parse', 'HEAD');
+  if (head !== lock.source.codeOssCommit) throw new Error('The Code OSS source is not the pinned commit.');
+  if (mode === '--apply') {
+    if (status().length !== 0 || fs.existsSync(manifestPath)) throw new Error('Patch a clean Code OSS checkout.');
+    const buildEdits = [
+      pinnedBuildEdit('build/gulpfile.extensions.ts',
+        'd67a619d38e3975b5c9a4ea8edb42839f691a01438991f000278baee87992b0e',
+        "export const compileCopilotExtensionBuildTask = task.define('compile-copilot-extension-build', () => ext.packageCopilotExtensionStream().pipe(gulp.dest('.build')));",
+        "export const compileCopilotExtensionBuildTask = task.define('compile-copilot-extension-build', () => es.readArray([]));"),
+      pinnedBuildEdit('build/gulpfile.vscode.ts',
+        'c08cc213b04176cbcf6645c248545a225dd874db1e9e5f39363d2fc5df26cf07',
+        "\t\tconst builtInCopilotExtensionDir = path.join(appBase, 'extensions', 'copilot');\n\t\tprepareBuiltInCopilotRipgrepShim(platform, arch, builtInCopilotExtensionDir, appNodeModulesDir);",
+        "\t\tconst builtInCopilotExtensionDir = path.join(appBase, 'extensions', 'copilot');\n\t\tif (fs.existsSync(path.join(builtInCopilotExtensionDir, 'package.json'))) {\n\t\t\tprepareBuiltInCopilotRipgrepShim(platform, arch, builtInCopilotExtensionDir, appNodeModulesDir);\n\t\t}"),
+    ];
+    require(patchPath).installSourcePatch(checkout);
+    for (const edit of buildEdits) fs.writeFileSync(edit.file, edit.content);
+    checkStatus(false);
+    const files = Object.fromEntries([...tracked, ...added].map(name => [name, hash(fs.readFileSync(path.join(checkout, name)))]));
+    const manifest = {
+      schemaVersion: 1,
+      codeOssCommit: head,
+      patchSha256: hash(fs.readFileSync(patchPath)),
+      verifierSha256: hash(fs.readFileSync(__filename)),
+      files,
+    };
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest) + '\n', { flag: 'wx' });
+  }
+  checkStatus(true);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (manifest.schemaVersion !== 1 || manifest.codeOssCommit !== head ||
+    manifest.patchSha256 !== hash(fs.readFileSync(patchPath)) ||
+    manifest.verifierSha256 !== hash(fs.readFileSync(__filename)) ||
+    Object.keys(manifest.files || {}).length !== tracked.length + added.length) {
+    throw new Error('The Code OSS source patch manifest is invalid.');
+  }
+  for (const name of [...tracked, ...added]) {
+    if (manifest.files[name] !== hash(fs.readFileSync(path.join(checkout, name)))) {
+      throw new Error(`Code OSS source changed after the Rocketbrain patch: ${name}`);
+    }
+  }
+  console.log(JSON.stringify({ sourcePatchManifestSha256: hash(fs.readFileSync(manifestPath)), fileCount: tracked.length + added.length }));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

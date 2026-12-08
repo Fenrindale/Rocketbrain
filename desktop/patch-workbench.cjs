@@ -21,6 +21,10 @@ const { tabsPath: sideTabsPath, titlePath: sideTitlePath,
   patchSourceTitle: patchEditorSideTitleSource, patchCompiled: patchEditorSideCompiled } = require('./editor-tab-side-placement.cjs');
 const { sourcePath: editorTabLimitPath, patchSource: patchEditorTabLimitSource,
   patchCompiled: patchEditorTabLimitCompiled } = require('./editor-tab-limit-policy.cjs');
+const { sourcePath: ddlTabLabelPath, sourceSha256: ddlTabLabelSha256,
+  patchSource: patchDdlTabLabelSource } = require('./db-ddl-tab-label.cjs');
+const { sourcePath: ddlToolbarRowPath, sourceSha256: ddlToolbarRowSha256,
+  patchSource: patchDdlToolbarRowSource } = require('./db-ddl-toolbar-row.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
@@ -40,6 +44,8 @@ const fileConflictModule = 'browser/rocketbrainFileConflict.ts';
 const fileConflictSource = path.join(__dirname, 'workbench', 'rocketbrainFileConflict.ts');
 const fileTypesModule = 'browser/rocketbrainFileTypes.ts';
 const fileTypesSource = path.join(__dirname, 'workbench', 'rocketbrainFileTypes.ts');
+const dataSourceDialogStateModule = 'browser/rocketbrainDataSourceDialogState.ts';
+const dataSourceDialogStateSource = path.join(__dirname, 'workbench', 'rocketbrainDataSourceDialogState.ts');
 const settingsCatalogModule = 'browser/rocketbrainSettingsCatalog.ts';
 const settingsCatalogSource = path.join(__dirname, 'workbench', 'rocketbrainSettingsCatalog.ts');
 const artifactsModule = 'browser/rocketbrainArtifacts.ts';
@@ -88,10 +94,19 @@ function insertBefore(text, anchor, inserted) {
   if (offset < 0 || text.lastIndexOf(anchor) !== offset) throw new Error('The expected workbench insertion point was not unique.');
   return text.slice(0, offset) + inserted + text.slice(offset);
 }
+function insertAfter(text, anchor, inserted) {
+  const offset = text.indexOf(anchor);
+  if (offset < 0 || text.lastIndexOf(anchor) !== offset) throw new Error('The expected workbench insertion point was not unique.');
+  const end = offset + anchor.length;
+  return text.slice(0, end) + inserted + text.slice(end);
+}
 
 function replaceOriginal(text, original, replacement) {
-  const updated = insertBefore(text, original, replacement);
-  return updated.replace(original, '');
+  const offset = text.indexOf(original);
+  if (offset < 0 || text.lastIndexOf(original) !== offset) {
+    throw new Error('The expected workbench insertion point was not unique.');
+  }
+  return text.slice(0, offset) + replacement + text.slice(offset + original.length);
 }
 
 function withStyles(source) {
@@ -268,8 +283,8 @@ function patchJavaNavigationActionTrace(source, compiled = false, kind = 'defini
     `if (model.getLanguageId() === 'java') { ${record('definition-command')}; }\n\t\tconst promise = raceCancellation(this._getLocationModel(languageFeaturesService, anchor.model, anchor.position, cts.token), cts.token)`);
   source = replaceOriginal(source, 'if (!references || cts.token.isCancellationRequested) {\n\t\t\t\treturn;',
     `if (!references || cts.token.isCancellationRequested) {\n\t\t\t\tif (model.getLanguageId() === 'java') { ${record('definition-cancelled')}; }\n\t\t\t\treturn;`);
-  source = replaceOriginal(source, 'const referenceCount = references.references.length;',
-    `const referenceCount = references.references.length;\n\t\t\tif (model.getLanguageId() === 'java') { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(referenceCount === 0 ? 'definition-empty' : 'definition-results'); }`);
+  source = insertAfter(source, 'const referenceCount = references.references.length;',
+    `\n\t\t\tif (model.getLanguageId() === 'java') { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(referenceCount === 0 ? 'definition-empty' : 'definition-results'); }`);
   source = replaceOriginal(source, 'notificationService.error(err);',
     `if (model.getLanguageId() === 'java') { ${record('definition-error')}; }\n\t\tnotificationService.error(err);`);
   source = replaceOriginal(source, 'const targetEditor = await editorService.openCodeEditor({',
@@ -299,6 +314,8 @@ function installSourcePatch(checkout) {
   const sideTabsFile = path.join(checkout, sideTabsPath);
   const sideTitleFile = path.join(checkout, sideTitlePath);
   const editorTabLimitFile = path.join(checkout, editorTabLimitPath);
+  const ddlTabLabelFile = path.join(checkout, ddlTabLabelPath);
+  const ddlToolbarRowFile = path.join(checkout, ddlToolbarRowPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
@@ -322,6 +339,8 @@ function installSourcePatch(checkout) {
   const sideTabs = fs.readFileSync(sideTabsFile, 'utf8').replaceAll('\r\n', '\n');
   const sideTitle = fs.readFileSync(sideTitleFile, 'utf8').replaceAll('\r\n', '\n');
   const editorTabLimit = fs.readFileSync(editorTabLimitFile, 'utf8').replaceAll('\r\n', '\n');
+  const ddlTabLabel = fs.readFileSync(ddlTabLabelFile, 'utf8').replaceAll('\r\n', '\n');
+  const ddlToolbarRow = fs.readFileSync(ddlToolbarRowFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
@@ -343,6 +362,8 @@ function installSourcePatch(checkout) {
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
+  verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
+  verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
   verify(javaNavigationActionPath, digest(javaNavigationAction), javaNavigationActionSha256);
@@ -369,6 +390,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileTypesModule), fs.readFileSync(fileTypesSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), dataSourceDialogStateModule), fs.readFileSync(dataSourceDialogStateSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), settingsCatalogModule), fs.readFileSync(settingsCatalogSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), artifactsModule), fs.readFileSync(artifactsSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), sqlConsoleToolbarModule), fs.readFileSync(sqlConsoleToolbarSource, 'utf8'), { flag: 'wx' });
@@ -391,6 +413,8 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(sideTabsFile, sideTabsPatched);
   fs.writeFileSync(sideTitleFile, sideTitlePatched);
   fs.writeFileSync(editorTabLimitFile, editorTabLimitPatched);
+  fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
+  fs.writeFileSync(ddlToolbarRowFile, patchDdlToolbarRowSource(ddlToolbarRow));
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
@@ -518,7 +542,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, replaceOriginal, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

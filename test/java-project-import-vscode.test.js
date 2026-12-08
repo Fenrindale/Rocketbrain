@@ -10,6 +10,23 @@ const { pathToFileURL } = require('node:url');
 const { registerProjectImport: registerProjectImportHost } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
 
+const generatedFixtureEntries = new Set([
+  '.classpath', '.project', '.settings', '.idea', '.gradle', 'target', 'build', 'bin'
+]);
+function cleanImportFixture(t, ...relativePath) {
+  const source = path.join(__dirname, 'fixtures', ...relativePath);
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-clean-import-fixture-')));
+  const root = path.join(parent, path.basename(source));
+  fs.cpSync(source, root, { recursive: true,
+    filter: entry => entry === source || !generatedFixtureEntries.has(path.basename(entry)) });
+  t.after(() => {
+    assert.equal(path.dirname(parent), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(parent), /^rb-clean-import-fixture-/);
+    fs.rmSync(parent, { recursive: true, force: true });
+  });
+  return root;
+}
+
 test('Project from Existing Sources requires reviewed backup before settings-only Maven import', async t => {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-settings-import-')));
   t.after(() => {
@@ -265,7 +282,8 @@ test('Maven reactor sources in child modules keep clone import pending until JDT
     fs.rmSync(parent, { recursive: true, force: true });
   });
   const root = path.join(parent, 'reactor');
-  fs.cpSync(path.join(__dirname, 'fixtures', 'refactoring-v24-maven'), root, { recursive: true });
+  fs.cpSync(path.join(__dirname, 'fixtures', 'refactoring-v24-maven'), root,
+    { recursive: true, filter: entry => !generatedFixtureEntries.has(path.basename(entry)) });
   const review = reviewProjectSelection(root);
   const model = review.available.find(item => item.model === 'maven');
   assert.equal(model.moduleGraph.members.length, 3);
@@ -667,8 +685,8 @@ test('Java File Open starts in the saved project directory and ignores stale or 
   } finally { importer.dispose(); }
 });
 
-test('Project tree context item opens its Java import review from resourceUri', async () => {
-  const root = path.join(__dirname, 'fixtures', 'refactoring-v24-maven');
+test('Project tree context item opens its Java import review from resourceUri', async t => {
+  const root = cleanImportFixture(t, 'refactoring-v24-maven');
   const dialogs = [];
   const vscode = {
     window: {
@@ -700,8 +718,8 @@ test('Project tree context item opens its Java import review from resourceUri', 
   }
 });
 
-test('single-model Maven Open and Import ask project trust before review or Java execution', async () => {
-  const root = path.join(__dirname, 'fixtures', 'java', 'maven');
+test('single-model Maven Open and Import ask project trust before review or Java execution', async t => {
+  const root = cleanImportFixture(t, 'java', 'maven');
   for (const status of ['cancelled', 'safe-mode', 'trusted']) {
     const events = [];
     const vscode = {
@@ -893,8 +911,8 @@ test('plain folder Open asks trust before opening and preserves Safe Mode withou
   }
 });
 
-test('project trust bridge refuses a choice for a different folder', async () => {
-  const root = path.join(__dirname, 'fixtures', 'java', 'maven');
+test('project trust bridge refuses a choice for a different folder', async t => {
+  const root = cleanImportFixture(t, 'java', 'maven');
   let opened = false;
   const vscode = {
     Uri: { file: fsPath => ({ fsPath }) },

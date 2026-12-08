@@ -312,6 +312,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const previousToolbar = new Map();
   function updateStatus() {
     const document = currentDocument(), dedicated = isProfileConsole(document);
+    const profileDdlEditor = document?.uri.scheme === 'rocketbrain-object-source' &&
+      document.uri.query.startsWith('rbDdlProfile=');
     const binding = existingBinding(document);
     const session = (state.mysql || dedicated) && binding ? consoleDatabase(binding.id).getSessionState(binding.id) : null;
     const shared = session && linkedEditors(binding.id).length > 1;
@@ -325,13 +327,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     status.command=streamTransactions.size?'rocketbrain.import.stream':cached?'rocketbrain.db.openCachedMetadata':'rocketbrain.sessionStatus';
     status.tooltip = cached ? 'Offline analysis · captured ' + cached.capturedAt + '\nConnect to use live SQL.' :
       `${label}\n${mode}\n${streamTransactions.size ? 'Click to Commit or Roll Back the pending streamed import.' : shared ? 'All linked editors use this session and its transaction. Click for session details.' : 'Click for session details.'}`;
-    if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
+    if (profileDdlEditor) status.hide();
+    else if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlConnected', state.mysql);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlWritable',
       Boolean(state.mysql && !state.profile?.writeProtection?.connectionReadOnly));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.offlineMetadataActive', Boolean(state.offlineMetadata));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileConsole', dedicated);
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.profileDdlEditor', Boolean(profileDdlEditor));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.sqlRunning', state.running.size > 0);
     const action = sqlActionContext(document);
     const sessionActions = Boolean(action?.run && vscode.workspace.isTrusted &&
@@ -1031,8 +1035,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return { ...frame, revalidate: () => guardedRead(() => captured.revalidate()),
       routineArgumentTypes: target => guardedRead(() => captured.routineArgumentTypes(target)) };
   }
-  async function withManagedSqlObjectSource(document, action, assertSelection = () => {}) {
-    if (!isManagedConsole(document) || currentDocument() !== document || typeof action !== 'function') {
+  async function withManagedSqlObjectSource(document, action, assertSelection = () => {}, { allowInactive = false } = {}) {
+    if (!isManagedConsole(document) || !allowInactive && currentDocument() !== document || typeof action !== 'function') {
       throw Error('Open a managed SQL console on its database profile before navigating to an object definition.');
     }
     const origin = captureSqlConsoleOrigin(document), binding = existingBinding(document);
@@ -1069,7 +1073,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const assertActive = () => {
       assertSelection();
       origin.assertCurrent();
-      if (currentDocument() !== document || document.isClosed || existingBinding(document) !== binding || !sourceAlive()) {
+      if (!allowInactive && currentDocument() !== document || document.isClosed ||
+          existingBinding(document) !== binding || !sourceAlive()) {
         throw Error('The managed SQL editor or its database profile changed. Resolve the definition again.');
       }
     };
@@ -1090,7 +1095,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return action({ query, assertActive });
     });
     assertActive();
-    return { result, sourceKey: `profile:${record.epoch}:${sessionId}:${connectionId}`, sourceAlive };
+    return { result, sourceKey: `profile:${record.epoch}:${sessionId}:${connectionId}`,
+      sourceLabel: record.profile.name, sourceAlive };
   }
   async function closeProfileSession(selection, confirm) {
     const record = requireProfileSession(selection);
@@ -2418,6 +2424,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return results.openReadOnlyTable(input);
   }
 
+  function openManagedSqlObjectTableData({ origin, object, sourceKey, sourceLabel, assertCurrent }) {
+    return require('./db/managed-ddl-table-data').openManagedDdlTableData(
+      { origin, object, sourceKey, sourceLabel, assertCurrent },
+      { withManagedSqlObjectSource, openReadOnlyTableData });
+  }
+
   async function applySessionMode(profileId, nextMode, action) {
     if (action === 'keep') {
       if (state.profile?.id === profileId && state.mysql) state.db.applySessionControl(nextMode, 'keep');
@@ -3101,6 +3113,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     showResults:()=>results.show(),
     publishQueryPlan: (report, details) => results.publishQueryPlan(report, details),
     openTableData,
+    openManagedSqlObjectTableData,
     openTableSnapshot,
     async configureConsoleSession(sessionId,{readOnly,autocommit}={}) {
       if(!linkedEditors(sessionId).length)throw new Error('Unknown SQL console.');

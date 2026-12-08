@@ -14,7 +14,7 @@ interface SqlConsoleToolbarOptions {
 	editorPart: HTMLElement | undefined;
 	mode(): string;
 	context(key: string): unknown;
-	activeResource(): { toString(): string } | undefined;
+	activeResource(): { scheme?: string; path?: string; query?: string; toString(): string } | undefined;
 	globalExecute(): HTMLButtonElement | undefined;
 	onEditorChange(listener: () => void): { dispose(): void } | undefined;
 	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T>;
@@ -46,6 +46,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let schemaBanner: HTMLElement | undefined;
+	let ddlToolbar: HTMLElement | undefined;
+	let ddlHost: HTMLElement | undefined;
 	let closeMenu: (() => void) | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
@@ -59,6 +61,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const managedActive = () => options.mode() === 'database' &&
 		(options.context('rocketbrain.dbFiles.managedConsoleActive') === true ||
 			['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode'))));
+	const managedDdlActive = () => {
+		const resource = options.activeResource();
+		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
+			resource.query?.startsWith('rbDdlProfile=') &&
+			/^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path ?? '');
+	};
 	const activeBreadcrumbRow = (): HTMLElement | undefined => {
 		const activeGroup = root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') ??
 			options.editorPart?.querySelector<HTMLElement>('.editor-group-container.active');
@@ -79,9 +87,33 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			resolveButton = schemaButton = undefined;
 	};
 	const refresh = () => {
-		const row = managedActive() ? activeBreadcrumbRow() : undefined;
+		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
+		if (ddlHost !== ddlRow) {
+			ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
+			ddlToolbar = ddlHost = undefined;
+		}
+		if (ddlRow && !ddlToolbar) {
+			ddlToolbar = element('div', 'rb-ddl-source-toolbar');
+			ddlToolbar.setAttribute('role', 'toolbar');
+			ddlToolbar.setAttribute('aria-label', 'Database Object Definition');
+			for (const [label, icon, command] of [
+				['Refresh Database Object Source', 'refresh', 'rocketbrain.db.refreshObjectSource'],
+				['Open Table Data', 'table', 'rocketbrain.db.openDdlTableData'],
+			] as const) {
+				const button = element<HTMLButtonElement>('button', 'rb-ddl-source-action');
+				button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+				const symbol = element('span', `codicon codicon-${icon}`);
+				symbol.setAttribute('aria-hidden', 'true'); button.append(symbol);
+				button.addEventListener('click', () => invoke(command));
+				ddlToolbar.append(button);
+			}
+			ddlRow.classList.add('rb-ddl-source-host'); ddlRow.prepend(ddlToolbar); ddlHost = ddlRow;
+		}
+		for (const child of ddlToolbar?.children ?? []) (child as HTMLButtonElement).disabled =
+			options.context('isWorkspaceTrusted') !== true;
+		const row = ddlRow ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
 		const globalExecute = options.globalExecute();
-		if (globalExecute) globalExecute.hidden = Boolean(row);
+		if (globalExecute) globalExecute.hidden = Boolean(row || ddlRow);
 		if (host !== row) discard();
 		if (!row) return;
 		if (!toolbar) {
@@ -571,6 +603,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		observer.observe(options.editorPart, { childList: true, subtree: true });
 	}
 	window.setTimeout(refresh, 0);
-	return { refresh, showParameters, dispose() { editorChange?.dispose(); observer?.disconnect(); discard(); } };
+	return { refresh, showParameters, dispose() {
+		editorChange?.dispose(); observer?.disconnect(); discard();
+		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
+	} };
 }
 // END ROCKETBRAIN SQL CONSOLE TOOLBAR

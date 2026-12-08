@@ -32,6 +32,7 @@ import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
+import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -463,48 +464,6 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 	return result.code && Object.hasOwn(simpleFailures, result.code) ? simpleFailures[result.code] : fallback;
 }
 
-interface DataSourceDialogState {
-	sessionId?: string;
-	section: 'Data Sources' | 'Data Source Templates' | 'Clouds' | 'Drivers' | 'DDL Mappings'; tab: string;
-	canBack?: boolean; canForward?: boolean;
-	clouds?: unknown[]; ddlMappings?: unknown[];
-	sectionAvailability?: { canAdd: boolean; reason?: string } | null;
-	selectedId: string | null; driverId: string | null; selectedTemplateId?: string | null;
-	selectedDriverId?: string | null;
-	restricted: boolean; busy: boolean; appliedChanges: number;
-	customJdbcRouteAvailable?: boolean;
-	clipboardImport?: boolean;
-	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean;
-		connected?: boolean; connectionFailed?: boolean } | null;
-	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
-	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
-		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
-	pendingRemovals?: string[];
-	pendingSessionModeChanges?: { id: string; name: string; from: string; to: string }[];
-	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
-		rocketbrainDialogStatus: string }[];
-	customDrivers?: { id: string; name: string; dirty: boolean; created: boolean }[];
-	templates?: { id: string; name: string; engine: string; created: boolean }[];
-	selectedTemplate?: { id: string; revision: string; name: string; engine: string;
-		profile: Record<string, unknown> } | null;
-	pendingTemplateRemovals?: string[];
-	selectedDriver?: { profile: { id: string; name: string; driverClass: string; jar: string;
-		libraries: string[]; urlTemplate: string; user: string }; revision: string | null; created: boolean;
-		versions?: { id: string; name: string; driverClass: string; jar: string;
-			libraries: string[]; sha256: string; classpathFingerprint: string }[];
-		selectedVersion?: string | null;
-		test: { ok: boolean; database?: string; serverVersion?: string; product?: string;
-			problem?: { kind: string; message: string } } | null } | null;
-	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
-		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
-		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
-	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
-		truncated: boolean; dirty: boolean; note?: string } | null;
-	passwordPolicies: { id: string; enabled: boolean }[];
-	actions: { test: boolean; saveTemplate?: boolean; apply: boolean; ok: boolean; cancel: boolean };
-	problem: { kind: string; message: string } | null;
-}
-
 interface DataSourceHomeState {
 	hasProfiles: boolean;
 	providers: { id: string; name: string; referenceTier: string; available: boolean;
@@ -763,7 +722,7 @@ const stateKeys = new Set([
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
-	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive',
+	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
@@ -3336,6 +3295,7 @@ class RocketbrainWorkbench {
 		let dialogBackButton: HTMLButtonElement | undefined;
 		let dialogForwardButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
+		const consoleIds = new Set<string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
 		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
@@ -3352,6 +3312,10 @@ class RocketbrainWorkbench {
 			this.root.inert = previousInert; mainBlocker.remove();
 			if (!auxiliaryUnloaded) auxiliary.dispose();
 			previous?.focus?.();
+			if (!this.disposed) for (const profileId of consoleIds)
+				void this.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId })
+					.then(opened => { if (!opened) throw Error(); })
+					.catch(() => this.notifications.warn('Connected, but the query console did not open. Open it from Files.'));
 		};
 		const cancel = async () => {
 			if (closed || busy) return;
@@ -3373,10 +3337,11 @@ class RocketbrainWorkbench {
 		const command = async (action: string, details: Record<string, unknown> = {}): Promise<boolean> => {
 			if (closed) return false;
 			try {
-				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean }>(
+				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean; autoConsoleProfileIds?: string[] }>(
 					'rocketbrain.connections.dialogAction', { sessionId, action, ...details });
 				if (!result) { localError = 'The data source action did not return a result.';
 					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
+				for (const profileId of result.autoConsoleProfileIds ?? []) consoleIds.add(profileId);
 				if ('closed' in result) { finish(); return true; }
 				state = result; localError = ''; render(); return true;
 			} catch {
@@ -8286,9 +8251,18 @@ class RocketbrainWorkbench {
 
 	private syncNavigationBarVisibility(): void {
 		const java = this.currentMode() === 'java';
+		const resource = this.editors.activeEditor?.resource ??
+			(this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getModel?.()?.uri;
+		const ddl = !java && resource?.scheme === 'rocketbrain-object-source' &&
+			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
+		const status = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
+		const statusLeft = status?.querySelector<HTMLElement>('.left-items') ?? status;
+		if (ddl && statusLeft && this.navigationBar.parentElement !== statusLeft) statusLeft.prepend(this.navigationBar);
+		else if (java && this.navigationBarPlacement === 'top' && this.titleBar &&
+			this.navigationBar.parentElement !== this.titleBar) this.titleBar.append(this.navigationBar);
 		const hasPath = this.navigationBar.children.length > 0;
 		const wasTop = this.root.classList.contains('rb-navigation-top');
-		this.navigationBar.hidden = !java || !hasPath || this.navigationBarPlacement === 'hidden';
+		this.navigationBar.hidden = (!java && !ddl) || !hasPath || (java && this.navigationBarPlacement === 'hidden');
 		this.root.classList.toggle('rb-navigation-top', java && hasPath && this.navigationBarPlacement === 'top');
 		this.root.classList.toggle('rb-navigation-status', java && hasPath && this.navigationBarPlacement === 'status');
 		if (wasTop !== this.root.classList.contains('rb-navigation-top')) this.layout.layout();
@@ -8314,6 +8288,8 @@ class RocketbrainWorkbench {
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const activeResource = this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
 		const resource = activeResource && typeof activeResource.path === 'string' ? activeResource : undefined;
+		const ddl = this.currentMode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
+			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
 		const folders = this.workspace.getWorkspace?.()?.folders ?? [];
 		const comparablePath = (uri: URI) => isWindows && uri.scheme === 'file' ? uri.path.toLocaleLowerCase() : uri.path;
 		const resourcePath = resource ? comparablePath(resource) : '';
@@ -8338,6 +8314,7 @@ class RocketbrainWorkbench {
 				segments.push({ label: parts[index], kind: file ? 'file' : 'directory', run: file
 					? () => this.editors.openEditor({ resource })
 					: async () => {
+						if (ddl) { await this.views.openView('rocketbrain.databases', true); return; }
 						await this.views.openView('rocketbrain.project', true);
 						await this.commands.executeCommand('rocketbrain.project.revealUri', uri);
 					} });

@@ -976,6 +976,7 @@ test('a mid-batch failure reports the already applied count and leaves remaining
 
 test('extension command bridge opens, mutates, applies, and closes one dialog session',async()=>{
  const commands=new Map(),state=new Map();
+ let extraSources=0;
  let clipboardText='<not-a-data-source/>';
  const noOp=()=>({dispose(){}});
  const vscode={workspace:{isTrusted:true},env:{clipboard:{readText:async()=>clipboardText}},
@@ -991,10 +992,11 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
  const database={connectMysql(){assert.fail('Apply opened a socket.');},
   disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
  const jdbc={dialogDriverAdapter:{list:()=>[],normalize(){},async test(){},async save(){}},
-  dialogSourceAdapter:{list:()=>[],normalize(){},async test(){},async save(){},async open(){}}};
+  dialogSourceAdapter:{list:()=>Array.from({length:extraSources},(_,index)=>({id:'jdbc-'+index})),normalize(){},async test(){},async save(){},async open(){}}};
  const api=registerConnectionProfiles(context,vscode,{database,jdbc});
  try{
   const home=await vscode.commands.executeCommand('rocketbrain.connections.homeState');
+  assert.equal(api.savedSourceCount(),0);
   assert.equal(home.providers.find(row=>row.name==='TiDB').available,true);
   assert.equal(home.providers.find(row=>row.name==='TiDB').rocketbrainDialogStatus,'user-jdbc-entry');
   assert.equal(home.providers.find(row=>row.name==='Snowflake').available,false);
@@ -1030,9 +1032,72 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   assert.equal(applied.dataSources.length,1);
   assert.equal(applied.appliedChanges,1);
   assert.equal(api.list()[0].profile.name,'Command source');
+  assert.equal(api.savedSourceCount(),1);
+  extraSources=1;
+  assert.equal(api.savedSourceCount(),2,'a second provider source disqualifies the plain object title');
   const closed=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:opened.sessionId,action:'cancel'});
   assert.deepEqual(closed,{closed:true,applied:true});
+ }finally{await api.dispose();}
+});
+
+test('new data source OK closes while automatic console editor is still opening',async()=>{
+ const commands=new Map(),state=new Map(),secrets=new Map();
+ const noOp=()=>({dispose(){}});
+ let consoleRequests=0,connected=0;
+ const vscode={workspace:{isTrusted:true},
+  EventEmitter:class{event=noOp;fire(){}dispose(){}},
+  TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
+  commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
+   executeCommand(id,...args){
+    if(id==='rocketbrain.db.files.newConsole'){
+     consoleRequests++;
+     assert.equal(typeof args[0]?.profileId,'string');
+     return new Promise(()=>{}); // Main editor cannot finish until the modal closes.
+    }
+    return commands.get(id)?.(...args);
+   }},
+  window:{registerTreeDataProvider:noOp,createTreeView:()=>({
+   visible:false,activeItem:null,onDidChangeActiveItem:noOp,
+   onDidChangeSelection:noOp,onDidChangeVisibility:noOp,dispose(){}}),
+   showErrorMessage(message){assert.fail(message);},
+   showWarningMessage(message){assert.fail(message);}}
+ };
+ const context={subscriptions:[],workspaceState:{get:(key,fallback)=>state.get(key)??fallback,
+  async update(key,value){state.set(key,structuredClone(value));}},
+  secrets:{async get(key){return secrets.get(key);},async store(key,value){secrets.set(key,value);},
+   async delete(key){secrets.delete(key);}}};
+ const database={async connectMysql(){connected++;},disconnectMysql(){},
+  activeConnectionProfile:()=>null,onDidChangeDatabase:noOp,refreshDatabaseExplorer(){}};
+ const createService=()=>({
+  async metadata(){return {database:'app',tables:[],views:[]};},
+  async _metadataQuery(sql){
+   if(sql.startsWith('SELECT VERSION()'))return {rows:[['11.4.8-MariaDB','app','dev@localhost']]};
+   if(sql.startsWith('SHOW SESSION STATUS'))return {rows:[['Ssl_cipher','']]};
+   assert.fail('Unexpected verification query: '+sql);
+  },
+  async dispose(){}
+ });
+ const api=registerConnectionProfiles(context,vscode,{database,desktop:true,
+  getMode:()=> 'datagrip',createService});
+ try{
+  const opened=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',{engine:'mysql'});
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'edit',values:{name:'Owned test',host:'127.0.0.1',
+    port:3306,user:'dev',database:'app'}});
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'passwordPolicy',value:'forever'});
+  const outcome=await Promise.race([
+   vscode.commands.executeCommand('rocketbrain.connections.dialogAction',{
+    sessionId:opened.sessionId,action:'ok',
+    credentialsById:{[opened.selectedId]:{password:'test-password'}}}),
+   new Promise((_,reject)=>setTimeout(()=>reject(Error('dialog waited for console editor')),1000))
+  ]);
+  assert.deepEqual(outcome,{closed:true,applied:true,
+   autoConsoleProfileIds:[opened.selectedId]});
+  await Promise.resolve();
+  assert.equal(connected,1);
+  assert.equal(consoleRequests,0,'the main workbench must open the console after closing the modal');
  }finally{await api.dispose();}
 });
 

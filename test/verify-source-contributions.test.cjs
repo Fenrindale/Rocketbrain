@@ -1,0 +1,58 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const test = require('node:test');
+
+const repository = path.resolve(__dirname, '..');
+const verifier = path.join(repository, 'scripts/verify-source-contributions.cjs');
+const modules = [
+  'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
+  'rocketbrainDataSourceDialogState.ts',
+  'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
+  'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
+];
+
+test('source patch inventory covers every copied workbench module', () => {
+  const patch = fs.readFileSync(path.join(repository, 'desktop/patch-workbench.cjs'), 'utf8');
+  const manifest = fs.readFileSync(path.join(repository, 'scripts/source-patch-manifest.cjs'), 'utf8');
+  const copied = [...patch.matchAll(/const \w+Module = 'browser\/(rocketbrain\w+\.ts)'/g)].map(match => match[1]);
+  const added = manifest.match(/const added = \[([\s\S]*?)\]\.map/);
+  assert.ok(added, 'Source patch inventory is missing.');
+  const attested = [...added[1].matchAll(/'([^']+\.ts)'/g)].map(match => match[1]);
+  assert.deepEqual(copied, modules);
+  assert.deepEqual(attested, modules);
+});
+
+test('source contribution proof covers copied helpers and injected styles', t => {
+  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-source-proof-'));
+  t.after(() => {
+    const resolved = fs.realpathSync(checkout);
+    const temp = fs.realpathSync(os.tmpdir());
+    assert.ok(resolved.startsWith(temp + path.sep));
+    fs.rmSync(resolved, { recursive: true, force: true });
+  });
+  const copied = path.join(checkout, 'src/vs/workbench/browser');
+  fs.mkdirSync(copied, { recursive: true });
+  const css = fs.readFileSync(path.join(repository, 'desktop/workbench/rocketbrainWorkbench.css'), 'utf8').replaceAll('\r\n', '\n');
+  for (const name of modules) {
+    let body = fs.readFileSync(path.join(repository, 'desktop/workbench', name), 'utf8');
+    if (name === 'rocketbrainTitlebar.ts') {
+      body = body.replace("const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS", `const shellStyles = ${JSON.stringify(css)};`);
+    }
+    fs.writeFileSync(path.join(copied, name), body);
+  }
+  const verify = () => spawnSync(process.execPath, [verifier, repository, checkout], { encoding: 'utf8' });
+  const good = verify();
+  assert.equal(good.status, 0, good.stderr);
+  const proof = JSON.parse(good.stdout);
+  assert.deepEqual(Object.keys(proof.modules), modules);
+  assert.notEqual(proof.modules['rocketbrainTitlebar.ts'].templateSha256,
+    proof.modules['rocketbrainTitlebar.ts'].checkoutSha256);
+
+  fs.appendFileSync(path.join(copied, 'rocketbrainHomeRecentIcons.ts'), '\n// changed after build\n');
+  const changed = verify();
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /rocketbrainHomeRecentIcons\.ts/);
+});

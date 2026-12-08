@@ -321,6 +321,46 @@ test('managed SQL toolbar recovers late context in one unstyled group', () => {
   assert.equal(row.children[0].getAttribute('aria-label'), 'SQL Console');
 });
 
+test('managed DataGrip table DDL uses a two-action row below tabs', async () => {
+  const calls = [];
+  const resource = { scheme: 'rocketbrain-object-source',
+    path: '/Database/Owned Maria/fixture/tables/departments', query: 'rbDdlProfile=Owned Maria',
+    toString: () => 'rocketbrain-object-source:/Database/Owned%20Maria/fixture/tables/departments?rbDdlProfile=Owned%20Maria' };
+  const settings = { activeEditor: { resource }, externalCommands: {
+    'rocketbrain.db.refreshObjectSource': uri => calls.push(['refresh', uri]),
+    'rocketbrain.db.openDdlTableData': uri => calls.push(['table', uri]),
+  } };
+  const workbench = createWorkbench('datagrip', false, 1, [], settings);
+  const document = workbench.root.ownerDocument;
+  const group = document.createElement('div'); group.className = 'editor-group-container active';
+  const row = document.createElement('div'); row.className = 'breadcrumbs-below-tabs hidden';
+  group.append(row);
+  const nativeQuery = workbench.root.querySelector.bind(workbench.root);
+  workbench.root.querySelector = selector => selector === '.part.editor .editor-group-container.active'
+    ? group : nativeQuery(selector);
+  workbench.updateContext('rocketbrain.profileDdlEditor', true);
+  const toolbar = row.children[0];
+  assert.equal(toolbar.getAttribute('aria-label'), 'Database Object Definition');
+  assert.deepEqual(toolbar.children.map(child => child.getAttribute('aria-label')),
+    ['Refresh Database Object Source', 'Open Table Data']);
+  assert.equal(row.classList.contains('rb-ddl-source-host'), true);
+  assert.equal(workbench.button('Run SQL').hidden, true);
+  toolbar.children[0].click(); toolbar.children[1].click(); await flush();
+  assert.deepEqual(calls, [['refresh', resource], ['table', resource]]);
+  settings.activeEditor = { resource: { scheme: 'file', path: '/fixture/query.sql', toString: () => 'file:/fixture/query.sql' } };
+  workbench.updateContext('rocketbrain.profileDdlEditor', false);
+  assert.equal(row.classList.contains('rb-ddl-source-host'), false);
+  assert.equal(row.children.length, 0);
+  assert.equal(workbench.button('Run SQL').hidden, false);
+
+  const manifest = require('../package.json');
+  const titleActions = manifest.contributes.menus['editor/title'];
+  assert.ok(titleActions.filter(item => item.when?.includes('resourceLangId == sql'))
+    .every(item => item.when.includes('!rocketbrain.profileDdlEditor')));
+  assert.ok(titleActions.find(item => item.command === 'rocketbrain.db.refreshObjectSource')
+    .when.includes('!rocketbrain.profileDdlEditor'));
+});
+
 test('managed SQL consoles alone replace breadcrumbs with working local controls and the observed transaction menu', async () => {
   const calls = [];
   let delayedState, releaseState;
@@ -5771,6 +5811,33 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
   assert.equal(reopened.statusItems.children[0].hidden, false);
   reopened.updateContext('rocketbrain.workspaceMode', 'datagrip');
   assert.equal(reopened.statusItems.children[0].hidden, true);
+});
+
+test('DataGrip managed table DDL shows its clickable object path at the bottom', async () => {
+  const resource = { scheme: 'rocketbrain-object-source',
+    path: '/Database/RB Maria 01630/rocketbrain_fixture/tables/departments',
+    query: 'rbDdlProfile=RB Maria 01630' };
+  const profileStorage = new Map([['rocketbrain.workbench.navigationBarPlacement.v1', 'top']]);
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    activeEditor: { resource }, profileStorage,
+  });
+  const bar = workbench.statusItems.children[0];
+  assert.equal(bar.hidden, false);
+  assert.equal(bar.parentElement, workbench.statusItems, 'DataGrip DDL path stays in the status bar');
+  assert.deepEqual(bar.children.filter(child => child.tag === 'button').map(child => child.textContent),
+    ['Database', 'RB Maria 01630', 'rocketbrain_fixture', 'tables', 'departments']);
+  bar.children.find(child => child.textContent === 'tables').click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.databases'));
+  bar.children.find(child => child.textContent === 'departments').click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-editor' && event[1].resource === resource));
+
+  for (const invalid of [
+    { scheme: 'rocketbrain-object-source', path: resource.path, query: '' },
+    { scheme: 'file', path: '/project/query.sql' },
+  ]) {
+    const ordinary = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: invalid } });
+    assert.equal(ordinary.statusItems.children[0].hidden, true);
+  }
 });
 
 test('View Appearance Status Bar Widgets toggles live native entries and reflects external changes', async () => {
@@ -13769,6 +13836,46 @@ test('Data Sources and Drivers opens a separate window and discards drafts on bo
   assert.equal(cancelled, 2);
   assert.equal(dataSourcesBackdrop(workbench), undefined);
   assert.notEqual(workbench.root.inert, true);
+});
+
+test('Data Sources OK closes its auxiliary window before opening an automatic query console', async () => {
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Owned source',
+    provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306,
+    user: 'dev', database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  const manager = { list: () => [{ id: profile.id, profile, revision: 1,
+    hasSavedPassword: true }], async test() {}, async save() {}, async remove() {} };
+  const opened = [], actions = [];
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { selectedId: profile.id });
+      return { sessionId: 'auto-console-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      actions.push(request.action);
+      if (request.action === 'ok') return { closed: true, applied: true,
+        autoConsoleProfileIds: [profile.id] };
+      return session.dispatch(request);
+    },
+    'rocketbrain.db.files.newConsole'(target) {
+      opened.push({ target, backdrop: dataSourcesBackdrop(workbench),
+        inert: workbench.root.inert });
+      return new Promise(() => {}); // An editor opening can still be pending.
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    { selectedId: profile.id });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const ok = descendants(dataSourcesBackdrop(workbench)).find(child =>
+    child.tag === 'button' && child.textContent === 'OK');
+  assert.ok(ok && !ok.disabled);
+  ok.click(); await flush();
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+  assert.deepEqual(actions, ['ok']);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].target.profileId, profile.id);
+  assert.equal(opened[0].backdrop, undefined);
+  assert.notEqual(opened[0].inert, true);
 });
 
 test('Data Sources dialog keeps the observed rail order and scopes Back and Forward to source history', async () => {
