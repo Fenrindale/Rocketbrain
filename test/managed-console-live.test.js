@@ -201,10 +201,14 @@ test('two managed consoles explain only their own MySQL and MariaDB profiles', {
       assert.equal(measured.measured, true);
     }
     shell.vscode.window.withProgress = async (_options, run) => run({}, { isCancellationRequested: false });
-    shell.vscode.window.createWebviewPanel = () => ({
+    let webviewOpened = 0;
+    shell.vscode.window.createWebviewPanel = () => {
+      webviewOpened++;
+      return ({
       webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }) },
       onDidDispose: () => ({ dispose() {} }), dispose() {}
-    });
+      });
+    };
     registerExplainPlans(shell.context, shell.vscode, { database: api });
     const editor = await shell.vscode.window.showTextDocument(entries[1].document);
     editor.selection = { isEmpty: true, active: 0, start: 0, end: 0 };
@@ -219,6 +223,8 @@ test('two managed consoles explain only their own MySQL and MariaDB profiles', {
     assert.equal(commandMeasured.database, configs[1].database);
     assert.equal(shell.warnings.length, warningsBefore,
       'the observed managed-console Analyse action runs without an extra approval popup');
+    assert.equal(webviewOpened, 1,
+      'managed Explain Analyse publishes only the lower Query Plan, not an extra side panel');
     assert.equal(api.activeConnectionProfile().id, profiles[0].id);
     await assert.rejects(api.explainQueryPlan('SELECT 1', { sourceDocument: entries[1].document }),
       /dedicated profile target is missing/);

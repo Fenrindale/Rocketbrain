@@ -6,8 +6,7 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchJavaDefinitionPreview,
-  patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
+const { compiledRegistration } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
@@ -727,32 +726,6 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   doubleClick({ button: 0, target: tableRow });
   await flush();
   assert.deepEqual(opened, ['table', 'table'], 'other views and Java mode must not route into the database');
-});
-
-test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {
-  const compiled = 'this.addDecoration(n,u?new ve().appendCodeblock(p||"",u):void 0)';
-  const patched = patchJavaDefinitionPreview(compiled, true);
-  assert.match(patched, /p==="java"&&this\.languageFeaturesService\.hoverProvider\.has\(this\.editor\.getModel\(\)\)/);
-  assert.match(patched, /:u\?new ve\(\)\.appendCodeblock/);
-  assert.throws(() => patchJavaDefinitionPreview(patched, true), /insertion point/);
-  const source = "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined";
-  assert.match(patchJavaDefinitionPreview(source), /languageId === 'java'.*hoverProvider\.has/);
-});
-
-test('Java Ctrl+click reports an empty definition while other editors keep their native behavior', () => {
-  const source = 'new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: true }';
-  const patchedSource = patchJavaDefinitionFailureMessage(source);
-  assert.match(patchedSource, /muteMessage: this\.editor\.getModel\(\)\?\.getLanguageId\(\) !== 'java'/);
-  assert.throws(() => patchJavaDefinitionFailureMessage(patchedSource), /insertion point/);
-  const compiled = 'return this.editor.setPosition(o),this.editor.invokeWithinContext(t=>{let i=!e&&this.editor.getOption(102)&&!this.isInPeekEditor(t);return new W2({openToSide:e,openInPeek:i,muteMessage:!0},{title:{value:"",original:""},id:"",precondition:void 0}).run(t)})';
-  const patched = patchJavaDefinitionFailureMessage(compiled, true);
-  const condition = /muteMessage:(this\.editor\.getModel\(\)\?\.getLanguageId\(\)!=="java")/.exec(patched)?.[1];
-  assert.ok(condition);
-  const value = new Function(`return ${condition}`);
-  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'java'})}}),false);
-  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'sql'})}}),true);
-  assert.equal(value.call({editor:{getModel:()=>null}}),true);
-  assert.throws(() => patchJavaDefinitionFailureMessage(patched, true), /insertion point/);
 });
 
 test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {

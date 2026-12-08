@@ -1,8 +1,47 @@
 {
-  "version": "0.305.17",
+  "version": "0.305.18",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source190Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-mariadb-parameter-review-explain-analyse-and-session-fix-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.158.0",
+    "candidateExtensionVersion": "0.305.18",
+    "sourceChanges": [
+      "Separate managed SQL parameter value OK from the Ctrl+Enter Execute and Close review, retaining values only for the unchanged document and profile connection",
+      "Enable managed-console Explain Analyse on its captured profile and publish the measurement in lower Database Output Query Plan without a separate side Webview or extra approval popup",
+      "Preserve ordinary and shared SQL editor binding URIs when a dedicated managed console opens, including bindings created before this change"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 View Parameters saved numeric 42 with OK, then Ctrl+Enter reopened a native Parameters dialog with retained 42 and Execute and Close. Execute yielded one row 42 and inline 647 ms; repeated Ctrl+Enter retained 42. Explain Analyse on SELECT 1 opened Database Output Query Plan with 28 ms and no extra approval. In Settings, three Escapes after opening the caret policy control left both panes, then closed only the policy popup, then closed Settings. Playground Script and Playground toggled their toolbar label and checked item. Choosing information_schema in the right console schema selector changed the label, showed a non-introspected warning and made SELECT DATABASE() return information_schema; restoring the original schema removed the warning.",
+    "sourceTests": "Owned MySQL and MariaDB session-control live regression tests 2/2 passed for ordinary console followed by dedicated managed console; corrected VSIX 41-file CRC and content verification passed",
+    "firstQaPackageBuiltAndInstalled": true,
+    "firstQaInstalledFailure": "After Workspace Trust and a saved MariaDB data source, opening an ordinary SQL console then a dedicated managed console failed in profileSessionList with Cannot read properties of undefined (reading 'toString'). The ordinary shared binding lacked a URI. This first installer is superseded by a source fix and must not be counted as installed verification of the fixed flow.",
+    "candidatePackageBuilt": true,
+    "isolatedPackageInstalledAndPayloadMatched": true,
+    "candidateVsixSha256": "98a980126496d76548a5a9bd5220c6d4d56ff66bd41158557f87be363e100490",
+    "candidateInstallerSha256": "d0a54f4912ab60ff5520074324171d8d61488876bdc3b1dd7db50037f207c128",
+    "candidateInstalledWorkbenchSha256": "00b12129538f597d3a6105d628d3ffe7111c01c6f09c91fd95e285205489cb9d",
+    "candidateInstalledExtensionManifestSha256": "3e790dc2fb4ad1cb87c6dd84f341b02e4fbad17df608014e3291bb72efeb5b80",
+    "selectedInstalledGuiVerified": "The first 0.158.0 QA installation exposed an ordinary-console to managed-console URI failure and was superseded. The corrected isolated installation matched its package Workbench and extension-manifest hashes. Its visible ordinary-console then dedicated-console sequence succeeded without the URI error. In the owned MariaDB managed console, View Parameters OK retained numeric 42, physical Ctrl+Enter reopened Parameters with Execute and Close, Close dismissed without running, and a subsequent Execute produced a result UIA DataItem 42. Clicking Explain Analyse on safe SELECT 1 opened only lower Database Output Query Plan, without a right-side Webview.",
+    "currentSourceInstalledGuiVerified": true,
+    "installedGuiGap": "The selected parameter and Analyse flows were clicked in a corrected installation, but the original Parameters is a separate 440-by-134 Swing window while Rocketbrain uses an in-Workbench overlay. The original measured-plan table and properties layout differs from the installed Query Plan panel. Playground Script and right console schema selector lack Rocketbrain routes. Settings nested Escape intermediate states differ from the prior installed build. No complete same-condition P0 screen gate is accepted.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01580-observation-20261208.md",
+      "docs/desktop-01580-candidate-20261208.md",
+      "src/database-workbench.js",
+      "src/db/explain-plan-vscode.js",
+      "desktop/workbench/rocketbrainSqlConsoleToolbar.ts",
+      "test/managed-console-batch-live.test.js",
+      "test/managed-console-live.test.js",
+      "test/session-control-live.test.js",
+      "test/desktop-workbench.test.js"
+    ]
+  },
   "source189Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-mariadb-parameters-and-settings-escape-partial",
@@ -10185,6 +10224,7 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource189": { "state": "selected-mariadb-installed-and-two-server-live-partial", "evidence": "docs/desktop-01570-candidate-20261208.md", "scope": "0.157.0 설치본에서 View Parameters 값 편집·OK 뒤 실제 Ctrl+Enter로 소유 MariaDB의 rb_probe_value와 42를 각각 확인했다. 두 엔진 실서버 시험도 통과했다. 후속 원본 관찰에서는 OK 뒤 Ctrl+Enter가 Execute·Close 창을 다시 열어 Rocketbrain의 직접 실행 흐름과 다름을 확인했다." },
+      "currentSource190": { "state": "selected-mariadb-installed-two-step-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "수정한 0.158.0 설치본에서 View Parameters OK 뒤 실제 Ctrl+Enter가 저장 값 42와 Execute·Close를 다시 열고, Close는 실행 없이 닫혔다. 이후 Execute의 소유 MariaDB 결과 UIA DataItem은 42였다. 원본의 별도 Swing 창과 설치본 내부 오버레이는 다르다." },
       "scope": "명명·위치 기반 파라미터를 typed 값으로 저장하고 연결·인증 계정·SQL 원문·열 타입이 일치하면 새 검토에 불러온다. 값은 Secret Storage에 보관한다.",
       "remaining": [
         "추론은 확인 가능한 단일 테이블 비교와 명시적인 INSERT 열을 대상으로 한다. 복합 SQL에는 사용자가 타입을 지정한다."
@@ -10322,6 +10362,7 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
+      "currentSource190": { "state": "first-qa-failure-fixed-installed-and-two-server-live", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "첫 QA 설치본의 일반 콘솔→관리형 콘솔에서 공유 바인딩 URI 누락 오류가 났다. URI 보존·복원 수정 뒤 소유 MySQL·MariaDB 실서버 회귀 2/2가 통과했고 수정 격리 설치본에서도 같은 순서로 열어 오류가 없음을 확인했다." },
       "scope": "일반·공유·저장 프로필 전용 콘솔을 제공한다. 같은 프로필 공유 편집기는 물리 연결과 트랜잭션을 유지하고, 다른 프로필의 전용 세션과 활성 introspection 연결을 분리한다. 저장 프로필 행에서 전용 콘솔을 열고 SQL Session 문맥 메뉴에서 공유 세션을 선택한다. SQL 편집기의 Session 메뉴에 연결 프로필 사용과 연결 해제를 배치한다.",
       "remaining": [],
       "verification": {
@@ -10700,6 +10741,7 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource188": { "state": "managed-console-entry-unwired", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본 Explain 드롭다운에서 Explain Analyse 항목을 관찰했다. Rocketbrain 첫 0.156.9 설치본의 같은 관리형 콘솔 메뉴에는 항목이 있으나 비활성이다. 기존 활성 카탈로그의 측정 기능 검증 이력과 구분한다." },
+      "currentSource190": { "state": "selected-mariadb-installed-output-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "수정 0.158.0 설치본에서 SELECT 1 Explain Analyse를 실제 눌러 오른쪽 Webview 없이 하단 Database Output Query Plan을 확인했다. 원본도 이 위치에 열렸지만 Operation·Params·Rows·Actual Rows·Raw Desc 표와 속성 영역 등 결과 구성은 다르다." },
       "scope": "저장한 반복 실측 표본을 열어 실측값과 원본 계획을 복원하고 같은 두 캡처에 대해 다른 프로필의 후보 결정도 검토한다.",
       "remaining": [
         "수집 환경과 출처 확인, 다른 환경에서 저장한 표본의 비교 및 요약 내보내기를 확대한다."
@@ -11973,6 +12015,7 @@
       "currentSource187": { "state": "selected-installed-partial", "evidence": "docs/desktop-01568-candidate-20261208.md", "scope": "SQL 콘솔 탭 아래 다섯 도구와 Data Sources의 다섯 레일을 배치했다. 원본의 나머지 SQL 도구, 드라이버 세부 설정, 템플릿·클라우드·DDL 흐름은 동일하지 않다." },
       "currentSource188": { "state": "selected-installed-partial", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본의 Execute 다음 Explain 메뉴를 관찰하고 첫 Rocketbrain 설치본에서 메뉴와 MariaDB 결과를 눌렀다. 순서를 고친 최종 패키지에서도 Execute→Explain→History 배치와 메뉴를 직접 눌러 확인했다. Parameters·Query Execution Settings와 원본 계획 결과 화면은 아직 일치하지 않는다." },
       "currentSource189": { "state": "selected-mariadb-installed-partial", "evidence": "docs/desktop-01570-candidate-20261208.md", "scope": "첫 설치본에서 Settings 900×700 Execute 페이지와 Parameters 약 440×140 내부 오버레이를 눌렀다. 원본 Parameters는 440×134 별도 Swing 창이다. final2 설치본에서 Settings 진입 직후 첫 Escape 닫힘을 확인했으나 정책 선택지를 연 뒤 Escape·포커스 단계는 원본과 짝지어 수락하지 않았다." },
+      "currentSource190": { "state": "original-controls-observed-selected-install-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "원본의 Playground Script↔Playground 표시·체크와 오른쪽 콘솔 스키마 information_schema 선택·SELECT DATABASE()·복원을 관찰했다. Rocketbrain 0.158.0 설치본에는 두 진입점이 아직 없고, Explain Analyse의 하단 계획 구성과 Settings 중첩 Escape의 중간 상태도 원본과 다르다." },
       "scope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, SQL 실행 결과는 아래 Database Output에, 탐색기에서 연 테이블 데이터는 중앙 편집기 탭에 표시한다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",

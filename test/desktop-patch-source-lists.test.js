@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { patchListContextMenu, patchInitialPersistentHover, patchSourceLists } = require('../desktop/patch-workbench.cjs');
+const { patchListContextMenu, patchInitialPersistentHover, patchSourceLists,
+  patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
@@ -35,4 +36,30 @@ test('source patch keeps list context keys and ActionList initial hover in their
   assert.doesNotMatch(listPatched, /rb-intention-actions/);
   assert.match(actionListPatched, /rb-intention-actions/);
   assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);
+});
+
+test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {
+  const compiled = 'this.addDecoration(n,u?new ve().appendCodeblock(p||"",u):void 0)';
+  const patched = patchJavaDefinitionPreview(compiled, true);
+  assert.match(patched, /p==="java"&&this\.languageFeaturesService\.hoverProvider\.has\(this\.editor\.getModel\(\)\)/);
+  assert.match(patched, /:u\?new ve\(\)\.appendCodeblock/);
+  assert.throws(() => patchJavaDefinitionPreview(patched, true), /insertion point/);
+  const source = "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined";
+  assert.match(patchJavaDefinitionPreview(source), /languageId === 'java'.*hoverProvider\.has/);
+});
+
+test('Java Ctrl+click reports an empty definition while other editors keep their native behavior', () => {
+  const source = 'new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: true }';
+  const patchedSource = patchJavaDefinitionFailureMessage(source);
+  assert.match(patchedSource, /muteMessage: this\.editor\.getModel\(\)\?\.getLanguageId\(\) !== 'java'/);
+  assert.throws(() => patchJavaDefinitionFailureMessage(patchedSource), /insertion point/);
+  const compiled = 'return this.editor.setPosition(o),this.editor.invokeWithinContext(t=>{let i=!e&&this.editor.getOption(102)&&!this.isInPeekEditor(t);return new W2({openToSide:e,openInPeek:i,muteMessage:!0},{title:{value:"",original:""},id:"",precondition:void 0}).run(t)})';
+  const patched = patchJavaDefinitionFailureMessage(compiled, true);
+  const condition = /muteMessage:(this\.editor\.getModel\(\)\?\.getLanguageId\(\)!=="java")/.exec(patched)?.[1];
+  assert.ok(condition);
+  const value = new Function(`return ${condition}`);
+  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'java'})}}),false);
+  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'sql'})}}),true);
+  assert.equal(value.call({editor:{getModel:()=>null}}),true);
+  assert.throws(() => patchJavaDefinitionFailureMessage(patched, true), /insertion point/);
 });

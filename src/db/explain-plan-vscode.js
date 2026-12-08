@@ -161,7 +161,8 @@ function registerExplainPlans(context, vscode, { database }) {
   async function capture({ source, target, cancellation, measured = false }) {
     trusted(cancellation);
     if (opening) throw Error('Wait for the current visual EXPLAIN capture.');
-    if (panels.size >= MAX_PANELS) throw Error('Close a visual EXPLAIN panel before opening another.');
+    const outputOnly = measured && target?.kind === 'profile';
+    if (!outputOnly && panels.size >= MAX_PANELS) throw Error('Close a visual EXPLAIN panel before opening another.');
     const unchanged = () => checkCapture(source, target, cancellation);
     opening = true;
     try {
@@ -173,6 +174,13 @@ function registerExplainPlans(context, vscode, { database }) {
           { cancellation, beforeDispatch: unchanged, sourceDocument: source.document, target });
       unchanged();
       const id = randomUUID();
+      if (outputOnly) {
+        if (!database.publishQueryPlan) throw Error('Database Output is unavailable for this query plan.');
+        await database.publishQueryPlan(report, { sourceUri: source.uri.toString(), clientLabel: target.label,
+          sessionId: database.sqlActionContext?.(source.document)?.binding, sourceLabel: target.label,
+          queryFingerprint: hash(source.sql) });
+        return { id, ...structuredClone(report) };
+      }
       const name = report.engine === 'mariadb' ? 'MariaDB' : 'MySQL';
       const panel = vscode.window.createWebviewPanel('rocketbrain.explainPlan', (measured ? 'Measured plan · ' : 'EXPLAIN · ') + name,
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });

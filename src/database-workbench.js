@@ -155,7 +155,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return record?.db || state.db;
   };
   const consoleLabel = id => profileSessions.get(id)?.label || state.label;
-  const allBindings = () => [...bindings.values(), ...profileBindings.values()];
   const openEditorUris = () => new Set(vscode.window.tabGroups.all.flatMap(group =>
     group.tabs.map(tab => tab.input?.uri?.toString()).filter(Boolean)));
   function resolveQueryEditor({ uri, viewColumn, profileSessionId }) {
@@ -256,7 +255,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     profileSessionEvents.fire();
   }
   function linkedEditors(id) {
-    const linked = allBindings().filter(binding => binding.id === id);
+    const linked = [];
+    for (const [key, binding] of [...bindings, ...profileBindings]) {
+      if (binding.id !== id) continue;
+      // Ordinary SQL editors can share a profile session, but their binding is
+      // keyed by URI rather than storing it. Keep the original binding object:
+      // revealProfileSession and assertBinding rely on its identity.
+      if (binding.uri?.toString() !== key) binding.uri = vscode.Uri.parse(key);
+      linked.push(binding);
+    }
     for (const table of tableBindingsForSession(id)) linked.push({ id, uri: { toString: () => `table-data:${table.clientId}` } });
     return linked;
   }
@@ -606,7 +613,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!bindings.has(key)) {
       const clientId = `console-${++sequence}`;
       const binding = { id: state.mysql ? state.db.clientSessionId('console', clientId) : clientId,
-        clientId, epoch: state.epoch };
+        clientId, uri: document.uri, epoch: state.epoch };
       // Install before awaiting so concurrent actions on the editor share the same session.
       bindings.set(key, binding);
       const db = state.db;
@@ -1048,7 +1055,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (document.isClosed) throw Error('The new console closed while opening.');
       const key = document.uri.toString();
       if (bindings.has(key)) throw Error('The new console already has a session.');
-      bindings.set(key, { id, epoch: binding.epoch });
+      bindings.set(key, { id, uri: document.uri, epoch: binding.epoch });
       try {
         return await vscode.window.showTextDocument(document, { preview: false });
       } catch (error) {
