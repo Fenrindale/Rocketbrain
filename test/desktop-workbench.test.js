@@ -13771,6 +13771,46 @@ test('Data Sources and Drivers opens a separate window and discards drafts on bo
   assert.notEqual(workbench.root.inert, true);
 });
 
+test('Data Sources OK closes its auxiliary window before opening an automatic query console', async () => {
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Owned source',
+    provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306,
+    user: 'dev', database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  const manager = { list: () => [{ id: profile.id, profile, revision: 1,
+    hasSavedPassword: true }], async test() {}, async save() {}, async remove() {} };
+  const opened = [], actions = [];
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { selectedId: profile.id });
+      return { sessionId: 'auto-console-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      actions.push(request.action);
+      if (request.action === 'ok') return { closed: true, applied: true,
+        autoConsoleProfileIds: [profile.id] };
+      return session.dispatch(request);
+    },
+    'rocketbrain.db.files.newConsole'(target) {
+      opened.push({ target, backdrop: dataSourcesBackdrop(workbench),
+        inert: workbench.root.inert });
+      return new Promise(() => {}); // An editor opening can still be pending.
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    { selectedId: profile.id });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const ok = descendants(dataSourcesBackdrop(workbench)).find(child =>
+    child.tag === 'button' && child.textContent === 'OK');
+  assert.ok(ok && !ok.disabled);
+  ok.click(); await flush();
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+  assert.deepEqual(actions, ['ok']);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].target.profileId, profile.id);
+  assert.equal(opened[0].backdrop, undefined);
+  assert.notEqual(opened[0].inert, true);
+});
+
 test('Data Sources dialog keeps the observed rail order and scopes Back and Forward to source history', async () => {
   const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local MySQL',
     provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306,

@@ -465,6 +465,7 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 
 interface DataSourceDialogState {
 	sessionId?: string;
+	autoConsoleProfileIds?: string[];
 	section: 'Data Sources' | 'Data Source Templates' | 'Clouds' | 'Drivers' | 'DDL Mappings'; tab: string;
 	canBack?: boolean; canForward?: boolean;
 	clouds?: unknown[]; ddlMappings?: unknown[];
@@ -3336,12 +3337,15 @@ class RocketbrainWorkbench {
 		let dialogBackButton: HTMLButtonElement | undefined;
 		let dialogForwardButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
+		const queuedAutoConsoles = new Set<string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
 		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
 		let dismissTrustReview: (() => void) | undefined;
 		const finish = () => {
 			if (closed) return;
+			const autoConsoleIds = [...queuedAutoConsoles];
+			queuedAutoConsoles.clear();
 			resolveSessionModeReview?.(null);
 			dismissTrustReview?.();
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
@@ -3352,6 +3356,11 @@ class RocketbrainWorkbench {
 			this.root.inert = previousInert; mainBlocker.remove();
 			if (!auxiliaryUnloaded) auxiliary.dispose();
 			previous?.focus?.();
+			if (!this.disposed) for (const profileId of autoConsoleIds) {
+				void this.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId }).then(
+					opened => { if (!opened) this.notifications.warn('The data source connected, but its query console did not open. Open a console from Files.'); },
+					() => this.notifications.warn('The data source connected, but its query console did not open. Open a console from Files.'));
+			}
 		};
 		const cancel = async () => {
 			if (closed || busy) return;
@@ -3373,10 +3382,11 @@ class RocketbrainWorkbench {
 		const command = async (action: string, details: Record<string, unknown> = {}): Promise<boolean> => {
 			if (closed) return false;
 			try {
-				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean }>(
+				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean; autoConsoleProfileIds?: string[] }>(
 					'rocketbrain.connections.dialogAction', { sessionId, action, ...details });
 				if (!result) { localError = 'The data source action did not return a result.';
 					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
+				for (const profileId of result.autoConsoleProfileIds ?? []) queuedAutoConsoles.add(profileId);
 				if ('closed' in result) { finish(); return true; }
 				state = result; localError = ''; render(); return true;
 			} catch {
