@@ -38,3 +38,22 @@ Windows 자동 검사에서 4,268개가 통과했고 실패 0개, 외부 실행 
 공개 Spring Boot 표본의 `Department`는 이름, 기본 키, 버전, 생성 시각을 저장한다. 두 서버에서 첫 후보의 그리드로 이름을 수정하면 실제 동시 수정이 없어도 저장이 거부됐다. MySQL에서 최초 조회에는 `2026-11-12 00:00:00.000000`, 잠금 조회에는 `2026-11-12 00:00:00`가 돌아왔다. 수정본은 TIME·DATETIME·TIMESTAMP 열의 같은 초 소수값을 비교할 때 끝자리 0의 표기 차이를 허용한다. 다른 마이크로초 값과 문자열 열은 구별한다.
 
 수정 후 같은 Spring Boot 앱을 두 엔진에서 각각 실행했다. 그리드에서 `Engineering`을 `Rocketbrain QA`로 바꿔 제출했을 때 Spring의 HTTP 조회는 기존 이름을 반환했고, 커밋 후 새 이름을 반환했다. 별도 연결에서 시간을 1마이크로초 바꾼 경우, 문자열의 끝자리 0을 제거한 경우, 날짜를 NULL로 바꾼 경우에는 두 서버 모두 실제 충돌을 감지했다.
+
+수정 후 그리드 통합 시험은 MySQL 12/12, MariaDB 12/12를 통과했다. Windows 자동 검사는 4,269개 통과, 실패 0개, 건너뜀 375개였다. [수정 후 Windows 검사](https://github.com/Fenrindale/Rocketbrain/actions/runs/48079054136)
+
+## Windows 설치 후보
+
+소스 커밋 `c0d75355`에서 만든 설치 파일을 Windows x64의 별도 폴더에 설치했다. 설치 파일은 266,353,976바이트이고 SHA-256은 `dee7e78ee2ba17c9143ef62010e93ad5f873dc15e1a41865d566a75aea22cbca`다. 크기와 해시는 배포용 업데이트 파일에 기록된 값과 일치한다. 설치한 제품 버전은 0.164.0, 내장 확장은 0.305.23이다. 설치된 워크벤치와 확장 매니페스트의 해시를 빌드 기록과 대조했고, 내장 확장에 시간 비교 수정이 포함된 것도 확인했다. [Windows 설치 파일 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48078367895)
+
+이 후보에서는 원본과 같은 크기로 창을 열어 Files를 숨기고 복원한 뒤, SQL에 있는 테이블을 Ctrl+클릭해 DDL과 데이터 편집기를 열고 셀을 수정·커밋하는 직접 검증이 남아 있다. 공개 개발 릴리즈는 0.163.0이다. [0.164.0 변경 사항](https://github.com/Fenrindale/Rocketbrain/pull/69) · [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0)
+
+## 연결 테스트 실패 화면의 요구사항
+
+| DataGrip 2026.3에서 확인한 위치와 동작 | Rocketbrain 0.164.0 소스 대조 |
+| --- | --- |
+| General 하단의 Test Connection을 누르면 버튼 오른쪽에 오류 표시가 생기고 그 위로 Failed 팝업이 열린다. 팝업에는 DBMS와 버전 정보, 대소문자 구분 방식, 접속 거부 사유가 보인다. | 같은 위치의 버튼이 연결 검사를 실행한다. 실패 사유는 왼쪽 Problems와 하단 상태 줄에 표시한다. 버튼에 붙는 팝업과 진단 정보 배치는 구현이 필요하다. |
+| 팝업 첫 줄에 Copy, Search Error, Troubleshooting이 차례로 있다. | 연결 실패 화면에는 세 동작의 진입점이 없다. 별도 SSH 원격 연결 화면에 있는 Troubleshooting은 그 화면의 도움말을 펼친다. 원본에서 세 버튼을 누른 결과는 미검증이다. |
+| 버전을 모르는 상태에서 팝업 맨 아래에 Specify Version이 있다. | 실패 화면에는 이 동작이 없다. Drivers의 버전 선택은 JDBC 드라이버 설정이다. 원본에서 Specify Version이 여는 화면과 적용 결과는 미검증이다. |
+| 실패 팝업이 열린 동안에도 General에 입력한 호스트·포트·데이터베이스가 그대로 보인다. | 연결 검사는 편집 중인 프로필을 유지하고 오류만 기록한다. 자동 테스트에서 인증 실패 후 같은 창에서 암호를 고쳐 재시험하는 흐름을 확인했다. 설치본에서 접속 거부 직후 세 필드를 직접 대조하는 검증은 남아 있다. |
+
+Rocketbrain의 표시 위치는 [Data Sources and Drivers 화면](../desktop/workbench/rocketbrainTitlebar.ts), 입력 유지와 재시도는 [연결 편집 세션](../src/db/data-source-dialog-session.js)과 [워크벤치 회귀 테스트](../test/desktop-workbench.test.js)에서 확인할 수 있다.
