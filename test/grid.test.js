@@ -109,6 +109,18 @@ test('review generates SQL from private metadata/snapshot, rejects forged identi
   assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', deletes: ['row'] }), { code: 'ROCKETBRAIN_READ_ONLY' });
   assert.equal(equalRows([null, '0x00', '1'], [null, '0x00', 1]), false);
 });
+test('row conflicts compare temporal precision across the text and prepared protocols', () => {
+  const stamp = '2026-11-12 00:00:00';
+  for (const type of ['datetime(6)', 'timestamp(3)']) {
+    assert.equal(equalRows([stamp + '.000'], [stamp], [{ type }]), true);
+    assert.equal(equalRows([stamp + '.123000'], [stamp + '.123'], [{ type }]), true);
+    assert.equal(equalRows([stamp + '.123001'], [stamp + '.123'], [{ type }]), false);
+    assert.equal(equalRows([null], [stamp], [{ type }]), false);
+  }
+  assert.equal(equalRows(['-120:03:02.010000'], ['-120:03:02.01'], [{ type: 'time(6)' }]), true);
+  assert.equal(equalRows([stamp], [stamp + '.000000'], [{ type: 'varchar(80)' }]), false);
+  assert.equal(equalRows([stamp], [stamp + '.000000']), false);
+});
 test('host-retained snapshot survives hours while released and ordinary snapshots expire; reviews can be renewed', t => {
   const now = 1700000000000;
   t.mock.method(Date, 'now', () => now);

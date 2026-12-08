@@ -6,6 +6,11 @@
   "dataEditor164Cohort": {
     "candidateDesktopVersion": "0.164.0",
     "candidateExtensionVersion": "0.305.23",
+    "initialSourceBuildCommit": "653db480b0814d74d4d519daae7346c1f3b2e45f",
+    "referenceInstalled": "DataGrip 2026.3 fresh project at 1400x850, Files hide and restore, MySQL connection form and refused-connection popup.",
+    "serverVerification": "MySQL 8.4.13 and MariaDB 11.4.8 generated DDL text, paged editing, commit visibility, read-only policy, dedicated console tab isolation, and retained table ownership after switching the shared console schema.",
+    "renderedGridVerification": "Editing, transactions and conflict handling passed on both disposable engines in headless Chromium.",
+    "initialWindowsSourceChecks": { "passed": 4268, "failed": 0, "skipped": 375 },
     "evidence": "docs/desktop-01640-data-editor.md",
     "canonicalP0PairedAccepted": 0
   },
