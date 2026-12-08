@@ -2551,7 +2551,7 @@ class RocketbrainWorkbench {
 			if (event.id === databaseContainer) this.updateDatabaseQuickStart();
 			if (event.id === resultsContainer && event.visible) this.ensureInitialDatabasePanelHeight();
 			if (event.id === nativeFilesContainer && event.visible) {
-				void this.ensureJavaProjectVisible().catch(error => this.notifications.error(error));
+				void this.restoreModeSidebar().catch(error => this.notifications.error(error));
 			}
 		}));
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
@@ -11405,9 +11405,8 @@ class RocketbrainWorkbench {
 			await this.extensions.whenInstalledExtensionsRegistered();
 			this.placeQueryResults(this.configuredQueryResultsLocation());
 			const mode = this.currentMode();
-			if (this.disposed || this.appliedMode === mode) {
-				return;
-			}
+			if (this.disposed) return;
+			if (this.appliedMode === mode) { await this.restoreModeSidebar(); return; }
 			this.closeMainGearMenu?.();
 			await this.exitFocusViewMode();
 			if (mode === 'database') {
@@ -11420,7 +11419,7 @@ class RocketbrainWorkbench {
 			if (mode === 'java' && this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
 			await this.arrange(mode);
 			this.appliedMode = mode;
-			await this.ensureJavaProjectVisible();
+			await this.restoreModeSidebar();
 			if (mode === 'java' && this.isProjectDetachedMode() && this.projectDetachedOpen) {
 				await this.openProjectDetachedHost();
 			}
@@ -12793,10 +12792,7 @@ class RocketbrainWorkbench {
 		for (const [slot, part, location] of slots) {
 			parts[slot] = this.layout.isVisible(part);
 			if (parts[slot]) visible[slot] = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(location)?.id;
-			if (mode === 'java' && slot === 'sidebar' && visible[slot] === nativeFilesContainer &&
-				locations[projectContainer] === ViewContainerLocation.Sidebar) {
-				visible[slot] = projectContainer;
-			}
+			if (slot === 'sidebar') visible[slot] = this.modeSidebarId(mode, visible[slot], locations, this.modeLayouts.get(mode));
 			const size = this.layout.getSize(part);
 			if (Number.isFinite(size.width) && Number.isFinite(size.height)) {
 				sizes[slot] = { width: size.width, height: size.height };
@@ -12905,9 +12901,7 @@ class RocketbrainWorkbench {
 			}
 		}
 		for (const slot of ['sidebar', 'auxiliary', 'panel'] as const) {
-			const id = mode === 'java' && slot === 'sidebar' && snapshot.visible[slot] === nativeFilesContainer &&
-				snapshot.locations[projectContainer] === ViewContainerLocation.Sidebar
-				? projectContainer : snapshot.visible[slot];
+			const id = slot === 'sidebar' ? this.modeSidebarId(mode, snapshot.visible[slot], snapshot.locations) : snapshot.visible[slot];
 			if (snapshot.parts[slot] === true && id) {
 				if (layoutViewIds.includes(id) && this.descriptors.getViewDescriptorById(id)) {
 					await this.views.openView(id);
@@ -12944,14 +12938,41 @@ class RocketbrainWorkbench {
 		if (mode === 'java') this.scheduleProjectUnpinnedVisibility();
 	}
 
-	private async ensureJavaProjectVisible(): Promise<void> {
-		if (this.isProjectDetachedMode() || this.currentMode() !== 'java' || this.appliedMode !== 'java' ||
-			!this.layout.isVisible(Parts.SIDEBAR_PART) ||
-			!this.views.isViewContainerVisible(nativeFilesContainer)) return;
-		const project = this.descriptors.getViewContainerById(projectContainer);
-		if (project && this.descriptors.getViewContainerLocation(project) === ViewContainerLocation.Sidebar) {
-			await this.views.openViewContainer(projectContainer);
+	private modeSidebarId(mode: WorkspaceMode, id: string | undefined, locations: ModeLayoutSnapshot['locations'],
+		previous?: ModeLayoutSnapshot): string | undefined {
+		const target = mode === 'database' ? databaseContainer : projectContainer;
+		if (id !== nativeFilesContainer || locations[target] !== ViewContainerLocation.Sidebar ||
+			(mode === 'database' && this.isDatabaseDetachedMode())) return id;
+		if (mode === 'database' && previous?.visible.sidebar && previous.visible.sidebar !== nativeFilesContainer) {
+			return previous.visible.sidebar;
 		}
+		return target;
+	}
+
+	private async restoreModeSidebar(): Promise<void> {
+		const mode = this.currentMode();
+		if (this.appliedMode !== mode || !this.layout.isVisible(Parts.SIDEBAR_PART) ||
+			(mode === 'database' ? this.isDatabaseDetachedMode() : this.isProjectDetachedMode())) return;
+		if (this.views.getVisibleViewContainer(ViewContainerLocation.Sidebar)?.id !== nativeFilesContainer &&
+			this.visibleCompositeId(Parts.SIDEBAR_PART) !== nativeFilesContainer) return;
+		const target = mode === 'database' ? databaseContainer : projectContainer;
+		const container = this.descriptors.getViewContainerById(target);
+		if (!container || this.descriptors.getViewContainerLocation(container) !== ViewContainerLocation.Sidebar) return;
+		if (mode === 'database') {
+			const saved = this.modeLayouts.get(mode);
+			if (saved?.parts.sidebar === false) { this.layout.setPartHidden(true, Parts.SIDEBAR_PART); return; }
+			const selected = saved?.visible.sidebar;
+			if (selected && selected !== nativeFilesContainer && selected !== target) {
+				const other = this.descriptors.getViewContainerById(selected);
+				if (other && this.descriptors.getViewContainerLocation(other) === ViewContainerLocation.Sidebar) {
+					await this.views.openViewContainer(selected);
+				} else if (this.descriptors.getViewLocationById(selected) === ViewContainerLocation.Sidebar) {
+					await this.views.openView(selected);
+				}
+				return;
+			}
+		}
+		await this.views.openViewContainer(target);
 	}
 
 	private async captureCurrentLayout(): Promise<void> {

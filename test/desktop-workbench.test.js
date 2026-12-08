@@ -8468,6 +8468,55 @@ test('Undock follows the Project tool window when Move to changes its edge', asy
   assert.equal(workbench.projectTree.node.parentElement, overlay.children[1]);
 });
 
+test('Database Explorer survives late native Explorer restoration on startup and after trust', async () => {
+  const database = 'workbench.view.extension.rocketbrain-database';
+  const files = 'workbench.view.extension.rocketbrain-database-files';
+  const native = 'workbench.view.explorer';
+  const workbench = createWorkbench('datagrip', false, 1, [[0, native]]);
+  await flush();
+  assert.equal(workbench.visible.get(0), database);
+  assert.equal(workbench.visible.get(2), files);
+  workbench.activateNativeExplorer(); await flush();
+  assert.equal(workbench.visible.get(0), database);
+  assert.equal(workbench.visible.get(2), files);
+
+  workbench.visible.set(0, native);
+  workbench.updateContext('isWorkspaceTrusted', false); await flush();
+  workbench.visible.set(0, native);
+  workbench.updateContext('isWorkspaceTrusted', true); await flush();
+  assert.equal(workbench.visible.get(0), database);
+
+  workbench.button('Files').click(); await flush();
+  assert.equal(workbench.visible.has(2), false);
+  workbench.visible.set(0, native);
+  await workbench.commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
+  const key = 'rocketbrain.workbench.layoutState.database';
+  const saved = JSON.parse(workbench.profileStorage.get(key));
+  assert.equal(saved.visible.sidebar, database);
+  saved.visible.sidebar = native;
+  workbench.profileStorage.set(key, JSON.stringify(saved));
+  const restarted = createWorkbench('datagrip', false, 1, [[0, native]], { profileStorage: workbench.profileStorage });
+  await flush();
+  assert.equal(restarted.visible.get(0), database);
+  assert.equal(restarted.visible.has(2), false);
+  restarted.button('Database Explorer').click(); await flush();
+  assert.equal(restarted.visible.has(0), false);
+  restarted.activateNativeExplorer(); await flush();
+  assert.equal(restarted.visible.has(0), false);
+  assert.equal(restarted.visible.has(2), false);
+  restarted.kinds.set(database, 2);
+  restarted.activateNativeExplorer(); await flush();
+  assert.notEqual(restarted.visible.get(0), database, 'a moved Database Explorer must stay at its chosen location');
+  assert.equal(restarted.kinds.get(database), 2);
+  saved.visible.sidebar = files;
+  saved.locations[files] = saved.viewLocations['rocketbrain.dbFiles'] = 0;
+  workbench.profileStorage.set(key, JSON.stringify(saved));
+  const custom = createWorkbench('datagrip', false, 1, [[0, native]], { profileStorage: workbench.profileStorage });
+  await flush(); custom.activateNativeExplorer(); await flush();
+  assert.equal(custom.visible.get(0), files, 'the user chose the Files tool in the left dock');
+  assert.equal(custom.visible.has(2), false);
+});
+
 test('Java Project stays active when the native Explorer resumes and an older snapshot restores', async () => {
   const first = createWorkbench('intellij');
   await flush();
