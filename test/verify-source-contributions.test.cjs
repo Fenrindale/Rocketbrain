@@ -9,9 +9,21 @@ const repository = path.resolve(__dirname, '..');
 const verifier = path.join(repository, 'scripts/verify-source-contributions.cjs');
 const modules = [
   'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
+  'rocketbrainDataSourceDialogState.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ];
+
+test('source patch inventory covers every copied workbench module', () => {
+  const patch = fs.readFileSync(path.join(repository, 'desktop/patch-workbench.cjs'), 'utf8');
+  const manifest = fs.readFileSync(path.join(repository, 'scripts/source-patch-manifest.cjs'), 'utf8');
+  const copied = [...patch.matchAll(/const \w+Module = 'browser\/(rocketbrain\w+\.ts)'/g)].map(match => match[1]);
+  const added = manifest.match(/const added = \[([\s\S]*?)\]\.map/);
+  assert.ok(added, 'Source patch inventory is missing.');
+  const attested = [...added[1].matchAll(/'([^']+\.ts)'/g)].map(match => match[1]);
+  assert.deepEqual(copied, modules);
+  assert.deepEqual(attested, modules);
+});
 
 test('source contribution proof covers copied helpers and injected styles', t => {
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-source-proof-'));
