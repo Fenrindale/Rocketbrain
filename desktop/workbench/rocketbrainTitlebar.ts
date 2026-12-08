@@ -32,6 +32,7 @@ import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
+import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -3259,14 +3260,15 @@ class RocketbrainWorkbench {
 		const rail = this.element('nav', 'rb-datasources-rail');
 		rail.setAttribute('aria-label', 'Data Sources and Drivers sections');
 		const sidebar = this.element('div', 'rb-datasources-sidebar');
+		const settingsPane = this.element('div', 'rb-datasources-settings-pane');
 		const content = this.element('div', 'rb-datasources-content');
-		body.append(rail, sidebar, content);
 		const footer = this.element('div', 'rb-clone-footer rb-datasources-footer');
-		const footerSpacer = this.element('div', 'rb-datasources-footer-spacer');
 		const testAction = this.element('div', 'rb-datasources-test-action');
+		settingsPane.append(content, testAction);
+		body.append(rail, sidebar, settingsPane);
 		const status = this.element('div', 'rb-datasources-status');
 		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-		const actions = this.element('div', 'rb-clone-actions'); footer.append(footerSpacer, testAction, status, actions);
+		const actions = this.element('div', 'rb-clone-actions'); footer.append(status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); auxiliary.container.append(backdrop);
 		let closed = false, busy = false, showingProviders = options.startAdd === true && !options.engine;
 		let auxiliaryUnloaded = false, cancelWhenIdle = false;
@@ -3275,6 +3277,14 @@ class RocketbrainWorkbench {
 		let localDbDiscovery: { available: boolean; instances: string[]; reason?: string } | undefined;
 		let pendingPatch: Record<string, unknown> = {}, pendingDriverPatch: Record<string, unknown> = {};
 		let driverTestOwner: string | null = null, driverTestUrl = '', driverTestUser = '', driverTestPassword = '';
+		const feedback = createConnectionTestFeedback({
+			window: auxiliary.window, dialog, testAction, status, sidebar, element: this.element.bind(this),
+			makeButton: (...args) => makeButton(...args), copy: text => this.nativeHost.writeClipboardText(text),
+			openLink: url => this.commands.executeCommand('vscode.open', URI.parse(url)),
+			saveVersion: async value => await command('edit', { values: { declaredServerVersion: value } }) && !state?.problem,
+			runTest: () => act(state?.section === 'Drivers' ? 'driverTest' : 'test'), isClosed: () => closed,
+		});
+		auxiliaryListeners.add(feedback);
 		let dialogAddButton: HTMLButtonElement | undefined;
 		let dialogDuplicateButton: HTMLButtonElement | undefined;
 		let dialogRemoveButton: HTMLButtonElement | undefined;
@@ -3330,6 +3340,14 @@ class RocketbrainWorkbench {
 					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
 				for (const profileId of result.autoConsoleProfileIds ?? []) consoleIds.add(profileId);
 				if ('closed' in result) { finish(); return true; }
+				const sameSource = result.selectedId === state?.selectedId;
+				const versionEdit = action === 'edit' && details.values && typeof details.values === 'object' &&
+					Object.hasOwn(details.values, 'declaredServerVersion') && Object.keys(details.values).length === 1;
+				if (action === 'test' && sameSource && result.section === 'Data Sources' && result.selected?.test?.ok === false) {
+					feedback.markFailure(result.selectedId);
+				} else if (!sameSource || (!versionEdit && action !== 'snapshot')) {
+					feedback.clear();
+				}
 				state = result; localError = ''; render(); return true;
 			} catch {
 				localError = 'The data source action failed. Review the settings and try again.';
@@ -3493,7 +3511,10 @@ class RocketbrainWorkbench {
 				sessionModeApplyById = Object.fromEntries(changes.map(change => [change.id, decision]));
 			}
 			busy = true;
-			if (action === 'test' || action === 'driverTest') status.textContent = 'Testing connection…';
+			if (action === 'test' || action === 'driverTest') {
+				feedback.clear(); status.textContent = 'Testing connection…';
+				settingsPane.inert = rail.inert = sidebar.inert = true;
+			}
 			if (action === 'apply' || action === 'ok') status.textContent = 'Applying data sources…';
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
@@ -3517,6 +3538,7 @@ class RocketbrainWorkbench {
 						!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
 				}
 			} finally {
+				if (action === 'test' || action === 'driverTest') settingsPane.inert = rail.inert = sidebar.inert = false;
 				busy = false;
 				if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
 				else if (!closed) render();
@@ -3547,6 +3569,7 @@ class RocketbrainWorkbench {
 			button.addEventListener('click', callback); return button;
 		};
 		const markPending = () => {
+			feedback.clear();
 			const apply = [...actions.children].find(child => child.textContent === 'Apply') as HTMLButtonElement | undefined;
 			if (apply && !state?.restricted && !busy) apply.disabled = false;
 			const close = [...actions.children].find(child => child.textContent === 'Close') as HTMLButtonElement | undefined;
@@ -3567,7 +3590,7 @@ class RocketbrainWorkbench {
 				input.addEventListener('change', () => { changed(input.value); markPending(); });
 			} else {
 				(input as HTMLInputElement).type = type; input.value = value;
-				input.addEventListener('input', () => { changed(input.value); if (type !== 'password') markPending(); });
+				input.addEventListener('input', () => { changed(input.value); if (type === 'password') feedback.clear(); else markPending(); });
 			}
 			row.append(caption, input); return row;
 		};
@@ -3607,6 +3630,7 @@ class RocketbrainWorkbench {
 		};
 		const render = (preserveDrafts = false) => {
 			if (closed || !state) return;
+			if (showingProviders || state.section !== 'Data Sources' || state.restricted) feedback.clear();
 			if (driverTestOwner !== (state.selectedDriverId || null)) {
 				driverTestOwner = state.selectedDriverId || null;
 				driverTestUrl = ''; driverTestUser = state.selectedDriver?.profile.user || ''; driverTestPassword = '';
@@ -4599,6 +4623,7 @@ class RocketbrainWorkbench {
 							providerId === 'mysql' ? 'MySQL' : 'MySQL / MariaDB';
 						const connectionType = String(profile.connectionType || 'default');
 						const general = this.element('div', 'rb-datasources-general');
+						if (connectionType === 'default') general.classList.add('rb-datasources-mysql-tcp');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
@@ -4632,7 +4657,8 @@ class RocketbrainWorkbench {
 							choices.append(button);
 						}
 						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
-						if (connectionType === 'default') row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						if (connectionType === 'default') row(profileField('Host', 'host'), profileField('Port', 'port', 'number'))
+							.classList.add('rb-datasources-host-row');
 						if (connectionType === 'unix-socket') row(makeField('Socket', String(profile.socketPath || ''),
 							value => { pendingPatch.socketPath = value; }));
 						const authMode = String(profile.authMode || 'user-password');
@@ -4647,7 +4673,7 @@ class RocketbrainWorkbench {
 						]);
 						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
 						if (authSelect && authMode === 'advanced') authSelect.disabled = true;
-						row(authentication);
+						row(authentication).classList.add('rb-datasources-auth-row');
 						row(profileField('User', 'user'));
 						if (authMode !== 'no-auth') {
 							const save = makeField('Save', preserveDrafts && pendingPolicy !== undefined ? pendingPolicy :
@@ -4658,13 +4684,13 @@ class RocketbrainWorkbench {
 										policy.id === 'forever' ? 'Forever' : 'Never', disabled: !policy.enabled })));
 							row(profileField('Password', 'password', 'password'), save);
 						}
-						if (connectionType !== 'url-only') row(profileField('Database', 'database'));
+						if (connectionType !== 'url-only') row(profileField('Database', 'database')).classList.add('rb-datasources-database-row');
 						if (connectionType !== 'unix-socket') {
 							const url = makeField('URL', String(profile.jdbcUrl || ''), value => { pendingPatch.jdbcUrl = value; });
 							if (providerId === 'mysql-family') {
 								const control = url.children[1] as HTMLInputElement | undefined; if (control) control.disabled = true;
 							}
-							row(url);
+							row(url).classList.add('rb-datasources-url-row');
 							const override = this.element('p', 'rb-datasources-note');
 							override.textContent = providerId === 'mysql-family' ?
 								'Choose the verified MySQL or MariaDB driver to use a JDBC URL.' :
@@ -4891,37 +4917,19 @@ class RocketbrainWorkbench {
 				const empty = this.element('p', 'rb-datasources-note');
 				empty.textContent = 'Select or add a data source.'; content.append(empty);
 			}
-			const problems = [state.problem, ...(state.selected?.problems || []),
-				state.selectedDriver?.test?.problem].filter(Boolean) as { kind: string; message: string }[];
-			const problemPane = this.element('div', 'rb-datasources-problems');
-			problemPane.setAttribute('aria-label', 'Problems');
-			const problemTitle = this.element('strong', ''); problemTitle.textContent = 'Problems'; problemPane.append(problemTitle);
-			for (const item of problems) { const row = this.element('p', ''); row.textContent = item.message; problemPane.append(row); }
-			if (state.lastApply?.partial) {
-				const row = this.element('p', ''); row.textContent =
-					`${state.lastApply.applied} of ${state.lastApply.attempted} changes were applied. Review the remaining changes.`;
-				problemPane.append(row);
-			}
-			if (!problems.length && !state.lastApply?.partial) {
-				const empty = this.element('p', 'rb-datasources-problems-empty');
-				empty.textContent = 'No problems'; problemPane.append(empty);
-			}
-			sidebar.append(problemPane);
-			status.textContent = localError || state.problem?.message || state.selected?.problems[0]?.message ||
-				state.selectedDriver?.test?.problem?.message ||
-				(state.lastApply?.connected ? 'Connected and loaded database objects.' : '') ||
-				(state.selectedDriver?.test?.ok ? 'Verified JDBC connection' : '') ||
-				(state.selected?.test?.ok ? `Verified ${state.selected.test.database || ''} · ${state.selected.test.serverVersion || ''}` :
-					state.restricted ? 'Trust this project before managing data sources.' : '');
-			status.classList.toggle('rb-datasources-error', Boolean(localError || state.problem ||
-				state.selected?.problems.length || state.selectedDriver?.test?.problem));
-			const canReviewTrust = state.restricted && (state.section === 'Drivers' ?
-				Boolean(state.selectedDriver) : Boolean(state.selected));
-			if (!unsupportedSection && state.section !== 'Data Source Templates') {
-				testAction.append(makeButton('Test Connection', () => {
-					void act(state?.section === 'Drivers' ? 'driverTest' : 'test');
-				}, false, !state.actions.test && !canReviewTrust || busy));
-			}
+			const selected = state.selected;
+			const profile = selected?.profile;
+			const canReviewTrust = state.restricted && (state.section === 'Drivers' ? !!state.selectedDriver : !!selected);
+			feedback.render({
+				source: state.section === 'Data Sources' && !showingProviders && selected ? {
+					id: state.selectedId, engine: selected.engine, family: profile?.provider || selected.engine,
+					declaredVersion: typeof profile?.declaredServerVersion === 'string' ? profile.declaredServerVersion : '',
+					test: selected.test, problem: selected.problems[0]?.message,
+				} : undefined,
+				test: selected?.test, sourceProblems: selected?.problems || [], driverTest: state.selectedDriver?.test,
+				problem: state.problem, lastApply: state.lastApply, restricted: state.restricted, localError,
+				showTest: !unsupportedSection && state.section !== 'Data Source Templates', disableTest: !state.actions.test && !canReviewTrust || busy,
+			});
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
 			const pendingChanges = state.dataSources.some(row => row.dirty) ||
 				Boolean(state.pendingRemovals?.length) || state.customDrivers?.some(row => row.dirty) || state.actions.apply;
@@ -4934,6 +4942,9 @@ class RocketbrainWorkbench {
 		closeButton.addEventListener('click', () => { void cancel(); });
 		const dialogKeydown = (event: KeyboardEvent) => {
 			if (closed || templateOverlay || resolveSessionModeReview || dismissTrustReview) return;
+			if (event.key === 'Escape' && feedback.escape()) {
+				event.preventDefault(); event.stopPropagation(); return;
+			}
 			const focused = document.activeElement as HTMLElement | null;
 			const target = event.target as HTMLElement | null;
 			const isListItem = (element: HTMLElement | null): boolean =>

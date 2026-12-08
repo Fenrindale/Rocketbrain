@@ -1,3 +1,7 @@
+export interface ConnectionTestDiagnostics {
+	dbms: string; message: string; endpoint?: string; serverVersion?: string; sqlState?: string; code?: string;
+}
+
 export interface DataSourceDialogState {
 	sessionId?: string;
 	autoConsoleProfileIds?: string[];
@@ -30,9 +34,9 @@ export interface DataSourceDialogState {
 			libraries: string[]; sha256: string; classpathFingerprint: string }[];
 		selectedVersion?: string | null;
 		test: { ok: boolean; database?: string; serverVersion?: string; product?: string;
-			problem?: { kind: string; message: string } } | null } | null;
+			diagnostics?: ConnectionTestDiagnostics; problem?: { kind: string; message: string } } | null } | null;
 	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
-		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
+		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string; diagnostics?: ConnectionTestDiagnostics } | null;
 		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;

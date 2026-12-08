@@ -10,6 +10,7 @@ const verifier = path.join(repository, 'scripts/verify-source-contributions.cjs'
 const modules = [
   'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
   'rocketbrainDataSourceDialogState.ts',
+  'rocketbrainConnectionTestFeedback.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ];

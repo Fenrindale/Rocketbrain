@@ -1,8 +1,17 @@
 {
-  "version": "0.305.23",
-  "asOf": "2026-12-08",
+  "version": "0.305.24",
+  "asOf": "2026-12-09",
   "total": 216,
   "fullProductParityVerified": false,
+  "connectionFeedback165Cohort": {
+    "candidateDesktopVersion": "0.165.0",
+    "candidateExtensionVersion": "0.305.24",
+    "reference": "DataGrip 2026.3. At 996x757 the refused-connection balloon was 316x166 above the result indicator. Test Connection was in the settings pane above the dialog footer.",
+    "evidence": "docs/datagrip-connection-test-feedback.md",
+    "liveNativeConnections": "MySQL 8.4.13 and MariaDB 11.4.8 each returned SQLSTATE 28000 for a rejected password, the server version after a successful retry, and ECONNREFUSED with no observed version or SQLSTATE after shutdown.",
+    "installedUiVerified": false,
+    "publishedRelease": false
+  },
   "dataEditor164Cohort": {
     "candidateDesktopVersion": "0.164.0",
     "candidateExtensionVersion": "0.305.23",
@@ -9070,6 +9079,11 @@
     },
     {
       "id": "DG-001",
+      "desktop01650ConnectionFeedback": {
+        "cohort": "connectionFeedback165Cohort",
+        "originalInput": "General > Test Connection on a stopped MySQL-compatible endpoint",
+        "pending": "Original popup action results and installed Rocketbrain physical input"
+      },
       "currentSourceCandidate084": {
         "state": "source-entry-simplified-installed-input-pending",
         "scope": "Removed the duplicate Add Database Connection title-bar button from Database Explorer; the existing New button retains the empty-tree Data Source path. Connection behavior and original button click parity are not established.",

@@ -13143,7 +13143,8 @@ test('DataGrip Paste Data Source opens a review draft in Data Sources and Driver
   await workbench.commands.executeCommand('rocketbrain.desktop.importDataSourceFromClipboard');
   const backdrop = dataSourcesBackdrop(workbench);
   assert.ok(backdrop);
-  const content = backdrop.children[0].querySelector('.rb-datasources-body').children[2];
+  const pane = backdrop.children[0].querySelector('.rb-datasources-body').querySelector('.rb-datasources-settings-pane');
+  const content = pane.querySelector('.rb-datasources-content');
   assert.match(content.children.map(child => child.textContent).join(' '), /Review the imported connection settings/);
   assert.equal(session.snapshot().selected.profile.name, 'Orders');
   assert.equal(saved.length, 0);
@@ -13512,7 +13513,9 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(session.snapshot().selected.profile.port, 5432);
   const body = dialog().querySelector('.rb-datasources-body');
   assert.deepEqual(body.children.map(child => child.className),
-    ['rb-datasources-rail', 'rb-datasources-sidebar', 'rb-datasources-content']);
+    ['rb-datasources-rail', 'rb-datasources-sidebar', 'rb-datasources-settings-pane']);
+  assert.deepEqual(body.children[2].children.map(child => child.className),
+    ['rb-datasources-content', 'rb-datasources-test-action']);
   assert.equal(body.children[1].children.at(-1).className, 'rb-datasources-problems');
   assert.equal(input('Name').parentElement.classList.contains('rb-datasources-top-name'), true);
   assert.equal(input('Color').disabled, true);
@@ -14169,7 +14172,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
     list: () => [...stored.values()].map(row => structuredClone(row)),
     async test(request) {
       operations.push(['test', request.profile.name]);
-      if (request.password === 'wrong') throw Object.assign(Error('Authentication failed.'), { code: 'ROCKETBRAIN_PROFILE' });
+      if (request.password === 'wrong') throw Object.assign(Error('Authentication failed.'), { code: 'ER_ACCESS_DENIED_ERROR', sqlState: '28000' });
       return { database: request.profile.database, serverVersion: '8.4' };
     },
     async save(request) {
@@ -14252,7 +14255,9 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('Test Connection').click(); await flush(); await flush();
   assert.equal(operations.filter(item => item[0] === 'test').length, 1);
   assert.equal(stored.size, 0);
-  assert.equal(descendants(dialog()).some(child => child.textContent === 'Authentication failed.'), true);
+  const failure = descendants(dialog()).find(child => child.className === 'rb-datasources-test-popup');
+  assert.ok(failure);
+  assert.ok(descendants(failure).some(child => child.textContent === 'The database server rejected the user name or password.'));
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('wrong')), false);
   const password = input('Password'); password.value = 'correct'; password.listeners.get('input')();
   button('Test Connection').click(); await flush(); await flush();
