@@ -35,7 +35,7 @@ DataGrip 설치본에서 Test Connection과 실패 팝업의 Specify Version을 
 | Copy | DBMS, 버전, 사용 가능한 접속 주소와 SQLSTATE·드라이버 코드, 오류 설명을 복사한다. |
 | Search Error | Google에서 DBMS와 SQLSTATE·오류 코드로 검색한다. 호스트·포트·사용자와 드라이버가 보낸 원문은 검색어에서 제외한다. |
 | Troubleshooting | 기본 브라우저에서 DataGrip 공식 연결 문제 해결 문서를 연다. |
-| Specify Version·연필 | MySQL·MariaDB 데이터 소스의 DBMS 버전을 입력하거나 비울 수 있다. Apply는 지정 버전을 프로필에 저장한다. 실제 연결에서 확인한 버전은 따로 보존한다. |
+| Specify Version·연필 | 부모 창 가운데 Database Version 모달을 열고 입력에 포커스를 둔다. 새 값이 비어 있으면 OK는 비활성이다. Escape·Cancel·닫기는 입력을 버리고 이전 버튼으로 돌아간다. MySQL·MariaDB 데이터 소스의 수동 버전을 입력하거나 기존 값을 비울 수 있다. Apply는 지정 버전을 프로필에 저장한다. 실제 연결에서 확인한 버전은 따로 보존한다. |
 
 Search Error의 검색 서비스, 도움말 목적지와 버전 입력 후 동작은 이 후보의 구현 선택이다. 원본에서 Copy·Search Error·Troubleshooting의 결과와 수동 버전을 입력한 뒤의 저장 범위를 확인하는 검사가 남았다.
 

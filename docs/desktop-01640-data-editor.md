@@ -49,6 +49,12 @@ Windows 자동 검사에서 4,268개가 통과했고 실패 0개, 외부 실행 
 
 Database 모드를 다시 열었을 때 왼쪽에는 일반 Explorer, Timeline, Outline이 떴다. 상단 데이터베이스 버튼을 눌러야 Database Explorer로 돌아왔다. DDL 위 표 버튼을 눌렀을 때는 데이터 탭이 잠깐 열렸다가 닫히고 테이블 정의나 연결 프로필이 바뀌었다는 오류가 표시됐다. 같은 연결의 Database Explorer에서 departments 행에 있는 표 버튼을 누르면 Engineering과 데이터 두 행이 실제 그리드에 보였다. DDL 경로에서는 셀 편집·커밋까지 도달하지 못해 후보 릴리즈를 보류했다. 공개 개발 릴리즈는 0.163.0이다. [0.164.0 변경 사항](https://github.com/Fenrindale/Rocketbrain/pull/69) · [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0)
 
+## 설치본에서 발견한 오류의 수정
+
+0.165.0 후보에서는 Database 모드 준비 뒤에 Code OSS가 일반 Explorer를 다시 활성화해도 기본 도구창을 복원한다. 명시적으로 숨기거나 옮긴 도구창은 저장된 배치를 따른다. 프로젝트를 신뢰한 직후에는 신뢰 창이 입력을 먼저 받고, 닫아야 겹쳐 있던 설정 가져오기로 돌아간다. 헤드리스 Chromium에서 두 창이 열리는 순서를 바꿔 닫기·Escape·포커스 복귀를 확인했다.
+
+DDL 위 표 버튼에서 발생한 오류는 데이터 탭을 여는 순간 기존 DDL 미리보기 문서가 닫힐 때 재현됐다. 수정 후에는 이미 선택한 표와 실제 SQL 콘솔의 연결이 유효하면 그리드가 유지된다. 독립 MySQL 8.4.13과 MariaDB 11.4.8에서 첫 행을 읽었고, 여는 도중 원본 SQL이 바뀌면 탭을 정리했다. 배포 설치본의 같은 버튼을 눌러 편집과 커밋까지 재검사하는 단계가 남아 있다. [회귀 검사](../test/managed-ddl-grid-live.test.js)
+
 ## 연결 테스트 실패 화면의 요구사항
 
 | DataGrip 2026.3에서 확인한 위치와 동작 | Rocketbrain 0.164.0 소스 대조 |

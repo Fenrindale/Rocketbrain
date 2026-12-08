@@ -13,6 +13,13 @@
     "installedUiVerified": false,
     "publishedRelease": false
   },
+  "databaseWorkspace165Candidate": {
+    "desktopVersion": "0.165.0",
+    "baseline": "Windows 0.164.0 restored the native file Explorer and overlapped Workspace Trust with Import Settings. DDL preview replacement dismissed a newly opened grid in the dedicated MariaDB console.",
+    "candidateTests": "Native sidebar restoration and saved layouts, modal priority and Escape/focus, and DDL preview replacement with live MySQL 8.4.13 and MariaDB 11.4.8. Changing the origin cancels a pending read.",
+    "installedEndToEndVerified": false,
+    "evidence": "docs/desktop-01640-data-editor.md"
+  },
   "javaStartup165Cohort": {
     "candidateDesktopVersion": "0.165.0",
     "regression": "A project-default Maven importer JDK 21 prevented the Java language client from starting in Gradle-only and plain Java projects even with a valid engine JDK 25.",
