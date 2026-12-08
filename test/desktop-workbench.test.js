@@ -17258,11 +17258,15 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
   escape(search);
   assert.ok(dialog(), 'a nested Settings popup owns its first Escape');
   nested.remove();
+  select.focus();
   escape(select);
-  assert.ok(dialog(), 'the first Escape leaves the native select');
+  assert.ok(dialog(), 'the first Escape leaves the query policy chooser and Settings open');
+  assert.equal(workbench.root.ownerDocument.activeElement, select);
+  escape(select);
+  assert.ok(dialog(), 'the second Escape closes only the query policy chooser');
   assert.equal(workbench.root.ownerDocument.activeElement, search);
   escape(search);
-  assert.equal(dialog(), undefined);
+  assert.equal(dialog(), undefined, 'the third Escape closes Settings');
   assert.deepEqual(saved, [], 'Escape discards the staged setting');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
   const opener = workbench.root;
@@ -17276,6 +17280,6 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
     descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Search settings'),
     'focus restored to Settings after the opener tries to reclaim it');
   descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Cancel').click();
-  assert.equal(prevented, 3);
-  assert.equal(stopped, 3);
+  assert.equal(prevented, 4);
+  assert.equal(stopped, 4);
 });

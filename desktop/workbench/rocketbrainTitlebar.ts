@@ -16426,6 +16426,8 @@ class RocketbrainWorkbench {
 			fileTypesController.dirty;
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
+		let pendingQueryChooserEscape: HTMLElement | undefined;
+		dialog.addEventListener('pointerdown', () => { pendingQueryChooserEscape = undefined; }, true);
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
@@ -16439,6 +16441,7 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
+			pendingQueryChooserEscape = undefined;
 			closeQuickListActionPicker?.();
 			closeTodoChildDialog?.();
 			closeFileScopeChildDialog?.();
@@ -16461,7 +16464,8 @@ class RocketbrainWorkbench {
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.settingsEscapeCapture = event => {
-			if (event.key !== 'Escape' || closed || this.closeDialog !== finish) return false;
+			if (event.key !== 'Escape') { pendingQueryChooserEscape = undefined; return false; }
+			if (closed || this.closeDialog !== finish) return false;
 			// A nested Settings chooser owns its first Escape. The outer dialog owns
 			// Escape even if the toolbar click has not yet moved focus into it.
 			if (this.root.lastElementChild !== backdrop || backdrop.lastElementChild !== dialog) return false;
@@ -16470,8 +16474,18 @@ class RocketbrainWorkbench {
 			if (!focused || focused.ownerDocument !== document ||
 				(focused !== document.body && !this.root.contains(focused))) return false;
 			event.preventDefault(); event.stopImmediatePropagation();
-			// The first Escape leaves a native choice list and returns to dialog search.
+			// DataGrip's nested query policy list keeps both surfaces on the first
+			// Escape. The second closes the list; the third closes Settings.
+			if (pendingQueryChooserEscape) {
+				if (!event.repeat) { pendingQueryChooserEscape = undefined; search.focus(); }
+				return true;
+			}
 			if (focused.tagName === 'SELECT' || (focused as HTMLElement & { tag?: string }).tag === 'select') {
+				if (queryExecutionSettings && focused.getAttribute('aria-label') ===
+					'When the caret is inside a statement, execute') {
+					pendingQueryChooserEscape = focused;
+					return true;
+				}
 				search.focus(); return true;
 			}
 			finish();
