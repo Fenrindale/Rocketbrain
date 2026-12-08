@@ -30,7 +30,7 @@ const sharedNativeCommands = [
   'closeFindWidget', 'editor.action.nextMatchFindAction', 'editor.action.previousMatchFindAction',
   'editor.action.nextSelectionMatchFindAction', 'editor.action.previousSelectionMatchFindAction',
   'editor.action.fontZoomIn', 'editor.action.fontZoomOut', 'editor.action.fontZoomReset',
-  'workbench.action.closeQuickOpen', 'workbench.action.acceptSelectedQuickOpenItem',
+  'workbench.action.closeQuickOpen', 'workbench.action.closeModalEditor', 'workbench.action.acceptSelectedQuickOpenItem',
   'workbench.action.quickPickManyToggle', 'workbench.action.quickInputBack',
   'quickInput.first', 'quickInput.last', 'quickInput.next', 'quickInput.previous',
   'quickInput.pageNext', 'quickInput.pagePrevious', 'quickInput.accept', 'quickInput.hide',

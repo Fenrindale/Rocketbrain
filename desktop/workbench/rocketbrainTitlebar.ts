@@ -33,6 +33,7 @@ import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js'
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
+import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -1499,7 +1500,7 @@ class RocketbrainWorkbench {
 	private firstRunVSCodeMessage = '';
 	private firstRunVSCodeApplied: { source: string; count: number } | undefined;
 	private firstRunButtons: HTMLButtonElement[] = [];
-	private firstRunUnderlying: { element: HTMLElement; inert: boolean }[] = [];
+	private firstRunFocus: { dispose(): void } | undefined;
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
 	private readonly lastTools = new Map<WorkspaceMode, string>();
@@ -2161,7 +2162,7 @@ class RocketbrainWorkbench {
 			this.homeSidebar?.remove();
 			this.homeEditor?.remove();
 			this.firstRunOverlay?.remove();
-			this.restoreFirstRunFocus();
+			this.firstRunFocus?.dispose();
 			this.navigationBarEditorListener?.dispose();
 			this.navigationBarModelListener?.dispose();
 			for (const element of [style, header, homeTitleControls, rail, this.navigationBar]) {
@@ -9530,38 +9531,16 @@ class RocketbrainWorkbench {
 		if (this.firstRunComplete && !manual) return;
 		this.firstRunManual = manual;
 		this.firstRunMode = this.currentMode();
-		this.firstRunOverlay = this.element('div', 'rb-first-run-backdrop');
-		this.firstRunOverlay.setAttribute('role', 'dialog');
-		this.firstRunOverlay.setAttribute('aria-modal', 'true');
-		this.firstRunOverlay.setAttribute('aria-label', 'Import Settings');
-		this.firstRunPanel = this.element('div', 'rb-first-run-panel');
-		this.firstRunOverlay.append(this.firstRunPanel);
-		for (const element of Array.from(this.root.children) as HTMLElement[]) {
-			this.firstRunUnderlying.push({ element, inert: element.inert });
-			element.inert = true;
-		}
-		this.firstRunOverlay.addEventListener('keydown', event => {
-			if (event.key !== 'Tab' && event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			if (event.key === 'Escape') {
-				if (this.firstRunManual) { this.closeFirstRun(); return; }
-				if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
-				if (this.firstRunView === 'vscode-preview') this.discardFirstRunVSCodePreview();
-				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
-				else if (this.firstRunManual) this.closeFirstRun();
-				else this.firstRunButtons[0]?.focus();
-				return;
-			}
-			const buttons = this.firstRunButtons;
-			if (!buttons.length) return;
-			const active = buttons.indexOf(this.root.ownerDocument.activeElement as HTMLButtonElement);
-			const next = event.shiftKey
-				? (active <= 0 ? buttons.length - 1 : active - 1)
-				: (active < 0 || active === buttons.length - 1 ? 0 : active + 1);
-			buttons[next].focus();
+		const dialog = mountFirstRun(this.root, this.element.bind(this), () => this.firstRunButtons, () => {
+			if (this.firstRunManual) { this.closeFirstRun(); return; }
+			if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
+			if (this.firstRunView === 'vscode-preview') this.discardFirstRunVSCodePreview();
+			if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
+			else this.firstRunButtons[0]?.focus();
 		});
-		this.root.append(this.firstRunOverlay);
+		this.firstRunFocus = dialog;
+		this.firstRunOverlay = dialog.overlay;
+		this.firstRunPanel = dialog.panel;
 		this.renderFirstRun(manual ? 'manual-zip' : 'choices');
 	}
 
@@ -9819,17 +9798,8 @@ class RocketbrainWorkbench {
 		if (this.firstRunView === 'jetbrains' && view !== 'jetbrains') this.firstRunJetBrainsPreviewSequence++;
 		if (this.firstRunView === 'vscode' && view !== 'vscode') this.firstRunVSCodePreviewSequence++;
 		this.firstRunView = view;
-		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview' || view === 'manual-components');
 		this.firstRunButtons = [];
-		while (panel.firstElementChild) panel.firstElementChild.remove();
-		const brand = this.element('div', 'rb-first-run-brand');
-		brand.textContent = 'Rocketbrain';
-		const main = this.element('div', 'rb-first-run-main');
-		const heading = this.element('h1', 'rb-first-run-heading');
-		heading.textContent = view === 'manual-components' ? 'Select Components to Import' : 'Import Settings';
-		main.append(heading);
-		const actions = this.element('div', 'rb-first-run-actions');
-		const footer = this.element('div', 'rb-first-run-footer');
+		const { main, actions, footer } = createFirstRunFrame(panel, view, this.element.bind(this));
 		let first: HTMLButtonElement | undefined;
 		if (view === 'manual-zip') {
 			const detail = this.element('p', 'rb-first-run-detail');
@@ -10049,8 +10019,7 @@ class RocketbrainWorkbench {
 			actions.append(this.firstRunButton(this.firstRunManual ? 'Cancel' : 'Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
 		}
 		main.append(actions);
-		panel.append(brand, main, footer);
-		first?.focus();
+		if (!this.firstRunOverlay?.hidden) first?.focus();
 	}
 
 	private completeFirstRun(): void {
@@ -10113,7 +10082,8 @@ class RocketbrainWorkbench {
 		this.firstRunJetBrainsSelected.clear();
 		this.manualZipApplied = undefined;
 		this.manualZipMessage = '';
-		this.restoreFirstRunFocus();
+		this.firstRunFocus?.dispose();
+		this.firstRunFocus = undefined;
 		manualFocus?.focus?.();
 	}
 
@@ -10129,10 +10099,6 @@ class RocketbrainWorkbench {
 		if (this.firstRunMode !== mode || complete) this.closeFirstRun();
 		this.firstRunComplete = complete;
 		if (!complete && !this.firstRunOverlay) this.installFirstRun();
-	}
-
-	private restoreFirstRunFocus(): void {
-		for (const { element, inert } of this.firstRunUnderlying.splice(0)) element.inert = inert;
 	}
 
 	private currentMode(): WorkspaceMode {

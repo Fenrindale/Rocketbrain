@@ -16,6 +16,7 @@ const names = [
   'rocketbrainFileTypes.ts',
   'rocketbrainDataSourceDialogState.ts',
   'rocketbrainConnectionTestFeedback.ts',
+  'rocketbrainFirstRunFocus.ts',
   'rocketbrainSettingsCatalog.ts',
   'rocketbrainArtifacts.ts',
   'rocketbrainSqlConsoleToolbar.ts',

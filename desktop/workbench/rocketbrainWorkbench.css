@@ -20,6 +20,10 @@
 	background: var(--vscode-editor-background);
 }
 
+.monaco-workbench.rb-workbench .rb-first-run-backdrop[hidden] {
+	display: none;
+}
+
 .monaco-workbench.rb-workbench .rb-first-run-panel {
 	box-sizing: border-box;
 	position: relative;
