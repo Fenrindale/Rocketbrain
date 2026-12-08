@@ -2,6 +2,10 @@ name: Code OSS source build (Windows)
 
 on:
   workflow_dispatch:
+  # Temporary branch-only trigger for the first source-build proof. Remove after validation.
+  push:
+    branches:
+      - codex/codeoss-ci-162
 
 permissions:
   contents: read
@@ -26,6 +30,8 @@ jobs:
         run: |
           node scripts/publication-audit.js --tracked
           if ($LASTEXITCODE -ne 0) { throw 'Publication audit failed.' }
+          node --test test/verify-source-contributions.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Source contribution proof test failed.' }
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { throw 'Extension dependency install failed.' }
           pnpm run package
@@ -64,7 +70,8 @@ jobs:
           } finally {
             Pop-Location
           }
-          node desktop/patch-workbench.cjs --source $source
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
+          node scripts/source-patch-manifest.cjs --apply $source
           if ($LASTEXITCODE -ne 0) { throw 'Rocketbrain source patch failed.' }
           Push-Location $source
           try {
