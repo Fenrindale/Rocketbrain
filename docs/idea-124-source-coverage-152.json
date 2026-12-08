@@ -1,0 +1,4060 @@
+{
+  "schemaVersion": 1,
+  "sourceSnapshot": "b5eae1f557dcd80ad30227cc67ff160d1528e12b",
+  "statusScope": "Rocketbrain source commands, registered desktop or extension entries, implementation files, and meaningful source tests only",
+  "searchedSurfaces": [
+    "package.json#contributes.commands",
+    "package.json#contributes.menus",
+    "desktop/workbench/rocketbrainTitlebar.ts",
+    "src/",
+    "test/"
+  ],
+  "originalAppObserved": false,
+  "rocketbrainInstalledObserved": false,
+  "pairedAccepted": false,
+  "firstActionableRoutes": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-020",
+      "route": "View > Tool Windows > Services in Java mode",
+      "missingLink": "contributes.views has no rocketbrain.java.servicesTool despite a registered provider and native button",
+      "observedAtSourceSnapshot": "b5eae1f557dcd80ad30227cc67ff160d1528e12b",
+      "afterSourceFix": "base-and-desktop-view-contract-passed",
+      "installedCheck": "pending",
+      "evidence": [
+        "package.json",
+        "src/java/run-tools.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-001",
+      "route": "Create Test > Fix missing test library",
+      "missingLink": "No dependency repair action in the current Create Test dialog or generator",
+      "evidence": [
+        "src/java/create-test-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-002",
+      "route": "Project > Compare three files",
+      "missingLink": "Current project comparison route only exposes two-target/clipboard cases",
+      "evidence": [
+        "src/project-window-vscode.js",
+        "src/project-compare-vscode.js"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-001",
+      "priority": "P0",
+      "workflow": "Java 테스트 클래스와 메서드 생성",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/create-tests.html",
+          "markdownBodySha256": "de57ab36ed0f04284bbfca9014b9f40bfbb2ef970058c5fa8d01c91bbc8a6d68"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.createTest"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.createTest",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.java.navigateMenu",
+          "command": "rocketbrain.java.createTest"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.java.createTest"
+        }
+      ],
+      "implementations": [
+        "src/java/create-test-vscode.js",
+        "src/java/create-test.js"
+      ],
+      "tests": [
+        "test/java-create-test.test.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "create-tests"
+      ],
+      "gap": "The tested generator is restricted to saved, unambiguous Java classes and detected libraries; the official Fix dependency path is absent.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-002",
+      "priority": "P0",
+      "workflow": "파일·폴더·클립보드의 명시적 비교",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html",
+          "markdownBodySha256": "48c9a89e1267a39b9c3ed7939ac22cc6b3c9d68ca33239a045a12cf9d870a869"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.project.compareSelected",
+        "rocketbrain.project.compareWith",
+        "rocketbrain.project.compareWithClipboard"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.project.compareSelected",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.project.compareWith",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.project.compareWithClipboard",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "view/item/context",
+          "command": "rocketbrain.project.compareSelected"
+        },
+        {
+          "file": "package.json",
+          "surface": "view/item/context",
+          "command": "rocketbrain.project.compareWith"
+        },
+        {
+          "file": "package.json",
+          "surface": "editor/context",
+          "command": "rocketbrain.project.compareWithClipboard"
+        }
+      ],
+      "implementations": [
+        "src/project-window-vscode.js",
+        "src/project-compare-vscode.js"
+      ],
+      "tests": [
+        "test/project-window.test.js",
+        "test/project-compare.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "comparing-files-and-folders"
+      ],
+      "gap": "Two-target files/directories and clipboard routes exist; three-file and arbitrary-text variants need separate review.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-003",
+      "priority": "P0",
+      "workflow": "프로젝트별 단계적 IDE 복구와 캐시 재색인",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html",
+          "markdownBodySha256": "69333cfd298b22041e69704a54a9ab92e9735648b13b351eb9f2b04271a85ba6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html",
+          "markdownBodySha256": "2fdb238b9c3181ac908058113bfa0499f69b1eb338262327d358808396367de9"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.recovery.repairIde",
+        "rocketbrain.recovery.repairFile",
+        "rocketbrain.recovery.invalidateCaches"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.recovery.repairIde",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.recovery.repairFile",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.recovery.invalidateCaches",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.recovery.repairIde"
+        },
+        {
+          "file": "package.json",
+          "surface": "view/item/context",
+          "command": "rocketbrain.recovery.repairFile"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.recovery.invalidateCaches"
+        }
+      ],
+      "implementations": [
+        "src/java/cache-recovery-vscode.js"
+      ],
+      "tests": [
+        "test/cache-recovery-vscode.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "repair-ide",
+        "invalidate-caches"
+      ],
+      "gap": "The staged repair route is implemented only for the bounded Java/workspace cache cases in its tests.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-020",
+      "priority": "P0",
+      "workflow": "Services 도구창에서 실행 구성·DB 세션 통합 관리",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-services-tool-window.html",
+          "markdownBodySha256": "e8b76f20dd316f5d6cef3d2ee6151b3d58242a5d52e701bb0dd14606c7b364df"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.dbServices.open"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.dbServices.open",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "view:rocketbrain.dbServices",
+          "marker": "\"id\": \"rocketbrain.dbServices\""
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-java-services-button",
+          "marker": "this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool'"
+        }
+      ],
+      "implementations": [
+        "src/db/services-vscode.js",
+        "src/db/services-model.js",
+        "src/java/run-tools.js"
+      ],
+      "tests": [
+        "test/db-services.test.js",
+        "test/java-run-tools.test.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "using-services-tool-window"
+      ],
+      "gap": "The source snapshot lacked the base Java Services view declaration. The current base and desktop view contract passes; original and installed tool-window behavior remains unverified.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-059",
+      "priority": "P0",
+      "workflow": "애플리케이션 업데이트 확인·적용",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/update.html",
+          "markdownBodySha256": "05cd5135a4c49fff395f1a0ef987058bd185c4ece11a40b995d020b9e0280525"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.desktop.checkForUpdates"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.desktop.checkForUpdates",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.desktop.checkForUpdates"
+        }
+      ],
+      "implementations": [
+        "src/desktop-updater-vscode.js",
+        "src/desktop-updater.js",
+        "desktop/workbench/rocketbrainSettingsCatalog.ts"
+      ],
+      "tests": [
+        "test/desktop-updater.test.js",
+        "test/desktop-updater-native.cjs"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "update"
+      ],
+      "gap": "The Settings > Updates route and release check have source tests; installed update application has no paired observation in this audit.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-088",
+      "priority": "P0",
+      "workflow": "프로젝트별 VCS 활성화와 루트 매핑",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html",
+          "markdownBodySha256": "9196149e0330283c8889f0d4553b982d880cc8c3ae6be75aa9daa32df2ce61d6"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.desktop.enableVersionControlIntegration",
+        "rocketbrain.idea.vcs.directoryMappings"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.desktop.enableVersionControlIntegration",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.idea.vcs.directoryMappings",
+          "file": "src/vcs/idea-directory-mappings-vscode.js"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.desktop.enableVersionControlIntegration"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.idea.vcs.directoryMappings"
+        }
+      ],
+      "implementations": [
+        "src/vcs/idea-directory-mappings-vscode.js"
+      ],
+      "tests": [
+        "test/idea-directory-mappings-vscode.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "enabling-version-control"
+      ],
+      "gap": "Git root mapping is represented; the full IDE VCS enablement and provider behavior remain unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-101",
+      "priority": "P0",
+      "workflow": "Run Anything 팝업과 명령 라우팅",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-anything.html",
+          "markdownBodySha256": "1ed64928c408da539ff4980b9e5e47c4bc55893a7a2a5041aabfbbbef5750d68"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.workbench.runAnything"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.workbench.runAnything",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.idea.run",
+          "command": "rocketbrain.java.workbench.runAnything"
+        }
+      ],
+      "implementations": [
+        "src/java/run-anything.js",
+        "src/java/workbench.js"
+      ],
+      "tests": [
+        "test/java-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "running-anything"
+      ],
+      "gap": "Java run selection and some build goals are covered; the complete official command catalog and popup behavior are not.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-119",
+      "priority": "P0",
+      "workflow": "최근 프로젝트·창 수명주기 관리",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+          "markdownBodySha256": "824a1f2275b36b915677053aaea7ab46ef519b0cf3b0b199a341b1b2ff67cbe5"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.db.project.recent"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.db.project.recent",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.db.project.recent"
+        }
+      ],
+      "implementations": [
+        "src/db/datagrip-projects-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "tests": [
+        "test/datagrip-projects-vscode.test.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "open-close-and-move-projects"
+      ],
+      "gap": "Recent-project and window commands exist, but the IDEA Home and multiwindow lifecycle is not fully evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-130",
+      "priority": "P0",
+      "workflow": "열린 파일의 외부 변경과 미저장 편집 충돌 해결",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/file-cache-conflict.html",
+          "markdownBodySha256": "240606abe6bbcba0a847d7c99f27ef1c95f98cbab1c6da8ce0e31317849f4f3b"
+        }
+      ],
+      "sourceStatus": "implemented-scope",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-editor-event",
+          "marker": "RocketbrainFileConflictController"
+        }
+      ],
+      "implementations": [
+        "desktop/workbench/rocketbrainFileConflict.ts",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "tests": [
+        "test/desktop-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "file-cache-conflict"
+      ],
+      "gap": "Source and DOM tests cover dirty-buffer external-change choices; installed and original parity remain unobserved.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-004",
+      "priority": "P1",
+      "workflow": "Java Type Migration",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/type-migration.html",
+          "markdownBodySha256": "9a7356ad47fdb62f8bfebbc10ee4d249cdfbd7826a66daf719ccad51a302c785"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "type-migration"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-005",
+      "priority": "P1",
+      "workflow": "필드 캡슐화 리팩터링",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html",
+          "markdownBodySha256": "62356ecbb3772bbaff0c63485aecaf75e9a3bd9e607b3cc8b6297bc86818e1c5"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.encapsulateFields"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.encapsulateFields",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.java.refactorMenu",
+          "command": "rocketbrain.java.encapsulateFields"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.java.encapsulateFields"
+        }
+      ],
+      "implementations": [
+        "src/java/encapsulate-fields-vscode.js",
+        "src/java/encapsulate-fields.js"
+      ],
+      "tests": [
+        "test/java-encapsulate-fields-vscode.test.js",
+        "test/java-encapsulate-fields.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "encapsulate-fields"
+      ],
+      "gap": "Encapsulate Fields has a bounded Java path; all official options and preview placement remain unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-007",
+      "priority": "P1",
+      "workflow": "구조 검색 템플릿을 사용자 정의 검사로 등록",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/creating-custom-inspections.html",
+          "markdownBodySha256": "20f69c095fce157676bfbaef77296b6d48f9eb5fae1863bb8d2347fd23d6395d"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.structuralSearch"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.structuralSearch",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.idea.analysis",
+          "command": "rocketbrain.java.structuralSearch"
+        }
+      ],
+      "implementations": [
+        "src/java/structural-search.js"
+      ],
+      "tests": [
+        "test/java-structural-search.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "creating-custom-inspections"
+      ],
+      "gap": "Structural search/replace exists; registration of a saved template as a custom inspection is not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-008",
+      "priority": "P1",
+      "workflow": "외부 스택 트레이스·스레드 덤프 붙여넣기 분석",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/analyzing-external-stacktraces.html",
+          "markdownBodySha256": "5c320b92eba253309c622a8bcd7c95ee545fe2e9751a789345dc6ce8b99f0e82"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "analyzing-external-stacktraces"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-021",
+      "priority": "P1",
+      "workflow": "디버그 중 실행 흐름 변경",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/altering-the-program-s-execution-flow.html",
+          "markdownBodySha256": "ef234b16b7f8875e4b90fec83649f7714e7e90885f73b1d932ccbc75c8ed0724"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "altering-the-program-s-execution-flow"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-022",
+      "priority": "P1",
+      "workflow": "Git 변경을 patch 파일·클립보드로 내보내고 적용",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-patches.html",
+          "markdownBodySha256": "17a60e06a6f4bfdaaeefa66b243c5ad9287060bbd3565402028500aef1a8db12"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "using-patches"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-043",
+      "priority": "P1",
+      "workflow": "정적 메서드를 인스턴스 메서드로 변환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/convert-to-instance-method.html",
+          "markdownBodySha256": "f83dc90294c983fe07f164b1c346574481fe18d4b22beb7ee829b11af274b535"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "convert-to-instance-method"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-044",
+      "priority": "P1",
+      "workflow": "필드·메서드·매개변수를 새 클래스로 추출",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/extract-into-class-refactorings.html",
+          "markdownBodySha256": "bcc99e928cd1e87420286b8aa5e552449a074890d85660b0f31e3cfdeede09a5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "extract-into-class-refactorings"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-045",
+      "priority": "P1",
+      "workflow": "Superclass 추출",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html",
+          "markdownBodySha256": "762c2a5cd46385e4729287d7954a9032cb2df770a6d6916b8a10df5da3901e77"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "extract-superclass"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-047",
+      "priority": "P1",
+      "workflow": "내부 클래스·인스턴스 메서드를 static으로 변환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html",
+          "markdownBodySha256": "99e65c67383c8ae0247b50077cf1d8b543f8e9f3796ae1a6ebca2fd92e9ff543"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "make-method-static"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-055",
+      "priority": "P1",
+      "workflow": "접근성·스크린리더 설정",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/accessibility.html",
+          "markdownBodySha256": "36e0e6988c50f966945b12f62a5074745f5b1dd5b218264951a0596b12f4be7a"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "accessibility"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-057",
+      "priority": "P1",
+      "workflow": "알림 표시·기록·설정",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/notifications.html",
+          "markdownBodySha256": "9d92446cd7754d041b227bb2a9e41a5fd24ef9d81276bc8309c1b61726bbb185"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "notifications"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-077",
+      "priority": "P1",
+      "workflow": "Java 문자열 국제화와 Resource Bundle 편집",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html",
+          "markdownBodySha256": "b821b91566f08008af87ee2f70e9ea09c7337adcebb92009121682a5c0d56349"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/internationalization-and-localization.html",
+          "markdownBodySha256": "19c05a3791a6adcbe15acb50ad9c10f96ac288a7b74c9f015fa83ecd33f7d2c0"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/properties-files.html",
+          "markdownBodySha256": "09c5efc133e1b670096a6db7344d7b7f2f9a5ae593198ed7f4833240a6b9af02"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html",
+          "markdownBodySha256": "95776143cae48d5c228a5566e4d449ebc017c242a71b799cc825afca2596f99f"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "hard-coded-string-literals",
+        "internationalization-and-localization",
+        "properties-files",
+        "resource-bundle"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-079",
+      "priority": "P1",
+      "workflow": "파일 유형·확장자 연결과 파일별 재정의",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html",
+          "markdownBodySha256": "c6361b5590414662a8f64d548201d15e67713c5525ccac654505e7dfce634e54"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.project.fileTypesSettings"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.project.fileTypesSettings",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/project-file-types-vscode.js",
+        "src/project-file-types.js"
+      ],
+      "tests": [
+        "test/project-file-types.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "creating-and-registering-file-types"
+      ],
+      "gap": "File association settings exist for bounded project cases; full global/per-file override behavior is not established.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-080",
+      "priority": "P1",
+      "workflow": "사용자 파일 범위와 색상",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html",
+          "markdownBodySha256": "73a3dfa7adfe24c59caaca6aa1672e4c019494a2135a9cd9826bf2afdd460038"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/project-scopes.js",
+        "src/project-window-vscode.js"
+      ],
+      "tests": [
+        "test/project-scopes.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "configuring-scopes-and-file-colors"
+      ],
+      "gap": "Named project scope filtering exists; scope color and all official chooser routes are not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-082",
+      "priority": "P1",
+      "workflow": "도구창 트리 Speed Search",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html",
+          "markdownBodySha256": "160da7c6ba93a5c2b4978338cb6e987c91b679a1b01a2c8c76b58a57c91e94f7"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "speed-search-in-the-tool-windows"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-086",
+      "priority": "P1",
+      "workflow": "GPG 커밋 서명",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html",
+          "markdownBodySha256": "591c5ceb2de137b50d8a05770d4b299fc3c4985a9447f095b8e954adbac3fc11"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "set-up-GPG-commit-signing"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-087",
+      "priority": "P1",
+      "workflow": "Git 태그 생성·조회·전송·삭제",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html",
+          "markdownBodySha256": "dbefdaba49a62f21d29e898c21e15f66165334ec21694d2ab166f28ecbddf3b6"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.vcs.tag.new"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.vcs.tag.new",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.vcs.tag.new"
+        }
+      ],
+      "implementations": [
+        "src/vcs/git-tool-windows-vscode.js"
+      ],
+      "tests": [
+        "test/git-tool-windows.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "use-tags-to-mark-specific-commits"
+      ],
+      "gap": "Tag creation route exists; complete list, push and delete contract is not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-092",
+      "priority": "P1",
+      "workflow": "XML 편집과 XSD·DTD 참조 연결",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/referencing-xml-schemas-and-dtds.html",
+          "markdownBodySha256": "d1485d63b40f8c88c32cc77386e195bce6c4ebf5ae6afc407e818080f80f349a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html",
+          "markdownBodySha256": "391cd701cf02cb4dc04deb8f3fda5426473fa3be02b00d8b9203cb073280e17e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "referencing-xml-schemas-and-dtds",
+        "working-with-xml"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-095",
+      "priority": "P1",
+      "workflow": "YAML 스키마 기반 편집",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/yaml.html",
+          "markdownBodySha256": "759947679fc3bff71212b12f04353e1306da6989322bd616edd0bcc7b8c95b21"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "yaml"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-096",
+      "priority": "P1",
+      "workflow": "컴파일된 클래스 Bytecode Viewer",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html",
+          "markdownBodySha256": "3f0178c92bb5c60fcc16b34141fcd6bc8abfb8a263df0ce73e04e9d65bfb0d46"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.showBytecode"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.showBytecode",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "editor/context",
+          "command": "rocketbrain.java.showBytecode"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.java.showBytecode"
+        },
+        {
+          "file": "package.json",
+          "surface": "view:rocketbrain.java.bytecode",
+          "marker": "\"id\": \"rocketbrain.java.bytecode\""
+        }
+      ],
+      "implementations": [
+        "src/java/bytecode-viewer-vscode.js",
+        "src/java/bytecode-viewer-core.js"
+      ],
+      "tests": [
+        "test/java-bytecode-viewer.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "bytecode-viewer"
+      ],
+      "gap": "A bounded classfile bytecode view exists; all original display and navigation cases are unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-097",
+      "priority": "P1",
+      "workflow": "디버거 Memory 탭의 실시간 객체 분석",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/analyze-objects-in-the-jvm-heap.html",
+          "markdownBodySha256": "5a11ef82566e44cfaca4042b3c479f5e4d02dcca90e0dd7031e3405092420f5c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "analyze-objects-in-the-jvm-heap"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-098",
+      "priority": "P1",
+      "workflow": "Extract Parameter·Functional Parameter",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/extract-parameter.html",
+          "markdownBodySha256": "62ea9c9b4e865411a05f8f35ebb7e19ecde401dcd11866406aa775f737f7d1da"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.introduceParameter"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.introduceParameter",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/java/introduce-parameter.js"
+      ],
+      "tests": [
+        "test/java-introduce-parameter.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "extract-parameter"
+      ],
+      "gap": "Introduce Parameter exists; Functional Parameter and official choices are not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-099",
+      "priority": "P1",
+      "workflow": "중복 코드 검색 후 호출부 치환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/find-and-replace-code-duplicates.html",
+          "markdownBodySha256": "be6b91b2d5b2e019961a73ebd43a3aa51a97f5601cee12228034a102a35834ab"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.findJavaDuplicates"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.findJavaDuplicates",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.idea.analysis",
+          "command": "rocketbrain.java.findJavaDuplicates"
+        }
+      ],
+      "implementations": [
+        "src/java/inspections-vscode.js"
+      ],
+      "tests": [
+        "test/java-inspections.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "find-and-replace-code-duplicates"
+      ],
+      "gap": "Duplicate finding exists; per-duplicate replace confirmation is not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-100",
+      "priority": "P1",
+      "workflow": "Maven POM Extract Managed Dependency·Property",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/maven-refactorings.html",
+          "markdownBodySha256": "008cd0638b162d3a7772e56e9c0135a1de2d10343f11cd5dfa111e7e0d9cf98e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "maven-refactorings"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-102",
+      "priority": "P1",
+      "workflow": "코드·프로젝트 항목 북마크",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+          "markdownBodySha256": "de410fa4925d5b6a4d2f565efcc1fb931ac8fe44ce532081bf2273e4cef52f74"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.bookmarks.show",
+        "rocketbrain.bookmarks.toggle"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.bookmarks.show",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.bookmarks.toggle",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.bookmarks.show"
+        },
+        {
+          "file": "package.json",
+          "surface": "editor/context",
+          "command": "rocketbrain.bookmarks.toggle"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.bookmarks.toggle"
+        },
+        {
+          "file": "package.json",
+          "surface": "view:rocketbrain.bookmarks.view",
+          "marker": "\"id\": \"rocketbrain.bookmarks.view\""
+        }
+      ],
+      "implementations": [
+        "src/bookmarks-vscode.js"
+      ],
+      "tests": [
+        "test/desktop-bookmarks.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "bookmarks"
+      ],
+      "gap": "Bookmark actions and lists exist; exact original tool-window behavior remains unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-103",
+      "priority": "P1",
+      "workflow": "Javadoc 작성·렌더링·API 문서 생성",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/javadocs.html",
+          "markdownBodySha256": "98041cd790abe0b1e8f41046cd1bf2e6ef6b885dfb1fa2e0490cfe9c164882e1"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/java/javadoc-vscode.js",
+        "src/java/javadoc-stub.js"
+      ],
+      "tests": [
+        "test/java-javadoc-actions.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "javadocs"
+      ],
+      "gap": "Javadoc stub action exists; rendered view and API documentation generator are not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-108",
+      "priority": "P1",
+      "workflow": "편집기 Sticky Lines 표시·이동",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/sticky-lines.html",
+          "markdownBodySha256": "56e4d41d27a73a64ce33ee003e3cff9bf14037e04627de21b643b4822bfdf88c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "sticky-lines"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-109",
+      "priority": "P1",
+      "workflow": "자동 저장 트리거와 파일 되돌리기",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/saving-and-reverting-changes.html",
+          "markdownBodySha256": "74f56bab25c4d87560649e5f3d360a0d0c653cca23e1d0d376e0a6f8d41b36da"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "saving-and-reverting-changes"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-110",
+      "priority": "P1",
+      "workflow": "파일 인코딩·줄 끝 형식 관리",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/encoding.html",
+          "markdownBodySha256": "d6c6f8a2a9416fd44acbde9063ce8dac025c8fb6fe44413f7ab67e05b9418344"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html",
+          "markdownBodySha256": "fda02ee854cc94c3594f74623ed5bf8792f77782a789295831d6667e502baf0f"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "encoding",
+        "configuring-line-endings-and-line-separators"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-112",
+      "priority": "P1",
+      "workflow": "상속 메서드 Implement·Override 생성",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html",
+          "markdownBodySha256": "0654b406a4440c19844f9b7758384356e31b3bb0d4039b12b1aaae62c45d03f5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html",
+          "markdownBodySha256": "f3b7a008d8495a19f949d33e9891be56ce5c0f0a96b8eb9ffa3a6eba4187bd04"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.java.overrideMethods"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.java.overrideMethods",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "rocketbrain.java.refactorMenu",
+          "command": "rocketbrain.java.overrideMethods"
+        },
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-menu-or-toolbar",
+          "command": "rocketbrain.java.overrideMethods"
+        }
+      ],
+      "implementations": [
+        "src/java/implement-override-vscode.js"
+      ],
+      "tests": [
+        "test/java-implement-override.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "implementing-methods-of-an-interface",
+        "overriding-methods-of-a-superclass"
+      ],
+      "gap": "Override/implement source generation exists; the full chooser and Javadoc options are not established.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-113",
+      "priority": "P1",
+      "workflow": "선택 코드 Surround With",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/surrounding-blocks-of-code-with-language-constructs.html",
+          "markdownBodySha256": "ff426443da5f4de7d3079701276dc142e5bf7dd544a3e1e9a24646331c1dfe38"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/desktop-surround-selection.js"
+      ],
+      "tests": [
+        "test/desktop-surround-selection.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "surrounding-blocks-of-code-with-language-constructs"
+      ],
+      "gap": "Selected Java/SQL surround options exist; original popup contents and placement remain unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-120",
+      "priority": "P1",
+      "workflow": "IDE 전역 기본 설정 백업·복원",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html",
+          "markdownBodySha256": "3b8db899c91fd0cbfe796ba8ecc8823d65e7a9e142c5a7271e27d99beffca3ae"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "restore-default-settings"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-121",
+      "priority": "P1",
+      "workflow": "IDE 로컬 서버 인증서 신뢰 관리",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html",
+          "markdownBodySha256": "5854ebef76a3f5a855cc0913d2fab306ed11a8a2dbcfe0d2115d096105300c34"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html",
+          "markdownBodySha256": "cf69fe04c31c8f74bf37cf0198af7af071578baf5b5c52421e97d3059aaae2f5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "ssl-certificates",
+        "settings-tools-server-certificates"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-122",
+      "priority": "P1",
+      "workflow": "프로젝트 없이 Home에서 파일 열기·편집",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html",
+          "markdownBodySha256": "0cc58c6636f84fcae948cc8155a12556885813ae308a23e9057bc6af502e5852"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "files-without-project"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-124",
+      "priority": "P1",
+      "workflow": "새 프로젝트 기본 설정과 프로젝트별 설정 범위",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html",
+          "markdownBodySha256": "249f8f759e1f5fc6b1ac08ff902e5e2419d9e725ce5286b4545adaf76974cb3e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "configure-project-settings"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-127",
+      "priority": "P1",
+      "workflow": "JAR·WAR 등 Artifact 구성과 빌드",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html",
+          "markdownBodySha256": "d520a20f2e081141de21719f4353ee290d3a0343e118cce49fac5af5965be0ba"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/artifacts.html",
+          "markdownBodySha256": "cbf0af129c5df857362d1dfe5ad7412ec12cc6740d8e59ba58f02f1536c58880"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html",
+          "markdownBodySha256": "4751eb888f608b9f35b061efd909a8f33410d7971576b37e143193cb7cdcad4e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/output-layout-tab.html",
+          "markdownBodySha256": "c6ce890dd978799103c25bc7ac74a8f58853a5ff94108efa7189a213dce06ff0"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/project-structure-artifacts-java-fx-tab.html",
+          "markdownBodySha256": "00f294464471e80e128a6026e5c2924952f263de4a13271a984c06f9ead24ff2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/maven-tab.html",
+          "markdownBodySha256": "453981cb9a3e4c87bad69b22a04215fd274da527a40df340c3d22cc3859a8726"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/validation-tab.html",
+          "markdownBodySha256": "6178194196bc1c60ee8e8efb710f2ca5f0540b6939639ca7018370101cf158cd"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [
+        {
+          "file": "desktop/workbench/rocketbrainTitlebar.ts",
+          "surface": "native-project-structure",
+          "marker": "createArtifactPanel"
+        }
+      ],
+      "implementations": [
+        "desktop/workbench/rocketbrainArtifacts.ts",
+        "src/java/project-artifacts.js"
+      ],
+      "tests": [
+        "test/java-project-artifacts.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "working-with-artifacts",
+        "artifacts",
+        "create-jar-from-modules-dialog",
+        "output-layout-tab",
+        "project-structure-artifacts-java-fx-tab",
+        "maven-tab",
+        "validation-tab"
+      ],
+      "gap": "Artifact panel and build model exist; complete official artifact type and output-layout matrix is not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-129",
+      "priority": "P1",
+      "workflow": "클래스·파일·패키지·디렉터리 Copy 리팩터링",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html",
+          "markdownBodySha256": "8f8496df242a3d33c751bc2b1848d8d953ba5ab045570eea7d0d09fa0a64fc78"
+        }
+      ],
+      "sourceStatus": "missing",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": {
+        "terms": "copy refactor|copy class|copy package|copy directory|copyClass|copyPackage",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/project-window-vscode.js"
+        ]
+      },
+      "routeProbe": [
+        "copy-dialog"
+      ],
+      "gap": "No Copy refactoring route for Java classes/packages was found by this scoped search; Copy Path and Copy Reference are separate actions.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-131",
+      "priority": "P1",
+      "workflow": "IDE HTTP/SOCKS 프록시 설정과 연결 검사",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html",
+          "markdownBodySha256": "1bc5c2eb85bc7b00b6f9d64b230251746d0aee90243e4864268d43d35717563e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "settings-http-proxy"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-133",
+      "priority": "P1",
+      "workflow": "버전 관리·DB 인증 정보 저장 방식 선택",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html",
+          "markdownBodySha256": "00e98789455b95e356d817e2a825b444b2d1fa93f59c49d684c94af45be204fd"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "reference-ide-settings-password-safe"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-134",
+      "priority": "P1",
+      "workflow": "프로젝트 열기 때 Run/Debug 구성 자동 시작",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html",
+          "markdownBodySha256": "4ff9770be4b77c7b5a73c7ba9ea27017915ba38228cdceb48e92ec8d16549f79"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "settings-tools-startup-tasks"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-009",
+      "priority": "P1",
+      "workflow": "Flyway 마이그레이션 작성·탐색·실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/flyway.html",
+          "markdownBodySha256": "ce7605e7ab2e87359ad3a8a38fdf5a4fc9f35a327dc3e45ba30f7ec30634a2cd"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "flyway"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-010",
+      "priority": "P1",
+      "workflow": "Liquibase changelog 작성·미리보기·실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/liquibase.html",
+          "markdownBodySha256": "3eeb792d5f8aaa92f3cf7d891810d025e342ba345057aa7d4df04306f1150d8d"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "liquibase"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-011",
+      "priority": "P1",
+      "workflow": "Spring Modulith 구조 탐색·경계 검사",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html",
+          "markdownBodySha256": "fdeb0993ddc6cf382f3e846e071a135c4352fe75a5370faf37b91a2bf446eb1a"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "spring-modulith"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-012",
+      "priority": "P1",
+      "workflow": "JMS·Spring 메시지 목적지 참조 탐색과 리팩터링",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/message-queues.html",
+          "markdownBodySha256": "ba74340c5fe6356f06d31c05d99dc45c54e9781de03c075389562ae6f70b0691"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "message-queues"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-014",
+      "priority": "P1",
+      "workflow": "GitHub Actions와 GitLab CI 구성 작성",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/github-actions.html",
+          "markdownBodySha256": "8818825e052264a001b10be5dd8c82b002554089d0d2ae37b63525c74972bc7e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html",
+          "markdownBodySha256": "46d401e76d09cabab2e10b3c6b59336bb6f03f847388dd802e22ed1479b623d8"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "github-actions",
+        "gitlab-ci-cd"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-052",
+      "priority": "P1",
+      "workflow": "기존 모듈에 프레임워크 Facet 추가",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/adding-support-for-frameworks-and-technologies.html",
+          "markdownBodySha256": "e17140f06b361d5aef7a7ba685da89fa8c77edcbb4b1cb2ea7dece7dc4155a10"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "adding-support-for-frameworks-and-technologies"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-064",
+      "priority": "P1",
+      "workflow": "Spring 예약 작업·cron 지원",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html",
+          "markdownBodySha256": "9cec1cef5bab89d5359bb804acf72f45a6bd290e3b22b65f30d48d0041a1bff7"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "scheduled-tasks"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-065",
+      "priority": "P1",
+      "workflow": "Thymeleaf 템플릿 편집·미리보기",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html",
+          "markdownBodySha256": "a589b9f071005529204027378bdc1cd1465f629dc0828a5a9af52b8c8bb745f0"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "thymeleaf"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-090",
+      "priority": "P1",
+      "workflow": "JSON·JSON5·JSON Schema 편집",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/json.html",
+          "markdownBodySha256": "1d788e7394f1484fef8b5fdcb1c64c39ff21cb9acf45ca9385bcb0a2f99c7854"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "json"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-115",
+      "priority": "P1",
+      "workflow": "Docker·Compose의 Java/Spring 실행·디버깅",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/deploying-a-web-app-into-an-app-server-container.html",
+          "markdownBodySha256": "ec28e195c09d1fb611509908c69218db6f5e0f896054b19e3febdbf523f2585b"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/docker-tutorial-tomcat-debug.html",
+          "markdownBodySha256": "603b3bfd62b50af8ee03a1799ee12252275212d2f0bced152bc1cf85664b7004"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-a-java-app-in-a-container.html",
+          "markdownBodySha256": "26a6d6b4d57fcdd5b492604d543c972faab3cbbdf2001d9d657ccf9fbe47e679"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/run-and-debug-a-spring-boot-application-using-docker-compose.html",
+          "markdownBodySha256": "a0ecf1f5b6ed2382603e7cfb063b37d9e01d1d654dace31bf048ec7acbf66e8c"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.docker.compose",
+        "rocketbrain.docker.buildImage"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.docker.compose",
+          "file": "package.json"
+        },
+        {
+          "command": "rocketbrain.docker.buildImage",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [],
+      "implementations": [
+        "src/docker/workbench.js",
+        "src/docker/vscode.js"
+      ],
+      "tests": [
+        "test/docker-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "deploying-a-web-app-into-an-app-server-container",
+        "docker-tutorial-tomcat-debug",
+        "running-a-java-app-in-a-container",
+        "run-and-debug-a-spring-boot-application-using-docker-compose"
+      ],
+      "gap": "Docker and Compose routes exist; official Java web Docker target and gutter run/debug path are not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-118",
+      "priority": "P1",
+      "workflow": "메인 메뉴·툴바 액션 구성",
+      "officialDecision": "existing-row",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html",
+          "markdownBodySha256": "c2813b8c43030e40009e467d87c784415b7e8fbef08ea9f001eceffe8175ddee"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html",
+          "markdownBodySha256": "ccbda9bb5010413174c19d2af935bd7c56d14a5cbbdd13e766b3558e87ccb6ee"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "desktop/workbench/rocketbrainSettingsCatalog.ts"
+      ],
+      "tests": [
+        "test/desktop-workbench.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "customize-actions-menus-and-toolbars",
+        "menus-and-toolbars-appearance-settings"
+      ],
+      "gap": "Add, remove, reorder, restore and icon edits are covered by source tests; the full original action catalog and installed UI placement are unpaired.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-006",
+      "priority": "P2",
+      "workflow": "생성자 호출을 Builder로 치환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-builder.html",
+          "markdownBodySha256": "bd739b470ae307a9b4b77b68035d0f944b4b743416ea87f06a9550021478c827"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "replace-constructor-with-builder"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-036",
+      "priority": "P2",
+      "workflow": "디버거 오버헤드 계측·기능별 비활성",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/monitor-debugger-overhead.html",
+          "markdownBodySha256": "626b0f6b3657cd06a508b96dcdbff70eeb8c0e054f4022c89cd1d253797e1fdb"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "monitor-debugger-overhead"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-041",
+      "priority": "P2",
+      "workflow": "IDE Scripting Console 자동화",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/ide-scripting-console.html",
+          "markdownBodySha256": "e62d7c37ae4ca07c2a113cee1b56e0f38f5f6d7425ba4b92d848e7f2537adab7"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "ide-scripting-console"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-046",
+      "priority": "P2",
+      "workflow": "Boolean 의미 반전 리팩터링",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/invert-boolean-refactoring.html",
+          "markdownBodySha256": "8601935b3dff5ea7887cac220de7367fcb3e2f1a3f2b4264a40d97be16da9a54"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "invert-boolean-refactoring"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-048",
+      "priority": "P2",
+      "workflow": "클래스·패키지 마이그레이션 규칙 적용",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/migrate.html",
+          "markdownBodySha256": "be5f468ff763427bd777b04f63f87ce3cdae89a6ae49015c0a58d0c563c57132"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "migrate"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-049",
+      "priority": "P2",
+      "workflow": "생성자를 팩터리 메서드로 치환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html",
+          "markdownBodySha256": "99adebe089b812a416f946b3f6f38af8a423a569b9be3ce8ec4293f9da9ca0ed"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "replace-constructor-with-factory-method"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-050",
+      "priority": "P2",
+      "workflow": "상속을 위임으로 치환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html",
+          "markdownBodySha256": "16cc4b5a2fcc42263770b2c19f195d9042e69c04717c25a5356ec61af4300c26"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "replace-inheritance-with-delegation"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-051",
+      "priority": "P2",
+      "workflow": "가능한 참조를 인터페이스 타입으로 치환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/use-interface-where-possible.html",
+          "markdownBodySha256": "f9284fd9c4a7b6e693319ecc7cd643fb5b0290113aac0f9eabc8a355bfcbcd66"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "use-interface-where-possible"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-053",
+      "priority": "P2",
+      "workflow": "소스 파일·선택 영역을 HTML로 내보내기",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html",
+          "markdownBodySha256": "6ff27518906b976a4c383aee5d2ee8b9124d30d606f67de1ad10d93e72fa2a67"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "export-files-to-html"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-054",
+      "priority": "P2",
+      "workflow": "파일·선택 영역 인쇄 및 PDF 저장",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/print.html",
+          "markdownBodySha256": "539505aeb6285fd472019e1fa16b680e71511fc91e8eaf4fefbf4312415eafcc"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "print"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-056",
+      "priority": "P2",
+      "workflow": "UI 언어·지역 변경",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/language-and-region.html",
+          "markdownBodySha256": "1f21c94984220aa6a7a43b0e4acc41dd213c4ee3d0b7ca53ec4902f4d4f7e4e7"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "language-and-region"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-058",
+      "priority": "P2",
+      "workflow": "프로젝트 경로 변수 관리",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html",
+          "markdownBodySha256": "e921631905be32c054fcbd96719b8eb91498f2a41bea6888120f0b8d7695e3f3"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "absolute-path-variables"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-060",
+      "priority": "P2",
+      "workflow": "IntelliJ 프로젝트를 Eclipse 형식으로 내보내기",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html",
+          "markdownBodySha256": "18f5c7398a45b5b6871900cf81d926da397031a5a07df573c8a1262cd59f38bb"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "exporting-an-intellij-idea-project-to-eclipse"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-061",
+      "priority": "P2",
+      "workflow": "IDE 명령행 진입점",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html",
+          "markdownBodySha256": "72baf7572df98cc8f0f00085affb7cd52bb3cc6d2aa854b972c9d304f0ed8bc0"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html",
+          "markdownBodySha256": "9356955b8d7e90907e0c481f46876f19ae1e1f0be8be1126dc60c16d36f91ece"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html",
+          "markdownBodySha256": "9e6862d897b321178dbe0fddfcc4eb79f17d02b84bf9177a30e8164231802222"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-line-merge-tool.html",
+          "markdownBodySha256": "ff9c475b26d43a4e2c12ac6aca0528fbbf45bfe689ed3dcb79c34b3b5c4b834f"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html",
+          "markdownBodySha256": "1270b193dd39d7e0d6326800d36d516732127d72f52f02b2c5b769fc3482bdf4"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html",
+          "markdownBodySha256": "77f15029f627c1ec342a3417f0cf5c1ece08a958f17ff222a8493f8e2e061e06"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "command-line-differences-viewer",
+        "command-line-formatter",
+        "install-plugins-from-the-command-line",
+        "command-line-merge-tool",
+        "opening-files-from-command-line",
+        "command-line-code-inspector"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-066",
+      "priority": "P2",
+      "workflow": "XML에서 DTD 생성·XSD 변환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-dtd.html",
+          "markdownBodySha256": "04eb7fe5528c1c3c4b895e55ea373f75557963a0c7b16e82cc9af2bb5f103bfc"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "generating-dtd"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-067",
+      "priority": "P2",
+      "workflow": "HTML·XML 전체 구조 검증",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/validating-web-content-files.html",
+          "markdownBodySha256": "7f0bdbc2cd38e55e704bf7e0446a4c799362330dcc543e137f4ce29bcb9e7165"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "validating-web-content-files"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-076",
+      "priority": "P2",
+      "workflow": "저작권 프로필과 파일 헤더 적용",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/copyright.html",
+          "markdownBodySha256": "3a386fdb1d28fdc10adc890ac5fec392c8fc59f76681de43fe8b41977b84a4ca"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "copyright"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-083",
+      "priority": "P2",
+      "workflow": "GitHub fork 생성·upstream 동기화",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/fork-github-projects.html",
+          "markdownBodySha256": "289f9e48b24713c893e32eef067d77f2cf5b2c613a351da29a162f771afed8af"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "fork-github-projects"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-084",
+      "priority": "P2",
+      "workflow": "커밋 이슈 링크 규칙",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/handling-issues.html",
+          "markdownBodySha256": "e794ac6a7b8b96fff3cd4cbae8c8b290e4191e793f652ecc618c687dbe8b0a07"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "handling-issues"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-085",
+      "priority": "P2",
+      "workflow": "GitHub Gist·GitLab Snippet 공유",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gists.html",
+          "markdownBodySha256": "227bb7024d62c8c428f61792ca9f382957921dc160c0aa198e9ee2537113d1b4"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gitlab-snippets.html",
+          "markdownBodySha256": "08849c4f4987b36f8b294ad605a9f425e6d4ec6aabd9330754fac27ea2412361"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "share-code-with-gists",
+        "share-code-with-gitlab-snippets"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-089",
+      "priority": "P2",
+      "workflow": "XML 인스턴스·XSD 상호 생성",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-instance-document-from-xml-schema.html",
+          "markdownBodySha256": "5ade8af533658132327444c0633428816f39301fd3f8ec98ea8da2ef402abfb2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-xml-schema-from-instance-document.html",
+          "markdownBodySha256": "dee7745e40b6370853deb7b843a9ae55bc04d5e5304112824eb52ecf3ff93a2f"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "generating-instance-document-from-xml-schema",
+        "generating-xml-schema-from-instance-document"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-104",
+      "priority": "P2",
+      "workflow": "편집기 Command Completion",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-completion.html",
+          "markdownBodySha256": "db46ad9e7061d4606818fa3a4b657f66c0fb7111adc314f157f19d70675027ac"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "command-completion"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-106",
+      "priority": "P2",
+      "workflow": "편집기 매크로 기록·편집·재생",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html",
+          "markdownBodySha256": "02d7aed4c361f6facff98833503d642c7d5c9114c91417498a95b13a0f05f30f"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "using-macros-in-the-editor"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-107",
+      "priority": "P2",
+      "workflow": "RegExp Search Inspection 사용자 정의",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/regex-search-and-replace-inspections.html",
+          "markdownBodySha256": "21c3eb3b6c83e649080bdf631544ea1ab247ce076506570ad297e7bdc33483f0"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "regex-search-and-replace-inspections"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-111",
+      "priority": "P2",
+      "workflow": "Smart Keys의 괄호·인용부호 자동 짝",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html",
+          "markdownBodySha256": "31ee2f91f19dfada187e77ca95b6bdeea16858cc3e699673ef30d083d5b3813c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "completing-punctuation"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-013",
+      "priority": "P2",
+      "workflow": "Jakarta Data 저장소·JDQL 개발",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html",
+          "markdownBodySha256": "d8d7fadc7997b9cc86f1063e0c189a7afce78f8bb97ab86a5f177dd3584e127c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "jakarta-data"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-015",
+      "priority": "P2",
+      "workflow": "Bazel 프로젝트 가져오기·동기화·대상 실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/bazel.html",
+          "markdownBodySha256": "7ef8e4fc6d54568f271dee135b193ec21571359f4f909dbd20a1a1416ac8c8ee"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "bazel"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-016",
+      "priority": "P2",
+      "workflow": "여러 프로젝트를 하나의 Workspace로 결합",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/workspaces.html",
+          "markdownBodySha256": "1a44c4c16abb802ae3a3cd3dfe1b61049cf88f9eb1414a239fa0b35e76b4149a"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "workspaces"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-017",
+      "priority": "P2",
+      "workflow": "웹 UI 테스트 자동화 프로젝트·실행 흐름",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/ui-test-automation.html",
+          "markdownBodySha256": "de6063188a857b5f95072bc927232673edc0934285a1f762df501aff0f26f673"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/playwright.html",
+          "markdownBodySha256": "a23a89aea2dc2828e29f8aec0d35be4763ff824baa0474157d5d6a72754c3b42"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/selenium.html",
+          "markdownBodySha256": "94b8e929ebd96f5e00bb74a447cad03ef2f1804c6da27c2562180198def83215"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "ui-test-automation",
+        "playwright",
+        "selenium"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-018",
+      "priority": "P2",
+      "workflow": "외부 테스트 관리 시스템 연결",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html",
+          "markdownBodySha256": "e2c96eca90ed8f3139215a7acd083ec1dc94bed0cef15646d3b5d9d77577530c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "test-management-systems"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-019",
+      "priority": "P2",
+      "workflow": "테스트 데이터 생성기",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html",
+          "markdownBodySha256": "2dc859d56099fd2431dcd89cc6955348996828f60157381334816aa676898aaa"
+        }
+      ],
+      "sourceStatus": "missing",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": {
+        "terms": "generate test data|test data generator|data generator",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/db"
+        ]
+      },
+      "routeProbe": [
+        "generate-test-data"
+      ],
+      "gap": "No dedicated test-data-generator route was found by this scoped search; similarly named SQL generation is a different flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-023",
+      "priority": "P2",
+      "workflow": "Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-mercurial-integration.html",
+          "markdownBodySha256": "bffe25522f2d1734a5999093dda5cd784b09d917805f65712d52944bd2076588"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-perforce-integration.html",
+          "markdownBodySha256": "cc7087d670c9556a0d4a9f58dea69a45ff87069a1ce6c2f27181fecea7aa9145"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html",
+          "markdownBodySha256": "d6b09884a55c9f9acdd6ab725b36f72f79751a00e3925515a73a64e25e8c8a5c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "using-mercurial-integration",
+        "using-perforce-integration",
+        "using-subversion-integration"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-034",
+      "priority": "P2",
+      "workflow": "GraalVM Native Image 소스 디버깅",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html",
+          "markdownBodySha256": "03383f1899537bbb7a13add080def2a33a189a93dab1c412530de1ca84b07197"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "debug-graalvm-native"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-035",
+      "priority": "P2",
+      "workflow": "MCP 에이전트의 JVM 디버거 제어",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html",
+          "markdownBodySha256": "f1fac0c41f6830bf3d25f853ab6bc1b3ac542fb103c9d8efeda91028630c5cd0"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "agentic-debugging"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-037",
+      "priority": "P2",
+      "workflow": "자연어 맞춤법·문법 검사와 사용자 사전",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/proofreading.html",
+          "markdownBodySha256": "134e395c54c89a344f0bd8e6c819a0c9abc38895c06f6bcdc9b4019c9a38551e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/spellchecking.html",
+          "markdownBodySha256": "4f3496d93586a6b290b0b69b32dc0da333c86c8aaf019e405d9f5b6faa1ebec6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/grammar.html",
+          "markdownBodySha256": "7e38fcca2caf9db0037e970a2436f36c07a592adfe1876f0f72d5a7017932176"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "proofreading",
+        "spellchecking",
+        "grammar"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-038",
+      "priority": "P2",
+      "workflow": "Ktor 프로젝트 생성·라우트 개발·실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/ktor.html",
+          "markdownBodySha256": "d01bd7e49fb2fbd67aa50f8308c64d1fccf961d2f502475920db5cde8af3cdb2"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "ktor"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-039",
+      "priority": "P2",
+      "workflow": "Kotlin Exposed SQL DSL·DAO와 DB 스키마 연결",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/exposed.html",
+          "markdownBodySha256": "2ebf1c41e0384cd10af838865954520b91dc3d1ca4cd91619bee3818a6cedac0"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "exposed"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-040",
+      "priority": "P2",
+      "workflow": "Terraform·OpenTofu·Terragrunt IaC 편집·실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/terraform.html",
+          "markdownBodySha256": "22f8cffb2a819f258417fd7378d354d3167355f2ef18bc54ea266bab74bb4753"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/opentofu.html",
+          "markdownBodySha256": "fd3baf20636b9a31cffc4c5faf718a96bfd4280502fdbc28682d80619cb04dfc"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/terragrunt.html",
+          "markdownBodySha256": "799e8c7c553aaf8df0cfe13a1bc4fcde446e72e9290484718431b921668149c5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "terraform",
+        "opentofu",
+        "terragrunt"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-042",
+      "priority": "P2",
+      "workflow": "Gant 스크립트·타깃 실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/adding-gant-scripts.html",
+          "markdownBodySha256": "8e8702112965d928acfa2d2e4ba7c3db3f0bacf908c470155f2ade91bf6bd856"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/gant.html",
+          "markdownBodySha256": "ca0e73b920b1db4ad8df492a6b313cf40d66928b32a9fb884b988899b6ea220e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-gant-targets.html",
+          "markdownBodySha256": "e494b8e122ead990a3364d8834925a9093422d87314f38e55d260b7533df1d7c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "adding-gant-scripts",
+        "gant",
+        "running-gant-targets"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-062",
+      "priority": "P2",
+      "workflow": "외부 Language Server 연결·파일 매핑",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/language-servers.html",
+          "markdownBodySha256": "a52230f405900e62be995bcb89b3edc51928afacde103ee269eb3a6dde9332d5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "language-servers"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-063",
+      "priority": "P2",
+      "workflow": "TextMate 문법 번들 가져오기",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/textmate.html",
+          "markdownBodySha256": "d3ec8ee559d0f10db71dfc43c8bac39908a1bb28fda64309e969322ac097b9cb"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "textmate"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-068",
+      "priority": "P2",
+      "workflow": "Java shebang 스크립트 실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/shebang-scripts.html",
+          "markdownBodySha256": "94b7e5c194bdd5f4a039d35cb097e01338187dc4054795ae9d2e136b207f3ea5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "shebang-scripts"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-069",
+      "priority": "P2",
+      "workflow": "웹 패키지·작업 러너 통합",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-bower-package-manager.html",
+          "markdownBodySha256": "c82693c303d4a010374b949ca1d699cdcbfdf5d06302ff85cf93becab6a4369a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-grunt-task-runner.html",
+          "markdownBodySha256": "a154c0a85d3e2e1dc3f0df3483cc2661f74a5649d8cdb5bb0167c22a9a7fa571"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-gulp-task-runner.html",
+          "markdownBodySha256": "c38eaa82e427990d78e584579fd875377ede13fddf70585294df033cec7b1b20"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html",
+          "markdownBodySha256": "9acbff8a852faa5f9e00049f4dec91ff37957743a5bef026c5d6778ff7201d16"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/vite.html",
+          "markdownBodySha256": "74c0f2a1d37a2c1700337c4cdd0ded437225973d942b8cfd90321f01e2aaa7b2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-webpack.html",
+          "markdownBodySha256": "1e934b5812f48b431bfa0f36282b218a7f3036be8623b7fa3020b19686304532"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "using-bower-package-manager",
+        "using-grunt-task-runner",
+        "using-gulp-task-runner",
+        "installing-and-removing-external-software-using-node-package-manager",
+        "vite",
+        "using-webpack"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-070",
+      "priority": "P2",
+      "workflow": "웹 린터·포맷터 통합",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/closure-linter.html",
+          "markdownBodySha256": "e4afc0ea2469f5988ea98dbfa1ece00a351ab00fca345341211a74ae02fff8c5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/eslint.html",
+          "markdownBodySha256": "25b0717528ef9a426d1d3329670c06e139130b2a34d3c3ffef956047799fea21"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/linters.html",
+          "markdownBodySha256": "9381e37af86841093bcd902073a6b7efac00efcf2d854a7211c3ac3061e23e03"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/jshint.html",
+          "markdownBodySha256": "4dfd34d2c9540b3fb7d10580cf5ebc15dfae9c586f950bc8e81c6d2519a29b92"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/jslint.html",
+          "markdownBodySha256": "da5aceeb55a6a89504023849522784d10ba32345650957b84f294b672e36181e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/prettier.html",
+          "markdownBodySha256": "6d0662a34d388a2d9ffb7ba6d1051edccccf30f2c72e67de3fcee3dde518cdf8"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-stylelint-code-quality-tool.html",
+          "markdownBodySha256": "af217b7ff1760566c62c65fcfe6bf0f6d011cdb6d60e5ecaae5aa8d1c7a44ff9"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "closure-linter",
+        "eslint",
+        "linters",
+        "jshint",
+        "jslint",
+        "prettier",
+        "using-stylelint-code-quality-tool"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-071",
+      "priority": "P2",
+      "workflow": "JavaScript 테스트 프레임워크 실행·디버깅",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-jest.html",
+          "markdownBodySha256": "74ca730c8855c0b01ce3d4165171f5d6bc3f7080821794df2b6e9aaf2883d333"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-tests-on-jstestdriver.html",
+          "markdownBodySha256": "81c2be6e79b9593a6c45d8c23487c08dda766fa679d2bc99eb66bb43f9a51ca6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-karma.html",
+          "markdownBodySha256": "e994890c67f118d2a8c4e0d84f4c6d936f39070f3035dbb9df255c873e99eab1"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-mocha.html",
+          "markdownBodySha256": "15f5fa3665798f4cd9f3ded87bf850b2138e5961e4e2d110ced48b02f9ee6f9f"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/protractor.html",
+          "markdownBodySha256": "ea69d29dcaf859e61e1efbfbdeeab3f787b3f3ff62f3f430a018ed859f6bea6a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html",
+          "markdownBodySha256": "59e583b0ead5bf12f65181eec156e6844fabb777d360380dd17d50bb1134e8fb"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/vitest.html",
+          "markdownBodySha256": "611c6b32e70c8d4ed984bc50dc48292903140c1b98c91d9d73f8ccf1230c9ac0"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "running-unit-tests-on-jest",
+        "running-tests-on-jstestdriver",
+        "running-unit-tests-on-karma",
+        "running-unit-tests-on-mocha",
+        "protractor",
+        "test-react-applications",
+        "vitest"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-073",
+      "priority": "P2",
+      "workflow": "Next.js 프로젝트·라우트 개발",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/next.html",
+          "markdownBodySha256": "e3aea1232ba965486064422fd2e08d94b40d6ce2a6a38b1ca5b59684dbb4982e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "next"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-074",
+      "priority": "P2",
+      "workflow": "Nuxt 프로젝트·라우트 개발",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/nuxt.html",
+          "markdownBodySha256": "9359037d80ce36e5a104d27184ccbdb43625aea9a8bf1f9c97c69f086494a0da"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "nuxt"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-075",
+      "priority": "P2",
+      "workflow": "Tailwind CSS 클래스 지원",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/tailwind-css.html",
+          "markdownBodySha256": "d958489e48c0858daee948c92f8bae432e8c7910ced70178689dea262580db44"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "tailwind-css"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-081",
+      "priority": "P2",
+      "workflow": "Presentation Assistant 명령·단축키 팝업",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html",
+          "markdownBodySha256": "9db4834394131910e5a73a31fd62ba5d83deefc7f5a73e7510116e6e8dd90579"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "presentation-assistant"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-091",
+      "priority": "P2",
+      "workflow": "Markdown 편집·미리보기",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/markdown.html",
+          "markdownBodySha256": "465d7471587e43e39e134bb3cbc5ce50142c5384425cfb918ffe62aba8797216"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "markdown"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-093",
+      "priority": "P2",
+      "workflow": "Shell 스크립트 편집·검사·실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/shell-scripts.html",
+          "markdownBodySha256": "7fbea62d62285f8d5dea5c0ebaca747cf191636993be437a27af37d303fafaa5"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "shell-scripts"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-094",
+      "priority": "P2",
+      "workflow": "XML 전용 리팩터링",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html",
+          "markdownBodySha256": "b3490d5eabb3fa82187d506193f83f3e44bb2363bd8363948e8f1735d89d3e1e"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "xml-refactorings"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-105",
+      "priority": "P2",
+      "workflow": "로컬 모델 Full Line Completion",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/full-line-code-completion.html",
+          "markdownBodySha256": "9f2dc0a0c2c980fb60e10086d8de1a95bdc810be909e4ab9bd70d26153d70c55"
+        }
+      ],
+      "sourceStatus": "missing",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": {
+        "terms": "full.?line completion|fullLineCompletion|local model completion",
+        "scopes": [
+          "package.json",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java",
+          "src/ai"
+        ]
+      },
+      "routeProbe": [
+        "full-line-code-completion"
+      ],
+      "gap": "No explicit Full Line Completion route was found by this scoped search; generic completion remains outside this finding.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-114",
+      "priority": "P2",
+      "workflow": "Kubernetes Pod 원격 디버깅",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html",
+          "markdownBodySha256": "6b3e12dac79a41ae7bcd124c9c2d4b297c203ef8de4bca58bde47b8303528a36"
+        }
+      ],
+      "sourceStatus": "partial",
+      "commandIds": [
+        "rocketbrain.kubernetes.connect"
+      ],
+      "commandRegistrations": [
+        {
+          "command": "rocketbrain.kubernetes.connect",
+          "file": "package.json"
+        }
+      ],
+      "entrySurfaces": [
+        {
+          "file": "package.json",
+          "surface": "view/title",
+          "command": "rocketbrain.kubernetes.connect"
+        }
+      ],
+      "implementations": [
+        "src/infra/kubernetes-vscode.js"
+      ],
+      "tests": [
+        "test/kubernetes-explorer.test.js"
+      ],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "debugging-in-kubernetes"
+      ],
+      "gap": "Kubernetes explorer exists; Pod remote debugger handoff is not evidenced.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-116",
+      "priority": "P2",
+      "workflow": "브라우저·Node Live Edit와 실제 DOM 검사",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/live-editing.html",
+          "markdownBodySha256": "06b6d32ef30cfb7a67e5273bb4d7b01a1b9f98240febfd75afa5d9c42bd5e15e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/live-editing-in-node-js-applications.html",
+          "markdownBodySha256": "898c1a374e04253d02016333617904963916a8e4d194a637ef08cdb36249df34"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html",
+          "markdownBodySha256": "3dcb64bb035569b2109984f8f9955ef7cfbfd0ba9db3d9bbb5ceae64105d365c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "live-editing",
+        "live-editing-in-node-js-applications",
+        "viewing-actual-html-dom"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-117",
+      "priority": "P2",
+      "workflow": "CSS 전처리 컴파일과 File Watcher",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html",
+          "markdownBodySha256": "db23c7db1650d49f76c9d7c972bad979379c2ae5bcbf618aec3eda92dc06c857"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "transpiling-sass-less-and-scss-to-css"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-123",
+      "priority": "P2",
+      "workflow": "프로젝트 이미지 미리보기·외부 편집",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html",
+          "markdownBodySha256": "e5c9e3688c8b5fc4b16d132f7fac8e72d0f87f534d048cdc20c241c7a8e7b178"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "view-images-in-ide"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-125",
+      "priority": "P2",
+      "workflow": "Learn 도구창의 IDE 기능 교육",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html",
+          "markdownBodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "feature-trainer"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-128",
+      "priority": "P2",
+      "workflow": "HTTP Client CLI로 .http 요청·테스트 실행",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html",
+          "markdownBodySha256": "500ff8dfa50ff3e92ad41991a8c759a41e286ca60648ee3320b9f2b5d9dece29"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "http-client-cli"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-132",
+      "priority": "P2",
+      "workflow": "Swing GUI Designer 폼 설정과 생성 산출물",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/gui-designer.html",
+          "markdownBodySha256": "29f42106896a8dd7079b478b6bf4903377ab167c848c491d763d6355577e9050"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html",
+          "markdownBodySha256": "ac1b52450942034d80b568094db03bfce6103ab8528690be243f174e2d64b98a"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "gui-designer",
+        "design-gui-using-swing"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-078",
+      "priority": "P3",
+      "workflow": "텍스트 기본 방향 설정",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/text-direction.html",
+          "markdownBodySha256": "713c05a8d44f64466a8af5b2264f687523fe2836d3d521fbcaa4d56480ec3b7b"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "text-direction"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-126",
+      "priority": "P3",
+      "workflow": "레거시 프로젝트 형식을 디렉터리 기반으로 변환",
+      "officialDecision": "needs-specific-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html",
+          "markdownBodySha256": "3ced936ba7861d1071435ad61dd7d448e894d2d7506e99c987711c59b25f1d13"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "creating-and-managing-projects"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-072",
+      "priority": "P3",
+      "workflow": "CSS·JavaScript 압축 산출물 생성",
+      "officialDecision": "conditional-contract",
+      "sourcePages": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/compressing-css.html",
+          "markdownBodySha256": "fc74d56e5251279cf8ef545836a08a8cecc2e31474957f0b2d3342be1dbf72dd"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/minifying-javascript.html",
+          "markdownBodySha256": "057f622c57a93db560f55c76c7a96aeb8d4b66e16074504869a1703a658ccf6c"
+        }
+      ],
+      "sourceStatus": "not-reviewed",
+      "commandIds": [],
+      "commandRegistrations": [],
+      "entrySurfaces": [],
+      "implementations": [],
+      "tests": [],
+      "negativeEvidence": null,
+      "routeProbe": [
+        "compressing-css",
+        "minifying-javascript"
+      ],
+      "gap": "No individual command, desktop entry, implementation and test route audit has been completed for this flow.",
+      "originalAppObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedAccepted": false
+    }
+  ],
+  "counts": {
+    "implemented-scope": 1,
+    "partial": 24,
+    "missing": 3,
+    "unknown": 0,
+    "not-reviewed": 96
+  }
+}

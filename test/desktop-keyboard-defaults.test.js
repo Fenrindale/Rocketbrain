@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
 const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
+const sourceManifest = require('../package.json');
 
 const extension = 'rocketbrain-local.rocketbrain';
 const key = label => ({ label, equals: other => label === other?.label });
@@ -24,8 +26,11 @@ const incoming = [
   rule('ctrl+shift+right', 'cursorWordEndRightSelect', null,
     'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
   rule('down', 'list.focusDown'),
+  rule('enter', 'list.select', null, 'listFocus', 100),
   rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
+  rule('enter', 'rocketbrain.project.openSelected', extension,
+    'focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected'),
   rule('tab', 'rocketbrain.java.acceptSuggestionByTab'),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
@@ -59,7 +64,7 @@ const incoming = [
   rule('ctrl+enter', 'rocketbrain.runQuery', 'different.extension')
 ];
 
-function evaluateProfile(compiled, raw = false) {
+function evaluateProfile(compiled, raw = false, sourceRules = incoming) {
   const call = compiled
     ? 'this._resolveKeybindingItems(Ut.getDefaultKeybindings(),!0)'
     : 'this._resolveKeybindingItems(KeybindingsRegistry.getDefaultKeybindings(), true)';
@@ -77,7 +82,7 @@ function evaluateProfile(compiled, raw = false) {
       return new Resolver(${call}, this._resolveUserKeybindingItems(this.userKeybindings.keybindings, false));
     }
   }).resolve()`;
-  const registry = { getDefaultKeybindings: () => incoming.slice() };
+  const registry = { getDefaultKeybindings: () => sourceRules.slice() };
   const parser = { parseKeybinding: key };
   const conditions = { deserialize: clause => ({ serialize: () => clause }) };
   const userBindings = [rule('f5', 'workbench.action.debug.continue'), rule('ctrl+u', '-cursorUndo')];
@@ -95,6 +100,209 @@ function evaluateProfile(compiled, raw = false) {
     binding.keybinding.label, binding.command, binding.when?.serialize(), JSON.stringify(binding.commandArgs)
   ]);
 }
+
+function matchesWhen(clause, state) {
+  if (!clause) return true;
+  const compact = clause.replace(/\s+/g, '');
+  const tokens = clause.match(/&&|\|\||==|!=|>=|<=|[!()><]|[\w.]+/g) || [];
+  assert.equal(tokens.join(''), compact, `Unparsed key context: ${clause}`);
+  const values = tokens.map((token, index) => {
+    const operators = ['&&', '||', '==', '!=', '>=', '<=', '>', '<', '!', '(', ')'];
+    if (operators.includes(token)) return token;
+    if (token === 'true' || token === 'false' || /^\d+$/.test(token)) return token;
+    if (['==', '!=', '>=', '<=', '>', '<'].includes(tokens[index - 1])) return JSON.stringify(token);
+    if (['==', '!=', '>=', '<=', '>', '<'].includes(tokens[index + 1])) return JSON.stringify(state[token] ?? null);
+    return JSON.stringify(Boolean(state[token]));
+  });
+  return Boolean(Function(`return (${values.join(' ')});`)());
+}
+
+function resolveProfileKey(bindings, chord, state) {
+  return bindings.filter(item => item.keybinding.label === chord &&
+      matchesWhen(item.when?.serialize(), state))
+    .sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0]?.command;
+}
+
+test('every projected Desktop keybinding has a native same-chord route or a documented suppression', () => {
+  const projected = applyDesktopExtensionProfile(sourceManifest).contributes.keybindings;
+  const source = sourceManifest.contributes.keybindings;
+  const sourceId = binding => `${binding.key}|${binding.command}|${binding.when || ''}`;
+  const projectedRows = new Map();
+  for (const binding of projected) {
+    const id = sourceId(binding);
+    projectedRows.set(id, (projectedRows.get(id) || 0) + 1);
+  }
+  const projectionSuppressions = {
+    legacyProfile: binding => /\brocketbrain\.keyboardProfile\.enabled\b/.test(binding.when || ''),
+    removedChordLayer: binding => /^ctrl\+k\s/i.test(binding.key || ''),
+    nativeFindAction: binding => binding.key === 'ctrl+shift+a' &&
+      binding.command === 'rocketbrain.searchEverywhere',
+    nativeSqlRun: binding => binding.key === 'ctrl+enter' &&
+      binding.command === 'rocketbrain.runQuery',
+  };
+  const removed = { legacyProfile: 0, removedChordLayer: 0,
+    nativeFindAction: 0, nativeSqlRun: 0 };
+  for (const binding of source) {
+    const id = sourceId(binding), retained = projectedRows.get(id) || 0;
+    if (retained) { projectedRows.set(id, retained - 1); continue; }
+    const reasons = Object.entries(projectionSuppressions)
+      .filter(([, predicate]) => predicate(binding)).map(([name]) => name);
+    assert.equal(reasons.length, 1, `Undocumented Desktop projection removal: ${id}`);
+    removed[reasons[0]]++;
+  }
+  assert.deepEqual(removed, { legacyProfile: 52, removedChordLayer: 7,
+    nativeFindAction: 1, nativeSqlRun: 1 });
+  // A deliberate exception must name its command, chord and why the Desktop
+  // action differs. Keep this empty while all projected routes are connected.
+  const documentedSuppressions = new Map();
+  const route = item => `${item.keybinding?.label}|${item.command}`;
+  const declared = new Map();
+  for (const binding of projected) {
+    const id = `${binding.key}|${binding.command}`;
+    declared.set(id, (declared.get(id) || 0) + 1);
+  }
+  for (const compiled of [false, true]) {
+    const projectedRules = projected.map(binding =>
+      rule(binding.key, binding.command, extension, binding.when));
+    const resolved = evaluateProfile(compiled, true, projectedRules);
+    const actual = new Map();
+    for (const item of resolved) {
+      const id = route(item);
+      if (declared.has(id)) actual.set(id, (actual.get(id) || 0) + 1);
+    }
+    const dropped = [...declared].filter(([id, count]) =>
+      (actual.get(id) || 0) < count && !documentedSuppressions.has(id));
+    assert.deepEqual(dropped, [], `${compiled ? 'compiled' : 'source'} Desktop silently drops projected keys`);
+  }
+});
+
+test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning contexts', () => {
+  const database = {
+    'rocketbrain.workspaceMode': 'datagrip', focusedView: 'rocketbrain.databases',
+    listFocus: true, editorTextFocus: false, inputFocus: false,
+    inQuickInput: false, inQuickOpen: false, terminalFocus: false,
+    isWorkspaceTrusted: true, workspaceFolderCount: 1, webviewId: undefined,
+    'rocketbrain.mysqlConnected': true, 'rocketbrain.databaseDroppableSelected': true,
+    'rocketbrain.offlineMetadataActive': false, 'rocketbrain.db.explorer.profileSelected': false,
+    'rocketbrain.db.explorer.consoleSourceSelected': false,
+    'rocketbrain.connections.sourceSelected': false,
+  };
+  const files = { ...database, focusedView: 'rocketbrain.dbFiles',
+    'rocketbrain.databaseDroppableSelected': false,
+    'rocketbrain.dbFiles.consoleSelected': true,
+    'rocketbrain.dbFiles.providerConsoleSelected': false };
+  const gradle = { ...database, 'rocketbrain.workspaceMode': 'intellij',
+    focusedView: 'rocketbrain.gradleProjects', 'rocketbrain.mysqlConnected': false };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    const resolves = (chord, state) => resolveProfileKey(bindings, chord, state);
+    assert.equal(resolves('delete', database), 'rocketbrain.db.explorer.drop');
+    assert.equal(resolves('delete', { ...database,
+      'rocketbrain.databaseDroppableSelected': false,
+      'rocketbrain.db.explorer.profileSelected': true }), 'rocketbrain.db.explorer.removeSource');
+    assert.equal(resolves('f4', { ...database,
+      'rocketbrain.databaseDroppableSelected': false,
+      'rocketbrain.db.explorer.consoleSourceSelected': true }),
+    'rocketbrain.db.explorer.openSelectedDefaultConsole');
+    assert.equal(resolves('ctrl+alt+u', database), 'rocketbrain.db.explorer.diagramPopup');
+    assert.equal(resolves('ctrl+alt+shift+u', database), 'rocketbrain.db.explorer.diagram');
+    assert.equal(resolves('ctrl+c', { ...database,
+      'rocketbrain.databaseDroppableSelected': false,
+      'rocketbrain.db.explorer.profileSelected': true }), 'rocketbrain.db.explorer.copyDataSource');
+    assert.equal(resolves('ctrl+v', database), 'rocketbrain.desktop.importDataSourceFromClipboard');
+    assert.equal(resolves('ctrl+alt+shift+s', database), 'rocketbrain.desktop.dataSourcesDialog');
+    assert.equal(resolves('ctrl+alt+shift+s', { ...database,
+      'rocketbrain.connections.sourceSelected': true }), 'rocketbrain.connections.editSelectedSource');
+    assert.equal(resolves('ctrl+shift+q', { ...database,
+      'rocketbrain.connections.sourceSelected': true }), 'rocketbrain.connections.createSourceConsole');
+    assert.equal(resolves('ctrl+shift+q', files), 'rocketbrain.db.files.newConsole');
+    assert.equal(resolves('shift+f6', files), 'rocketbrain.db.files.renameConsole');
+    assert.equal(resolves('ctrl+d', files), 'rocketbrain.db.files.duplicateConsole');
+    assert.equal(resolves('delete', files), 'rocketbrain.db.files.deleteConsole');
+    const providerConsole = { ...files,
+      'rocketbrain.dbFiles.consoleSelected': false,
+      'rocketbrain.dbFiles.providerConsoleSelected': true };
+    assert.equal(resolves('shift+f6', providerConsole), 'rocketbrain.db.files.renameConsole');
+    assert.equal(resolves('delete', providerConsole), 'rocketbrain.db.files.deleteConsole');
+    const managedConsoleEditor = { ...files, listFocus: false,
+      editorTextFocus: true, inputFocus: true,
+      'rocketbrain.dbFiles.consoleSelected': false,
+      'rocketbrain.dbFiles.managedConsoleActive': true };
+    assert.equal(resolves('shift+f6', managedConsoleEditor), 'rocketbrain.db.files.renameConsole');
+    assert.equal(resolves('delete', gradle), 'rocketbrain.java.gradle.unlinkProject');
+    assert.equal(resolves('ctrl+alt+]', gradle), 'rocketbrain.desktop.nextProjectWindow');
+    assert.equal(resolves('ctrl+alt+[', gradle), 'rocketbrain.desktop.previousProjectWindow');
+    assert.notEqual(resolves('delete', { ...database, editorTextFocus: true,
+      listFocus: false }), 'rocketbrain.db.explorer.drop');
+    assert.notEqual(resolves('ctrl+c', { ...database, 'rocketbrain.workspaceMode': 'intellij' }),
+      'rocketbrain.db.explorer.copyDataSource');
+    assert.notEqual(resolves('delete', { ...gradle, isWorkspaceTrusted: false }),
+      'rocketbrain.java.gradle.unlinkProject');
+    assert.notEqual(resolves('ctrl+v', { ...database, inputFocus: true }),
+      'rocketbrain.desktop.importDataSourceFromClipboard');
+    assert.notEqual(resolves('ctrl+alt+]', database), 'rocketbrain.desktop.nextProjectWindow');
+  }
+});
+
+test('Project Enter, Shift+Enter and Space resolve through the native desktop keymap', () => {
+  const matches = (clause, state) => !clause || clause.split(' && ').every(term => {
+    const equality = /^([\w.]+) == ([\w.]+)$/.exec(term);
+    if (equality) return state[equality[1]] === equality[2];
+    if (term.startsWith('!')) return !state[term.slice(1)];
+    return Boolean(state[term]);
+  });
+  const file = {
+    'rocketbrain.workspaceMode': 'intellij', focusedView: 'rocketbrain.project',
+    listFocus: true, editorTextFocus: false, inputFocus: false,
+    inQuickInput: false, inQuickOpen: false, terminalFocus: false,
+    'rocketbrain.project.fileSelected': true,
+    'rocketbrain.project.specialFileSelected': false,
+    'rocketbrain.project.directorySelected': false,
+    'rocketbrain.project.specialFolderSelected': false,
+    'rocketbrain.project.specialConsoleSelected': false,
+    'rocketbrain.project.groupTabs': 'false',
+    isWorkspaceTrusted: true,
+  };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    const resolved = (keyName, state) => bindings
+      .filter(item => item.keybinding.label === keyName && matches(item.when?.serialize(), state))
+      .sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0]?.command;
+    const projectEnter = bindings.filter(item => item.keybinding.label === 'enter' &&
+      item.command === 'rocketbrain.project.openSelected');
+    assert.equal(projectEnter.length, 1, 'filtered extension contribution must be replaced once');
+    assert.equal(projectEnter[0].extensionId, null);
+    assert.equal(projectEnter[0].weight1, 101);
+    assert.equal(resolved('enter', file), 'rocketbrain.project.openSelected');
+    assert.equal(resolved('shift+enter', file), 'rocketbrain.project.openInRightSplit');
+    assert.equal(resolved('space', file), 'rocketbrain.project.preview');
+    const special = { ...file, 'rocketbrain.project.fileSelected': false,
+      'rocketbrain.project.specialFileSelected': true };
+    assert.equal(resolved('enter', special), 'rocketbrain.project.openSpecial');
+    assert.equal(resolved('shift+enter', special), 'rocketbrain.project.openSpecialRight');
+    assert.equal(resolved('space', special), 'rocketbrain.project.previewSpecial');
+    assert.equal(resolved('alt+left', file), 'rocketbrain.project.previousView');
+    assert.equal(resolved('alt+right', file), 'rocketbrain.project.nextView');
+    assert.equal(resolved('alt+down', file), 'rocketbrain.desktop.showProjectViewList');
+    const directory = { ...file, 'rocketbrain.project.fileSelected': false,
+      'rocketbrain.project.directorySelected': true };
+    assert.equal(resolved('alt+insert', directory), 'rocketbrain.project.newItem');
+    const specialFolder = { ...directory, 'rocketbrain.project.directorySelected': false,
+      'rocketbrain.project.specialFolderSelected': true };
+    assert.equal(resolved('alt+insert', specialFolder), 'rocketbrain.project.newSpecial');
+    const specialConsole = { ...special, 'rocketbrain.project.specialConsoleSelected': true };
+    assert.equal(resolved('shift+f6', specialConsole), 'rocketbrain.project.renameSpecialConsole');
+    assert.equal(resolved('delete', specialConsole), 'rocketbrain.project.deleteSpecialConsole');
+    assert.notEqual(resolved('alt+left', { ...file, 'rocketbrain.project.groupTabs': 'true' }),
+      'rocketbrain.project.previousView');
+    for (const state of [
+      { ...file, focusedView: 'rocketbrain.gradleProjects' },
+      { ...file, inputFocus: true },
+      { ...file, 'rocketbrain.workspaceMode': 'datagrip' },
+      { ...file, 'rocketbrain.project.fileSelected': false },
+    ]) assert.notEqual(resolved('enter', state), 'rocketbrain.project.openSelected');
+  }
+});
 
 test('Java Implement and Override use the IntelliJ Windows keys only in a writable Java editor', () => {
   for (const compiled of [false, true]) {
@@ -187,6 +395,31 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });
 
+test('Reload All from Disk uses Ctrl+Alt+Y only in the Java Home or project mode', () => {
+  const home = { 'rocketbrain.workspaceMode': 'intellij', inQuickOpen: false,
+    terminalFocus: false, inputFocus: false, editorTextFocus: false };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', home),
+      'rocketbrain.desktop.homeReloadAllFromDisk');
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home,
+      'rocketbrain.workspaceMode': 'datagrip' }), undefined);
+    assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home, inQuickOpen: true }), undefined);
+  }
+});
+
+test('Alt+Shift+C does not open the generic recent-changes picker in empty Home', () => {
+  const state = { inQuickOpen: false, inQuickInput: false, terminalFocus: false,
+    inputFocus: false, editorTextFocus: false, workspaceFolderCount: 0 };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    assert.notEqual(resolveProfileKey(bindings, 'alt+shift+c', state),
+      'rocketbrain.desktop.recentChanges');
+    assert.equal(resolveProfileKey(bindings, 'alt+shift+c', { ...state, workspaceFolderCount: 1 }),
+      'rocketbrain.desktop.recentChanges');
+  }
+});
+
 test('Find and Replace in Files keys open the owned dialog in both workspace modes', () => {
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled);
@@ -236,6 +469,13 @@ test('Search Everywhere direct action key has an activatable extension command',
   const bindings = evaluateProfile(false);
   const action = bindings.find(row => row[0] === 'ctrl+shift+a' && row[1] === 'rocketbrain.findAction');
   assert.match(action?.[2] ?? '', /!inQuickOpen.*!terminalFocus/);
+});
+
+test('Ctrl+B declaration route activates before other extension tools finish loading', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.goToDeclarationOrUsages'));
+  assert.ok(manifest.contributes.commands.some(row =>
+    row.command === 'rocketbrain.goToDeclarationOrUsages'));
 });
 
 test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps Generate', () => {
@@ -446,8 +686,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
   assert.deepEqual(keys('rocketbrain.desktop.focusFilesTool'), ['alt+4']);
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusFilesTool')[2], /!inQuickInput && rocketbrain.workspaceMode == datagrip/);
-  assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), ['alt+2']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.agentSessions.view.focus')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), []);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), ['alt+2']);
   assert.match(source.find(row => row[1] === 'rocketbrain.bookmarks.view.focus')[2], /rocketbrain.workspaceMode == intellij/);
   for (const [command, context] of [
@@ -472,7 +711,21 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.deepEqual(keys(id), ['shift+escape']);
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e', 'ctrl+e']);
+  const fileRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentFiles');
+  assert.match(fileRoutes[0][2], /rocketbrain\.homeFileMenu/,
+    'IntelliJ Home Ctrl+E uses its centered empty Recent Files popup');
+  assert.match(fileRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/,
+    'IntelliJ project Ctrl+E uses its history-backed Recent Files popup');
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e', 'ctrl+shift+e']);
+  const locationRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentLocations');
+  assert.match(locationRoutes[0][2], /rocketbrain\.homeFileMenu/);
+  assert.match(locationRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/);
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.recentFiles')[2],
+    /rocketbrain\.workspaceMode == datagrip/, 'Database keeps its existing file picker');
+  assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
+    'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);
   const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
   assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
@@ -707,15 +960,17 @@ test('Database F4 survives a delayed saved-profile selection context update', ()
   const tree = bindings.filter(([, , clause]) => /(?:^| && )listFocus(?: && |$)/.test(clause) &&
     clause.includes('rocketbrain.workspaceMode == datagrip'));
   assert.deepEqual(tree.map(([, command]) => command), [
+    'rocketbrain.db.explorer.openSelectedDefaultConsole',
     'rocketbrain.connections.openFocusedDatabaseObject',
     'rocketbrain.connections.openSelectedConsole',
   ]);
-  const clause = tree[0][2];
+  assert.match(tree[0][2], /rocketbrain\.db\.explorer\.consoleSourceSelected/);
+  const clause = tree[1][2];
   assert.match(clause, /focusedView == rocketbrain\.databases/);
   assert.match(clause, /listFocus.*!editorTextFocus/);
   assert.doesNotMatch(clause, /rocketbrain\.connections\.sourceSelected|rocketbrain\.databaseTableSelected/);
-  assert.match(tree[1][2], /focusedView == rocketbrain\.connections/);
-  assert.doesNotMatch(tree[1][2], /rocketbrain\.connections\.sourceSelected/);
+  assert.match(tree[2][2], /focusedView == rocketbrain\.connections/);
+  assert.doesNotMatch(tree[2][2], /rocketbrain\.connections\.sourceSelected/);
   assert.equal(bindings.some(([, command]) => command === 'rocketbrain.sql.openTableData'), true);
 });
 

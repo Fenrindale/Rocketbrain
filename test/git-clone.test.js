@@ -9,7 +9,26 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
-const { validateCloneRequest, validationFailureMessage, runGitClone, progressFromLine } = require('../src/git/clone-core');
+const { validateCloneRequest, validationFailureMessage, runGitClone, progressFromLine,
+  summarizeGitConfigEnvironment, prepareGitConfigEnvironment } = require('../src/git/clone-core');
+
+test('Git config environment summary reveals only bounded count and pair completeness', () => {
+  const complete = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.secret.example.extraHeader',
+    GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: 'manager' };
+  assert.deepEqual(summarizeGitConfigEnvironment(complete), { count: 2, complete: true });
+  assert.deepEqual(summarizeGitConfigEnvironment({ ...complete, GIT_CONFIG_COUNT: '3' }),
+    { count: 3, complete: false });
+  assert.deepEqual(summarizeGitConfigEnvironment({ ...complete, GIT_CONFIG_COUNT: 'secret' }),
+    { count: -1, complete: false });
+  assert.deepEqual(prepareGitConfigEnvironment(complete), complete);
+  const incomplete = { ...complete, GIT_CONFIG_COUNT: '3',
+    GIT_CONFIG_GLOBAL: 'C:/private/gitconfig', GIT_CONFIG_PARAMETERS: 'safe-user-override' };
+  const repaired = prepareGitConfigEnvironment(incomplete);
+  assert.deepEqual(summarizeGitConfigEnvironment(repaired), { count: 0, complete: true });
+  assert.equal(repaired.GIT_CONFIG_GLOBAL, incomplete.GIT_CONFIG_GLOBAL);
+  assert.equal(repaired.GIT_CONFIG_PARAMETERS, incomplete.GIT_CONFIG_PARAMETERS);
+  assert.equal(incomplete.GIT_CONFIG_COUNT, '3');
+});
 const { tokenGitEnvironment } = require('../src/git/clone-auth');
 
 test('WSL Git selection rejects a Windows clone destination before creating a staging folder', async () => {
@@ -353,6 +372,55 @@ test('Git failure returns only safe categories and exit code, never raw stderr o
   assert.match(unknown.message, /code 7/);
   assert.doesNotMatch(unknown.message, /Git output/);
   assert.equal(JSON.stringify(unknown).includes('secret123'), false);
+
+  const httpStatus = await failedCloneFromGitStderr([
+    "fatal: unable to access 'https://ghe.example.invalid/team/private.git': The requested URL returned error: 403\n"
+  ]);
+  assert.equal(httpStatus.diagnostic.category, 'authentication');
+  const config = await failedCloneFromGitStderr([
+    'fatal: bad config line 2 in file C:/private/config-with-secret\n'
+  ]);
+  assert.equal(config.diagnostic.category, 'unknown');
+  assert.equal(config.diagnostic.detail, 'git-config-file');
+  assert.equal(typeof config.diagnostic.gitConfigEnvironment.complete, 'boolean');
+  assert.ok(Number.isInteger(config.diagnostic.gitConfigEnvironment.count));
+  assert.equal(JSON.stringify(config).includes('config-with-secret'), false);
+  const environment = await failedCloneFromGitStderr([
+    'error: missing config value GIT_CONFIG_VALUE_7\n'
+  ]);
+  assert.equal(environment.diagnostic.detail, 'git-config-environment');
+  const helper = await failedCloneFromGitStderr([
+    'fatal: cannot run git-credential-manager: No such file or directory\n'
+  ]);
+  assert.equal(helper.diagnostic.detail, 'credential-helper');
+  const checkout = await failedCloneFromGitStderr([
+    'fatal: unable to checkout working tree: filename too long\n'
+  ]);
+  assert.equal(checkout.diagnostic.detail, 'checkout-path');
+});
+
+test('clone child repairs only an incomplete inherited counted Git config bundle', async () => {
+  const box = await sandbox();
+  try {
+    let childEnv;
+    function fakeSpawn(_file, _args, options) {
+      childEnv = options.env;
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => true;
+      setImmediate(() => child.emit('close', 128));
+      return child;
+    }
+    await runGitClone({ provider: 'url', url: 'https://example.invalid/repo.git',
+      destination: path.join(box.root, 'failed-clone') }, {
+      spawn: fakeSpawn,
+      env: { GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'credential.helper',
+        GIT_CONFIG_VALUE_0: 'manager', GIT_CONFIG_GLOBAL: 'C:/private/gitconfig' }
+    });
+    assert.deepEqual(summarizeGitConfigEnvironment(childEnv), { count: 0, complete: true });
+    assert.equal(childEnv.GIT_CONFIG_GLOBAL, 'C:/private/gitconfig');
+    assert.equal(Object.keys(childEnv).some(key => /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key)), false);
+  } finally { await box.dispose(); }
 });
 
 test('cancellation removes staging and never creates final path', async () => {
@@ -392,6 +460,39 @@ test('server-scoped token cannot apply to another host and never enters argv', (
     'https://other.example.invalid/team/repo'], { env, encoding: 'utf8', windowsHide: true });
   assert.notEqual(other.status, 0);
   assert.equal(other.stdout, '');
+});
+
+test('account token adds its explicit Git header after repairing incomplete inherited config', async () => {
+  const token = 'synthetic-token-only-for-test';
+  const base = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: 'manager', GIT_CONFIG_KEY_1: 'http.invalid.extraHeader',
+    GIT_CONFIG_GLOBAL: 'C:/private/gitconfig' };
+  const { env } = tokenGitEnvironment({ provider: 'githubEnterprise',
+    server: 'https://enterprise.example.invalid', token }, base);
+  assert.deepEqual(summarizeGitConfigEnvironment(env), { count: 1, complete: true });
+  assert.equal(env.GIT_CONFIG_GLOBAL, base.GIT_CONFIG_GLOBAL);
+  assert.equal(env.GIT_CONFIG_KEY_1, undefined);
+  assert.match(env.GIT_CONFIG_KEY_0, /^http\.https:\/\/enterprise\.example\.invalid\//);
+  assert.ok(!JSON.stringify({ ...env, GIT_CONFIG_VALUE_0: '[redacted]' }).includes(token));
+  const box = await sandbox();
+  try {
+    let childEnv;
+    function fakeSpawn(_file, _args, options) {
+      childEnv = options.env;
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => true;
+      setImmediate(() => child.emit('close', 128));
+      return child;
+    }
+    await runGitClone({ provider: 'githubEnterprise',
+      server: 'https://enterprise.example.invalid',
+      url: 'https://enterprise.example.invalid/team/repo.git',
+      destination: path.join(box.root, 'failed-clone') }, { env, spawn: fakeSpawn });
+    assert.deepEqual(summarizeGitConfigEnvironment(childEnv), { count: 1, complete: true });
+    assert.equal(childEnv.GIT_CONFIG_KEY_0, env.GIT_CONFIG_KEY_0);
+    assert.equal(childEnv.GIT_CONFIG_VALUE_0, env.GIT_CONFIG_VALUE_0);
+  } finally { await box.dispose(); }
 });
 
 test('account URL, destination, depth and progress validation are explicit', () => {

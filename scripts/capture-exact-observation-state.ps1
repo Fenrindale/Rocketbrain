@@ -161,9 +161,10 @@ function Assert-ForegroundOwner {
         throw 'Foreground window belongs to another process; no capture.'
     }
 }
-function Find-Window([object]$expectedWindow, [bool]$allowStateChange) {
+function Find-Window([object]$expectedWindow, [bool]$allowStateChange,
+    [bool]$requireForeground = $true) {
     Assert-ProcessIdentity
-    Assert-ForegroundOwner
+    if ($requireForeground) { Assert-ForegroundOwner }
     $windows = @([ExactObservationCapture]::WindowsFor([uint32]$pidExpected))
     $matches = @($windows | Where-Object {
         Test-ExactObservationWindow $expectedWindow $_ $allowStateChange
@@ -210,12 +211,28 @@ function Take-Image([object]$expectedWindow, [string]$file) {
 }
 function Craft-Ui([string]$file) {
     $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
-    $null = Assert-Window $mainWindow
+    $null = Find-Window $mainWindow $false $false
     $craft = 'C:\Program Files\Craft Anything\craft-anything-cli.exe'
     if (-not (Test-Path -LiteralPath $craft -PathType Leaf)) { throw 'Craft Anything CLI is unavailable.' }
-    $json = & $craft --clean-room runtime-ui-read --pid $pidExpected --window-id $hwndExpected --max-nodes 2000 --output-format json
-    if ($LASTEXITCODE -ne 0) { throw 'Craft UI read failed.' }
-    $null = Assert-Window $mainWindow
+    $json = & $craft --clean-room --allow-run runtime-ui-read --pid $pidExpected --window-id $hwndExpected --max-nodes 2000 --output-format json
+    if ($LASTEXITCODE -ne 0) {
+        # UI Automation can expose a Swing modal under its parent instead of as
+        # a separately selectable window. Keep the exact HWND pixel check above,
+        # then require the modal's title, class and bounds in the process tree.
+        $json = & $craft --clean-room --allow-run runtime-ui-read --pid $pidExpected --max-nodes 2000 --output-format json
+        if ($LASTEXITCODE -ne 0) { throw 'Craft UI read failed.' }
+        $result = $json | ConvertFrom-Json
+        $matched = @($result.result.nodes | Where-Object {
+            $null -ne $_.PSObject.Properties['title'] -and
+            $null -ne $_.PSObject.Properties['class'] -and
+            $null -ne $_.PSObject.Properties['frame'] -and
+            $_.title -ceq $mainWindow.Title -and $_.class -ceq $mainWindow.ClassName -and
+            $_.frame.x -eq $mainWindow.X -and $_.frame.y -eq $mainWindow.Y -and
+            $_.frame.w -eq $mainWindow.Width -and $_.frame.h -eq $mainWindow.Height
+        })
+        if ($matched.Count -ne 1) { throw 'Craft process tree does not contain the exact target window.' }
+    }
+    $null = Find-Window $mainWindow $false $false
     $json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
     return [pscustomobject]@{ path=[IO.Path]::GetFileName($file);
         sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -368,5 +385,6 @@ $sealed = [pscustomobject]@{
 }
 $sealed | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outputDirectory 'observation.json') -Encoding utf8NoBOM
 [pscustomobject]@{ phase='After'; image=$image.sha256; craftUi=$tree.sha256;
-    dialog=$dialogImage?.sha256; assessment='unreviewed'; inputEventsSent=$inputSent } |
+    dialog=$(if ($null -ne $dialogImage) { $dialogImage.sha256 } else { $null });
+    assessment='unreviewed'; inputEventsSent=$inputSent } |
     ConvertTo-Json -Compress

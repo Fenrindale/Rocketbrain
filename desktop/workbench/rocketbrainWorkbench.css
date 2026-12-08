@@ -468,6 +468,10 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-home-settings-footer {
+	right: 42px;
+}
+
 .monaco-workbench.rb-workbench .rb-home-editor {
 	display: flex;
 	align-items: center;
@@ -475,6 +479,15 @@
 	padding: 24px 24px 72px;
 	background: var(--vscode-editor-background);
 	color: var(--vscode-editor-foreground);
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-home-editor {
+	padding-inline-end: 66px;
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problems"],
+.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problemsVisibility"] {
+	display: none !important;
 }
 
 .monaco-workbench.rb-workbench .rb-home-center {
@@ -565,7 +578,8 @@
 .monaco-workbench.rb-workbench .part.titlebar > .titlebar-container {
 	box-sizing: border-box;
 	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr) max-content;
+	/* Native Windows caption buttons can be outside the titlebar-right DOM flow. */
+	grid-template-columns: max-content minmax(0, 1fr) minmax(150px, max-content);
 	grid-template-rows: 42px;
 	justify-content: stretch;
 	background: var(--vscode-titleBar-activeBackground);
@@ -660,6 +674,53 @@
 	width: 38px;
 	max-width: 38px;
 }
+
+.monaco-workbench.rb-workbench .rb-home-title-controls {
+	display: none;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu .part.titlebar > .titlebar-container > .titlebar-left .rb-home-title-controls {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 42px;
+	padding-left: 9px;
+	white-space: nowrap;
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu .rb-home-title-brand {
+	width: 22px;
+	text-align: center;
+	font-weight: 700;
+	color: var(--vscode-titleBar-activeForeground);
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu .rb-home-title-controls .rb-workbench-button {
+	width: 27px;
+	height: 28px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu .rb-home-title-label {
+	font-size: 12px;
+	color: var(--vscode-titleBar-activeForeground);
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-menu-expanded)
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar { display: none; }
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
+	.part.titlebar > .titlebar-container > .titlebar-left .rb-home-title-controls { display: none; }
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar { margin-inline-start: 34px; }
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar-menu-button:first-child { min-width: 48px; }
 
 .monaco-workbench.rb-workbench:is(.rb-main-menu-merge, .rb-main-menu-above)
 	.part.titlebar > .titlebar-container > .titlebar-left .menubar {
@@ -932,6 +993,15 @@
 }
 
 .monaco-workbench.rb-workbench .rb-workbench-right-tools[hidden] {
+	display: none;
+}
+
+.monaco-workbench.rb-workbench .rb-home-right-tools {
+	z-index: 35;
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-workbench-tool-rail > .rb-workbench-tool-group
+	.rb-workbench-button:not([aria-label='Project']):not([aria-label='Terminal']) {
 	display: none;
 }
 
@@ -1670,6 +1740,129 @@
 	-webkit-app-region: no-drag;
 }
 
+.monaco-workbench.rb-workbench .rb-remote-backdrop {
+	position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center;
+	padding: 16px; background: rgba(0, 0, 0, .52); -webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-remote-dialog {
+	box-sizing: border-box; display: flex; flex-direction: column;
+	width: min(736px, 100%); height: min(672px, calc(100vh - 32px));
+	min-height: 370px; overflow: hidden; border-radius: 8px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	background: var(--vscode-editor-background); color: var(--vscode-foreground);
+	box-shadow: 0 20px 70px rgba(0, 0, 0, .48);
+}
+.monaco-workbench.rb-workbench .rb-remote-header {
+	display: flex; align-items: center; justify-content: space-between;
+	min-height: 40px; padding: 0 12px;
+}
+.monaco-workbench.rb-workbench .rb-remote-title { margin: 0; font-size: 13px; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-remote-close {
+	border: 0; background: transparent; color: inherit; font: 20px/1 inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-remote-tabs { display: flex; gap: 5px; padding: 6px 12px 12px; }
+.monaco-workbench.rb-workbench .rb-remote-tab {
+	padding: 6px 10px; border: 1px solid transparent; border-radius: 5px;
+	background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-remote-tab[aria-selected='true'] {
+	border-color: var(--vscode-focusBorder); background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-remote-content {
+	flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 24px;
+}
+.monaco-workbench.rb-workbench .rb-remote-step-heading,
+.monaco-workbench.rb-workbench .rb-remote-section-row { display: flex; align-items: center; gap: 12px; }
+.monaco-workbench.rb-workbench .rb-remote-step-heading h3,
+.monaco-workbench.rb-workbench .rb-remote-section,
+.monaco-workbench.rb-workbench .rb-remote-section-row h3 { margin: 0 0 12px; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-remote-step-heading p,
+.monaco-workbench.rb-workbench .rb-remote-description { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-remote-step-heading p { margin: 0 0 12px; font-size: 11px; }
+.monaco-workbench.rb-workbench .rb-remote-description { margin: 3px 0 10px; }
+.monaco-workbench.rb-workbench .rb-remote-address-row {
+	box-sizing: border-box; display: flex; width: 100%; min-height: 32px;
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
+	border-radius: 4px; background: var(--vscode-input-background);
+}
+.monaco-workbench.rb-workbench .rb-remote-address-row:focus-within {
+	border-color: var(--vscode-focusBorder);
+}
+.monaco-workbench.rb-workbench .rb-remote-input {
+	box-sizing: border-box; min-width: 0; flex: 1 1 auto; min-height: 30px;
+	padding: 5px 8px; border: 0; outline: 0;
+	background: transparent;
+	color: var(--vscode-input-foreground); font: inherit;
+}
+.monaco-workbench.rb-workbench .rb-remote-action {
+	margin: 10px 0 0; min-height: 29px; padding: 5px 12px;
+	border: 1px solid var(--vscode-button-border, transparent); border-radius: 4px;
+	background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+	font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-remote-action:disabled { opacity: .5; cursor: default; }
+.monaco-workbench.rb-workbench .rb-remote-recent-toggle {
+	flex: 0 0 29px; min-height: 30px; margin: 0; padding: 0;
+	border: 0; border-left: 1px solid var(--vscode-input-border, var(--rb-border));
+	border-radius: 0 3px 3px 0; background: transparent;
+	color: var(--vscode-input-foreground);
+}
+.monaco-workbench.rb-workbench .rb-remote-recent-toggle:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-remote-host-list {
+	display: grid; max-height: 140px; overflow: auto;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-remote-host-list[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-remote-host-list .rb-remote-action {
+	width: 100%; margin: 0; border: 0; border-radius: 0; text-align: left;
+	background: transparent; color: var(--vscode-foreground);
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback {
+	box-sizing: border-box; margin-top: 14px; padding: 12px 14px; border-radius: 7px;
+	border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-panel-border));
+	background: var(--vscode-inputValidation-infoBackground, var(--vscode-editorWidget-background));
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback-error {
+	border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+	background: var(--vscode-inputValidation-errorBackground, var(--vscode-editorWidget-background));
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback-heading {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback h3 { margin: 0; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-remote-feedback p { margin: 8px 0 0; }
+.monaco-workbench.rb-workbench .rb-remote-feedback-close,
+.monaco-workbench.rb-workbench .rb-remote-feedback-link {
+	padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback-link {
+	margin: 10px 14px 0 0; color: var(--vscode-textLink-foreground); text-decoration: underline;
+}
+.monaco-workbench.rb-workbench .rb-remote-feedback-details[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-remote-banner {
+	margin: 0 0 24px; padding: 14px; border-radius: 5px;
+	background: var(--vscode-textBlockQuote-background, var(--vscode-editorWidget-background));
+}
+.monaco-workbench.rb-workbench .rb-remote-empty {
+	display: flex; flex-direction: column; align-items: center; justify-content: center;
+	min-height: 270px; gap: 8px; text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-remote-empty p { margin: 0; }
+.monaco-workbench.rb-workbench .rb-remote-empty-icon { font-size: 34px; line-height: 1.2; }
+.monaco-workbench.rb-workbench .rb-remote-empty-actions { display: flex; gap: 12px; }
+.monaco-workbench.rb-workbench .rb-remote-section-row { justify-content: flex-end; }
+.monaco-workbench.rb-workbench .rb-remote-section-row h3 { margin-right: auto; }
+.monaco-workbench.rb-workbench .rb-remote-container-list {
+	box-sizing: border-box; min-height: 350px; margin: 0; padding: 16px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-remote-status { min-height: 16px; margin: 0; padding: 0 24px; color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-remote-footer { display: flex; justify-content: flex-end; padding: 10px 14px; }
+
 .monaco-workbench.rb-workbench .rb-vcs-operations-backdrop {
 	position: fixed;
 	inset: 0;
@@ -1987,6 +2180,49 @@
 	border-radius: 8px;
 	box-shadow: 0 20px 70px rgba(0, 0, 0, .48);
 	overflow: hidden;
+}
+
+.monaco-workbench.rb-workbench .rb-html-export-dialog {
+	width: min(408px, 100%);
+	height: min(414px, calc(100vh - 32px));
+	min-height: 370px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-content {
+	display: flex; flex-direction: column; gap: 6px;
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-sources {
+	display: flex; flex-direction: column; gap: 4px; margin-bottom: 0;
+}
+.monaco-workbench.rb-workbench .rb-html-export-choice {
+	display: flex; align-items: center; gap: 8px; min-height: 20px;
+}
+.monaco-workbench.rb-workbench .rb-html-export-choice:has(:disabled) {
+	color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+}
+.monaco-workbench.rb-workbench .rb-html-export-indented { margin-left: 24px; }
+.monaco-workbench.rb-workbench .rb-html-export-choice input { margin: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row { display: flex; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row input { flex: 1 1 auto; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-output-row button { flex: 0 0 29px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-html-export-options-heading {
+	margin-top: 8px; padding-top: 7px;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-dialog {
+	width: min(370px, 100%); height: auto; min-height: 0;
+	padding: 22px 20px 16px; position: relative;
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-content { display: flex; gap: 14px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-icon {
+	width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%;
+	background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+	font: 700 15px/24px sans-serif; text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-eclipse-export-close { position: absolute; right: 8px; top: 7px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-title { margin: 0 0 10px; font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-eclipse-export-message {
+	margin: 0 0 20px; font-size: 12px; line-height: 1.5; white-space: pre-line;
 }
 
 .monaco-workbench.rb-workbench .rb-scopes-dialog {
@@ -2887,8 +3123,10 @@
 
 .monaco-workbench.rb-workbench .rb-datasources-rail > button::before { font-size: 17px; }
 .monaco-workbench.rb-workbench .rb-datasources-rail-sources::before { content: '▤'; }
-.monaco-workbench.rb-workbench .rb-datasources-rail-drivers::before { content: '▦'; }
 .monaco-workbench.rb-workbench .rb-datasources-rail-templates::before { content: '▧'; }
+.monaco-workbench.rb-workbench .rb-datasources-rail-clouds::before { content: '☁'; }
+.monaco-workbench.rb-workbench .rb-datasources-rail-drivers::before { content: '▦'; }
+.monaco-workbench.rb-workbench .rb-datasources-rail-ddl::before { content: '▣'; }
 .monaco-workbench.rb-workbench .rb-datasources-rail > button.rb-datasources-selected {
 	border-radius: 4px;
 	background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
@@ -2917,6 +3155,31 @@
 	font-size: 12px;
 }
 
+.monaco-workbench.rb-workbench .rb-datasources-sidebar-header > strong {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-history-controls {
+	display: flex;
+	gap: 1px;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-history-controls > button {
+	min-width: 23px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-size: 16px;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-history-controls > button:disabled {
+	opacity: .4;
+}
+
 .monaco-workbench.rb-workbench .rb-datasources-tools > button {
 	min-width: 27px;
 	padding: 2px 5px;
@@ -2933,6 +3196,15 @@
 	min-height: 0;
 	max-height: 52%;
 	overflow: auto;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-list-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 350px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
 }
 
 .monaco-workbench.rb-workbench .rb-datasources-list-heading {
@@ -3229,6 +3501,7 @@
 
 .monaco-workbench.rb-workbench .rb-project-structure-dialog { position: relative; width: min(1020px, 100%); height: min(720px, calc(100vh - 32px)); }
 .monaco-workbench.rb-workbench .rb-settings-dialog { width: min(1040px, 100%); height: min(730px, calc(100vh - 32px)); }
+.monaco-workbench.rb-workbench .rb-query-execution-settings-dialog { width: min(900px, 100%); height: min(700px, calc(100vh - 32px)); }
 .monaco-workbench.rb-workbench .rb-settings-body { display: flex; flex: 1 1 auto; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-settings-sidebar {
 	box-sizing: border-box; flex: 0 0 245px; min-width: 0; display: flex; flex-direction: column;
@@ -3915,6 +4188,134 @@
 	border: 0;
 	border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
 }
+.monaco-workbench.rb-workbench .rb-home-popup-backdrop {
+	position: fixed; inset: 0; z-index: 1600;
+	display: grid; place-items: center;
+	background: transparent; -webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-home-switch-popup,
+.monaco-workbench.rb-workbench .rb-home-recent-popup {
+	box-sizing: border-box; overflow: hidden;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 8px;
+	background: var(--vscode-menu-background, var(--vscode-editor-background));
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	box-shadow: 0 12px 34px var(--vscode-widget-shadow, #0008);
+}
+.monaco-workbench.rb-workbench .rb-home-switch-popup {
+	width: 160px; max-width: calc(100vw - 32px); min-width: 0; padding: 7px;
+}
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-theme { width: 182px; }
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-view-mode { width: 225px; }
+.monaco-workbench.rb-workbench .rb-home-switch-popup.rb-home-switch-popup-zoom { width: 134px; }
+.monaco-workbench.rb-workbench .rb-home-switch-heading {
+	padding: 6px 8px 8px; text-align: center; font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item {
+	display: block; width: 100%; min-width: 0; min-height: 23px;
+	padding: 3px 8px; border: 0; border-radius: 4px;
+	background: transparent; color: inherit; text-align: left;
+	font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item:hover,
+.monaco-workbench.rb-workbench .rb-home-switch-item:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item[aria-current="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item.rb-home-switch-separator-before {
+	margin-top: 3px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 0;
+}
+.monaco-workbench.rb-workbench .rb-home-switch-item:disabled,
+.monaco-workbench.rb-workbench .rb-home-recent-link:disabled {
+	opacity: .48; cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-popup {
+	display: flex; flex-direction: column;
+	max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+}
+.monaco-workbench.rb-workbench .rb-home-recent-files { width: 500px; height: 350px; }
+.monaco-workbench.rb-workbench .rb-home-recent-locations { width: 700px; height: 500px; }
+.monaco-workbench.rb-workbench .rb-project-recent-files { width: 994px; height: 490px; }
+.monaco-workbench.rb-workbench .rb-project-recent-locations { width: 700px; height: 500px; }
+.monaco-workbench.rb-workbench .rb-project-recent-list {
+	box-sizing: border-box; flex: 1; min-width: 0; overflow: auto; padding: 7px;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-row {
+	box-sizing: border-box; display: flex; align-items: baseline; gap: 12px;
+	width: 100%; min-height: 27px; padding: 5px 8px; border: 0; border-radius: 4px;
+	background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-row:hover,
+.monaco-workbench.rb-workbench .rb-project-recent-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-name {
+	flex: 0 0 auto; white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-path {
+	min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-location {
+	display: grid; grid-template-columns: minmax(0, 1fr) auto;
+	gap: 3px 12px; margin-bottom: 5px; padding: 8px;
+}
+.monaco-workbench.rb-workbench .rb-project-recent-location .rb-project-recent-path { grid-column: 1; }
+.monaco-workbench.rb-workbench .rb-project-recent-time { grid-column: 2; grid-row: 1; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-project-recent-preview {
+	grid-column: 1 / -1; margin: 3px 0 0; overflow: hidden; white-space: pre;
+	font: 12px/1.35 var(--monaco-monospace-font, monospace);
+}
+.monaco-workbench.rb-workbench .rb-project-recent-footer {
+	min-height: 26px; padding: 5px 12px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-heading {
+	display: flex; align-items: center; justify-content: space-between;
+	min-height: 40px; padding: 0 12px;
+	border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-home-recent-edited {
+	display: flex; align-items: center; gap: 5px;
+	font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-shortcut {
+	margin-left: auto; color: var(--vscode-descriptionForeground); font-size: 11px;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-body {
+	display: flex; flex: 1; min-height: 0;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-sidebar {
+	box-sizing: border-box; display: flex; flex-direction: column;
+	width: 150px; flex: 0 0 150px; padding: 7px 6px;
+	border-right: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-home-recent-link {
+	display: flex; align-items: center; gap: 4px;
+	min-height: 24px; padding: 3px 6px; border: 0; border-radius: 4px;
+	background: transparent; color: inherit; text-align: left;
+	font: inherit; white-space: nowrap; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-link-label {
+	min-width: 0; flex: 1 1 auto; overflow: hidden;
+	text-overflow: ellipsis; white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-link .rb-home-recent-shortcut {
+	flex: 0 0 auto;
+}
+.monaco-workbench.rb-workbench .rb-home-recent-link:hover:not(:disabled),
+.monaco-workbench.rb-workbench .rb-home-recent-link:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-home-recent-empty {
+	display: grid; flex: 1; place-items: center;
+	color: var(--vscode-descriptionForeground); text-align: center;
+}
 .monaco-workbench.rb-workbench .editor-group-container.tabs-bottom > .title.title-border-bottom::after {
 	top: 0;
 	bottom: auto;
@@ -3992,3 +4393,49 @@
 .monaco-workbench.rb-workbench .part.editor > .content .editor-group-container:is(.tabs-left, .tabs-right) > .title .tabs-container > .tab.drop-target-right::before {
 	top: 0;
 }
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host { position: relative; min-width: 0; }
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .monaco-breadcrumbs { display: none !important; }
+.rb-sql-console-toolbar { height: 100%; min-height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 7px; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); }
+.rb-sql-console-toolbar .rb-sql-console-action { border: 0; background: transparent; color: inherit; min-width: 24px; height: 21px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+.rb-sql-console-toolbar .rb-sql-console-action:hover:not(:disabled), .rb-sql-console-menu button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
+.rb-sql-console-toolbar .rb-sql-console-action:disabled, .rb-sql-console-menu button:disabled { opacity: .45; cursor: default; }
+.rb-sql-console-toolbar .rb-sql-console-action[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.rb-sql-console-toolbar .rb-sql-console-spacer { flex: 1; min-width: 8px; }
+.rb-sql-console-toolbar .rb-sql-console-resolve { padding-inline: 6px; }
+.rb-sql-console-toolbar .rb-sql-console-schema { max-width: 220px; justify-content: flex-start; }
+.rb-sql-console-toolbar .rb-sql-console-schema-label { overflow: hidden; text-overflow: ellipsis; }
+.rb-sql-console-schema-menu { width: 188px; min-width: 188px; max-width: 188px; }
+.rb-sql-console-schema-banner { min-height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 2px 10px; border-bottom: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-widget-border)); background: var(--vscode-editorWarning-background, var(--vscode-editor-background)); color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); font-size: 12px; }
+.rb-sql-console-schema-banner button { border: 0; background: transparent; color: var(--vscode-textLink-foreground); cursor: pointer; }
+.rb-sql-console-schema-banner button:disabled { opacity: .6; cursor: default; }
+.rb-sql-console-menu { position: fixed; z-index: 3000; box-sizing: border-box; width: 180px; min-width: 180px; max-width: 180px; padding: 7px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
+.rb-sql-console-menu .rb-sql-console-heading { font-size: 11px; opacity: .65; padding: 6px 5px 3px; }
+.rb-sql-console-menu .rb-sql-console-heading-separated { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 5px; padding-top: 9px; }
+.rb-sql-console-menu button { box-sizing: border-box; width: 100%; text-align: left; border: 0; border-radius: 3px; background: transparent; color: inherit; min-height: 24px; padding: 3px 9px; cursor: pointer; }
+.rb-sql-console-menu button:focus { outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.rb-sql-console-menu button[aria-checked="true"]::before { content: '✓ '; }
+.rb-sql-console-menu .rb-sql-console-description { color: var(--vscode-descriptionForeground); font-size: 11px; line-height: 15px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 7px; padding: 8px 5px 1px; }
+.rb-sql-parameters-backdrop { position: fixed; inset: 0; z-index: 12000; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.52); -webkit-app-region: no-drag; }
+.rb-sql-parameters-main-blocker { position: fixed; inset: 0; z-index: 12000; background: rgba(0,0,0,.52); -webkit-app-region: no-drag; }
+.rb-sql-parameters-window .rb-sql-parameters-backdrop { padding: 0; background: var(--vscode-editor-background); }
+.rb-sql-parameters-window .rb-sql-parameters-dialog { width: 100%; height: 100%; min-height: 0; max-height: none; border-radius: 0; box-shadow: none; }
+.rb-sql-parameters-window .rb-sql-parameters-header { -webkit-app-region: drag; }
+.rb-sql-parameters-window .rb-sql-parameters-close { -webkit-app-region: no-drag; }
+.rb-sql-parameters-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(440px, 100%); min-height: 134px; max-height: min(520px, calc(100vh - 32px)); overflow: hidden; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: var(--vscode-editor-background); color: var(--vscode-foreground); box-shadow: 0 18px 54px rgba(0,0,0,.48); outline: none; }
+.rb-sql-parameters-header { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 11px; font-size: 12px; }
+.rb-sql-parameters-title { flex: 1; }
+.rb-sql-parameters-close { border: 0; background: transparent; color: inherit; cursor: pointer; min-width: 22px; height: 24px; font-size: 20px; line-height: 20px; }
+.rb-sql-parameters-list { flex: 1 1 auto; margin: 7px 12px 0; border: 1px solid var(--vscode-panel-border); overflow: auto; font: 12px/26px var(--vscode-editor-font-family, Consolas, monospace); }
+.rb-sql-parameters-row { min-height: 26px; display: grid; grid-template-columns: minmax(120px, 1fr) 70px minmax(120px, 1.35fr); align-items: stretch; }
+.rb-sql-parameters-row + .rb-sql-parameters-row { border-top: 1px solid var(--vscode-panel-border); }
+.rb-sql-parameters-name, .rb-sql-parameters-kind { padding: 0 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rb-sql-parameters-kind { color: var(--vscode-descriptionForeground); }
+.rb-sql-parameters-value { min-width: 0; padding: 0 7px; border: 0; background: transparent; color: var(--vscode-descriptionForeground); text-align: left; font: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: text; }
+.rb-sql-parameters-value:hover, .rb-sql-parameters-value:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.rb-sql-parameters-value-input { box-sizing: border-box; width: 100%; height: 25px; border: 1px solid var(--vscode-focusBorder); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
+.rb-sql-parameters-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 50px; padding: 6px 19px 7px 12px; }
+.rb-sql-parameters-status { flex: 1; color: var(--vscode-errorForeground); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rb-sql-parameters-ok { min-width: 72px; height: 27px; border: 0; border-radius: 4px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); cursor: pointer; }
+.rb-sql-parameters-ok:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+.rb-sql-parameters-dismiss { min-width: 72px; height: 27px; border: 1px solid var(--vscode-button-secondaryBackground); border-radius: 4px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); cursor: pointer; }
+.rb-sql-parameters-dismiss:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }

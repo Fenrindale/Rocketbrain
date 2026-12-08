@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const manifest = require('../package.json');
+const titlebar = fs.readFileSync(path.join(root, 'desktop/workbench/rocketbrainTitlebar.ts'), 'utf8');
+const commandIds = new Set(manifest.contributes.commands.map(item => item.command));
+const viewIds = new Set(Object.values(manifest.contributes.views).flatMap(items => items.map(item => item.id)));
+const containerIds = new Set(Object.values(manifest.contributes.viewsContainers).flatMap(items =>
+  items.map(item => 'workbench.view.extension.' + item.id)));
+
+function sourceFiles(folder) {
+  return fs.readdirSync(folder, { withFileTypes: true }).flatMap(item => {
+    const file = path.join(folder, item.name);
+    return item.isDirectory() ? sourceFiles(file) : /\.js$/u.test(item.name) ? [file] : [];
+  });
+}
+
+function controlCommands() {
+  const ids = new Set();
+  for (const pattern of [/command:\s*'([^']+)'/gu, /command:\s*\{\s*id:\s*'([^']+)'/gu]) {
+    for (const match of titlebar.matchAll(pattern)) ids.add(match[1]);
+  }
+  // A deliberately disabled menu row is visible for layout parity, but it
+  // cannot dispatch its placeholder command. Registration is required only
+  // for actions that the user can invoke.
+  const disabled = new Set([...titlebar.matchAll(
+    /command:\s*\{\s*id:\s*'([^']+)'[^}]*precondition:\s*ContextKeyExpr\.false\(\)/gu
+  )].map(match => match[1]));
+  return new Set([...ids].filter(id => !disabled.has(id)));
+}
+
+function controlWindows() {
+  const variables = new Map([...titlebar.matchAll(/const (\w+) = '([^']+)';/gu)].map(match => [match[1], match[2]]));
+  return [...titlebar.matchAll(/this\.toolWindow\('([^']+)',\s*'[^']+',\s*(?:'([^']+)'|(\w+)),\s*Parts\.\w+(?:,\s*'(container)')?/gu)]
+    .map(match => ({ label: match[1], target: match[2] || variables.get(match[3]), container: match[4] === 'container' }));
+}
+
+test('Workbench Java and Database action targets resolve to a declared or registered command', () => {
+  const sources = sourceFiles(path.join(root, 'src')).map(file => [file, fs.readFileSync(file, 'utf8')]);
+  const native = new Set([...titlebar.matchAll(/CommandsRegistry\.registerCommand\('([^']+)'/gu)].map(match => match[1]));
+  const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
+  const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
+    !(id.startsWith('rocketbrain.desktop.navigationBar.') &&
+      titlebar.includes('CommandsRegistry.registerCommand(`rocketbrain.desktop.navigationBar.${placement}`')) &&
+    !sources.some(([, source]) => source.includes(`command('${id}'`) || source.includes(`registerCommand('${id}'`)));
+  assert.deepEqual(unresolved.sort(), [], 'a visible action must not point to an unregistered Rocketbrain command');
+  const bookmarks = fs.readFileSync(path.join(root, 'src/bookmarks-vscode.js'), 'utf8');
+  const javaWorkbench = fs.readFileSync(path.join(root, 'src/java/workbench.js'), 'utf8');
+  const analysis = fs.readFileSync(path.join(root, 'src/java/source-analysis-vscode.js'), 'utf8');
+  const hasRegistrationSignal = id => {
+    if (native.has(id)) return true;
+    if (id.startsWith('rocketbrain.desktop.navigationBar.'))
+      return titlebar.includes('CommandsRegistry.registerCommand(`rocketbrain.desktop.navigationBar.${placement}`');
+    if (id.startsWith('rocketbrain.bookmarks.'))
+      return bookmarks.includes("register('" + id.slice('rocketbrain.bookmarks.'.length) + "'");
+    if (id.startsWith('rocketbrain.java.workbench.')) {
+      const name = id.slice('rocketbrain.java.workbench.'.length);
+      return javaWorkbench.includes("registerCommand('rocketbrain.java.workbench.'+name") &&
+        (javaWorkbench.includes(name + ':') || new RegExp('handlers\\.' + name + '\\s*=', 'u').test(javaWorkbench));
+    }
+    if (id === 'rocketbrain.java.encapsulateFields')
+      return analysis.includes('encapsulateFields:encapsulateFieldsCommand') &&
+        analysis.includes('registerCommand(COMMANDS[kind]');
+    return sources.some(([, source]) => source.includes(id) && /registerCommand|\bcommand\(/u.test(source));
+  };
+  assert.deepEqual(commands.filter(id => !hasRegistrationSignal(id)).sort(), [],
+    'a visible action needs a native or extension registration signal, beyond a manifest declaration');
+  assert.ok(commands.length >= 100, 'the test must inspect the actual menu and toolbar catalog');
+  assert.ok(titlebar.includes("{ label: 'Push…', command: 'git.push'"), 'VCS Push uses the Git provider command');
+  assert.ok(!titlebar.includes('rocketbrain.editor.pushChanges'), 'remove the dead Push command target');
+});
+
+test('Workbench tool-window buttons resolve to view/container registrations', () => {
+  const core = new Set(['outline', 'terminal', 'workbench.panel.markers.view', 'workbench.panel.output',
+    'workbench.view.scm', 'workbench.view.debug', 'workbench.view.explorer']);
+  const windows = controlWindows();
+  const unresolved = windows.filter(item => !item.target || !(item.container
+    ? containerIds.has(item.target) || core.has(item.target)
+    : viewIds.has(item.target) || core.has(item.target)));
+  assert.deepEqual(unresolved, [], 'a tool-window button must point to a contributed view or container');
+  assert.ok(windows.some(item => item.label === 'Services' && item.target === 'rocketbrain.java.servicesTool'));
+  assert.ok(windows.some(item => item.label === 'Services' && item.target === 'rocketbrain.dbServices'));
+  assert.ok(windows.length >= 25, 'the test must inspect all Java and Database tool-window buttons');
+});
+
+test('Workbench view providers have manifest entries', () => {
+  const providers = [];
+  for (const file of sourceFiles(path.join(root, 'src'))) {
+    const source = fs.readFileSync(file, 'utf8');
+    if (!/registerWebviewViewProvider|createTreeView|registerTreeDataProvider/u.test(source)) continue;
+    const variables = new Map([...source.matchAll(/const (\w+) = '([^']+)';/gu)]
+      .map(match => [match[1], match[2]]));
+    if (source.includes("const prefix = 'rocketbrain.agentSessions.';") &&
+        source.includes("const viewId = prefix + 'view';"))
+      variables.set('viewId', 'rocketbrain.agentSessions.view');
+    for (const match of source.matchAll(/(?:registerWebviewViewProvider|createTreeView|registerTreeDataProvider)\(\s*(?:'([^']+)'|(\w+))/gu)) {
+      const id = match[1] || variables.get(match[2]);
+      if (id?.startsWith('rocketbrain.')) providers.push({ id, file: path.relative(root, file) });
+    }
+  }
+  assert.ok(providers.length >= 27, 'the test must enumerate actual view providers');
+  assert.deepEqual(providers.filter(item => !viewIds.has(item.id)), []);
+});

@@ -56,8 +56,9 @@ async function download(url, file, checksum, signal) {
 async function extract(archive, destination, signal, onCommit = () => {}) {
   signal?.throwIfAborted();
   if (fs.existsSync(path.join(destination, COMPLETE_FILE))) return;
+  const archivePath = path.resolve(archive);
   const options = { encoding: 'utf8', windowsHide: true, maxBuffer: 20 * 1024 * 1024, signal };
-  const listing = await run('tar', ['-tf', archive], options);
+  const listing = await run('tar', ['-tf', archivePath], options);
   for (const entry of listing.stdout.split(/\r?\n/).filter(Boolean)) {
     const normalized = entry.replace(/\\/g, '/');
     if (normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..')) throw new Error('Unsafe archive entry.');
@@ -68,7 +69,11 @@ async function extract(archive, destination, signal, onCommit = () => {}) {
   await fsp.mkdir(staged, { recursive: true });
   let published = false;
   try {
-    await run('tar', ['-xf', archive, '-C', staged], options);
+    // Windows tar can misdecode a non-ASCII -C argument. Let CreateProcessW
+    // set the working directory, using a namespaced path for deep profiles.
+    await run('tar', ['-xf', archivePath], {
+      ...options, cwd: process.platform === 'win32' ? path.toNamespacedPath(staged) : staged
+    });
     signal?.throwIfAborted();
     onCommit();
     signal?.throwIfAborted();

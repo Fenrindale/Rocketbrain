@@ -6,7 +6,7 @@ const { createRequire } = require('node:module');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { registerJavaDefinitionStartup } = require('../src/java/startup');
+const { registerJavaDefinitionStartup, readyJdtDefinitionProvider } = require('../src/java/startup');
 
 // Load the pinned language client's actual definition feature against a small
 // editor registry. This checks the provider registration contract that the
@@ -124,4 +124,78 @@ test('cold click forwards once, then a ready click uses the registered JDT featu
   assert.equal(starts, 1);
   assert.equal(requests.length, 2);
   assert.deepEqual(phases, ['request', 'forwarded', 'request', 'provider-ready']);
+});
+
+test('a stale registered JDT provider is hidden until the engine and index are ready', () => {
+  const expected = { provideDefinition() {} };
+  let featureReads = 0;
+  const client = { getFeature() { featureReads++; return { getProvider: () => expected }; } };
+  const document = { languageId: 'java' };
+  const indexed = { isReady: true }, pending = { isReady: false };
+  assert.equal(readyJdtDefinitionProvider(client, { state: 'error' }, indexed, document), undefined);
+  assert.equal(readyJdtDefinitionProvider(client, { state: 'starting' }, indexed, document), undefined);
+  assert.equal(readyJdtDefinitionProvider(client, { state: 'running' }, pending, document), undefined);
+  assert.equal(featureReads, 0, 'a stale feature is not queried');
+  assert.equal(readyJdtDefinitionProvider(client, { state: 'running' }, indexed, document), expected);
+  assert.equal(readyJdtDefinitionProvider(client,
+    { state: 'running', gradleImportIssue: 'broken import' }, indexed, document), expected,
+  'a ready source-index provider may still navigate when Gradle import needs review');
+  assert.equal(featureReads, 2);
+});
+
+test('a pending JDT feature lets failed startup use the safe local fallback', async () => {
+  const fixture = editorFixture();
+  let feature, starts = 0, fallbackCalls = 0;
+  const local = { uri: 'file:///fixture/Greeter.java' };
+  registerJavaDefinitionStartup(fixture.vscode, {
+    start: async () => { starts++; return false; },
+    providerRegistered: document => feature?.getProvider(document),
+    provider: () => undefined,
+    isAvailable: () => true,
+    fallback: async () => { fallbackCalls++; return local; }
+  });
+  feature = languageClientFeature(fixture, undefined, []);
+  assert.equal(await fixture.registered[0].provider.provideDefinition(fixture.document,
+    fixture.position, fixture.token), local);
+  assert.equal(starts, 1);
+  assert.equal(fallbackCalls, 1);
+});
+
+test('a new non-direct JDT provider registered during recovery is forwarded once', async () => {
+  const fixture = editorFixture();
+  const target = { uri: 'file:///fixture/Greeter.java' };
+  const requests = [];
+  let feature, ready = false;
+  registerJavaDefinitionStartup(fixture.vscode, {
+    start: async () => false,
+    providerRegistered: document => feature?.getProvider(document),
+    provider: document => ready ? feature?.getProvider(document) : undefined,
+    isAvailable: () => true,
+    fallback: async () => {
+      feature = languageClientFeature(fixture, target, requests);
+      ready = true;
+    }
+  });
+  assert.equal(await fixture.registered[0].provider.provideDefinition(fixture.document,
+    fixture.position, fixture.token), target);
+  assert.equal(requests.length, 1);
+  assert.equal(fixture.registered.length, 2);
+});
+
+test('an indexing click returns one result when the registered JDT provider becomes ready', async () => {
+  const fixture = editorFixture();
+  const target = { uri: 'file:///fixture/Greeter.java' };
+  const requests = [];
+  let feature, ready = false, starts = 0;
+  registerJavaDefinitionStartup(fixture.vscode, {
+    start: async () => { starts++; ready = true; },
+    providerRegistered: document => feature?.getProvider(document),
+    provider: document => ready ? feature?.getProvider(document) : undefined,
+    isAvailable: () => true,
+    fallback: async () => { throw Error('JDT should win'); }
+  });
+  feature = languageClientFeature(fixture, target, requests);
+  assert.deepEqual(await fixture.executeDefinitionRequest(), [target]);
+  assert.equal(starts, 1);
+  assert.equal(requests.length, 1);
 });

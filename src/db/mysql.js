@@ -121,11 +121,24 @@ function preserveNativeResult(field, next) {
   return field.type === 'VECTOR' ? field.buffer() : preserveGeometry(field, next);
 }
 function newSession(id, readOnly, database) {
-  return { id, readOnly, database, autocommit: true, inTransaction: false, transactionState: 'idle',
+  return { id, readOnly, database, schemaRevision: 0, autocommit: true, inTransaction: false, transactionState: 'idle',
     everWritable: !readOnly,
-    transactionIsolation: null,
+    transactionIsolation: null, transactionIsolationSelection: 'database-default',
     outcomeUnknown: false, needsReconnect: false, connected: false, connection: null, connectionId: null,
     queue: Promise.resolve(), active: null, closed: false, cancellationVersion: 0 };
+}
+function changesTransactionIsolation(sql) {
+  // A raw SET can precede the first SHOW SESSION VARIABLES. In that case the
+  // effective value alone cannot prove that the connection still uses its default.
+  if (typeof sql !== 'string' || !/^\s*(?:SET\b|\/\*|--|#)/i.test(sql)) return false;
+  let tokens;
+  try { tokens = tokenize(sql, false); } catch { return false; }
+  if (tokens[0]?.upper !== 'SET') return false;
+  return tokens.some((token, index) =>
+    ['TRANSACTION_ISOLATION', 'TX_ISOLATION'].includes(token.upper) ||
+    token.kind === 'variable' && /^@@(?:(?:SESSION|LOCAL|GLOBAL)\.)?(?:TRANSACTION_ISOLATION|TX_ISOLATION)$/i.test(token.value) ||
+    token.upper === 'TRANSACTION' && tokens[index + 1]?.upper === 'ISOLATION' &&
+      tokens[index + 2]?.upper === 'LEVEL');
 }
 
 /**
@@ -198,8 +211,10 @@ class MysqlService {
     return session;
   }
   _state(session) {
-    const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation, connected, connectionId, database, outcomeUnknown, needsReconnect } = session;
-    return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation, connected, connectionId, database, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
+    const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
+      transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect } = session;
+    return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
+      transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
       ...(this._writeProtection && { writeProtection: structuredClone(this._writeProtection) }),
       ...(session.lifecycle && { lifecycle: { initializedStatements: session.lifecycle.initializedStatements,
         keepAliveChecks: session.lifecycle.keepAliveChecks, disconnectedByIdleTimeout: session.lifecycle.disconnectedByIdleTimeout } }) };
@@ -299,7 +314,7 @@ class MysqlService {
     const connection = session.connection, active = session.active;
     session.outcomeUnknown ||= !session.readOnly && (Boolean(session.inTransaction) || mayWrite || Boolean(active?.mayWrite));
     session.connection = null; session.connected = false; session.connectionId = null;
-    session.transactionIsolation = null;
+    session.transactionIsolation = null; session.transactionIsolationSelection = 'unknown';
     session.needsReconnect = true; session.inTransaction = null; session.transactionState = 'unknown';
     if (connection) connection.destroy();
     if (abort && active) active.abort(reason);
@@ -421,6 +436,7 @@ class MysqlService {
     } catch (error) { this._lose(session, error); throw error; }
   }
   _control(session, sql, timeoutMs = 5000, mayWrite = false) {
+    if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     if (this._writeProtection?.connectionReadOnly && /\bREAD[\s]+WRITE\b/i.test(sql)) {
       return Promise.reject(protectionError('This connection profile is locked to read-only mode.'));
     }
@@ -466,9 +482,26 @@ class MysqlService {
   }
   async query(sql, options = {}) {
     const bounded = limits(options), values = parameters(options.values);
+    const reviewedContext = options.expectedSqlMode !== undefined || options.expectedConnectionId !== undefined;
+    if (reviewedContext && (!Array.isArray(options.expectedSqlMode) ||
+        !Number.isSafeInteger(options.expectedConnectionId) || options.expectedConnectionId <= 0)) {
+      throw fail('ROCKETBRAIN_SCRIPT_CONTEXT', 'A reviewed SQL mode and connection are required together.');
+    }
+    const expectedSqlMode = reviewedContext ? scriptEngine.normalizeMode(options.expectedSqlMode) : undefined;
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
-      const policy = validateQuery(sql, { readOnly: session.readOnly });
+      let sqlMode;
+      if (reviewedContext) {
+        const observed = await this._scriptContext(session);
+        if (observed.connectionId !== options.expectedConnectionId ||
+            observed.serverConnectionId !== String(options.expectedConnectionId) ||
+            JSON.stringify(observed.sqlMode) !== JSON.stringify(expectedSqlMode)) {
+          throw fail('ROCKETBRAIN_SCRIPT_CONTEXT',
+            'The SQL mode or connection changed after parameter review. Open Parameters again.');
+        }
+        sqlMode = observed.sqlMode;
+      }
+      const policy = validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
       if (policy.unboundedDml && options.allowUnboundedDml !== true) {
         throw fail('ROCKETBRAIN_UNBOUNDED_DML', 'Review the ' + policy.unboundedDml.command + ' without an outer WHERE clause before running it.');
       }
@@ -600,7 +633,14 @@ class MysqlService {
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});
     if(result.truncated||result.rows.length!==1||result.rows[0].length!==4)throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context could not be observed.');
     const [mode,version,database,connectionId]=result.rows[0];
-    if(typeof mode!=='string'||typeof version!=='string'||database!==this._options.database||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
+    if(database!==session.database){
+      const error=fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server changed this SQL console schema outside the schema selector. Reconnect before using the console again.');
+      session.schemaRevision++;
+      this._editor.invalidate(session.id);
+      this._lose(session,error);
+      throw error;
+    }
+    if(typeof mode!=='string'||typeof version!=='string'||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
     const sqlMode=scriptEngine.normalizeMode(mode.split(',').map(value=>value.trim().toUpperCase()).filter(Boolean));
     await this._refreshState(session);
     return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
@@ -626,7 +666,101 @@ class MysqlService {
     return this._readIdleSqlConsole(id, (_session, context) => context);
   }
 
-  captureSqlTypeCompletionCatalog(id) {
+  async observeSqlExecutionContext(id) {
+    const session = this._session(id);
+    return this._enqueue(session, () => this._scriptContext(session));
+  }
+
+  async inspectConsoleSchemas(id) {
+    const session = this._session(id);
+    return this._enqueue(session, async () => {
+      if (!session.connected || session.needsReconnect || session.outcomeUnknown || !session.connectionId) {
+        throw Error('Reconnect the SQL console before choosing its schema.');
+      }
+      const context = await this._scriptContext(session);
+      const available = [];
+      let after = '';
+      for (let page = 0; page < 20; page++) {
+        const result = await this._stream(session,
+          'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA' +
+            (after ? ' WHERE CAST(SCHEMA_NAME AS BINARY) > CAST(? AS BINARY)' : '') +
+            ' ORDER BY CAST(SCHEMA_NAME AS BINARY) LIMIT 251',
+          after ? parameters([after]) : [], { maxRows: 251, timeoutMs: 5000 }, false,
+          { category: 'metadata', operation: 'SELECT' });
+        if (result.truncated || session.connectionId !== context.connectionId ||
+            session.database !== context.database || session.needsReconnect || session.outcomeUnknown) {
+          throw Error('The SQL console changed while listing schemas. Open the selector again.');
+        }
+        const names = result.rows.map(row => row[0]);
+        if (names.some((name, index) => typeof name !== 'string' || !name || name.length > 64 ||
+            (index ? Buffer.compare(Buffer.from(names[index - 1]), Buffer.from(name)) >= 0 :
+              after && Buffer.compare(Buffer.from(after), Buffer.from(name)) >= 0))) {
+          throw Error('The server returned an invalid or unordered schema list. Open the selector again.');
+        }
+        available.push(...names.slice(0, 250));
+        if (names.length <= 250) break;
+        if (page === 19) throw Error('More than 5000 schemas are visible. Narrow this connection before choosing a schema.');
+        after = names[249];
+      }
+      if (!available.includes(session.database) || !available.includes(this._options.database)) {
+        throw Error('The current or configured SQL console schema is not visible to this database account.');
+      }
+      return { id, connectionId: session.connectionId, database: session.database,
+        introspected: this._options.database, available };
+    });
+  }
+
+  async setConsoleSchema(schema, { sessionId, expectedConnectionId, expectedDatabase, beforeChange } = {}) {
+    if (typeof schema !== 'string' || schema.length < 1 || schema.length > 64 ||
+        /[\u0000-\u001f\u007f]/u.test(schema) ||
+        !Number.isSafeInteger(expectedConnectionId) || expectedConnectionId <= 0 ||
+        typeof expectedDatabase !== 'string') {
+      throw Error('Choose a reviewed schema from the current SQL console selector.');
+    }
+    const session = this._session(sessionId);
+    return this._enqueue(session, async () => {
+      if (!session.connected || session.needsReconnect || session.outcomeUnknown ||
+          session.connectionId !== expectedConnectionId || session.database !== expectedDatabase) {
+        throw Error('The SQL console changed. Open its schema selector again.');
+      }
+      if (session.inTransaction) throw Error('Commit or roll back this SQL console before changing its schema.');
+      const result = await this._stream(session,
+        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE CAST(SCHEMA_NAME AS BINARY) = CAST(? AS BINARY) LIMIT 2',
+        parameters([schema]), { maxRows: 2, timeoutMs: 5000 }, false,
+        { category: 'metadata', operation: 'SELECT' });
+      if (result.truncated || result.rows.length !== 1 || result.rows[0][0] !== schema) {
+        throw Error('The selected schema is no longer available to this database account.');
+      }
+      beforeChange?.();
+      if (session.database === schema) return this._state(session);
+      const changed = await this._control(session, 'USE ' + quoteIdentifier(schema));
+      this._observe(session, changed);
+      session.database = schema;
+      session.schemaRevision++;
+      try {
+        const observed = await this._scriptContext(session);
+        if (observed.database !== schema || observed.connectionId !== expectedConnectionId) {
+          throw Error('The server did not confirm the selected SQL console schema.');
+        }
+      } catch (error) {
+        this._lose(session, error);
+        error.state = this._state(session);
+        throw error;
+      }
+      this._editor.invalidate(session.id);
+      for (const [reviewId, review] of this._scriptReviews) {
+        if (review.sessionId === session.id) this._scriptReviews.delete(reviewId);
+      }
+      this._reportSession?.();
+      return this._state(session);
+    });
+  }
+
+  captureSqlTypeCompletionCatalog(id, requestedSchema) {
+    if (requestedSchema !== undefined &&
+        (typeof requestedSchema !== 'string' || !requestedSchema || requestedSchema.length > 64 || requestedSchema.includes('\0'))) {
+      throw Error('Choose one visible schema for SQL object resolution.');
+    }
     const inspect = (session, sql, values = []) => this._stream(session, sql, parameters(values),
       { maxRows: 5000, timeoutMs: 10000 }, false, { category: 'metadata', operation: 'SELECT' });
     const contextFor = async (session, context) => {
@@ -640,12 +774,20 @@ class MysqlService {
     };
     return this._readIdleSqlConsole(id, async (session, reference) => {
       const referenceContext = await contextFor(session, reference);
+      const targetSchema = requestedSchema ?? reference.database;
       const read = async (sql, values) => {
         const result = await inspect(session, sql, values);
         if (result.truncated) throw Error('The console catalog exceeds the metadata limit.');
         return result;
       };
-      const catalog = await readMetadata(read, reference.database, ++this._revision, undefined, { exactScope: true });
+      if (targetSchema !== reference.database) {
+        const visible = await read('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ' +
+          'WHERE CAST(SCHEMA_NAME AS BINARY) = CAST(? AS BINARY)', [targetSchema]);
+        if (visible.rows.length !== 1 || visible.rows[0][0] !== targetSchema) {
+          throw Error('The SQL resolve schema is not visible to this console account.');
+        }
+      }
+      const catalog = await readMetadata(read, targetSchema, ++this._revision, undefined, { exactScope: true });
       Object.assign(catalog, { dialect: reference.dialect, serverVersion: reference.serverVersion, sqlMode: reference.sqlMode,
         tableNameCaseSensitive: referenceContext.tableNameCaseSensitive, semanticContextObserved: true });
       const currentContext = JSON.stringify(referenceContext);
@@ -657,7 +799,7 @@ class MysqlService {
         return operation();
       }, checkedScope);
       return { catalog, referenceContext, revalidate: () => withCurrent(() => true),
-        routineArgumentTypes: target => target?.schema === reference.database ? withCurrent(() =>
+        routineArgumentTypes: target => target?.schema === targetSchema ? withCurrent(() =>
           require('./sql-routine-argument-metadata').readRoutineArgumentTypes(read, target)) : undefined };
     }, { requireReadOnly: true });
   }
@@ -1253,6 +1395,7 @@ class MysqlService {
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
   _executeStream(session, sql, values, { maxRows, timeoutMs }, mayWrite, activity) {
+    if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let finished = false, bytes = 0, reportOutcome;
@@ -1375,18 +1518,26 @@ class MysqlService {
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
       await this._ensureConnection(session);
+      if (options.expectedConnectionId !== undefined && session.connectionId !== options.expectedConnectionId) {
+        throw new Error('This console reconnected after the transaction menu opened. Open it again.');
+      }
       if (session.inTransaction) throw new Error('Commit or roll back before changing autocommit; enabling it would implicitly commit.');
+      options.beforeChange?.();
       const result = await this._control(session, 'SET SESSION autocommit = ' + (enabled ? '1' : '0'));
       this._observe(session, result); this._editor.invalidate(session.id); return this._state(session);
     });
   }
-  async _observeIsolation(session) {
+  async _observeIsolation(session, { expectedChange = false } = {}) {
+    const previous = session.transactionIsolation;
     session.transactionIsolation = null;
     const result = await this._stream(session,
       "SHOW SESSION VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
       [], { maxRows: 2, timeoutMs: 5000 }, false);
     await this._refreshState(session);
     session.transactionIsolation = serverIsolationLevel(result);
+    if (!expectedChange && previous && previous !== session.transactionIsolation) {
+      session.transactionIsolationSelection = 'unknown';
+    }
     return this._state(session);
   }
   async getTransactionIsolation(options = {}) {
@@ -1396,7 +1547,9 @@ class MysqlService {
       return this._observeIsolation(session);
     });
   }
-  async setTransactionIsolation(value, { sessionId, expectedConnectionId, expectedIsolation, beforeChange } = {}) {
+  async setTransactionIsolation(value, { sessionId, expectedConnectionId, expectedIsolation, beforeChange,
+    selection = 'explicit' } = {}) {
+    if (!['explicit', 'database-default'].includes(selection)) throw new Error('Choose a valid isolation selection.');
     const level = isolationLevel(value), session = this._session(sessionId);
     return this._enqueue(session, async () => {
       await this._ensureConnection(session);
@@ -1411,15 +1564,19 @@ class MysqlService {
         throw new Error('This console isolation level changed after the picker opened. Open it again.');
       }
       beforeChange?.();
-      if (session.transactionIsolation === level) return this._state(session);
+      if (session.transactionIsolation === level) {
+        session.transactionIsolationSelection = selection;
+        return this._state(session);
+      }
       const result = await this._control(session, 'SET SESSION TRANSACTION ISOLATION LEVEL ' + level);
       this._editor.invalidate(session.id);
       for (const [id, review] of this._scriptReviews) if (review.sessionId === session.id) this._scriptReviews.delete(id);
       try {
         this._observe(session, result);
-        const state = await this._observeIsolation(session);
+        const state = await this._observeIsolation(session, { expectedChange: true });
         if (state.transactionIsolation !== level) throw fail('ROCKETBRAIN_ISOLATION_NOT_OBSERVED', 'The server reported a different isolation level.');
-        return state;
+        session.transactionIsolationSelection = selection;
+        return this._state(session);
       } catch (error) {
         this._lose(session, error);
         error.state = this._state(session);
@@ -1441,7 +1598,9 @@ class MysqlService {
       if (session.connection) { const connection = session.connection; session.connection = null; connection.destroy(); }
       session.connected = false; session.connectionId = null; session.needsReconnect = false;
       session.autocommit = true; session.inTransaction = false; session.transactionState = 'idle';
-      session.transactionIsolation = null;
+      session.database = this._options.database;
+      session.schemaRevision++;
+      session.transactionIsolation = null; session.transactionIsolationSelection = 'database-default';
       // Reconnect does not prove an earlier write's outcome and replays no SQL.
       this._editor.invalidate(session.id);
       for(const [reviewId,review]of this._scriptReviews)if(review.sessionId===id)this._scriptReviews.delete(reviewId);
@@ -1746,6 +1905,7 @@ class MysqlService {
   }
   joinCompletionCatalog(request) { return this._relationshipCatalog(readJoinCatalog, request); }
   previewTable(name, options) { return this._editor.previewTable(name, options); }
+  countTableRows(options) { return this._editor.countTableRows(options); }
   openKeysetBrowser(name, options) { return this._editor.openKeysetBrowser(name, options); }
   readKeysetPage(id, options, adjacentTo) { return this._editor.readKeysetPage(id, options, adjacentTo); }
   closeKeysetBrowser(id) { return this._editor.closeKeysetBrowser(id); }

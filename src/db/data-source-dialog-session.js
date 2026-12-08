@@ -158,6 +158,34 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
   appliedChanges=0,lastApply=null,pendingConnection=null;
+ const backRoutes=[],forwardRoutes=[],routeLimit=32;
+
+ function route(){return {section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId};}
+ function routeAvailable(target){
+  if(!target||!tabs.includes(target.tab))return false;
+  if(target.section==='Data Sources')return !!target.selectedId&&!!entry(target.selectedId);
+  if(target.section==='Drivers')return target.driverId?!!providerFor(target.driverId):
+   !!target.selectedDriverId&&customDriverRows().some(row=>row.profile.id===target.selectedDriverId);
+  return false;
+ }
+ function clearRoutes(){backRoutes.length=0;forwardRoutes.length=0;}
+ function pushRoute(stack,target){
+  if(!routeAvailable(target))return;
+  stack.push(target);
+  if(stack.length>routeLimit)stack.shift();
+ }
+ async function travel(from,to){
+  while(from.length){
+   const target=from.pop();
+   if(!routeAvailable(target))continue;
+   pushRoute(to,route());
+   section=target.section;tab=target.tab;selected=target.selectedId;
+   driverId=target.driverId;selectedDriverId=target.selectedDriverId;
+   selectedTemplateId=target.selectedTemplateId;
+   return tab==='Schemas'&&section==='Data Sources'?loadSchemas():snapshot();
+  }
+  return snapshot();
+ }
 
  function savedRows(){return registry.savedRows(isTrusted);}
  function savedDrivers(){return driverAdapter&&isTrusted()?driverAdapter.list():[];}
@@ -348,6 +376,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const chosen=current();
   return {
    section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
+   canBack:backRoutes.some(routeAvailable),canForward:forwardRoutes.some(routeAvailable),
+   clouds:[],ddlMappings:[],
+   sectionAvailability:section==='Clouds'?{canAdd:false,reason:'Cloud data sources are not yet supported in this dialog.'}:
+    section==='DDL Mappings'?{canAdd:false,reason:'DDL mappings are not yet supported in this dialog.'}:null,
    clipboardImport:!!clipboardProfile && selected === clipboardProfileId && chosen?.created===true,
    restricted:!isTrusted(),busy,appliedChanges,
    customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
@@ -430,9 +462,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(busy)throw Error('Wait for the current data source operation.');
   assertTrusted();
   dialogProblem=null;
+  if(action==='back')return travel(backRoutes,forwardRoutes);
+  if(action==='forward')return travel(forwardRoutes,backRoutes);
   if(action==='section'){
-   if(!['Data Sources','Drivers','Data Source Templates'].includes(request.value))
-    throw Error('Select Data Sources, Drivers or Data Source Templates.');
+   if(!['Data Sources','Drivers','Data Source Templates','Clouds','DDL Mappings'].includes(request.value))
+    throw Error('Select Data Sources, Data Source Templates, Clouds, Drivers or DDL Mappings.');
+   if(section!==request.value)clearRoutes();
    section=request.value;
    if(section==='Data Source Templates'){
     selectedTemplateId=templateRows().some(row=>row.id===selectedTemplateId)?selectedTemplateId:
@@ -441,6 +476,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
    return snapshot();
   }
+  if((section==='Clouds'||section==='DDL Mappings')&&!['apply','ok'].includes(action))
+   throw dialogFail(section==='Clouds'?'Cloud data sources are not yet supported in this dialog.':
+    'DDL mappings are not yet supported in this dialog.');
   if(action==='templateSave'){
    if(section!=='Data Sources'||!templateAdapter)throw dialogFail('Select a data source to save as a template.');
    const source=current();
@@ -508,6 +546,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
   if(action==='select'){
    if(!entry(request.id))throw Error('The selected data source no longer exists.');
+   if(section!=='Data Sources'||selected!==request.id)clearRoutes();
    selected=request.id;section='Data Sources';return tab==='Schemas'?loadSchemas():snapshot();
   }
   if(action==='schemaSelect'){
@@ -528,7 +567,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='driver'){
    const provider=providerFor(request.id);
    if(!provider)throw Error('Choose a documented database driver.');
-   driverId=provider.id;selectedDriverId=null;section='Drivers';return snapshot();
+   if(section==='Data Sources'&&current()){
+    pushRoute(backRoutes,route());forwardRoutes.length=0;
+   }else if(section!=='Drivers')clearRoutes();
+   driverId=provider.id;selectedDriverId=null;section='Drivers';tab='General';return snapshot();
   }
   if(action==='driverAdd'){
    if(!driverAdapter)throw dialogFail('Custom JDBC drivers are unavailable in this workspace.');
@@ -545,6 +587,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='driverSelect'){
    if(!customDriverRows().some(row=>row.profile.id===request.id))
     throw dialogFail('The selected custom JDBC driver no longer exists.');
+   if(section==='Data Sources'&&current()){
+    pushRoute(backRoutes,route());forwardRoutes.length=0;
+   }else if(section!=='Drivers')clearRoutes();
    selectedDriverId=request.id;driverId=null;section='Drivers';tab='General';return snapshot();
   }
   if(action==='driverDuplicate'){
@@ -997,8 +1042,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       passwordPolicy:row.passwordPolicy,
       rememberPassword:row.passwordPolicy==='forever',verify:row.passwordPolicy==='forever'});
      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
-     if(connectSaved&&['postgresql','sqlserver','oracle','clickhouse'].includes(row.engine))
-      pendingConnection={id:result.id,revision:result.revision,engine:row.engine,draftId:id};
+     if(connectSaved&&['mysql','mariadb','postgresql','sqlserver','oracle','clickhouse'].includes(row.engine))
+      pendingConnection={id:result.id,revision:result.revision,engine:row.engine,draftId:id,
+       ...(row.created===true&&['mysql','mariadb'].includes(row.engine)&&{openConsole:true})};
     }
     for(const [id,revision] of driverRemovals){
      await driverAdapter.remove({id,expectedRevision:revision});

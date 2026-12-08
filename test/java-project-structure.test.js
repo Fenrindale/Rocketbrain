@@ -7,6 +7,7 @@ const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { registerProjectStructure } = require('../src/java/project-structure-vscode');
+const { reviewImlModule, readRecordedModules, recordImlModule } = require('../src/java/existing-iml-module');
 
 function fixture(tool = 'java') {
   const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-project-structure-')));
@@ -16,12 +17,13 @@ function fixture(tool = 'java') {
   fs.mkdirSync(source, { recursive: true }); fs.mkdirSync(additional);
   if (tool === 'maven') fs.writeFileSync(path.join(projectRoot, 'pom.xml'), '<project/>');
   const uri = pathToFileURL(projectRoot).href, commands = new Map(), requests = [];
+  const extraProjects = [];
   const paths = [source];
   const project = () => ({ id: 'project-1', uri, root: projectRoot, name: 'project', tool,
     buildOnly: false, natures: [], buildFingerprint: 'unchanged', jdk: 'C:\\jdk', compliance: '17',
     sourceRoots: paths.map(root => ({ path: root, name: path.relative(projectRoot, root), scope: 'main',
       generated: false, unavailable: false })), outputRoots: [{ path: path.join(projectRoot, 'bin') }], libraries: [] });
-  const snapshot = () => ({ projects: [project()] });
+  const snapshot = () => ({ projects: [project(), ...extraProjects] });
   const java = { async requestWorkspaceCommand(name, args) {
     requests.push([name, args]);
     if (name === 'java.project.getSettings') return {
@@ -36,7 +38,7 @@ function fixture(tool = 'java') {
     commands: { registerCommand(name, handler) { commands.set(name, handler); return { dispose() { commands.delete(name); } }; } } };
   const registration = registerProjectStructure(vscode, { getSnapshot: snapshot, refresh: snapshot,
     workspaceRoots: () => [workspace], java });
-  return { workspace, projectRoot, source, additional, uri, paths, commands, requests, vscode, java,
+  return { workspace, projectRoot, source, additional, uri, paths, extraProjects, commands, requests, vscode, java,
     registration, run: (name, arg) => commands.get('rocketbrain.java.projectStructure.' + name)(arg) };
 }
 
@@ -56,6 +58,31 @@ test('Project Structure stages a general Java Sources Root and applies only afte
   assert.equal(f.requests.filter(([name]) => name === 'java.project.addToSourcePath').length, 1);
   f.registration.dispose();
   assert.equal(f.commands.size, 0);
+});
+
+test('Project Structure reopens recorded .iml descriptors without presenting them as JDT modules', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const module = path.join(f.workspace, 'external-module');
+  fs.mkdirSync(path.join(module, 'src'), { recursive: true });
+  const file = path.join(module, 'external-module.iml');
+  fs.writeFileSync(file, '<module type="JAVA_MODULE"><component name="NewModuleRootManager">' +
+    '<content url="file://$MODULE_DIR$"><sourceFolder url="file://$MODULE_DIR$/src"/>' +
+    '</content></component></module>');
+  recordImlModule({ root: f.projectRoot, name: 'project' }, reviewImlModule(file),
+    readRecordedModules(f.projectRoot).revision, [{ root: f.projectRoot, name: 'project' }]);
+  const opened = await f.run('open');
+  assert.equal(opened.projects.length, 1);
+  assert.deepEqual(opened.projects[0].recordedModules.map(row => [row.name, row.state]),
+    [['external-module', 'descriptor-current']]);
+  assert.equal(opened.projects[0].recordedModules[0].indexedByJavaEngine, false);
+  assert.equal(opened.projects[0].recordedModules[0].file, file);
+  f.extraProjects.push({ id: 'module', uri: pathToFileURL(module).href, root: module,
+    name: 'external-module', tool: 'eclipse', natures: ['org.eclipse.jdt.core.javanature'],
+    sourceRoots: [{ path: path.join(module, 'src'), unavailable: false }], libraries: [] });
+  const reopened = await f.run('open');
+  assert.equal(reopened.projects[0].recordedModules[0].indexedByJavaEngine, true);
+  assert.equal(reopened.projects.length, 2);
+  f.registration.dispose();
 });
 
 test('Project Structure rejects stale and build-managed edits before Java mutation', async t => {

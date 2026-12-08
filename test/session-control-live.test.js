@@ -143,10 +143,14 @@ test('active saved source, its query console, and table editor share one owner w
               tls: { mode: 'disabled' } });
           await workbench.connectMysql(config);
           trace(engine + ' ' + mode + ' catalog connected');
+          await shell.run('rocketbrain.openConsole');
+          trace(engine + ' ' + mode + ' ordinary console opened first');
           const console = await workbench.openProfileConsole(config);
           trace(engine + ' ' + mode + ' profile console opened');
           const profileSession = workbench.profileSessionList().find(row => row.id === console.sessionId);
           assert.ok(profileSession, engine + ' ' + mode + ' profile console');
+          assert.equal(profileSession.linkedEditors, 2, engine + ' ' + mode + ' shared editor bindings');
+          assert.equal(profileSession.openEditors, 2, engine + ' ' + mode + ' visible shared editor tabs');
           const table = workbench.schema().find(row => row.kind === 'table' &&
             String(row.engine).toUpperCase() === 'INNODB');
           assert.ok(table, engine + ' needs an InnoDB fixture table');

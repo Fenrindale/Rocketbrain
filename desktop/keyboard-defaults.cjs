@@ -106,17 +106,76 @@ const sqlCompletion = editorInput + ' && !codeActionMenuVisible && isWorkspaceTr
   databaseMode + ' && !editorReadonly && !editorHasMultipleSelections && !editorHasSelection';
 const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
+const javaProjectTree = 'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project' +
+  ' && listFocus && !editorTextFocus && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus';
 
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
 // Product editor overrides need weight above their pinned Code OSS competitors.
 // in their product's editor while preserving native text-field shortcuts elsewhere.
 const newBindings = [
+  // The desktop resolver retains Code OSS list input commands but filters
+  // extension-owned keybindings. Re-register Project's native row actions at
+  // a higher weight so Enter opens a selected file instead of list.select.
+  ['enter', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['shift+enter', 'rocketbrain.project.openInRightSplit', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['space', 'rocketbrain.project.preview', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['shift+enter', 'rocketbrain.project.openSpecialRight', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['space', 'rocketbrain.project.previewSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['alt+left', 'rocketbrain.project.previousView', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+right', 'rocketbrain.project.nextView', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+down', 'rocketbrain.desktop.showProjectViewList', javaProjectTree + ' && rocketbrain.project.groupTabs == false'],
+  ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
+  ['alt+insert', 'rocketbrain.project.newItem', javaProjectTree + ' && rocketbrain.project.directorySelected && isWorkspaceTrusted'],
+  ['shift+f6', 'rocketbrain.project.renameSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
+  ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
+  ['delete', 'rocketbrain.java.gradle.unlinkProject',
+    'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.gradleProjects && listFocus && isWorkspaceTrusted && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus'],
+  ['ctrl+alt+]', 'rocketbrain.desktop.nextProjectWindow', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+  ['ctrl+alt+[', 'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+  // The bundled extension still declares these DataGrip keys, but Desktop
+  // filters extension-owned defaults. Keep them scoped to their owning tree
+  // or dialog; Code OSS clipboard, editor and source-selection routes remain
+  // available outside those contexts.
+  ['delete', 'rocketbrain.db.explorer.drop', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected && !rocketbrain.db.explorer.profileSelected && !rocketbrain.offlineMetadataActive'],
+  ['delete', 'rocketbrain.db.explorer.removeSource', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected && !rocketbrain.databaseDroppableSelected && !inQuickOpen'],
+  ['f4', 'rocketbrain.db.explorer.openSelectedDefaultConsole', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
+  ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
+  ['ctrl+alt+u', 'rocketbrain.db.explorer.diagramPopup', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
+  ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace +
+    ' && listFocus && (focusedView == rocketbrain.dbFiles || focusedView == rocketbrain.databases) && !inputFocus' +
+    ' && !(focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected)'],
+  ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
+    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
+  ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
+    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.providerConsoleSelected && !inputFocus'],
+  ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
+    ' && editorTextFocus && rocketbrain.dbFiles.managedConsoleActive'],
+  ['ctrl+d', 'rocketbrain.db.files.duplicateConsole', databaseWorkspace +
+    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
+  ['delete', 'rocketbrain.db.files.deleteConsole', databaseWorkspace +
+    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
+  ['delete', 'rocketbrain.db.files.deleteConsole', databaseWorkspace +
+    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.providerConsoleSelected && !inputFocus'],
+  ['ctrl+alt+shift+s', 'rocketbrain.desktop.dataSourcesDialog',
+    'rocketbrain.workspaceMode == datagrip && !inputFocus && !inQuickOpen && !inQuickInput && !terminalFocus' +
+    ' && !(listFocus && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected)'],
+  ['ctrl+v', 'rocketbrain.desktop.importDataSourceFromClipboard', databaseTree +
+    ' && focusedView == rocketbrain.databases && !inQuickOpen'],
+  ['ctrl+c', 'rocketbrain.db.explorer.copyDataSource', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected && !inQuickOpen'],
   ['ctrl+s', 'workbench.action.files.saveAll', workspace],
   ['ctrl+shift+z', 'redo', editor],
   ['alt+f4', 'workbench.action.closeWindow', ''],
   ['ctrl+f4', 'workbench.action.closeActiveEditor', workspace],
   ['ctrl+alt+s', 'rocketbrain.desktop.settingsDialog', workspace],
   ['ctrl+alt+shift+s', 'rocketbrain.desktop.projectStructureDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+alt+y', 'rocketbrain.desktop.homeReloadAllFromDisk', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['shift shift', 'rocketbrain.searchEverywhere', workspace],
   ['ctrl ctrl', 'rocketbrain.java.workbench.runAnything', javaWorkspace + ' && !inQuickInput && !inDebugMode'],
   ['ctrl ctrl', 'rocketbrain.sql.runAnything', databaseWorkspace + ' && !inDebugMode'],
@@ -125,10 +184,19 @@ const newBindings = [
   ['ctrl+shift+a', 'rocketbrain.findAction', workspace],
   ['ctrl+shift+f2', 'rocketbrain.desktop.stopBackgroundProcesses', workspace + ' && isWorkspaceTrusted'],
   ['ctrl+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', workspace, { tab: 'files' }],
-  ['ctrl+e', 'rocketbrain.recentFiles', workspace + ' && !inQuickInput'],
+  ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
+    ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
+  ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
+    ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
+  ['ctrl+e', 'rocketbrain.recentFiles', workspace +
+    ' && rocketbrain.workspaceMode == datagrip && !inQuickInput'],
+  ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
+    ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
+  ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
+    ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
-  ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput'],
+  ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],
   ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', javaWorkspace, { tab: 'symbols' }],
@@ -304,7 +372,6 @@ const newBindings = [
   ['alt+2', 'rocketbrain.bookmarks.view.focus', workspace + ' && !inQuickInput && rocketbrain.bookmarks.available && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
-  ['alt+2', 'rocketbrain.agentSessions.view.focus', workspace + ' && ' + databaseMode],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+5', 'workbench.view.debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
@@ -435,6 +502,21 @@ function expression(registry, parser, conditions) {
     const clipboardHistoryOverrides = new Set(['rocketbrain.editor.copyWithHistory',
       'rocketbrain.editor.cutWithHistory']);
     const javaCompletionOverride = 'rocketbrain.java.invokeBasicCompletion';
+    const projectTreeOverrides = new Set(['rocketbrain.project.openSelected',
+      'rocketbrain.project.openInRightSplit', 'rocketbrain.project.preview',
+      'rocketbrain.project.openSpecial', 'rocketbrain.project.openSpecialRight',
+      'rocketbrain.project.previewSpecial', 'rocketbrain.project.previousView',
+      'rocketbrain.project.nextView', 'rocketbrain.desktop.showProjectViewList',
+      'rocketbrain.project.newSpecial', 'rocketbrain.project.newItem',
+      'rocketbrain.project.renameSpecialConsole', 'rocketbrain.project.deleteSpecialConsole']);
+    const databaseAndProjectOverrides = new Set(['rocketbrain.java.gradle.unlinkProject',
+      'rocketbrain.db.explorer.drop', 'rocketbrain.db.explorer.removeSource',
+      'rocketbrain.db.explorer.openSelectedDefaultConsole', 'rocketbrain.db.explorer.diagram',
+      'rocketbrain.db.explorer.diagramPopup', 'rocketbrain.db.files.newConsole',
+      'rocketbrain.db.files.renameConsole', 'rocketbrain.db.files.duplicateConsole',
+      'rocketbrain.db.files.deleteConsole', 'rocketbrain.desktop.nextProjectWindow',
+      'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.desktop.dataSourcesDialog',
+      'rocketbrain.desktop.importDataSourceFromClipboard', 'rocketbrain.db.explorer.copyDataSource']);
     const completionAlias = ${parser}('ctrl+i');
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
@@ -452,7 +534,8 @@ function expression(registry, parser, conditions) {
       if (keybinding) desktopBindings.push({
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
-        weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ? 101 :
+        weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
+          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) ? 101 :
           command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }

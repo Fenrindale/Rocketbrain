@@ -564,7 +564,7 @@
       "source": {
         "entry": {
           "file": "src/extension.js",
-          "symbol": "registerTestResultsView"
+          "symbol": "registerIndependentJavaTools"
         },
         "surface": {
           "file": "src/java/test-results-vscode.js",

@@ -202,7 +202,9 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  const list=()=>[...records.values()].sort((a,b)=>a.profile.group.localeCompare(b.profile.group)||a.profile.name.localeCompare(b.profile.name)).map(dto);
  const usedNames=()=>new Set([...records.values()].map(record => profileNameKey(record.profile)));
  function requireClosedProfileConsoles(id) {
-  if(hasProfileConsole(id))throw fail('Close this profile’s dedicated SQL sessions before editing or removing it.');
+  if(hasProfileConsole(id))throw fail('Close this profile’s dedicated SQL sessions before editing or removing it. '+
+   'In Database Explorer, right-click the data source and choose Deactivate Data Source; or close its sessions in Services. '+
+   'Closing an SQL editor tab keeps its server session open.');
  }
  async function run(fn){trusted();if(busy)throw fail('Finish the current connection operation first.');busy=true;const ticket=revision,controller=new AbortController();controllers.add(controller);const operation=(async()=>{try{await runReady;return await fn(ticket,controller.signal);}catch(error){throw sanitized(error);}finally{busy=false;controllers.delete(controller);events.emit('change');}})();operations.add(operation);try{return await operation;}finally{operations.delete(operation);}}
  const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&

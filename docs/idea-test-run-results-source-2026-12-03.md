@@ -14,7 +14,7 @@ The runner still publishes the same native VS Code Testing API results and cover
 
 ## Application integration
 
-`src/extension.js` registers `registerTestResultsView(vscode, javaTesting)` immediately after `registerJavaTesting(...)` for the standalone app and disposes it with the extension. `package.json` contributes webview view ID `rocketbrain.java.testResults` in the Java Run panel and command `rocketbrain.java.testing.showResults`. The desktop Run button and View > Tool Windows > Run open the container; a test run can select its result tab.
+`src/extension.js` calls `registerIndependentJavaTools(...)` for the standalone app. That module registers Java testing and then calls `registerTestResultsView(vscode, testing)`; both registrations are disposed with the extension. `package.json` contributes webview view ID `rocketbrain.java.testResults` in the Java Run panel and command `rocketbrain.java.testing.showResults`. The desktop Run button and View > Tool Windows > Run open the container; a test run can select its result tab.
 
 ## Limits and validation
 

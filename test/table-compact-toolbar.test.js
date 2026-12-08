@@ -91,6 +91,33 @@ test('central table uses one action row and one filter row while keeping every t
     assert.ok(layout.filter.height <= 34, `Filter row is ${layout.filter.height}px`);
     assert.ok(Math.abs(layout.grid.top - layout.filter.bottom) <= 1,
       `Extra rows separate filter and grid: ${layout.grid.top - layout.filter.bottom}px`);
+    await page.setViewportSize({ width: 920, height: 800 });
+    const wide = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      return {
+        toolbar: rect('#result-toolbar').toJSON(),
+        filter: rect('#browse-query-bar').toJSON(),
+        order: rect('#browse-query-bar label[for="browse-order"]').toJSON(),
+        reload: rect('[data-command="reload"]').toJSON(),
+        transaction: rect('#transaction-mode').toJSON(),
+        ddl: rect('#table-toolbar-ddl').toJSON(),
+        sql: rect('[data-command="show-result-sql"]').toJSON(),
+        export: rect('[data-command="export"]').toJSON(),
+        headerRow: rect('#grid thead tr').toJSON(),
+        firstRow: rect('#grid tbody tr').toJSON()
+      };
+    });
+    assert.ok(wide.reload.right < wide.transaction.left && wide.transaction.right < wide.ddl.left,
+      'table actions precede Tx and DDL on a full result surface');
+    assert.ok(wide.ddl.right < wide.sql.left && wide.sql.right < wide.export.left,
+      'SQL and export stay in the trailing toolbar group');
+    assert.ok(wide.toolbar.right - wide.export.right < 70,
+      'export stays beside the right edge instead of the editing actions');
+    assert.ok(wide.order.left > wide.filter.left + wide.filter.width * 0.4 &&
+      wide.order.left < wide.filter.left + wide.filter.width * 0.6,
+    'ORDER BY begins near the middle of the filter row');
+    assert.ok(wide.headerRow.height <= 29 && wide.firstRow.height <= 29,
+      'table header and rows match the compact DataGrip grid density');
     assert.equal(await page.locator('#transaction-mode-label').isVisible(), true);
     assert.equal(await page.locator('#transaction-mode').inputValue(), 'auto');
     assert.equal(await page.locator('#transaction-mode').isDisabled(), true);
@@ -138,6 +165,34 @@ test('central table uses one action row and one filter row while keeping every t
     assert.equal(await page.locator('#result-layout').isVisible(), true);
     assert.equal(await page.getByRole('button', { name: 'Enable Editing' }).isVisible(), true);
     assert.equal(await page.getByRole('combobox', { name: 'WHERE history' }).isVisible(), true);
+    assert.equal(await page.locator('.table-compact-views').isVisible(), false);
+    assert.equal(await page.locator('#table-more-view-actions').isVisible(), true);
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-find"]').click();
+    assert.equal(await page.locator('#result-find').isVisible(), true);
+    await page.locator('#result-find-close').click();
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-local-filter"]').click();
+    assert.equal(await page.locator('#table-toolbar-local-filter').getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-record"]').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#result-record-panel').isVisible(), true);
+    const narrowRecord = await page.locator('#result-record-panel').boundingBox();
+    assert.ok(narrowRecord && narrowRecord.x >= 0 && narrowRecord.x + narrowRecord.width <= 320);
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-record"]').click();
+    assert.equal(await page.locator('#result-record-panel').isVisible(), false);
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    assert.equal(await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-geo"]').isDisabled(), true);
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-chart"]').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#result-chart-panel').isVisible(), true);
+    const narrowChart = await page.locator('#result-chart-panel').boundingBox();
+    assert.ok(narrowChart && narrowChart.x >= 0 && narrowChart.x + narrowChart.width <= 320);
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-chart"]').click();
+    assert.equal(await page.locator('#result-chart-panel').isVisible(), false);
+    await page.getByRole('button', { name: 'More table actions' }).click();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#table-toolbar-more').isVisible(), false);
     assert.equal(await page.getByRole('button', { name: 'More table actions' }).getAttribute('aria-expanded'), 'false');

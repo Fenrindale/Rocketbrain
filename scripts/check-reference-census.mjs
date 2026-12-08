@@ -3,7 +3,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkDatagrip75FlowMap } from './build-datagrip-75-flow-map-158.mjs';
+import { checkDatagrip35AcceptanceBacklog } from './build-datagrip-35-acceptance-backlog-158.mjs';
 import { checkIdea124FlowMap } from './build-idea-124-flow-map-151.mjs';
+import { checkIdea124AcceptanceContracts } from './build-idea-124-acceptance-contracts-152.mjs';
+import './check-idea-124-source-coverage-152.mjs';
+import './build-datagrip-35-source-audit-153.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = name => JSON.parse(readFileSync(path.join(root, 'docs', name), 'utf8'));
@@ -114,6 +118,7 @@ sameIds(currentTopics.topics.map(row => row.url), currentBodyCoverage,
   'IntelliJ 2026.3 current topic body-record coverage');
 assert.equal(datagripTopics.rows.length, 557);
 checkDatagrip75FlowMap();
+checkDatagrip35AcceptanceBacklog();
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
 assert.equal(datagripTopics.counts.officialBodyChecked + datagripTopics.counts.officialLeadOnlyChecked + datagripTopics.counts.titleOnly, datagripTopics.rows.length);
@@ -134,6 +139,7 @@ assert.equal(vendors.filter(row => row.supportTier === 'complete').length, 29);
 assert.equal(vendors.filter(row => row.supportTier === 'basic').length, 22);
 assert.equal(ideaGaps.deduplication.candidateRecords, ideaGaps.candidates.length);
 checkIdea124FlowMap();
+checkIdea124AcceptanceContracts();
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements > 0);
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements <= ideaGaps.candidates.length);
 const ideaSourceUrls = new Set(ideaTopics.entries.map(row => row.url));

@@ -5,6 +5,8 @@ test('catalog-backed paging appends primary key tiebreakers and binds exact type
  const plan=browseQuery(definition,{page:2,pageSize:25,sort:[{column:'label',direction:'desc'},{column:'amount',direction:'asc'}],filters:[{column:'id',operator:'gte',value:{kind:'value',text:'9007199254740993'}},{column:'amount',operator:'lte',value:{kind:'value',text:'1234567890123456.12345678'}}]},'app');
  assert.match(plan.sql,/FROM `app`.`odd``table`/);assert.match(plan.sql,/WHERE `id` >= \? AND `amount` <= \?/);assert.match(plan.sql,/ORDER BY `label` DESC,`amount` ASC,`id` ASC LIMIT 26 OFFSET 50$/);
  assert.deepEqual(plan.parameters,['9007199254740993','1234567890123456.12345678']);assert.equal(plan.pageable,true);assert.match(plan.consistency,/Concurrent/);assert.equal(plan.query.sort.length,2);
+ assert.equal(plan.countSql,'SELECT COUNT(*) FROM `app`.`odd``table` WHERE `id` >= ? AND `amount` <= ?');
+ assert.deepEqual(plan.countParameters,plan.parameters);
 });
 test('literal text filters escape LIKE wildcards independently of backslash mode and support explicit NULL',()=>{
  const hostile="x%_=\\'; DROP TABLE t; --";
@@ -27,7 +29,11 @@ test('nested OR and AND preserve precedence and exact parameter order across typ
  assert.throws(()=>browseQuery(definition,{filters:[{logic:'or',filters:Array(11).fill(match)},{logic:'and',filters:Array(10).fill(match)}]},'app'),/20 conditions/);
 });
 test('browse options reject injected identifiers, raw SQL, duplicate sort, invalid types, oversized filters and unstable pages',()=>{
- const bad=[{sort:[{column:'label;DROP TABLE t',direction:'asc'}]},{sort:[{column:'id',direction:'ASC'}]},{sort:[{column:'id',direction:'asc'},{column:'id',direction:'desc'}]},{where:'1=1'},{page:-1},{page:2001},{pageSize:501},{filters:[{column:'missing',operator:'eq',value:'x'}]},{filters:[{column:'id',operator:'contains',value:'3'}]},{filters:[{column:'id',operator:'eq',value:'18446744073709551616'}]},{filters:[{column:'amount',operator:'eq',value:'0.000000001'}]},{filters:[{column:'label',operator:'eq',value:'x'.repeat(8193)}]},{filters:[{column:'payload',operator:'eq',value:'0xff'}]},{filters:[{column:'json',operator:'eq',value:'{}'}]}];
+ const bad=[{sort:[{column:'label;DROP TABLE t',direction:'asc'}]},{sort:[{column:'id',direction:'ASC'}]},{sort:[{column:'id',direction:'asc'},{column:'id',direction:'desc'}]},{where:'1=1'},{page:-1},{page:2001},{pageSize:1001},{filters:[{column:'missing',operator:'eq',value:'x'}]},{filters:[{column:'id',operator:'contains',value:'3'}]},{filters:[{column:'id',operator:'eq',value:'18446744073709551616'}]},{filters:[{column:'amount',operator:'eq',value:'0.000000001'}]},{filters:[{column:'label',operator:'eq',value:'x'.repeat(8193)}]},{filters:[{column:'payload',operator:'eq',value:'0xff'}]},{filters:[{column:'json',operator:'eq',value:'{}'}]}];
+ assert.equal(browseQuery(definition,{pageSize:1000},'app').pageSize,1000);
+ assert.equal(browseQuery(definition,{pageSize:1250,all:true},'app').query.all,true);
+ assert.throws(()=>browseQuery(definition,{pageSize:5000,all:true},'app'),/4,999/);
+ assert.throws(()=>browseQuery(definition,{page:1,pageSize:1250,all:true},'app'),/first row/);
  for(const input of bad)assert.throws(()=>browseQuery(definition,input,'app'));
  const noPk={...definition,columns:definition.columns.map(c=>({...c,primaryKey:false}))};assert.throws(()=>browseQuery(noPk,{page:1},'app'),/primary key/);assert.equal(browseQuery(noPk,{},'app').pageable,false);
 });
@@ -50,7 +56,7 @@ test('new table previews use the configured Data Editor page size while existing
  assert.equal(editor.contexts.get(1).query.pageSize,50,'an existing table retains its query size');
  configured=999;
  await editor.open({table:'three',sessionId:'console',sql:'SELECT * FROM three'});
- assert.equal(calls.at(-1).pageSize,200,'invalid external configuration falls back to the documented default');
+ assert.equal(calls.at(-1).pageSize,500,'invalid external configuration falls back to the documented default');
 });
 function fakeHost(){
  const state={readOnly:true,inTransaction:false,transactionState:'idle',connected:true};let calls=0;const browseLog=[];

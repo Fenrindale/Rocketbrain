@@ -26,6 +26,8 @@ function fakeServer(behaviors = []) {
         if (response.error) { q.emit('error', response.error); return; }
         if (/^(INSERT|UPDATE|DELETE|REPLACE)/i.test(request.sql) && !(c.status & 2)) c.status |= 1;
         if (/^(ALTER|CREATE TABLE|DROP TABLE|TRUNCATE)/i.test(request.sql)) c.status &= ~1;
+        const rawIsolation = /^SET SESSION TRANSACTION ISOLATION LEVEL (.+)$/i.exec(request.sql);
+        if (rawIsolation) c.isolation = rawIsolation[1].replaceAll(' ', '-');
         if (response.header || /^(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|SET)/i.test(request.sql)) {
           q.emit('fields', undefined);
           q.emit('result', { affectedRows: 1, warningStatus: 0, serverStatus: c.status, ...(response.header || {}) });
@@ -68,6 +70,154 @@ async function until(predicate) {
   for (let i = 0; i < 100; i++) { if (predicate()) return; await new Promise(resolve => setImmediate(resolve)); }
   assert.fail('Expected asynchronous operation did not start');
 }
+
+test('a pinned console changes only its reviewed schema and reconnect restores the configured database', async () => {
+  const visibleSchemas = new Set([config.database, 'information_schema', 'analytics']);
+  const behavior = {
+    resolve(sql, values, connection) {
+      if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+        return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+          rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+      }
+      if (sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+        const ordered = [...visibleSchemas].sort((left, right) =>
+          Buffer.compare(Buffer.from(left), Buffer.from(right)));
+        return { columns: ['SCHEMA_NAME'], rows: ordered
+          .filter(name => sql.includes(' ORDER BY ') ? !values?.length ||
+            Buffer.compare(Buffer.from(name), Buffer.from(values[0])) > 0 : values?.[0] === name)
+          .slice(0, sql.includes(' ORDER BY ') ? 251 : 2).map(name => [name]) };
+      }
+      if (sql === 'SELECT DATABASE()') {
+        return { columns: ['DATABASE()'], rows: [[connection.database ?? config.database]] };
+      }
+      return {};
+    },
+    controlError(sql, connection) {
+      if (sql.startsWith('USE ')) connection.database = sql.slice(5, -1).replaceAll('``', '`');
+    }
+  };
+  const server = fakeServer(Array(5).fill(behavior));
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const initial = await service.inspectConsoleSchemas('schema-console');
+    assert.equal(initial.database, config.database);
+    assert.deepEqual(initial.available, ['analytics', config.database, 'information_schema']);
+    await assert.rejects(service.setConsoleSchema('unknown', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /no longer available/);
+    await service.begin({ sessionId: 'schema-console' });
+    await assert.rejects(service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /Commit or roll back/);
+    await service.rollback({ sessionId: 'schema-console' });
+    const changed = await service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database });
+    assert.equal(changed.database, 'information_schema');
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [['information_schema']]);
+    await assert.rejects(service.setConsoleSchema(config.database, {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /SQL console changed/);
+    const information = await service.inspectConsoleSchemas('schema-console');
+    const restored = await service.setConsoleSchema(config.database, {
+      sessionId: 'schema-console', expectedConnectionId: information.connectionId,
+      expectedDatabase: information.database });
+    assert.equal(restored.database, config.database);
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [[config.database]]);
+    const auxiliary = await service.inspectConsoleSchemas('schema-console');
+    const auxiliaryState = await service.setConsoleSchema('analytics', {
+      sessionId: 'schema-console', expectedConnectionId: auxiliary.connectionId,
+      expectedDatabase: auxiliary.database });
+    assert.equal(auxiliaryState.database, 'analytics');
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [['analytics']]);
+    visibleSchemas.delete('information_schema');
+    const staleVisibility = await service.inspectConsoleSchemas('schema-console');
+    assert.ok(!staleVisibility.available.includes('information_schema'));
+    await assert.rejects(service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: staleVisibility.connectionId,
+      expectedDatabase: staleVisibility.database }), /no longer available/);
+    assert.equal(service.getSessionState('schema-console').database, 'analytics');
+    const reopened = await service.reconnect('schema-console');
+    assert.equal(reopened.database, config.database);
+    assert.notEqual(reopened.connectionId, initial.connectionId);
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [[config.database]]);
+  });
+});
+
+test('the SQL console selector pages visible schemas on its pinned connection', async () => {
+  const names = [config.database, ...Array.from({ length: 260 }, (_, index) =>
+    'rb_schema_' + String(index).padStart(3, '0'))].sort((left, right) =>
+    Buffer.compare(Buffer.from(left), Buffer.from(right)));
+  const server = fakeServer([{ resolve(sql, values, connection) {
+    if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+    }
+    if (sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+      const matching = sql.includes(' ORDER BY ')
+        ? names.filter(name => !values?.length ||
+          Buffer.compare(Buffer.from(name), Buffer.from(values[0])) > 0).slice(0, 251)
+        : names.filter(name => name === values?.[0]).slice(0, 2);
+      return { columns: ['SCHEMA_NAME'], rows: matching.map(name => [name]) };
+    }
+    return {};
+  }, controlError(sql, connection) {
+    if (sql.startsWith('USE ')) connection.database = sql.slice(5, -1).replaceAll('``', '`');
+  } }]);
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const observed = await service.inspectConsoleSchemas('schema-console');
+    assert.deepEqual(observed.available, names);
+    assert.equal(server.connections.length, 1, 'schema names must be read on the pinned console connection');
+    assert.equal(server.connections[0].calls.filter(call =>
+      call.sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA') &&
+      call.sql.includes(' ORDER BY ')).length, 2);
+    await assert.rejects(service.setConsoleSchema(names.at(-1), {
+      sessionId: 'schema-console', expectedConnectionId: observed.connectionId,
+      expectedDatabase: observed.database, beforeChange() { throw Error('stale menu'); }
+    }), /stale menu/);
+    assert.ok(!server.connections[0].calls.some(call => call.sql.startsWith('USE ')));
+    const changed = await service.setConsoleSchema(names.at(-1), {
+      sessionId: 'schema-console', expectedConnectionId: observed.connectionId,
+      expectedDatabase: observed.database
+    });
+    assert.equal(changed.database, names.at(-1));
+  });
+});
+
+test('an untracked server schema change closes the console and invalidates its schema revision', async () => {
+  const server = fakeServer(Array(2).fill({ resolve(sql, _values, connection) {
+    if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+    }
+    return {};
+  } }));
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const before = service.getSessionState('schema-console');
+    await service.query('SELECT 1', { sessionId: 'schema-console' });
+    // Model a user statement that changed DATABASE() outside the reviewed selector.
+    server.connections[0].database = 'other_schema';
+    await assert.rejects(service.observeSqlReferenceContext('schema-console'),
+      /schema outside the schema selector.*Reconnect/);
+    const after = service.getSessionState('schema-console');
+    assert.equal(after.connected, false);
+    assert.equal(after.needsReconnect, true);
+    assert.equal(after.connectionId, null);
+    assert.ok(after.schemaRevision > before.schemaRevision);
+    assert.equal(server.connections[0].destroyed, true);
+    await assert.rejects(service.query('SELECT 2', { sessionId: 'schema-console' }), /Reconnect/);
+    const restored = await service.reconnect('schema-console');
+    assert.equal(restored.connected, true);
+    assert.equal(restored.database, config.database);
+    assert.ok(restored.schemaRevision > after.schemaRevision);
+  });
+});
 
 test('Create Database, Schema, and View use one guarded DDL and verify the server object', async () => {
   for (const kind of ['database', 'schema', 'view']) {
@@ -197,6 +347,46 @@ test('constructor and invalid requests remain offline; TLS verification and para
   });
   assert.throws(() => new MysqlService({ ...config, ssl: { rejectUnauthorized: false } }), /verification/);
 });
+test('reviewed parameter query reobserves SQL mode and connection before allowing quoted backslashes', async () => {
+  const sql = "SELECT 'a\\'b', ?;";
+  const server = fakeServer([{ resolve(statement, _values, connection) {
+    if (statement === 'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()') {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [[connection.sqlMode ?? '', '8.4.13', config.database,
+          connection.serverConnectionId ?? connection.threadId]] };
+    }
+    return { columns: ['result'], rows: [['accepted']] };
+  } }]);
+  await withService(server, async service => {
+    const { connectionId } = await service.openSession('default');
+    const userCalls = () => server.connections[0].calls.filter(call => call.sql === sql).length;
+    await assert.rejects(service.query(sql, { values: ['probe'] }), /ambiguous backslash escapes/);
+    assert.equal(userCalls(), 0);
+
+    const result = await service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId });
+    assert.deepEqual(result.rows, [['accepted']]);
+    assert.equal(userCalls(), 1);
+    await assert.rejects(service.query('SELECT 1; DELETE FROM t',
+      { expectedSqlMode: [], expectedConnectionId: connectionId }), { code: 'ROCKETBRAIN_READ_ONLY' });
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 1; DELETE FROM t'), false);
+
+    server.connections[0].sqlMode = 'ANSI_QUOTES';
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    assert.equal(userCalls(), 1);
+
+    server.connections[0].sqlMode = '';
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId + 1 }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    server.connections[0].serverConnectionId = connectionId + 1;
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [], expectedConnectionId: connectionId }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+    assert.equal(userCalls(), 1);
+
+    await assert.rejects(service.query(sql, { values: ['probe'], expectedSqlMode: [] }),
+      { code: 'ROCKETBRAIN_SCRIPT_CONTEXT' });
+  });
+});
 test('one console reuses its pinned connection and reads actual status after each SELECT', async () => {
   const server = fakeServer([{ columns: ['same', 'same'], rows: [[1, null]] }]);
   await withService(server, async service => {
@@ -247,6 +437,39 @@ test('metadata has its own connection and a stale selected transaction cannot co
     assert.equal(server.connections.flatMap(connection => connection.calls)
       .filter(call => call.sql === 'COMMIT').length, commitCount);
     await service.rollback({ sessionId: 'chosen', expectedConnectionId: after.connectionId });
+  });
+});
+
+test('queued autocommit change checks the connection and binding immediately before SET', async () => {
+  const server = fakeServer();
+  await withService(server, async service => {
+    await service.openSession('managed');
+    const original = service.getSessionState('managed');
+    const reconnecting = service.reconnect('managed');
+    const stale = service.setAutocommit(false, {
+      sessionId: 'managed', expectedConnectionId: original.connectionId
+    });
+    await reconnecting;
+    await assert.rejects(stale, /reconnected/);
+    const replacement = service.getSessionState('managed');
+    assert.notEqual(replacement.connectionId, original.connectionId);
+    assert.equal(replacement.autocommit, true);
+    assert.equal(server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'SET SESSION autocommit = 0').length, 0);
+
+    let bindingCurrent = true;
+    const invalidated = service.setAutocommit(false, {
+      sessionId: 'managed', expectedConnectionId: replacement.connectionId,
+      beforeChange() { if (!bindingCurrent) throw Error('The editor binding changed.'); }
+    });
+    bindingCurrent = false;
+    await assert.rejects(invalidated, /binding changed/);
+    assert.equal(service.getSessionState('managed').autocommit, true);
+    assert.equal(server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'SET SESSION autocommit = 0').length, 0);
+
+    assert.equal((await service.setAutocommit(false, { sessionId: 'managed' })).autocommit, false,
+      'existing callers without optimistic guards still work');
   });
 });
 
@@ -315,6 +538,7 @@ test('transaction isolation is verified for a single console and rejects active 
     await service.openSession('b');
     const observed = await service.getTransactionIsolation({ sessionId: 'a' });
     assert.equal(observed.transactionIsolation, 'REPEATABLE READ');
+    assert.equal(observed.transactionIsolationSelection, 'database-default');
     await service.begin({ sessionId: 'a' });
     await assert.rejects(service.setTransactionIsolation('SERIALIZABLE', { sessionId: 'a' }), /active or uncertain/);
     assert.equal(service.getSessionState('a').inTransaction, true);
@@ -324,13 +548,54 @@ test('transaction isolation is verified for a single console and rejects active 
       sessionId: 'a', expectedConnectionId: observed.connectionId, expectedIsolation: observed.transactionIsolation
     });
     assert.equal(updated.transactionIsolation, 'SERIALIZABLE');
+    assert.equal(updated.transactionIsolationSelection, 'explicit');
     assert.equal(updated.connectionId, observed.connectionId);
     assert.equal((await service.getTransactionIsolation({ sessionId: 'b' })).transactionIsolation, 'REPEATABLE READ');
     await assert.rejects(service.setTransactionIsolation('READ COMMITTED', { sessionId: 'a', expectedIsolation: observed.transactionIsolation }), /changed after the picker/);
     await service.reconnect('a');
     assert.equal(service.getSessionState('a').transactionIsolation, null);
+    assert.equal(service.getSessionState('a').transactionIsolationSelection, 'database-default');
     await assert.rejects(service.setTransactionIsolation('READ COMMITTED', { sessionId: 'a', expectedConnectionId: observed.connectionId }), /reconnected/);
     assert.equal((await service.getTransactionIsolation({ sessionId: 'a' })).transactionIsolation, 'REPEATABLE READ');
+    const sameEffective = await service.setTransactionIsolation('REPEATABLE READ', { sessionId: 'a' });
+    assert.equal(sameEffective.transactionIsolationSelection, 'explicit',
+      'an explicit selection remains explicit even when it matches the server default');
+    const restoredDefault = await service.setTransactionIsolation('REPEATABLE READ',
+      { sessionId: 'a', selection: 'database-default' });
+    assert.equal(restoredDefault.transactionIsolationSelection, 'database-default');
+    server.connections.at(-1).isolation = 'READ-COMMITTED';
+    const externalChange = await service.getTransactionIsolation({ sessionId: 'a' });
+    assert.equal(externalChange.transactionIsolation, 'READ COMMITTED');
+    assert.equal(externalChange.transactionIsolationSelection, 'unknown',
+      'an outside server change must not remain labelled as a default choice');
+  });
+});
+test('raw session isolation SET before the first observation cannot masquerade as Database Default', async () => {
+  const isolation = (sql, values, connection) => sql.startsWith('SHOW SESSION VARIABLES WHERE Variable_name')
+    ? { columns: ['Variable_name', 'Value'], rows: [['transaction_isolation', connection.isolation]] } : undefined;
+  const server = fakeServer([{ resolve: isolation }, { resolve: isolation }, { resolve: isolation }]);
+  await withService(server, async service => {
+    for (const id of ['untouched', 'control', 'stream']) await service.openSession(id);
+    const untouched = service._session('untouched');
+    await service._executeStream(untouched, 'SET @example = 1', [], { maxRows: 1, timeoutMs: 5000 }, false);
+    assert.equal((await service.getTransactionIsolation({ sessionId: 'untouched' }))
+      .transactionIsolationSelection, 'database-default');
+
+    const controlled = service._session('control');
+    await service._control(controlled, 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    const afterControl = await service.getTransactionIsolation({ sessionId: 'control' });
+    assert.equal(afterControl.transactionIsolation, 'READ COMMITTED');
+    assert.equal(afterControl.transactionIsolationSelection, 'unknown');
+
+    const streamed = service._session('stream');
+    await service._executeStream(streamed, 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED', [],
+      { maxRows: 1, timeoutMs: 5000 }, false, { category: 'script', operation: 'SET' });
+    const afterStream = await service.getTransactionIsolation({ sessionId: 'stream' });
+    assert.equal(afterStream.transactionIsolation, 'READ COMMITTED');
+    assert.equal(afterStream.transactionIsolationSelection, 'unknown');
+    assert.equal((await service.setTransactionIsolation('SERIALIZABLE', { sessionId: 'stream' }))
+      .transactionIsolationSelection, 'explicit');
+    assert.equal((await service.reconnect('stream')).transactionIsolationSelection, 'database-default');
   });
 });
 test('bound values use binary execute, duplicate columns and precision-safe cells survive, DML reports affected rows', async () => {

@@ -100,3 +100,25 @@ test('Windows rename lock falls back to a complete published copy', async t => {
   assert.equal(fs.readFileSync(path.join(destination, COMPLETE_FILE), 'utf8'), 'complete\n');
   assert.equal(fs.readdirSync(root).some(name => name.endsWith('.partial')), false);
 });
+
+test('Java engine archive extracts under a Unicode Windows user path', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-java-unicode-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const deepProfile = Array.from({ length: 7 }, (_, index) =>
+    `profile-part-${index}-${'x'.repeat(18)}`);
+  const destination = path.join(root, '사용자-路径', ...deepProfile, 'java-engine');
+  if (process.platform === 'win32') {
+    assert.ok(destination.length > 260, 'the staging path must exceed legacy MAX_PATH');
+  }
+  fs.mkdirSync(source);
+  fs.writeFileSync(path.join(source, 'release'), 'JAVA_VERSION="25"\n');
+  const archive = path.join(root, 'runtime.tar');
+  const tar = spawnSync('tar', ['-cf', archive, '.'], {
+    cwd: source, encoding: 'utf8', windowsHide: true
+  });
+  assert.equal(tar.status, 0, tar.stderr);
+  await extract(archive, destination);
+  assert.equal(fs.readFileSync(path.join(destination, 'release'), 'utf8'), 'JAVA_VERSION="25"\n');
+  assert.equal(fs.readFileSync(path.join(destination, COMPLETE_FILE), 'utf8'), 'complete\n');
+});

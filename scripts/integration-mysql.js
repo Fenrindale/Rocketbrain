@@ -12,6 +12,7 @@ const seed = require('../test/integration/fixture-sql');
 const ROOT = path.join(WORKSPACE, 'research', 'implementation', 'db-instances');
 const MARKER = 'RocketbrainDisposableOracleMysqlFixture-v1';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isChildRunning = child => Boolean(child && child.exitCode === null && child.signalCode === null);
 async function waitForExit(exitPromise, milliseconds) {
   let timer;
   try { await Promise.race([exitPromise, new Promise(resolve => { timer = setTimeout(resolve, milliseconds); })]); }
@@ -63,11 +64,11 @@ async function startMysqlFixture({tls,namedPipe=false,eventScheduler=false,mysql
   const config = { host: '127.0.0.1', port: await port(), user: 'rb_fixture', password, database: 'rocketbrain_fixture' };
   const adminConfig = { host: config.host, port: config.port, user: 'rb_fixture_admin', password: adminPassword };
   let child, exitPromise, logFd, stopping;
-  async function withAdmin(callback){if(typeof callback!=='function'||!child||child.exitCode!==null||stopping)throw Error('Use the live owned fixture admin callback before shutdown.');const connection=await mysql.createConnection(adminConfig);try{const [rows]=await connection.query('SELECT @@datadir AS datadir');if((await fsp.realpath(rows[0].datadir)).toLowerCase()!==(await fsp.realpath(datadir)).toLowerCase())throw Error('Fixture admin datadir ownership mismatch.');return await callback(connection);}finally{await connection.end();}}
+  async function withAdmin(callback){if(typeof callback!=='function'||!isChildRunning(child)||stopping)throw Error('Use the live owned fixture admin callback before shutdown.');const connection=await mysql.createConnection(adminConfig);try{const [rows]=await connection.query('SELECT @@datadir AS datadir');if((await fsp.realpath(rows[0].datadir)).toLowerCase()!==(await fsp.realpath(datadir)).toLowerCase())throw Error('Fixture admin datadir ownership mismatch.');return await callback(connection);}finally{await connection.end();}}
   async function stop({ remove = true } = {}) {
     if (stopping) return stopping;
     stopping = (async () => {
-      if (child && child.exitCode === null) {
+      if (isChildRunning(child)) {
         try {
           const connection = await mysql.createConnection({ ...adminConfig, connectTimeout: 1000 });
           const [rows] = await connection.query('SELECT @@datadir AS datadir');
@@ -76,8 +77,8 @@ async function startMysqlFixture({tls,namedPipe=false,eventScheduler=false,mysql
           connection.destroy();
         } catch { child.kill(); }
         await waitForExit(exitPromise, 8000);
-        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 3000); }
-        if (child.exitCode === null) throw new Error('Fixture MySQL did not exit; preserving its files.');
+        if (isChildRunning(child)) { child.kill(); await waitForExit(exitPromise, 3000); }
+        if (isChildRunning(child)) throw new Error('Fixture MySQL did not exit; preserving its files.');
       }
       if (logFd !== undefined) { fs.closeSync(logFd); logFd = undefined; }
       if (aliasCreated) {
@@ -110,7 +111,7 @@ async function startMysqlFixture({tls,namedPipe=false,eventScheduler=false,mysql
     let admin;
     const deadline = Date.now() + 45000;
     while (!admin && Date.now() < deadline) {
-      if (child.exitCode !== null) throw new Error('Disposable MySQL exited before readiness. Inspect its workspace log.');
+      if (!isChildRunning(child)) throw new Error('Disposable MySQL exited before readiness. Inspect its workspace log.');
       try { admin = await mysql.createConnection({ ...adminConfig, connectTimeout: 700, multipleStatements: true }); } catch { await pause(150); }
     }
     if (!admin) throw new Error('Disposable MySQL did not become ready.');
@@ -177,4 +178,4 @@ async function main() {
   } finally { await fixture.stop(); }
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { startMysqlFixture };
+module.exports = { startMysqlFixture, isChildRunning };

@@ -127,15 +127,17 @@ async function host(t, projectWindowOptions = {}) {
       } }
   };
   const project = new ProjectTree(vscode);
-  const activeItems = new EventEmitter(), visibility = new EventEmitter();
+  const activeItems = new EventEmitter(), treeSelection = new EventEmitter(), visibility = new EventEmitter();
   const projectView = { visible: true, activeItem: undefined, reveals: [],
-    onDidChangeActiveItem: activeItems.event, onDidChangeVisibility: visibility.event,
+    onDidChangeActiveItem: activeItems.event, onDidChangeSelection: treeSelection.event,
+    onDidChangeVisibility: visibility.event,
     async reveal(item, options) { this.reveals.push({ item, options }); } };
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView, ...projectWindowOptions });
   return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks,
-    opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
+    opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, treeSelection,
+    visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
 }
 
@@ -545,6 +547,24 @@ test('Library Contents expands imported class directories and refreshes changed 
   assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['first']);
   await writeStoredJar(jar, ['second/Two.class', 'second/Three.class']);
   assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['second']);
+});
+
+test('Project Enter opens the selected file through the stable TreeView selection API', async t => {
+  const h = await host(t);
+  const file = await h.project.findFile(uri(h.file));
+  h.projectView.activeItem = undefined;
+  h.projectView.selection = [file];
+  await h.treeSelection.fire({ selection: [file] });
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), true);
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.equal(h.opened.length, 0, 'a single tree click selects without opening the file');
+  await h.commands.get(COMMANDS.open)();
+  assert.equal(h.opened.length, 1, h.errors.join('; '));
+  assert.equal(h.opened[0].document.uri.fsPath, h.file);
+  assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
+  h.projectView.selection = [];
+  await h.treeSelection.fire({ selection: [] });
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
 });
 
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {

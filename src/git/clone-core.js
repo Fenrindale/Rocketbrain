@@ -6,6 +6,8 @@ const { gitInvocation } = require('./git-executable');
 const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
+const COUNTED_GIT_CONFIG = /^GIT_CONFIG_(?:COUNT|(?:KEY|VALUE)_\d+)$/i;
+
 const providers = new Set(['url', 'github', 'githubEnterprise', 'gitlab']);
 const validationMessages = new Set([
   'Choose a repository source.',
@@ -107,12 +109,57 @@ function progressFromLine(line) {
   return { phase, percent };
 }
 
+function unclassifiedGitDetail(line) {
+  if (/GIT_CONFIG_(?:COUNT|KEY|VALUE)|missing config (?:key|value)/i.test(line)) return 'git-config-environment';
+  if (/bad config(?:uration)? line|error parsing config|config file.*(?:invalid|error)/i.test(line)) return 'git-config-file';
+  if (/key does not contain a section|invalid config key/i.test(line)) return 'git-config-key';
+  if (/credential[- ]manager|credential helper|askpass/i.test(line)) return 'credential-helper';
+  if (/unable to checkout working tree|cannot create directory|could not create (?:leading directories|work tree dir)|cannot mkdir|filename too long|invalid path|Permission denied|Access is denied/i.test(line)) {
+    return 'checkout-path';
+  }
+  if (/unknown option|invalid option|usage:\s*git clone/i.test(line)) return 'git-command';
+  if (/fatal:\s*remote error|upload-pack|remote:\s*(?:error|fatal)/i.test(line)) return 'remote-server';
+  return undefined;
+}
+
+function summarizeGitConfigEnvironment(env) {
+  const raw = env.GIT_CONFIG_COUNT;
+  const count = raw === undefined ? 0 : /^\d{1,3}$/.test(String(raw)) && Number(raw) <= 100
+    ? Number(raw) : -1;
+  const keys = Object.keys(env).filter(key => /^GIT_CONFIG_KEY_\d+$/.test(key));
+  const values = Object.keys(env).filter(key => /^GIT_CONFIG_VALUE_\d+$/.test(key));
+  let complete = count >= 0 && keys.length === count && values.length === count;
+  if (complete) {
+    for (let index = 0; index < count; index++) {
+      if (!Object.hasOwn(env, `GIT_CONFIG_KEY_${index}`) ||
+          !Object.hasOwn(env, `GIT_CONFIG_VALUE_${index}`)) { complete = false; break; }
+    }
+  }
+  return { count, complete };
+}
+
+function prepareGitConfigEnvironment(env) {
+  const prepared = { ...env };
+  if (summarizeGitConfigEnvironment(prepared).complete) return prepared;
+  // Code OSS can pass along a partial counted Git config bundle. Git treats a
+  // missing KEY/VALUE entry as a fatal error before it reaches the remote.
+  // Remove only that invalid counted bundle. Global/system config paths and
+  // the user's credential helper remain available to Git.
+  for (const key of Object.keys(prepared)) {
+    if (COUNTED_GIT_CONFIG.test(key)) delete prepared[key];
+  }
+  return prepared;
+}
+
 function gitFailure(flags, code) {
   const exitCode = Number.isInteger(code) && code >= 0 && code <= 255 ? code : undefined;
   const category = flags.sso ? 'sso-authorization' : flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
     flags.certificate ? 'certificate' : flags.notFound ? 'repository-access' :
     flags.network ? 'transport' : 'unknown';
-  const diagnostic = { phase: 'git-clone', category, ...(exitCode === undefined ? {} : { exitCode }) };
+  const diagnostic = { phase: 'git-clone', category, ...(exitCode === undefined ? {} : { exitCode }),
+    ...(category === 'unknown' && flags.unknownDetail ? { detail: flags.unknownDetail } : {}),
+    ...(category === 'unknown' && flags.unknownDetail?.startsWith('git-config-') && flags.gitConfigEnvironment
+      ? { gitConfigEnvironment: flags.gitConfigEnvironment } : {}) };
   const details = {
     authentication: ['authentication-failed', 'Repository authentication failed. Sign in to the selected account or check its token and repository permission.'],
     'sso-authorization': ['sso-authorization-required',
@@ -202,23 +249,35 @@ async function runGitClone(request, options = {}) {
       'clone', '--progress',
       ...(input.recurseSubmodules ? ['--recurse-submodules'] : []),
       ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, git.convertPath(staging)];
+    const inheritedEnv = { ...process.env };
+    if (Object.keys(options.env || {}).some(key => COUNTED_GIT_CONFIG.test(key))) {
+      // An explicit account token supplies its own complete counted bundle.
+      // Replace the inherited bundle instead of leaving stale higher indexes.
+      for (const key of Object.keys(inheritedEnv)) {
+        if (COUNTED_GIT_CONFIG.test(key)) delete inheritedEnv[key];
+      }
+    }
+    const childEnv = prepareGitConfigEnvironment({ ...inheritedEnv, ...(options.env || {}) });
     const child = launch(git.file, args, {
       cwd: git.cwd, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
-      env: { ...process.env, ...(options.env || {}) }
+      env: childEnv
     });
-    const flags = { auth: false, sso: false, certificate: false, notFound: false, network: false, submodule: false };
+    const flags = { auth: false, sso: false, certificate: false, notFound: false, network: false,
+      submodule: false, unknownDetail: undefined,
+      gitConfigEnvironment: summarizeGitConfigEnvironment(childEnv) };
     let fragment = '';
     const onText = chunk => {
       fragment = (fragment + String(chunk)).slice(-2048);
       const lines = fragment.split(/[\r\n]+/);
       fragment = lines.pop() || '';
       for (const line of lines) {
-        flags.auth ||= /Authentication failed|could not read Username|HTTP 401|HTTP 403|HTTP Basic: Access denied|terminal prompts disabled|permission denied \(publickey\)/i.test(line);
+        flags.auth ||= /Authentication failed|could not read (?:Username|Password)|HTTP 401|HTTP 403|requested URL returned error:\s*(?:401|403)\b|HTTP Basic: Access denied|terminal prompts disabled|permission denied \(publickey\)/i.test(line);
         flags.sso ||= /SAML\s*(?:SSO|single.sign.on)|single.sign.on.*(?:required|authorized)|(?:authorize|authorized).*SSO/i.test(line);
-        flags.certificate ||= /SSL certificate problem|certificate verify failed/i.test(line);
+        flags.certificate ||= /SSL certificate problem|certificate verify failed|unable to get local issuer certificate|schannel: next InitializeSecurityContext failed/i.test(line);
         flags.notFound ||= /repository not found|not found or you do not have permission/i.test(line);
-        flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable|Connection refused/i.test(line);
+        flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable|Connection refused|RPC failed|curl (?:\d+|error)|early EOF|unexpected disconnect|SSL_ERROR_SYSCALL|Empty reply from server/i.test(line);
         flags.submodule ||= /Failed to clone ['"]|into submodule path|submodule.*(?:clone|checkout|fetch).*failed/i.test(line);
+        flags.unknownDetail ||= unclassifiedGitDetail(line);
         const progress = progressFromLine(line);
         if (progress) options.onProgress?.(progress);
       }
@@ -277,4 +336,4 @@ async function runGitClone(request, options = {}) {
 }
 
 module.exports = { normalizedServer, validateCloneRequest, validationFailureMessage, progressFromLine,
-  runGitClone, safeTemporaryTarget };
+  runGitClone, safeTemporaryTarget, summarizeGitConfigEnvironment, prepareGitConfigEnvironment };

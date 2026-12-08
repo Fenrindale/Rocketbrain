@@ -259,10 +259,14 @@ function keysetAfter(order, columns, anchor) {
 /** Compile only catalog-backed identifiers and explicitly typed bound values. */
 function browseQuery(definition, input = {}, schema, related = false, collations = {}, cursor, reverse = false, dialect, readLimit) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail('ROCKETBRAIN_GRID_QUERY', 'Choose table paging, sorting and filter options.');
-  if (Object.keys(input).some(key => !['page', 'pageSize', 'maxRows', 'sort', 'filters', 'sessionId'].includes(key))) throw fail('ROCKETBRAIN_GRID_QUERY', 'Unsupported table browsing option.');
+  if (Object.keys(input).some(key => !['page', 'pageSize', 'maxRows', 'sort', 'filters', 'sessionId', 'all'].includes(key))) throw fail('ROCKETBRAIN_GRID_QUERY', 'Unsupported table browsing option.');
   const page = input.page ?? 0, pageSize = input.pageSize ?? input.maxRows ?? 200;
   if (!Number.isInteger(page) || page < 0 || page > MAX_PAGE) throw fail('ROCKETBRAIN_GRID_QUERY', 'Page index must be between 0 and 2000.');
-  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 500) throw fail('ROCKETBRAIN_GRID_QUERY', 'Page size must be between 1 and 500.');
+  if (input.all !== undefined && input.all !== true) throw fail('ROCKETBRAIN_GRID_QUERY', 'Choose a valid All rows mode.');
+  if (input.all && page !== 0) throw fail('ROCKETBRAIN_GRID_QUERY', 'All rows begin at the first row.');
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > (input.all ? 4999 : 1000)) {
+    throw fail('ROCKETBRAIN_GRID_QUERY', input.all ? 'All rows are limited to 4,999 rows.' : 'Page size must be between 1 and 1000.');
+  }
   const columns = new Map(definition.columns.map(column => [column.name, column]));
   const pk = definition.columns.filter(column => column.primaryKey), parameters = [], where = [], filters = [];
   if (page && !pk.length) throw fail('ROCKETBRAIN_GRID_QUERY', 'A primary key is required for stable page navigation.');
@@ -324,6 +328,9 @@ function browseQuery(definition, input = {}, schema, related = false, collations
     filters.push(compiled.filter);
   }
   if (Buffer.byteLength(JSON.stringify(filters), 'utf8') > 65536) throw fail('ROCKETBRAIN_GRID_QUERY', 'Combined table filters exceed 64 KiB.');
+  const countSql = 'SELECT COUNT(*) FROM ' + quote(schema) + '.' + quote(definition.name)
+    + (where.length ? ' WHERE ' + where.join(' AND ') : '');
+  const countParameters = [...parameters];
   const seekOrder = cursor ? keysetOrder(keys, columns, dialect) : order;
   const scanOrder = reverse ? seekOrder.map(invertDirection) : seekOrder;
   if (cursor?.length) {
@@ -337,7 +344,7 @@ function browseQuery(definition, input = {}, schema, related = false, collations
   const sql = 'SELECT ' + selected.join(',') + ' FROM ' + quote(schema) + '.' + quote(definition.name)
     + (where.length ? ' WHERE ' + where.join(' AND ') : '') + (orderBy.length ? ' ORDER BY ' + orderBy.join(',') : '')
     + ' LIMIT ' + (readLimit ?? pageSize + 1) + (cursor ? '' : ' OFFSET ' + (page * pageSize));
-  return { sql, parameters, page, pageSize, order, ...(cursor && { seekOrder, cursorColumns: hidden.map(item => item.cursorAlias) }), query: { page, pageSize, sort, filters }, pageable: pk.length > 0,
+  return { sql, parameters, countSql, countParameters, page, pageSize, order, ...(cursor && { seekOrder, cursorColumns: hidden.map(item => item.cursorAlias) }), query: { page, pageSize, sort, filters, ...(input.all && { all: true }) }, pageable: pk.length > 0,
     consistency: pk.length ? 'Offset pages use explicit ordering plus primary-key tiebreakers. Concurrent inserts, deletes or sort-value changes may move rows between pages; no cross-page snapshot is implied.' : 'No primary key is visible. Only the first page is available; tied rows have no stable cross-page order.' };
 }
 
@@ -532,6 +539,45 @@ class TableEditor {
     const session = this.db._session(options.sessionId ?? 'default');
     return this.db._enqueue(session, () => this._preview(session, target.table, options, undefined, target));
   }
+  countTableRows({ sessionId = 'default', modelId, keysetId, query } = {}) {
+    const session = this.db._session(sessionId);
+    return this.db._enqueue(session, async () => {
+      await this.db._ensureConnection(session);
+      let definition, schema, options, related = false, collations = {};
+      if (keysetId) {
+        const browser = this.keysetBrowsers.get(keysetId);
+        if (!browser?.definition || browser.sessionId !== sessionId ||
+            browser.connectionId !== session.connectionId || !session.readOnly || !session.inTransaction) {
+          throw fail('ROCKETBRAIN_GRID_STALE', 'The table snapshot ended. Open it again.');
+        }
+        definition = browser.definition;
+        schema = browser.schema;
+        collations = browser.collations;
+        options = query;
+        const current = browseQuery(definition, { ...options, page: 0 }, schema, false, collations);
+        if (JSON.stringify(current.query) !== browser.signature) {
+          throw fail('ROCKETBRAIN_GRID_STALE', 'The table snapshot query changed. Open the first page again.');
+        }
+      } else {
+        const model = this.models.get(modelId);
+        if (!model || model.sessionId !== sessionId || model.connectionId !== session.connectionId) {
+          throw fail('ROCKETBRAIN_GRID_STALE', 'The table snapshot expired. Refresh it.');
+        }
+        definition = model.definition;
+        schema = model.schema;
+        related = model.related;
+        collations = model.collations;
+        options = model.browseQuery;
+      }
+      const plan = browseQuery(definition, { ...options, page: 0 }, schema, related, collations);
+      const counted = await this._read(session, plan.countSql, plan.countParameters, 1);
+      const value = String(counted.rows[0]?.[0] ?? '');
+      if (counted.truncated || !/^\d+$/.test(value) || counted.rows.length !== 1) {
+        throw fail('ROCKETBRAIN_GRID_COUNT', 'The server did not return one exact row count.');
+      }
+      return value;
+    });
+  }
   async _read(session, sql, values = [], maxRows = 500) {
     try {
       const result = await this.db._stream(session, sql, values, { maxRows, timeoutMs: 10000 }, !/^\s*SELECT\b/.test(sql));
@@ -575,12 +621,16 @@ class TableEditor {
     const collations = await observeSortCollations(definition.columns, async (sql, values) => (await this.db._metadataQuery(sql, values)).rows);
     const browsing = browseQuery(definition, options, schema, Boolean(related), collations), maxRows = browsing.pageSize;
     const result = await this._read(session, browsing.sql, browsing.parameters, maxRows + 1);
+    if (browsing.query.all && (result.truncated || result.rows.length > maxRows)) {
+      throw fail('ROCKETBRAIN_GRID_ALL', 'All rows no longer fit the 4,999-row or 4 MiB limit. Choose a page size instead.');
+    }
     const hasNext = result.truncated ? null : result.rows.length > maxRows;
     if (result.rows.length > maxRows) result.rows = result.rows.slice(0, maxRows);
     result.rowCount = result.rows.length;
     const modelId = randomUUID(), rowIds = result.rows.map(() => randomUUID());
     this._prune();
-    const model = { modelId, sessionId: session.id, connectionId: session.connectionId, definition, fingerprint: fingerprint(definition),
+    const model = { modelId, sessionId: session.id, connectionId: session.connectionId, definition, schema,
+      related: Boolean(related), fingerprint: fingerprint(definition),
       rows: new Map(rowIds.map((id, index) => [id, [...result.rows[index]]])), maxRows, browseQuery: structuredClone(browsing.query),
       collations, completePage: !result.truncated, created: Date.now(), canEdit: !reason };
     this.models.set(modelId, model);

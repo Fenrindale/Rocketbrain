@@ -133,3 +133,53 @@ test('renderer trace records only Java Ctrl gesture phases', () => {
   fixture.fire('mouseUp', event);
   assert.equal(phases.length, 4);
 });
+
+test('compiled gesture trace keeps the upstream mouse-up execution guard', () => {
+  const compiled = [
+    'this._register(this._editor.onMouseMove(i=>this._onEditorMouseMove(new Jbt(i,this._opts))))',
+    'this._register(this._editor.onMouseDown(i=>this._onEditorMouseDown(new Jbt(i,this._opts))))',
+    'this._register(this._editor.onMouseUp(i=>this._onEditorMouseUp(new Jbt(i,this._opts))))',
+    '_onEditorMouseUp(e){let t=this._extractLineNumberFromMouseEvent(e);' +
+      'this._lineNumberOnMouseDown&&this._lineNumberOnMouseDown===t&&' +
+      '(this._hasTriggerKeyOnMouseDown||e.isMiddleClick&&e.mouseMiddleClickAction==="openLink")&&' +
+      'this._onExecute.fire(e)}',
+  ].join(';');
+  const patched = patchJavaNavigationGestureTrace(compiled, true);
+  assert.match(patched, /this\._lineNumberOnMouseDown===t&&\(this\._hasTriggerKeyOnMouseDown/);
+  assert.match(patched, /\)\&\&\(!vt\&\&this\._editor\.getModel\(\)\?\.getLanguageId\(\)==="java"/);
+  assert.match(patched, /gesture-execute"\),this\._onExecute\["fire"\]\(e\)\)\}/);
+
+  const body = /_onEditorMouseUp\(e\)\{([^}]*)\}/.exec(patched)?.[1];
+  assert.ok(body, 'the compiled mouse-up method must remain inspectable');
+  const phases = [], executions = [];
+  const run = vm.runInNewContext(`(function(e){${body}})`, {
+    vt: false,
+    globalThis: { __rocketbrainRecordJavaNavigation: phase => phases.push(phase) },
+  });
+  let language = 'java';
+  const receiver = {
+    _extractLineNumberFromMouseEvent: () => 5,
+    _lineNumberOnMouseDown: 0,
+    _hasTriggerKeyOnMouseDown: false,
+    _editor: { getModel: () => ({ getLanguageId: () => language }) },
+    _onExecute: { fire: event => executions.push(event) },
+  };
+  const event = { isLeftClick: true, hasTriggerModifier: true,
+    isMiddleClick: false, mouseMiddleClickAction: 'openLink' };
+  run.call(receiver, event);
+  receiver._lineNumberOnMouseDown = 4;
+  receiver._hasTriggerKeyOnMouseDown = true;
+  run.call(receiver, event);
+  receiver._lineNumberOnMouseDown = 5;
+  receiver._hasTriggerKeyOnMouseDown = false;
+  run.call(receiver, event);
+  assert.equal(executions.length, 0, 'unmatched clicks must not execute');
+  receiver._hasTriggerKeyOnMouseDown = true;
+  run.call(receiver, event);
+  assert.equal(executions.length, 1);
+  assert.deepEqual(phases, ['gesture-execute']);
+  language = 'sql';
+  run.call(receiver, event);
+  assert.equal(executions.length, 2, 'the original guard still applies in other editors');
+  assert.deepEqual(phases, ['gesture-execute'], 'Java-only tracing stays scoped');
+});

@@ -223,7 +223,9 @@ public static class ExactObservationInput {
     }
     public static bool OtherInputDown() {
         for (int key=1; key<=0xFE; key++)
-            if ((GetAsyncKeyState(key) & 0x8000) != 0) return true;
+            // VK_HANGUL and VK_HANJA can remain reported as active by the Korean IME.
+            // Neither indicates a held modifier or mouse button in this observation.
+            if (key != 0x15 && key != 0x19 && (GetAsyncKeyState(key) & 0x8000) != 0) return true;
         return false;
     }
     public static bool ControlDown() { return (GetAsyncKeyState(0x11) & 0x8000)!=0; }
@@ -478,7 +480,7 @@ if ($kind -eq 'controlHover') {
         $info.CreateNoWindow = $true
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
-        foreach ($arg in @('--clean-room','runtime-ui-read','--pid',[string]$expectedPid,
+        foreach ($arg in @('--clean-room','--allow-run','runtime-ui-read','--pid',[string]$expectedPid,
                 '--window-id',[string]$expectedHwnd,'--max-nodes','2000','--output-format','json')) {
             [void]$info.ArgumentList.Add($arg)
         }
@@ -514,7 +516,7 @@ if ($kind -eq 'controlHover') {
         ownerStartUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
         expectedPid=$expectedPid; expectedWindowHandle=$expectedHwnd
         expectedProcessPath=$expectedPath; expectedProcessStartUtc=$expectedStart.ToString('o')
-        deadlineUtc=[DateTime]::UtcNow.AddSeconds(8).ToString('o') }
+        deadlineUtc=[DateTime]::UtcNow.AddSeconds(10).ToString('o') }
     $watchdog = $null
     $hoverStart = $null
     $hoverImage = $null
@@ -545,7 +547,7 @@ if ($kind -eq 'controlHover') {
         }
         $watchdog = [Diagnostics.Process]::Start($watchInfo)
         $readyFile = Join-Path $outputDirectory 'control-hover-watchdog.ready'
-        $readyUntil = [DateTime]::UtcNow.AddSeconds(3)
+        $readyUntil = [DateTime]::UtcNow.AddSeconds(5)
         $leaseDeadlineUtc = [DateTimeOffset]::Parse([string]$lease.deadlineUtc).UtcDateTime
         while (-not (Test-Path -LiteralPath $readyFile -PathType Leaf) -and
             [DateTime]::UtcNow -lt $readyUntil -and -not $watchdog.HasExited) {

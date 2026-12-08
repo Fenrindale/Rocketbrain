@@ -13,6 +13,7 @@ const fixtureSql = require('../test/integration/fixture-sql');
 const INSTANCE_ROOT = path.join(WORKSPACE, 'research', 'implementation', 'db-instances');
 const MARKER = 'RocketbrainDisposableMariaDbFixture-v1';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isChildRunning = child => Boolean(child && child.exitCode === null && child.signalCode === null);
 
 async function waitForExit(exitPromise, timeoutMs) {
   let timer;
@@ -52,7 +53,7 @@ async function waitForDatabase(config, child, timeoutMs = 45000) {
   const deadline = Date.now() + timeoutMs;
   let lastCode;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Disposable MariaDB exited before readiness (${child.exitCode}).`);
+    if (!isChildRunning(child)) throw new Error(`Disposable MariaDB exited before readiness (${child.exitCode ?? child.signalCode}).`);
     try {
       const connection = await mysql.createConnection({ ...config, connectTimeout: 600 });
       await connection.query('SELECT 1');
@@ -90,12 +91,12 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
   const config = { host: '127.0.0.1', port, user: 'rb_fixture', password, database: 'rocketbrain_fixture' };
   const readOnlyConfig = { ...config, user: 'rb_reader', password: readerPassword };
   const adminConfig = { host: '127.0.0.1', port, user: 'root', password: rootPassword, connectTimeout: 1000 };
-  async function withAdmin(callback){if(typeof callback!=='function'||!child||child.exitCode!==null||stopping)throw Error('Use the live owned fixture admin callback before shutdown.');const connection=await mysql.createConnection(adminConfig);try{const [rows]=await connection.query('SELECT @@datadir AS datadir');if((await fsp.realpath(rows[0].datadir)).toLowerCase()!==(await fsp.realpath(datadir)).toLowerCase())throw Error('Fixture admin datadir ownership mismatch.');return await callback(connection);}finally{await connection.end();}}
+  async function withAdmin(callback){if(typeof callback!=='function'||!isChildRunning(child)||stopping)throw Error('Use the live owned fixture admin callback before shutdown.');const connection=await mysql.createConnection(adminConfig);try{const [rows]=await connection.query('SELECT @@datadir AS datadir');if((await fsp.realpath(rows[0].datadir)).toLowerCase()!==(await fsp.realpath(datadir)).toLowerCase())throw Error('Fixture admin datadir ownership mismatch.');return await callback(connection);}finally{await connection.end();}}
   async function stop({ remove = true } = {}) {
     if (stopping) return stopping;
     stopping = (async () => {
       if (admin) { await admin.end().catch(() => {}); admin = undefined; }
-      if (child && child.exitCode === null) {
+      if (isChildRunning(child)) {
         try {
           const connection = await mysql.createConnection(adminConfig);
           const [rows] = await connection.query('SELECT @@datadir AS datadir');
@@ -111,8 +112,8 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
         }
         await waitForExit(exitPromise, 8000);
         // Windows can deliver the child exit event several seconds after termination.
-        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 20000); }
-        if (child.exitCode === null) throw new Error('Disposable server did not exit; preserving files for inspection.');
+        if (isChildRunning(child)) { child.kill(); await waitForExit(exitPromise, 20000); }
+        if (isChildRunning(child)) throw new Error('Disposable server did not exit; preserving files for inspection.');
       }
       if (logFd !== undefined) { fs.closeSync(logFd); logFd = undefined; }
       if (remove) await removeOwnedInstance(folder, id);
@@ -202,4 +203,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { startFixture, assertOwnedPath, removeOwnedInstance, INSTANCE_ROOT };
+module.exports = { startFixture, assertOwnedPath, removeOwnedInstance, isChildRunning, INSTANCE_ROOT };

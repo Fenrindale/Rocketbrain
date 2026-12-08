@@ -63,6 +63,23 @@ if (fs.existsSync(target) || !fs.existsSync(path.dirname(target))) {
   throw Error('Choose an unused output file in an existing private evidence folder.');
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// PowerShell can serialize an ISO UTC timestamp with or without trailing
+// fractional zeros. Compare the full fractional instant, not its spelling or
+// Date.parse's millisecond-rounded result.
+function sameUtcInstant(left, right) {
+  const canonical = value => {
+    if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return null;
+    const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(value);
+    return match ? `${match[1]}.${(match[2] || '').padEnd(9, '0')}` : null;
+  };
+  const a = canonical(left), b = canonical(right);
+  return a !== null && a === b;
+}
+function samePriorHoverEvidence(left, right) {
+  return left?.path === right?.path && left?.sha256 === right?.sha256 &&
+    sameUtcInstant(left?.completedAtUtc, right?.completedAtUtc) &&
+    sameUtcInstant(left?.recordedAtUtc, right?.recordedAtUtc);
+}
 function load(file, channel) {
   const absolute = privatePath(file, true);
   const data = JSON.parse(fs.readFileSync(absolute, 'utf8'));
@@ -138,7 +155,7 @@ function load(file, channel) {
     const prior = data.priorHoverEvidence;
     if (!prior?.path || prior.path !== data.action.priorHoverObservationPath ||
         !/^[a-f0-9]{64}$/.test(prior.sha256 || '') ||
-        !same(input.priorHoverEvidence, prior) ||
+        !samePriorHoverEvidence(input.priorHoverEvidence, prior) ||
         !Number.isFinite(Date.parse(data.beforeCapturedAtUtc))) {
       throw Error('Click lacks its sealed prior Control hover link.');
     }
@@ -150,7 +167,7 @@ function load(file, channel) {
         input.recoveryEventsSent !== input.recoveryEventsExpected) {
       throw Error('Click input was not fully dispatched on its exact target.');
     }
-    if (beforeState.capturedAtUtc !== data.beforeCapturedAtUtc ||
+    if (!sameUtcInstant(beforeState.capturedAtUtc, data.beforeCapturedAtUtc) ||
         beforeState.pid !== input.expectedPid ||
         beforeState.hwnd !== input.expectedWindowHandle ||
         !same(beforeState.beforeWindow, data.beforeWindow)) {
@@ -177,8 +194,8 @@ function load(file, channel) {
         hover.input.expectedProcessPath?.toLowerCase() !==
           input.expectedProcessPath?.toLowerCase() ||
         hover.input.expectedProcessStartUtc !== input.expectedProcessStartUtc ||
-        prior.completedAtUtc !== hover.input.completedAtUtc ||
-        prior.recordedAtUtc !== earlier.recordedAtUtc ||
+        !sameUtcInstant(prior.completedAtUtc, hover.input.completedAtUtc) ||
+        !sameUtcInstant(prior.recordedAtUtc, earlier.recordedAtUtc) ||
         !Number.isFinite(completed) || !Number.isFinite(recorded) ||
         completed > recorded || recorded > clickBefore ||
         clickBefore - completed > 120_000) {

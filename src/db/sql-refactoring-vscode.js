@@ -3,6 +3,7 @@
 const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineInvocation,
   describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
+const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
@@ -199,6 +200,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
         actions.push({ label, description: plan.name, run: () => introduce(source, plan) });
       } catch { /* Refactor This presents only actions supported at this selection. */ }
     }
+    const cte = prepareSubqueryAsCte(source.document.getText(), source.range);
+    if (cte) actions.push({ label: 'Subquery as CTE…',
+      description: 'Extract the selected derived table', run: () => extractCte(source, cte) });
     try {
       const plan = signature(source);
       actions.push({ label: 'Change Signature…', description: plan.name, run: () => changeSignature(source, plan) });
@@ -214,8 +218,22 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const source = frame();
     return introduce(source, routine(source, mode));
   };
+  async function extractCte(source, prepared) {
+    if (!prepared) throw Error('Place the caret inside a derived SELECT after FROM or JOIN.');
+    source.assertEditor();
+    const name = await vscode.window.showInputBox({ title: 'Subquery as CTE', value: prepared.suggested,
+      prompt: 'Name the new common table expression',
+      validateInput: validateInput(value => prepared.plan(value)) });
+    if (name === undefined) return { status: 'cancelled' };
+    source.assertEditor();
+    const result = prepared.plan(name);
+    const applied = await apply(source, result.changes);
+    return { status: applied ? 'applied' : 'not-applied', name };
+  }
   const subscriptions = [
     ['rocketbrain.sql.refactorThis', refactorThis],
+    ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame();
+      return extractCte(source, prepareSubqueryAsCte(source.document.getText(), source.range)); }],
     ['rocketbrain.sql.changeRoutineSignature', () => { const source = frame(); return changeSignature(source, signature(source)); }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')]

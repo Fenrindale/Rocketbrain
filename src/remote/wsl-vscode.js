@@ -78,7 +78,7 @@ function registerWslWorkbench(vscode, { createService = createWslWorkbench, regi
     const linuxPath = await vscode.window.showInputBox({ title: 'Open WSL Project Folder',
       prompt: `Enter the exact absolute Linux path in ${distribution}`, placeHolder: '/srv/projects/example' });
     if (linuxPath === undefined) return;
-    await openProject({ distribution, linuxPath });
+    return openProject({ distribution, linuxPath });
   }
 
   async function runBuild() {

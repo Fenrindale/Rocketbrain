@@ -78,11 +78,11 @@
       "supplementalDetailedContractsDocumented": 15,
       "supplementalDetailedContractsPending": 0,
       "historicalReferenceObservedGateCells": 11,
-      "appliedObservationRecords": 4,
+      "appliedObservationRecords": 10,
       "appliedProviderObservationRecords": 0,
       "appliedProviderConnectionObservationRecords": 4,
-      "currentReferenceObservedGateCells": 0,
-      "currentRocketbrainObservedGateCells": 0,
+      "currentReferenceObservedGateCells": 3,
+      "currentRocketbrainObservedGateCells": 3,
       "currentPairedObservedGateCells": 0,
       "providers": 51,
       "providerStages": 4,
@@ -150,8 +150,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
           "count": 46,
-          "bytes": 102835,
-          "sha256": "5590cb51e6757d0b62da40ce2dac8f3fbaac2e96c6070168ab17fe3a223755d6"
+          "bytes": 105239,
+          "sha256": "4b015e489b949a0f7e9d3ec9110b71700ce45604eeed6fa92cba8582a32f3ffe"
         }
       ]
     },

@@ -23,13 +23,13 @@ async function agentProgram(profile) {
   return { label: profile.label.trim(), executable, args: [...args] };
 }
 
-async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 90000, env, recovery, agentSession }) {
+async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 90000, env, recovery }) {
   const { label, executable, args } = await agentProgram(profile);
   if (!path.isAbsolute(cwd) || !(await fs.stat(cwd)).isDirectory()) throw Error('Open a local workspace folder.');
   if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text) > 16 * 1024) {
     throw Error('Enter a request of up to 16 KiB.');
   }
-  const resumed = recovery ? recovery.sessionId : agentSession?.sessionId;
+  const resumed = recovery?.sessionId;
   if (resumed !== undefined && (typeof resumed !== 'string' || !resumed || Buffer.byteLength(resumed) > 256 || /[\x00-\x1f]/.test(resumed))) {
     throw Error('Choose a verified saved ACP session.');
   }
@@ -167,7 +167,6 @@ async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 
       await request('session/load', { cwd, sessionId, mcpServers: [] });
       loading = false;
     }
-    agentSession?.onReady?.({ sessionId, canLoad });
     const reply = await request('session/prompt',{ sessionId,prompt:[{ type:'text',text }] },promptTimeout);
     if (typeof reply?.stopReason !== 'string' || !/^[a-z_]{1,40}$/.test(reply.stopReason)) {
       throw Error('The ACP peer returned an invalid stop reason.');

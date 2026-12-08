@@ -1,0 +1,89 @@
+'use strict';
+
+// These registrations only require the Java workbench and workspace state.
+// Keep them ahead of project database loading so a broken data-source record
+// cannot also remove Run, Debug, Test, navigation, and Spring entry points.
+const registrations = new WeakMap();
+function registerIndependentJavaTools(context, vscode, { java, desktop, backgroundTasks,
+  getMode = () => undefined } = {}) {
+  if (registrations.has(context)) return registrations.get(context);
+  const failures = [];
+  const register = (name, start, subscribe = true) => {
+    try {
+      const tool = start();
+      if (tool && subscribe) context.subscriptions.push(tool);
+      return tool;
+    } catch (error) {
+      failures.push({ name, error });
+      return undefined;
+    }
+  };
+  let testing;
+  const debugTool = desktop && register('Java debugger', () => require('./debug-tool-vscode')
+    .registerJavaDebugTool(vscode,
+      { debuggerController: java.debug, getMode, workspaceState: context.workspaceState }));
+
+  const temporaryRuns = desktop && register('Temporary Java run configurations', () =>
+    require('./temporary-run-configurations').createTemporaryRunConfigurations(), false);
+  if (desktop) register('Java run configuration dialog', () => require('./run-configuration-dialog-vscode')
+    .registerRunConfigurationDialog(vscode, java.workbench, temporaryRuns,
+      { workspaceState: context.workspaceState, testing: () => testing }));
+  const runTools = desktop && register('Java run tools', () => require('./run-tools')
+    .registerJavaRunTools(vscode,
+      { workbench: java.workbench, getMode, backgroundTasks, springRuntime: java.spring.runtime }));
+
+  const fx = register('JavaFX', () => require('./javafx-vscode').registerJavaFx(vscode, { java, context }));
+  if (fx) java.fx = fx;
+  const dependencyAdvisories = register('Java dependency advisories', () =>
+    require('./dependency-advisories-vscode').registerDependencyAdvisories(vscode, context));
+  if (dependencyAdvisories) java.dependencyAdvisories = dependencyAdvisories;
+  const inspections = register('Java inspections', () => require('./inspections-vscode')
+    .registerJavaInspections(context, vscode, { java }));
+  const sourceAnalysis = register('Java source analysis', () => require('./source-analysis-vscode')
+    .registerJavaSourceAnalysis(context, vscode, { java }));
+  const jvmDiagnostics = register('JVM diagnostics', () => require('./jvm-diagnostics-vscode')
+    .registerJvmDiagnostics(context, vscode, { java }));
+  const navigation = register('Java navigation', () => require('./navigation-vscode')
+    .registerJavaNavigation(context, vscode,
+      { java, inspectCopyReference: sourceAnalysis?.inspectCopyReference, desktop }));
+  if (desktop) register('Create Java test', () => require('./create-test-vscode').registerCreateTest(vscode, java));
+  const editing = register('Java editing', () => require('./editing-vscode')
+    .registerJavaEditing(context, vscode, { java }));
+  register('Java implement and override', () => require('./implement-override-vscode')
+    .registerJavaImplementOverride(context, vscode, { java }));
+  if (desktop) register('Java bytecode viewer', () => require('./bytecode-viewer-vscode')
+    .registerJavaBytecodeViewer(context, vscode, { java, getMode }));
+  const utilities = register('Java utilities', () => require('./utilities-vscode')
+    .registerJavaUtilities(context, vscode, { java }));
+  const springRegistration = register('Spring registration trace', () =>
+    require('../spring/registration-trace-vscode').registerSpringRegistrationTrace(context, vscode), false);
+  const springProjects = register('Spring project tools', () =>
+    require('../spring/project-vscode').registerSpringProjectTools(context, vscode, { java }), false);
+  testing = register('Java testing', () => require('./testing-vscode')
+    .registerJavaTesting(context, vscode, { java, backgroundTasks }));
+  const testResults = desktop && testing && register('Java test results', () =>
+    require('./test-results-vscode').registerTestResultsView(vscode, testing));
+  const contextLaunch = desktop && register('Java context launch', () =>
+    require('./context-launch-vscode').registerJavaContextLaunch(vscode,
+      { java, testing, getMode, temporaryConfigurations: temporaryRuns }));
+
+  const tools = { debugTool, temporaryRuns, runTools, fx, inspections, sourceAnalysis,
+    jvmDiagnostics, navigation, editing, utilities, springRegistration,
+    springProjects, testing, testResults, contextLaunch };
+  registrations.set(context, tools);
+  if (failures.length) {
+    try {
+      const output = vscode.window.createOutputChannel('Rocketbrain Startup');
+      context.subscriptions.push(output);
+      for (const { name, error } of failures) {
+        output.appendLine(`${name} could not start: ${error?.stack || error}`);
+      }
+      void Promise.resolve(vscode.window.showWarningMessage(
+        `${failures.length} Java tool${failures.length === 1 ? '' : 's'} could not start. See Rocketbrain Startup output.`))
+        .catch(() => {});
+    } catch { /* Reporting must not abort activation. */ }
+  }
+  return tools;
+}
+
+module.exports = { registerIndependentJavaTools };

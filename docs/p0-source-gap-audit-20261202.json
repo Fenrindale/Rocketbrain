@@ -964,8 +964,8 @@
       "currentSource": {
         "entry": {
           "path": "src/extension.js",
-          "symbol": "registerTestResultsView",
-          "behavior": "Registers a separate result view beside Java Run and reveals it for a test run"
+          "symbol": "registerIndependentJavaTools",
+          "behavior": "Registers independent Java tools; that module registers the separate result view after Java testing"
         },
         "surface": {
           "path": "src/java/test-results-vscode.js",

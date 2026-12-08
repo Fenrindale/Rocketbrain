@@ -218,10 +218,13 @@ assert.deepEqual(Array.from({ length: 8 }, (_, index) => screen(index + 38).rela
     .map((suffix) => [`IDEA-OFFICIAL-GAP-${suffix}`]));
 assert.deepEqual(screen(46).relatedWorkflowGroupIds, ['IDEA-WF-DECLARATION-NAVIGATION-001']);
 assert.deepEqual(screen(46).relatedBaselineFeatureIds, ['IDEA-015', 'IDEA-071']);
-for (const channel of ['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions']) {
+for (const channel of ['referenceInstalled', 'rocketbrainInstalled']) {
   assert.deepEqual(Object.values(screen(46).currentVerification[channel]),
-    gateKeys.map(() => 'not-observed'));
+    gateKeys.map(gate => ['entryPoint', 'dialogOrPopup', 'successOutcome'].includes(gate)
+      ? 'observed' : 'not-observed'));
 }
+assert.deepEqual(Object.values(screen(46).currentVerification.pairedSameConditions),
+  gateKeys.map(() => 'not-observed'));
 const p0WorkflowGroups = ledger.workflowGroups.filter((row) => row.priority === 'P0');
 const selectedScreenWorkflowIds = new Set(ledger.p0ScreenContracts
   .flatMap((row) => row.relatedWorkflowGroupIds));

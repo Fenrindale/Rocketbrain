@@ -81,7 +81,8 @@ test('a failed Quick Definition command leaves Java activated and native definit
     ['./startup', startup],
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', definitionFeedback],
-    ['./eclipse-isolated-model', { hasEclipseMetadata: () => false }],
+    ['./eclipse-isolated-model', { hasEclipseMetadata: () => false,
+      inspectEclipseMetadata: () => ({ present: false, incomplete: false }) }],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }],
   ]);

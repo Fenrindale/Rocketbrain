@@ -175,6 +175,9 @@ function publicPath(name) {
       name === 'scripts/build-datagrip-75-flow-map-158.mjs' ||
       name === 'scripts/build-datagrip-35-acceptance-backlog-158.mjs' ||
       name === 'scripts/build-idea-124-flow-map-151.mjs' ||
+      name === 'scripts/build-idea-124-acceptance-contracts-152.mjs' ||
+      name === 'scripts/check-idea-124-source-coverage-152.mjs' ||
+      name === 'scripts/build-datagrip-35-source-audit-153.mjs' ||
       name === 'scripts/audit-java-definition-package.cjs' ||
       name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
       name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||

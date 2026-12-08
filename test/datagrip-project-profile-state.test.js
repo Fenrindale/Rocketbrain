@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { createDataGripProjectProfileState, profileKeys, migrationKey } =
   require('../src/db/datagrip-project-profile-state');
 const { createConnectionProfiles, normalizeProfile } = require('../src/db/connection-profiles');
+const { createPostgreSqlPasswordStore } = require('../src/db/postgresql-password-store');
 
 async function fixture(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-project-sources-'));
@@ -290,9 +291,63 @@ test('corruption and failed replacement preserve the last committed project data
   assert.equal((await createDataGripProjectProfileState(f)).get('rocketbrain.oracle.profiles.v1')
     .profiles[0].name, 'old');
   await fs.writeFile(initial.recordPath, '{}');
-  await assert.rejects(createDataGripProjectProfileState(f), /does not match this project/);
+  await assert.rejects(createDataGripProjectProfileState(f), error => {
+    assert.match(error.message, /does not match this project/);
+    assert.equal(error.recordPath, initial.recordPath);
+    return true;
+  });
   assert.equal(await fs.readFile(initial.recordPath, 'utf8'), '{}');
 });
+
+test('Windows transient rename denial retries the atomic project record replacement',
+  { skip: process.platform !== 'win32' }, async t => {
+    const f = await fixture(t);
+    const original = await createDataGripProjectProfileState(f);
+    let attempts = 0;
+    const transientFileSystem = { ...fs, async rename(source, target) {
+      attempts++;
+      if (attempts <= 2) throw Object.assign(Error('temporary file sharing denial'), { code: 'EPERM' });
+      return fs.rename(source, target);
+    } };
+    const state = await createDataGripProjectProfileState({ ...f, fileSystem: transientFileSystem });
+    await state.update('rocketbrain.oracle.profiles.v1', { version: 1, profiles: [{ name: 'saved' }] });
+    assert.equal(attempts, 3);
+    assert.equal(JSON.parse(await fs.readFile(original.recordPath, 'utf8'))
+      .values['rocketbrain.oracle.profiles.v1'].profiles[0].name, 'saved');
+    await assert.rejects(fs.lstat(original.recordPath + '.lock'), { code: 'ENOENT' });
+  });
+
+test('Windows permanent rename denial and changed records fail without overwriting project data',
+  { skip: process.platform !== 'win32' }, async t => {
+    const f = await fixture(t);
+    const initial = await createDataGripProjectProfileState(f);
+    const committed = await fs.readFile(initial.recordPath, 'utf8');
+    let attempts = 0;
+    const deniedFileSystem = { ...fs, async rename() {
+      attempts++;
+      throw Object.assign(Error('file access denied'), { code: 'EACCES' });
+    } };
+    const denied = await createDataGripProjectProfileState({ ...f, fileSystem: deniedFileSystem });
+    await assert.rejects(denied.update('rocketbrain.oracle.profiles.v1',
+      { version: 1, profiles: [{ name: 'blocked' }] }), { code: 'EACCES' });
+    assert.equal(attempts, 6);
+    assert.equal(await fs.readFile(initial.recordPath, 'utf8'), committed);
+    await assert.rejects(fs.lstat(initial.recordPath + '.lock'), { code: 'ENOENT' });
+
+    const changed = JSON.parse(committed);
+    changed.values['rocketbrain.oracle.profiles.v1'] = { version: 1, profiles: [{ name: 'external' }] };
+    const external = JSON.stringify(changed, null, 2) + '\n';
+    const racedFileSystem = { ...fs, async rename() {
+      await fs.writeFile(initial.recordPath, external);
+      throw Object.assign(Error('temporary file sharing denial'), { code: 'EPERM' });
+    } };
+    const raced = await createDataGripProjectProfileState({ ...f, fileSystem: racedFileSystem });
+    await assert.rejects(raced.update('rocketbrain.oracle.profiles.v1',
+      { version: 1, profiles: [{ name: 'ours' }] }),
+    { code: 'ROCKETBRAIN_DATAGRIP_PROJECT_PROFILES_STALE' });
+    assert.equal(await fs.readFile(initial.recordPath, 'utf8'), external);
+    await assert.rejects(fs.lstat(initial.recordPath + '.lock'), { code: 'ENOENT' });
+  });
 
 test('an interrupted legacy marker write resumes from the committed project file', async t => {
   const f = await fixture(t);
@@ -336,9 +391,164 @@ test('a held write lock and linked storage path fail closed without losing profi
 test('only declared data source metadata keys enter a project record', async t => {
   const f = await fixture(t);
   const state = await createDataGripProjectProfileState(f);
-  assert.equal(profileKeys.length, 7);
+  assert.equal(profileKeys.length, 19);
   assert.throws(() => state.get('rocketbrain.workspaceMode'), /Unknown project data source setting/);
   await assert.rejects(state.update('rocketbrain.workspaceMode', 'datagrip'),
     /Unknown project data source setting/);
   assert.equal(f.workspaceState.get('rocketbrain.workspaceMode'), undefined);
+});
+
+test('every database adapter receives its declared project metadata key on first open and after restart', async t => {
+  const f = await fixture(t);
+  const collectionKeys = profileKeys.filter(key =>
+    /^(?:rocketbrain\.(?:duckdb|hsqldb|derby|cockroach|firebird|clickhouse|dynamodbLocal)\.profiles\.v1)$/u.test(key));
+  assert.equal(collectionKeys.length, 7);
+  for (const key of collectionKeys) f.values.set(key, { version: 1, profiles: [] });
+  f.values.set('rocketbrain.jdbc.sources.v1', { version: 1, sources: [] });
+  f.values.set('rocketbrain.jdbc.logSettings.v1', { version: 1, entries: [] });
+
+  const state = await createDataGripProjectProfileState(f);
+  for (const key of collectionKeys) assert.deepEqual(state.get(key), { version: 1, profiles: [] });
+  assert.deepEqual(state.get('rocketbrain.jdbc.sources.v1'), { version: 1, sources: [] });
+  assert.deepEqual(state.get('rocketbrain.jdbc.logSettings.v1'), { version: 1, entries: [] });
+  const reopened = await createDataGripProjectProfileState(f);
+  for (const key of collectionKeys) assert.deepEqual(reopened.get(key), { version: 1, profiles: [] });
+  await assert.rejects(reopened.update('rocketbrain.jdbc.sources.v1',
+    { version: 1, sources: [{ password: 'private-password' }] }),
+  /credential field/);
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+});
+
+test('new provider migration projects known fields and keeps valid names that resemble URL options', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), revision = randomUUID();
+  const profile = { id, name: 'db?user=qa', host: '127.0.0.1', port: 8000,
+    region: 'us-east-1', connectionType: 'default', authMode: 'no-auth', revision };
+  f.values.set('rocketbrain.dynamodbLocal.profiles.v1', { version: 1,
+    profiles: [{ ...profile, memo: 'private-password' }] });
+  const state = await createDataGripProjectProfileState(f);
+  assert.deepEqual(state.get('rocketbrain.dynamodbLocal.profiles.v1'),
+    { version: 1, profiles: [profile] });
+  const saved = await fs.readFile(state.recordPath, 'utf8');
+  assert.equal(saved.includes('private-password'), false);
+  assert.equal(saved.includes('db?user=qa'), true);
+  const reopened = await createDataGripProjectProfileState(f);
+  assert.equal(reopened.get('rocketbrain.dynamodbLocal.profiles.v1').profiles[0].name,
+    'db?user=qa');
+  await assert.rejects(reopened.update('rocketbrain.dynamodbLocal.profiles.v1',
+    { version: 1, profiles: [{ ...profile, password: 'private-password' }] }),
+  /credential field/);
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+});
+
+test('PostgreSQL legacy credentials cannot cross project scopes during migration', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), legacyScope = randomUUID();
+  const scopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+  const savedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+  const policiesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+  f.values.set(scopeKey, legacyScope);
+  f.values.set(savedKey, [id]);
+  f.values.set(policiesKey, { [id]: 'forever' });
+  const legacySecretKey = `rocketbrain.jdbc.postgresql.${legacyScope}.${id}`;
+  const secretValues = new Map([[legacySecretKey, 'legacy-password']]);
+  let secretReads = 0;
+  const secrets = {
+    async get(key) { secretReads++; return secretValues.get(key); },
+    async store(key, value) { secretValues.set(key, value); },
+    async delete(key) { secretValues.delete(key); }
+  };
+
+  const ordinary = await createDataGripProjectProfileState(f);
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  const other = await createDataGripProjectProfileState({ ...f, projectRoot: f.second });
+  const scopes = [ordinary, defaultProject, other].map(state => state.get(scopeKey));
+  assert.equal(new Set(scopes).size, 3);
+  assert.equal(scopes.includes(legacyScope), false);
+  for (const state of [ordinary, defaultProject, other]) {
+    assert.equal(state.get(savedKey), undefined);
+    assert.equal(state.get(policiesKey), undefined);
+    const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'new-session' });
+    assert.equal(await store.read(id), undefined);
+    assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes(legacyScope), false);
+  }
+  assert.equal(secretReads, 0);
+  assert.equal(secretValues.get(legacySecretKey), 'legacy-password',
+    'legacy SecretStorage must remain untouched for older installations');
+});
+
+test('project PostgreSQL password metadata loads and persists without writing passwords to the project record', async t => {
+  const f = await fixture(t);
+  const state = await createDataGripProjectProfileState(f);
+  const values = new Map();
+  const secrets = {
+    get: async key => values.get(key),
+    store: async (key, value) => { values.set(key, value); },
+    delete: async key => { values.delete(key); }
+  };
+  const id = randomUUID();
+  const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'test-session' });
+  await store.withPolicyChange(id, 'forever', 'private-password', async () => true);
+  assert.equal(await store.read(id), 'private-password');
+  assert.equal((await fs.readFile(state.recordPath, 'utf8')).includes('private-password'), false);
+
+  const reopened = await createDataGripProjectProfileState(f);
+  const restored = createPostgreSqlPasswordStore(reopened, secrets, { sessionId: 'next-session' });
+  assert.equal(await restored.read(id), 'private-password');
+  await assert.rejects(reopened.update('rocketbrain.jdbc.postgresqlSavedPasswords.v1',
+    ['private-password']), /PostgreSQL password metadata is invalid/);
+  await assert.rejects(reopened.update('rocketbrain.jdbc.postgresqlSecretScope.v1', randomUUID()),
+    /credential scope cannot be changed/);
+});
+
+test('version 1 projects with a shared PostgreSQL scope upgrade separately and keep new passwords', async t => {
+  const f = await fixture(t);
+  const id = randomUUID(), legacyScope = randomUUID();
+  const scopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+  const savedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+  const policiesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+  const first = await createDataGripProjectProfileState(f);
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  for (const state of [first, defaultProject]) {
+    const record = JSON.parse(await fs.readFile(state.recordPath, 'utf8'));
+    record.version = 1;
+    record.values[scopeKey] = legacyScope;
+    record.values[savedKey] = [id];
+    record.values[policiesKey] = { [id]: 'forever' };
+    await fs.writeFile(state.recordPath, JSON.stringify(record, null, 2) + '\n');
+  }
+  const oldKey = `rocketbrain.jdbc.postgresql.${legacyScope}.${id}`;
+  const secretValues = new Map([[oldKey, 'legacy-password']]);
+  let reads = 0;
+  const secrets = {
+    async get(key) { reads++; return secretValues.get(key); },
+    async store(key, value) { secretValues.set(key, value); },
+    async delete(key) { secretValues.delete(key); }
+  };
+
+  const [left, right] = await Promise.all([
+    createDataGripProjectProfileState(f), createDataGripProjectProfileState(f)
+  ]);
+  const upgradedDefault = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  assert.equal(left.get(scopeKey), right.get(scopeKey), 'simultaneous opens share one upgraded record');
+  assert.notEqual(left.get(scopeKey), legacyScope);
+  assert.notEqual(upgradedDefault.get(scopeKey), legacyScope);
+  assert.notEqual(left.get(scopeKey), upgradedDefault.get(scopeKey));
+  for (const state of [left, upgradedDefault]) {
+    assert.equal(state.get(savedKey), undefined);
+    assert.equal(state.get(policiesKey), undefined);
+    assert.equal(JSON.parse(await fs.readFile(state.recordPath, 'utf8')).version, 2);
+    const store = createPostgreSqlPasswordStore(state, secrets, { sessionId: 'new-session' });
+    assert.equal(await store.read(id), undefined);
+  }
+  assert.equal(reads, 0, 'upgraded records must not read the old SecretStorage namespace');
+  assert.equal(secretValues.get(oldKey), 'legacy-password');
+
+  const store = createPostgreSqlPasswordStore(left, secrets, { sessionId: 'new-session' });
+  await store.withPolicyChange(id, 'forever', 'project-password', async () => true);
+  const reopened = await createDataGripProjectProfileState(f);
+  const restored = createPostgreSqlPasswordStore(reopened, secrets, { sessionId: 'later-session' });
+  assert.equal(reopened.get(scopeKey), left.get(scopeKey));
+  assert.equal(await restored.read(id), 'project-password');
+  assert.equal(secretValues.get(oldKey), 'legacy-password');
 });

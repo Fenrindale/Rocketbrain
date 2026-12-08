@@ -1768,7 +1768,71 @@
           "S: Rocketbrain static source"
         ]
       },
-      "currentVerification": "not-observed"
+      "currentVerification": {
+        "referenceInstalled": {
+          "entryPoint": "observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "rocketbrainInstalled": {
+          "entryPoint": "observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "pairedSameConditions": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        }
+      },
+      "currentEvidence": {
+        "referenceInstalled": {
+          "entryPoint": {
+            "version": "IntelliJ IDEA 2026.3",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          },
+          "dialogOrPopup": {
+            "version": "IntelliJ IDEA 2026.3",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          },
+          "successOutcome": {
+            "version": "IntelliJ IDEA 2026.3",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          }
+        },
+        "rocketbrainInstalled": {
+          "entryPoint": {
+            "version": "Rocketbrain 0.152.8",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          },
+          "dialogOrPopup": {
+            "version": "Rocketbrain 0.152.8",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          },
+          "successOutcome": {
+            "version": "Rocketbrain 0.152.8",
+            "fixtureId": "java-navigation-sample-152",
+            "recordPath": "docs/java-navigation-paired-review.md"
+          }
+        }
+      }
     }
   ]
 }

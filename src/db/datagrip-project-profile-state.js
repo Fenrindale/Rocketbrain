@@ -10,6 +10,14 @@ const { normalize: sqliteProfile } = require('./sqlite-dialog-adapter');
 const { normalize: sqlServerProfile } = require('./sqlserver-dialog-adapter');
 const { normalize: oracleProfile } = require('./oracle-dialog-adapter');
 const { h2Profile } = require('./h2-jdbc-route');
+const { normalize: duckdbProfile } = require('./duckdb-dialog-adapter');
+const { hsqldbProfile } = require('./hsqldb-jdbc-route');
+const { derbyProfile, derbyLibraries, derbyDriverClass } = require('./derby-jdbc-route');
+const { cockroachProfile } = require('./cockroach-jdbc-route');
+const { firebirdProfile } = require('./firebird-jdbc-route');
+const { clickhouseProfile } = require('./clickhouse-jdbc-route');
+const { normalizeDynamoDbLocalProfile } = require('./dynamodb-local-dialog-adapter');
+const { normalizeCustomJdbcSource } = require('./custom-jdbc-source-adapter');
 const { readDataGripProjectFiles } = require('./datagrip-project-files');
 
 // These are the metadata records read by the central Data Sources dialog.
@@ -21,10 +29,33 @@ const profileKeys = Object.freeze([
   'rocketbrain.sqlite.profiles.v1',
   'rocketbrain.sqlserver.profiles.v1',
   'rocketbrain.oracle.profiles.v1',
-  'rocketbrain.h2.profiles.v1'
+  'rocketbrain.h2.profiles.v1',
+  'rocketbrain.jdbc.postgresqlSecretScope.v1',
+  'rocketbrain.jdbc.postgresqlSavedPasswords.v1',
+  'rocketbrain.jdbc.postgresqlPasswordPolicies.v1',
+  'rocketbrain.jdbc.logSettings.v1',
+  'rocketbrain.jdbc.sources.v1',
+  'rocketbrain.duckdb.profiles.v1',
+  'rocketbrain.hsqldb.profiles.v1',
+  'rocketbrain.derby.profiles.v1',
+  'rocketbrain.cockroach.profiles.v1',
+  'rocketbrain.firebird.profiles.v1',
+  'rocketbrain.clickhouse.profiles.v1',
+  'rocketbrain.dynamodbLocal.profiles.v1'
 ]);
 const mysqlKey = 'rocketbrain.database.profiles.v1';
 const secretScopeKey = 'rocketbrain.database.secretScope.v1';
+const postgresqlScopeKey = 'rocketbrain.jdbc.postgresqlSecretScope.v1';
+const postgresqlSavedKey = 'rocketbrain.jdbc.postgresqlSavedPasswords.v1';
+const postgresqlPoliciesKey = 'rocketbrain.jdbc.postgresqlPasswordPolicies.v1';
+const jdbcLogSettingsKey = 'rocketbrain.jdbc.logSettings.v1';
+const jdbcSourcesKey = 'rocketbrain.jdbc.sources.v1';
+const additionalProfileKeys = new Set([
+  'rocketbrain.duckdb.profiles.v1', 'rocketbrain.hsqldb.profiles.v1',
+  'rocketbrain.derby.profiles.v1', 'rocketbrain.cockroach.profiles.v1',
+  'rocketbrain.firebird.profiles.v1', 'rocketbrain.clickhouse.profiles.v1',
+  'rocketbrain.dynamodbLocal.profiles.v1'
+]);
 const allowed = new Set(profileKeys);
 const migrationKey = 'rocketbrain.datagripProjectProfileMigration.v2';
 const legacyOwnerKey = 'rocketbrain.datagripProjectProfileLegacyOwner.v1';
@@ -39,11 +70,13 @@ const safeReferenceFields = new Set(['rememberPassword', 'passwordLifetime', 'pr
   'secretPath', 'credentialSource', 'credentialOrigin']);
 const urlCredential = /(?:[?;&](?:password|pwd|token|secret|api[_-]?key|user)=|:\/\/[^/\s@]+:[^/\s@]+@)/iu;
 
-function checkedLegacy(value) {
+function checkedLegacy(value, checkUrls = true) {
   const copy = clone(value);
   const inspect = item => {
     if (typeof item === 'string') {
-      if (urlCredential.test(item)) throw fail('Legacy data source metadata contains URL credentials. Review it before migration.');
+      if (checkUrls && urlCredential.test(item)) {
+        throw fail('Legacy data source metadata contains URL credentials. Review it before migration.');
+      }
     } else if (Array.isArray(item)) {
       for (const part of item) inspect(part);
     } else if (item && typeof item === 'object') {
@@ -60,7 +93,104 @@ function checkedLegacy(value) {
 }
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
+const postgresqlUuid = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+function postgresqlMetadata(key, value) {
+  if (key === postgresqlScopeKey && postgresqlUuid(value)) return value;
+  if (key === postgresqlSavedKey && Array.isArray(value) && value.length <= 20 &&
+      value.every(postgresqlUuid) && new Set(value).size === value.length) return value;
+  if (key === postgresqlPoliciesKey && value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.keys(value).length <= 20 && Object.entries(value).every(([id, policy]) =>
+        postgresqlUuid(id) && ['forSession', 'untilRestart', 'forever'].includes(policy))) return value;
+  throw fail('The PostgreSQL password metadata is invalid. Review it before opening connections.');
+}
+function additionalMetadata(key, value) {
+  // Provider normalizers validate URL-bearing fields. Inspect property names
+  // first, then project only fields they support; ordinary names may contain
+  // text that resembles a URL option without being a credential.
+  value = checkedLegacy(value, false);
+  try {
+    if (additionalProfileKeys.has(key)) {
+      const maximum = key === 'rocketbrain.duckdb.profiles.v1' ? 32 : 20;
+      const profiles = profileCollection(value, maximum).map(item => {
+        if (!uuid(item?.revision)) throw Error('invalid data source revision');
+        let profile, approved;
+        if (key === 'rocketbrain.duckdb.profiles.v1') profile = duckdbProfile(item);
+        else if (key === 'rocketbrain.dynamodbLocal.profiles.v1') profile = normalizeDynamoDbLocalProfile(item);
+        else if (key === 'rocketbrain.hsqldb.profiles.v1') {
+          profile = hsqldbProfile(item);
+          approved = approval(item.approved, 'org.hsqldb.jdbc.JDBCDriver', profile.jar);
+        } else if (key === 'rocketbrain.derby.profiles.v1') {
+          profile = derbyProfile(item);
+          const libraries = derbyLibraries(profile), source = item.approved;
+          if (source?.driverClass !== derbyDriverClass(profile) || source.jar !== profile.jar ||
+              !hash(source.sha256) || !hash(source.classpathFingerprint) ||
+              !Number.isInteger(source.size) || source.size < 1 || source.size > 64 * 1024 * 1024 ||
+              !Array.isArray(source.libraries) || source.libraries.length !== 2) {
+            throw Error('invalid Derby approval');
+          }
+          approved = { jar: source.jar, sha256: source.sha256, size: source.size,
+            driverClass: source.driverClass, classpathFingerprint: source.classpathFingerprint,
+            libraries: source.libraries.map((library, index) => {
+              if (library?.jar !== libraries[index] || !hash(library.sha256) ||
+                  !Number.isInteger(library.size) || library.size < 1 || library.size > 64 * 1024 * 1024) {
+                throw Error('invalid Derby library approval');
+              }
+              return { jar: library.jar, sha256: library.sha256, size: library.size };
+            }) };
+        } else if (key === 'rocketbrain.cockroach.profiles.v1') {
+          profile = cockroachProfile(item);
+          approved = approval(item.approved, 'org.postgresql.Driver', profile.jar);
+        } else if (key === 'rocketbrain.firebird.profiles.v1') {
+          profile = firebirdProfile(item);
+          approved = approval(item.approved, 'org.firebirdsql.jdbc.FBDriver', profile.jar);
+        } else if (key === 'rocketbrain.clickhouse.profiles.v1') {
+          profile = clickhouseProfile(item);
+          approved = approval(item.approved, 'com.clickhouse.jdbc.ClickHouseDriver', profile.jar);
+        }
+        return { ...profile, revision: item.revision, ...(approved ? { approved } : {}) };
+      });
+      if (new Set(profiles.map(profile => profile.id)).size !== profiles.length) {
+        throw Error('duplicate data source ID');
+      }
+      return { version: 1, profiles };
+    }
+    if (key === jdbcSourcesKey) {
+      if (value?.version !== 1 || !Array.isArray(value.sources) || value.sources.length > 32) {
+        throw Error('invalid JDBC source list');
+      }
+      const sources = value.sources.map(item => {
+        const source = normalizeCustomJdbcSource(item);
+        if (!uuid(source.id) || !uuid(source.driverVersionId) ||
+            !hash(source.driverFingerprint) || !uuid(item.revision)) {
+          throw Error('invalid JDBC source identity');
+        }
+        return { ...source, revision: item.revision };
+      });
+      if (new Set(sources.map(source => source.id)).size !== sources.length) {
+        throw Error('duplicate JDBC source ID');
+      }
+      return { version: 1, sources };
+    }
+    if (key === jdbcLogSettingsKey) {
+      if (value?.version !== 1 || !Array.isArray(value.entries) || value.entries.length > 128) {
+        throw Error('invalid JDBC log settings');
+      }
+      const entries = value.entries.map(row => {
+        if (typeof row?.key !== 'string' || !/^(?:source|driver):[0-9a-f-]{36}$/iu.test(row.key) ||
+            !hash(row.scope) || !['', 'INFO', 'FINE', 'FINEST'].includes(row.level) ||
+            typeof row.captureSummary !== 'boolean') throw Error('invalid JDBC log setting');
+        return { key: row.key, scope: row.scope, level: row.level,
+          captureSummary: row.captureSummary };
+      });
+      return { version: 1, entries };
+    }
+  } catch {
+    throw fail('The project data source metadata is invalid. Review it before opening connections.');
+  }
+  throw fail('Unknown project data source metadata key.');
+}
 function profileCollection(value, maximum) {
   if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > maximum) {
     throw fail('The legacy data source record is invalid. Review it before migration.');
@@ -78,8 +208,14 @@ function approval(value, driverClass, jar) {
     classpathFingerprint: value.classpathFingerprint, libraries: [] };
 }
 function migratedValue(key, value) {
+  if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
+    return additionalMetadata(key, value);
+  }
   const safe = checkedLegacy(value);
   try {
+    if (key === postgresqlScopeKey || key === postgresqlSavedKey || key === postgresqlPoliciesKey) {
+      return postgresqlMetadata(key, safe);
+    }
     if (key === mysqlKey) {
       if (!Array.isArray(safe) || safe.length > 32) throw Error('invalid MySQL profile list');
       return safe.map(item => ({ profile: normalizeProfile(item?.profile, { allowUnconfigured: true }),
@@ -155,11 +291,17 @@ function checkedRecord(contents, identity, scopeId) {
   let record;
   try { record = JSON.parse(contents); }
   catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
-  if (record?.version !== 1 || record.identity !== identity || !record.values ||
+  if (![1, 2].includes(record?.version) || record.identity !== identity || !record.values ||
       typeof record.values !== 'object' || Array.isArray(record.values) ||
       Object.keys(record.values).some(key => !allowed.has(key)) ||
       record.values[secretScopeKey] !== 'datagrip-' + scopeId) {
     throw fail('The project data source record does not match this project. Restore it before opening connections.');
+  }
+  for (const key of [postgresqlScopeKey, postgresqlSavedKey, postgresqlPoliciesKey]) {
+    if (Object.hasOwn(record.values, key)) postgresqlMetadata(key, record.values[key]);
+  }
+  for (const key of [...additionalProfileKeys, jdbcSourcesKey, jdbcLogSettingsKey]) {
+    if (Object.hasOwn(record.values, key)) record.values[key] = additionalMetadata(key, record.values[key]);
   }
   return record.values;
 }
@@ -187,6 +329,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   const markerKey = migrationKey + '.' + scopeId;
   const directory = path.join(path.resolve(storageDirectory), 'datagrip-project-sources');
   const recordPath = path.join(directory, scopeId + '.json');
+  try {
   await fileSystem.mkdir(directory, { recursive: true });
   await regularDirectoryPath(fileSystem, directory);
 
@@ -206,7 +349,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
 
   let values;
   async function replace(next, expectedHash) {
-    const text = JSON.stringify({ version: 1, identity, values: next }, null, 2) + '\n';
+    const text = JSON.stringify({ version: 2, identity, values: next }, null, 2) + '\n';
     if (Buffer.byteLength(text, 'utf8') > maxBytes) throw fail('The project has too many data source settings.');
     const temp = path.join(directory, '.' + scopeId + '.' + randomUUID() + '.tmp');
     const lockPath = recordPath + '.lock';
@@ -226,7 +369,20 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       if ((current === undefined ? null : sha256(current)) !== expectedHash) {
         throw stale();
       }
-      await fileSystem.rename(temp, recordPath);
+      // Windows can briefly deny replacement while a scanner or another
+      // reader holds the existing file. Keep the atomic rename and the
+      // compare-and-swap check; never delete the committed record to retry.
+      for (let attempt = 0; ; attempt++) {
+        try { await fileSystem.rename(temp, recordPath); break; }
+        catch (error) {
+          if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error?.code) || attempt === 5) {
+            throw error;
+          }
+          await delay(50 * (attempt + 1));
+          const latest = await readRecord();
+          if ((latest === undefined ? null : sha256(latest)) !== expectedHash) throw stale();
+        }
+      }
     } finally {
       try { await fileSystem.unlink(temp).catch(error => { if (error?.code !== 'ENOENT') throw error; }); }
       finally {
@@ -274,12 +430,17 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
           owner = scopeId;
         }
         if (marker() === undefined) await workspaceState.update(markerKey, 'pending');
-        values = { [secretScopeKey]: 'datagrip-' + scopeId };
+        // A copied profile must never inherit another project's SecretStorage
+        // namespace or saved-password markers. Keep legacy secrets untouched;
+        // the newly scoped source asks for its password again.
+        values = { [secretScopeKey]: 'datagrip-' + scopeId,
+          [postgresqlScopeKey]: randomUUID() };
         // An ordinary root can receive legacy profiles only if it claimed the
         // workspace donor first. Default may make one separate metadata copy.
         if (owner === scopeId || identity === 'default') {
           for (const key of profileKeys) {
-            if (key === secretScopeKey) continue;
+            if (key === secretScopeKey || key === postgresqlScopeKey ||
+                key === postgresqlSavedKey || key === postgresqlPoliciesKey) continue;
             const value = workspaceState.get(key);
             if (value === undefined) continue;
             // Persist only provider-validated DTO fields. Unknown legacy
@@ -315,6 +476,33 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     });
   }
 
+  // Version 1 records could have copied the same PostgreSQL SecretStorage
+  // namespace into an ordinary and the default project. Upgrade under the
+  // shared migration lock so simultaneous windows converge on one new scope.
+  // Legacy secrets stay untouched; each project asks for its password again.
+  const recordVersion = text => {
+    try { return JSON.parse(text).version; }
+    catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
+  };
+  if (recordVersion(contents) === 1) {
+    await withLock(fileSystem, path.join(directory, 'legacy-migration.lock'), async () => {
+      const current = await readRecord();
+      if (current === undefined) throw fail('The project data source record is missing. Restore it before opening connections.');
+      const currentValues = checkedRecord(current, identity, scopeId);
+      if (recordVersion(current) === 1) {
+        const next = { ...currentValues, [postgresqlScopeKey]: randomUUID() };
+        delete next[postgresqlSavedKey];
+        delete next[postgresqlPoliciesKey];
+        const upgraded = await replace(next, sha256(current));
+        contents = upgraded.text;
+        values = next;
+      } else {
+        contents = current;
+        values = currentValues;
+      }
+    });
+  }
+
   let committedHash = sha256(contents);
   let pending = Promise.resolve();
   const state = {
@@ -327,6 +515,17 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       if (!allowed.has(key)) return Promise.reject(fail('Unknown project data source setting: ' + key));
       if (key === secretScopeKey && value !== 'datagrip-' + scopeId) {
         return Promise.reject(fail('The project credential scope cannot be changed.'));
+      }
+      if (value !== undefined && [postgresqlScopeKey, postgresqlSavedKey, postgresqlPoliciesKey].includes(key)) {
+        try { postgresqlMetadata(key, value); }
+        catch (error) { return Promise.reject(error); }
+      }
+      if (value !== undefined && (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey)) {
+        try { value = additionalMetadata(key, value); }
+        catch (error) { return Promise.reject(error); }
+      }
+      if (key === postgresqlScopeKey && values[key] !== undefined && value !== values[key]) {
+        return Promise.reject(fail('The project PostgreSQL credential scope cannot be changed.'));
       }
       const operation = pending.then(async () => {
         const next = { ...values };
@@ -341,6 +540,12 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     }
   };
   return state;
+  } catch (error) {
+    // The caller can offer a read-only review of the exact failed record.
+    // Error reporting itself must never replace or remove the record.
+    if (error && typeof error === 'object') error.recordPath = recordPath;
+    throw error;
+  }
 }
 
 module.exports = { createDataGripProjectProfileState, profileKeys, migrationKey, checkedRecord };

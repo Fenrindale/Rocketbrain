@@ -694,6 +694,132 @@ test('provider selection never makes unsupported providers connectable',async()=
  assert.equal(profiles.calls.length,0);
 });
 
+test('Go to Driver keeps the selected MariaDB source draft through Back and Forward',async()=>{
+ const profile={...base(),provider:'mariadb'};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id});
+ const driver=providerFor('mariadb');
+ let state=await dialog.dispatch({action:'edit',values:{name:'Unsaved MariaDB name'}});
+ assert.equal(state.canBack,false);
+ assert.equal(state.canForward,false);
+
+ state=await dialog.dispatch({action:'driver',id:driver.id});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.tab,'General');
+ assert.equal(state.driverId,driver.id);
+ assert.equal(state.selectedId,profile.id);
+ assert.equal(state.canBack,true);
+ assert.equal(state.canForward,false);
+
+ state=await dialog.dispatch({action:'back'});
+ assert.equal(state.section,'Data Sources');
+ assert.equal(state.tab,'General');
+ assert.equal(state.selectedId,profile.id);
+ assert.equal(state.selected.profile.name,'Unsaved MariaDB name');
+ assert.equal(state.canBack,false);
+ assert.equal(state.canForward,true);
+
+ state=await dialog.dispatch({action:'forward'});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.driverId,driver.id);
+ assert.equal(state.canBack,true);
+ assert.equal(state.canForward,false);
+
+ state=await dialog.dispatch({action:'back'});
+ assert.equal(state.selected.profile.name,'Unsaved MariaDB name');
+ assert.equal(profiles.list()[0].profile.name,profile.name);
+ assert.equal(profiles.calls.length,0);
+ await dialog.dispatch({action:'cancel'});
+});
+
+test('Go to Driver preserves Back and Forward for a custom JDBC driver',async()=>{
+ const sourceId='33333333-3333-4333-8333-333333333333';
+ const driverId='44444444-4444-4444-8444-444444444444';
+ const source={id:sourceId,profile:{id:sourceId,name:'Custom source',driverId,
+  jdbcUrl:'jdbc:custom://localhost/app',user:'dev'},revision:1,engine:'custom-jdbc',hasSavedPassword:false};
+ const driver={id:driverId,profile:{id:driverId,name:'Custom driver',driverClass:'org.example.Driver',
+  jar:'C:\\drivers\\example.jar',urlTemplate:'jdbc:custom://{host}/{database}',user:'dev'},revision:1};
+ const profiles=manager();
+ const customJdbcAdapter={list:()=>[structuredClone(source)]};
+ const driverAdapter={list:()=>[structuredClone(driver)]};
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:sourceId,customJdbcAdapter,driverAdapter});
+ let state=await dialog.dispatch({action:'edit',values:{name:'Unsaved custom source'}});
+ assert.equal(state.canBack,false);
+ state=await dialog.dispatch({action:'driverSelect',id:driverId});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.selectedDriverId,driverId);
+ assert.equal(state.canBack,true);
+ state=await dialog.dispatch({action:'back'});
+ assert.equal(state.section,'Data Sources');
+ assert.equal(state.selectedId,sourceId);
+ assert.equal(state.selected.profile.name,'Unsaved custom source');
+ assert.equal(state.canForward,true);
+ state=await dialog.dispatch({action:'forward'});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.selectedDriverId,driverId);
+ assert.equal(state.canBack,true);
+ assert.equal(customJdbcAdapter.list()[0].profile.name,'Custom source');
+ assert.equal(profiles.calls.length,0);
+ await dialog.dispatch({action:'cancel'});
+});
+
+test('Go to Driver preserves an unsaved Schemas selection and skips no-op history',async()=>{
+ const f=schemaFixture('mariadb'),dialog=f.open();
+ let state=await dialog.dispatch({action:'tab',value:'Schemas'});
+ assert.equal(state.schemaSelection.available,true);
+ state=await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ assert.equal(state.schemaSelection.dirty,true);
+
+ state=await dialog.dispatch({action:'driver',id:providerFor('mariadb').id});
+ assert.equal(state.tab,'General');
+ state=await dialog.dispatch({action:'back'});
+ assert.equal(state.section,'Data Sources');
+ assert.equal(state.tab,'Schemas');
+ assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+ assert.equal(state.schemaSelection.dirty,true);
+ state=await dialog.dispatch({action:'back'});
+ assert.equal(state.section,'Data Sources');
+ assert.equal(state.canBack,false);
+ assert.equal(state.canForward,true);
+ state=await dialog.dispatch({action:'forward'});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.tab,'General');
+ assert.deepEqual(f.commits,[]);
+ assert.equal(f.profiles.calls.length,0);
+});
+
+test('direct rail switching has no Back destination and empty sections reject creation',async()=>{
+ const profile={...base(),provider:'mariadb'};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id});
+ await dialog.dispatch({action:'edit',values:{name:'Unapplied source'}});
+ let state=await dialog.dispatch({action:'driver',id:providerFor('mariadb').id});
+ assert.equal(state.canBack,true);
+
+ state=await dialog.dispatch({action:'section',value:'Clouds'});
+ assert.equal(state.section,'Clouds');
+ assert.deepEqual(state.clouds,[]);
+ assert.equal(state.sectionAvailability.canAdd,false);
+ assert.match(state.sectionAvailability.reason,/not yet supported/);
+ assert.equal(state.canBack,false);
+ assert.equal(state.canForward,false);
+ await assert.rejects(dialog.dispatch({action:'add',provider:'mariadb'}),/Cloud data sources are not yet supported/);
+ await assert.rejects(dialog.dispatch({action:'remove'}),/Cloud data sources are not yet supported/);
+
+ state=await dialog.dispatch({action:'section',value:'DDL Mappings'});
+ assert.equal(state.section,'DDL Mappings');
+ assert.deepEqual(state.ddlMappings,[]);
+ assert.equal(state.sectionAvailability.canAdd,false);
+ await assert.rejects(dialog.dispatch({action:'add'}),/DDL mappings are not yet supported/);
+ state=await dialog.dispatch({action:'section',value:'Data Sources'});
+ assert.equal(state.selectedId,profile.id);
+ assert.equal(state.selected.profile.name,'Unapplied source');
+ assert.equal(state.sectionAvailability,null);
+ assert.equal(state.canBack,false);
+ assert.deepEqual(profiles.list()[0].profile,profile);
+ assert.equal(profiles.calls.length,0);
+});
+
 test('PostgreSQL stays in the central draft, tests without persistence, and survives reopening after Apply',async()=>{
  const mysql=manager(),saved=new Map(),calls=[];
  const jdbc={

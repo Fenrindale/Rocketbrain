@@ -7,7 +7,7 @@ const continuousGrid = require('./db/grid-window');
 function browsingQuery(query) {
   if (!query || typeof query !== 'object' || Array.isArray(query) ||
       Buffer.byteLength(JSON.stringify(query), 'utf8') > 70000 ||
-      Object.keys(query).some(key => !['page', 'pageSize', 'sort', 'filters'].includes(key))) {
+      Object.keys(query).some(key => !['page', 'pageSize', 'sort', 'filters', 'all'].includes(key))) {
     throw new Error('Invalid table browsing options.');
   }
   return query;
@@ -62,13 +62,13 @@ function rebindImplicitCell(result, target) {
 
 /** Owns the server-side association between a result tab and a table snapshot. */
 class TableEditor {
-  constructor({ results, connection, withSession, trusted, catalogIdentity, pageSize = () => 200, onStatus = () => {} }) {
+  constructor({ results, connection, withSession, trusted, catalogIdentity, pageSize = () => 500, onStatus = () => {} }) {
     Object.assign(this, { results, connection, withSession, trusted, catalogIdentity, pageSize, onStatus });
     this.contexts = new Map();
   }
   _defaultPageSize() {
     const value = Number(this.pageSize());
-    return [25, 50, 100, 200, 500].includes(value) ? value : 200;
+    return [10, 25, 50, 100, 200, 250, 500, 1000].includes(value) ? value : 500;
   }
   _context(id) {
     const context = this.contexts.get(id), current = this.connection();
@@ -194,7 +194,7 @@ class TableEditor {
     if (logBrowse) this.results.recordTableBrowse?.(id, result);
     context.bulkSource=undefined;
     context.xlsxWorkbook=undefined;
-    this.results.editState(id, { readOnly: result.state.readOnly, sessionState: result.state, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,resumeCellEdit:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
+    this.results.editState(id, { readOnly: result.state.readOnly, sessionState: result.state, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,resumeCellEdit:undefined, countedRows: undefined, countedRowsModelId: undefined, editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
   }
   async _scroll(id, context, record, message) {
     const page = record.result, window = context.scroll;
@@ -224,6 +224,49 @@ class TableEditor {
     context.query = result.edit.query;
     this.results.finish(id, continuousGrid.present(context.scroll, result));
     this.results.editState(id, { sql: result.browse.sql });
+  }
+  async _countRows(id, context, record, message) {
+    const session = context.db.getSessionState(context.sessionId);
+    if (message.modelId !== record.result.edit.modelId || record.hasDraft || record.review ||
+        session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown') {
+      throw new Error('Refresh the current table and resolve pending changes before counting rows.');
+    }
+    const countedRows = await context.db.countTableRows({ sessionId: context.sessionId,
+      modelId: context.modelId, keysetId: context.keysetId, query: context.query });
+    this.results.editState(id, { countedRows, countedRowsModelId: record.result.edit.modelId,
+      editMessage: `${countedRows} rows counted by the server.` });
+  }
+  async _lastPage(id, context, record, message) {
+    const session = context.db.getSessionState(context.sessionId);
+    if (message.modelId !== record.result.edit.modelId || record.hasDraft || record.review ||
+        session.inTransaction || session.outcomeUnknown || session.needsReconnect ||
+        session.transactionState === 'unknown') {
+      throw new Error('Resolve pending changes and the transaction before moving to the last page.');
+    }
+    const countedRows = await context.db.countTableRows({ sessionId: context.sessionId,
+      modelId: context.modelId, query: context.query });
+    const page = BigInt(countedRows) === 0n ? 0n : (BigInt(countedRows) - 1n) / BigInt(context.query.pageSize);
+    if (page > 2000n) throw new Error('The last page is beyond the current 2,000-page navigation limit. Narrow the table filter.');
+    await this._load(id, context, 'Last server page loaded after counting rows.',
+      { ...context.query, page: Number(page) }, true);
+    this.results.editState(id, { countedRows, countedRowsModelId: record.result.edit.modelId });
+  }
+  async _allRows(id, context, record, message) {
+    const session = context.db.getSessionState(context.sessionId);
+    if (message.modelId !== record.result.edit.modelId || record.hasDraft || record.review ||
+        session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown' ||
+        (!context.keysetId && session.inTransaction)) {
+      throw new Error('Resolve pending changes and the transaction before loading All rows.');
+    }
+    const countedRows = await context.db.countTableRows({ sessionId: context.sessionId,
+      modelId: context.modelId, keysetId: context.keysetId, query: context.query });
+    if (BigInt(countedRows) > 4999n) {
+      throw new Error('All rows exceed the current 4,999-row limit. Choose a page size instead.');
+    }
+    await this._load(id, context, 'All rows loaded within the 4,999-row and 4 MiB limits.',
+      { ...context.query, page: 0, pageSize: Math.max(1, Number(countedRows)), all: true }, true);
+    this.results.editState(id, { countedRows: String(record.result.rowCount),
+      countedRowsModelId: record.result.edit.modelId });
   }
   async captureReview(id, reviewId) {
     const context = this._context(id), record = this._record(id);
@@ -291,13 +334,18 @@ class TableEditor {
         throw new Error('Only an explicit table preview can be edited.');
       }
       if (context.keysetId) {
-        if (!scrolling && !['browseTable', 'reloadTable'].includes(message.type)) throw new Error('This table snapshot is read-only.');
+        if (!scrolling && !['browseTable', 'reloadTable', 'countTableRows', 'allTableRows'].includes(message.type)) throw new Error('This table snapshot is read-only.');
         if (record.editBusy) throw new Error('Wait for the current table page.');
         locked = true;
         this.results.editState(id, { editBusy: true, editError: undefined, editMessage: undefined });
         if (scrolling) { await this._scroll(id, context, record, message); return; }
+        if (message.type === 'countTableRows') { await this._countRows(id, context, record, message); return; }
+        if (message.type === 'allTableRows') { await this._allRows(id, context, record, message); return; }
         const query = message.type === 'browseTable' ? browsingQuery(message.query) : { ...context.query, page: 0 };
+        const recount = message.type === 'browseTable' && record.countedRowsModelId === record.result.edit.modelId &&
+          JSON.stringify(record.result.browse.filters) === JSON.stringify(query.filters);
         await this._load(id, context, 'Page read from the current consistent snapshot.', query, message.type === 'browseTable');
+        if (recount) await this._countRows(id, context, record, { modelId: record.result.edit.modelId });
         return;
       }
       if (message.type === 'draftChanged') {
@@ -309,8 +357,8 @@ class TableEditor {
           ...(!record.editBusy ? { review: undefined } : {}) }); return;
       }
       if (message.type === 'invalidateReview') { if (!record.editBusy) this.results.editState(id, { review: undefined }); return; }
-      if (!['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
-      if (context.relation && !['reloadTable', 'browseTable', 'restoreBrowsing'].includes(message.type)) {
+      if (!['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'countTableRows', 'lastTablePage', 'allTableRows', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
+      if (context.relation && !['reloadTable', 'browseTable', 'countTableRows', 'lastTablePage', 'allTableRows', 'restoreBrowsing'].includes(message.type)) {
         throw new Error('Related table previews are read-only.');
       }
       if (record.editBusy) throw new Error('Wait for this table operation to finish.');
@@ -388,10 +436,20 @@ class TableEditor {
           await context.db.setAutocommit(true, { sessionId: context.sessionId });
           await context.db.setReadOnly(true, { sessionId: context.sessionId });
           await this._load(id, context, 'Transaction rolled back. Read-only server browsing enabled.');
+        } else if (message.type === 'countTableRows') {
+          await this._countRows(id, context, record, message);
+        } else if (message.type === 'lastTablePage') {
+          await this._lastPage(id, context, record, message);
+        } else if (message.type === 'allTableRows') {
+          await this._allRows(id, context, record, message);
         } else if (message.type === 'browseTable') {
           const session = context.db.getSessionState(context.sessionId);
           if (record.hasDraft || record.review || session.inTransaction || session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown') throw new Error('Apply or discard local drafts, then commit or roll back the transaction before changing pages, sorting or filters.');
-          await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', browsingQuery(message.query), true);
+          const query = browsingQuery(message.query);
+          const recount = record.countedRowsModelId === record.result.edit.modelId &&
+            JSON.stringify(record.result.browse.filters) === JSON.stringify(query.filters);
+          await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', query, true);
+          if (recount) await this._countRows(id, context, record, { modelId: record.result.edit.modelId });
         } else if (message.type === 'enableEdit') {
           const implicit = message.implicitCell && implicitCellTarget(record, context, message,
             context.db.getSessionState(context.sessionId));

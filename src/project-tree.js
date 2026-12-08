@@ -75,7 +75,8 @@ function archiveTree(entries) {
 }
 
 class ProjectTree {
-  constructor(vscode, { sourceRoots = () => [], importedProjects = () => [] } = {}) {
+  constructor(vscode, { sourceRoots = () => [], importedProjects = () => [],
+    generatedMetadataForDirectory = () => [] } = {}) {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
@@ -85,6 +86,7 @@ class ProjectTree {
     this.fileNesting = normalizeFileNesting();
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
+    this.generatedMetadataForDirectory = generatedMetadataForDirectory;
     this.specialFilesProvider = undefined;
     this.specialFilesChanges = undefined;
     this.javaScratchSource = undefined;
@@ -574,8 +576,11 @@ class ProjectTree {
   }
   async readEntries(uri) {
     const { workspace, FileType } = this.vscode;
+    const generated = this.viewMode === 'project' && !this.options.excludedFiles &&
+      localUri(uri) ? new Set(this.generatedMetadataForDirectory(uri.fsPath)) : new Set();
     const entries = (await workspace.fs.readDirectory(uri)).filter(([name]) =>
-      !HIDDEN.has(name) || this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name));
+      !generated.has(name) && (!HIDDEN.has(name) ||
+        this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name)));
     const needStat = this.options.fileDetails || this.options.sortBy.startsWith('modified');
     const decorated = await Promise.all(entries.map(async ([name, kind]) => {
       let stat;

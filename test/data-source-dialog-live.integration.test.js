@@ -8,7 +8,7 @@ const { MysqlService } = require('../src/db/mysql');
 const { startFixture } = require('../scripts/integration-db');
 const { startMysqlFixture } = require('../scripts/integration-mysql');
 
-function profileManager() {
+function profileManager(onConnect = async () => {}) {
   const values = new Map(), secretValues = new Map();
   const state = {
     get: (key, fallback) => values.has(key) ? structuredClone(values.get(key)) : fallback,
@@ -21,7 +21,7 @@ function profileManager() {
   };
   const manager = createConnectionProfiles({ state, secrets,
     isTrusted: () => true, getActiveProfile: () => null,
-    connect: async () => {}, disconnect: async () => {},
+    connect: onConnect, disconnect: async () => {},
     createService: config => new MysqlService(config) });
   return { manager, secretValues };
 }
@@ -31,9 +31,17 @@ test('central data source session tests and saves against owned MySQL and MariaD
     for (const engine of ['mysql', 'mariadb']) {
       await t.test(engine, { timeout: 120000 }, async () => {
         const fixture = engine === 'mysql' ? await startMysqlFixture() : await startFixture();
-        const { manager, secretValues } = profileManager();
+        let connected, catalog;
+        const { manager, secretValues } = profileManager(async config => {
+          connected = new MysqlService(config);
+          catalog = await connected.metadata();
+        });
         try {
-          const dialog = createDataSourceDialogSession(manager, { engine });
+          const dialog = createDataSourceDialogSession(manager, { engine,
+            async connectSaved({ id, revision, credential }) {
+              assert.equal(manager.list().find(row => row.id === id)?.revision, revision);
+              return manager.connect({ id, password: credential?.password });
+            } });
           const added = dialog.snapshot();
           assert.equal(added.dataSources.length, 1);
           assert.equal(added.selected.engine, engine);
@@ -50,6 +58,11 @@ test('central data source session tests and saves against owned MySQL and MariaD
           const applied = await dialog.dispatch({ action: 'apply',
             credentialsById: { [id]: { password: fixture.config.password } } });
           assert.equal(applied.problem, null);
+          assert.equal(applied.lastApply.connected, true);
+          assert.equal(applied.pendingConnection, null);
+          assert.equal(JSON.stringify(applied).includes(fixture.config.password), false);
+          assert.equal(catalog.database, fixture.config.database);
+          assert.ok(catalog.tables.length > 0);
           assert.equal(applied.dataSources.length, 1);
           assert.equal(manager.list()[0].profile.name, originalName);
           assert.equal(manager.list()[0].hasSavedPassword, true);
@@ -63,6 +76,7 @@ test('central data source session tests and saves against owned MySQL and MariaD
           assert.equal(retested.selected.test.ok, true);
           assert.equal((await reopened.dispatch({ action: 'ok' })).closed, true);
         } finally {
+          await connected?.dispose();
           await manager.dispose();
           await fixture.stop();
         }
