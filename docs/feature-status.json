@@ -5081,7 +5081,7 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
-      "sourceLayout162": { "state": "selected-installed-partial", "scope": "이름 붙인 Java 배치에서 Project와 Run의 View Mode·분리 창 상태·위치를 저장·복원한다. 0.162.0 r2 설치본의 Java→Database 버튼 가운데 클릭은 Windows 최소화와 겹치지 않았다. Project·Run 배치의 설치본 동일 입력과 원본 화면 쌍 대조는 남았다.", "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "desktop/workbench/rocketbrainWorkbench.css", "test/desktop-named-layout.test.js", "test/desktop-titlebar-native-controls.test.js", "docs/desktop-01620-candidate-20261208.md"], "sameInputPairedScreenGates": 0 },
+      "sourceLayout162": { "state": "selected-installed-unpaired-partial", "scope": "이름 붙인 Java 배치에서 Project와 Run의 View Mode·분리 창 상태·위치를 저장·복원한다. 0.162.0 r2 설치본에서 Java 배치 j 저장→Project Float 456×927→x1400으로 이동→j 적용 뒤 왼쪽 트리 복원과 별도 창 닫힘을 확인했다. Java→Database 버튼 가운데 클릭도 Windows 최소화와 겹치지 않았다. Project의 다른 보기 방식·Run의 설치본 입력과 원본 화면 쌍 대조는 남았다.", "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "desktop/workbench/rocketbrainWorkbench.css", "test/desktop-named-layout.test.js", "test/desktop-titlebar-native-controls.test.js", "docs/desktop-01620-candidate-20261208.md"], "sameInputPairedScreenGates": 0 },
       "scope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide·View Mode를 선택하고 버튼을 끌어 가장자리를 바꾼다. Project의 Dock Pinned·Dock Unpinned·Undock·Float·Window를 선택하고 사용자 배치를 모드 전환과 재시작 뒤 복원한다.",
       "remaining": [
         "Project 다섯 View Mode의 제한된 설치본 입력과 Window 재시작 뒤 별도 창·트리 복원은 확인했다. Float의 메인 창 최소화·앱 간 앞뒤 관계와 소유권, 재시작 뒤 원본과 같은 편집기 활성 상태, 다른 도구창의 보기 방식·헤더·드래그 조작은 동일 조건 대조가 남았다. docs/requirements-0420-screen-candidates.md 참고.",

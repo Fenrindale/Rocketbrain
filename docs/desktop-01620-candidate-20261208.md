@@ -18,6 +18,8 @@
 
 **r2 설치본의 선택 입력은 통과했다.** 설치된 Workbench 해시가 위 영수증의 `1bd3c915…`와 일치했다. 같은 QA 사용자 프로필에서 재시작한 뒤 Database 모드와 저장 배치 `a`가 유지됐다. Java Mode를 눌러 Java 화면으로 돌아온 뒤 Database Mode 버튼의 가운데를 누르자 앱이 최소화되지 않고 Database 화면이 열렸다. Java 화면의 Database Mode 프레임은 x1323–1413, Windows 최소화 버튼은 x1543–1588로 약 130px 떨어졌다. Database Explorer의 `Options > View Mode > Float`는 이전 r1에서 옮긴 x1392, y84 위치로 별도 창을 열었고, `Window > Layouts > a > Apply` 뒤 Explorer 내용이 왼쪽에 돌아오고 별도 창이 닫혔다. 사설 캡처는 `research/captures/paired/rb-layout-01620-r2-20261208/`에 있다.
 
+같은 r2 설치본의 Java 화면에서 `Window > Layouts > Save Current Layout as New`로 배치 `j`를 저장했다. Project 헤더 `Options > View Mode > Float`를 누르자 456×927 별도 창이 열렸다. 창을 x1400 위치로 옮긴 뒤 `Window > Layouts > j > Apply`를 눌러 왼쪽 Project 트리가 다시 나타나고 별도 창이 닫힌 것을 확인했다. 사설 기록은 같은 캡처 폴더의 `r2-java-*`, `r2-project-*`, `r2-apply-j-from-float`다. 원본 IntelliJ에 같은 입력을 보낸 결과는 아니다.
+
 두 번째 설정 창은 우연한 재시도가 아니라 현재 소스의 의도된 모드별 상태다. `rocketbrainTitlebar.ts`의 `firstRunModeKey()`는 Java와 Database 완료 값을 분리하고, 모드 문맥 변경 시 `syncFirstRunMode()`가 새 모드의 완료 값을 검사한다. `test/desktop-workbench.test.js`도 Java에서 건너뛴 후 Database에서 다시 선택하는 동작을 명시적으로 검사한다. 원본 IntelliJ와 DataGrip은 서로 다른 제품의 첫 실행 설정 화면을 각각 갖지만, **한 앱에서 모드 전환 직후 두 번째 설정 창을 띄우는 흐름**의 동일 조건 수락은 없다. [원본 화면 관찰](datagrip-functional-inventory-20261202.md)과 [소스 요구사항](datagrip-first-run-055-source.md)을 기준으로 Java→Database와 역방향 첫 진입, 각 모드에서 완료 후 재진입·재시작, 가져오기 선택값의 공유 여부를 별도 판정해야 한다.
 
-r2의 위 선택 입력은 설치본에서 확인했으나 원본 IntelliJ·DataGrip의 동일 입력 대조는 남았다. Project·Run의 다섯 View Mode, 서로 다른 화면 크기, 다른 프로필의 배치 적용도 별도로 판정해야 한다. r1은 배포하지 않는다.
+r2의 위 선택 입력은 설치본에서 확인했으나 원본 IntelliJ·DataGrip의 동일 입력 대조는 남았다. Project의 다른 View Mode와 Run의 다섯 View Mode, 서로 다른 화면 크기, 다른 프로필의 배치 적용도 별도로 판정해야 한다. r1은 배포하지 않는다.
