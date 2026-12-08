@@ -11,6 +11,18 @@ const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
 
 const scheme = 'rocketbrain-object-source';
+const managedTableHeader = '-- auto-generated definition\n';
+
+function displayPathPart(value) {
+  const part = String(value ?? '').replace(/[\\/\u0000-\u001f\u007f]/g, '_');
+  return part && part !== '.' && part !== '..' ? part : '_';
+}
+
+function managedTablePath(object, sourceLabel) {
+  const label = displayPathPart(sourceLabel);
+  return '/Database/' + label + '/' + displayPathPart(object.schema) + '/tables/' +
+    displayPathPart(object.name) + ' (DDL) [' + label + ']';
+}
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
 
@@ -110,22 +122,25 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     changed.fire(previous.uri);
   }
 
-  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive) {
+  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel) {
     check(frame);
     assertActive();
     const identity = JSON.stringify(value.object);
-    const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity && item.presentation === presentation &&
+    const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity &&
+      item.presentation === presentation && item.sourceLabel === sourceLabel &&
       (!item.sourceAlive || item.sourceAlive()) && (!exact || item.source === value.source));
     if (existing && existing.source !== value.source) {
       existing.source = value.source;
       changed.fire(existing.uri);
     }
     const filename = [value.object.schema, value.object.name, value.object.kind].join('.').replace(/[\\/:]/g, '_');
-    const uri = existing?.uri || vscode.Uri.from({ scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
+    const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source' && value.object.kind === 'table'
+      ? { scheme, path: managedTablePath(value.object, sourceLabel), query: 'id=' + randomUUID() }
+      : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
     const key = uri.toString();
     if (!existing) {
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
-      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation,
+      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel,
         source: value.source, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive });
     } else {
       existing.dialect = value.dialect;
@@ -133,7 +148,10 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
       if (sqlMode) existing.sqlMode = sqlMode;
       if (sourceAlive) existing.sourceAlive = sourceAlive;
     }
-    const document = await vscode.workspace.openTextDocument(uri);
+    let document = await vscode.workspace.openTextDocument(uri);
+    if (sourceLabel && presentation === 'source' && value.object.kind === 'table' && document.languageId !== 'sql') {
+      document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
+    }
     check(frame);
     assertActive();
     return document;
@@ -179,7 +197,7 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
       if (!assertCurrent()) throw Error('The managed SQL document or resolve mode changed. Resolve the definition again.');
     };
     assertSelection();
-    const { result: value, sourceKey, sourceAlive } = await database.withManagedSqlObjectSource(document,
+    const { result: value, sourceKey, sourceLabel, sourceAlive } = await database.withManagedSqlObjectSource(document,
       async ({ query, assertActive }) => {
         assertSelection();
         const context = await contextOf(query);
@@ -196,10 +214,15 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
       assertSelection();
       if (!sourceAlive()) throw Error('The managed database session changed. Resolve the definition again.');
     };
-    const target = await retainDocument(value, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive);
+    const observedTable = object.kind === 'table' && typeof sourceLabel === 'string' && sourceLabel.length > 0;
+    const displayed = observedTable ? { ...value, source: managedTableHeader + value.source } : value;
+    const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
+      observedTable ? sourceLabel : undefined);
     active();
-    if (target.getText() !== value.source) throw Error('The database definition changed. Resolve it again.');
-    return new vscode.Location(target.uri, new vscode.Range(target.positionAt(anchor.start), target.positionAt(anchor.end)));
+    if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
+    const headingLength = observedTable ? managedTableHeader.length : 0;
+    return new vscode.Location(target.uri, new vscode.Range(target.positionAt(anchor.start + headingLength),
+      target.positionAt(anchor.end + headingLength)));
   }
 
   async function provideSourceReferences(document, position, _context, token) {

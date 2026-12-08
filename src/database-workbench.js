@@ -1090,7 +1090,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return action({ query, assertActive });
     });
     assertActive();
-    return { result, sourceKey: `profile:${record.epoch}:${sessionId}:${connectionId}`, sourceAlive };
+    return { result, sourceKey: `profile:${record.epoch}:${sessionId}:${connectionId}`,
+      sourceLabel: record.profile.name, sourceAlive };
   }
   async function closeProfileSession(selection, confirm) {
     const record = requireProfileSession(selection);
