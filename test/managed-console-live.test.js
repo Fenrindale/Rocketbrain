@@ -135,6 +135,7 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.equal(hoverRead.catalog.database, fixture.config.database);
           assert.equal(sourceRead.result.object.schema, fixture.config.database);
           assert.match(sourceRead.result.source, /CREATE TABLE.*people/is);
+          assert.equal(sourceRead.sourceLabel, 'Owned ' + engine);
           assert.equal(sourceRead.sourceAlive(), true);
           assert.ok([...scriptResolve.catalog.tables, ...scriptResolve.catalog.views]
             .some(table => table.name === 'SCHEMATA'));
