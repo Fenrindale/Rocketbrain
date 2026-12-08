@@ -33,14 +33,14 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 설치본을 별도 시험 프로필�
 | `Window → Active Tool Window`의 현재 창 숨김·전체 숨김과 복원·마지막 창 이동 | 부분 구현 | 열려 있던 창만 복원하고 포커스가 편집기와 마지막 도구창 사이에서 정확히 이동한다. |
 | `Window → Active Tool Window → Resize`와 최대화 | 부분 구현 | 메뉴의 방향별 크기 변경과 최대화가 현재 창에만 적용되고, 해당 단축키와 결과가 일치한다. |
 | `Window → Layouts → Default`와 `Shift+F12` | 부분 구현 | 현재 모드의 기본 창 위치·표시·크기·보기 방식을 복원하고 사용자가 저장한 다른 배치는 보존한다. |
-| `Window → Layouts`의 새 배치 저장·현재 배치 갱신·적용·이름 변경·삭제 | 부분 구현 | 설치본에서 이름 입력·취소·저장, Apply·Rename·Delete, Java·DB별 목록과 재시작 보존을 확인했다. 도구창마다 독립된 크기·보기 방식까지 저장·복원해야 완료다. |
-| 도구창별 크기와 `View Mode`의 Dock Pinned·Dock Unpinned·Undock·Float·Window | 미구현 | 창마다 보기 방식과 크기를 바꾸고 저장한 배치에서 각각 복원한다. |
+| `Window → Layouts`의 새 배치 저장·현재 배치 갱신·적용·이름 변경·삭제 | 부분 구현 | 설치본에서 이름 입력·취소·저장, Apply·Rename·Delete, Java·DB별 목록과 재시작 보존을 확인했다. 현행 소스 시험에서 Project·Run·Database Explorer의 보기 방식과 분리 창 위치가 이름 붙인 배치에서 복원된다. 이 변경의 설치본 입력과 나머지 도구창별 크기·순서는 검증 전이다. |
+| 도구창별 크기와 `View Mode`의 Dock Pinned·Dock Unpinned·Undock·Float·Window | 부분 구현 | Project·Run·Database Explorer의 다섯 방식과 분리 창은 구현돼 있다. 각 도구창의 독립 도킹 크기, 여러 창의 위·아래 동시 배치, 나머지 창의 보기 방식은 남아 있다. |
 | 도구창 줄 우클릭 `Show Tool Window Names`와 숨긴 줄의 임시 표시 | 미구현 | 이름 표시 설정과 임시 표시 입력이 도구창 줄에 적용되고, 메뉴 복구 경로가 남아 있다. |
 | DataGrip 상단 버튼 줄의 `Use Single Tool Window Bar`, More·Pin·Unpin | 부분 구현, 설치본 확인 | 상단 줄과 양옆 줄을 각각 제어하고 숨긴 창을 More에서 열거나 고정한다. 각 선택의 재시작 보존은 0.25.0 설치본에서 확인했다. 원본에서 상단 줄을 끌 때 측면 줄이 자동으로 나타나는지는 직접 조작 근거가 없다. |
 | 모드 전환·프로세스 재시작 뒤 사용자 배치 | 부분 구현, 설치본 검수 중 | Java와 DB의 위치·표시·크기·보기 방식이 서로 섞이지 않고 재시작 뒤에도 유지된다. |
 | 이름을 붙이지 않은 View 사용자 배치 | 부분 구현, 설치본 확인 | Project 우측 390px와 Database Explorer 좌측 570px가 Java·DB 왕복과 앱 재시작 후 각각 복원됐다. 도구창별 독립 크기와 보기 방식은 남아 있다. |
 
-현재 `desktop/workbench/rocketbrainTitlebar.ts`의 배치 기록은 도구창 컨테이너의 위치와 표시 상태, Sidebar·AuxiliaryBar·Panel 영역의 크기, Sidebar·Panel의 위치를 담는다. 개별 도구창의 크기·순서·보기 방식과 분리된 창의 위치는 담지 못한다. `Move to → Top/Bottom`은 두 위치 모두 Code OSS의 단일 Panel로 보내고 Panel 전체를 옮기므로 여러 도구창을 위와 아래에 독립적으로 놓는 결과를 만들 수 없다. 기반 Code OSS 1.143.1의 `ViewContainerLocation`은 Sidebar·Panel·AuxiliaryBar 세 위치이며, `PaneCompositePartService`는 위치당 한 Part를 사용한다. workbench grid도 고정된 Part를 직렬화한다. 현재 `desktop/patch-workbench.cjs`는 컴파일된 workbench에 기능을 주입하므로, 독립 도킹에는 Code OSS 소스 빌드 기반 포크가 필요하다.
+현재 `desktop/workbench/rocketbrainTitlebar.ts`의 배치 기록은 도구창 컨테이너의 위치와 표시 상태, Sidebar·AuxiliaryBar·Panel 영역의 크기, Sidebar·Panel의 위치를 담는다. 현행 소스는 Project·Run·Database Explorer의 보기 방식과 분리 창 위치도 이름 붙인 배치에 기록하고 복원한다. 개별 도구창의 도킹 크기·순서와 나머지 창의 보기 방식은 담지 못한다. `Move to → Top/Bottom`은 두 위치 모두 Code OSS의 단일 Panel로 보내고 Panel 전체를 옮기므로 여러 도구창을 위와 아래에 독립적으로 놓는 결과를 만들 수 없다. 기반 Code OSS 1.143.1의 `ViewContainerLocation`은 Sidebar·Panel·AuxiliaryBar 세 위치이며, `PaneCompositePartService`는 위치당 한 Part를 사용한다. workbench grid도 고정된 Part를 직렬화한다. 현재 `desktop/patch-workbench.cjs`는 컴파일된 workbench에 기능을 주입하므로, 독립 도킹에는 Code OSS 소스 빌드 기반 포크가 필요하다.
 
 도구창을 독립적으로 배치하기 위한 구현 순서는 다음과 같다.
 

@@ -297,6 +297,35 @@ interface RunDetachedHost {
 	refreshing?: boolean;
 }
 type LayoutPreference = 'default' | 'custom';
+interface DetachedToolWindowBounds {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+interface ToolWindowLayoutState {
+	viewMode: ProjectToolWindowViewMode;
+	detachedOpen: boolean;
+	detachedBounds?: DetachedToolWindowBounds;
+}
+function validDetachedToolWindowBounds(value: unknown): DetachedToolWindowBounds | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	const bounds = value as Partial<DetachedToolWindowBounds>;
+	if (!Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) ||
+		!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) ||
+		bounds.width! < 200 || bounds.height! < 200 || bounds.width! > 10000 || bounds.height! > 10000) return undefined;
+	return { x: bounds.x!, y: bounds.y!, width: bounds.width!, height: bounds.height! };
+}
+function validToolWindowLayoutState(value: unknown): ToolWindowLayoutState | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	const state = value as Partial<ToolWindowLayoutState>;
+	if (!projectToolWindowViewModes.some(option => option.id === state.viewMode)) return undefined;
+	return {
+		viewMode: state.viewMode!,
+		detachedOpen: (state.viewMode === 'undock' || state.viewMode === 'float' || state.viewMode === 'window') && state.detachedOpen === true,
+		detachedBounds: validDetachedToolWindowBounds(state.detachedBounds),
+	};
+}
 interface ModeLayoutSnapshot {
 	locations: Record<string, ViewContainerLocation>;
 	viewLocations: Record<string, ViewContainerLocation>;
@@ -306,6 +335,7 @@ interface ModeLayoutSnapshot {
 	structureVisible: boolean;
 	projectViewMode?: ProjectToolWindowViewMode;
 	projectDetachedOpen?: boolean;
+	toolWindows?: Partial<Record<'project' | 'run' | 'database', ToolWindowLayoutState>>;
 	panelPosition?: Position;
 	sideBarPosition?: Position;
 	sizes?: Partial<Record<'sidebar' | 'auxiliary' | 'panel', { width: number; height: number }>>;
@@ -12872,8 +12902,29 @@ class RocketbrainWorkbench {
 				sizes[slot] = { width: size.width, height: size.height };
 			}
 		}
+		const toolWindows: NonNullable<ModeLayoutSnapshot['toolWindows']> = mode === 'java' ? {
+			project: {
+				viewMode: this.projectToolWindowViewMode,
+				detachedOpen: this.projectDetachedOpen,
+				detachedBounds: validDetachedToolWindowBounds(
+					this.projectDetachedHost?.auxiliary?.createState().bounds ?? this.projectDetachedBounds),
+			},
+			run: {
+				viewMode: this.runToolWindowViewMode,
+				detachedOpen: this.runDetachedOpen,
+				detachedBounds: validDetachedToolWindowBounds(
+					this.runDetachedHost?.auxiliary?.createState().bounds ?? this.runDetachedBounds),
+			},
+		} : {
+			database: {
+				viewMode: this.databaseToolWindowViewMode,
+				detachedOpen: this.databaseDetachedOpen,
+				detachedBounds: validDetachedToolWindowBounds(
+					this.databaseDetachedHost?.auxiliary?.createState().bounds ?? this.databaseDetachedBounds),
+			},
+		};
 		const snapshot: ModeLayoutSnapshot = {
-			locations, viewLocations, visible, parts,
+			locations, viewLocations, visible, parts, toolWindows,
 			outlineContainer: this.descriptors.getViewContainerByViewId('outline')?.id,
 			structureVisible: this.views.isViewVisible('outline') && parts.auxiliary,
 			...(mode === 'java' ? { projectViewMode: this.projectToolWindowViewMode } : {}),
@@ -12908,15 +12959,37 @@ class RocketbrainWorkbench {
 			await this.preserveCustomLayout(mode);
 			return;
 		}
-		if (mode === 'java' && (snapshot.projectViewMode === 'dock-pinned' ||
-			snapshot.projectViewMode === 'dock-unpinned' || snapshot.projectViewMode === 'undock' ||
-			snapshot.projectViewMode === 'float' || snapshot.projectViewMode === 'window')) {
-			this.projectToolWindowViewMode = snapshot.projectViewMode;
-			if (typeof snapshot.projectDetachedOpen === 'boolean') this.projectDetachedOpen = snapshot.projectDetachedOpen;
-			try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, snapshot.projectViewMode); }
-			catch { /* Keep the restored mode for this window. */ }
-			try { this.layoutStorage?.setItem(projectDetachedOpenStorageKey, String(this.projectDetachedOpen)); }
-			catch { /* Keep the restored state for this window. */ }
+		const projectState = mode === 'java' ? validToolWindowLayoutState(snapshot.toolWindows?.project ??
+			(snapshot.projectViewMode ? { viewMode: snapshot.projectViewMode,
+				detachedOpen: snapshot.projectDetachedOpen } : undefined)) : undefined;
+		const runState = mode === 'java' ? validToolWindowLayoutState(snapshot.toolWindows?.run) : undefined;
+		const databaseState = mode === 'database' ? validToolWindowLayoutState(snapshot.toolWindows?.database) : undefined;
+		if (projectState) {
+			if (this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
+			this.projectToolWindowViewMode = projectState.viewMode;
+			this.projectDetachedOpen = projectState.detachedOpen;
+			if (projectState.detachedBounds) this.projectDetachedBounds = projectState.detachedBounds;
+			this.persistProjectDetachedState();
+			try { if (projectState.detachedBounds) this.layoutStorage?.setItem(projectDetachedBoundsStorageKey,
+				JSON.stringify(projectState.detachedBounds)); } catch { /* Keep the restored bounds for this window. */ }
+		}
+		if (runState) {
+			if (this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
+			this.runToolWindowViewMode = runState.viewMode;
+			this.runDetachedOpen = runState.detachedOpen;
+			if (runState.detachedBounds) this.runDetachedBounds = runState.detachedBounds;
+			this.persistRunDetachedState();
+			try { if (runState.detachedBounds) this.layoutStorage?.setItem(runDetachedBoundsStorageKey,
+				JSON.stringify(runState.detachedBounds)); } catch { /* Keep the restored bounds for this window. */ }
+		}
+		if (databaseState) {
+			if (this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
+			this.databaseToolWindowViewMode = databaseState.viewMode;
+			this.databaseDetachedOpen = databaseState.detachedOpen;
+			if (databaseState.detachedBounds) this.databaseDetachedBounds = databaseState.detachedBounds;
+			this.persistDatabaseDetachedState();
+			try { if (databaseState.detachedBounds) this.layoutStorage?.setItem(databaseDetachedBoundsStorageKey,
+				JSON.stringify(databaseState.detachedBounds)); } catch { /* Keep the restored bounds for this window. */ }
 		}
 		const validLocation = (value: unknown): value is ViewContainerLocation =>
 			value === ViewContainerLocation.Sidebar || value === ViewContainerLocation.AuxiliaryBar || value === ViewContainerLocation.Panel;
@@ -12972,6 +13045,16 @@ class RocketbrainWorkbench {
 				size.width >= 100 && size.height >= 100 && size.width <= 10000 && size.height <= 10000) {
 				this.layout.setSize(part, size);
 			}
+		}
+		// Mode changes open detached hosts after the native layout has switched. Applying a
+		// named layout in the current mode must complete the same transition here.
+		if (this.appliedMode === mode) {
+			if (projectState?.detachedOpen) await this.openProjectDetachedHost();
+			else if (projectState && this.isProjectDetachedMode()) this.views.closeViewContainer(projectContainer);
+			if (runState?.detachedOpen) await this.openRunDetachedHost();
+			else if (runState && this.isRunDetachedMode()) this.views.closeViewContainer(javaRunContainer);
+			if (databaseState?.detachedOpen) await this.openDatabaseDetachedHost();
+			else if (databaseState && this.isDatabaseDetachedMode()) this.views.closeViewContainer(databaseContainer);
 		}
 		if (mode === 'java') this.scheduleProjectUnpinnedVisibility();
 	}
