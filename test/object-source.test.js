@@ -126,7 +126,7 @@ test('retained routine usages require the same live definition before and after 
 });
 
 test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
-  const providers = new Map(), events = {}, routes = new Map();
+  const providers = new Map(), events = {}, routes = new Map(), closeListeners = new Set();
   const languageSelections = [];
   const noop = () => ({ dispose() {} });
   class Emitter {
@@ -144,10 +144,17 @@ test('managed SQL definitions use their own profile source and invalidate after 
     window: {}, commands: { registerCommand(id, action) { routes.set(id, action); return noop(); } }, languages: { registerReferenceProvider: noop,
       async setTextDocumentLanguage(document, languageId) {
         languageSelections.push(languageId);
-        document.languageId = languageId;
-        return document;
+        document.isClosed = true;
+        for (const listener of closeListeners) listener(document);
+        // A language switch replaces the TextDocument; VS Code may return a URI
+        // whose string form is canonicalized independently of the original URI.
+        return { ...document, isClosed: false, languageId,
+          uri: { ...document.uri, toString: () => document.uri.toString().replaceAll(' ', '%20') } };
       } },
-    workspace: { isTrusted: true, onDidCloseTextDocument: noop,
+    workspace: { isTrusted: true, onDidCloseTextDocument(listener) {
+      closeListeners.add(listener);
+      return { dispose: () => closeListeners.delete(listener) };
+    },
       registerTextDocumentContentProvider(scheme, provider) { providers.set(scheme, provider); return noop(); },
       async openTextDocument(target) {
         const source = providers.get(target.scheme).provideTextDocumentContent(target);

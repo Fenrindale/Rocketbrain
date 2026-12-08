@@ -122,7 +122,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     changed.fire(previous.uri);
   }
 
-  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false) {
+  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false, managedOrigin) {
     check(frame);
     assertActive();
     const identity = JSON.stringify(value.object);
@@ -140,23 +140,41 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() + (singleSourceTitle ? '.plain' : '') }
       : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
     const key = uri.toString();
-    if (!existing) {
+    let retained = existing;
+    if (!retained) {
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
-      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
-        source: value.source, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive });
+      retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
+        source: value.source, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin };
+      documents.set(key, retained);
     } else {
-      existing.dialect = value.dialect;
-      existing.settings = value.settings;
-      if (sqlMode) existing.sqlMode = sqlMode;
-      if (sourceAlive) existing.sourceAlive = sourceAlive;
+      retained.dialect = value.dialect;
+      retained.settings = value.settings;
+      if (sqlMode) retained.sqlMode = sqlMode;
+      if (sourceAlive) retained.sourceAlive = sourceAlive;
+      if (managedOrigin) retained.managedOrigin = managedOrigin;
     }
-    let document = await vscode.workspace.openTextDocument(uri);
-    if (sourceLabel && presentation === 'source' && value.object.kind === 'table' && document.languageId !== 'sql') {
-      document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
+    // Changing a virtual document's language closes the old TextDocument in VS Code.
+    // Keep its content-provider record during that replacement and bind it to the returned URI.
+    retained.opening = (retained.opening || 0) + 1;
+    try {
+      let document = await vscode.workspace.openTextDocument(uri);
+      if (sourceLabel && presentation === 'source' && value.object.kind === 'table' && document.languageId !== 'sql') {
+        document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
+      }
+      check(frame);
+      assertActive();
+      if (documents.get(key) !== retained) throw Error('The database definition changed while opening it. Resolve it again.');
+      const documentKey = document.uri.toString();
+      if (documentKey !== key) {
+        documents.delete(key);
+        retained.uri = document.uri;
+        documents.set(documentKey, retained);
+      }
+      retained.document = document;
+      return document;
+    } finally {
+      retained.opening--;
     }
-    check(frame);
-    assertActive();
-    return document;
   }
 
   async function open(object, frame = generation, navigation) {
@@ -222,8 +240,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     catch { /* Keep the qualified title when the saved source count is unavailable. */ }
     const displayed = observedTable ? { ...value, source: managedTableHeader + value.source } : value;
     const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
-      observedTable ? sourceLabel : undefined, singleSourceTitle);
-    documents.get(target.uri.toString()).managedOrigin = document;
+      observedTable ? sourceLabel : undefined, singleSourceTitle, document);
     active();
     if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
     const headingLength = observedTable ? managedTableHeader.length : 0;
@@ -455,7 +472,9 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       }
     }),
     vscode.workspace.onDidCloseTextDocument(document => {
-      if (document.uri.scheme === scheme) documents.delete(document.uri.toString());
+      if (document.uri.scheme !== scheme) return;
+      const key = document.uri.toString(), retained = documents.get(key);
+      if (retained && !retained.opening && (!retained.document || retained.document === document)) documents.delete(key);
     }),
     ...(database.onDidChangeManagedSqlSource ? [database.onDidChangeManagedSqlSource(() => {
       for (const [key, value] of documents) if (value.sourceAlive && !value.sourceAlive()) forget(key);
