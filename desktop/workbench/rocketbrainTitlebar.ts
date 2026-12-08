@@ -14168,6 +14168,7 @@ class RocketbrainWorkbench {
 					if (this.projectDetachedHost !== host) return;
 					this.projectDetachedOpen = false;
 					this.persistProjectDetachedState();
+					if (this.currentMode() === 'java') this.captureModeLayout('java');
 					void this.disposeProjectDetachedHost(false, false).catch(error => this.notifications.error(error));
 				};
 				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
@@ -14176,6 +14177,7 @@ class RocketbrainWorkbench {
 			}
 			this.projectDetachedOpen = true;
 			this.persistProjectDetachedState();
+			if (this.currentMode() === 'java') this.captureModeLayout('java');
 			this.updateToolButtons();
 			treeView.focus();
 			auxiliary?.window.focus();
@@ -14545,6 +14547,7 @@ class RocketbrainWorkbench {
 					if (this.databaseDetachedHost !== host) return;
 					this.databaseDetachedOpen = false;
 					this.persistDatabaseDetachedState();
+					if (this.currentMode() === 'database') this.captureModeLayout('database');
 					void this.disposeDatabaseDetachedHost(false, false).catch(error => this.notifications.error(error));
 				};
 				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
@@ -14553,6 +14556,7 @@ class RocketbrainWorkbench {
 			}
 			this.databaseDetachedOpen = true;
 			this.persistDatabaseDetachedState();
+			if (this.currentMode() === 'database') this.captureModeLayout('database');
 			this.updateToolButtons();
 			treeView.focus();
 			auxiliary?.window.focus();
@@ -14848,6 +14852,7 @@ class RocketbrainWorkbench {
 					if (this.runDetachedHost !== host) return;
 					this.runDetachedOpen = false;
 					this.persistRunDetachedState();
+					if (this.currentMode() === 'java') this.captureModeLayout('java');
 					void this.disposeRunDetachedHost(false, false).catch(error => this.notifications.error(error));
 				};
 				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
@@ -14855,6 +14860,7 @@ class RocketbrainWorkbench {
 			}
 			this.runDetachedOpen = true;
 			this.persistRunDetachedState();
+			if (this.currentMode() === 'java') this.captureModeLayout('java');
 			const window = this.root.ownerDocument.defaultView!;
 			host.timer = window.setTimeout(() => { void this.pollRunDetachedHost(host); }, 150);
 			this.layout.setPartHidden(true, this.toolPartForContainer(javaRunContainer) ?? Parts.PANEL_PART);
