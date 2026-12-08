@@ -10,7 +10,7 @@
 | r3 설치 파일 | `RocketbrainDesktop-0.162.0-win32-x64-setup.exe`, 219,146,068바이트, SHA-256 `89506b921d8e1af5ff554214966a3d5f6b9d7eb6af6825a6d8789b1ff26c9908` |
 | r3 업데이트 JSON | `RocketbrainDesktop-0.162.0-win32-x64-update.json`, SHA-256 `d689b9e1f66d4357a47c7a6f00961be4dff47e2808b0cfa77b4085167eb67fe8` |
 
-현재 후보 산출물은 `D:\Workspace\Rocketbrain-candidates-162\package-r3`에 있다. 설치 파일·영수증·업데이트 JSON에 기록된 설치 파일 해시가 일치한다. `D:\Rocketbrain-CodeOSS\qa-install-01620-r3-20261208`에 격리 설치했고 Workbench 해시가 영수증과 일치했다. 임시 staging 폴더는 정리됐다. Craft Anything CLI로 새 VSIX의 41개 엔트리를 확인했다.
+현재 후보 산출물은 `D:\Workspace\Rocketbrain\_local\from-workspace\Rocketbrain-candidates-162\package-r3`에 있다. 설치 파일·영수증·업데이트 JSON에 기록된 설치 파일 해시가 일치한다. 검증에 쓴 격리 설치본은 현재 `D:\Workspace\Rocketbrain\_local\from-d-root\Rocketbrain-CodeOSS\qa-install-01620-r3-20261208`에 보관하며 Workbench 해시가 영수증과 일치했다. 임시 staging 폴더는 정리됐다. Craft Anything CLI로 새 VSIX의 41개 엔트리를 확인했다.
 
 기존 소스의 배치 화면 테스트 423개와 r3 단축키 수정 집중 테스트 5개가 통과했다. r3 소스의 Windows 공개 CI 두 실행도 통과했다. **r1 설치본은 수락하지 않았다.** r1 파일 SHA-256은 `9c68df6a5a2fdb3a8e369e82dcf072f7cf0a14e8a9b4e3c1a1ccb448e2333190`이며 별도 `package-r1` 폴더에 보관한다. 1600px 폭 시험 창에서 상단 Database Mode 버튼이 Windows 기본 최소화 버튼 영역과 겹쳐, 버튼 가운데를 누르면 앱이 최소화됐다. 같은 새 QA 프로필에서 Java의 첫 `Skip Import` 뒤 Database Mode 진입 시 `Import Settings`가 다시 나타났고 두 번째 `Skip Import` 뒤 Database 화면이 열렸다.
 
