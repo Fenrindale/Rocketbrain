@@ -3,7 +3,8 @@
 const net = require('node:net');
 const { dnsName } = require('./connection-security');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_MYSQL_JDBC' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_MYSQL_JDBC', message);
 const schemaName = value => typeof value === 'string' && !/[\0\r\n/?#@%]/u.test(value) && value.length <= 64;
 
 function mysqlJdbcEndpointUrl(value) {

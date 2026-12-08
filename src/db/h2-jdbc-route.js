@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_H2_ROUTE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_H2_ROUTE', message);
 const validName = value => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u.test(value);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&

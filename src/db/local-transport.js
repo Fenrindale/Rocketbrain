@@ -5,7 +5,8 @@ const { createHash } = require('node:crypto');
 
 const pipePrefix = '\\\\.\\pipe\\';
 const descriptions = { 'unix-socket': 'Unix socket', 'named-pipe': 'Windows named pipe' };
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_LOCAL_TRANSPORT' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_LOCAL_TRANSPORT', message);
 
 function normalizeLocalTransport(value, { allowUnconfigured = false } = {}) {
   if (value === undefined) return undefined;

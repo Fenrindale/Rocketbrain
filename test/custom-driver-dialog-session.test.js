@@ -96,8 +96,33 @@ test('JDBC driver test errors do not expose worker URL or password in dialog sta
     user: 'reader', password: 'private-pass' });
   assert.equal(state.selectedDriver.test.ok, false);
   assert.match(state.selectedDriver.test.problem.message, /connection failed/i);
+  assert.deepEqual(state.selectedDriver.test.diagnostics, {
+    dbms: 'JDBC', code: 'ROCKETBRAIN_JDBC_CONNECTION', message: state.selectedDriver.test.problem.message
+  });
   assert.ok(!JSON.stringify(state).includes('private-pass'));
   assert.ok(!JSON.stringify(state).includes('jdbc:fixture:'));
+});
+
+test('driver failure reports SQLSTATE without driver text, userinfo, URL properties or version suffix', async () => {
+  const secret = 'private-test-credential';
+  const adapter = drivers();
+  adapter.test = async () => { throw Object.assign(Error('rejected ' + secret), {
+    code: 'ROCKETBRAIN_JDBC_SERVER', sqlState: '28P01', serverVersion: '16.5-' + secret
+  }); };
+  const dialog = createDataSourceDialogSession(manager(), { driverAdapter: adapter });
+  await dialog.dispatch({ action: 'driverAdd' });
+  for (const [url, endpoint] of [
+    ['jdbc:postgresql://[::1]:5432/db?token=' + secret, '[::1]:5432'],
+    ['jdbc:postgresql://user:' + secret + '@localhost:5432/db', undefined],
+    ['jdbc:fixture:file:/private/' + secret, undefined]
+  ]) {
+    const state = await dialog.dispatch({ action: 'driverTest', url, user: 'reader', password: secret });
+    assert.deepEqual(state.selectedDriver.test.diagnostics, {
+      dbms: 'JDBC', ...(endpoint && { endpoint }), code: 'ROCKETBRAIN_JDBC_SERVER',
+      sqlState: '28P01', serverVersion: '16.5', message: 'The JDBC operation failed (SQLSTATE 28P01).'
+    });
+    assert.equal(JSON.stringify(state).includes(secret), false);
+  }
 });
 
 test('Drivers Duplicate creates an unsaved independent driver without changing the source', async () => {

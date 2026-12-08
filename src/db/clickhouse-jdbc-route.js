@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_CLICKHOUSE_ROUTE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_CLICKHOUSE_ROUTE', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&
   /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value) &&

@@ -9,7 +9,8 @@ const { h2Profile, h2JdbcUrl, validJar } = require('./h2-jdbc-route');
 
 const storageKey = 'rocketbrain.h2.profiles.v1';
 const driverClass = 'org.h2.Driver';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_H2_DIALOG' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_H2_DIALOG', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE']);

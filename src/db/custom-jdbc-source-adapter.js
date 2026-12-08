@@ -2,6 +2,7 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
+const { driverDetails } = require('./connection-test-diagnostics');
 
 const storageKey = 'rocketbrain.jdbc.sources.v1';
 const maxSources = 32;
@@ -186,7 +187,9 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
-      throw fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
+      const failure = fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
+      failure.connectionDiagnostic = driverDetails(error, error?.serverVersion);
+      throw failure;
     }
     trusted();
     const after = resolveDriver(normalized, rebinding);

@@ -1,4 +1,5 @@
 'use strict';
+const {isDeepStrictEqual}=require('node:util');
 const path=require('node:path'),net=require('node:net'),crypto=require('node:crypto'),{EventEmitter}=require('node:events');
 const {connectionSecurity,bindConnectionResource,identifyConnection,dnsName}=require('./connection-security');
 const {openTunnel}=require('./connection-tunnel');
@@ -6,6 +7,7 @@ const { agentSelection } = require('./connection-ssh-agent');
 const { userAuthModes, hostFingerprint, credentialFor } = require('./connection-ssh-credentials');
 const { normalizeLocalTransport, transportKey } = require('./local-transport');
 const { parseMysqlJdbcEndpoint } = require('./mysql-jdbc-endpoint');
+const { connectionValidationError, driverDetails } = require('./connection-test-diagnostics');
 const { normalizeRdsIam, validateRdsIamRoute } = require('./rds-iam');
 const { usesAzureMysqlEntra, normalizeAzureMysqlEntra, validateAzureMysqlRoute } = require('./azure-mysql-entra');
 const { normalizeWriteProtection } = require('./write-protection');
@@ -22,7 +24,7 @@ const KEY='rocketbrain.database.profiles.v1',SCOPE='rocketbrain.database.secretS
 const isPasswordFree=profile=>profile?.auth?.kind==='password-free';
 const usesRdsIam=profile=>profile?.auth?.kind==='aws-rds-iam';
 const profileRequiresSshCredential = profile => userAuthModes.has(profile?.ssh?.authentication);
-const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_PROFILE'}),clone=structuredClone;
+const fail=message=>connectionValidationError('ROCKETBRAIN_PROFILE',message),clone=structuredClone;
 function exact(value,keys){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw fail('The connection profile contains unsupported fields. Keep passwords outside the profile.');}
 function text(value,label,max,optional=false){if(optional&&(value===undefined||value===''))return'';if(typeof value!=='string'||!value.trim()||value.length>max||/[\0\r\n]/.test(value))throw fail('Enter a valid '+label+'.');return value.trim();}
 function normalizeProfileComment(value){
@@ -34,6 +36,19 @@ function normalizeProfileComment(value){
     /:\/\/[^\s/@:]+:[^\s/@]+@/.test(comment)||/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(comment))
   throw fail('Do not put credentials in a data source comment.');
  return comment;
+}
+function normalizeDeclaredServerVersion(value){
+ if(value===undefined||value==='')return undefined;
+ if(typeof value!=='string'||value.length>19||!/^[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}$/u.test(value))
+  throw fail('Enter a DBMS version with one to four dot-separated numbers of up to four digits each.');
+ return value;
+}
+function onlyDeclaredServerVersionChanged(previous,next){
+ if(!previous||previous.declaredServerVersion===next.declaredServerVersion)return false;
+ const expected={...previous};
+ if(next.declaredServerVersion===undefined)delete expected.declaredServerVersion;
+ else expected.declaredServerVersion=next.declaredServerVersion;
+ return isDeepStrictEqual(expected,next);
 }
 function port(value,otherwise){value=value??otherwise;if(!Number.isInteger(value)||value<1||value>65535)throw fail('Ports must be integers from 1 to 65535.');return value;}
 function localPath(value,label,optional=true){if(optional&&!value)return'';const result=text(value,label,4096);if(!path.isAbsolute(result)||/^\\\\/.test(result))throw fail('Select a local absolute '+label+' path.');return result;}
@@ -80,7 +95,7 @@ function profileUsesJksTrust(profile) {
  return profile?.tls?.mode === 'verify' && profile.tls.serverTrust === 'jks';
 }
 function normalizeProfile(value,{allowUnconfigured=false}={}){
- exact(value,['id','name','group','color','comment','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle','sessionControl','provider','connectionType','jdbcUrl']);
+ exact(value,['id','name','group','color','comment','declaredServerVersion','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle','sessionControl','provider','connectionType','jdbcUrl']);
  const id=value.id||crypto.randomUUID();if(!/^[a-f0-9-]{36}$/i.test(id))throw fail('The profile identity is invalid.');
  const transport=normalizeLocalTransport(value.transport,{allowUnconfigured});
  if(value.provider!==undefined&&!['mysql','mariadb'].includes(value.provider))throw fail('Choose MySQL or MariaDB for this data source.');
@@ -107,6 +122,8 @@ function normalizeProfile(value,{allowUnconfigured=false}={}){
  const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128,allowUnconfigured),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
  const comment=normalizeProfileComment(value.comment);
  if(comment)p.comment=comment;
+ const declaredServerVersion=normalizeDeclaredServerVersion(value.declaredServerVersion);
+ if(declaredServerVersion!==undefined)p.declaredServerVersion=declaredServerVersion;
  if(value.provider!==undefined)p.provider=value.provider;
  if(value.connectionType!==undefined)p.connectionType=connectionType;
  if(connectionType==='url-only')p.jdbcUrl=value.jdbcUrl;
@@ -168,7 +185,13 @@ function availableCopyName(profile, used) {
  }
  throw fail('Choose a unique profile name.');
 }
-function sanitized(error){const safe=error?.code?.startsWith('ROCKETBRAIN_')?error:fail('The database connection could not be verified. Check the address, credentials, certificates and server availability.');const persisted=savedFailures.get(error);if(persisted)savedFailures.set(safe,persisted);return safe;}
+function sanitized(error){
+ const safe=error?.code?.startsWith('ROCKETBRAIN_')?error:fail('The database connection could not be verified. Check the address, credentials, certificates and server availability.');
+ if(safe!==error)safe.connectionDiagnostic=driverDetails(error,error?.serverVersion);
+ const persisted=savedFailures.get(error);
+ if(persisted)savedFailures.set(safe,persisted);
+ return safe;
+}
 
 function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isTrusted,createService,createTunnel=openTunnel,
  openProfileConsole,hasProfileConsole=()=>false,applySessionMode,getJavaHome=()=>undefined,sessionId}={}){
@@ -400,7 +423,16 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   },
   onDidChange(listener){events.on('change',listener);return{dispose(){events.off('change',listener);}};},
   test(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile),pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal}),result=await verify(p,pass,signal,{schemas:true,clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});guard(ticket);return result;});},
-  save(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile),previous=records.get(p.id);
+  save(request){const input=clone(request);return run(async(ticket,signal)=>{const p=normalizeProfile(input.profile,{allowUnconfigured:input.declaredVersionOnly===true}),previous=records.get(p.id);
+  if(input.declaredVersionOnly===true){
+   exact(input,['profile','expectedRevision','declaredVersionOnly']);
+   if(!previous||input.expectedRevision!==previous.revision)throw fail('This profile edit is stale. Reopen it.');
+   if(!onlyDeclaredServerVersionChanged(previous.profile,p))throw fail('Only the declared DBMS version can be changed in this operation.');
+   guard(ticket);
+   const record={...previous,profile:p,revision:previous.revision+1};
+   await persist(new Map(records).set(p.id,record));
+   return dto(record);
+  }
   const changingMode=Boolean(previous&&previous.profile.sessionControl!==p.sessionControl);
   const live=Boolean(previous&&(getActiveProfile()?.id===p.id||hasProfileConsole(p.id)));
   if(changingMode&&live){
@@ -651,4 +683,4 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  } });
  return api;
 }
-module.exports={normalizeProfile,normalizeProfileComment,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};
+module.exports={normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};

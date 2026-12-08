@@ -12,6 +12,7 @@ const { validateQuery } = require('./sql-policy');
 const { postgresJdbcUrl, validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { parsePostgreSqlPlanQuery, normalizePostgreSqlPlan } = require('./postgresql-plan');
 const { gridNames, wireGridEdit } = require('./postgresql-grid');
+const { driverDetails } = require('./connection-test-diagnostics');
 const source = require('./jdbc-worker-source.json');
 const sessionSource = require('./jdbc-session-worker-source');
 
@@ -181,7 +182,8 @@ function response(output, operation, onDriverLog) {
       if (fields[0] === 'RB011') throw fail('PLAN_BUSY', 'The PostgreSQL table has a conflicting schema or maintenance lock. Prepare another review when the table is available.');
       if (fields[0] === 'RB012') throw fail('LOG_UNSUPPORTED', 'This JDBC driver logging configuration is unavailable.');
       if (fields[0] === 'JDBC0') throw fail('DRIVER', 'The JDBC driver could not be initialized. Check its class and separate dependencies.');
-      throw fail('SERVER', 'The JDBC operation failed (SQLSTATE ' + fields[0] + ').');
+      throw Object.assign(fail('SERVER', 'The JDBC operation failed (SQLSTATE ' + fields[0] + ').'),
+        driverDetails({ sqlState: fields[0] }, connection?.version));
     }
     if (type === 'P' && isPlan && !plan) {
       const [version, relation] = fields;

@@ -13,6 +13,7 @@ const { readRelatedCatalog } = require('./related-rows');
 const { readJoinCatalog } = require('./join-catalog');
 const { isolationLevel, serverIsolationLevel } = require('./transaction-isolation');
 const { localDriverOptions } = require('./local-transport');
+const { driverDetails } = require('./connection-test-diagnostics');
 const { geometryType, preserveGeometry, captureGeometry } = require('./result-map');
 const { vectorType, vectorResultText } = require('./vector-result');
 const { TableEditor } = require('./grid');
@@ -76,7 +77,7 @@ function connectionOptions(config) {
     flags: '-LOCAL_FILES', decimalNumbers: false,
   };
 }
-function safeError(error) {
+function safeError(error, serverVersion = error?.serverVersion) {
   const code = typeof error?.code === 'string' ? error.code : '';
   if (code.startsWith('ROCKETBRAIN_')) return error;
   const messages = {
@@ -106,7 +107,8 @@ function safeError(error) {
     CERT_HAS_EXPIRED: 'The MySQL TLS certificate has expired.',
   };
   const publicCode = /^[A-Z][A-Z0-9_]{0,70}$/.test(code) ? code : 'MYSQL_ERROR';
-  return fail(publicCode, messages[code] || 'The MySQL operation failed (' + publicCode + ').', { fatal: Boolean(error?.fatal) });
+  return fail(publicCode, messages[code] || 'The MySQL operation failed (' + publicCode + ').',
+    { fatal: Boolean(error?.fatal), ...driverDetails(error, serverVersion) });
 }
 function cellValue(value) {
   if (value == null) return null;
@@ -370,7 +372,8 @@ class MysqlService {
     let connection, tlsGate;
     const azure = this._azureEntra?.();
     const tokenAuth = azure || this._rdsIam?.();
-    const connectionError = error => tlsGate?.error ?? tokenAuth?.error() ?? safeError(error);
+    const connectionError = error => tlsGate?.error ?? tokenAuth?.error() ?? safeError(error,
+      connection?._handshakePacket?.serverVersion ?? connection?._command?.handshake?.serverVersion);
     // An exact TLS review or token authentication needs current peer evidence on each physical connection.
     const options = tokenAuth || this._expectedTls
       ? { ...this._options, ...tokenAuth?.options, ssl: { ...this._options.ssl } } : { ...this._options };
@@ -1405,7 +1408,7 @@ class MysqlService {
         finished = true; clearTimeout(timer);
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
-        if (error) reject(safeError(error));
+        if (error) reject(safeError(error, session.connection?._handshakePacket?.serverVersion));
         else { result.rowCount = result.rows.length; result.durationMs = Math.round((performance.now() - started) * 100) / 100; resolve(result); }
       };
       const active = { mayWrite, abort: finish };
@@ -1467,7 +1470,7 @@ class MysqlService {
           bytes += rowBytes; result.rows.push(normalized);
         });
         query.on('error', error => {
-          if (error?.fatal) this._lose(session, safeError(error), mayWrite);
+          if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
           else finish(error);
         });
         query.on('end', () => finish());

@@ -8,7 +8,8 @@ const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route')
 
 const storageKey = 'rocketbrain.cockroach.profiles.v1';
 const driverClass = 'org.postgresql.Driver';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_COCKROACH_DIALOG' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_COCKROACH_DIALOG', message);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
