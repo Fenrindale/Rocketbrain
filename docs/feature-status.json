@@ -10237,9 +10237,9 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource193": { "state": "two-server-live-managed-profile-definition-partial", "evidence": "test/managed-console-live.test.js", "scope": "관리형 MySQL·MariaDB SQL 콘솔에서 로컬 선언이 없을 때 해당 프로필 서버의 테이블·뷰·컬럼·루틴 SHOW CREATE DDL로 Ctrl+클릭 정의 이동을 연결했다. 단위 시험과 소유 두 서버 시험은 통과했다. 설치본 클릭·원본 DDL 탭 구성은 아직 확인하지 않았다." },
-      "sourceDdlPresentation163": { "state": "source-candidate", "evidence": "docs/datagrip-ddl-navigation-presentation-163.md", "scope": "관리형 테이블 DDL 탭 제목과 첫 줄을 원본 한 사례의 관찰 결과에 맞춰 연결했다. MySQL·MariaDB 소유 서버에서 프로필 이름 전달을 확인했다.", "installedSameInputVerified": false },
+      "sourceDdlPresentation163": { "state": "source-candidate", "evidence": "docs/datagrip-ddl-navigation-presentation-163.md", "scope": "관리형 테이블 DDL 문서의 탭 제목·첫 줄·평문 객체 경로를 원본 한 사례의 관찰 결과에 맞춰 연결했다. 소스 빌드 Code OSS의 제목 패치를 사용하며 MySQL·MariaDB 소유 서버에서 프로필 이름 전달을 확인했다.", "installedSameInputVerified": false },
       "scope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다. 관리형 콘솔에서는 프로필별 서버 DDL을 우선 탐색한다.",
-      "remaining": ["관리형 테이블 DDL 탭명·첫 줄은 소스 후보로 연결했으나 breadcrumb 마지막 항목은 원본과 다르다. 설치본 Ctrl+클릭 결과와 원본의 동일 입력 흐름을 대조한다. 프로필 DDL의 Refresh와 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 현재 제한한다."],
+      "remaining": ["관리형 테이블 DDL의 제목·첫 줄·breadcrumb 마지막 항목은 소스 후보로 연결했으나 실제 설치본의 표시·선택 위치와 원본의 동일 입력 흐름은 대조하지 않았다. 프로필 DDL의 Refresh와 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 현재 제한한다."],
       "verification": {
         "state": "v0.80-installed-coverage",
         "scopeProvenance": {
