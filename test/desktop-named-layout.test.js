@@ -98,11 +98,7 @@ for (const scenario of [
     tree: 'databaseTree', native: 'nativeDatabaseTreeContainer' },
 ]) {
   test(`a named dock layout restores the ${scenario.label} tree after a detached view`, async () => {
-    let workbench;
-    const externalCommands = scenario.mode === 'java' ? {
-      'rocketbrain.project.focus': () => workbench.openView('rocketbrain.project'),
-    } : {};
-    workbench = createWorkbench(scenario.initialMode, false, 1, [], { externalCommands });
+    const workbench = createWorkbench(scenario.initialMode);
     await flush();
     const chooseDetached = () => {
       workbench.toolHeader('sidebar').children.find(child =>
