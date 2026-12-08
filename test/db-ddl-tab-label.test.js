@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { patchSource, patchedMethod, queryPrefix } = require('../desktop/db-ddl-tab-label.cjs');
 
-function titleFor(resource, name = 'native label') {
+function titleFor(resource, name) {
   const method = patchedMethod.replace('override getName(): string', 'getName()');
   return new Function('resource', 'name', `
     class NativeInput { getName() { return 'base label'; } }
@@ -25,6 +25,8 @@ test('DDL source tab title uses the raw profile query and plain object path leaf
       fragment: 'session-1',
     };
     assert.equal(titleFor(resource), `departments (DDL) [${profile}]`);
+    assert.equal(titleFor(resource, 'departments'), `departments (DDL) [${profile}]`);
+    assert.equal(titleFor(resource, 'Custom definition name'), 'Custom definition name');
     assert.equal(resource.path.split('/').at(-1), 'departments');
     assert.equal(titleFor({ ...resource, fragment: 'session-2' }), titleFor(resource));
     assert.notEqual(resource.fragment, 'session-2');
@@ -33,10 +35,10 @@ test('DDL source tab title uses the raw profile query and plain object path leaf
 
 test('DDL tab override leaves unrelated virtual documents and invalid labels alone', () => {
   const base = { path: '/Database/p/s/tables/departments', query: queryPrefix + 'prod' };
-  assert.equal(titleFor({ ...base, scheme: 'another-scheme' }), 'native label');
-  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', query: '' }), 'native label');
-  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', query: queryPrefix }), 'native label');
-  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', path: '/' }), 'native label');
+  assert.equal(titleFor({ ...base, scheme: 'another-scheme' }, 'native label'), 'native label');
+  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', query: '' }, 'native label'), 'native label');
+  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', query: queryPrefix }, 'native label'), 'native label');
+  assert.equal(titleFor({ ...base, scheme: 'rocketbrain-object-source', path: '/' }, 'native label'), 'native label');
 });
 
 test('source patch refuses an unpinned editor input', () => {

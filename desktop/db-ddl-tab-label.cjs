@@ -17,7 +17,7 @@ const patchedMethod = [
   `\t\tif (this.resource.scheme === 'rocketbrain-object-source' && this.resource.query.startsWith('${queryPrefix}')) {`,
   `\t\t\tconst profile = this.resource.query.slice('${queryPrefix}'.length);`,
   "\t\t\tconst objectName = this.resource.path.slice(this.resource.path.lastIndexOf('/') + 1);",
-  '\t\t\tif (profile && objectName) {',
+  '\t\t\tif (profile && objectName && (!this.name || this.name === objectName)) {',
   '\t\t\t\treturn `${objectName} (DDL) [${profile}]`;',
   '\t\t\t}',
   '\t\t}',
