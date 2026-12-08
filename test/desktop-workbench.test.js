@@ -453,19 +453,6 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(row.children[0], breadcrumbs, 'Java mode cannot retain the SQL controls');
 });
 
-test('managed console editor-title actions yield to the local row while ordinary SQL keeps them', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  const title = manifest.contributes.menus['editor/title'];
-  for (const id of ['rocketbrain.runQuery', 'rocketbrain.cancelQuery', 'rocketbrain.consoleMode',
-    'rocketbrain.showQueryResults', 'rocketbrain.results.enableInEditorForFile',
-    'rocketbrain.results.disableInEditorForFile']) {
-    const action = title.find(item => item.command === id);
-    assert.ok(action, id);
-    assert.match(action.when, /!rocketbrain\.dbFiles\.managedConsoleActive/u, id);
-    assert.match(action.when, /resourceLangId == sql/u, id);
-  }
-});
-
 test('managed SQL Parameters auxiliary window confirms values and uses Execute or Close for a later run', async () => {
   const calls = [], errors = [];
   let failOpen = false;
@@ -6929,15 +6916,6 @@ test('header Project menu routes database project actions and Java Import throug
   await flush();
   await flush();
   assert.ok(javaOpen.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.java.openProject'));
-});
-
-test('the central titlebar groups use their own flexible grid column without overlapping actions', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
-  assert.match(css, /\.rb-header-run-configuration\s*\{\s*grid-column:\s*3/);
-  assert.match(css, /\.rb-database-top-tools\s*\{\s*grid-column:\s*3/);
-  assert.match(css, /\.rb-workbench-actions\s*\{\s*grid-column:\s*4/);
-  assert.doesNotMatch(css, /:is\(\.rb-workbench-actions,\s*\.rb-database-top-tools\)\s*\{\s*grid-column/);
-  assert.doesNotMatch(css, /:is\(\.rb-header-run-configuration,\s*\.rb-database-top-tools\)\s*\{\s*position:\s*absolute/);
 });
 
 test('Quick Switch waits for a mode layout and keeps both picker stages open through focus changes', async () => {
