@@ -40,9 +40,20 @@ if ($sourceBuild) {
     $sourceWorkbench = Join-Path $basePath 'resources/app/out/vs/workbench/workbench.desktop.main.js'
     $sourceModule = Join-Path $desktop 'workbench/rocketbrainTitlebar.ts'
     $sourcePatch = Join-Path $desktop 'patch-workbench.cjs'
+    $contributionVerifier = Join-Path $repository 'scripts/verify-source-contributions.cjs'
+    $patchVerifier = Join-Path $repository 'scripts/source-patch-manifest.cjs'
     $checkoutEntry = Join-Path $sourceCheckout 'src/vs/workbench/workbench.desktop.main.ts'
     $checkoutModule = Join-Path $sourceCheckout 'src/vs/workbench/browser/rocketbrainTitlebar.ts'
-    if ($attestation.schemaVersion -ne 1 -or $attestation.kind -cne 'code-oss-source-build' -or
+    $patchStateJson = & node $patchVerifier --verify $sourceCheckout
+    if ($LASTEXITCODE -ne 0) { throw 'The Code OSS source checkout changed outside the pinned Rocketbrain patch.' }
+    $patchState = $patchStateJson | ConvertFrom-Json
+    $contributionJson = & node $contributionVerifier $repository $sourceCheckout
+    if ($LASTEXITCODE -ne 0) { throw 'The source contribution files do not match the current Rocketbrain checkout.' }
+    $contributionHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+            [Text.Encoding]::UTF8.GetBytes([string]$contributionJson))).ToLowerInvariant()
+    $attestedContributions = $attestation.sourceContributions | ConvertTo-Json -Compress -Depth 8
+    $currentContributions = ($contributionJson | ConvertFrom-Json) | ConvertTo-Json -Compress -Depth 8
+    if ($attestation.schemaVersion -ne 3 -or $attestation.kind -cne 'code-oss-source-build' -or
         $attestation.codeOssCommit -cne $lock.source.codeOssCommit -or
         $attestation.codeOssTag -cne $lock.source.codeOssTag -or
         !(Test-Path -LiteralPath $sourceWorkbench -PathType Leaf) -or
@@ -50,9 +61,14 @@ if ($sourceBuild) {
         !(Test-Path -LiteralPath $checkoutModule -PathType Leaf) -or
         $attestation.workbenchSha256 -ine (Get-FileHash -LiteralPath $sourceWorkbench).Hash -or
         $attestation.sourceEntrySha256 -ine (Get-FileHash -LiteralPath $checkoutEntry).Hash -or
-        $attestation.rocketbrainWorkbenchSourceSha256 -ine (Get-FileHash -LiteralPath $checkoutModule).Hash -or
         $attestation.rocketbrainWorkbenchSourceSha256 -ine (Get-FileHash -LiteralPath $sourceModule).Hash -or
-        $attestation.sourcePatchSha256 -ine (Get-FileHash -LiteralPath $sourcePatch).Hash) {
+        $attestation.rocketbrainSourceCheckoutSha256 -ine (Get-FileHash -LiteralPath $checkoutModule).Hash -or
+        $attestation.sourcePatchSha256 -ine (Get-FileHash -LiteralPath $sourcePatch).Hash -or
+        $attestation.sourcePatchVerifierSha256 -ine (Get-FileHash -LiteralPath $patchVerifier).Hash -or
+        $attestation.sourcePatchManifestSha256 -ine $patchState.sourcePatchManifestSha256 -or
+        $attestation.sourceContributionsVerifierSha256 -ine (Get-FileHash -LiteralPath $contributionVerifier).Hash -or
+        $attestation.sourceContributionsSha256 -ine $contributionHash -or
+        $attestedContributions -cne $currentContributions) {
         throw 'The source build attestation does not match this Rocketbrain checkout and pinned Code OSS commit.'
     }
     foreach ($required in @('Code - OSS.exe', 'Code - OSS.VisualElementsManifest.xml',
@@ -158,6 +174,8 @@ if ($sourceBuild) {
     $product['rocketbrainDesktop'].Remove('baseArchiveSha256')
     $product['rocketbrainDesktop']['baseKind'] = 'code-oss-source-build'
     $product['rocketbrainDesktop']['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
+    $product['rocketbrainDesktop']['sourcePatchManifestSha256'] = $attestation.sourcePatchManifestSha256
+    $product['rocketbrainDesktop']['sourceContributionsSha256'] = $attestation.sourceContributionsSha256
 }
 # The renderer reads defaultChatAgent when it initializes its account and chat services.
 foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'extensionRecommendations', 'extensionTips',
@@ -206,6 +224,8 @@ if ($sourceBuild) {
     $receipt.Remove('baseArchiveSha256')
     $receipt['baseKind'] = 'code-oss-source-build'
     $receipt['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
+    $receipt['sourcePatchManifestSha256'] = $attestation.sourcePatchManifestSha256
+    $receipt['sourceContributionsSha256'] = $attestation.sourceContributionsSha256
 }
 $signature = (Get-AuthenticodeSignature -LiteralPath $installer).Status
 $authenticode = switch ($signature) {
