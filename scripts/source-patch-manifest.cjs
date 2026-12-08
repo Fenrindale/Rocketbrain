@@ -50,6 +50,7 @@ const added = [
   'rocketbrainDataSourceDialogState.ts',
   'rocketbrainConnectionTestFeedback.ts',
   'rocketbrainFirstRunFocus.ts',
+  'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ].map(name => `src/vs/workbench/browser/${name}`);

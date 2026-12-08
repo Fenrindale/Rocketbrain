@@ -12,6 +12,7 @@ const modules = [
   'rocketbrainDataSourceDialogState.ts',
   'rocketbrainConnectionTestFeedback.ts',
   'rocketbrainFirstRunFocus.ts',
+  'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ];

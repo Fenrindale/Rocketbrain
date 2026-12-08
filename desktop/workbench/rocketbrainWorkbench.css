@@ -1100,6 +1100,47 @@
 	display: none;
 }
 
+.monaco-workbench.rb-workbench .part > .composite.title.rb-files-right-header {
+	padding-top: 8px;
+}
+.monaco-workbench.rb-workbench .part > .composite.title.rb-files-right-header > .title-label {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-files-right-header > :is(.title-actions, .global-actions) {
+	display: none !important;
+}
+.monaco-workbench.rb-workbench .rb-files-right-header > .rb-files-header-actions {
+	margin-left: auto;
+	display: flex;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .rb-files-header-actions > .rb-files-action:first-child {
+	margin-right: 7px;
+}
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title.rb-files-right-header > .rb-tool-header-options,
+.monaco-workbench.rb-workbench .rb-files-right-header .rb-files-action {
+	box-sizing: border-box;
+	flex: 0 0 26px;
+	width: 26px;
+	height: 26px;
+	align-self: center;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	background: transparent;
+}
+.monaco-workbench.rb-workbench .rb-files-right-header > .rb-files-action { margin-right: 6px; }
+.monaco-workbench.rb-workbench .rb-files-right-header .rb-files-action:disabled { opacity: .45; }
+.monaco-workbench.rb-workbench .rb-files-right-header .rb-files-action:not(:disabled):hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+}
+.monaco-workbench.rb-workbench .rb-files-right-header .rb-files-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title.rb-project-view-header > .title-label,
 .rb-project-detached-header.rb-project-view-header > .rb-project-detached-title {
 	display: none;

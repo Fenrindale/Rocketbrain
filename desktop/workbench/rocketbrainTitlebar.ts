@@ -34,6 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
+import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -718,7 +719,7 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal'];
-const stateKeys = new Set([
+const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
@@ -1071,14 +1072,6 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accesso
 		return accessor.get(ICommandService).executeCommand('rocketbrain.sql.moveFile', file.resource);
 	}
 });
-
-async function openDatabaseFiles(views: IViewsService, focus = true): Promise<void> {
-	const opened = await views.openView(databaseFilesView, focus);
-	if (!opened) {
-		// The extension may still be activating; keep its dedicated container reachable.
-		await views.openViewContainer(filesContainer, focus);
-	}
-}
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.copyEditorSelection', async (accessor, cut: boolean) => {
 	const control = accessor.get(IEditorService).activeTextEditorControl;
@@ -19546,6 +19539,7 @@ class RocketbrainWorkbench {
 			this.disposables.add({ dispose: () => {
 				button!.removeEventListener('click', click);
 				title.removeEventListener('contextmenu', context, true);
+				removeFilesHeader(button!);
 				button!.remove();
 			} });
 		}
@@ -19557,6 +19551,11 @@ class RocketbrainWorkbench {
 		for (const [part, button] of this.toolWindowHeaderButtons) {
 			const target = this.activeToolWindowAt(part);
 			const host = this.layout.getContainer(window, part);
+			updateFilesHeader(button, part === Parts.AUXILIARYBAR_PART && this.layout.getSideBarPosition() === Position.LEFT &&
+				this.currentMode() === 'database' && target?.id === filesContainer && this.views.isViewVisible(databaseFilesView),
+				this.context.getContextKeyValue('isWorkspaceTrusted') === true, this.context.getContextKeyValue('rocketbrain.dbFiles.canSelectOpenedFile') === true,
+				{ tree: () => (this.descriptors.getViewDescriptorById(databaseFilesView) as ITreeViewDescriptor | null)?.treeView,
+					run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e) });
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			const databaseExplorer = target?.id === databaseContainer;
