@@ -183,6 +183,9 @@ test('managed SQL definitions use their own profile source and invalidate after 
       const query = async sql => {
         if (sql.startsWith('SELECT VERSION()')) return { rows: [['8.4.13', 'app']] };
         if (sql.startsWith('SELECT TABLE_NAME')) return { rows: [['people']] };
+        if (sql.startsWith('SELECT @@session.default_storage_engine')) return {
+          rows: [['InnoDB', 'utf8mb4', 'utf8mb4_unicode_ci', 'utf8mb4_unicode_ci', '', null]]
+        };
         assert.match(sql, /^SHOW CREATE TABLE /);
         return { rows: [['people', source]], columns: ['Table', 'Create Table'] };
       };
@@ -209,6 +212,18 @@ test('managed SQL definitions use their own profile source and invalidate after 
       '-- auto-generated definition\n' + sources.first);
     assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
       '-- auto-generated definition\n' + sources.second);
+    // Server-form table names are unqualified. A refresh must format the new contents
+    // and resolve a column in its displayed position while still returning SHOW CREATE.
+    sources.first = 'CREATE TABLE `people` (`id` int(11) NOT NULL, `label` varchar(20) NOT NULL, PRIMARY KEY (`id`))';
+    vscode.window.activeTextEditor = { document: { uri: first.uri } };
+    const refreshed = await app.refresh(first.uri);
+    assert.equal(refreshed.source, sources.first);
+    const body = providers.get(first.uri.scheme).provideTextDocumentContent(first.uri);
+    assert.match(body, /\n    label varchar\(20\) not null\n\);/);
+    const member = await app.definitionForManagedConsole({ key: 'first' }, { object, member: { kind: 'column', name: 'label' } });
+    assert.deepEqual(member.range.start, { line: 5, character: 4 });
+    assert.deepEqual(member.range.end, { line: 5, character: 9 });
+    sources.first = 'CREATE TABLE `app`.`people` (`id` bigint)';
     assert.deepEqual(first.range.start, { line: 1, character: sources.first.indexOf('`people`') });
     assert.deepEqual(first.range.end, { line: 1, character: sources.first.indexOf('`people`') + '`people`'.length });
     assert.equal(globalReads, 0);
@@ -225,7 +240,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
     vscode.window.activeTextEditor = { document: { uri: first.uri } };
     sources.first = 'CREATE TABLE `app`.`people` (`id` bigint, `name` varchar(80))';
     assert.equal((await app.refresh(first.uri)).documentUri, first.uri.toString());
-    assert.equal(inactiveReads, 1);
+    assert.equal(inactiveReads, 2);
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
       '-- auto-generated definition\n' + sources.first);
     assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),

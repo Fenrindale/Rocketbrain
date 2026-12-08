@@ -326,8 +326,9 @@ test('blank DataGrip Files shows a durable default project with attached directo
     assert.equal(special.label, 'Scratches and Consoles');
     assert.equal((await first.api.provider.getChildren(attached))[0].label, 'query.sql');
     first.vscode.workspace.workspaceFolders = [{ uri: uri(first.project), name: 'project' }];
-    assert.deepEqual((await first.api.provider.getChildren()).map(item => item.label),
-      ['project', 'Scratches and Consoles']);
+    const roots = await first.api.provider.getChildren();
+    assert.deepEqual(roots.map(item => item.label), ['project', 'Scratches and Consoles']);
+    assert.equal(roots[0].description, first.project);
     first.vscode.workspace.workspaceFolders = [];
     assert.deepEqual((await first.api.provider.getChildren()).map(item => item.label), ['default']);
     const restarted = await host({ storage: first.root, blank: true });

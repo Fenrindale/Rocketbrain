@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+**Desktop 0.164.0 후보.** 새 Database 프로젝트에서 Explorer와 Files를 양쪽에 열고, 관리형 SQL의 테이블 정의에서 같은 프로필의 데이터 편집기로 이동하도록 연결했다. MySQL·MariaDB 단순 테이블의 DDL 표시와 두 버튼의 간격도 원본 관찰에 맞췄다. 216행 중 구현 178, 부분 21, 미구현 6, 호스트 제공 11이다. [구현과 검증 범위](desktop-01640-data-editor.md)
+
 2026-12-08 **Desktop 0.163.0 테이블 정의 이동 개발 릴리즈**: 공개 MariaDB 표본의 미실행 SQL에서 Ctrl+클릭으로 `departments (DDL)` 탭을 열고, 새로고침과 테이블 버튼을 실제 설치본에서 눌렀다. 테이블 버튼은 실제 두 행을 별도 읽기 전용 그리드에 표시했다. 같은 릴리즈 설치 파일에서 공개 Maven 프로젝트의 Java 메서드 Ctrl+클릭도 선언으로 이동했다. 원본 DataGrip의 정리된 DDL 본문·편집 가능한 Data Editor·오른쪽 Files 배치는 아직 다르다. 원본 동일 조건 P0 화면 수락은 **0/322**, 216행은 **구현 178·부분 21·미구현 6·호스트 제공 11**이다. [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0) · [설치본 비교 기록](desktop-01630-installed-qa-20261208.md) · [기능표 상태](feature-status.json)
 
 2026-12-08 **Desktop 0.162.0 이름 붙인 배치 개발 릴리즈**: Java·Database의 Project·Run·Explorer 보기 방식과 분리 창 위치를 저장·복원하고 Windows 기본 창 버튼과 상단 모드 버튼의 겹침을 수정했다. 기존 배치 화면 시험 **423/423**, 최신 Alt+1 관련 묶음 **455/455**가 통과했다. r1 설치본의 버튼 겹침은 수락하지 않았다. r2에서는 같은 프로필 재시작 뒤 Database 모드·저장 배치 유지, Java↔Database 버튼 중앙 클릭, Explorer Float 위치 복원과 배치 적용, Java Project의 Float→저장 배치 적용을 직접 확인했다. r2의 Alt+1 전후 캡처 재확인과 최종 r3 설치본 직접 입력에서도 숨겨진 Project 트리가 다시 열렸고, r3의 Java→Database→Java 버튼 클릭도 창 최소화 없이 각 화면을 표시했다. [0.162.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.162.0)를 게시했으나 IntelliJ·DataGrip 원본 동일 입력 대조는 **0/322**로 남겨 두며 216행 **구현 178·부분 21·미구현 6·호스트 제공 11**은 변하지 않는다. [검증 기록](desktop-01620-candidate-20261208.md) · [기능표 상태](feature-status.json)

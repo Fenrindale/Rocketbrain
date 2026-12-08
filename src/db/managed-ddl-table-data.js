@@ -4,7 +4,7 @@ const { validName } = require('./join-catalog');
 const { qualifiedSqlName } = require('./object-reference');
 
 function openManagedDdlTableData({ origin, object, sourceKey, sourceLabel, assertCurrent },
-  { withManagedSqlObjectSource, openReadOnlyTableData }) {
+  { withManagedSqlObjectSource, openReadOnlyTableData, openProfileTable }) {
   if (object?.kind !== 'table' || !validName(object.schema) || !validName(object.name) ||
       typeof sourceKey !== 'string' || !sourceKey.startsWith('profile:') ||
       typeof sourceLabel !== 'string' || !sourceLabel || typeof assertCurrent !== 'function') {
@@ -16,6 +16,10 @@ function openManagedDdlTableData({ origin, object, sourceKey, sourceLabel, asser
   check();
   const sql = `SELECT * FROM ${qualifiedSqlName('mysql', object.schema, object.name)} LIMIT 201;`;
   const key = `mysql-ddl:${sourceKey}:${JSON.stringify([object.schema, object.name])}`;
+  if (openProfileTable) {
+    const opened = openProfileTable({ key, sql: `SELECT * FROM ${qualifiedSqlName('mysql', object.schema, object.name)};`, check });
+    if (opened !== undefined) return opened;
+  }
   return openReadOnlyTableData({ key, table: object.name, sql, source: sourceLabel, async load() {
     check();
     const observed = await withManagedSqlObjectSource(origin, ({ query }) => query(sql), check,

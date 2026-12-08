@@ -32,7 +32,10 @@ function patchBody(original) {
   ].join('\n'));
   text = replaceOnce(text,
     '\t\treturn this.breadcrumbsControl?.isHidden() === false ? BreadcrumbsControl.HEIGHT : 0;',
-    '\t\treturn this.breadcrumbsContainer && (this.breadcrumbsControl?.isHidden() === false || this.isManagedDdl()) ? BreadcrumbsControl.HEIGHT : 0;');
+    [
+      '\t\tif (this.breadcrumbsContainer && this.isManagedDdl()) return 35;',
+      '\t\treturn this.breadcrumbsControl?.isHidden() === false ? BreadcrumbsControl.HEIGHT : 0;',
+    ].join('\n'));
   text = replaceOnce(text,
     '\t\tif (this.headerContainer && this.actionsContainer) {', [
       '\t\tlet wasManagedDdl = this.isManagedDdl();',
