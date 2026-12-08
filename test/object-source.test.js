@@ -135,10 +135,10 @@ test('managed SQL definitions use their own profile source and invalidate after 
     fire(value) { for (const listener of this.listeners) listener(value); }
     dispose() {}
   }
-  const uri = (scheme, path, query) => ({ scheme, path, query,
-    toString: () => scheme + ':' + path + (query ? '?' + query : '') });
+  const uri = (scheme, path, query, fragment) => ({ scheme, path, query, fragment,
+    toString: () => scheme + ':' + path + (query ? '?' + query : '') + (fragment ? '#' + fragment : '') });
   const vscode = {
-    EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path, value.query) },
+    EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path, value.query, value.fragment) },
     Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
     Location: class { constructor(value, range) { Object.assign(this, { uri: value, range }); } },
     window: {}, commands: { registerCommand: noop }, languages: { registerReferenceProvider: noop,
@@ -188,9 +188,13 @@ test('managed SQL definitions use their own profile source and invalidate after 
     const first = await app.definitionForManagedConsole({ key: 'first' }, { object });
     const second = await app.definitionForManagedConsole({ key: 'second' }, { object });
     assert.notEqual(first.uri.toString(), second.uri.toString());
-    assert.equal(first.uri.path, '/Database/RB Maria Page 01566/app/tables/people (DDL) [RB Maria Page 01566]');
+    assert.equal(first.uri.path, '/Database/RB Maria Page 01566/app/tables/people');
     assert.equal(second.uri.path, first.uri.path);
-    assert.match(first.uri.query, /^id=[0-9a-f-]{36}$/);
+    assert.equal(first.uri.query, 'rbDdlProfile=RB Maria Page 01566');
+    assert.equal(second.uri.query, first.uri.query);
+    assert.match(first.uri.fragment, /^[0-9a-f-]{36}$/);
+    assert.match(second.uri.fragment, /^[0-9a-f-]{36}$/);
+    assert.notEqual(first.uri.fragment, second.uri.fragment);
     assert.deepEqual(languageSelections, ['sql', 'sql']);
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
       '-- auto-generated definition\n' + sources.first);
@@ -203,7 +207,8 @@ test('managed SQL definitions use their own profile source and invalidate after 
     const renamed = await app.definitionForManagedConsole({ key: 'first' }, { object });
     assert.notEqual(renamed.uri.toString(), first.uri.toString(),
       'the same live session must not reuse the old tab title after a profile rename');
-    assert.equal(renamed.uri.path, '/Database/Renamed Maria/app/tables/people (DDL) [Renamed Maria]');
+    assert.equal(renamed.uri.path, '/Database/Renamed Maria/app/tables/people');
+    assert.equal(renamed.uri.query, 'rbDdlProfile=Renamed Maria');
     assert.equal(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri),
       '-- auto-generated definition\n' + sources.first);
     events.database.fire({ mysql: false, epoch: 2 });

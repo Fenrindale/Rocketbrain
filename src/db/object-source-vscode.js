@@ -21,7 +21,7 @@ function displayPathPart(value) {
 function managedTablePath(object, sourceLabel) {
   const label = displayPathPart(sourceLabel);
   return '/Database/' + label + '/' + displayPathPart(object.schema) + '/tables/' +
-    displayPathPart(object.name) + ' (DDL) [' + label + ']';
+    displayPathPart(object.name);
 }
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
@@ -135,7 +135,8 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     }
     const filename = [value.object.schema, value.object.name, value.object.kind].join('.').replace(/[\\/:]/g, '_');
     const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source' && value.object.kind === 'table'
-      ? { scheme, path: managedTablePath(value.object, sourceLabel), query: 'id=' + randomUUID() }
+      ? { scheme, path: managedTablePath(value.object, sourceLabel),
+        query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() }
       : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
     const key = uri.toString();
     if (!existing) {
