@@ -1,9 +1,24 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-07",
-  "sourceCommit": "12dc9aa868b8a74ea2b250398f332a36b6427e02",
+  "asOf": "2026-12-08",
+  "sourceCommit": "aa219ec682ffc1284042a10ac70aa5f872715fa3",
+  "previousSourceAuditCommit": "e948b91a1f61e6cf05745572a602fca6fe5652b0",
   "officialBacklog": "docs/datagrip-35-acceptance-backlog-158.json",
-  "meaning": "Source connections only. Evidence anchors show code or tests present, not tests passed or installed UI acceptance. Host-only means inherited Code OSS behavior without a DataGrip-specific flow. The audit does not raise original/installed/paired acceptance above zero.",
+  "meaning": "These 35 acceptance flows are separate from and may overlap the 216-row feature ledger. Source anchors show code or tests present, not tests passed or installed UI acceptance. Host-only means inherited Code OSS behavior without a DataGrip-specific flow. The audit does not raise original/installed/paired acceptance for any of its 35 flows.",
+  "featureLedgerSnapshot": {
+    "file": "docs/feature-status.json",
+    "total": 216,
+    "summary": {
+      "implemented": 178,
+      "partial": 21,
+      "not-implemented": 6,
+      "host-provided": 11,
+      "unverified": 0,
+      "platform-limited": 0
+    },
+    "referenceProgress": null,
+    "relationship": "Separate, overlapping acceptance-flow denominator; do not add to 216 rows or promote feature status from source-only links."
+  },
   "counts": {
     "flows": 35,
     "source-connected": 1,
@@ -23,7 +38,7 @@
       "status": "partial",
       "actualEntry": "Data Editor cell context menu > Edit as SQL Expression / Set SQL Expression; selected-cell quick actions",
       "scope": "MySQL/MariaDB table and query-result grids",
-      "missing": "Other DBMS and original popup placement need further review.",
+      "missing": "Other DBMS and original popup placement need further review. The 0.156.2 MariaDB pair tested ordinary cell edits, not SQL expression mode.",
       "sourceEvidence": [
         {
           "file": "src/ui/results.js",
@@ -78,6 +93,11 @@
           "role": "menu"
         },
         {
+          "file": "desktop/keyboard-defaults.cjs",
+          "anchor": "['delete', 'rocketbrain.db.explorer.drop'",
+          "role": "key-route"
+        },
+        {
           "file": "src/db/database-explorer-actions-vscode.js",
           "anchor": "rocketbrain.desktop.confirmDropDialog",
           "role": "command"
@@ -96,6 +116,10 @@
         {
           "file": "test/confirm-drop.test.js",
           "anchor": "batch Confirm Drop keeps one exact statement"
+        },
+        {
+          "file": "test/desktop-keyboard-defaults.test.js",
+          "anchor": "resolves('delete', database), 'rocketbrain.db.explorer.drop'"
         }
       ],
       "hostRoute": "",
@@ -1164,8 +1188,8 @@
       "officialEntry": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
       "id": "DG-CAND-HELP-DIAGNOSTICS",
       "status": "partial",
-      "actualEntry": "Host Help menu; Explorer > Show JDBC Log Settings",
-      "scope": "Provider-specific JDBC logging controls and in-memory connection summary",
+      "actualEntry": "Host Help menu; Explorer > Diagnostics > Show JDBC Log Settings / Generate Introspector Diagnostic Files",
+      "scope": "JDBC logging controls and in-memory summary; MySQL/MariaDB bounded introspector diagnostic files",
       "missing": "Matching Help > Show SQL Log, Show Log or Debug Log Settings collection routes need further review.",
       "sourceEvidence": [
         {
@@ -1177,12 +1201,26 @@
           "file": "src/db/jdbc-vscode.js",
           "anchor": "command('showLogSettings'",
           "role": "implementation"
+        },
+        {
+          "file": "package.json",
+          "anchor": "rocketbrain.db.explorer.generateIntrospectorDiagnostics",
+          "role": "menu"
+        },
+        {
+          "file": "src/db/database-explorer-actions-vscode.js",
+          "anchor": "async function generateIntrospectorDiagnostics",
+          "role": "implementation"
         }
       ],
       "testEvidence": [
         {
-          "file": "test/jdbc-driver-log-capture.test.js",
-          "anchor": "JUL capture keeps only fixed event metadata"
+          "file": "test/custom-jdbc-explorer-route.test.js",
+          "anchor": "rocketbrain.jdbc.showLogSettings"
+        },
+        {
+          "file": "test/datagrip-introspector-diagnostics.test.js",
+          "anchor": "Introspector diagnostics use the selected active source"
         }
       ],
       "hostRoute": "Code OSS Help menu",
@@ -1202,7 +1240,7 @@
       "officialEntry": "File | Print on file, selected source or fragment",
       "id": "DG-NEW-PRINT-FILES",
       "status": "unconnected",
-      "actualEntry": "No DataGrip File > Print action found; Java Home has a separate disabled Print placeholder",
+      "actualEntry": "No DataGrip File > Print action found",
       "scope": "DataGrip File/editor selection",
       "missing": "A DataGrip print command or printer workflow was not found in the scoped source search.",
       "sourceEvidence": [],

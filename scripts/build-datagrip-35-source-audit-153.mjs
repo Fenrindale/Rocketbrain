@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const official = JSON.parse(readFileSync(path.join(root, 'docs/datagrip-35-acceptance-backlog-158.json'), 'utf8'));
-const baseCommit = '12dc9aa868b8a74ea2b250398f332a36b6427e02';
+const baseCommit = 'aa219ec682ffc1284042a10ac70aa5f872715fa3';
 const e = (file, anchor, role) => ({ file, anchor, role });
 const t = (file, anchor) => ({ file, anchor });
 const row = (id, status, actualEntry, scope, missing, sourceEvidence = [], testEvidence = [], hostRoute = '') =>
@@ -16,17 +16,19 @@ const row = (id, status, actualEntry, scope, missing, sourceEvidence = [], testE
 // It does not prove a running installed application, a passed test run, or UI parity.
 const rows = [
   row('DG-NEW-GRID-CELL-EXPRESSION', 'partial', 'Data Editor cell context menu > Edit as SQL Expression / Set SQL Expression; selected-cell quick actions',
-    'MySQL/MariaDB table and query-result grids', 'Other DBMS and original popup placement need further review.',
+    'MySQL/MariaDB table and query-result grids', 'Other DBMS and original popup placement need further review. The 0.156.2 MariaDB pair tested ordinary cell edits, not SQL expression mode.',
     [e('src/ui/results.js', 'Edit as SQL Expression', 'menu'), e('src/db/grid.js', 'function sqlExpression', 'implementation'),
       e('desktop/workbench/rocketbrainSettingsCatalog.ts', 'quick-actions-popup-toolbar', 'settings')],
     [t('test/table-direct-cell-ui.test.js', 'cell context and Value Editor expose SQL expression mode'),
       t('test/data-editor-quick-actions.test.js', 'selected grid cells reveal contextual quick actions')]),
   row('DG-NEW-DROP-OBJECT', 'partial', 'Database Explorer table/view > Object Actions > Drop or Delete > Confirm Drop',
     'Current MySQL/MariaDB table/view; guarded one or multiple selection', 'Other object kinds and DBMS, plus installed dialog placement, need further review.',
-    [e('package.json', 'rocketbrain.db.explorer.drop', 'menu'), e('src/db/database-explorer-actions-vscode.js', 'rocketbrain.desktop.confirmDropDialog', 'command'),
+    [e('package.json', 'rocketbrain.db.explorer.drop', 'menu'), e('desktop/keyboard-defaults.cjs', "['delete', 'rocketbrain.db.explorer.drop'", 'key-route'),
+      e('src/db/database-explorer-actions-vscode.js', 'rocketbrain.desktop.confirmDropDialog', 'command'),
       e('desktop/workbench/rocketbrainTitlebar.ts', 'private confirmDropDialog', 'dialog')],
     [t('test/database-explorer-context.test.js', 'Confirm Drop is reached from Object Actions or Delete'),
-      t('test/confirm-drop.test.js', 'batch Confirm Drop keeps one exact statement')]),
+      t('test/confirm-drop.test.js', 'batch Confirm Drop keeps one exact statement'),
+      t('test/desktop-keyboard-defaults.test.js', "resolves('delete', database), 'rocketbrain.db.explorer.drop'")]),
   row('DG-NEW-PROJECT-ANALYSIS', 'partial', 'Processes dialog/status; Files exclusion menu; Restart Project Analysis',
     'Bounded attached SQL-file analysis in DataGrip mode', 'All original restart triggers, plugin/branch change behavior and exact process UI need further review.',
     [e('src/db/project-analysis-vscode.js', 'registerDataGripProjectAnalysis', 'implementation'),
@@ -146,12 +148,15 @@ const rows = [
     [e('desktop/workbench/rocketbrainTitlebar.ts', "id: 'rocketbrain.desktop.invalidateCachesDialog'", 'menu'),
       e('src/java/cache-recovery-vscode.js', "run('rocketbrain.recovery.repairIde'", 'implementation')],
     [t('test/cache-recovery-vscode.test.js', 'database mode cannot start Java recovery')]),
-  row('DG-CAND-HELP-DIAGNOSTICS', 'partial', 'Host Help menu; Explorer > Show JDBC Log Settings',
-    'Provider-specific JDBC logging controls and in-memory connection summary', 'Matching Help > Show SQL Log, Show Log or Debug Log Settings collection routes need further review.',
+  row('DG-CAND-HELP-DIAGNOSTICS', 'partial', 'Host Help menu; Explorer > Diagnostics > Show JDBC Log Settings / Generate Introspector Diagnostic Files',
+    'JDBC logging controls and in-memory summary; MySQL/MariaDB bounded introspector diagnostic files', 'Matching Help > Show SQL Log, Show Log or Debug Log Settings collection routes need further review.',
     [e('package.json', 'rocketbrain.jdbc.showLogSettings', 'menu'),
-      e('src/db/jdbc-vscode.js', "command('showLogSettings'", 'implementation')],
-    [t('test/jdbc-driver-log-capture.test.js', 'JUL capture keeps only fixed event metadata')], 'Code OSS Help menu'),
-  row('DG-NEW-PRINT-FILES', 'unconnected', 'No DataGrip File > Print action found; Java Home has a separate disabled Print placeholder',
+      e('src/db/jdbc-vscode.js', "command('showLogSettings'", 'implementation'),
+      e('package.json', 'rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'menu'),
+      e('src/db/database-explorer-actions-vscode.js', 'async function generateIntrospectorDiagnostics', 'implementation')],
+    [t('test/custom-jdbc-explorer-route.test.js', 'rocketbrain.jdbc.showLogSettings'),
+      t('test/datagrip-introspector-diagnostics.test.js', 'Introspector diagnostics use the selected active source')], 'Code OSS Help menu'),
+  row('DG-NEW-PRINT-FILES', 'unconnected', 'No DataGrip File > Print action found',
     'DataGrip File/editor selection', 'A DataGrip print command or printer workflow was not found in the scoped source search.'),
   row('DG-NEW-CLI-DATA-SOURCE', 'unconnected', 'No Rocketbrain dataSources list/manage launcher protocol',
     'Command line', 'The Data Sources GUI does not implement ordered CLI JSON actions.'),
@@ -224,6 +229,8 @@ function assertEvidence(entry) {
 
 function expected() {
   assert.equal(official.flows.length, 35);
+  const featureLedger = JSON.parse(readFileSync(path.join(root, 'docs/feature-status.json'), 'utf8'));
+  assert.equal(featureLedger.total, 216);
   assert.deepEqual(rows.map(item => item.id), official.flows.map(item => item.id));
   assert.equal(new Set(rows.map(item => item.id)).size, 35);
   for (const item of rows) {
@@ -239,9 +246,13 @@ function expected() {
   }
   const counts = Object.fromEntries(['source-connected', 'partial', 'host-only', 'unconnected'].map(status =>
     [status, rows.filter(item => item.status === status).length]));
-  return { schemaVersion: 1, asOf: '2026-12-07', sourceCommit: baseCommit,
+  return { schemaVersion: 1, asOf: '2026-12-08', sourceCommit: baseCommit,
+    previousSourceAuditCommit: 'e948b91a1f61e6cf05745572a602fca6fe5652b0',
     officialBacklog: 'docs/datagrip-35-acceptance-backlog-158.json',
-    meaning: 'Source connections only. Evidence anchors show code or tests present, not tests passed or installed UI acceptance. Host-only means inherited Code OSS behavior without a DataGrip-specific flow. The audit does not raise original/installed/paired acceptance above zero.',
+    meaning: 'These 35 acceptance flows are separate from and may overlap the 216-row feature ledger. Source anchors show code or tests present, not tests passed or installed UI acceptance. Host-only means inherited Code OSS behavior without a DataGrip-specific flow. The audit does not raise original/installed/paired acceptance for any of its 35 flows.',
+    featureLedgerSnapshot: { file: 'docs/feature-status.json', total: featureLedger.total,
+      summary: featureLedger.summary, referenceProgress: featureLedger.referenceProgress.percent,
+      relationship: 'Separate, overlapping acceptance-flow denominator; do not add to 216 rows or promote feature status from source-only links.' },
     counts: { flows: rows.length, ...counts, originalObserved: 0, installedObserved: 0, pairedAccepted: 0 },
     flows: rows.map((item, index) => ({ rank: index + 1, title: official.flows[index].title,
       officialEntry: official.flows[index].entryPoint, ...item, gapReview: gapReview(item.id) })) };
@@ -255,11 +266,12 @@ function markdown(audit) {
   };
   const lines = [
     '# DataGrip 35개 흐름: Rocketbrain 소스 연결 감사', '',
-    `기준 소스: \`${audit.sourceCommit}\`. [기계 검증 원장](datagrip-35-source-audit-153.json)의 앵커를 생성 스크립트가 실제 파일과 대조한다. 소스나 테스트 파일의 존재는 테스트 통과 또는 설치본 동작을 뜻하지 않는다.`, '',
+    `기준 소스: \`${audit.sourceCommit}\` (2026-12-08 갱신). [기계 검증 원장](datagrip-35-source-audit-153.json)의 앵커를 생성 스크립트가 실제 파일과 대조한다. 소스나 테스트 파일의 존재는 테스트 통과 또는 설치본 동작을 뜻하지 않는다.`, '',
+    `이 35개는 [기존 216행 기능표](feature-status.json)와 겹치는 별도의 수락 흐름이다. 현재 기능표의 집계는 구현 ${audit.featureLedgerSnapshot.summary.implemented}·부분 ${audit.featureLedgerSnapshot.summary.partial}·미구현 ${audit.featureLedgerSnapshot.summary['not-implemented']}·호스트 제공 ${audit.featureLedgerSnapshot.summary['host-provided']}이며, 아래 35개 집계를 더하거나 기능표 상태를 올리지 않는다. [0.156.2 MariaDB 일반 셀 편집 비교](datagrip-maria-grid-pair-01562-20261208.md)는 SQL 표현식 모드 수락이 아니다.`, '',
     '| 상태 | 흐름 수 |', '| --- | ---: |',
     ...Object.entries(audit.counts).filter(([key]) => !['flows', 'originalObserved', 'installedObserved', 'pairedAccepted'].includes(key))
       .map(([key, count]) => `| ${key} | ${count} |`), '',
-    '원본 화면 관찰 0건, Rocketbrain 설치본 관찰 0건, 같은 입력의 쌍 검증 0건. `source-connected`는 기능 경로와 소스 테스트가 있는 상태만 뜻한다. `partial`은 일부 경로만 연결됨, `host-only`는 Code OSS 기능 또는 실행 파일만 존재함, `unconnected`는 해당 DataGrip 흐름의 경로가 없음이다.', '',
+    '이 35개 ID에 대응한 원본 화면 관찰 0건, Rocketbrain 설치본 관찰 0건, 같은 입력의 쌍 검증 0건. `source-connected`는 기능 경로와 소스 테스트가 있는 상태만 뜻한다. `partial`은 일부 경로만 연결됨, `host-only`는 Code OSS 기능 또는 실행 파일만 존재함, `unconnected`는 조사 범위에서 해당 DataGrip 흐름의 경로를 찾지 못함이다.', '',
     '| ID | 상태 | 현재 진입 경로 · 범위 | 소스·테스트 근거 | 남은 범위 · 조사 |',
     '| --- | --- | --- | --- | --- |'
   ];
