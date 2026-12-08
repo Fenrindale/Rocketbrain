@@ -1582,13 +1582,13 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
   assert.deepEqual(field().children.map(option => option.textContent),
     ['Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar']);
-  assert.equal(field().value, 'merge');
+  assert.equal(field().value, 'hamburger');
   field().value = 'above'; field().listeners.get('change')();
   button('Cancel').click();
   assert.equal(profileStorage.has(placementKey), false);
   assert.equal(workbench.root.classList.contains('rb-main-menu-above'), false);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
-  assert.equal(field().value, 'merge', 'Cancel discards the selected placement');
+  assert.equal(field().value, 'hamburger', 'Cancel restores the project hamburger default');
   field().value = 'above'; field().listeners.get('change')();
   button('Apply').click(); await flush();
   assert.ok(dialog(), 'Apply leaves Settings open');
@@ -1681,8 +1681,8 @@ test('Java Home starts with compact title and hamburger opens the native File me
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false,
     'Escape restores the compact Home header');
   home.updateContext('workspaceFolderCount', 1);
-  assert.equal(home.root.classList.contains('rb-home-compact-menu'), false,
-    'the project window returns to its configured menu layout');
+  assert.equal(home.root.classList.contains('rb-home-compact-menu'), true);
+  assert.equal(controls.children[2].hidden, true, 'opening a project removes the Home title');
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false);
 
   const custom = createWorkbench('intellij', false, 0, [], {
@@ -1690,6 +1690,45 @@ test('Java Home starts with compact title and hamburger opens the native File me
   });
   assert.equal(custom.root.classList.contains('rb-home-compact-menu'), false,
     'an explicit View menu choice takes precedence over the Home default');
+});
+
+test('opened Java and Database projects use the native File menu in the top left without Home actions', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const project = createWorkbench(mode, false, 1);
+    const left = project.part('workbench.parts.titlebar').children[0].children[0];
+    const controls = left.querySelector('.rb-home-title-controls');
+    const doc = project.root.ownerDocument;
+    const menu = doc.createElement('div');
+    menu.className = 'menubar';
+    const file = doc.createElement('button');
+    file.className = 'menubar-menu-button';
+    menu.append(file);
+    left.append(menu);
+    const events = [];
+    doc.defaultView.MouseEvent = class { constructor(type, options) { Object.assign(this, options, { type }); } };
+    file.dispatchEvent = event => { events.push([event.type, event.button, event.bubbles]); return true; };
+    assert.equal(project.root.classList.contains('rb-home-compact-menu'), true, mode);
+    assert.equal(controls.children[2].hidden, true);
+    assert.equal(project.contextValue('rocketbrain.mainMenuPlacement'), 'hamburger');
+    assert.equal(project.contextValue('rocketbrain.homeFileMenu'), false);
+    controls.children[1].click(); await flush();
+    assert.deepEqual(events, [['mousedown', 0, true], ['mouseup', 0, true]]);
+    project.updateContext('inDebugMode', true);
+    assert.equal(project.root.classList.contains('rb-home-menu-expanded'), true);
+    project.documentListeners.get('keyup')({ key: 'Escape' });
+    assert.equal(project.root.classList.contains('rb-home-menu-expanded'), false);
+    for (const placement of ['hamburger', 'merge', 'above']) {
+      const saved = createWorkbench(mode, false, 1, [], { profileStorage: new Map([
+        ['rocketbrain.workbench.mainMenuPlacement.v1', placement],
+      ]) });
+      assert.equal(saved.root.classList.contains('rb-home-compact-menu'), false);
+      assert.equal(saved.root.classList.contains(`rb-main-menu-${placement}`), true);
+    }
+    const key = `rocketbrain.workbench.layout.${mode === 'intellij' ? 'java' : 'database'}`;
+    const custom = createWorkbench(mode, false, 1, [], { profileStorage: new Map([[key, 'custom']]) });
+    assert.equal(custom.root.classList.contains('rb-home-compact-menu'), false);
+    assert.equal(custom.profileStorage.get(key), 'custom');
+  }
 });
 
 test('Home Reload All refreshes clean text models and preserves dirty edits', async () => {

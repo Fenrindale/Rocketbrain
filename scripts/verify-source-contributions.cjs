@@ -17,6 +17,7 @@ const names = [
   'rocketbrainDataSourceDialogState.ts',
   'rocketbrainConnectionTestFeedback.ts',
   'rocketbrainFirstRunFocus.ts',
+  'rocketbrainTitlebarMenu.ts',
   'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts',
   'rocketbrainArtifacts.ts',

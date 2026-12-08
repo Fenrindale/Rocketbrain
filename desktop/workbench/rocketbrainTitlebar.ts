@@ -33,6 +33,7 @@ import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js'
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
+import { installCompactMainMenu } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
@@ -1385,7 +1386,7 @@ class RocketbrainWorkbench {
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
-	private homeMenuExpanded = false;
+	private readonly compactMainMenu: ReturnType<typeof installCompactMainMenu>;
 	private homeProblemsVisible = false;
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private readonly homeFileMenuContext: IContextKey<boolean>;
@@ -2053,34 +2054,17 @@ class RocketbrainWorkbench {
 		this.root.append(this.javaRightTools);
 		this.root.append(this.homeRightTools);
 		this.titleBar?.append(header);
-		const homeTitleControls = this.group('Home header', 'rb-home-title-controls');
+		const homeTitleControls = this.group('Main toolbar menu', 'rb-home-title-controls');
 		const homeBrand = this.element('span', 'rb-home-title-brand');
 		homeBrand.textContent = 'R';
 		const homeMenu = this.button({ label: 'Main Menu', icon: 'menu', compact: true,
-			run: () => this.expandHomeMainMenu() });
+			run: () => this.compactMainMenu.openFile() });
 		const homeTitle = this.element('span', 'rb-home-title-label');
 		homeTitle.textContent = 'Rocketbrain Home';
 		homeTitleControls.append(homeBrand, homeMenu, homeTitle);
-		this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')?.prepend(homeTitleControls);
-		const collapseHomeMenuOnOutside = (event: MouseEvent) => {
-			if (!this.homeMenuExpanded) return;
-			const target = event.target as HTMLElement | null;
-			if (target?.closest?.('.rb-home-title-controls, .menubar, .context-view, .monaco-menu-container')) return;
-			this.homeMenuExpanded = false;
-			this.updateHomeMenuHeader();
-		};
-		const collapseHomeMenuOnEscape = (event: KeyboardEvent) => {
-			if (this.homeMenuExpanded && event.key === 'Escape') {
-				this.homeMenuExpanded = false;
-				this.updateHomeMenuHeader();
-			}
-		};
-		this.root.ownerDocument.addEventListener('click', collapseHomeMenuOnOutside, true);
-		this.root.ownerDocument.addEventListener('keyup', collapseHomeMenuOnEscape, true);
-		this.disposables.add({ dispose: () => {
-			this.root.ownerDocument.removeEventListener('click', collapseHomeMenuOnOutside, true);
-			this.root.ownerDocument.removeEventListener('keyup', collapseHomeMenuOnEscape, true);
-		} });
+		const left = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left');
+		left?.prepend(homeTitleControls);
+		this.compactMainMenu = this.disposables.add(installCompactMainMenu(this.root, left, homeTitle));
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
@@ -2583,6 +2567,7 @@ class RocketbrainWorkbench {
 			}
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
+			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
 			if (event.affectsConfiguration(quickListsSetting)) {
 				this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
 				this.syncQuickListCommands();
@@ -8174,6 +8159,7 @@ class RocketbrainWorkbench {
 	private ensureMainMenuVisibility(): void {
 		const visibility = this.mainMenuPlacement === 'hamburger' ? 'compact' : 'visible';
 		const current = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		if (!this.mainMenuPlacementCustomized) return;
 		if (current === visibility || current === undefined) return;
 		void this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER)
 			.then(() => { if (!this.disposed) { this.syncCompactMenubar(); this.layout.layout(); } })
@@ -8208,7 +8194,6 @@ class RocketbrainWorkbench {
 		}
 		this.mainMenuPlacement = value;
 		this.mainMenuPlacementCustomized = true;
-		this.homeMenuExpanded = false;
 		this.mainMenuPlacementContext.set(value);
 		this.applyMainMenuPlacementVisuals();
 		this.updateHomeMenuHeader();
@@ -8821,7 +8806,6 @@ class RocketbrainWorkbench {
 		this.root.classList.toggle('rb-home-show-problems', this.homeProblemsVisible);
 		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
 		this.syncHomeRightToolRail();
-		if (!visible) this.homeMenuExpanded = false;
 		this.updateHomeMenuHeader();
 	}
 
@@ -8831,24 +8815,17 @@ class RocketbrainWorkbench {
 	}
 
 	private updateHomeMenuHeader(): void {
-		const compact = this.root.classList.contains('rb-home-visible') &&
-			!this.mainMenuPlacementCustomized && this.mainMenuPlacement === 'merge';
-		this.root.classList.toggle('rb-home-compact-menu', compact);
-		this.root.classList.toggle('rb-home-menu-expanded', compact && this.homeMenuExpanded);
-	}
-
-	private expandHomeMainMenu(): void {
-		if (!this.root.classList.contains('rb-home-compact-menu')) return;
-		this.homeMenuExpanded = true;
-		this.updateHomeMenuHeader();
-		const file = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left')
-			?.querySelector<HTMLElement>('.menubar')
-			?.querySelector<HTMLElement>('.menubar-menu-button');
-		const NativeMouseEvent = file?.ownerDocument.defaultView?.MouseEvent;
-		if (file && NativeMouseEvent && typeof file.dispatchEvent === 'function') {
-			file.dispatchEvent(new NativeMouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-			file.dispatchEvent(new NativeMouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
-		} else file?.click();
+		const home = this.root.classList.contains('rb-home-visible');
+		const mode = this.currentMode();
+		const project = !!Number(this.context.getContextKeyValue('workspaceFolderCount')) || !!this.editors.activeEditor;
+		const visibility = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		const inline = !this.mainMenuPlacementCustomized &&
+			(visibility === undefined || visibility === 'visible' || visibility === 'classic');
+		let scope: 'home' | WorkspaceMode | undefined;
+		if (inline && home) scope = 'home';
+		else if (inline && project && this.layoutPreferences.get(mode) !== 'custom') scope = mode;
+		this.compactMainMenu.update(scope, home);
+		this.mainMenuPlacementContext.set(scope ? 'hamburger' : this.mainMenuPlacement);
 	}
 
 	private async openHomeNew(): Promise<void> {
@@ -16306,7 +16283,7 @@ class RocketbrainWorkbench {
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' ||
 			page.note || page.fields.some(fieldAvailable)));
 		const layoutValue = (key: string): boolean | string => {
-			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
+			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
 			if (key === keepPopupsOpenForToggleItemsStorageKey) return this.keepPopupsOpenForToggleItems;
 			if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) return this.hideToolWindowsOnEditorTabDoubleClick;

@@ -714,15 +714,27 @@
 	color: var(--vscode-titleBar-activeForeground);
 }
 
-.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-menu-expanded)
+.monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-visible:not(.rb-home-menu-expanded)
 	.part.titlebar > .titlebar-container > .titlebar-left .menubar { display: none; }
 
+/* Leave project menu titles measurable and focusable for the native Alt mnemonics. */
+.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-visible, .rb-home-menu-expanded)
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar:not(:focus-within, :has(.menubar-menu-button.open)) {
+	position: absolute;
+	clip-path: inset(100%);
+	pointer-events: none;
+}
+
+.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-visible)
+	.titlebar-left:has(.menubar:focus-within, .menubar-menu-button.open) .rb-home-title-controls,
 .monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
 	.part.titlebar > .titlebar-container > .titlebar-left .rb-home-title-controls { display: none; }
 
+.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-visible) .titlebar-left .menubar,
 .monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
 	.part.titlebar > .titlebar-container > .titlebar-left .menubar { margin-inline-start: 34px; }
 
+.monaco-workbench.rb-workbench.rb-home-compact-menu:not(.rb-home-visible) .titlebar-left .menubar-menu-button:first-child,
 .monaco-workbench.rb-workbench.rb-home-compact-menu.rb-home-menu-expanded
 	.part.titlebar > .titlebar-container > .titlebar-left .menubar-menu-button:first-child { min-width: 48px; }
 
