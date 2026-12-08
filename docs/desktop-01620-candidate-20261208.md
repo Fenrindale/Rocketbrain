@@ -12,4 +12,8 @@
 
 후보 산출물은 `D:\Workspace\Rocketbrain-candidates-162\package-r1`에 있다. 설치 파일·영수증·업데이트 JSON에 기록된 설치 파일 해시가 일치한다. 임시 staging 폴더는 정리됐다. Craft Anything CLI로 새 VSIX의 41개 엔트리를 확인했다.
 
-소스의 배치 화면 테스트 419개는 통과했다. 이 후보의 실제 설치본 입력과 원본 IntelliJ·DataGrip의 동일 입력 대조는 아직 완료되지 않았다. 정식 릴리스와 태그는 설치본 수락 후 결정한다.
+소스의 배치 화면 테스트 419개는 통과했다. **r1 설치본은 수락하지 않았다.** 1600px 폭 시험 창에서 상단 Database Mode 버튼이 Windows 기본 최소화 버튼 영역과 겹쳐, 버튼 가운데를 누르면 앱이 최소화됐다. 같은 새 QA 프로필에서 Java의 첫 `Skip Import` 뒤 Database Mode 진입 시 `Import Settings`가 다시 나타났고 두 번째 `Skip Import` 뒤 Database 화면이 열렸다.
+
+두 번째 설정 창은 우연한 재시도가 아니라 현재 소스의 의도된 모드별 상태다. `rocketbrainTitlebar.ts`의 `firstRunModeKey()`는 Java와 Database 완료 값을 분리하고, 모드 문맥 변경 시 `syncFirstRunMode()`가 새 모드의 완료 값을 검사한다. `test/desktop-workbench.test.js`도 Java에서 건너뛴 후 Database에서 다시 선택하는 동작을 명시적으로 검사한다. 원본 IntelliJ와 DataGrip은 서로 다른 제품의 첫 실행 설정 화면을 각각 갖지만, **한 앱에서 모드 전환 직후 두 번째 설정 창을 띄우는 흐름**의 동일 조건 수락은 없다. [원본 화면 관찰](datagrip-functional-inventory-20261202.md)과 [소스 요구사항](datagrip-first-run-055-source.md)을 기준으로 Java→Database와 역방향 첫 진입, 각 모드에서 완료 후 재진입·재시작, 가져오기 선택값의 공유 여부를 별도 판정해야 한다.
+
+버튼 겹침을 수정한 r2 설치 후보의 화면 입력과 원본 IntelliJ·DataGrip의 동일 입력 대조가 남았다. r1은 배포하지 않으며 정식 릴리스와 태그는 설치본 수락 후 결정한다.
