@@ -7,6 +7,8 @@
     "candidateDesktopVersion": "0.164.0",
     "candidateExtensionVersion": "0.305.23",
     "initialSourceBuildCommit": "653db480b0814d74d4d519daae7346c1f3b2e45f",
+    "correctedSourceBuildCommit": "c0d753551ffa97ecb465ba741a9f3160df4bc14b",
+    "springProjectVerification": "Spring Boot/JPA on both engines returned the old department name before commit and the new value after commit. Concurrent one-microsecond, text and NULL updates still caused conflicts.",
     "referenceInstalled": "DataGrip 2026.3 fresh project at 1400x850, Files hide and restore, MySQL connection form and refused-connection popup.",
     "serverVerification": "MySQL 8.4.13 and MariaDB 11.4.8 generated DDL text, paged editing, commit visibility, read-only policy, dedicated console tab isolation, and retained table ownership after switching the shared console schema.",
     "renderedGridVerification": "Editing, transactions and conflict handling passed on both disposable engines in headless Chromium.",
