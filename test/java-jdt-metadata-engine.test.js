@@ -267,6 +267,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   const settingsOnly = path.join(base, 'settings-only-maven');
   fs.mkdirSync(path.join(settingsOnly, '.settings'), { recursive: true });
   fs.writeFileSync(path.join(settingsOnly, 'pom.xml'), '<project/>');
+  fs.writeFileSync(path.join(settingsOnly, '.classpath'), '<classpath/>');
   fs.writeFileSync(path.join(settingsOnly, '.settings', 'user.prefs'), 'user=true\n');
   vscode.workspace.workspaceFolders = [{ uri: uri(settingsOnly), name: 'settings-only-maven', index: 0 }];
   const beforeSettingsLaunch = launches;
@@ -287,13 +288,26 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     assert.equal(prepared.status, 'prepared');
     assert.equal(fs.readFileSync(path.join(prepared.backupRoot, '.settings', 'user.prefs'), 'utf8'),
       'user=true\n');
+    assert.equal(fs.readFileSync(path.join(prepared.backupRoot, '.classpath'), 'utf8'),
+      '<classpath/>');
     assert.equal((await settingsProject.start()).state, 'restricted',
       'backing up a chosen project in Restricted Mode never starts JDT');
     vscode.workspace.isTrusted = true;
     assert.equal((await settingsProject.start()).state, 'running',
       'explicit reviewed backup lets Maven import proceed');
-    fs.writeFileSync(path.join(settingsOnly, '.settings', 'user.prefs'), 'user=changed\n');
+    const classpathFile = path.join(settingsOnly, '.classpath');
+    const previousMtime = fs.statSync(classpathFile).mtimeMs;
+    const touchedAt = new Date(previousMtime + 60_000);
+    fs.utimesSync(classpathFile, touchedAt, touchedAt);
+    assert.notEqual(fs.statSync(classpathFile).mtimeMs, previousMtime);
   } finally { await settingsProject.dispose(); }
+  const touchedSettings = loaded.exports.registerJavaFeatures(context, vscode);
+  touchedSettings.setWorkspaceMode('intellij');
+  try {
+    assert.equal((await touchedSettings.start()).state, 'running',
+      'a metadata timestamp change with identical contents must retain Maven import approval');
+    fs.writeFileSync(path.join(settingsOnly, '.settings', 'user.prefs'), 'user=changed\n');
+  } finally { await touchedSettings.dispose(); }
   const changedSettings = loaded.exports.registerJavaFeatures(context, vscode);
   changedSettings.setWorkspaceMode('intellij');
   try {
