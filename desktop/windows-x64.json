@@ -1,6 +1,6 @@
 {
-  "version": "0.161.0",
-  "installerFileVersion": "0.161.0.0",
+  "version": "0.162.0",
+  "installerFileVersion": "0.162.0.0",
   "updateChannel": "development",
   "platform": "win32-x64",
   "extensionId": "rocketbrain-local.rocketbrain",
