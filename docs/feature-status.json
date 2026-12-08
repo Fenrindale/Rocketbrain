@@ -5,9 +5,14 @@
   "fullProductParityVerified": false,
   "sourceDdl163Cohort": {
     "date": "2026-12-08",
-    "status": "source-candidate-awaiting-windows-installer-and-paired-input",
+    "status": "source-built-isolated-installed-paired-acceptance-pending",
     "candidateDesktopVersion": "0.163.0",
     "candidateExtensionVersion": "0.305.22",
+    "sourceBuildCommit": "f2b73b7454ebe99850ee2807bcdb9d17622deaf3",
+    "sourceBuiltInstallerSha256": "169bd293f124a77b479ff7892cb0783ebde1b50b2f1ff48de629c99487ab8b30",
+    "correctedJavaNavigationCommit": "d114682b1321252e3095b88e8497670a8e09e014",
+    "correctedInstallerBuilt": false,
+    "installedQaEvidence": "docs/desktop-01630-installed-qa-20261208.md",
     "evidence": "docs/desktop-01630-source-candidate-20261208.md",
     "canonicalP0PairedAccepted": 0,
     "publishedRelease": false
@@ -5604,6 +5609,7 @@
     },
     {
       "id": "IDEA-015",
+      "desktop01630Installed": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "publicSample": "original IntelliJ Ctrl+click opened the method declaration; isolated Rocketbrain JDT returned one definition but the editor stayed on the call site", "rendererCauseFixedInSource": "d114682b", "correctedInstallerVerified": false, "canonicalP0PairedAccepted": false },
       "product": "IntelliJ IDEA",
       "category": "탐색·구조 분석",
       "feature": "선언·타입·구현·상위 메서드 이동",
@@ -9115,6 +9121,7 @@
     },
     {
       "id": "DG-003",
+      "desktop01630OriginalObservation": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "original DataGrip test connection to a disposable MariaDB 11.4.8 server succeeded; Rocketbrain data source form opened in an auxiliary window", "rocketbrainInstalledConnectionVerified": false, "providerParityVerified": false },
       "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "providers": ["sqlite", "duckdb"], "observedCatalogKinds": ["table", "view"], "viewOptionsFilterOnly": true, "pairedInstalledProviderGates": 0 },
       "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2, HSQLDB, Derby, CockroachDB and Firebird have differing bounded central paths. Amazon DynamoDB now has a bounded local-only, read-only named source route. MongoDB has a separate setup. LocalDB has a setup-only draft with no connection. Basic 21 families have generic user-JDBC entry only; 15 Complete families have no named setup route. None has paired installed parity evidence." },
       "product": "DataGrip",
@@ -9572,6 +9579,7 @@
     },
     {
       "id": "DG-017",
+      "desktop01630OriginalObservation": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "original DataGrip explorer reached the public schema and table; installed schema selection remains unpaired", "pairedInstalledScreenGateAccepted": false },
       "desktopAssessment": { "status": "partial", "basis": "The managed SQL selector now lists account-visible schemas in source and owned live-server tests. Large-list placement, the Introspect schema action, the original count popup and same-input installed behavior remain unpaired." },
       "product": "DataGrip",
       "category": "메타데이터·탐색",
@@ -10238,6 +10246,7 @@
     },
     {
       "id": "DG-039",
+      "desktop01630OriginalObservation": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "original DataGrip Ctrl hold-hover-click opened a table DDL tab with generated-definition header and profile-schema-table breadcrumb; Rocketbrain installed DDL screen is pending", "pairedInstalledScreenGateAccepted": false },
       "product": "DataGrip",
       "category": "SQL 의미 분석·편집",
       "feature": "SQL 참조→정의·DDL·빠른 설명",
@@ -10246,7 +10255,7 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource193": { "state": "two-server-live-managed-profile-definition-partial", "evidence": "test/managed-console-live.test.js", "scope": "관리형 MySQL·MariaDB SQL 콘솔에서 로컬 선언이 없을 때 해당 프로필 서버의 테이블·뷰·컬럼·루틴 SHOW CREATE DDL로 Ctrl+클릭 정의 이동을 연결했다. 단위 시험과 소유 두 서버 시험은 통과했다. 설치본 클릭·원본 DDL 탭 구성은 아직 확인하지 않았다." },
-      "sourceDdlPresentation163": { "state": "source-candidate", "evidence": "docs/datagrip-ddl-navigation-presentation-163.md", "scope": "관리형 테이블 DDL 문서의 탭 제목·첫 줄·평문 객체 경로를 원본 한 사례의 관찰 결과에 맞춰 연결했다. 소스 빌드 Code OSS의 제목 패치를 사용하며 MySQL·MariaDB 소유 서버에서 프로필 이름 전달을 확인했다.", "installedSameInputVerified": false },
+      "sourceDdlPresentation163": { "state": "source-built-installed-ddl-screen-pending", "evidence": "docs/datagrip-ddl-navigation-presentation-163.md", "scope": "관리형 테이블 DDL 문서의 탭 제목·첫 줄·평문 객체 경로를 원본 한 사례의 관찰 결과에 맞춰 연결했다. 소스 빌드 Code OSS의 제목 패치를 사용하며 MySQL·MariaDB 소유 서버에서 프로필 이름 전달을 확인했다.", "installedSameInputVerified": false },
       "scope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다. 관리형 콘솔에서는 프로필별 서버 DDL을 우선 탐색한다.",
       "remaining": ["관리형 테이블 DDL의 제목·첫 줄·breadcrumb 마지막 항목은 소스 후보로 연결했으나 실제 설치본의 표시·선택 위치와 원본의 동일 입력 흐름은 대조하지 않았다. 프로필 DDL의 Refresh와 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 현재 제한한다."],
       "verification": {
@@ -12159,6 +12168,7 @@
     },
     {
       "id": "DG-095",
+      "desktop01630InstalledEntry": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "first Database mode entry displayed the per-mode setup notice, and MySQL creation opened a rendered Data Sources and Drivers auxiliary window", "pairedInstalledScreenGateAccepted": false },
       "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "selectedSavedProviders": ["sqlite", "duckdb"], "filterTablesAndViewsOnly": true, "otherCategoriesForTheseProviders": false, "pairedInstalledScreenGates": 0 },
       "currentSourceCandidate084": {
         "state": "partial-source-placement-installed-input-pending",
