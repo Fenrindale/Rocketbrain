@@ -40,11 +40,12 @@ test('pinned Code OSS URI preserves DDL profile query and session fragment', { s
       query: queryPrefix + profile,
       fragment: 'session-1',
     });
-    const second = first.with({ fragment: 'session-2' });
+    const second = first.with({ fragment: 'session-2.plain' });
     const restored = URI.parse(first.toString());
     assert.equal(restored.query, queryPrefix + profile);
     assert.equal(restored.path, first.path);
     assert.equal(restored.fragment, 'session-1');
+    assert.equal(URI.parse(second.toString()).fragment, 'session-2.plain');
     assert.notEqual(first.toString(), second.toString());
   }
 });

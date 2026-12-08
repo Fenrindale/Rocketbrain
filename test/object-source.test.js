@@ -164,7 +164,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
     first: 'CREATE TABLE `app`.`people` (`id` bigint)',
     second: 'CREATE TABLE `app`.`people` (`id` int)'
   };
-  let globalReads = 0;
+  let globalReads = 0, savedSources = 1;
   const database = {
     onDidChangeDatabase: events.database.event,
     onDidChangeProfileSessions: events.profiles.event,
@@ -182,7 +182,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
         sourceKey: 'profile:' + key, sourceLabel: labels[key], sourceAlive: () => alive[key] };
     }
   };
-  const app = registerObjectSources(vscode, { database });
+  const app = registerObjectSources(vscode, { database, savedSourceCount: () => savedSources });
   const object = { schema: 'app', name: 'people', kind: 'table' };
   try {
     const first = await app.definitionForManagedConsole({ key: 'first' }, { object });
@@ -192,8 +192,8 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.equal(second.uri.path, first.uri.path);
     assert.equal(first.uri.query, 'rbDdlProfile=RB Maria Page 01566');
     assert.equal(second.uri.query, first.uri.query);
-    assert.match(first.uri.fragment, /^[0-9a-f-]{36}$/);
-    assert.match(second.uri.fragment, /^[0-9a-f-]{36}$/);
+    assert.match(first.uri.fragment, /^[0-9a-f-]{36}\.plain$/);
+    assert.match(second.uri.fragment, /^[0-9a-f-]{36}\.plain$/);
     assert.notEqual(first.uri.fragment, second.uri.fragment);
     assert.deepEqual(languageSelections, ['sql', 'sql']);
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
@@ -203,6 +203,16 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.deepEqual(first.range.start, { line: 1, character: sources.first.indexOf('`people`') });
     assert.deepEqual(first.range.end, { line: 1, character: sources.first.indexOf('`people`') + '`people`'.length });
     assert.equal(globalReads, 0);
+    savedSources = 0;
+    const unknownCount = await app.definitionForManagedConsole({ key: 'first' }, { object });
+    assert.notEqual(unknownCount.uri.toString(), first.uri.toString());
+    assert.match(unknownCount.uri.fragment, /^[0-9a-f-]{36}$/,
+      'zero saved sources conservatively keeps the qualified title');
+    savedSources = 2;
+    const multiple = await app.definitionForManagedConsole({ key: 'second' }, { object });
+    assert.notEqual(multiple.uri.toString(), second.uri.toString());
+    assert.match(multiple.uri.fragment, /^[0-9a-f-]{36}$/,
+      'multiple saved sources keep distinct session identities and qualified titles');
     labels.first = 'Renamed Maria';
     const renamed = await app.definitionForManagedConsole({ key: 'first' }, { object });
     assert.notEqual(renamed.uri.toString(), first.uri.toString(),

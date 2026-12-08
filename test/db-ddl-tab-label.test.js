@@ -30,6 +30,8 @@ test('DDL source tab title uses the raw profile query and plain object path leaf
     assert.equal(resource.path.split('/').at(-1), 'departments');
     assert.equal(titleFor({ ...resource, fragment: 'session-2' }), titleFor(resource));
     assert.notEqual(resource.fragment, 'session-2');
+    assert.equal(titleFor({ ...resource, fragment: 'session-3.plain' }), 'departments (DDL)',
+      'one saved data source uses the unqualified object tab title');
   }
 });
 

@@ -190,6 +190,7 @@ async function activate(context) {
   context.subscriptions.push(dbAdmin);
   const lazyCatalog=require('./db/lazy-catalog-vscode').registerLazyCatalog(context,vscode,{database});
   const objectSources = require('./db/object-source-vscode').registerObjectSources(vscode, { database,
+    savedSourceCount: () => dbConnections.savedSourceCount(),
     captureFileUsages: (...args) => sqlAnalysis.captureCatalogFileUsages(...args) });
   database.setResultObjectDefinition(objectSources.definition);
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });

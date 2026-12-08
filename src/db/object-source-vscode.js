@@ -26,7 +26,7 @@ function managedTablePath(object, sourceLabel) {
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
 
-function registerObjectSources(vscode, { database, captureFileUsages }) {
+function registerObjectSources(vscode, { database, captureFileUsages, savedSourceCount }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
   let generation = 0, disposed = false;
   let inspectionTail = Promise.resolve();
@@ -122,12 +122,13 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     changed.fire(previous.uri);
   }
 
-  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel) {
+  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false) {
     check(frame);
     assertActive();
     const identity = JSON.stringify(value.object);
     const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity &&
       item.presentation === presentation && item.sourceLabel === sourceLabel &&
+      item.singleSourceTitle === singleSourceTitle &&
       (!item.sourceAlive || item.sourceAlive()) && (!exact || item.source === value.source));
     if (existing && existing.source !== value.source) {
       existing.source = value.source;
@@ -136,12 +137,12 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     const filename = [value.object.schema, value.object.name, value.object.kind].join('.').replace(/[\\/:]/g, '_');
     const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source' && value.object.kind === 'table'
       ? { scheme, path: managedTablePath(value.object, sourceLabel),
-        query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() }
+        query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() + (singleSourceTitle ? '.plain' : '') }
       : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
     const key = uri.toString();
     if (!existing) {
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
-      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel,
+      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
         source: value.source, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive });
     } else {
       existing.dialect = value.dialect;
@@ -216,9 +217,12 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
       if (!sourceAlive()) throw Error('The managed database session changed. Resolve the definition again.');
     };
     const observedTable = object.kind === 'table' && typeof sourceLabel === 'string' && sourceLabel.length > 0;
+    let singleSourceTitle = false;
+    try { singleSourceTitle = observedTable && savedSourceCount?.() === 1; }
+    catch { /* Keep the qualified title when the saved source count is unavailable. */ }
     const displayed = observedTable ? { ...value, source: managedTableHeader + value.source } : value;
     const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
-      observedTable ? sourceLabel : undefined);
+      observedTable ? sourceLabel : undefined, singleSourceTitle);
     active();
     if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
     const headingLength = observedTable ? managedTableHeader.length : 0;

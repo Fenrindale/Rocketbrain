@@ -643,16 +643,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     finally{cancellation.dispose();}
   });
  });
- command('rocketbrain.connections.homeState',()=>{
+ function savedSourceCount(){
   if(closed)throw Error('Connection management is closed.');
   let jdbcProfiles=[],customJdbcSources=[];
   try{jdbcProfiles=jdbc?.dialogAdapter?.list()||[];
    customJdbcSources=jdbc?.dialogSourceAdapter?.list()||[];
   }catch{ /* The untrusted home still shows the provider menu. */ }
-  return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||customJdbcSources.length>0||Boolean(sqliteAdapter?.list().length)||
-   Boolean(duckDbAdapter?.list().length)||
-   sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0||
-    hsqldbAdapter.list().length>0||derbyAdapter.list().length>0||cockroachAdapter.list().length>0||firebirdAdapter.list().length>0||clickhouseAdapter.list().length>0||dynamoDbLocalAdapter.list().length>0,
+  return manager.list().length+jdbcProfiles.length+customJdbcSources.length+(sqliteAdapter?.list().length||0)+
+   (duckDbAdapter?.list().length||0)+sqlServerAdapter.list().length+oracleAdapter.list().length+h2Adapter.list().length+
+   hsqldbAdapter.list().length+derbyAdapter.list().length+cockroachAdapter.list().length+firebirdAdapter.list().length+
+   clickhouseAdapter.list().length+dynamoDbLocalAdapter.list().length;
+ }
+ command('rocketbrain.connections.homeState',()=>{
+  return {hasProfiles:savedSourceCount()>0,
    providers:providers.map(provider=>{
     const {id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus}=provider;
     const userJdbc=userJdbcEntryAvailable(provider,jdbc?.dialogDriverAdapter,jdbc?.dialogSourceAdapter);
@@ -1854,7 +1857,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));
  }
  publishProfiles();
- const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
+ const api={...manager,savedSourceCount,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
   releaseProviderConsoleBinding(uri){

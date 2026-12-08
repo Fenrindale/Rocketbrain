@@ -976,6 +976,7 @@ test('a mid-batch failure reports the already applied count and leaves remaining
 
 test('extension command bridge opens, mutates, applies, and closes one dialog session',async()=>{
  const commands=new Map(),state=new Map();
+ let extraSources=0;
  let clipboardText='<not-a-data-source/>';
  const noOp=()=>({dispose(){}});
  const vscode={workspace:{isTrusted:true},env:{clipboard:{readText:async()=>clipboardText}},
@@ -991,10 +992,11 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
  const database={connectMysql(){assert.fail('Apply opened a socket.');},
   disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
  const jdbc={dialogDriverAdapter:{list:()=>[],normalize(){},async test(){},async save(){}},
-  dialogSourceAdapter:{list:()=>[],normalize(){},async test(){},async save(){},async open(){}}};
+  dialogSourceAdapter:{list:()=>Array.from({length:extraSources},(_,index)=>({id:'jdbc-'+index})),normalize(){},async test(){},async save(){},async open(){}}};
  const api=registerConnectionProfiles(context,vscode,{database,jdbc});
  try{
   const home=await vscode.commands.executeCommand('rocketbrain.connections.homeState');
+  assert.equal(api.savedSourceCount(),0);
   assert.equal(home.providers.find(row=>row.name==='TiDB').available,true);
   assert.equal(home.providers.find(row=>row.name==='TiDB').rocketbrainDialogStatus,'user-jdbc-entry');
   assert.equal(home.providers.find(row=>row.name==='Snowflake').available,false);
@@ -1030,6 +1032,9 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   assert.equal(applied.dataSources.length,1);
   assert.equal(applied.appliedChanges,1);
   assert.equal(api.list()[0].profile.name,'Command source');
+  assert.equal(api.savedSourceCount(),1);
+  extraSources=1;
+  assert.equal(api.savedSourceCount(),2,'a second provider source disqualifies the plain object title');
   const closed=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:opened.sessionId,action:'cancel'});
   assert.deepEqual(closed,{closed:true,applied:true});
