@@ -1,4 +1,4 @@
-import type { ITreeView } from '../common/views.js';
+import type { ITreeItem, ITreeView } from '../common/views.js';
 import type { IViewsService } from '../services/views/common/viewsService.js';
 
 interface FilesHeaderActions {
@@ -44,11 +44,13 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 	const attach = button('Attach Directory to Project', 'new-folder', () => actions.run('rocketbrain.db.project.attachDirectory'));
 	const select = button('Select Opened File', 'target', () => actions.run('rocketbrain.db.files.selectOpenedFile'));
 	const expand = button('Expand All', 'expand-all', async () => {
-		const tree = actions.tree(), provider = tree?.dataProvider;
-		if (!tree || !provider) return;
+		// The pinned workbench attaches children to its rendered root. Asking the
+		// extension for the root again replaces its handles while the old rows are visible.
+		const tree = actions.tree() as (ITreeView & { root?: ITreeItem }) | undefined;
+		if (!tree?.root?.children) return;
 		const ticket = ++generation;
 		const seen = new Set<string>();
-		const pending = [...await provider.getChildren() ?? []];
+		const pending = [...tree.root.children];
 		for (let index = 0; index < pending.length; index++) {
 			if (generation !== ticket || !tree.visible) return;
 			const item = pending[index];
@@ -56,7 +58,7 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 			seen.add(item.handle);
 			await tree.expand(item);
 			if (generation !== ticket || !tree.visible) return;
-			for (const child of await provider.getChildren(item) ?? []) pending.push(child);
+			for (const child of item.children ?? []) pending.push(child);
 		}
 	});
 	const collapse = button('Collapse All', 'collapse-all', () => {

@@ -35,8 +35,13 @@ test('right Files header follows the reference order and routes pointer and keyb
       src: [{ handle: 'file', collapsibleState: 0 }], scratches: []
     };
     window.called = [];
-    const tree = { visible: true, dataProvider: { getChildren: async item => nodes[item?.handle || 'root'] },
-      expand: async item => { window.called.push('expand ' + item.handle); } };
+    const tree = { visible: true, root: { children: nodes.root },
+      dataProvider: { getChildren: async () => { throw Error('A fresh root discards the live tree handles'); } },
+      expand: async item => {
+        if (!Object.values(nodes).some(items => items.includes(item))) throw Error('Unrendered item');
+        item.children = nodes[item.handle];
+        window.called.push('expand ' + item.handle);
+      } };
     options.onclick = () => window.called.push('Files options');
     window.mount = (active, trusted, selectable) => window.rb.updateFilesHeader(options, active, trusted, selectable, {
       run: async id => { window.called.push(id); }, tree: () => tree, error: err => { throw err; }
