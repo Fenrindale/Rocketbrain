@@ -90,3 +90,72 @@ test('a named Database layout restores the Explorer window instead of the global
   workbench.auxiliaryWindows[2].closeByUser();
   await flush();
 });
+
+for (const scenario of [
+  { initialMode: 'intellij', mode: 'java', label: 'Project', index: 3,
+    tree: 'projectTree', native: 'nativeProjectTreeContainer' },
+  { initialMode: 'datagrip', mode: 'database', label: 'Database Explorer', index: 4,
+    tree: 'databaseTree', native: 'nativeDatabaseTreeContainer' },
+]) {
+  test(`a named dock layout restores the ${scenario.label} tree after a detached view`, async () => {
+    let workbench;
+    const externalCommands = scenario.mode === 'java' ? {
+      'rocketbrain.project.focus': () => workbench.openView('rocketbrain.project'),
+    } : {};
+    workbench = createWorkbench(scenario.initialMode, false, 1, [], { externalCommands });
+    await flush();
+    const chooseDetached = () => {
+      workbench.toolHeader('sidebar').children.find(child =>
+        child.className.includes('rb-tool-header-options')).click();
+      workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+        .children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[scenario.index].click();
+    };
+    const pending = workbench.commands.executeCommand('rocketbrain.desktop.saveNewLayout');
+    await flush();
+    layoutDialog(workbench.root).input.value = 'Docked';
+    layoutDialog(workbench.root).action('save').click();
+    await pending;
+
+    chooseDetached();
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, true);
+    assert.equal(workbench.auxiliaryWindows.length, 1);
+
+    await workbench.commands.executeCommand(`rocketbrain.desktop.namedLayout.${scenario.mode}.layout-1.apply`);
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, true);
+    assert.equal(workbench[scenario.tree].node.parentElement, workbench[scenario.native]);
+
+    workbench.button(scenario.label).click();
+    await flush();
+    const hiddenPending = workbench.commands.executeCommand('rocketbrain.desktop.saveNewLayout');
+    await flush();
+    layoutDialog(workbench.root).input.value = 'Hidden Dock';
+    layoutDialog(workbench.root).action('save').click();
+    await hiddenPending;
+    workbench.button(scenario.label).click();
+    await flush();
+    chooseDetached();
+    await flush();
+    await workbench.commands.executeCommand(`rocketbrain.desktop.namedLayout.${scenario.mode}.layout-2.apply`);
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, false);
+    workbench.button(scenario.label).click();
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, true);
+    assert.equal(workbench[scenario.tree].node.parentElement, workbench[scenario.native]);
+
+    chooseDetached();
+    await flush();
+    await workbench.commands.executeCommand(`rocketbrain.desktop.namedLayout.${scenario.mode}.layout-2.apply`);
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, false);
+    if (scenario.mode === 'java') {
+      await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+    } else {
+      await workbench.openView('rocketbrain.databases');
+    }
+    await flush();
+    assert.equal(workbench[scenario.tree].visible, true);
+  });
+}

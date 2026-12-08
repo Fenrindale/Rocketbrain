@@ -2587,12 +2587,14 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('dblclick', handleWorkbenchDoubleClick, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', handleWorkbenchDoubleClick, true) });
-		this.disposables.add(this.views.onDidChangeViewVisibility(() => {
+		this.disposables.add(this.views.onDidChangeViewVisibility(event => {
 			this.updateToolButtons();
 			this.updateDatabaseQuickStart();
+			if (event.visible) this.restoreToolTreeVisibility(event.id);
 		}));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
+			if (event.visible) this.restoreToolTreeVisibility(event.id);
 			if (event.id === projectContainer && event.visible && this.projectDetachedHost) {
 				window.setTimeout(() => this.rehostProjectTree(), 0);
 			}
@@ -12954,6 +12956,8 @@ class RocketbrainWorkbench {
 				this.layout.setSize(part, size);
 			}
 		}
+		if (projectState && !this.isProjectDetachedMode() && this.views.isViewContainerVisible(projectContainer)) this.projectTreeView()?.setVisibility(true);
+		if (databaseState && !this.isDatabaseDetachedMode() && this.views.isViewContainerVisible(databaseContainer)) this.databaseTreeView()?.setVisibility(true);
 		// Mode changes open detached hosts after the native layout has switched. Applying a
 		// named layout in the current mode must complete the same transition here.
 		if (this.appliedMode === mode) {
@@ -14139,6 +14143,10 @@ class RocketbrainWorkbench {
 		this.setProjectRemovedFromSidebar(false);
 		if (this.isProjectDetachedMode()) await this.openProjectDetachedHost();
 		else await this.commands.executeCommand('rocketbrain.project.focus');
+	}
+	private restoreToolTreeVisibility(id: string): void {
+		if (id === projectContainer || id === 'rocketbrain.project') this.projectTreeView()?.setVisibility(true);
+		if (id === databaseContainer || id === 'rocketbrain.databases') this.databaseTreeView()?.setVisibility(true);
 	}
 
 	private setProjectRemovedFromSidebar(removed: boolean): void {

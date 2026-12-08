@@ -1005,9 +1005,11 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
   });
   assert.equal(consumed, true);
   assert.equal(workbench.picker.activeItems[0].label, 'Project');
+  const beforeProject = workbench.events.length;
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
   await flush();
-  assert.deepEqual(workbench.events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain']);
+  assert.ok(workbench.events.slice(beforeProject).some(event =>
+    event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain'));
 });
 
 test('tool shortcuts focus the last tool and stretch its usable docking edge', async () => {
@@ -16044,8 +16046,10 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Project');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
   assert.equal(pressed('Project'), 'false');
+  const beforeProject = events.length;
   await click('Project');
-  assert.deepEqual(events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain']);
+  assert.ok(events.slice(beforeProject).some(event =>
+    event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain'));
 
   const panel = 'workbench.parts.panel';
   const targets = [
