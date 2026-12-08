@@ -9,7 +9,7 @@ function host(source,fetchCatalog=async()=>catalog,pluginOptions={}){
   const uri={toString:()=> 'file:///fixture/query.sql'},doc={uri,languageId:'sql',version:1,isClosed:false,getText:()=>source,positionAt:offset=>{const lines=source.slice(0,offset).split('\n');return {line:lines.length-1,character:lines.at(-1).length};},offsetAt:position=>source.split('\n').slice(0,position.line).reduce((sum,line)=>sum+line.length+1,0)+position.character};
   const vscode={EventEmitter:Emitter,Range,DiagnosticSeverity:{Error:0,Warning:1,Information:2},Diagnostic:class{constructor(range,message,severity){Object.assign(this,{range,message,severity});}},CompletionItemKind:{Field:1,Struct:2},CompletionItem:class{constructor(label){this.label=label;}},MarkdownString:class{value='';appendText(value){this.value+=value;}},Hover:class{constructor(value){this.contents=[value];}},Location:class{constructor(value,range){this.uri=value;this.range=range;}},languages:{createDiagnosticCollection:()=>({clear:()=>collection.clear(),set:(uri,values)=>collection.set(uri.toString(),values),delete:uri=>collection.delete(uri.toString()),dispose(){}})},window:{activeTextEditor:{document:doc},showErrorMessage:async()=>{}},commands:{registerCommand:()=>({dispose(){}})},workspace:{isTrusted:true,textDocuments:[doc],getConfiguration:()=>({get:(key,value)=>value})}};
   for(const name of ['onDidChangeTextDocument','onDidCloseTextDocument','onDidChangeConfiguration']){events[name]=new Emitter();vscode.workspace[name]=events[name].event;}
-  for(const [name,key] of [['registerCompletionItemProvider','completion'],['registerHoverProvider','hover'],['registerDefinitionProvider','definition']])vscode.languages[name]=(selector,provider)=>{providers[key]=provider;return {dispose(){}};};
+  for(const [name,key] of [['registerCompletionItemProvider','completion'],['registerHoverProvider','hover'],['registerDefinitionProvider','definition']])vscode.languages[name]=(selector,provider)=>{providers[key]=provider;if(key==='completion')(providers.completions||=[]).push(provider);return {dispose(){}};};
   vscode.commands.registerCommand=(name,action)=>{commands.set(name,action);return {dispose(){commands.delete(name);}};};
   const connection=new Emitter();const api=registerSQLAnalysis({},vscode,{catalog:async()=>{calls++;return fetchCatalog();},onDidChangeDatabase:connection.event,catalogSnapshot:()=>catalog,...pluginOptions});
   return {api,doc,vscode,providers,commands,connection,calls:()=>calls,diagnostics:()=>collection.get(uri.toString())||[]};
@@ -249,6 +249,46 @@ test('dedicated SQL type completion uses its own catalog and routine reader and 
       assert.equal(h.calls(), 0);
     } finally { h.api.dispose(); }
   }
+});
+
+test('managed console Playground and Script resolve the same object from their respective observed schemas', async () => {
+  const source = 'USE information_schema;\nSELECT p. FROM people p;';
+  const app = { ...catalog, semanticContextObserved: true, serverVersion: '8.4.13', tables: [{ name: 'people',
+    columns: [{ name: 'app_only', type: 'int' }] }] };
+  const information = { ...app, database: 'information_schema', tables: [{ name: 'people',
+    columns: [{ name: 'info_only', type: 'varchar(50)' }] }] };
+  let mode = 'Playground', captures = 0, hold = false, release;
+  const h = host(source, undefined, {
+    isProfileConsole: () => true, isManagedSql: () => true, managedResolveMode: () => mode,
+    async captureProfileSqlTypeCatalog() { return { catalog: app, assertCurrent() {}, revalidate: async () => true }; },
+    async captureManagedSqlResolveCatalog(_document, schema) {
+      captures++;
+      assert.equal(schema, 'information_schema');
+      if (hold) await new Promise(resolve => { release = resolve; });
+      return { catalog: information, assertCurrent() {}, revalidate: async () => true };
+    }
+  });
+  try {
+    const at = source.indexOf('p.') + 2, position = h.doc.positionAt(at);
+    const choices = () => h.providers.completions[0].provideCompletionItems(h.doc, position);
+    assert.deepEqual((await choices()).map(item => item.label), ['app_only']);
+    assert.equal(captures, 0);
+    mode = 'Script';
+    assert.deepEqual((await choices()).map(item => item.label), ['info_only']);
+    assert.equal(captures, 1);
+    const table = h.doc.positionAt(source.indexOf('people') + 2);
+    const hover = await h.providers.hover.provideHover(h.doc, table);
+    assert.match(hover.contents[0].value, /information_schema/u);
+    mode = 'Playground';
+    const restored = await h.providers.hover.provideHover(h.doc, table);
+    assert.match(restored.contents[0].value, /database.*app/u);
+    mode = 'Script'; hold = true;
+    const pending = choices();
+    for (let attempt = 0; attempt < 5 && !release; attempt++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(typeof release, 'function');
+    mode = 'Playground'; release();
+    assert.deepEqual(await pending, [], 'a response from the earlier resolve mode cannot reappear');
+  } finally { h.api.dispose(); }
 });
 
 test('SQL statement context changes do not produce false errors from stale catalog metadata',()=>{

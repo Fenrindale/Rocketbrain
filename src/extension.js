@@ -285,6 +285,8 @@ async function activate(context) {
     objectDefinition:objectSources.definition,objectColumnOrigin:objectSources.columnOrigin,liveCatalogIdentity:database.liveCatalogIdentity,
     completeRelations:objectSources.completeRelations,confirmObjectReference:objectSources.confirmObjectReference,
     routineArgumentTypes:database.routineArgumentTypes,captureProfileSqlTypeCatalog:database.captureProfileSqlTypeCatalog,
+    captureManagedSqlResolveCatalog:database.captureManagedSqlResolveCatalog,
+    isManagedSql:database.isManagedSql,managedResolveMode:database.managedResolveMode,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,

@@ -807,7 +807,7 @@ const stateKeys = new Set([
 	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarCanCancel',
-	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema',
+	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive',
 	'rocketbrain.databaseQuickStart',
 ]);

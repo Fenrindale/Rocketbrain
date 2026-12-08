@@ -81,6 +81,42 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
           assert.deepEqual(result.result.rows, [[fixture.config.database]]);
+          assert.equal(shell.api.managedResolveMode(document), 'Playground');
+          assert.deepEqual(await shell.run('rocketbrain.consoleToolbar.setResolveMode', {
+            resource: address, mode: 'Script', expectedMode: 'Playground'
+          }), { mode: 'Script' });
+          assert.equal(shell.api.managedResolveMode(document), 'Script');
+          assert.equal(await shell.run('rocketbrain.consoleToolbar.setResolveMode', {
+            resource: address, mode: 'Playground', expectedMode: 'Playground'
+          }), undefined);
+          assert.equal(shell.api.managedResolveMode(document), 'Script');
+          await shell.run('rocketbrain.consoleToolbar.setResolveMode', {
+            resource: address, mode: 'Playground', expectedMode: 'Script'
+          });
+          const baseResolve = await shell.api.captureManagedSqlResolveCatalog(document, fixture.config.database);
+          const scriptResolve = await shell.api.captureManagedSqlResolveCatalog(document, 'information_schema');
+          assert.equal(baseResolve.catalog.database, fixture.config.database);
+          assert.equal(scriptResolve.catalog.database, 'information_schema');
+          assert.ok([...scriptResolve.catalog.tables, ...scriptResolve.catalog.views]
+            .some(table => table.name === 'SCHEMATA'));
+          const documentSource = 'USE information_schema;\nSELECT s.SCHEMA_NAME FROM SCHEMATA s;';
+          const resolveAt = documentSource.indexOf('SCHEMA_NAME') + 2;
+          const resolve = require('../src/db/sql-console-resolve-mode').resolveManagedConsoleStatement;
+          const resolveOptions = { startSchema: fixture.config.database, dialect: scriptResolve.catalog.dialect,
+            sqlMode: scriptResolve.catalog.sqlMode };
+          const playground = resolve(documentSource, resolveAt, { ...resolveOptions, mode: 'Playground' });
+          const script = resolve(documentSource, resolveAt, { ...resolveOptions, mode: 'Script' });
+          assert.equal(playground.schema, fixture.config.database);
+          assert.equal(script.schema, 'information_schema');
+          const source = documentSource.slice(script.statement.start, script.statement.end);
+          const baseModel = require('../src/db/sql-analysis').analyzeSql(source, baseResolve.catalog,
+            { database: baseResolve.catalog.database, dialect: baseResolve.catalog.dialect,
+              sqlMode: baseResolve.catalog.sqlMode, catalogComplete: true });
+          assert.ok(baseModel.relations.every(relation => !relation.catalog));
+          const model = require('../src/db/sql-analysis').analyzeSql(source, scriptResolve.catalog,
+            { database: scriptResolve.catalog.database, dialect: scriptResolve.catalog.dialect,
+              sqlMode: scriptResolve.catalog.sqlMode, catalogComplete: true });
+          assert.ok(model.relations.some(relation => relation.catalog?.database === 'information_schema'));
           const initialSchema = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
           assert.equal(initialSchema.database, fixture.config.database);
           assert.ok(initialSchema.available.includes('information_schema'));
@@ -88,6 +124,8 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
             resource: address, observed: initialSchema, schema: 'information_schema'
           });
           assert.equal(information.database, 'information_schema');
+          assert.throws(baseResolve.assertCurrent, /bound database session changed/);
+          assert.throws(scriptResolve.assertCurrent, /bound database session changed/);
           const informationResultId = await shell.run('rocketbrain.runQuery');
           const informationResult = shell.api.results().find(row => row.id === informationResultId);
           assert.deepEqual(informationResult?.result?.rows, [['information_schema']]);

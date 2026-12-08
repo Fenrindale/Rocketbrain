@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,
   isProjectExcluded=()=>false,onProjectExclusionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
@@ -271,6 +271,17 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return liveDefinition(document,scope,token);
   }
+  async function provideManagedDefinition(document, position, token) {
+    const scope = await captureDedicatedCompletion(document, position);
+    if (!scope || token?.isCancellationRequested || !scope.isCurrent()) return [];
+    const local = localDefinitions(document, scope);
+    if (local.length) return local;
+    const target = require('./sql-live-navigation').liveNavigation(
+      scope.model.text, scope.offset, scope.catalog, scope.options);
+    if (!scope.isCurrent() || !target?.local) return [];
+    return [new vscode.Location(document.uri, new vscode.Range(
+      document.positionAt(scope.start + target.local.start), document.positionAt(scope.start + target.local.end)))];
+  }
   async function resolveObjectAtCursor(resource, { copying = false } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
     const document = editor?.document;
@@ -394,6 +405,19 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       if(info){if(value)markdown.appendText('\n\n');markdown.appendText(info);return new vscode.Hover(markdown);}
     }
     return value?new vscode.Hover(markdown):null;
+  }
+  async function provideManagedHover(document, position) {
+    const scope = await captureDedicatedCompletion(document, position);
+    if (!scope || !scope.isCurrent()) return null;
+    const value = engine().hoverAt(scope.model, scope.offset);
+    const navigation = require('./sql-live-navigation');
+    const target = navigation.liveNavigation(scope.model.text, scope.offset, scope.catalog, scope.options);
+    const info = navigation.quickInfo(target);
+    if (!scope.isCurrent() || !value && !info) return null;
+    const markdown = new vscode.MarkdownString();
+    if (value) markdown.appendText(value);
+    if (info) markdown.appendText((value ? '\n\n' : '') + info);
+    return new vscode.Hover(markdown);
   }
   function documentationAt(document,position){
     const hover=provideHover(document,position);
@@ -821,6 +845,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   async function captureDedicatedCompletion(document, position) {
     const version = document.version;
+    const managed = isManagedSql(document);
+    const resolveMode = managed ? managedResolveMode(document) : undefined;
     const editorCurrent = () => !disposed && !document.isClosed && document.version === version &&
       vscode.workspace.isTrusted && config().get('enabled', true) && isProfileConsole(document) && !virtualActive(document) &&
       !require('./federated-select').isFederatedDocument(document);
@@ -830,24 +856,39 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const scoped = await captureProfileSqlTypeCatalog?.(document);
     if (!editorCurrent() || !scoped?.catalog.semanticContextObserved || scoped.catalog.cachedMetadata ||
         !['mysql', 'mariadb'].includes(scoped.catalog.dialect) || !Array.isArray(scoped.catalog.sqlMode)) return;
-    const snapshot = scoped.catalog, observed = catalogOptions(snapshot);
-    const split = engine().statementRanges(text, observed);
+    let snapshot = scoped.catalog, observed = catalogOptions(snapshot);
     const offset = document.offsetAt(position);
-    const index = split.statements.findIndex(part => part.start <= offset && offset <= part.end);
-    if (split.unknown.length || split.statements.length > 100 || index < 0) return;
-    const firstWord = part => engine().sourceTokens(text.slice(part.start, part.end), observed)[0]?.upper;
-    if (split.statements.slice(0, index).some(part => !['SELECT', 'WITH'].includes(firstWord(part)))) return;
-    const selected = split.statements[index];
-    const head = firstWord(selected);
-    if (!['SELECT', 'WITH', 'INSERT', 'UPDATE', 'CALL'].includes(head) || (head === 'CALL' && split.statements.length !== 1)) return;
+    let selected, targeted = scoped;
+    if (managed) {
+      const resolved = require('./sql-console-resolve-mode').resolveManagedConsoleStatement(text, offset,
+        { mode: resolveMode, startSchema: snapshot.database, dialect: snapshot.dialect, sqlMode: snapshot.sqlMode });
+      if (resolved.state !== 'resolved') return;
+      selected = resolved.statement;
+      if (resolved.schema !== snapshot.database) {
+        targeted = await captureManagedSqlResolveCatalog?.(document, resolved.schema);
+        if (!targeted?.catalog.semanticContextObserved || targeted.catalog.cachedMetadata ||
+            targeted.catalog.database !== resolved.schema || targeted.catalog.dialect !== snapshot.dialect ||
+            JSON.stringify(targeted.catalog.sqlMode) !== JSON.stringify(snapshot.sqlMode)) return;
+        snapshot = targeted.catalog; observed = catalogOptions(snapshot);
+      }
+    } else {
+      const split = engine().statementRanges(text, observed);
+      const index = split.statements.findIndex(part => part.start <= offset && offset <= part.end);
+      if (split.unknown.length || split.statements.length > 100 || index < 0) return;
+      const firstWord = part => engine().sourceTokens(text.slice(part.start, part.end), observed)[0]?.upper;
+      if (split.statements.slice(0, index).some(part => !['SELECT', 'WITH'].includes(firstWord(part)))) return;
+      selected = split.statements[index];
+      const head = firstWord(selected);
+      if (!['SELECT', 'WITH', 'INSERT', 'UPDATE', 'CALL'].includes(head) || (head === 'CALL' && split.statements.length !== 1)) return;
+    }
     const model = engine().analyzeSql(text.slice(selected.start, selected.end), snapshot, observed);
     const isCurrent = () => {
-      if (!editorCurrent()) return false;
-      try { scoped.assertCurrent(); return true; } catch { return false; }
+      if (!editorCurrent() || managed && (managedResolveMode(document) !== resolveMode || !isManagedSql(document))) return false;
+      try { scoped.assertCurrent(); targeted.assertCurrent(); return true; } catch { return false; }
     };
     if (!isCurrent()) return;
     return { model, start: selected.start, offset: offset - selected.start, options: observed, catalog: snapshot, isCurrent,
-      readRoutineArguments: scoped.routineArgumentTypes, revalidate: scoped.revalidate };
+      readRoutineArguments: targeted.routineArgumentTypes, revalidate: targeted.revalidate };
   }
   if (desktop) {
     subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, (document, position, flags) =>
@@ -885,31 +926,36 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }));
   subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
     provideCompletionItems(document, position, token) {
-      const scope = locate(document, position);
-      if (!scope || token?.isCancellationRequested) return [];
-      const observed = callOptions(document, scope), cached = metadata?.cachedMetadata && !virtualActive(document);
-      const ordinary = engine().completionsAt(scope.model, scope.offset);
-      const extra = vscode.workspace.isTrusted && !scope.priorContextChange
-        ? callCompletions(scope.model.text, scope.offset, observed, scope.model) : [];
-      return [...ordinary, ...extra].map(value => {
-        const kind = value.kind === 'function' ? vscode.CompletionItemKind.Function : value.kind === 'alias' ? vscode.CompletionItemKind.Reference :
-          value.kind === 'column' ? vscode.CompletionItemKind.Field : vscode.CompletionItemKind.Struct;
-        const label = value.description ? { label: value.label, detail: ' · ' + value.description } : value.label;
-        const item = new vscode.CompletionItem(label, kind);
-        item.detail = cached ? 'Cached metadata · ' + value.detail : value.detail;
-        if (value.parts) {
-          const snippet = new vscode.SnippetString();
-          for (const part of value.parts) {
-            if (typeof part === 'string') snippet.appendText(part);
-            else snippet.appendPlaceholder(part.placeholder);
-          }
-          item.insertText = snippet;
-        } else item.insertText = value.insertText || value.label;
-        if (value.filterText) item.filterText = value.filterText;
-        if (value.rank !== undefined) item.sortText = `${value.rank + 1}:${value.label}:${value.description || ''}`;
-        if (value.start !== undefined) item.range = new vscode.Range(document.positionAt(scope.start + value.start), document.positionAt(scope.start + value.end));
-        return item;
-      });
+      const managed = isManagedSql(document);
+      const items = scope => {
+        if (!scope || token?.isCancellationRequested) return [];
+        const observed = managed ? scope.options : callOptions(document, scope);
+        const cached = !managed && metadata?.cachedMetadata && !virtualActive(document);
+        const ordinary = engine().completionsAt(scope.model, scope.offset);
+        const extra = vscode.workspace.isTrusted && !scope.priorContextChange
+          ? callCompletions(scope.model.text, scope.offset, observed, scope.model) : [];
+        if (managed && !scope.isCurrent()) return [];
+        return [...ordinary, ...extra].map(value => {
+          const kind = value.kind === 'function' ? vscode.CompletionItemKind.Function : value.kind === 'alias' ? vscode.CompletionItemKind.Reference :
+            value.kind === 'column' ? vscode.CompletionItemKind.Field : vscode.CompletionItemKind.Struct;
+          const label = value.description ? { label: value.label, detail: ' · ' + value.description } : value.label;
+          const item = new vscode.CompletionItem(label, kind);
+          item.detail = cached ? 'Cached metadata · ' + value.detail : value.detail;
+          if (value.parts) {
+            const snippet = new vscode.SnippetString();
+            for (const part of value.parts) {
+              if (typeof part === 'string') snippet.appendText(part);
+              else snippet.appendPlaceholder(part.placeholder);
+            }
+            item.insertText = snippet;
+          } else item.insertText = value.insertText || value.label;
+          if (value.filterText) item.filterText = value.filterText;
+          if (value.rank !== undefined) item.sortText = `${value.rank + 1}:${value.label}:${value.description || ''}`;
+          if (value.start !== undefined) item.range = new vscode.Range(document.positionAt(scope.start + value.start), document.positionAt(scope.start + value.end));
+          return item;
+        });
+      };
+      return managed ? captureDedicatedCompletion(document, position).then(items) : items(locate(document, position));
     }
   }, '.'));
   if (vscode.languages.registerSignatureHelpProvider) subscriptions.push(vscode.languages.registerSignatureHelpProvider({ language: 'sql' }, {
@@ -964,8 +1010,14 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       });
     }
   },' ','.'));
-  subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, {provideDefinition}));
-  subscriptions.push(vscode.languages.registerHoverProvider({language:'sql'}, {provideHover}));
+  subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, {
+    provideDefinition: (document, position, token) => isManagedSql(document)
+      ? provideManagedDefinition(document, position, token) : provideDefinition(document, position, token)
+  }));
+  subscriptions.push(vscode.languages.registerHoverProvider({language:'sql'}, {
+    provideHover: (document, position) => isManagedSql(document)
+      ? provideManagedHover(document, position) : provideHover(document, position)
+  }));
   if(vscode.languages.registerRenameProvider)subscriptions.push(vscode.languages.registerRenameProvider({language:'sql'},{prepareRename,provideRenameEdits:renameDocument}));
   if(vscode.languages.registerReferenceProvider)subscriptions.push(vscode.languages.registerReferenceProvider(
     [{language:'sql'},{language:'java',scheme:'file'}],{provideReferences}));

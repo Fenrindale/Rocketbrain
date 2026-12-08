@@ -326,6 +326,9 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   const settings = { activeEditor: { resource: { toString: () => 'console-a' } }, externalCommands: {
     'rocketbrain.consoleToolbar.transactionState': () => delayedState || observed,
     'rocketbrain.consoleToolbar.setAutocommit': input => calls.push(input),
+    'rocketbrain.consoleToolbar.setResolveMode': ({ mode }) => {
+      workbench.updateContext('rocketbrain.sqlToolbarResolveMode', mode); return { mode };
+    },
     'rocketbrain.consoleToolbar.schemaState': () => ({ id: 'profile-console-7', connectionId: 29,
       connectionEpoch: 4, profileId: 'owned', database: selectedSchema,
       introspected: 'rocketbrain_fixture', available: ['rocketbrain_fixture', 'information_schema'] }),
@@ -347,6 +350,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(row.children[0], breadcrumbs, 'ordinary SQL editors retain breadcrumbs');
   workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
   workbench.updateContext('rocketbrain.sqlToolbarAutocommit', true);
+  workbench.updateContext('rocketbrain.sqlToolbarResolveMode', 'Playground');
   workbench.updateContext('rocketbrain.sqlToolbarSchema', selectedSchema);
   workbench.updateContext('rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain_fixture');
   const toolbar = row.children[0];
@@ -362,10 +366,10 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   const resolveMenu = workbench.root.querySelector('.rb-sql-console-resolve-menu');
   assert.deepEqual(resolveMenu.children.slice(1, 3).map(child => child.textContent), ['Script', 'Playground']);
   assert.equal(resolveMenu.children[2].getAttribute('aria-checked'), 'true');
-  resolveMenu.children[1].click();
+  resolveMenu.children[1].click(); await flush();
   assert.ok(button('Script'));
   button('Script').click();
-  workbench.root.querySelector('.rb-sql-console-resolve-menu').children[2].click();
+  workbench.root.querySelector('.rb-sql-console-resolve-menu').children[2].click(); await flush();
   assert.ok(button('Playground'));
   button('rocketbrain_fixture').click(); await flush();
   const schemaMenu = workbench.root.querySelector('.rb-sql-console-schema-menu');

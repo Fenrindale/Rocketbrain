@@ -70,6 +70,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const isProfileConsole = document => isVirtualProfileConsole(document) || isManagedConsole(document) ||
     Boolean(fileProfiles.get(document?.uri));
   const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
+  const managedResolveModes = new Map();
+  const managedResolveMode = document => isManagedConsole(document)
+    ? managedResolveModes.get(document.uri.toString()) || 'Playground' : undefined;
   const parameterReviews = new Map(), parameterValues = new Map();
   const activityLog = require('./db/activity-log-vscode').registerSqlActivity(context, vscode);
   const output = vscode.window.createOutputChannel('Rocketbrain');
@@ -338,6 +341,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sqlToolbarAutocommit: Boolean(session?.autocommit),
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
       sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
+      sqlToolbarResolveMode: managedResolveMode(document),
       sqlToolbarActiveCatalog: Boolean(action?.live),
       sqlToolbarIdleSession: sessionActions && !session?.inTransaction,
       sqlToolbarPendingTransaction: sessionActions && Boolean(session?.inTransaction),
@@ -951,17 +955,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
     });
   }
-  async function captureProfileSqlCatalog(document, { typeCompletion = false } = {}) {
+  async function captureProfileSqlCatalog(document, { typeCompletion = false, requestedSchema } = {}) {
     const origin = captureSqlConsoleOrigin(document), binding = existingBinding(document);
     if (!origin?.sessionId || !binding || currentDocument() !== document) return;
     const selection = { sessionId: origin.sessionId, profileId: origin.profileId };
     const record = requireProfileSession(selection);
     const captured = typeCompletion
-      ? await withSession(selection.sessionId, id => record.db.captureSqlTypeCompletionCatalog(id))
+      ? await withSession(selection.sessionId, id => record.db.captureSqlTypeCompletionCatalog(id, requestedSchema))
       : await inspectProfileSessionCatalog(selection, { observeReference: true });
     const { catalog, referenceContext } = captured;
     if (!catalog.semanticContextObserved || !referenceContext ||
-        catalog.database !== referenceContext.database || catalog.dialect !== referenceContext.dialect ||
+        catalog.database !== (requestedSchema ?? referenceContext.database) || catalog.dialect !== referenceContext.dialect ||
         catalog.serverVersion !== referenceContext.serverVersion) return;
     function assertCurrent() {
       origin.assertCurrent();
@@ -1020,7 +1024,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const target = await managedConsoles.assertFile(uri);
     if (openEditorUris().has(uri.toString())) throw Error('Save and close the query console editor before changing its file.');
     const binding = profileBindings.get(uri.toString());
-    if (!binding) return { state: 'unbound', profileId: target.profileId };
+    if (!binding) {
+      managedResolveModes.delete(uri.toString());
+      return { state: 'unbound', profileId: target.profileId };
+    }
     const record = profileSessions.get(binding.id);
     if (!record || record.profile.id !== target.profileId) throw Error('The query console session changed. Reopen Files.');
     const session = record.db.getSessionState(binding.id);
@@ -1030,6 +1037,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     const result = await closeProfileSession({ profileId: target.profileId, sessionId: binding.id });
     if (result.state !== 'closed') throw Error('The query console session could not be closed.');
+    managedResolveModes.delete(uri.toString());
     return { state: 'released', profileId: target.profileId, sessionId: binding.id };
   }
   async function openSharedConsole(source) {
@@ -2411,6 +2419,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     captureDatabaseTreeTarget, captureSqlConsoleOrigin,
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
+    captureManagedSqlResolveCatalog: (document, schema) => isManagedConsole(document)
+      ? captureProfileSqlCatalog(document, { typeCompletion: true, requestedSchema: schema }) : undefined,
+    isManagedSql: isManagedConsole,
+    managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     captureExplainTarget,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
@@ -3034,6 +3046,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   };
   command('rocketbrain.consoleToolbar.transactionState', resource =>
     api.inspectConsoleIsolation(managedToolbarDocument(resource)));
+  command('rocketbrain.consoleToolbar.setResolveMode', ({ resource, mode, expectedMode } = {}) => {
+    const document = managedToolbarDocument(resource);
+    if (!['Playground', 'Script'].includes(mode) || managedResolveMode(document) !== expectedMode) {
+      throw Error('The SQL console resolve mode changed. Open its menu again.');
+    }
+    const key = document.uri.toString();
+    managedResolveModes.set(key, mode);
+    while (managedResolveModes.size > 48) managedResolveModes.delete(managedResolveModes.keys().next().value);
+    updateStatus();
+    return { mode };
+  });
   command('rocketbrain.consoleToolbar.schemaState', resource => {
     const document = managedToolbarDocument(resource);
     if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');

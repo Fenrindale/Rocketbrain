@@ -46,7 +46,6 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let schemaBanner: HTMLElement | undefined;
-	const resolveModes = new Map<string, 'Playground' | 'Script'>();
 	let closeMenu: (() => void) | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
@@ -144,7 +143,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			transactionButton!.lastElementChild!.textContent = transactionLabel;
 		cancelButton!.disabled = options.context('rocketbrain.sqlToolbarCanCancel') !== true;
 		const resourceKey = options.activeResource()?.toString();
-		const resolveLabel = resolveModes.get(resourceKey ?? '') ?? 'Playground';
+		const storedResolve = options.context('rocketbrain.sqlToolbarResolveMode');
+		const resolveLabel = storedResolve === 'Script' ? 'Script' : 'Playground';
 		resolveButton!.title = resolveLabel;
 		resolveButton!.setAttribute('aria-label', resolveLabel);
 		if (resolveButton!.lastElementChild!.textContent !== resolveLabel)
@@ -183,7 +183,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeMenu?.();
 		const resourceKey = options.activeResource()?.toString();
 		if (!resourceKey || opener.disabled) return;
-		const current = resolveModes.get(resourceKey) ?? 'Playground';
+		const current = options.context('rocketbrain.sqlToolbarResolveMode') === 'Script' ? 'Script' : 'Playground';
 		const menu = element('div', 'rb-sql-console-menu rb-sql-console-resolve-menu');
 		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'File Resolve Mode');
 		positionMenu(opener, menu);
@@ -211,9 +211,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			button.addEventListener('click', () => {
 				close();
 				if (options.activeResource()?.toString() !== resourceKey) return;
-				resolveModes.set(resourceKey, mode);
-				while (resolveModes.size > 48) resolveModes.delete(resolveModes.keys().next().value!);
-				refresh();
+				void options.execute('rocketbrain.consoleToolbar.setResolveMode',
+					{ resource: options.activeResource(), mode, expectedMode: current }).then(refresh).catch(options.error);
 			});
 			items.push(button); menu.append(button);
 		}

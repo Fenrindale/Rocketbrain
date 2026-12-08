@@ -731,7 +731,11 @@ class MysqlService {
     });
   }
 
-  captureSqlTypeCompletionCatalog(id) {
+  captureSqlTypeCompletionCatalog(id, requestedSchema) {
+    if (requestedSchema !== undefined &&
+        (typeof requestedSchema !== 'string' || !requestedSchema || requestedSchema.length > 64 || requestedSchema.includes('\0'))) {
+      throw Error('Choose one visible schema for SQL object resolution.');
+    }
     const inspect = (session, sql, values = []) => this._stream(session, sql, parameters(values),
       { maxRows: 5000, timeoutMs: 10000 }, false, { category: 'metadata', operation: 'SELECT' });
     const contextFor = async (session, context) => {
@@ -745,12 +749,20 @@ class MysqlService {
     };
     return this._readIdleSqlConsole(id, async (session, reference) => {
       const referenceContext = await contextFor(session, reference);
+      const targetSchema = requestedSchema ?? reference.database;
       const read = async (sql, values) => {
         const result = await inspect(session, sql, values);
         if (result.truncated) throw Error('The console catalog exceeds the metadata limit.');
         return result;
       };
-      const catalog = await readMetadata(read, reference.database, ++this._revision, undefined, { exactScope: true });
+      if (targetSchema !== reference.database) {
+        const visible = await read('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ' +
+          'WHERE CAST(SCHEMA_NAME AS BINARY) = CAST(? AS BINARY)', [targetSchema]);
+        if (visible.rows.length !== 1 || visible.rows[0][0] !== targetSchema) {
+          throw Error('The SQL resolve schema is not visible to this console account.');
+        }
+      }
+      const catalog = await readMetadata(read, targetSchema, ++this._revision, undefined, { exactScope: true });
       Object.assign(catalog, { dialect: reference.dialect, serverVersion: reference.serverVersion, sqlMode: reference.sqlMode,
         tableNameCaseSensitive: referenceContext.tableNameCaseSensitive, semanticContextObserved: true });
       const currentContext = JSON.stringify(referenceContext);
@@ -762,7 +774,7 @@ class MysqlService {
         return operation();
       }, checkedScope);
       return { catalog, referenceContext, revalidate: () => withCurrent(() => true),
-        routineArgumentTypes: target => target?.schema === reference.database ? withCurrent(() =>
+        routineArgumentTypes: target => target?.schema === targetSchema ? withCurrent(() =>
           require('./sql-routine-argument-metadata').readRoutineArgumentTypes(read, target)) : undefined };
     }, { requireReadOnly: true });
   }
