@@ -21,6 +21,8 @@ const { tabsPath: sideTabsPath, titlePath: sideTitlePath,
   patchSourceTitle: patchEditorSideTitleSource, patchCompiled: patchEditorSideCompiled } = require('./editor-tab-side-placement.cjs');
 const { sourcePath: editorTabLimitPath, patchSource: patchEditorTabLimitSource,
   patchCompiled: patchEditorTabLimitCompiled } = require('./editor-tab-limit-policy.cjs');
+const { sourcePath: ddlTabLabelPath, sourceSha256: ddlTabLabelSha256,
+  patchSource: patchDdlTabLabelSource } = require('./db-ddl-tab-label.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
@@ -299,6 +301,7 @@ function installSourcePatch(checkout) {
   const sideTabsFile = path.join(checkout, sideTabsPath);
   const sideTitleFile = path.join(checkout, sideTitlePath);
   const editorTabLimitFile = path.join(checkout, editorTabLimitPath);
+  const ddlTabLabelFile = path.join(checkout, ddlTabLabelPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
@@ -322,6 +325,7 @@ function installSourcePatch(checkout) {
   const sideTabs = fs.readFileSync(sideTabsFile, 'utf8').replaceAll('\r\n', '\n');
   const sideTitle = fs.readFileSync(sideTitleFile, 'utf8').replaceAll('\r\n', '\n');
   const editorTabLimit = fs.readFileSync(editorTabLimitFile, 'utf8').replaceAll('\r\n', '\n');
+  const ddlTabLabel = fs.readFileSync(ddlTabLabelFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
@@ -343,6 +347,7 @@ function installSourcePatch(checkout) {
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
+  verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
   verify(javaNavigationActionPath, digest(javaNavigationAction), javaNavigationActionSha256);
@@ -391,6 +396,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(sideTabsFile, sideTabsPatched);
   fs.writeFileSync(sideTitleFile, sideTitlePatched);
   fs.writeFileSync(editorTabLimitFile, editorTabLimitPatched);
+  fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
