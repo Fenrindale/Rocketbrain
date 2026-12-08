@@ -1,8 +1,42 @@
 {
-  "version": "0.305.18",
+  "version": "0.305.19",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source191Cohort": {
+    "date": "2026-12-08",
+    "status": "source-and-two-server-live-partial-screen-permission-pending",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.159.0",
+    "candidateExtensionVersion": "0.305.19",
+    "sourceChanges": [
+      "Open managed SQL Parameters in a separate 440-by-134 auxiliary window while retaining the existing reviewed OK and Execute or Close flow",
+      "Expose the observed Playground or Script menu and right console schema selector; switch the pinned MySQL or MariaDB session between its configured schema and information_schema with stale-state guards",
+      "Render the lower Query Plan as the observed five-column operator table with a right Property and Value pane, preserving literal server metrics and existing plan views",
+      "Keep the nested Query Execution Settings chooser and Settings dialog through the observed three-step Escape path"
+    ],
+    "originalProductObserved": "The 0.158 observation records the separate Parameters window, five-column lower Query Plan, Playground or Script menu, right schema selector, and nested Settings Escape sequence.",
+    "sourceTests": "Integrated build, desktop tests 422/422, 84 focused unit tests, and three live managed-console tests passed against disposable MySQL 8.4.13 and MariaDB 11.4.8, including schema switch, reconnect restoration, and measured plans. Package verification is recorded in the candidate note.",
+    "candidatePackageBuilt": true,
+    "candidateVsixSha256": "50b63e0eef6ff2e7246cb7a586fe146af421186b60b78fcce65d3271b75025a0",
+    "candidateInstallerSha256": "cf4144263b0f6fdded5a1de786ecd8f6a80a1f5d4a22f222583575e80ca72615",
+    "isolatedPackageInstalledAndPayloadMatched": false,
+    "currentSourceInstalledGuiVerified": false,
+    "installedGuiGap": "The user requires permission before any Windows screen use. An isolated 0.159.0 installation was stopped by the existing 0.158.0 QA application's AppMutex; that running GUI was left untouched. The 0.159.0 controls and dialogs have not been clicked or paired with the original under the same conditions.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01590-candidate-20261208.md",
+      "docs/desktop-01580-observation-20261208.md",
+      "desktop/workbench/rocketbrainSqlConsoleToolbar.ts",
+      "src/db/mysql.js",
+      "src/ui/results.js",
+      "test/managed-console-live.test.js",
+      "test/desktop-workbench.test.js",
+      "test/results.test.js"
+    ]
+  },
   "source190Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-mariadb-parameter-review-explain-analyse-and-session-fix-partial",
@@ -9428,9 +9462,10 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
+      "currentSource191": { "state": "two-server-live-console-selector-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "관리형 SQL 콘솔 오른쪽 선택기에서 프로필 기본 스키마와 information_schema를 전환했다. MySQL·MariaDB 물리 세션의 SELECT DATABASE() 결과와 재연결 시 기본값 복귀를 실서버 시험으로 확인했다. 임의 스키마·내성 확대·설치본 입력은 남아 있다." },
       "scope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
       "remaining": [
-        "카탈로그 스키마 선택은 최초 500개로 제한한다. SQL 콘솔의 기본 스키마는 연결 프로필에서 관리한다.",
+        "카탈로그 스키마 선택은 최초 500개로 제한한다. 관리 SQL 콘솔의 오른쪽 기본 스키마 선택기는 현재 프로필 스키마와 information_schema만 제공한다. 임의 스키마 표시·introspection 확대와 배너의 Introspect schema 클릭 흐름은 남아 있다.",
         "0.81 소스에서 N of M 배지를 데이터 소스 이름 바로 옆의 독립 버튼으로 연결했다. 원본 배지 클릭 후 팝업과 설치본의 동일 입력 결과는 확인되지 않았다."
       ],
       "verification": {
@@ -9885,9 +9920,11 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
+      "currentSource191": { "state": "resolve-mode-menu-only-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "관리형 SQL 콘솔에 File Resolve Mode의 Script·Playground 표시와 체크 메뉴를 배치했다. 모드에 따른 SQL 객체 해석은 아직 연결되지 않았고 설치본 입력도 확인하지 않았다." },
       "scope": "작업 공간의 특정 SQL 파일 또는 폴더에 로컬 DDL·스키마 이름·방언을 연결한다. 더 구체적인 경로가 우선하고 연결이 없는 편집기에서도 해당 타입과 완성을 사용한다.",
       "remaining": [
-        "저장한 여러 활성 DB 프로필의 동시 매핑과 다중 스키마 검색 순서를 확장한다."
+        "저장한 여러 활성 DB 프로필의 동시 매핑과 다중 스키마 검색 순서를 확장한다.",
+        "File Resolve Mode의 Playground는 모든 구문에 시작 스키마를, Script는 앞선 USE에 따른 스키마를 적용하도록 객체 참조·완성 의미를 연결하고 실제 설치본에서 검증한다."
       ],
       "verification": {
         "state": "v0.33-installed-coverage",
@@ -10225,6 +10262,7 @@
       "delivery": "rocketbrain",
       "currentSource189": { "state": "selected-mariadb-installed-and-two-server-live-partial", "evidence": "docs/desktop-01570-candidate-20261208.md", "scope": "0.157.0 설치본에서 View Parameters 값 편집·OK 뒤 실제 Ctrl+Enter로 소유 MariaDB의 rb_probe_value와 42를 각각 확인했다. 두 엔진 실서버 시험도 통과했다. 후속 원본 관찰에서는 OK 뒤 Ctrl+Enter가 Execute·Close 창을 다시 열어 Rocketbrain의 직접 실행 흐름과 다름을 확인했다." },
       "currentSource190": { "state": "selected-mariadb-installed-two-step-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "수정한 0.158.0 설치본에서 View Parameters OK 뒤 실제 Ctrl+Enter가 저장 값 42와 Execute·Close를 다시 열고, Close는 실행 없이 닫혔다. 이후 Execute의 소유 MariaDB 결과 UIA DataItem은 42였다. 원본의 별도 Swing 창과 설치본 내부 오버레이는 다르다." },
+      "currentSource191": { "state": "separate-auxiliary-window-source-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "매개변수 검토를 440×134 보조 OS 창으로 옮기고 OK·Execute·Close·Escape·창 닫기 취소를 연결했다. 설치본에서 창 크기와 입력 결과는 아직 누르지 않았다." },
       "scope": "명명·위치 기반 파라미터를 typed 값으로 저장하고 연결·인증 계정·SQL 원문·열 타입이 일치하면 새 검토에 불러온다. 값은 Secret Storage에 보관한다.",
       "remaining": [
         "추론은 확인 가능한 단일 테이블 비교와 명시적인 INSERT 열을 대상으로 한다. 복합 SQL에는 사용자가 타입을 지정한다."
@@ -10742,6 +10780,7 @@
       "delivery": "rocketbrain",
       "currentSource188": { "state": "managed-console-entry-unwired", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본 Explain 드롭다운에서 Explain Analyse 항목을 관찰했다. Rocketbrain 첫 0.156.9 설치본의 같은 관리형 콘솔 메뉴에는 항목이 있으나 비활성이다. 기존 활성 카탈로그의 측정 기능 검증 이력과 구분한다." },
       "currentSource190": { "state": "selected-mariadb-installed-output-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "수정 0.158.0 설치본에서 SELECT 1 Explain Analyse를 실제 눌러 오른쪽 Webview 없이 하단 Database Output Query Plan을 확인했다. 원본도 이 위치에 열렸지만 Operation·Params·Rows·Actual Rows·Raw Desc 표와 속성 영역 등 결과 구성은 다르다." },
+      "currentSource191": { "state": "five-column-plan-source-and-two-server-live-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "하단 Query Plan에 Operation·Params·Rows·Actual Rows·Raw Desc 표와 오른쪽 Property·Value 영역을 구현했다. 실서버 두 엔진의 EXPLAIN·실측 계획과 DOM 단위 검사는 통과했으나 설치본 시각·입력 대조는 남아 있다." },
       "scope": "저장한 반복 실측 표본을 열어 실측값과 원본 계획을 복원하고 같은 두 캡처에 대해 다른 프로필의 후보 결정도 검토한다.",
       "remaining": [
         "수집 환경과 출처 확인, 다른 환경에서 저장한 표본의 비교 및 요약 내보내기를 확대한다."
@@ -12016,6 +12055,7 @@
       "currentSource188": { "state": "selected-installed-partial", "evidence": "docs/desktop-01569-candidate-20261208.md", "scope": "원본의 Execute 다음 Explain 메뉴를 관찰하고 첫 Rocketbrain 설치본에서 메뉴와 MariaDB 결과를 눌렀다. 순서를 고친 최종 패키지에서도 Execute→Explain→History 배치와 메뉴를 직접 눌러 확인했다. Parameters·Query Execution Settings와 원본 계획 결과 화면은 아직 일치하지 않는다." },
       "currentSource189": { "state": "selected-mariadb-installed-partial", "evidence": "docs/desktop-01570-candidate-20261208.md", "scope": "첫 설치본에서 Settings 900×700 Execute 페이지와 Parameters 약 440×140 내부 오버레이를 눌렀다. 원본 Parameters는 440×134 별도 Swing 창이다. final2 설치본에서 Settings 진입 직후 첫 Escape 닫힘을 확인했으나 정책 선택지를 연 뒤 Escape·포커스 단계는 원본과 짝지어 수락하지 않았다." },
       "currentSource190": { "state": "original-controls-observed-selected-install-partial", "evidence": "docs/desktop-01580-candidate-20261208.md", "scope": "원본의 Playground Script↔Playground 표시·체크와 오른쪽 콘솔 스키마 information_schema 선택·SELECT DATABASE()·복원을 관찰했다. Rocketbrain 0.158.0 설치본에는 두 진입점이 아직 없고, Explain Analyse의 하단 계획 구성과 Settings 중첩 Escape의 중간 상태도 원본과 다르다." },
+      "currentSource191": { "state": "source-controls-unpaired", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "0.159.0 소스에 별도 Parameters 창, 정책 선택지 Escape, Script·Playground 메뉴, 오른쪽 스키마 선택기, 다섯 열 계획 표를 배치했다. 설치본에서 이 진입점들을 직접 누른 검증은 아직 없다." },
       "scope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, SQL 실행 결과는 아래 Database Output에, 탐색기에서 연 테이블 데이터는 중앙 편집기 탭에 표시한다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",
