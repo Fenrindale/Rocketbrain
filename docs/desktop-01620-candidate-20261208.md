@@ -20,8 +20,8 @@
 
 같은 r2 설치본의 Java 화면에서 `Window > Layouts > Save Current Layout as New`로 배치 `j`를 저장했다. Project 헤더 `Options > View Mode > Float`를 누르자 456×927 별도 창이 열렸다. 창을 x1400 위치로 옮긴 뒤 `Window > Layouts > j > Apply`를 눌러 왼쪽 Project 트리가 다시 나타나고 별도 창이 닫힌 것을 확인했다. 사설 기록은 같은 캡처 폴더의 `r2-java-*`, `r2-project-*`, `r2-apply-j-from-float`다. 원본 IntelliJ에 같은 입력을 보낸 결과는 아니다.
 
-**r2도 릴리스 수락에 실패했다.** Java 화면에서 Project 버튼으로 창을 숨긴 뒤 실제 `Alt+1` 키 입력은 입력 기록 4/4가 완료됐지만 Project 트리를 다시 열지 못했다. 저장 배치 적용의 성공과 단축키 진입의 성공을 같은 결과로 취급할 수 없다. 현재 소스의 `Alt+1`은 `rocketbrain.desktop.focusProjectToolWindow`를 호출하고, 도킹 상태의 명령 구현은 `rocketbrain.project.focus`만 실행한다. 숨긴 트리를 여는 단계가 이 경로에 없는지 수정 후 설치본에서 재검사해야 한다.
+Java 화면에서 Project 버튼으로 창을 숨긴 뒤 실제 `Alt+1` 키 입력 기록은 4/4였다. 처음에는 열림 여부를 실패로 판정했으나 원본 캡처를 다시 확인하니 입력 전에는 Project Tree가 없고 입력 후에는 왼쪽에 `Tree Project` 439×801이 나타났다. **r2의 Alt+1은 선택 입력에서 복원 성공**으로 정정한다. 코드의 `rocketbrain.project.focus` 호출 경로는 별도로 보강했으며 수정 설치본에서도 재검사한다.
 
 두 번째 설정 창은 우연한 재시도가 아니라 현재 소스의 의도된 모드별 상태다. `rocketbrainTitlebar.ts`의 `firstRunModeKey()`는 Java와 Database 완료 값을 분리하고, 모드 문맥 변경 시 `syncFirstRunMode()`가 새 모드의 완료 값을 검사한다. `test/desktop-workbench.test.js`도 Java에서 건너뛴 후 Database에서 다시 선택하는 동작을 명시적으로 검사한다. 원본 IntelliJ와 DataGrip은 서로 다른 제품의 첫 실행 설정 화면을 각각 갖지만, **한 앱에서 모드 전환 직후 두 번째 설정 창을 띄우는 흐름**의 동일 조건 수락은 없다. [원본 화면 관찰](datagrip-functional-inventory-20261202.md)과 [소스 요구사항](datagrip-first-run-055-source.md)을 기준으로 Java→Database와 역방향 첫 진입, 각 모드에서 완료 후 재진입·재시작, 가져오기 선택값의 공유 여부를 별도 판정해야 한다.
 
-r2의 위 선택 입력은 설치본에서 확인했으나 `Alt+1` 실패 때문에 r2를 배포하지 않는다. Project의 다른 View Mode와 Run의 다섯 View Mode, 서로 다른 화면 크기, 다른 프로필의 배치 적용도 별도로 판정해야 한다. 원본 IntelliJ·DataGrip의 동일 입력 대조는 남았다. r1도 배포하지 않는다.
+r2의 위 선택 입력은 설치본에서 확인했다. Project의 다른 View Mode와 Run의 다섯 View Mode, 서로 다른 화면 크기, 다른 프로필의 배치 적용도 별도로 판정해야 한다. 원본 IntelliJ·DataGrip의 동일 입력 대조는 남았다. r1은 배포하지 않는다.
