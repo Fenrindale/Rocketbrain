@@ -10,4 +10,4 @@
 4. `scripts/attest-source-build.ps1 -SourceCheckoutPath <체크아웃> -SourceBuildPath <산출물>`을 실행한다. 이 명령은 Rocketbrain 소스 파일, 패치된 진입 파일, 산출물 Workbench, 실행 파일과 런처를 검사하고 산출물 루트에 증빙 파일을 만든다.
 5. 기존 VSIX와 Inno Setup 컴파일러를 준비한 뒤 `scripts/package-desktop.ps1 -SourceCheckoutPath <체크아웃> -SourceBuildPath <산출물> -ExtensionVsix <VSIX> -Compiler <ISCC.exe> -OutputDirectory <새 폴더>`를 실행한다. 패키징은 체크아웃의 커밋 및 증빙 파일의 해시를 다시 확인한다.
 
-소스 경로에서는 컴파일된 Workbench 번들 패치를 재실행하지 않는다. 설치 파일의 영수증과 내장 제품 정보에 기반 종류를 `code-oss-source-build`로 기록한다. 기존 ZIP 경로는 `pinned-vscodium-archive`로 기록한다. 산출물이 없거나 해시가 맞지 않으면 소스 경로는 실패하며 기존 ZIP으로 조용히 전환하지 않는다.
+소스 경로에서는 컴파일된 Workbench 번들 패치를 재실행하지 않는다. 이 경로의 설치 파일 영수증과 내장 제품 정보에만 `baseKind: code-oss-source-build`와 소스 산출물 해시를 기록한다. 기존 ZIP 경로의 제품 정보와 영수증 필드 구성은 유지한다. 산출물이 없거나 해시가 맞지 않으면 소스 경로는 실패하며 기존 ZIP으로 조용히 전환하지 않는다.

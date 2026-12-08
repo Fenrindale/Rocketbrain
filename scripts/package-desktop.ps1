@@ -149,12 +149,15 @@ $product['rocketbrainDesktop'] = [ordered]@{
     version = $lock.version
     updateChannel = $lock.updateChannel
     platform = $lock.platform
-    baseKind = if ($sourceBuild) { 'code-oss-source-build' } else { 'pinned-vscodium-archive' }
-    baseArchiveSha256 = if ($sourceBuild) { $null } else { $lock.source.sha256 }
-    sourceBuildWorkbenchSha256 = if ($sourceBuild) { $attestation.workbenchSha256 } else { $null }
+    baseArchiveSha256 = $lock.source.sha256
     codeOssCommit = $lock.source.codeOssCommit
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
+}
+if ($sourceBuild) {
+    $product['rocketbrainDesktop'].Remove('baseArchiveSha256')
+    $product['rocketbrainDesktop']['baseKind'] = 'code-oss-source-build'
+    $product['rocketbrainDesktop']['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
 }
 # The renderer reads defaultChatAgent when it initializes its account and chat services.
 foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'extensionRecommendations', 'extensionTips',
@@ -189,9 +192,7 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $installer -PathType Leaf))
 $receipt = [ordered]@{
     desktopVersion = $lock.version
     platform = $lock.platform
-    baseKind = if ($sourceBuild) { 'code-oss-source-build' } else { 'pinned-vscodium-archive' }
-    baseArchiveSha256 = if ($sourceBuild) { $null } else { $lock.source.sha256 }
-    sourceBuildWorkbenchSha256 = if ($sourceBuild) { $attestation.workbenchSha256 } else { $null }
+    baseArchiveSha256 = $lock.source.sha256
     codeOssCommit = $lock.source.codeOssCommit
     workbenchSha256 = [Convert]::ToHexString($bundleHash).ToLowerInvariant()
     extensionVersion = $extension.version
@@ -200,6 +201,11 @@ $receipt = [ordered]@{
     installerFile = Split-Path -Leaf $installer
     installerSha256 = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()
     installerBytes = (Get-Item -LiteralPath $installer).Length
+}
+if ($sourceBuild) {
+    $receipt.Remove('baseArchiveSha256')
+    $receipt['baseKind'] = 'code-oss-source-build'
+    $receipt['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
 }
 $signature = (Get-AuthenticodeSignature -LiteralPath $installer).Status
 $authenticode = switch ($signature) {
