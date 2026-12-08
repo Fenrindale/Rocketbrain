@@ -1,0 +1,46 @@
+// Check that the Code OSS checkout contains the exact Rocketbrain sources used by the build.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const [repository, checkout] = process.argv.slice(2);
+if (!repository || !checkout) {
+  console.error('Usage: node scripts/verify-source-contributions.cjs <Rocketbrain repo> <Code OSS checkout>');
+  process.exit(2);
+}
+
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const names = [
+  'rocketbrainTitlebar.ts',
+  'rocketbrainFileConflict.ts',
+  'rocketbrainFileTypes.ts',
+  'rocketbrainSettingsCatalog.ts',
+  'rocketbrainArtifacts.ts',
+  'rocketbrainSqlConsoleToolbar.ts',
+  'rocketbrainToolWindowLayouts.ts',
+  'rocketbrainHomeRecentGroups.ts',
+  'rocketbrainHomeRecentIcons.ts',
+];
+
+try {
+  const css = fs.readFileSync(path.join(repository, 'desktop/workbench/rocketbrainWorkbench.css'));
+  const cssLiteral = JSON.stringify(css.toString('utf8').replaceAll('\r\n', '\n'));
+  const anchor = "const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS";
+  const modules = {};
+  for (const name of names) {
+    const template = fs.readFileSync(path.join(repository, 'desktop/workbench', name));
+    let expected = template;
+    if (name === 'rocketbrainTitlebar.ts') {
+      const text = template.toString('utf8');
+      if (text.split(anchor).length !== 2) throw new Error('Titlebar CSS insertion point changed.');
+      expected = Buffer.from(text.replace(anchor, `const shellStyles = ${cssLiteral};`));
+    }
+    const copied = fs.readFileSync(path.join(checkout, 'src/vs/workbench/browser', name));
+    if (!expected.equals(copied)) throw new Error(`Code OSS source does not match Rocketbrain ${name}.`);
+    modules[name] = { templateSha256: hash(template), checkoutSha256: hash(copied) };
+  }
+  console.log(JSON.stringify({ stylesSha256: hash(css), modules }));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
