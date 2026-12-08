@@ -48,3 +48,9 @@ MySQL 8.4.13과 MariaDB 11.4.8을 각각 새 시험 디렉터리와 포트에서
 ## 원본에서 서버 재시도
 
 동일한 초안에서 로컬 MariaDB 11.4.8을 가동하고 Test Connection을 다시 눌렀다. 실패 표시가 초록 체크로 바뀌고 해당 위치 위에 Succeeded 팝업이 열렸다. MySQL 드라이버로 MariaDB에 연결한 이 사례에서는 감지된 DBMS, 대소문자 처리, JDBC 드라이버와 버전, Effective version, Ping, SSL 및 Copy가 표시됐다. General 하단에는 MariaDB 방언을 사용할 수 있다는 안내가 나타났다. 같은 성공 팝업에서 Copy를 실제로 눌렀다. 클립보드가 갱신됐고 DBMS, Case sensitivity, Driver, Effective version, Ping, SSL의 순서를 확인했다. 실패 보고서의 복사 결과 및 방언 전환의 후속 동작은 별도 비교 대상이다.
+
+## Windows 설치 후보
+
+커밋 `5805ea85`에서 만든 0.165.0 설치 파일은 266,367,846바이트다. SHA-256은 `f8aa6ce2b2cbd2edd0e9532464186243743742eb24041665f434033a8b3022a2`다. Windows x64의 별도 폴더에 설치해 내장 확장 0.305.24와 Code OSS CLI 1.143.1을 확인했다. 설치된 워크벤치와 확장 매니페스트의 해시가 빌드 기록과 일치했다. [Windows 소스 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101798984)
+
+메뉴·Files·모달과 워크벤치 로컬 검사 491개가 통과했다. Windows PR 테스트는 4,283개가 통과했고 378개를 건너뛰었다. 0.164.0에서 발견한 탐색기 복원과 신뢰 창 입력 충돌, DDL에서 연 그리드의 편집·커밋은 이 설치본에서 다시 눌러 확인해야 한다. [Windows 테스트](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101805132)
