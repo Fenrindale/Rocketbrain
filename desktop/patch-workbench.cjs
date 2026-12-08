@@ -98,8 +98,11 @@ function insertAfter(text, anchor, inserted) {
 }
 
 function replaceOriginal(text, original, replacement) {
-  const updated = insertBefore(text, original, replacement);
-  return updated.replace(original, '');
+  const offset = text.indexOf(original);
+  if (offset < 0 || text.lastIndexOf(original) !== offset) {
+    throw new Error('The expected workbench insertion point was not unique.');
+  }
+  return text.slice(0, offset) + replacement + text.slice(offset + original.length);
 }
 
 function withStyles(source) {
@@ -530,7 +533,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, replaceOriginal, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
