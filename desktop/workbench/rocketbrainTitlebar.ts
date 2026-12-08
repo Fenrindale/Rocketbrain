@@ -32,6 +32,12 @@ import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
+import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
+import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
+import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
+	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
+import { captureToolWindowLayouts, projectToolWindowViewModes, readToolWindowLayouts } from './rocketbrainToolWindowLayouts.js';
+import type { ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
@@ -121,7 +127,7 @@ const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPla
 const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarShowMembers.v1';
 const keepPopupsOpenForToggleItemsStorageKey = 'rocketbrain.workbench.keepPopupsOpenForToggleItems.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
-type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
+type ProjectToolWindowViewMode = ToolWindowViewMode;
 type ProjectOptionGroup = 'behavior' | 'appearance' | 'sortBy';
 interface ProjectOptionSnapshot {
 	viewMode: string;
@@ -129,21 +135,10 @@ interface ProjectOptionSnapshot {
 		id: string; label: string; kind: 'checkbox' | 'radio'; checked: boolean; enabled: boolean;
 	}[]>;
 }
-const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
-	{ id: 'dock-pinned', label: 'Dock Pinned' },
-	{ id: 'dock-unpinned', label: 'Dock Unpinned' },
-	{ id: 'undock', label: 'Undock' },
-	{ id: 'float', label: 'Float' },
-	{ id: 'window', label: 'Window' },
-];
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
 const homeRecentGroupsStorageKey = 'rocketbrain.workbench.homeRecentGroups.v1';
 const homeRecentIconsStorageKey = 'rocketbrain.workbench.homeRecentIcons.v1';
-const homeProjectIconMaxFileBytes = 256 * 1024;
-const homeProjectIconMaxDataUrlLength = 24 * 1024;
-const homeProjectIconMaxSaved = 100;
-const homeProjectIconPngPattern = /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/;
 const homeProjectIconSvgElements = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
 	'polyline', 'polygon', 'text', 'tspan', 'defs', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc']);
 const homeProjectIconSvgAttributes = new Set(['xmlns', 'width', 'height', 'viewBox', 'x', 'y', 'x1', 'y1',
@@ -157,11 +152,6 @@ interface HomeRecentProject {
 	uri: URI;
 	remoteAuthority?: string;
 	workspaceFile: boolean;
-}
-interface HomeRecentGroup {
-	name: string;
-	projectKeys: string[];
-	expanded: boolean;
 }
 interface ProjectRecentLocation {
 	resource: URI;
@@ -178,42 +168,6 @@ interface ProjectRecentTraceEvent {
 }
 function homeRecentKey(recent: HomeRecentProject): string {
 	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
-}
-function readHomeRecentIcons(raw: string | null | undefined): Map<string, string> {
-	const icons = new Map<string, string>();
-	if (!raw || raw.length > 3_000_000) return icons;
-	try {
-		const saved: unknown = JSON.parse(raw);
-		if (!Array.isArray(saved)) return icons;
-		for (const entry of saved.slice(0, homeProjectIconMaxSaved)) {
-			if (!Array.isArray(entry) || typeof entry[0] !== 'string' || entry[0].length > 1024 ||
-				typeof entry[1] !== 'string' || entry[1].length > homeProjectIconMaxDataUrlLength ||
-				!homeProjectIconPngPattern.test(entry[1])) continue;
-			icons.set(entry[0], entry[1]);
-		}
-	} catch { /* Ignore damaged saved icon data. */ }
-	return icons;
-}
-function readHomeRecentGroups(raw: string | null | undefined): HomeRecentGroup[] {
-	if (!raw) return [];
-	try {
-		const saved: unknown = JSON.parse(raw);
-		if (!Array.isArray(saved)) return [];
-		const names = new Set<string>();
-		const assigned = new Set<string>();
-		return saved.slice(0, 500).flatMap((item): HomeRecentGroup[] => {
-			if (!item || typeof item !== 'object') return [];
-			const group = item as Partial<HomeRecentGroup>;
-			const name = typeof group.name === 'string' ? group.name.trim() : '';
-			const normalized = name.toLocaleLowerCase();
-			if (!name || name.length > 80 || names.has(normalized) || !Array.isArray(group.projectKeys)) return [];
-			names.add(normalized);
-			const keys = [...new Set(group.projectKeys.filter((key): key is string =>
-				typeof key === 'string' && key.length > 1 && key.length <= 2048 && !assigned.has(key)))].slice(0, 500);
-			for (const key of keys) assigned.add(key);
-			return [{ name, projectKeys: keys, expanded: group.expanded !== false }];
-		});
-	} catch { return []; }
 }
 const projectRemovedFromSidebarStorageKey = 'rocketbrain.workbench.projectRemovedFromSidebar.v1';
 const projectViews = [
@@ -297,35 +251,6 @@ interface RunDetachedHost {
 	refreshing?: boolean;
 }
 type LayoutPreference = 'default' | 'custom';
-interface DetachedToolWindowBounds {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-}
-interface ToolWindowLayoutState {
-	viewMode: ProjectToolWindowViewMode;
-	detachedOpen: boolean;
-	detachedBounds?: DetachedToolWindowBounds;
-}
-function validDetachedToolWindowBounds(value: unknown): DetachedToolWindowBounds | undefined {
-	if (!value || typeof value !== 'object') return undefined;
-	const bounds = value as Partial<DetachedToolWindowBounds>;
-	if (!Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) ||
-		!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) ||
-		bounds.width! < 200 || bounds.height! < 200 || bounds.width! > 10000 || bounds.height! > 10000) return undefined;
-	return { x: bounds.x!, y: bounds.y!, width: bounds.width!, height: bounds.height! };
-}
-function validToolWindowLayoutState(value: unknown): ToolWindowLayoutState | undefined {
-	if (!value || typeof value !== 'object') return undefined;
-	const state = value as Partial<ToolWindowLayoutState>;
-	if (!projectToolWindowViewModes.some(option => option.id === state.viewMode)) return undefined;
-	return {
-		viewMode: state.viewMode!,
-		detachedOpen: (state.viewMode === 'undock' || state.viewMode === 'float' || state.viewMode === 'window') && state.detachedOpen === true,
-		detachedBounds: validDetachedToolWindowBounds(state.detachedBounds),
-	};
-}
 interface ModeLayoutSnapshot {
 	locations: Record<string, ViewContainerLocation>;
 	viewLocations: Record<string, ViewContainerLocation>;
@@ -335,7 +260,7 @@ interface ModeLayoutSnapshot {
 	structureVisible: boolean;
 	projectViewMode?: ProjectToolWindowViewMode;
 	projectDetachedOpen?: boolean;
-	toolWindows?: Partial<Record<'project' | 'run' | 'database', ToolWindowLayoutState>>;
+	toolWindows?: ToolWindowLayouts;
 	panelPosition?: Position;
 	sideBarPosition?: Position;
 	sizes?: Partial<Record<'sidebar' | 'auxiliary' | 'panel', { width: number; height: number }>>;
@@ -12902,27 +12827,14 @@ class RocketbrainWorkbench {
 				sizes[slot] = { width: size.width, height: size.height };
 			}
 		}
-		const toolWindows: NonNullable<ModeLayoutSnapshot['toolWindows']> = mode === 'java' ? {
-			project: {
-				viewMode: this.projectToolWindowViewMode,
-				detachedOpen: this.projectDetachedOpen,
-				detachedBounds: validDetachedToolWindowBounds(
-					this.projectDetachedHost?.auxiliary?.createState().bounds ?? this.projectDetachedBounds),
-			},
-			run: {
-				viewMode: this.runToolWindowViewMode,
-				detachedOpen: this.runDetachedOpen,
-				detachedBounds: validDetachedToolWindowBounds(
-					this.runDetachedHost?.auxiliary?.createState().bounds ?? this.runDetachedBounds),
-			},
-		} : {
-			database: {
-				viewMode: this.databaseToolWindowViewMode,
-				detachedOpen: this.databaseDetachedOpen,
-				detachedBounds: validDetachedToolWindowBounds(
-					this.databaseDetachedHost?.auxiliary?.createState().bounds ?? this.databaseDetachedBounds),
-			},
-		};
+		const toolWindows = captureToolWindowLayouts(mode, id => {
+			if (id === 'project') return [this.projectToolWindowViewMode, this.projectDetachedOpen,
+				this.projectDetachedHost?.auxiliary?.createState().bounds ?? this.projectDetachedBounds];
+			if (id === 'run') return [this.runToolWindowViewMode, this.runDetachedOpen,
+				this.runDetachedHost?.auxiliary?.createState().bounds ?? this.runDetachedBounds];
+			return [this.databaseToolWindowViewMode, this.databaseDetachedOpen,
+				this.databaseDetachedHost?.auxiliary?.createState().bounds ?? this.databaseDetachedBounds];
+		});
 		const snapshot: ModeLayoutSnapshot = {
 			locations, viewLocations, visible, parts, toolWindows,
 			outlineContainer: this.descriptors.getViewContainerByViewId('outline')?.id,
@@ -12959,11 +12871,7 @@ class RocketbrainWorkbench {
 			await this.preserveCustomLayout(mode);
 			return;
 		}
-		const projectState = mode === 'java' ? validToolWindowLayoutState(snapshot.toolWindows?.project ??
-			(snapshot.projectViewMode ? { viewMode: snapshot.projectViewMode,
-				detachedOpen: snapshot.projectDetachedOpen } : undefined)) : undefined;
-		const runState = mode === 'java' ? validToolWindowLayoutState(snapshot.toolWindows?.run) : undefined;
-		const databaseState = mode === 'database' ? validToolWindowLayoutState(snapshot.toolWindows?.database) : undefined;
+		const { project: projectState, run: runState, database: databaseState } = readToolWindowLayouts(mode, snapshot);
 		if (projectState) {
 			if (this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
 			this.projectToolWindowViewMode = projectState.viewMode;
