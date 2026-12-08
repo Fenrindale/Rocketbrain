@@ -5,6 +5,20 @@ const {createHash}=require('node:crypto');
 const {spawnSync}=require('node:child_process');
 const {reviewProjectSelection}=require('../src/java/project-import');
 
+test('explicit resync adopts Maven runtime settings only for a reviewed Maven project',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),adopted=[];
+ s.java.ensureMavenImportRuntime=async root=>{adopted.push(root);throw Error('Maven importer needs another JDK');};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ const options={projectUri:f.uri,allowProjectExecution:true};
+ await assert.rejects(api.resyncProject({...options,allowProjectExecution:false}),/explicit project import/);
+ await assert.rejects(api.resyncProject({...options,expectedFingerprint:'outdated'}),/build files changed/);
+ assert.deepEqual(adopted,[]);
+ await assert.rejects(api.resyncProject(options),/Maven importer needs another JDK/);
+ assert.deepEqual(adopted,[fs.realpathSync.native(f.root)]);
+ assert.equal(s.requests.length,0);
+});
+
 test('workspace model reset waits for managed run shutdown before scheduling a new project read',async t=>{
  const f=F.fixture(t),s=F.fakeVscode(f),events=[];
  let entered,release;

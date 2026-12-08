@@ -76,6 +76,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { javaHome: settings.get('javaHome'), serverPath: settings.get('serverPath'), debugBundlePath: settings.get('debugBundlePath') };
   };
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
+  let mavenLaunchActive = false;
   let sourceFallbackClient, sourceFallbackStarting, sourceFallbackError;
   let eclipseClient, eclipseStarting;
   let managedJdtRecord, managedJdtKey, managedJdtRoots, managedJdtPending, managedJdtPendingKey, managedJdtPendingRoots;
@@ -381,7 +382,52 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return legacy;
     }
   }
-  async function startNow(override, restoreSavedFallback = true) {
+  function mavenLaunch(config, javaHome, storage) {
+    const source = config.get('maven.importerJdkSource', 'engine');
+    const runtime = resolveMavenImporterRuntime({
+      source, customJavaHome: config.get('maven.importerJavaHome', ''),
+      vmOptions: config.get('maven.importerVmOptions', ''),
+      engineJavaHome: javaHome, projectJdks: config.get('projectJdks', [])
+    });
+    const localRepository = config.get('maven.localRepository', '');
+    const userSettings = resolveMavenImportSettings({ userSettings: config.get('maven.userSettings', ''),
+      localRepository, storagePath: storage });
+    return { ...runtime, source, userSettings, localRepository };
+  }
+  function mavenImportNeeded(inspection, reviewedRoot) {
+    return inspection.mavenProject === true || inspection.incomplete ||
+      Boolean(reviewedRoot && fs.lstatSync(path.join(reviewedRoot, 'pom.xml'), {throwIfNoEntry:false})?.isFile());
+  }
+  async function ensureMavenImportRuntime(reviewedRoot) {
+    if (disposed || containerOwner || !vscode.workspace.isTrusted || !javaModeActive() || eclipseClient) return;
+    if (reviewedRoot) reviewedRoot = require('./workbench-model').physicalWorkspacePath(reviewedRoot, workspacePaths());
+    if (!client) {
+      if (reviewedRoot) await startNow(undefined, true, reviewedRoot);
+      return;
+    }
+    if (mavenLaunchActive || !lastSettings?.java.import.maven.enabled) return;
+    const inspection = inspectEclipseMetadata(workspacePaths());
+    if (inspection.unsafe || !mavenImportNeeded(inspection, reviewedRoot)) return;
+    const { javaHome } = enginePaths();
+    // Validate before stopping a working Java session. An invalid importer must not
+    // interrupt Gradle or ordinary Java navigation when the first POM appears.
+    const importer = mavenLaunch(config(), javaHome, storedIndex().storage);
+    if (importer.javaHome === javaHome && !importer.vmOptions.length && !importer.userSettings) {
+      mavenLaunchActive = true;
+      return;
+    }
+    if (debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks()) {
+      throw Error('Finish the active Java run or debug session before importing the Maven project.');
+    }
+    await stopNow(true);
+    await startNow(undefined, true, reviewedRoot);
+  }
+  function checkAddedMavenProject() {
+    if (!client || mavenLaunchActive) return;
+    void serial(() => ensureMavenImportRuntime()).catch(error =>
+      output.appendLine('Maven import settings: ' + error.message));
+  }
+  async function startNow(override, restoreSavedFallback = true, reviewedMavenRoot) {
     if (disposed || client || eclipseClient) return { ...state };
     if (!javaModeActive()) return { ...state, message: 'Switch to Java mode to start the Java engine.' };
     if (containerOwner) {
@@ -499,19 +545,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           gradleImport.findings.map(item => item.gradleVersion).join(', ')}. The JDT language server keeps its configured JDK.`);
       }
       if (gradleImport.issue) output.appendLine(`Gradle import: ${gradleImport.issue}`);
-      const mavenLocalRepository = config.get('maven.localRepository', '');
-      const mavenUserSettings = resolveMavenImportSettings({
-        userSettings: config.get('maven.userSettings', ''),
-        localRepository: mavenLocalRepository, storagePath: index.storage
-      });
-      const importer = resolveMavenImporterRuntime({
-        source: config.get('maven.importerJdkSource', 'engine'),
-        customJavaHome: config.get('maven.importerJavaHome', ''),
-        vmOptions: config.get('maven.importerVmOptions', ''),
-        engineJavaHome: javaHome, projectJdks: config.get('projectJdks', [])
-      });
+      const useMaven = !usableSourceFallback && mavenImportNeeded(eclipseInspection, reviewedMavenRoot);
+      const importer = useMaven ? mavenLaunch(config, javaHome, index.storage) : undefined;
       const launch = resolveLaunch({
-        serverPath,javaHome:importer.javaHome,vmOptions:importer.vmOptions,debugBundlePath:bundle,
+        serverPath,javaHome:importer?.javaHome ?? javaHome,vmOptions:importer?.vmOptions,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
         gradleUserHome:config.get('gradleUserHome',''),
@@ -520,18 +557,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
           gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
           gradleUserHome:config.get('gradleUserHome',''),
-          mavenUserSettings,mavenLocalRepository,
-          mavenImporterJdkSource:config.get('maven.importerJdkSource', 'engine'),
-          mavenImporterJavaHome:importer.javaHome,
-          mavenImporterVmOptions:importer.vmOptions}
+          ...(importer && { mavenUserSettings:importer.userSettings,mavenLocalRepository:importer.localRepository,
+            mavenImporterJdkSource:importer.source,mavenImporterJavaHome:importer.javaHome,
+            mavenImporterVmOptions:importer.vmOptions })}
       });
-      output.appendLine('Maven import uses the JDT language server JVM; importer JDK and VM options also affect that server.');
+      if (useMaven) output.appendLine('Maven import uses the JDT language server JVM; importer JDK and VM options also affect that server.');
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
         gradleImportHome:config.get('gradleImportHome',''),
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
         gradleUserHome:config.get('gradleUserHome',''),
-        mavenUserSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
+        mavenUserSettings:importer?.userSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       if (usableSourceFallback) {
         settings.java.import.gradle.enabled = false;
@@ -546,6 +582,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
       if (!fileWatcher) {
         fileWatcher = vscode.workspace.createFileSystemWatcher('**/{*.java,pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle.properties}');
+        const created = fileWatcher.onDidCreate?.(uri => {
+          if (uri.scheme === 'file' && path.basename(uri.fsPath) === 'pom.xml') checkAddedMavenProject();
+        });
+        if (created) subscriptions.push(created);
         subscriptions.push(fileWatcher);
       }
       const readiness = createDefinitionReadiness();
@@ -654,6 +694,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         workspaceData: launch.data,indexGeneration:index.generation,extractInterfaceReplaceUsages,annotationProcessing:launch.annotationProcessing,nullChecks,
         gradleJavaHome,gradleImportIssue:gradleImport.issue };
       client = next;
+      mavenLaunchActive = useMaven;
       definitionReadiness = readiness;
       if (vscode.workspace.workspaceFolders?.length) projectAnalysis.begin();
       update('starting', 'Starting the independent Eclipse JDT Language Server.');
@@ -914,6 +955,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return { status: 'detached' };
     },
     start: () => serial(startNow),
+    ensureMavenImportRuntime: root => serial(() => ensureMavenImportRuntime(root)),
     stop: () => serial(stopNow),
     restart: () => serial(async () => {
       if (!javaModeActive()) return { ...state, message: 'Switch to Java mode to restart the Java engine.' };
@@ -927,7 +969,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         throw Error('Unexpected build import setting.');
       }
       await writeEngineSettings(values);
-      return reloadSetup();
+      return reloadSetup(Object.keys(values).every(key => key.startsWith('maven.')));
     },
     setWorkspaceMode(mode) {
       workspaceMode = mode;
@@ -1145,6 +1187,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.workbench);
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     workspaceResetting=true;
+    checkAddedMavenProject();
     generatedMetadataValidation = generatedMetadataKeyCache = undefined;
     refreshProjectModel.cancelAll();
     if (sourceFallbackRecord && !validGradleSourceShadow(sourceFallbackRecord,
@@ -1264,7 +1307,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   });
   subscriptions.push(api.codeHints);
   api.coroutines=require('./kotlin-coroutines-vscode').registerKotlinCoroutines(vscode,api);
-  const reloadSetup = () => {
+  const reloadSetup = (mavenOnly = false) => {
+    if (mavenOnly && client && !mavenLaunchActive) return serial(async () => {
+      await ensureMavenImportRuntime();
+      return api.getState();
+    });
     if (shouldRestartJavaAfterSettings({ desktop, modeActive: javaModeActive(),
       admitted: Boolean(autostart?.admitted), hasClient: Boolean(client),
       canStart: canStartDesktop(), state: state.state })) return api.restart();
@@ -1458,7 +1505,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         'Maven importer settings could not be applied or fully restored.');
       throw error;
     } finally { configuring = false; }
-    try { await reloadSetup(); }
+    try { await reloadSetup(true); }
     catch (error) {
       const restoreErrors = [];
       configuring = true;
@@ -1468,7 +1515,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           catch (restoreError) { restoreErrors.push(restoreError); }
         }
       } finally { configuring = false; }
-      try { await reloadSetup(); }
+      try { await reloadSetup(true); }
       catch (restoreError) { restoreErrors.push(restoreError); }
       throw new AggregateError([error, ...restoreErrors], restoreErrors.length
         ? 'Maven importer JDK failed and the prior Java engine could not be fully restored.'
@@ -1482,9 +1529,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository', 'maven.importerJdkSource', 'maven.importerJavaHome', 'maven.importerVmOptions',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
-    if (configuring || !restartSettings.some(key => event.affectsConfiguration(`rocketbrain.java.${key}`))) return;
+    const changed = restartSettings.filter(key => event.affectsConfiguration(`rocketbrain.java.${key}`));
+    if (configuring || !changed.length) return;
     setup?.refresh();
-    void Promise.resolve(reloadSetup()).catch(error => output.appendLine(error.message));
+    void Promise.resolve(reloadSetup(changed.every(key => key.startsWith('maven.')))).catch(error => output.appendLine(error.message));
   }));
   update('stopped', 'Java server is stopped.');
   showSourceFallback();

@@ -31,6 +31,16 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   const root = path.join(base, 'maven');
   fs.mkdirSync(path.join(root, 'src', 'main', 'java'), { recursive: true });
   fs.writeFileSync(path.join(root, 'pom.xml'), '<project/>');
+  function fakeJdk(major) {
+    const home = path.join(base, 'jdk-' + major);
+    fs.mkdirSync(path.join(home, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'), '');
+    fs.writeFileSync(path.join(home, 'release'), 'JAVA_VERSION="' + major + '.0.1"\n');
+    return home;
+  }
+  const engineHome = fakeJdk(25), projectHome = fakeJdk(21);
+  const configValues = new Map(), launchOptions = [];
+  let pomCreated;
   const saved = new Map();
   const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
   const disposable = () => ({ dispose() {}, refresh() {}, check() {}, async stop() {},
@@ -48,10 +58,10 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
         return item;
       } },
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root), name: 'maven', index: 0 }],
-      textDocuments: [], getConfiguration: () => ({ get(_key, fallback) { return fallback; } }),
+      textDocuments: [], getConfiguration: () => ({ get(key, fallback) { return configValues.get(key) ?? fallback; } }),
       createFileSystemWatcher: pattern => pattern.includes('.project')
         ? { ...disposable(), onDidChange(listener) { metadataChanged = listener; return disposable(); } }
-        : disposable(), onDidChangeWorkspaceFolders: disposable,
+        : { ...disposable(), onDidCreate(listener) { pomCreated = listener; return disposable(); } }, onDidChangeWorkspaceFolders: disposable,
       onDidOpenTextDocument: disposable, onDidGrantWorkspaceTrust: disposable,
       onDidChangeConfiguration: disposable, onDidCloseTextDocument: disposable },
     commands: { executeCommand: async () => {}, registerCommand: disposable },
@@ -79,17 +89,21 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['node:worker_threads', { Worker: class {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
-    ['./runtime', { resolveLaunch: () => ({ command: 'java', args: [], options: {}, bundles: [],
-      serverPath: 'C:\\fixture-jdt', javaHome: 'C:\\fixture-jdk', identity: 'fixture', data: 'fixture',
-      annotationProcessing: { gradle: false } }), serverSettings: () => ({ java: { compile: {},
+    ['./runtime', { resolveLaunch(options) {
+      launchOptions.push(options);
+      return { command: 'java', args: [], options: {}, bundles: [],
+        serverPath: 'C:\\fixture-jdt', javaHome: options.javaHome, identity: 'fixture', data: 'fixture',
+        annotationProcessing: { gradle: false } };
+    }, serverSettings: () => ({ java: { compile: {},
       import: { gradle: { enabled: true }, maven: { enabled: true } } } }) }],
-    ['./desktop-runtime', { inspectDesktopRuntime: () => ({ jdk: { path: 'C:\\fixture-jdk' },
+    ['./desktop-runtime', { inspectDesktopRuntime: () => ({ jdk: { path: engineHome },
       serverPath: 'C:\\fixture-jdt', debugBundlePath: '', problems: [] }),
       discoverDesktopJdk: () => ({ path: 'C:\\fixture-jdk' }), updateManagedDebugger: async () => '' }],
     ['./desktop-setup-vscode', { registerDesktopJavaSetup: () => ({ ...disposable(), open() {} }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
     ['./project-analysis-core', projectAnalysis],
+    ['./workbench-model', require('../src/java/workbench-model')],
     ['./definition-feedback', definitionFeedback],
     ['./eclipse-isolated-model', { ...eclipseModel, validJdtGeneratedMetadata(...args) {
       validationCalls++;
@@ -104,9 +118,8 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['./debug', { registerJavaDebugger: disposable }],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({
       javaHome: 'C:\\fixture-jdk', selectedAutomatically: false }) }],
-    ['./maven-importer-runtime', { resolveMavenImporterRuntime: ({ engineJavaHome }) =>
-      ({ javaHome: engineJavaHome, vmOptions: [] }) }],
-    ['./maven-import-settings', { resolveMavenImportSettings: () => '' }],
+    ['./maven-importer-runtime', require('../src/java/maven-importer-runtime')],
+    ['./maven-import-settings', require('../src/java/maven-import-settings')],
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'off', enabled: false }), nullCheckUpdates: () => [] }],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 },
       CloseAction: { DoNotRestart: 1 } }]
@@ -330,4 +343,66 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     assert.equal((await nested.start()).state, 'eclipse-review-required',
       'a nested .project does not extend old original-model consent to root settings');
   } finally { await nested.dispose(); }
+
+  await t.test('only Maven workspaces adopt m2e JVM options, including a POM added after startup', async () => {
+    const plain = path.join(base, 'plain-java'), gradle = path.join(base, 'gradle-only');
+    const maven = path.join(base, 'reactor'), module = path.join(maven, 'nested');
+    for (const directory of [plain, gradle, module]) fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(gradle, 'build.gradle'), 'plugins { id "java" }');
+    fs.writeFileSync(path.join(module, 'pom.xml'), '<project/>');
+    for (const location of ['src/test/resources', 'build/example', 'target/test-classes']) {
+      const ignored = path.join(gradle, location);
+      fs.mkdirSync(ignored, { recursive: true }); fs.writeFileSync(path.join(ignored, 'pom.xml'), '<project/>');
+    }
+    configValues.set('projectJdks', [{ name: 'JavaSE-21', path: projectHome, default: true }]);
+    const setFolders = folders => {
+      vscode.workspace.workspaceFolders = folders.map((folder, index) => ({ uri: uri(folder), name: path.basename(folder), index }));
+    };
+    for (const [folders, needsMaven] of [[[plain], false], [[gradle], false],
+      [[module], true], [[maven], true], [[gradle, maven], true]]) {
+      setFolders(folders);
+      configValues.set('maven.importerJdkSource', 'project-default');
+      configValues.set('maven.importerVmOptions', '-Xmxwrong');
+      configValues.set('maven.userSettings', path.join(base, 'missing-settings.xml'));
+      const engine = loaded.exports.registerJavaFeatures(context, vscode);
+      engine.setWorkspaceMode('intellij');
+      const before = launches;
+      try {
+        if (needsMaven) {
+          await assert.rejects(engine.start(), /JDK 25 or newer/);
+          configValues.set('maven.importerJdkSource', 'engine');
+          await assert.rejects(engine.start(), /VM option/);
+          configValues.set('maven.importerVmOptions', '-Xmx768m');
+          await assert.rejects(engine.start(), /settings|ENOENT/);
+          assert.equal(launches, before);
+          configValues.delete('maven.userSettings');
+        }
+        assert.equal((await engine.start()).state, 'running');
+        const launch = launchOptions.at(-1);
+        assert.equal(launch.javaHome, engineHome);
+        assert.deepEqual(launch.vmOptions, needsMaven ? ['-Xmx768m'] : undefined);
+        assert.equal(Object.hasOwn(launch.cacheContext, 'mavenImporterJdkSource'), needsMaven);
+        assert.equal(launches, before + 1);
+      } finally { await engine.dispose(); }
+    }
+    setFolders([plain]);
+    configValues.set('maven.importerJdkSource', 'project-default');
+    const engine = loaded.exports.registerJavaFeatures(context, vscode);
+    engine.setWorkspaceMode('intellij');
+    try {
+      assert.equal((await engine.start()).state, 'running');
+      const before = launches, pom = path.join(plain, 'pom.xml');
+      fs.writeFileSync(pom, '<project/>');
+      pomCreated(uri(pom));
+      await assert.rejects(engine.ensureMavenImportRuntime(plain), /JDK 25 or newer/);
+      assert.equal(engine.getState().state, 'running');
+      assert.equal(launches, before);
+      configValues.set('maven.importerJdkSource', 'engine');
+      pomCreated(uri(pom));
+      await engine.ensureMavenImportRuntime(plain);
+      assert.equal(engine.getState().state, 'running');
+      assert.equal(launches, before + 1);
+      assert.deepEqual(launchOptions.at(-1).vmOptions, ['-Xmx768m']);
+    } finally { await engine.dispose(); }
+  });
 });

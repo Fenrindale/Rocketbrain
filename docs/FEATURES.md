@@ -2,6 +2,8 @@
 
 **Desktop 0.165.0 후보.** Data Sources and Drivers에서 Test Connection을 설정 영역 하단으로 옮겼다. 연결이 실패하면 버튼 오른쪽의 표시 위에 오류 원인과 후속 동작이 열린다. MySQL 8.4.13과 MariaDB 11.4.8에서 암호 오류, 올바른 암호로 재시도, 서버 중지 후 접속 거부를 확인했다. 설치본의 직접 입력과 원본 팝업의 네 버튼에 대한 결과 대조가 남아 있다. [위치와 검증 범위](datagrip-connection-test-feedback.md)
 
+같은 후보에서 Maven 가져오기용 JDK 설정이 Gradle·일반 Java 프로젝트의 언어 서버 시작을 막던 오류도 고쳤다. 엔진 JDK 25와 프로젝트 JDK 21을 함께 사용할 수 있다. Maven 프로젝트 추가와 다시 가져오기는 적용할 설정을 확인하며, 설정 오류 때는 실행 중인 Java 세션을 유지한다. [Java 프로젝트와 선언 이동 검증 범위](product-parity-baseline.md)
+
 **Desktop 0.164.0 후보.** 새 Database 프로젝트는 왼쪽에 Explorer, 오른쪽에 Files를 연다. 관리형 SQL의 테이블 정의에서 같은 프로필의 데이터 편집기로 이동할 수 있다. MySQL·MariaDB 단순 테이블의 DDL 표시와 도구 행의 버튼 간격을 원본 관찰에 맞췄다. Spring Boot 프로젝트의 생성 시각 때문에 저장이 거부되던 오류를 수정했고, 두 DB에서 커밋 전후 값을 확인했다. Windows 자동 검사는 4,269개가 통과했다. 설치본에서 Files를 다시 열고 테이블 버튼으로 셀을 수정하는 직접 입력 검증은 남아 있다. 216행 중 구현 178, 부분 21, 미구현 6, 호스트 제공 11이다. [구현과 검증 범위](desktop-01640-data-editor.md) · [PR #69](https://github.com/Fenrindale/Rocketbrain/pull/69)
 
 2026-12-08 **Desktop 0.163.0 테이블 정의 이동 개발 릴리즈**: 공개 MariaDB 표본의 미실행 SQL에서 Ctrl+클릭으로 `departments (DDL)` 탭을 열고, 새로고침과 테이블 버튼을 실제 설치본에서 눌렀다. 테이블 버튼은 실제 두 행을 별도 읽기 전용 그리드에 표시했다. 같은 릴리즈 설치 파일에서 공개 Maven 프로젝트의 Java 메서드 Ctrl+클릭도 선언으로 이동했다. 원본 DataGrip의 정리된 DDL 본문·편집 가능한 Data Editor·오른쪽 Files 배치는 아직 다르다. 원본 동일 조건 P0 화면 수락은 **0/322**, 216행은 **구현 178·부분 21·미구현 6·호스트 제공 11**이다. [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0) · [설치본 비교 기록](desktop-01630-installed-qa-20261208.md) · [기능표 상태](feature-status.json)

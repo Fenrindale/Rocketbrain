@@ -12,6 +12,14 @@
     "installedUiVerified": false,
     "publishedRelease": false
   },
+  "javaStartup165Cohort": {
+    "candidateDesktopVersion": "0.165.0",
+    "regression": "A project-default Maven importer JDK 21 prevented the Java language client from starting in Gradle-only and plain Java projects even with a valid engine JDK 25.",
+    "verification": "The normal startup path distinguishes active Maven imports, nested and mixed projects, and source-only indexing. A newly added POM and explicit reimport recheck the settings before stopping the current client.",
+    "enterprise": "A source-only model included 5 modules and 7 source roots. The first definition request returned the expected cross-root file and position.",
+    "installedClickVerified": false,
+    "evidence": "docs/product-parity-baseline.md"
+  },
   "dataEditor164Cohort": {
     "candidateDesktopVersion": "0.164.0",
     "candidateExtensionVersion": "0.305.23",

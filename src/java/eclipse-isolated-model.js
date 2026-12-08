@@ -193,10 +193,11 @@ function inspectEclipseMetadata(workspaceRoots) {
   const roots = canonicalJdtRoots(workspaceRoots);
   if (!roots) return { present: false, incomplete: true, unsafe: true,
     reason: 'Workspace roots could not be inspected physically' };
-  let reason, unsafe = false, present = false, metadataFiles = 0,
+  let reason, unsafe = false, present = false, mavenProject = false, metadataFiles = 0,
     projectFiles = 0, projectDescriptors = 0;
   for (const root of roots) {
     const scan = walkJdtDirectories(root.path, false);
+    mavenProject ||= scan.mavenProject === true;
     for (const directory of scan.directories) {
       for (const name of ['.project', '.classpath', '.settings']) {
         if (fs.existsSync(path.join(directory, name))) {
@@ -211,7 +212,7 @@ function inspectEclipseMetadata(workspaceRoots) {
     if (!scan.complete) reason ||= scan.reason;
     unsafe ||= scan.unsafe;
   }
-  return { present, projectFiles, projectDescriptors, incomplete: Boolean(reason), unsafe, reason };
+  return { present, projectFiles, projectDescriptors, mavenProject, incomplete: Boolean(reason), unsafe, reason };
 }
 
 // JDT's Maven importer writes Eclipse metadata into an otherwise plain Maven
@@ -256,7 +257,7 @@ function walkJdtDirectories(root, strict) {
   try {
     const found = [], links = [], stack = [{ directory: root, depth: 0 }];
     const visited = new Set();
-    let entriesSeen = 0, reason;
+    let entriesSeen = 0, reason, mavenProject = false;
     while (stack.length) {
       const { directory, depth } = stack.pop();
       if (visited.has(directory)) continue;
@@ -271,6 +272,13 @@ function walkJdtDirectories(root, strict) {
       if (found.length > JDT_SCAN_DIRECTORIES) return { directories: found, complete: false,
         unsafe: true, reason: 'Directory scan exceeded 20000 directories' };
       const entries = fs.readdirSync(directory, { withFileTypes: true });
+      // Like Import Project, ignore build output, src resources and external links.
+      // The Eclipse safety scan can visit linked directories outside this workspace.
+      if (!strict && !mavenProject && entries.some(entry => entry.name === 'pom.xml' && entry.isFile())) {
+        const relative = path.relative(root, directory);
+        mavenProject = (relative === '' || inside(root, directory)) &&
+          !relative.split(path.sep).some(part => part === 'src' || part === '.metadata' || JDT_SCAN_SKIP.has(part));
+      }
       entriesSeen += entries.length;
       if (entriesSeen > JDT_SCAN_ENTRIES) return { directories: found, complete: false,
         unsafe: true, reason: 'Directory scan exceeded 100000 entries' };
@@ -305,7 +313,7 @@ function walkJdtDirectories(root, strict) {
       }
     }
     links.sort((a, b) => a.path.localeCompare(b.path));
-    return { directories: found, links, entriesSeen, complete: strict || !reason, unsafe: false, reason };
+    return { directories: found, links, entriesSeen, mavenProject, complete: strict || !reason, unsafe: false, reason };
   } catch { return { directories: [], complete: false, unsafe: true,
     reason: 'Directory scan could not finish' }; }
 }

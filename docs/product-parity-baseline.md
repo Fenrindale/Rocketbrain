@@ -14,6 +14,10 @@ Rocketbrain의 목표는 Code OSS를 기반으로 Java·Spring 개발자와 데�
 | 가져올 빌드 선택 | IntelliJ에서 복수 모델 선택 창과 단일 POM의 Trust를 확인했다. Enterprise 5개 Gradle 모듈은 Rocketbrain 소스에서 가져오기와 정의 이동을 확인했다. [모델 선택](idea-import-model-choice-observation-20261203.md) · [5개 모듈의 검증 범위](desktop-01630-source-candidate-20261208.md) | Maven 표본의 모델 기본값, Gradle 표본의 Wrapper·JDK와 모듈 트리, 미해결 의존성 표시를 설치본에서 대조한다. |
 | 첫 메서드 호출을 Ctrl+클릭 | 공개 Maven 표본은 IntelliJ와 Rocketbrain 0.163.0 설치본에서 선언으로 이동했다. [설치본 기록](desktop-01630-installed-qa-20261208.md) | 새로 복제한 프로젝트에서 인덱싱 중과 완료 후 같은 호출을 누른다. 호버, 열린 파일과 캐럿, 다른 모듈·라이브러리 이동, 이전 위치 복귀를 기록한다. |
 
+2026-12-09에 Enterprise 시험 사본을 관리형 JDK 25와 JDT LS 1.63으로 다시 열었다. 소스 전용 모델이 모듈 5개와 소스 루트 7개를 인식했다. 첫 정의 요청이 가리킨 파일과 위치는 미리 확인한 다른 소스 루트의 선언과 일치했다. 검사 전후의 Git 상태도 같았다. 공개 표본에서는 엔진을 JDK 25로 고정하고 프로젝트 JDK를 21과 25로 바꿨다. 각 설정에서 프로젝트 둘을 새 색인에 가져와 첫 요청과 모델 준비 후의 요청이 모두 다른 프로젝트의 같은 선언을 반환함을 확인했다. Enterprise 전체 Gradle 동기화와 설치본에서 마우스로 선언 탭을 열고 이전 위치로 돌아오는 경로는 남아 있다.
+
+0.165.0의 Java 시작 경로에서는 Maven 프로젝트가 없는 Gradle·일반 소스 폴더에도 Maven 가져오기용 JDK 선택을 적용하고 있었다. 엔진 JDK 25가 있어도 이전 Maven 설정이 기본 프로젝트 JDK 21을 가리키면 두 경우 모두 언어 클라이언트를 만들기 전에 실패했다. 수정본은 Maven 모델이 있는 작업공간에서 가져오기 설정을 확인한다. 새 POM이나 작업공간 폴더를 추가하거나 명시적으로 다시 가져올 때도 재평가한다. 호환되지 않는 설정은 실행 중인 Java 세션을 종료하기 전에 알려준다. JDT LS 1.63 엔진 자체에는 JDK 25 이상이 필요하다.
+
 ### 화면과 동작의 판정
 
 IntelliJ IDEA 2026.3과 DataGrip 2026.3의 설치본을 별도 시험 프로필에서 Craft Anything CLI로 관찰한다. CLI가 조작할 수 없는 Swing 컨트롤의 동작은 해당 제품의 공식 사용 설명서를 기준으로 기록하며, 관찰과 문서 근거를 구분한다. Rocketbrain은 배포용 Windows 설치본을 빈 프로젝트, Java·Spring 프로젝트, SQL 파일, 연결된 데이터 소스 상태에서 직접 조작해 판정한다. [IntelliJ IDEA 사용자 화면](https://www.jetbrains.com/help/idea/new-ui.html) · [DataGrip 사용자 화면](https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html)
