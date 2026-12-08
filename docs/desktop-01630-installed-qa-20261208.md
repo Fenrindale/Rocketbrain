@@ -1,6 +1,6 @@
 # Desktop 0.163.0 설치본 비교 기록
 
-2026-12-08. Code OSS 소스 커밋 `f2b73b74`의 첫 Windows 설치 파일을 격리 설치했다. SHA-256은 `169bd293f124a77b479ff7892cb0783ebde1b50b2f1ff48de629c99487ab8b30`이고 [공개 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48023129709)가 성공했다. 수정 소스 `b2867e8f`의 중간 설치 파일도 격리 설치했으며 SHA-256은 `69f5eaf523582847a9a22cfe17651eb2015b7b2cbf2a3320118cd76034b97507`이다. [수정 공개 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48047387836)가 성공했다. 최종 DDL UI 통합 설치본은 별도 빌드 중이며 이 후보는 아직 GitHub 릴리스에 게시하지 않았다.
+2026-12-08. 첫 Windows 설치 파일은 소스 `f2b73b74`, SHA-256 `169bd293f124a77b479ff7892cb0783ebde1b50b2f1ff48de629c99487ab8b30`이며 [첫 공개 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48023129709)가 성공했다. 중간 설치본은 소스 `b2867e8f`, SHA-256 `69f5eaf523582847a9a22cfe17651eb2015b7b2cbf2a3320118cd76034b97507`이며 [두 번째 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48047387836)가 성공했다. 최종 수정 설치본은 소스 `355e9f07`, SHA-256 `d3388b5e484d2bbccfd495c54ff7b53b8268cc768897f671b78cf1c12a84144b`로 [세 번째 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48056193967)와 배포 기록 9/9 대조를 통과했다. 각 설치본은 별도 격리 폴더에서 검사했다.
 
 | 화면 | 직접 확인한 결과 | 남은 검증 |
 | --- | --- | --- |
@@ -12,5 +12,7 @@
 | Rocketbrain 0.163.0 중간 설치본 Java 탐색 | 기존 공개 Maven 프로필을 수정 설치본으로 재시작했다. `App.java`의 `greet` 호출에서 Ctrl 키를 유지한 호버→클릭 입력 5/5가 실행되고 `Greeter.java` 선언 탭이 열렸다. | 다른 Java 참조, 원본과 동일 창 크기·좌표의 수락 |
 | Rocketbrain 0.163.0 중간 설치본 MariaDB 저장 | 별도 격리 프로필에서 공개 일회용 MariaDB 11.4.8 연결 시험에 성공했다. `OK`를 누른 뒤 보조 창이 사라졌고 `console.sql`이 메인 창에서 열렸다. 이전 설치본의 `Applying data sources…` 정지가 재현되지 않았다. | 최종 UI 통합 설치본에서 저장·탐색·DDL 진입 재확인 |
 | Rocketbrain 0.163.0 UI 통합 설치본 DDL 진입 | 소스 `53a3a45c`의 격리 설치본에서 저장된 MariaDB 프로필과 7개 테이블을 다시 열었다. 미실행 공개 SQL의 `departments` Ctrl 호버는 테이블 설명과 DDL 이동 안내를 보였다. 연속 Ctrl 호버→클릭 입력 5/5 뒤 DDL 탭이 열리지 않았다. SQL 로그에 `Cannot set properties of undefined (setting 'managedOrigin')`가 기록돼 새 도구 행의 문서 연결 오류로 판정했다. | 오류 수정 소스로 다시 빌드·설치하고 동일 입력·DDL 두 버튼을 재검증 |
+| Rocketbrain 0.163.0 최종 수정 설치본 SQL 정의 이동 | 소스 `355e9f07`의 격리 설치본에서 저장된 MariaDB 프로필로 새 콘솔을 열었다. 같은 미실행 SQL의 `departments`에서 연속 Ctrl 호버→클릭 입력 5/5가 성공해 `departments (DDL)` 탭이 열렸다. `-- auto-generated definition`, 하단 `Database › RB Maria 01630 › rocketbrain_fixture › tables › departments`, 새로고침·테이블 버튼을 직접 확인했다. 새로고침 뒤 같은 탭과 DDL이 유지됐고, 테이블 버튼은 실제 두 행을 별도 `departments` 읽기 전용 그리드에 열었다. 앞선 `managedOrigin` 오류는 최신 SQL 로그에 없었다. | 원본의 정리된 소문자 DDL과 달리 서버 원문의 대문자·백틱·엔진 절이 남고, 원본 Data Editor와 달리 200행 제한 읽기 전용 그리드다. 같은 화면 너비·오른쪽 Files 배치와 실제 스키마 변경 뒤 새로고침은 아직 대조하지 않았다. |
+| Rocketbrain 0.163.0 최종 수정 설치본 Java 탐색 | 공개 Maven 표본과 JDK 25/JDT LS 프로필을 다시 열었다. 분석이 끝난 뒤 `App.java`의 `greet` 호출에서 Ctrl 호버→클릭 입력 5/5로 `Greeter.java` 선언 탭이 열렸다. | 다른 Java 참조와 전체 P0 화면 관문의 연속 입력·설정 대조는 남았다. |
 
 원본과 Rocketbrain의 정식 P0 화면 관문 322개 중 동일 조건 수락은 **0개**다. 위 SQL 탐색은 각 설치본에서 동작을 확인한 부분 비교이며 화면 좌표와 설정 조건을 통일한 수락 검사는 아니다. 기존 기능표 216행의 상태는 구현 178·부분 구현 21·미구현 6·호스트 제공 11로 유지한다. 화면 기록은 공개 표본만 사용했고, 비밀번호와 로컬 시험 서버 설정은 Git에 넣지 않는다.

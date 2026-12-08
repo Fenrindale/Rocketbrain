@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "sourceDdl163Cohort": {
     "date": "2026-12-08",
-    "status": "final-ui-installed-ddl-click-regression-fix-pending",
+    "status": "final-corrected-installer-selected-input-verified-release-pending",
     "candidateDesktopVersion": "0.163.0",
     "candidateExtensionVersion": "0.305.22",
     "sourceBuildCommit": "f2b73b7454ebe99850ee2807bcdb9d17622deaf3",
@@ -17,6 +17,9 @@
     "finalUiSourceBuildCommit": "53a3a45c2f5d4385ada73695fa3b0216ec350064",
     "finalUiInstallerSha256": "17e0f29f3b6c32d245798c754bd9d1801a4793188d6e9b54ccaa50faf012f338",
     "finalUiInstalledDdlClick": "failed-managedOrigin-retained-document-lookup",
+    "finalCorrectedSourceCommit": "355e9f07e4c0743f80f19e57ff02a602d19fdfbf",
+    "finalCorrectedInstallerSha256": "d3388b5e484d2bbccfd495c54ff7b53b8268cc768897f671b78cf1c12a84144b",
+    "finalCorrectedSelectedInstalled": "MariaDB SQL Ctrl-hover-click opened plain departments (DDL), the breadcrumb and two-button toolbar appeared, Refresh kept the DDL tab, Open Table Data opened two read-only rows, and Java Ctrl-hover-click opened the Greeter declaration. The prior managedOrigin error was absent in the final SQL log. DDL formatting, editable grid behavior, and full same-condition screen pairing remain open.",
     "installedQaEvidence": "docs/desktop-01630-installed-qa-20261208.md",
     "evidence": "docs/desktop-01630-source-candidate-20261208.md",
     "canonicalP0PairedAccepted": 0,
@@ -5614,7 +5617,7 @@
     },
     {
       "id": "IDEA-015",
-      "desktop01630Installed": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "publicSample": "original IntelliJ Ctrl+click opened the method declaration; isolated Rocketbrain JDT returned one definition but the editor stayed on the call site", "rendererCauseFixedInSource": "d114682b", "correctedInstallerVerified": false, "canonicalP0PairedAccepted": false },
+      "desktop01630Installed": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "publicSample": "original IntelliJ Ctrl+click and final Rocketbrain Ctrl-hover-click each opened the public Greeter method declaration in their own installed windows", "rendererCauseFixedInSource": "d114682b", "correctedInstallerVerified": true, "canonicalP0PairedAccepted": false },
       "product": "IntelliJ IDEA",
       "category": "탐색·구조 분석",
       "feature": "선언·타입·구현·상위 메서드 이동",
@@ -10251,7 +10254,7 @@
     },
     {
       "id": "DG-039",
-      "desktop01630OriginalObservation": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "original DataGrip Ctrl hold-hover-click opened a table DDL tab with generated-definition header and profile-schema-table breadcrumb; Rocketbrain installed DDL screen is pending", "pairedInstalledScreenGateAccepted": false },
+      "desktop01630OriginalObservation": { "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "original DataGrip Ctrl hold-hover-click opened a table DDL tab with generated-definition header and profile-schema-table breadcrumb; final Rocketbrain also opened a DDL tab and breadcrumb, but the DDL formatting, grid editing, and screen arrangement differed", "pairedInstalledScreenGateAccepted": false },
       "product": "DataGrip",
       "category": "SQL 의미 분석·편집",
       "feature": "SQL 참조→정의·DDL·빠른 설명",
@@ -10260,9 +10263,9 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource193": { "state": "two-server-live-managed-profile-definition-partial", "evidence": "test/managed-console-live.test.js", "scope": "관리형 MySQL·MariaDB SQL 콘솔에서 로컬 선언이 없을 때 해당 프로필 서버의 테이블·뷰·컬럼·루틴 SHOW CREATE DDL로 Ctrl+클릭 정의 이동을 연결했다. 단위 시험과 소유 두 서버 시험은 통과했다. 설치본 클릭·원본 DDL 탭 구성은 아직 확인하지 않았다." },
-      "sourceDdlPresentation163": { "state": "isolated-installed-ddl-navigation-unpaired", "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "관리형 테이블 DDL 문서의 탭 제목·첫 줄과 서버 DDL을 연결했다. MariaDB 설치본에서 SQL Ctrl 호버·클릭으로 DDL 탭이 열린 것을 확인했다. 원본에 있는 하단 객체 경로는 소스에서 추가했으며 수정 설치본의 동일 조건 수락은 남았다.", "installedSameInputVerified": false },
+      "sourceDdlPresentation163": { "state": "final-installed-selected-input-partial", "evidence": "docs/desktop-01630-installed-qa-20261208.md", "scope": "최종 MariaDB 설치본에서 같은 공개 SQL의 Ctrl 호버·클릭 입력 5/5로 단일 소스의 departments (DDL) 탭을 열었다. 첫 줄·하단 객체 경로·두 버튼을 확인했고, 새로고침 뒤 같은 탭과 테이블 버튼 뒤 실제 두 행의 읽기 전용 그리드를 확인했다. 원본과 DDL 본문 형식·편집 범위·화면 배치가 다르다.", "selectedInstalledInputVerified": true, "installedSameInputVerified": false },
       "scope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다. 관리형 콘솔에서는 프로필별 서버 DDL을 우선 탐색한다.",
-      "remaining": ["관리형 테이블 DDL의 제목·첫 줄·breadcrumb 마지막 항목은 소스 후보로 연결했으나 실제 설치본의 표시·선택 위치와 원본의 동일 입력 흐름은 대조하지 않았다. 프로필 DDL의 Refresh와 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 현재 제한한다."],
+      "remaining": ["관리형 테이블 DDL 제목·첫 줄·하단 경로·도구 행은 최종 설치본에서 확인했다. 원본의 정리된 DDL 형식, 오른쪽 Files 배치, 테이블 버튼의 편집 가능한 Data Editor와 전체 동일 조건 화면 수락은 남았다. Refresh는 직접 눌러 같은 탭 유지만 확인했고 실제 서버 스키마 변경 반영은 검사하지 않았다. 프로필 DDL의 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 제한한다."],
       "verification": {
         "state": "v0.80-installed-coverage",
         "scopeProvenance": {
