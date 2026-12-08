@@ -283,13 +283,9 @@ test('MariaDB duplicate Apply connects the copied source and marks its new conso
   assert.equal(calls[0].openConsole, true);
 });
 
-test('central command bridge connects saved MySQL and MariaDB sources and opens eligible new consoles', async () => {
+test('central command bridge connects saved MySQL and MariaDB sources and queues eligible new consoles', async () => {
   for (const engine of ['mysql', 'mariadb']) {
-   for (const { policy, consoleFails } of [
-    { policy: 'forSession', consoleFails: false },
-    { policy: 'never', consoleFails: false },
-    { policy: 'forSession', consoleFails: true }
-   ]) {
+   for (const policy of ['forSession', 'never']) {
     const commands = new Map(), state = new Map(), attempts = [], refreshes = [], consoles = [], warnings = [];
     const noOp = () => ({ dispose() {} });
     const view = { visible: false, activeItem: null, onDidChangeActiveItem: noOp,
@@ -302,8 +298,7 @@ test('central command bridge connects saved MySQL and MariaDB sources and opens 
         executeCommand(id, ...args) {
           if (id === 'rocketbrain.db.files.newConsole') {
             consoles.push(args[0]);
-            if (consoleFails) throw Error('Console file unavailable');
-            return 'owned-console';
+            assert.fail('The auxiliary dialog must close before opening a console.');
           }
           return commands.get(id)?.(...args);
         } },
@@ -356,9 +351,10 @@ test('central command bridge connects saved MySQL and MariaDB sources and opens 
       assert.equal(attempts.length, 2, engine);
       assert.equal(attempts[1].password, 'replacement-secret', engine);
       assert.equal(refreshes.length, 1, engine);
-      assert.deepEqual(consoles, policy === 'forSession' ? [{ profileId: id }] : [], engine);
-      assert.deepEqual(warnings, consoleFails ?
-        ['The data source connected, but its query console did not open. Open a console from Files.'] : [], engine);
+      assert.deepEqual(recovered.autoConsoleProfileIds,
+        policy === 'forSession' ? [id] : undefined, engine);
+      assert.deepEqual(consoles, [], engine);
+      assert.deepEqual(warnings, [], engine);
       assert.equal(JSON.stringify(recovered).includes('replacement-secret'), false, engine);
     } finally { await api.dispose(); }
    }
