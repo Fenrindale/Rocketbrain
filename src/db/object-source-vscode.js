@@ -119,6 +119,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   function forget(key) {
     const previous = documents.get(key);
     if (!previous) return;
+    previous.invalidated = true;
     documents.delete(key);
     changed.fire(previous.uri);
   }
@@ -340,7 +341,13 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString()) {
       throw Error('Open a current managed table definition to view its data.');
     }
-    const assertCurrent = () => documents.get(uri.toString()) === current && current.sourceAlive();
+    // Opening the grid can replace a preview editor and close its virtual DDL
+    // document. The accepted request belongs to this source and live console.
+    // A refresh that changes the definition, eviction or session change still
+    // cancels the pending read, even after the preview has closed.
+    const { source, rawSource, sourceAlive } = current;
+    const assertCurrent = () => !disposed && !current.invalidated && current.source === source &&
+      current.rawSource === rawSource && sourceAlive();
     if (!assertCurrent()) throw Error('The table definition changed. Resolve it again from its SQL console.');
     return database.openManagedSqlObjectTableData({ origin: current.managedOrigin, object: current.object,
       sourceKey: current.epoch, sourceLabel: current.sourceLabel, assertCurrent });

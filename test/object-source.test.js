@@ -251,6 +251,9 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.equal(openedTable.sourceKey, 'profile:first');
     assert.equal(openedTable.assertCurrent(), true);
     assert.equal(globalReads, 0);
+    sources.first = 'CREATE TABLE `app`.`people` (`id` smallint)';
+    await app.refresh(first.uri);
+    assert.equal(openedTable.assertCurrent(), false, 'a refreshed, different DDL invalidates the earlier grid request');
     labels.first = 'Renamed Maria';
     const renamed = await app.definitionForManagedConsole({ key: 'first' }, { object });
     assert.notEqual(renamed.uri.toString(), first.uri.toString(),
