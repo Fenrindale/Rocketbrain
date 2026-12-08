@@ -42,6 +42,8 @@ const fileConflictModule = 'browser/rocketbrainFileConflict.ts';
 const fileConflictSource = path.join(__dirname, 'workbench', 'rocketbrainFileConflict.ts');
 const fileTypesModule = 'browser/rocketbrainFileTypes.ts';
 const fileTypesSource = path.join(__dirname, 'workbench', 'rocketbrainFileTypes.ts');
+const dataSourceDialogStateModule = 'browser/rocketbrainDataSourceDialogState.ts';
+const dataSourceDialogStateSource = path.join(__dirname, 'workbench', 'rocketbrainDataSourceDialogState.ts');
 const settingsCatalogModule = 'browser/rocketbrainSettingsCatalog.ts';
 const settingsCatalogSource = path.join(__dirname, 'workbench', 'rocketbrainSettingsCatalog.ts');
 const artifactsModule = 'browser/rocketbrainArtifacts.ts';
@@ -383,6 +385,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileTypesModule), fs.readFileSync(fileTypesSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), dataSourceDialogStateModule), fs.readFileSync(dataSourceDialogStateSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), settingsCatalogModule), fs.readFileSync(settingsCatalogSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), artifactsModule), fs.readFileSync(artifactsSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), sqlConsoleToolbarModule), fs.readFileSync(sqlConsoleToolbarSource, 'utf8'), { flag: 'wx' });

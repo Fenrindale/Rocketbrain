@@ -32,6 +32,7 @@ import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
+import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -461,49 +462,6 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 		'invalid-request': 'Check the repository URL, account server, and destination.'
 	};
 	return result.code && Object.hasOwn(simpleFailures, result.code) ? simpleFailures[result.code] : fallback;
-}
-
-interface DataSourceDialogState {
-	sessionId?: string;
-	autoConsoleProfileIds?: string[];
-	section: 'Data Sources' | 'Data Source Templates' | 'Clouds' | 'Drivers' | 'DDL Mappings'; tab: string;
-	canBack?: boolean; canForward?: boolean;
-	clouds?: unknown[]; ddlMappings?: unknown[];
-	sectionAvailability?: { canAdd: boolean; reason?: string } | null;
-	selectedId: string | null; driverId: string | null; selectedTemplateId?: string | null;
-	selectedDriverId?: string | null;
-	restricted: boolean; busy: boolean; appliedChanges: number;
-	customJdbcRouteAvailable?: boolean;
-	clipboardImport?: boolean;
-	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean;
-		connected?: boolean; connectionFailed?: boolean } | null;
-	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
-	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
-		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
-	pendingRemovals?: string[];
-	pendingSessionModeChanges?: { id: string; name: string; from: string; to: string }[];
-	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
-		rocketbrainDialogStatus: string }[];
-	customDrivers?: { id: string; name: string; dirty: boolean; created: boolean }[];
-	templates?: { id: string; name: string; engine: string; created: boolean }[];
-	selectedTemplate?: { id: string; revision: string; name: string; engine: string;
-		profile: Record<string, unknown> } | null;
-	pendingTemplateRemovals?: string[];
-	selectedDriver?: { profile: { id: string; name: string; driverClass: string; jar: string;
-		libraries: string[]; urlTemplate: string; user: string }; revision: string | null; created: boolean;
-		versions?: { id: string; name: string; driverClass: string; jar: string;
-			libraries: string[]; sha256: string; classpathFingerprint: string }[];
-		selectedVersion?: string | null;
-		test: { ok: boolean; database?: string; serverVersion?: string; product?: string;
-			problem?: { kind: string; message: string } } | null } | null;
-	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
-		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
-		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
-	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
-		truncated: boolean; dirty: boolean; note?: string } | null;
-	passwordPolicies: { id: string; enabled: boolean }[];
-	actions: { test: boolean; saveTemplate?: boolean; apply: boolean; ok: boolean; cancel: boolean };
-	problem: { kind: string; message: string } | null;
 }
 
 interface DataSourceHomeState {
@@ -3337,15 +3295,13 @@ class RocketbrainWorkbench {
 		let dialogBackButton: HTMLButtonElement | undefined;
 		let dialogForwardButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
-		const queuedAutoConsoles = new Set<string>();
+		const consoleIds = new Set<string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
 		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
 		let dismissTrustReview: (() => void) | undefined;
 		const finish = () => {
 			if (closed) return;
-			const autoConsoleIds = [...queuedAutoConsoles];
-			queuedAutoConsoles.clear();
 			resolveSessionModeReview?.(null);
 			dismissTrustReview?.();
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
@@ -3356,11 +3312,10 @@ class RocketbrainWorkbench {
 			this.root.inert = previousInert; mainBlocker.remove();
 			if (!auxiliaryUnloaded) auxiliary.dispose();
 			previous?.focus?.();
-			if (!this.disposed) for (const profileId of autoConsoleIds) {
-				void this.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId }).then(
-					opened => { if (!opened) this.notifications.warn('The data source connected, but its query console did not open. Open a console from Files.'); },
-					() => this.notifications.warn('The data source connected, but its query console did not open. Open a console from Files.'));
-			}
+			if (!this.disposed) for (const profileId of consoleIds)
+				void this.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId })
+					.then(opened => { if (!opened) throw Error(); })
+					.catch(() => this.notifications.warn('Connected, but the query console did not open. Open it from Files.'));
 		};
 		const cancel = async () => {
 			if (closed || busy) return;
@@ -3386,7 +3341,7 @@ class RocketbrainWorkbench {
 					'rocketbrain.connections.dialogAction', { sessionId, action, ...details });
 				if (!result) { localError = 'The data source action did not return a result.';
 					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
-				for (const profileId of result.autoConsoleProfileIds ?? []) queuedAutoConsoles.add(profileId);
+				for (const profileId of result.autoConsoleProfileIds ?? []) consoleIds.add(profileId);
 				if ('closed' in result) { finish(); return true; }
 				state = result; localError = ''; render(); return true;
 			} catch {
