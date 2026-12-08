@@ -1,8 +1,17 @@
 {
-  "version": "0.305.21",
+  "version": "0.305.22",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "sourceDdl163Cohort": {
+    "date": "2026-12-08",
+    "status": "source-candidate-awaiting-windows-installer-and-paired-input",
+    "candidateDesktopVersion": "0.163.0",
+    "candidateExtensionVersion": "0.305.22",
+    "evidence": "docs/desktop-01630-source-candidate-20261208.md",
+    "canonicalP0PairedAccepted": 0,
+    "publishedRelease": false
+  },
   "sourceLayout162Cohort": {
     "date": "2026-12-08",
     "status": "published-development-release-selected-installed-partial",
