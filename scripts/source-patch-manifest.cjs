@@ -36,6 +36,7 @@ const tracked = [
   'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts',
   'src/vs/workbench/browser/parts/views/treeView.ts',
   'src/vs/workbench/common/editor/editorGroupModel.ts',
+  'src/vs/workbench/common/editor/textResourceEditorInput.ts',
   'src/vs/workbench/contrib/debug/browser/breakpointEditorContribution.ts',
   'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
   'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts',
