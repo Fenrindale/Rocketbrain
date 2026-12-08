@@ -66,7 +66,7 @@ $action = Field 'action'
 $kind = [string]$action.kind
 $requireHover = $kind -eq 'click' -and
     $null -ne $action.PSObject.Properties['requireHover'] -and $action.requireHover -eq $true
-if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
+if ($kind -cnotin @('none','keyChord','move','click','controlHover','controlHoverClick') -or
     [string]::IsNullOrWhiteSpace([string]$action.intent) -or
     $pidExpected -le 0 -or $hwndExpected -le 0 -or
     [string]::IsNullOrWhiteSpace($titleExpected) -or
@@ -323,10 +323,18 @@ if ($kind -ne 'none') {
             throw 'Prior Control hover evidence changed after click dispatch.'
         }
     }
-    if ($kind -eq 'controlHover') {
+    if ($kind -in @('controlHover','controlHoverClick')) {
+        $expectedControlEvents = if ($kind -eq 'controlHoverClick') { 5 } else { 3 }
         if ($input.watchdogFired -ne $false -or $input.exactTargetMaintained -ne $true -or
-            $input.controlReleased -ne $true -or
-            $inputSent -ne 3 -or $null -eq $input.hoverCapture.image -or
+            $input.controlReleased -ne $true -or $input.leftReleased -ne $true -or
+            $inputSent -ne $expectedControlEvents -or
+            $input.inputEventsExpected -ne $expectedControlEvents -or
+            $input.recoveryEventsSent -ne $input.recoveryEventsExpected -or
+            $input.foregroundPidAfter -ne $pidExpected -or
+            $kind -eq 'controlHoverClick' -and
+                ($input.controlHeldThroughClick -ne $true -or
+                 $input.clickTargetMatchedImmediatelyBefore -ne $true) -or
+            $null -eq $input.hoverCapture.image -or
             $null -eq $input.hoverCapture.craftUi -or
             $input.hoverCapture.image.width -ne $rw -or
             $input.hoverCapture.image.height -ne $rh) {

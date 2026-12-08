@@ -61,16 +61,16 @@ if (-not [string]::Equals([IO.Path]::GetFileName([IO.Path]::GetDirectoryName($fi
     throw 'Fixture path must be inside its named private fixture directory.'
 }
 $modifiers = @($action.modifiers)
-if ($kind -cnotin @('keyChord','move','click','controlHover') -or
+if ($kind -cnotin @('keyChord','move','click','controlHover','controlHoverClick') -or
     $modifiers.Count -ne @($modifiers | Select-Object -Unique).Count -or
     @($modifiers | Where-Object { $_ -cnotin @('Control','Alt','Shift') }).Count -gt 0 -or
     $kind -eq 'move' -and $modifiers.Count -gt 0 -or
-    $kind -eq 'controlHover' -and
+    $kind -in @('controlHover','controlHoverClick') -and
         ($modifiers.Count -ne 1 -or $modifiers[0] -cne 'Control')) {
     throw 'Action or modifiers are unsupported.'
 }
 $hoverMillis = 0
-if ($kind -eq 'controlHover') {
+if ($kind -in @('controlHover','controlHoverClick')) {
     if ($null -eq $action.PSObject.Properties['hoverMillis'] -or
         $action.hoverMillis -isnot [long] -and $action.hoverMillis -isnot [int]) {
         throw 'Control hover requires an integer hoverMillis.'
@@ -229,6 +229,14 @@ public static class ExactObservationInput {
         return false;
     }
     public static bool ControlDown() { return (GetAsyncKeyState(0x11) & 0x8000)!=0; }
+    public static bool LeftButtonDown() { return (GetAsyncKeyState(0x01) & 0x8000)!=0; }
+    public static bool OtherInputDownExceptControl() {
+        for (int key=1; key<=0xFE; key++)
+            if (key != 0x11 && key != 0xA2 && key != 0xA3 &&
+                key != 0x15 && key != 0x19 &&
+                (GetAsyncKeyState(key) & 0x8000) != 0) return true;
+        return false;
+    }
     public static uint ForegroundOwnerPid() {
         uint pid=0;
         var foreground=GetForegroundWindow();
@@ -287,6 +295,9 @@ public static class ExactObservationInput {
     public static int ReleaseControl() {
         return Submit(new List<Input> { KeyEvent(0x11, true) });
     }
+    public static int ReleaseLeftButton() {
+        return Submit(new List<Input> { MouseEvent(0, 0, 0x0004) });
+    }
     static Input Position(int x, int y) {
         int left=GetSystemMetrics(76), top=GetSystemMetrics(77);
         int width=GetSystemMetrics(78), height=GetSystemMetrics(79);
@@ -305,6 +316,9 @@ public static class ExactObservationInput {
         inputs.Add(MouseEvent(0, 0, 0x0004));
         Modifiers(inputs, control, alt, shift, true);
         return inputs;
+    }
+    public static List<Input> HeldControlClickPlan() {
+        return new List<Input> { MouseEvent(0, 0, 0x0002), MouseEvent(0, 0, 0x0004) };
     }
     public static List<Input> RecoveryForPrefix(IList<Input> plan, int accepted) {
         var heldKeys=new List<ushort>(); bool leftDown=false;
@@ -352,8 +366,14 @@ public static class ExactObservationInput {
             ChordPlan(0x53,true,true,false),
             ClickPlan(0,0,true,false,false,true),
             ClickPlan(0,0,true,true,true,true),
-            new List<Input> { KeyEvent(0x11,false), MouseEvent(0,0,0x8000|0x4000|0x0001) }
+            new List<Input> { KeyEvent(0x11,false), MouseEvent(0,0,0x8000|0x4000|0x0001) },
+            HeldControlClickPlan()
         };
+        var heldClick=HeldControlClickPlan();
+        if (heldClick.Count!=2 || heldClick[0].Type!=0 || heldClick[1].Type!=0 ||
+            (heldClick[0].Value.Mouse.Flags & 0x0002)==0 ||
+            (heldClick[1].Value.Mouse.Flags & 0x0004)==0)
+            throw new InvalidOperationException("Held click must contain only mouse down and up.");
         int prefixes=0, nonempty=0;
         foreach (var plan in plans) {
             for (int accepted=0; accepted<=plan.Count; accepted++) {
@@ -427,7 +447,7 @@ if ($requireHover) {
 $control = $modifiers -ccontains 'Control'
 $alt = $modifiers -ccontains 'Alt'
 $shift = $modifiers -ccontains 'Shift'
-if ($kind -eq 'controlHover') {
+if ($kind -in @('controlHover','controlHoverClick')) {
     Add-Type -AssemblyName System.Drawing
     function Exact-HoverTarget {
         return [ExactObservationInput]::ExactWindowMatches($expectedHwnd,
@@ -519,12 +539,17 @@ if ($kind -eq 'controlHover') {
         deadlineUtc=[DateTime]::UtcNow.AddSeconds(10).ToString('o') }
     $watchdog = $null
     $hoverStart = $null
+    $heldClick = $null
     $hoverImage = $null
     $hoverTree = $null
     $watchdogReport = $null
     $releaseSent = 0
     $controlAttempted = $false
     $controlReleased = $true
+    $leftReleased = $true
+    $leftRecoverySent = 0
+    $clickAttempted = $false
+    $controlHeldThroughClick = $false
     $exactMaintained = $true
     $failureReason = ''
     try {
@@ -580,10 +605,36 @@ if ($kind -eq 'controlHover') {
         }
         $hoverImage = Take-HoverPixels
         $hoverTree = Take-HoverCraftUi
+        if ($kind -eq 'controlHoverClick') {
+            if ([DateTime]::UtcNow -gt $leaseDeadlineUtc.AddSeconds(-2) -or
+                -not (Exact-HoverTarget) -or
+                -not [ExactObservationInput]::PointIs($expectedHwnd,$pointX,$pointY) -or
+                -not [ExactObservationInput]::CursorIs($pointX,$pointY) -or
+                -not [ExactObservationInput]::ControlDown() -or
+                [ExactObservationInput]::OtherInputDownExceptControl()) {
+                throw 'Exact target, idle input, Control state, or watchdog time changed before held click.'
+            }
+            $clickPlan = [ExactObservationInput]::HeldControlClickPlan()
+            $clickAttempted = $true
+            $heldClick = [ExactObservationInput]::Dispatch($clickPlan,$expectedHwnd,
+                [uint32]$expectedPid,$expectedTitle,$expectedClass,$x,$y,$width,$height)
+            $controlHeldThroughClick = [ExactObservationInput]::ControlDown()
+            if ($heldClick.Sent -ne 2 -or -not $heldClick.TargetMatchedBefore -or
+                $heldClick.ForegroundPidAfter -ne $expectedPid -or
+                $heldClick.RecoverySent -ne $heldClick.RecoveryExpected -or
+                -not $controlHeldThroughClick) {
+                throw 'Click while Control was held was incomplete.'
+            }
+        }
     } catch {
         $failureReason = $_.Exception.Message
         $exactMaintained = $false
     } finally {
+        if ($clickAttempted -and [ExactObservationInput]::LeftButtonDown()) {
+            $leftRecoverySent = [ExactObservationInput]::ReleaseLeftButton()
+            Start-Sleep -Milliseconds 20
+        }
+        $leftReleased = -not [ExactObservationInput]::LeftButtonDown()
         if ($controlAttempted -and [ExactObservationInput]::ControlDown()) {
             $releaseSent = [ExactObservationInput]::ReleaseControl()
             Start-Sleep -Milliseconds 20
@@ -608,10 +659,16 @@ if ($kind -eq 'controlHover') {
         $watchdogReport = Get-Content -Raw -Encoding UTF8 -LiteralPath $watchdogStatusFile |
             ConvertFrom-Json
     }
-    if (-not (Exact-HoverTarget)) { $exactMaintained = $false }
+    if ($kind -eq 'controlHover' -and -not (Exact-HoverTarget)) {
+        $exactMaintained = $false
+    }
     $successful = $exactMaintained -and $null -ne $hoverImage -and $null -ne $hoverTree -and
         $null -ne $hoverStart -and $hoverStart.Sent -eq 2 -and $releaseSent -eq 1 -and
-        $controlReleased -and
+        $controlReleased -and $leftReleased -and $leftRecoverySent -eq 0 -and
+        ($kind -eq 'controlHover' -or
+            ($null -ne $heldClick -and $heldClick.Sent -eq 2 -and
+                $heldClick.TargetMatchedBefore -and $controlHeldThroughClick)) -and
+        [ExactObservationInput]::ForegroundOwnerPid() -eq $expectedPid -and
         $null -ne $watchdogReport -and $watchdogReport.fired -eq $false
     if (-not $successful) {
         foreach ($name in @('hover.png','hover-craft-ui.json')) {
@@ -623,19 +680,26 @@ if ($kind -eq 'controlHover') {
         $hoverImage = $null
         $hoverTree = $null
     }
-    $sent = $(if ($null -ne $hoverStart) { [int]$hoverStart.Sent } else { 0 }) + $releaseSent
+    $sent = $(if ($null -ne $hoverStart) { [int]$hoverStart.Sent } else { 0 }) +
+        $(if ($null -ne $heldClick) { [int]$heldClick.Sent } else { 0 }) + $releaseSent
     $record = [pscustomobject]@{
         schemaVersion=1; product=$product; expectedProcessPath=$expectedPath
         expectedPid=$expectedPid; expectedProcessStartUtc=$expectedStart.ToString('o')
         fixtureId=$fixtureId; fixturePath=$fixturePath
         expectedWindowHandle=$expectedHwnd; kind=$kind; action=$action; modifiers=$modifiers
-        inputEventsSent=$sent; inputEventsExpected=3
-        recoveryEventsSent=$(if ($null -ne $hoverStart) { $hoverStart.RecoverySent } else { 0 })
-        recoveryEventsExpected=$(if ($null -ne $hoverStart) { $hoverStart.RecoveryExpected } else { 0 })
+        inputEventsSent=$sent; inputEventsExpected=$(if ($kind -eq 'controlHoverClick') { 5 } else { 3 })
+        recoveryEventsSent=$(if ($null -ne $hoverStart) { $hoverStart.RecoverySent } else { 0 }) +
+            $(if ($null -ne $heldClick) { $heldClick.RecoverySent } else { 0 }) + $leftRecoverySent
+        recoveryEventsExpected=$(if ($null -ne $hoverStart) { $hoverStart.RecoveryExpected } else { 0 }) +
+            $(if ($null -ne $heldClick) { $heldClick.RecoveryExpected } else { 0 }) +
+            $(if ($leftRecoverySent -gt 0) { 1 } else { 0 })
         targetMatchedImmediatelyBefore=$(if ($null -ne $hoverStart) { $hoverStart.TargetMatchedBefore } else { $false })
+        clickTargetMatchedImmediatelyBefore=$(if ($null -ne $heldClick) { $heldClick.TargetMatchedBefore } else { $false })
+        controlHeldThroughClick=$controlHeldThroughClick
         foregroundPidAfter=[ExactObservationInput]::ForegroundOwnerPid()
         exactTargetMaintained=$exactMaintained
         controlReleased=$controlReleased
+        leftReleased=$leftReleased
         watchdogFired=$(if ($null -ne $watchdogReport) { $watchdogReport.fired } else { $null })
         hoverCapture=[pscustomobject]@{ image=$hoverImage; craftUi=$hoverTree }
         failureReason=$failureReason
@@ -645,7 +709,7 @@ if ($kind -eq 'controlHover') {
     Save-HoverJson 'input.json' $record
     $record | ConvertTo-Json -Compress -Depth 10
     if (-not $successful) {
-        throw 'Control hover capture is unknown; inspect private input and watchdog records.'
+        throw 'Control hover or held click is unknown; inspect private input and watchdog records.'
     }
     return
 }

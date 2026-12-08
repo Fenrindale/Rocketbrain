@@ -216,6 +216,51 @@ test('Control hover pair requires screen pixels and Craft UI evidence', t => {
   assert.notEqual(item.run().status, 0);
 });
 
+test('continuous Control hover and click pair requires evidence that Control stayed held', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const action = { kind: 'controlHoverClick', intent: 'Go to declaration',
+    screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 };
+  for (const slot of item.slots) {
+    for (const name of ['hover.png', 'hover-craft-ui.json']) {
+      fs.copyFileSync(path.join(slot.hoverDir, name), path.join(slot.clickDir, name));
+    }
+    const manifest = JSON.parse(fs.readFileSync(slot.clickPath, 'utf8'));
+    const input = JSON.parse(fs.readFileSync(slot.clickInputPath, 'utf8'));
+    const hoverCapture = {
+      image: { path: 'hover.png', sha256: createHash('sha256')
+        .update(fs.readFileSync(path.join(slot.clickDir, 'hover.png'))).digest('hex') },
+      craftUi: { path: 'hover-craft-ui.json', sha256: createHash('sha256')
+        .update(fs.readFileSync(path.join(slot.clickDir, 'hover-craft-ui.json'))).digest('hex') }
+    };
+    Object.assign(input, { kind: action.kind, action, hoverCapture,
+      watchdogFired: false, exactTargetMaintained: true, controlReleased: true,
+      leftReleased: true, controlHeldThroughClick: true,
+      clickTargetMatchedImmediatelyBefore: true,
+      completedAtUtc: new Date().toISOString() });
+    delete input.priorHoverEvidence;
+    fs.writeFileSync(slot.clickInputPath, JSON.stringify(input));
+    Object.assign(manifest, { action, hoverCapture, recordedAtUtc: new Date().toISOString(),
+      inputLogSha256: createHash('sha256').update(fs.readFileSync(slot.clickInputPath)).digest('hex') });
+    delete manifest.priorHoverEvidence;
+    fs.writeFileSync(slot.clickPath, JSON.stringify(manifest));
+  }
+  const complete = item.run();
+  assert.equal(complete.status, 0, complete.stderr);
+  fs.rmSync(path.join(item.folder, 'linked-pair.json'));
+  const slot = item.slots[1];
+  const input = JSON.parse(fs.readFileSync(slot.clickInputPath, 'utf8'));
+  input.controlHeldThroughClick = false;
+  fs.writeFileSync(slot.clickInputPath, JSON.stringify(input));
+  const manifest = JSON.parse(fs.readFileSync(slot.clickPath, 'utf8'));
+  manifest.inputLogSha256 = createHash('sha256')
+    .update(fs.readFileSync(slot.clickInputPath)).digest('hex');
+  fs.writeFileSync(slot.clickPath, JSON.stringify(manifest));
+  const incomplete = item.run();
+  assert.notEqual(incomplete.status, 0);
+  assert.match(incomplete.stderr, /Continuous Control hold/);
+});
+
 test('Ctrl+click pair requires a sealed, recent Control hover link on both sides', t => {
   const item = linkedFixture();
   t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));

@@ -45,8 +45,8 @@ test('exact target request validates and Win32 interop compiles without input', 
   const recovery = run(input, '-SelfTestRecovery');
   assert.equal(recovery.status, 0, recovery.stderr);
   const [plans, prefixes, nonempty] = JSON.parse(recovery.stdout).recoverySelfTest.split(':').map(Number);
-  assert.equal(plans, 4);
-  assert.equal(prefixes, 24);
+  assert.equal(plans, 5);
+  assert.equal(prefixes, 27);
   assert.ok(nonempty > 0);
   assert.equal(JSON.parse(recovery.stdout).noTargetRefused, true);
 });
@@ -91,6 +91,23 @@ test('Control hover accepts only a bounded Control hold and never runs in valida
   invalid.action.hoverMillis = 5000;
   assert.notEqual(run(invalid, '-ValidateOnly').status, 0);
   const noTarget = run(hover, '-AllowInput');
+  assert.notEqual(noTarget.status, 0);
+  assert.match(noTarget.stderr, /executable is missing/);
+});
+
+test('continuous Control hover and click is bounded and compiles without input', { skip: !windows }, () => {
+  const continuous = request();
+  continuous.action = { kind: 'controlHoverClick', intent: 'open method declaration',
+    screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 };
+  assert.equal(run(continuous, '-ValidateOnly').status, 0);
+  assert.equal(run(continuous, '-CompileOnly').status, 0);
+  const noControl = structuredClone(continuous);
+  noControl.action.modifiers = [];
+  assert.notEqual(run(noControl, '-ValidateOnly').status, 0);
+  const tooLong = structuredClone(continuous);
+  tooLong.action.hoverMillis = 1001;
+  assert.notEqual(run(tooLong, '-ValidateOnly').status, 0);
+  const noTarget = run(continuous, '-AllowInput');
   assert.notEqual(noTarget.status, 0);
   assert.match(noTarget.stderr, /executable is missing/);
 });

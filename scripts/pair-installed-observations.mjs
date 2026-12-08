@@ -115,7 +115,8 @@ function load(file, channel) {
     verifyHash(data.craftUi[key], `craftUi.${key}`);
   }
   let input = null, beforeState = null;
-  if (data.action.kind === 'controlHover' &&
+  const observedHover = ['controlHover', 'controlHoverClick'].includes(data.action.kind);
+  if (observedHover &&
       data.beforeStateSha256 && data.inputLogSha256 ||
       data.action.kind === 'click' && data.action.requireHover === true) {
     verifyHash({ path: 'before-state.json', sha256: data.beforeStateSha256 }, 'beforeState');
@@ -132,14 +133,18 @@ function load(file, channel) {
     }
   }
   if (data.capture.dialog) verifyHash(data.capture.dialog, 'capture.dialog');
-  if (data.action.kind === 'controlHover') {
+  if (observedHover) {
     if (!data.hoverCapture?.image || !data.hoverCapture?.craftUi) {
       throw Error('Control hover screen and Craft UI tree are required.');
     }
     verifyHash(data.hoverCapture.image, 'hoverCapture.image');
     verifyHash(data.hoverCapture.craftUi, 'hoverCapture.craftUi');
-    if (input && (input.kind !== 'controlHover' || input.inputEventsSent !== 3 ||
-        input.inputEventsExpected !== 3 || input.watchdogFired !== false ||
+    if (data.action.kind === 'controlHoverClick' && !input) {
+      throw Error('Continuous Control hover and click requires sealed input evidence.');
+    }
+    const expectedEvents = data.action.kind === 'controlHoverClick' ? 5 : 3;
+    if (input && (input.kind !== data.action.kind || input.inputEventsSent !== expectedEvents ||
+        input.inputEventsExpected !== expectedEvents || input.watchdogFired !== false ||
         input.exactTargetMaintained !== true || input.controlReleased !== true ||
         input.foregroundPidAfter !== input.expectedPid ||
         beforeState.pid !== input.expectedPid ||
@@ -149,6 +154,13 @@ function load(file, channel) {
         !Number.isFinite(Date.parse(input.completedAtUtc)) ||
         !Number.isFinite(Date.parse(data.recordedAtUtc)))) {
       throw Error('Sealed Control hover did not finish with valid evidence.');
+    }
+    if (data.action.kind === 'controlHoverClick' &&
+        (input.leftReleased !== true || input.controlHeldThroughClick !== true ||
+         input.clickTargetMatchedImmediatelyBefore !== true ||
+         input.recoveryEventsSent !== input.recoveryEventsExpected ||
+         data.inputEventsSent !== 5 || data.inputEventsExpected !== 5)) {
+      throw Error('Continuous Control hold, hover and click were not fully observed.');
     }
   }
   if (data.action.kind === 'click' && data.action.requireHover === true) {
