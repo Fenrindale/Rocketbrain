@@ -977,6 +977,19 @@ test('Explorer source management preserves the exact saved profile selection', a
   await assert.rejects(f.actions.connectSource(f.schema), /correct Database Explorer node/);
 });
 
+test('Explorer title actions deactivate a selected source instead of only closing the generic connection', () => {
+  const title = manifest.contributes.menus['view/title'].filter(entry =>
+    entry.when?.includes('view == rocketbrain.databases') &&
+    ['rocketbrain.connections.disconnect', 'rocketbrain.connections.disconnectSelectedSource'].includes(entry.command));
+  assert.equal(title.length, 2);
+  const selected = title.find(entry => entry.command === 'rocketbrain.connections.disconnectSelectedSource');
+  const generic = title.find(entry => entry.command === 'rocketbrain.connections.disconnect');
+  assert.match(selected.when, /rocketbrain\.connections\.sourceSelected/);
+  assert.match(selected.when, /isWorkspaceTrusted/);
+  assert.match(generic.when, /!rocketbrain\.connections\.sourceSelected/);
+  assert.equal(selected.group, generic.group);
+});
+
 test('Database Explorer Delete removes only the focused saved source through its confirmation command', async () => {
   const bindings = manifest.contributes.keybindings.filter(binding => binding.key === 'delete' &&
     binding.when.includes('focusedView == rocketbrain.databases'));

@@ -2807,7 +2807,12 @@
         },
         {
           "command": "rocketbrain.connections.disconnect",
-          "when": "view == rocketbrain.databases",
+          "when": "view == rocketbrain.databases && !rocketbrain.connections.sourceSelected",
+          "group": "connection"
+        },
+        {
+          "command": "rocketbrain.connections.disconnectSelectedSource",
+          "when": "view == rocketbrain.databases && rocketbrain.connections.sourceSelected && isWorkspaceTrusted",
           "group": "connection"
         },
         { "command": "rocketbrain.schema.createTable", "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "schema@1" },
