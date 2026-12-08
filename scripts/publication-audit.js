@@ -179,6 +179,8 @@ function publicPath(name) {
       name === 'scripts/check-idea-124-source-coverage-152.mjs' ||
       name === 'scripts/build-datagrip-35-source-audit-153.mjs' ||
       name === 'scripts/audit-java-definition-package.cjs' ||
+      name === 'scripts/source-patch-manifest.cjs' ||
+      name === 'scripts/verify-source-contributions.cjs' ||
       name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
       name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||
       name === 'scripts/write-idea-official-audit-summary-20261202.mjs') return true;
