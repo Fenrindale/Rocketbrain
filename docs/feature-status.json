@@ -16,6 +16,8 @@
     "candidateDesktopVersion": "0.165.0",
     "regression": "A project-default Maven importer JDK 21 prevented the Java language client from starting in Gradle-only and plain Java projects even with a valid engine JDK 25.",
     "verification": "The normal startup path distinguishes active Maven imports, nested and mixed projects, and source-only indexing. A newly added POM and explicit reimport recheck the settings before stopping the current client.",
+    "publicGradleVerification": "With a JDK 25.0.5.1 engine and invalid Maven-only settings, the normal Java startup imported a public two-module project with Gradle 9.1.0 under project JDKs 21 and 25. Under each JDK the first and post-import definition requests reached Greeter.java line 4 in the other module. JDT reported the corresponding Java source level.",
+    "publicSourceModelVerification": "With the same JDK 25 engine, two public source projects bound to JDK 17.0.21.1 returned Greeter.java line 4, column 19 before and after model readiness. Both projects reported the selected JDK home and source, compliance and target level 17.",
     "enterprise": "A source-only model included 5 modules and 7 source roots. The first definition request returned the expected cross-root file and position.",
     "installedClickVerified": false,
     "evidence": "docs/product-parity-baseline.md"
