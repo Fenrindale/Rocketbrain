@@ -73,6 +73,11 @@ jobs:
           Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
           node scripts/source-patch-manifest.cjs --apply $source
           if ($LASTEXITCODE -ne 0) { throw 'Rocketbrain source patch failed.' }
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.0.26100.0\x64'
+          if (!(Test-Path -LiteralPath (Join-Path $sdk 'signtool.exe') -PathType Leaf)) {
+            throw 'The Windows SDK signtool.exe was not found.'
+          }
+          $env:PATH = "$sdk;$env:PATH"
           Push-Location $source
           try {
             npm run gulp -- vscode-win32-x64
