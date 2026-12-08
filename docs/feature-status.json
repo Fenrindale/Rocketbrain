@@ -1,8 +1,40 @@
 {
-  "version": "0.305.20",
+  "version": "0.305.21",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source193Cohort": {
+    "date": "2026-12-08",
+    "status": "isolated-install-verification-in-progress-partial",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.161.0",
+    "candidateExtensionVersion": "0.305.21",
+    "sourceChanges": [
+      "List account-visible MySQL and MariaDB schemas through bounded pages on the managed SQL console's pinned physical connection, and recheck visibility before changing the default schema",
+      "Open profile-scoped live table, view, column and routine DDL from managed SQL Ctrl+click when no local declaration takes precedence, with stale document and connection guards"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 placed the current introspected schema above a Non-Introspected group in the right SQL console selector. The previously observed information_schema selection changed SELECT DATABASE() and displayed a non-introspected warning. A large-schema popup and the original definition-navigation DDL screen have not been paired with this candidate.",
+    "sourceTests": "The first candidate integrated offline suite passed 4309 tests with zero failures and 331 skips. The later r2 suite had 4309 passes, two failures and 331 skips across 4642 tests; both failures passed focused reruns. Final r4 integrated offline suite passed 4313, failed 0 and skipped 331 across 4644 tests; publication audit passed 5199 files. Current MySQL tests passed 30/30, and the owned MySQL and MariaDB managed-console round-trip schema and overlapping catalog checks passed 2/2. Installed r2 Ctrl+click failed; r4 Ctrl-hover passed but the actual click is pending.",
+    "candidatePackageBuilt": true,
+    "candidatePackageSha256": "ab8220c3f8602862fe86e27aae3b5e2adbcf0892a1172ee7b059cde64bf287a6",
+    "candidateVsixSha256": "b5a6a944f3e193fe0f5bee3396df1ed867dd27301000f23c1ea84abe7d5ff34f",
+    "currentSourceInstalledGuiVerified": false,
+    "selectedInstalledGuiVerified": "An earlier isolated 0.161.0 install verified owned MariaDB 11.4.8 Test Connection, the 1400px Database mode button, fresh dedicated SQL toolbar, extra schema selection and Ctrl+Enter SELECT DATABASE(). In the r2 install Ctrl-hover underlined departments but Ctrl+click and Ctrl+B failed. The current r4 installer passed isolated installation, Workbench hash and bundled-extension checks, opened a new owned MariaDB console and displayed a Ctrl-hover link on the same departments reference. Its Ctrl+click and Ctrl+B have not been delivered yet.",
+    "installedGuiGap": "The r2 installed Ctrl+click and Ctrl+B failure was confirmed in the extension host log: definition metadata was rejected by the console busy guard. The owner of the busy state is not identified. Provider reads were shared and serialized in r3/r4. In r4 a click attempt was rejected before delivery first because the hover record path was relative and then because the pointer had moved; Ctrl+B remains untried. Both installed inputs must pass before publishing. The schema popup has no large-list search or scrolling, the Introspect schema banner action remains disabled, and non-introspected-schema plan views are not yet supported. Profile DDL tab title, header and breadcrumb placement are not yet matched to the original. Same-input DataGrip paired acceptance remains zero.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "src/db/mysql.js",
+      "src/db/sql-vscode.js",
+      "src/db/object-source-vscode.js",
+      "src/database-workbench.js",
+      "test/mysql.test.js",
+      "test/sql-vscode.test.js",
+      "test/object-source.test.js",
+      "test/managed-console-live.test.js"
+    ]
+  },
   "source192Cohort": {
     "date": "2026-12-08",
     "status": "development-release-selected-install-verified-partial",
@@ -9497,7 +9529,7 @@
     },
     {
       "id": "DG-017",
-      "desktopAssessment": { "status": "partial", "basis": "Schema selection and a source-level inline count button exist; the original count popup and installed button behavior have not been paired." },
+      "desktopAssessment": { "status": "partial", "basis": "The managed SQL selector now lists account-visible schemas in source and owned live-server tests. Large-list placement, the Introspect schema action, the original count popup and same-input installed behavior remain unpaired." },
       "product": "DataGrip",
       "category": "메타데이터·탐색",
       "feature": "introspection 대상 schema 선택",
@@ -9506,9 +9538,10 @@
       "label": "부분 구현",
       "delivery": "rocketbrain",
       "currentSource191": { "state": "two-server-live-console-selector-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "관리형 SQL 콘솔 오른쪽 선택기에서 프로필 기본 스키마와 information_schema를 전환했다. MySQL·MariaDB 물리 세션의 SELECT DATABASE() 결과와 재연결 시 기본값 복귀를 실서버 시험으로 확인했다. 임의 스키마·내성 확대·설치본 입력은 남아 있다." },
-      "scope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
+      "currentSource193": { "state": "two-server-live-visible-console-selector-partial", "evidence": "test/managed-console-live.test.js", "scope": "관리형 SQL 콘솔의 고정 물리 연결에서 계정이 볼 수 있는 스키마를 최대 5,000개까지 페이지별로 읽고, 선택 직전에 같은 연결의 가시성과 현재 세션을 재확인한다. 소유 MySQL·MariaDB 서버에서 추가 스키마 선택과 미인가 스키마 제외, SELECT DATABASE() 결과를 확인했다. 설치본의 추가 스키마 클릭과 원본의 큰 목록 팝업은 미검증이다." },
+      "scope": "현재 계정이 볼 수 있는 스키마를 카탈로그에서 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다. 별도 관리형 SQL 콘솔의 기본 스키마 선택기는 계정의 가시 스키마를 현재 세션에 적용한다.",
       "remaining": [
-        "카탈로그 스키마 선택은 최초 500개로 제한한다. 관리 SQL 콘솔의 오른쪽 기본 스키마 선택기는 현재 프로필 스키마와 information_schema만 제공한다. 임의 스키마 표시·introspection 확대와 배너의 Introspect schema 클릭 흐름은 남아 있다.",
+        "카탈로그 스키마 선택은 최초 500개와 선택 16개로 제한한다. 관리형 SQL 콘솔 선택기는 5,000개를 넘으면 부분 목록을 표시하지 않고 오류를 낸다. 큰 목록의 검색·스크롤, 콘솔 선택에서 introspection 확대와 배너의 Introspect schema 클릭 흐름은 남아 있다.",
         "0.81 소스에서 N of M 배지를 데이터 소스 이름 바로 옆의 독립 버튼으로 연결했다. 원본 배지 클릭 후 팝업과 설치본의 동일 입력 결과는 확인되지 않았다."
       ],
       "verification": {
@@ -10169,8 +10202,9 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
-      "scope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다.",
-      "remaining": [],
+      "currentSource193": { "state": "two-server-live-managed-profile-definition-partial", "evidence": "test/managed-console-live.test.js", "scope": "관리형 MySQL·MariaDB SQL 콘솔에서 로컬 선언이 없을 때 해당 프로필 서버의 테이블·뷰·컬럼·루틴 SHOW CREATE DDL로 Ctrl+클릭 정의 이동을 연결했다. 단위 시험과 소유 두 서버 시험은 통과했다. 설치본 클릭·원본 DDL 탭 구성은 아직 확인하지 않았다." },
+      "scope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다. 관리형 콘솔에서는 프로필별 서버 DDL을 우선 탐색한다.",
+      "remaining": ["관리형 프로필 DDL 화면의 탭명·헤더·breadcrumb, 설치본 Ctrl+클릭 결과와 원본의 동일 입력 흐름을 대조한다. 프로필 DDL의 Refresh와 Find Usages는 다른 서버로 잘못 라우팅하지 않도록 현재 제한한다."],
       "verification": {
         "state": "v0.80-installed-coverage",
         "scopeProvenance": {

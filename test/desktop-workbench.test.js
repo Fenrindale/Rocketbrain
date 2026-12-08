@@ -316,6 +316,18 @@ const exclusiveNativeCommands = [
   'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
 ];
 
+test('managed SQL toolbar recovers late context in one unstyled group', () => {
+  const w = createWorkbench('datagrip', false, 1, [], {
+    activeEditor: { resource: { toString: () => 'managed.sql' } }
+  });
+  const part = w.part('workbench.parts.editor'), doc = w.root.ownerDocument;
+  const group = doc.createElement('div'), row = doc.createElement('div');
+  group.className = 'editor-group-container'; row.className = 'breadcrumbs-below-tabs';
+  group.append(row); part.append(group); part.querySelectorAll = () => [row];
+  w.updateContext('rocketbrain.sqlToolbarResolveMode', 'Playground');
+  assert.equal(row.children[0].getAttribute('aria-label'), 'SQL Console');
+});
+
 test('managed SQL consoles alone replace breadcrumbs with working local controls and the observed transaction menu', async () => {
   const calls = [];
   let delayedState, releaseState;
@@ -443,6 +455,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   releaseState(observed); await flush();
   assert.equal(workbench.root.querySelector('.rb-sql-console-menu'), undefined,
     'a transaction menu requested by another console must not appear on the current editor');
+  workbench.updateContext('rocketbrain.sqlToolbarResolveMode', undefined);
   workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', false);
   assert.equal(row.children[0], breadcrumbs);
   assert.equal(row.classList.contains('rb-sql-console-host'), false);

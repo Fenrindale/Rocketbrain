@@ -121,7 +121,7 @@ function preserveNativeResult(field, next) {
   return field.type === 'VECTOR' ? field.buffer() : preserveGeometry(field, next);
 }
 function newSession(id, readOnly, database) {
-  return { id, readOnly, database, autocommit: true, inTransaction: false, transactionState: 'idle',
+  return { id, readOnly, database, schemaRevision: 0, autocommit: true, inTransaction: false, transactionState: 'idle',
     everWritable: !readOnly,
     transactionIsolation: null, transactionIsolationSelection: 'database-default',
     outcomeUnknown: false, needsReconnect: false, connected: false, connection: null, connectionId: null,
@@ -212,9 +212,9 @@ class MysqlService {
   }
   _state(session) {
     const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
-      transactionIsolationSelection, connected, connectionId, database, outcomeUnknown, needsReconnect } = session;
+      transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect } = session;
     return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
-      transactionIsolationSelection, connected, connectionId, database, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
+      transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
       ...(this._writeProtection && { writeProtection: structuredClone(this._writeProtection) }),
       ...(session.lifecycle && { lifecycle: { initializedStatements: session.lifecycle.initializedStatements,
         keepAliveChecks: session.lifecycle.keepAliveChecks, disconnectedByIdleTimeout: session.lifecycle.disconnectedByIdleTimeout } }) };
@@ -633,7 +633,14 @@ class MysqlService {
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});
     if(result.truncated||result.rows.length!==1||result.rows[0].length!==4)throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context could not be observed.');
     const [mode,version,database,connectionId]=result.rows[0];
-    if(typeof mode!=='string'||typeof version!=='string'||database!==session.database||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
+    if(database!==session.database){
+      const error=fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server changed this SQL console schema outside the schema selector. Reconnect before using the console again.');
+      session.schemaRevision++;
+      this._editor.invalidate(session.id);
+      this._lose(session,error);
+      throw error;
+    }
+    if(typeof mode!=='string'||typeof version!=='string'||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
     const sqlMode=scriptEngine.normalizeMode(mode.split(',').map(value=>value.trim().toUpperCase()).filter(Boolean));
     await this._refreshState(session);
     return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
@@ -671,26 +678,41 @@ class MysqlService {
         throw Error('Reconnect the SQL console before choosing its schema.');
       }
       const context = await this._scriptContext(session);
-      const selected = [...new Set([this._options.database, 'information_schema'])];
-      const result = await this._metadataQuery(
-        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME IN (?, ?) ORDER BY SCHEMA_NAME',
-        [this._options.database, 'information_schema']);
-      if (result.truncated || session.connectionId !== context.connectionId ||
-          session.database !== context.database || session.needsReconnect || session.outcomeUnknown) {
-        throw Error('The SQL console changed while listing schemas. Open the selector again.');
+      const available = [];
+      let after = '';
+      for (let page = 0; page < 20; page++) {
+        const result = await this._stream(session,
+          'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA' +
+            (after ? ' WHERE CAST(SCHEMA_NAME AS BINARY) > CAST(? AS BINARY)' : '') +
+            ' ORDER BY CAST(SCHEMA_NAME AS BINARY) LIMIT 251',
+          after ? parameters([after]) : [], { maxRows: 251, timeoutMs: 5000 }, false,
+          { category: 'metadata', operation: 'SELECT' });
+        if (result.truncated || session.connectionId !== context.connectionId ||
+            session.database !== context.database || session.needsReconnect || session.outcomeUnknown) {
+          throw Error('The SQL console changed while listing schemas. Open the selector again.');
+        }
+        const names = result.rows.map(row => row[0]);
+        if (names.some((name, index) => typeof name !== 'string' || !name || name.length > 64 ||
+            (index ? Buffer.compare(Buffer.from(names[index - 1]), Buffer.from(name)) >= 0 :
+              after && Buffer.compare(Buffer.from(after), Buffer.from(name)) >= 0))) {
+          throw Error('The server returned an invalid or unordered schema list. Open the selector again.');
+        }
+        available.push(...names.slice(0, 250));
+        if (names.length <= 250) break;
+        if (page === 19) throw Error('More than 5000 schemas are visible. Narrow this connection before choosing a schema.');
+        after = names[249];
       }
-      const available = result.rows.map(row => String(row[0]));
-      if (!selected.every(name => available.includes(name))) {
-        throw Error('The current and information schemas are not both visible to this database account.');
+      if (!available.includes(session.database) || !available.includes(this._options.database)) {
+        throw Error('The current or configured SQL console schema is not visible to this database account.');
       }
       return { id, connectionId: session.connectionId, database: session.database,
-        introspected: this._options.database, available: selected };
+        introspected: this._options.database, available };
     });
   }
 
   async setConsoleSchema(schema, { sessionId, expectedConnectionId, expectedDatabase, beforeChange } = {}) {
     if (typeof schema !== 'string' || schema.length < 1 || schema.length > 64 ||
-        ![this._options.database, 'information_schema'].includes(schema) ||
+        /[\u0000-\u001f\u007f]/u.test(schema) ||
         !Number.isSafeInteger(expectedConnectionId) || expectedConnectionId <= 0 ||
         typeof expectedDatabase !== 'string') {
       throw Error('Choose a reviewed schema from the current SQL console selector.');
@@ -702,8 +724,10 @@ class MysqlService {
         throw Error('The SQL console changed. Open its schema selector again.');
       }
       if (session.inTransaction) throw Error('Commit or roll back this SQL console before changing its schema.');
-      const result = await this._metadataQuery(
-        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [schema]);
+      const result = await this._stream(session,
+        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE CAST(SCHEMA_NAME AS BINARY) = CAST(? AS BINARY) LIMIT 2',
+        parameters([schema]), { maxRows: 2, timeoutMs: 5000 }, false,
+        { category: 'metadata', operation: 'SELECT' });
       if (result.truncated || result.rows.length !== 1 || result.rows[0][0] !== schema) {
         throw Error('The selected schema is no longer available to this database account.');
       }
@@ -712,6 +736,7 @@ class MysqlService {
       const changed = await this._control(session, 'USE ' + quoteIdentifier(schema));
       this._observe(session, changed);
       session.database = schema;
+      session.schemaRevision++;
       try {
         const observed = await this._scriptContext(session);
         if (observed.database !== schema || observed.connectionId !== expectedConnectionId) {
@@ -1574,6 +1599,7 @@ class MysqlService {
       session.connected = false; session.connectionId = null; session.needsReconnect = false;
       session.autocommit = true; session.inTransaction = false; session.transactionState = 'idle';
       session.database = this._options.database;
+      session.schemaRevision++;
       session.transactionIsolation = null; session.transactionIsolationSelection = 'database-default';
       // Reconnect does not prove an earlier write's outcome and replays no SQL.
       this._editor.invalidate(session.id);

@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,
   isProjectExcluded=()=>false,onProjectExclusionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
@@ -278,9 +278,21 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if (local.length) return local;
     const target = require('./sql-live-navigation').liveNavigation(
       scope.model.text, scope.offset, scope.catalog, scope.options);
-    if (!scope.isCurrent() || !target?.local) return [];
-    return [new vscode.Location(document.uri, new vscode.Range(
+    if (!scope.isCurrent()) return [];
+    if (target?.local) return [new vscode.Location(document.uri, new vscode.Range(
       document.positionAt(scope.start + target.local.start), document.positionAt(scope.start + target.local.end)))];
+    if (!target?.object || !managedObjectDefinition) return [];
+    try {
+      const destination = await managedObjectDefinition(document,
+        { ...target, sqlMode: scope.options.sqlMode },
+        () => !token?.isCancellationRequested && scope.isCurrent());
+      return scope.isCurrent() && !token?.isCancellationRequested && destination ? [destination] : [];
+    } catch (error) {
+      if (!token?.isCancellationRequested && scope.isCurrent()) {
+        output?.appendLine('Managed SQL definition unavailable: ' + error.message);
+      }
+      return [];
+    }
   }
   async function resolveObjectAtCursor(resource, { copying = false } = {}) {
     const editor = sqlEditorForAction(vscode, resource);

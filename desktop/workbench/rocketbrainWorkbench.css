@@ -578,7 +578,8 @@
 .monaco-workbench.rb-workbench .part.titlebar > .titlebar-container {
 	box-sizing: border-box;
 	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr) max-content;
+	/* Native Windows caption buttons can be outside the titlebar-right DOM flow. */
+	grid-template-columns: max-content minmax(0, 1fr) minmax(150px, max-content);
 	grid-template-rows: 42px;
 	justify-content: stretch;
 	background: var(--vscode-titleBar-activeBackground);

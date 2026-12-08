@@ -32,6 +32,14 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
       await trace(engine, 'fixture-start');
       const fixture = await start();
       await trace(engine, 'fixture-ready');
+       const auxiliarySchema = 'rocketbrain_console_aux';
+       const hiddenSchema = 'rocketbrain_console_hidden';
+       await fixture.withAdmin(async admin => {
+         await admin.query('CREATE DATABASE `rocketbrain_console_aux`');
+         await admin.query('CREATE DATABASE `rocketbrain_console_hidden`');
+         await admin.query('GRANT SELECT ON `rocketbrain_console_aux`.* TO ?@?',
+           [fixture.config.user, fixture.config.host]);
+       });
       const values = new Map();
       let first, second;
       try {
@@ -81,6 +89,19 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
           assert.deepEqual(result.result.rows, [[fixture.config.database]]);
+          document.text = 'SELECT SLEEP(1) AS wait_done;';
+          document.version++;
+          const runningQuery = shell.run('rocketbrain.runQuery');
+          for (let attempt = 0; attempt < 20 && !shell.api.sessions().find(row => row.id === opened.sessionId)?.busy; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          assert.equal(shell.api.sessions().find(row => row.id === opened.sessionId)?.busy, true);
+          const pendingCatalog = shell.api.captureProfileSqlTypeCatalog(document);
+          await runningQuery;
+          assert.equal((await pendingCatalog).catalog.database, fixture.config.database,
+            'a provider catalog read must wait for the user query instead of failing at the workbench lock');
+          document.text = 'SELECT DATABASE() AS current_schema;\n';
+          document.version++;
           assert.equal(shell.api.managedResolveMode(document), 'Playground');
           assert.deepEqual(await shell.run('rocketbrain.consoleToolbar.setResolveMode', {
             resource: address, mode: 'Script', expectedMode: 'Playground'
@@ -93,10 +114,28 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           await shell.run('rocketbrain.consoleToolbar.setResolveMode', {
             resource: address, mode: 'Playground', expectedMode: 'Script'
           });
-          const baseResolve = await shell.api.captureManagedSqlResolveCatalog(document, fixture.config.database);
-          const scriptResolve = await shell.api.captureManagedSqlResolveCatalog(document, 'information_schema');
+          const [baseResolve, duplicateBase, scriptResolve] = await Promise.all([
+            shell.api.captureProfileSqlTypeCatalog(document),
+            shell.api.captureProfileSqlTypeCatalog(document),
+            shell.api.captureManagedSqlResolveCatalog(document, 'information_schema')
+          ]);
           assert.equal(baseResolve.catalog.database, fixture.config.database);
+          assert.equal(duplicateBase.catalog.database, fixture.config.database,
+            'overlapping hover and definition catalog requests share one profile read');
           assert.equal(scriptResolve.catalog.database, 'information_schema');
+          const overlappingHover = shell.api.captureProfileSqlTypeCatalog(document);
+          const sourceReadPromise = shell.api.withManagedSqlObjectSource(document, async ({ query, assertActive }) => {
+            const { contextOf, loadSource } = require('../src/db/object-source');
+            const context = await contextOf(query);
+            assertActive();
+            return loadSource(query, context,
+              { schema: fixture.config.database, name: 'people', kind: 'table' });
+          });
+          const [hoverRead, sourceRead] = await Promise.all([overlappingHover, sourceReadPromise]);
+          assert.equal(hoverRead.catalog.database, fixture.config.database);
+          assert.equal(sourceRead.result.object.schema, fixture.config.database);
+          assert.match(sourceRead.result.source, /CREATE TABLE.*people/is);
+          assert.equal(sourceRead.sourceAlive(), true);
           assert.ok([...scriptResolve.catalog.tables, ...scriptResolve.catalog.views]
             .some(table => table.name === 'SCHEMATA'));
           const documentSource = 'USE information_schema;\nSELECT s.SCHEMA_NAME FROM SCHEMATA s;';
@@ -120,8 +159,52 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           const initialSchema = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
           assert.equal(initialSchema.database, fixture.config.database);
           assert.ok(initialSchema.available.includes('information_schema'));
+          assert.ok(initialSchema.available.includes(auxiliarySchema));
+          assert.ok(!initialSchema.available.includes(hiddenSchema),
+            'the selector must omit schemas that this profile cannot see');
+          const auxiliary = await shell.run('rocketbrain.consoleToolbar.setSchema', {
+            resource: address, observed: initialSchema, schema: auxiliarySchema
+          });
+          assert.equal(auxiliary.database, auxiliarySchema);
+          const auxiliaryResultId = await shell.run('rocketbrain.runQuery');
+          assert.deepEqual(shell.api.results().find(row => row.id === auxiliaryResultId)?.result?.rows,
+            [[auxiliarySchema]]);
+          const auxiliaryObserved = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
+          assert.equal(auxiliaryObserved.database, auxiliarySchema);
+          const backToProfile = await shell.run('rocketbrain.consoleToolbar.setSchema', {
+            resource: address, observed: auxiliaryObserved, schema: fixture.config.database
+          });
+          assert.equal(backToProfile.database, fixture.config.database);
+          assert.throws(baseResolve.assertCurrent, /bound database session changed/,
+            'returning to the same schema must not revive a catalog frame captured before the switch');
+          assert.throws(duplicateBase.assertCurrent, /bound database session changed/,
+            'the overlapping catalog frame must also remain stale after an A-B-A schema switch');
+          const [roundTripResolve, duplicateRoundTripResolve] = await Promise.all([
+            shell.api.captureProfileSqlTypeCatalog(document),
+            shell.api.captureProfileSqlTypeCatalog(document)
+          ]);
+          assert.equal(roundTripResolve.catalog.database, fixture.config.database);
+          assert.equal(duplicateRoundTripResolve.catalog.database, fixture.config.database);
+          roundTripResolve.assertCurrent();
+          duplicateRoundTripResolve.assertCurrent();
+          assert.equal(sourceRead.sourceAlive(), false,
+            'a round-trip schema switch must not revive the earlier DDL source');
+          const transactionSource = await shell.api.withManagedSqlObjectSource(document,
+            async ({ query }) => {
+              const { contextOf, loadSource } = require('../src/db/object-source');
+              return loadSource(query, await contextOf(query),
+                { schema: fixture.config.database, name: 'people', kind: 'table' });
+            });
+          assert.equal(transactionSource.sourceAlive(), true);
+          await shell.run('rocketbrain.beginTransaction', address);
+          assert.equal(transactionSource.sourceAlive(), false,
+            'an active console transaction invalidates a previously read DDL source');
+          await shell.run('rocketbrain.rollback', address);
+          assert.equal(transactionSource.sourceAlive(), false,
+            'ending a transaction cannot revive an invalidated DDL source');
+          const beforeInformation = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
           const information = await shell.run('rocketbrain.consoleToolbar.setSchema', {
-            resource: address, observed: initialSchema, schema: 'information_schema'
+            resource: address, observed: beforeInformation, schema: 'information_schema'
           });
           assert.equal(information.database, 'information_schema');
           assert.throws(baseResolve.assertCurrent, /bound database session changed/);

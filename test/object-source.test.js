@@ -124,3 +124,72 @@ test('retained routine usages require the same live definition before and after 
     assert.equal(captureCount, 2);
   } finally { app.dispose(); }
 });
+
+test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
+  const providers = new Map(), events = {};
+  const noop = () => ({ dispose() {} });
+  class Emitter {
+    listeners = new Set();
+    event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
+    fire(value) { for (const listener of this.listeners) listener(value); }
+    dispose() {}
+  }
+  const uri = (scheme, path) => ({ scheme, path, toString: () => scheme + ':' + path });
+  const vscode = {
+    EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path) },
+    Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
+    Location: class { constructor(value, range) { Object.assign(this, { uri: value, range }); } },
+    window: {}, commands: { registerCommand: noop }, languages: { registerReferenceProvider: noop },
+    workspace: { isTrusted: true, onDidCloseTextDocument: noop,
+      registerTextDocumentContentProvider(scheme, provider) { providers.set(scheme, provider); return noop(); },
+      async openTextDocument(target) {
+        const source = providers.get(target.scheme).provideTextDocumentContent(target);
+        return { uri: target, getText: () => source, positionAt(offset) {
+          const lines = source.slice(0, offset).split('\n');
+          return { line: lines.length - 1, character: lines.at(-1).length };
+        } };
+      } }
+  };
+  events.database = new Emitter(); events.profiles = new Emitter(); events.mode = new Emitter();
+  const alive = { first: true, second: true }, sources = {
+    first: 'CREATE TABLE `app`.`people` (`id` bigint)',
+    second: 'CREATE TABLE `app`.`people` (`id` int)'
+  };
+  let globalReads = 0;
+  const database = {
+    onDidChangeDatabase: events.database.event,
+    onDidChangeProfileSessions: events.profiles.event,
+    onDidChangeManagedSqlSource: events.mode.event,
+    withDatabaseAdmin: async () => { globalReads++; throw Error('The active database must not be used.'); },
+    async withManagedSqlObjectSource(document, action) {
+      const key = document.key, source = sources[key];
+      const query = async sql => {
+        if (sql.startsWith('SELECT VERSION()')) return { rows: [['8.4.13', 'app']] };
+        if (sql.startsWith('SELECT TABLE_NAME')) return { rows: [['people']] };
+        assert.match(sql, /^SHOW CREATE TABLE /);
+        return { rows: [['people', source]], columns: ['Table', 'Create Table'] };
+      };
+      return { result: await action({ query, assertActive() { assert(alive[key]); } }),
+        sourceKey: 'profile:' + key, sourceAlive: () => alive[key] };
+    }
+  };
+  const app = registerObjectSources(vscode, { database });
+  const object = { schema: 'app', name: 'people', kind: 'table' };
+  try {
+    const first = await app.definitionForManagedConsole({ key: 'first' }, { object });
+    const second = await app.definitionForManagedConsole({ key: 'second' }, { object });
+    assert.notEqual(first.uri.toString(), second.uri.toString());
+    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), sources.first);
+    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), sources.second);
+    assert.equal(globalReads, 0);
+    events.database.fire({ mysql: false, epoch: 2 });
+    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), sources.first);
+    alive.first = false;
+    events.profiles.fire();
+    assert.match(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), /no longer available/);
+    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), sources.second);
+    alive.second = false;
+    events.mode.fire();
+    assert.match(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), /no longer available/);
+  } finally { app.dispose(); }
+});

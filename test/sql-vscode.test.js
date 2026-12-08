@@ -291,6 +291,72 @@ test('managed console Playground and Script resolve the same object from their r
   } finally { h.api.dispose(); }
 });
 
+test('managed SQL definition opens the physical object on the selected profile schema and discards a changed mode', async () => {
+  const source = 'USE information_schema;\nSELECT p.id FROM people p;';
+  const app = { ...catalog, semanticContextObserved: true, serverVersion: '8.4.13',
+    tables: catalog.tables.map(table => ({ ...table, kind: 'table' })) };
+  const information = { ...app, database: 'information_schema' };
+  const calls = [];
+  let mode = 'Playground', release;
+  const h = host(source, undefined, {
+    isProfileConsole: () => true, isManagedSql: () => true, managedResolveMode: () => mode,
+    async captureProfileSqlTypeCatalog() { return { catalog: app, assertCurrent() {} }; },
+    async captureManagedSqlResolveCatalog(_document, schema) {
+      assert.equal(schema, 'information_schema');
+      return { catalog: information, assertCurrent() {} };
+    },
+    async managedObjectDefinition(document, target, assertCurrent) {
+      assert.equal(document, h.doc);
+      assertCurrent();
+      calls.push(target);
+      if (release) await new Promise(resolve => { release = resolve; });
+      return { uri: 'rocketbrain-object-source:' + target.object.schema };
+    }
+  });
+  try {
+    const position = h.doc.positionAt(source.lastIndexOf('people') + 2);
+    const define = () => h.providers.definition.provideDefinition(h.doc, position, {});
+    assert.deepEqual(await define(), [{ uri: 'rocketbrain-object-source:app' }]);
+    assert.deepEqual(calls[0].object, { schema: 'app', kind: 'table', name: 'people' });
+    mode = 'Script';
+    assert.deepEqual(await define(), [{ uri: 'rocketbrain-object-source:information_schema' }]);
+    assert.deepEqual(calls[1].object, { schema: 'information_schema', kind: 'table', name: 'people' });
+    release = true;
+    const pending = define();
+    for (let i = 0; i < 5 && release === true; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(typeof release, 'function');
+    mode = 'Playground';
+    release();
+    assert.deepEqual(await pending, []);
+  } finally { h.api.dispose(); }
+});
+
+test('overlapping managed SQL hover and definition resolve one physical table after its catalog arrives', async () => {
+  const source = 'SELECT d.name FROM departments d;';
+  const observed = { ...catalog, semanticContextObserved: true, serverVersion: '8.4.13',
+    tables: [{ name: 'departments', kind: 'table', columns: [{ name: 'name', type: 'varchar(80)', nullable: false }] }] };
+  let release, captures = 0;
+  const gate = new Promise(resolve => { release = resolve; });
+  const h = host(source, undefined, {
+    isProfileConsole: () => true, isManagedSql: () => true, managedResolveMode: () => 'Playground',
+    async captureProfileSqlTypeCatalog() { captures++; await gate; return { catalog: observed, assertCurrent() {} }; },
+    async managedObjectDefinition(_document, target, assertCurrent) {
+      assert.equal(assertCurrent(), true);
+      assert.deepEqual(target.object, { schema: 'app', kind: 'table', name: 'departments' });
+      return { uri: 'rocketbrain-object-source:departments' };
+    }
+  });
+  try {
+    const position = h.doc.positionAt(source.indexOf('departments') + 2);
+    const hover = h.providers.hover.provideHover(h.doc, position);
+    const definition = h.providers.definition.provideDefinition(h.doc, position, {});
+    assert.equal(captures, 2);
+    release();
+    assert.match((await hover).contents[0].value, /app\.departments/u);
+    assert.deepEqual(await definition, [{ uri: 'rocketbrain-object-source:departments' }]);
+  } finally { h.api.dispose(); }
+});
+
 test('SQL statement context changes do not produce false errors from stale catalog metadata',()=>{
   const h=host('ALTER TABLE people ADD extra_column int;\nSELECT p.extra_column FROM people p;');
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(report.contextMayChange,true);assert.equal(report.state,'unknown');assert.equal(h.diagnostics().filter(d=>d.severity===0).length,0);}finally{h.api.dispose();}

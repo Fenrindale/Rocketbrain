@@ -72,6 +72,7 @@ async function until(predicate) {
 }
 
 test('a pinned console changes only its reviewed schema and reconnect restores the configured database', async () => {
+  const visibleSchemas = new Set([config.database, 'information_schema', 'analytics']);
   const behavior = {
     resolve(sql, values, connection) {
       if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
@@ -79,8 +80,12 @@ test('a pinned console changes only its reviewed schema and reconnect restores t
           rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
       }
       if (sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
-        return { columns: ['SCHEMA_NAME'], rows: [config.database, 'information_schema']
-          .filter(name => values.includes(name)).map(name => [name]) };
+        const ordered = [...visibleSchemas].sort((left, right) =>
+          Buffer.compare(Buffer.from(left), Buffer.from(right)));
+        return { columns: ['SCHEMA_NAME'], rows: ordered
+          .filter(name => sql.includes(' ORDER BY ') ? !values?.length ||
+            Buffer.compare(Buffer.from(name), Buffer.from(values[0])) > 0 : values?.[0] === name)
+          .slice(0, sql.includes(' ORDER BY ') ? 251 : 2).map(name => [name]) };
       }
       if (sql === 'SELECT DATABASE()') {
         return { columns: ['DATABASE()'], rows: [[connection.database ?? config.database]] };
@@ -96,10 +101,10 @@ test('a pinned console changes only its reviewed schema and reconnect restores t
     await service.openSession('schema-console');
     const initial = await service.inspectConsoleSchemas('schema-console');
     assert.equal(initial.database, config.database);
-    assert.deepEqual(initial.available, [config.database, 'information_schema']);
+    assert.deepEqual(initial.available, ['analytics', config.database, 'information_schema']);
     await assert.rejects(service.setConsoleSchema('unknown', {
       sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
-      expectedDatabase: initial.database }), /reviewed schema/);
+      expectedDatabase: initial.database }), /no longer available/);
     await service.begin({ sessionId: 'schema-console' });
     await assert.rejects(service.setConsoleSchema('information_schema', {
       sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
@@ -121,15 +126,96 @@ test('a pinned console changes only its reviewed schema and reconnect restores t
     assert.equal(restored.database, config.database);
     assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
       [[config.database]]);
-    const resetBeforeReconnect = await service.inspectConsoleSchemas('schema-console');
-    await service.setConsoleSchema('information_schema', {
-      sessionId: 'schema-console', expectedConnectionId: resetBeforeReconnect.connectionId,
-      expectedDatabase: resetBeforeReconnect.database });
+    const auxiliary = await service.inspectConsoleSchemas('schema-console');
+    const auxiliaryState = await service.setConsoleSchema('analytics', {
+      sessionId: 'schema-console', expectedConnectionId: auxiliary.connectionId,
+      expectedDatabase: auxiliary.database });
+    assert.equal(auxiliaryState.database, 'analytics');
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [['analytics']]);
+    visibleSchemas.delete('information_schema');
+    const staleVisibility = await service.inspectConsoleSchemas('schema-console');
+    assert.ok(!staleVisibility.available.includes('information_schema'));
+    await assert.rejects(service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: staleVisibility.connectionId,
+      expectedDatabase: staleVisibility.database }), /no longer available/);
+    assert.equal(service.getSessionState('schema-console').database, 'analytics');
     const reopened = await service.reconnect('schema-console');
     assert.equal(reopened.database, config.database);
     assert.notEqual(reopened.connectionId, initial.connectionId);
     assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
       [[config.database]]);
+  });
+});
+
+test('the SQL console selector pages visible schemas on its pinned connection', async () => {
+  const names = [config.database, ...Array.from({ length: 260 }, (_, index) =>
+    'rb_schema_' + String(index).padStart(3, '0'))].sort((left, right) =>
+    Buffer.compare(Buffer.from(left), Buffer.from(right)));
+  const server = fakeServer([{ resolve(sql, values, connection) {
+    if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+    }
+    if (sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+      const matching = sql.includes(' ORDER BY ')
+        ? names.filter(name => !values?.length ||
+          Buffer.compare(Buffer.from(name), Buffer.from(values[0])) > 0).slice(0, 251)
+        : names.filter(name => name === values?.[0]).slice(0, 2);
+      return { columns: ['SCHEMA_NAME'], rows: matching.map(name => [name]) };
+    }
+    return {};
+  }, controlError(sql, connection) {
+    if (sql.startsWith('USE ')) connection.database = sql.slice(5, -1).replaceAll('``', '`');
+  } }]);
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const observed = await service.inspectConsoleSchemas('schema-console');
+    assert.deepEqual(observed.available, names);
+    assert.equal(server.connections.length, 1, 'schema names must be read on the pinned console connection');
+    assert.equal(server.connections[0].calls.filter(call =>
+      call.sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA') &&
+      call.sql.includes(' ORDER BY ')).length, 2);
+    await assert.rejects(service.setConsoleSchema(names.at(-1), {
+      sessionId: 'schema-console', expectedConnectionId: observed.connectionId,
+      expectedDatabase: observed.database, beforeChange() { throw Error('stale menu'); }
+    }), /stale menu/);
+    assert.ok(!server.connections[0].calls.some(call => call.sql.startsWith('USE ')));
+    const changed = await service.setConsoleSchema(names.at(-1), {
+      sessionId: 'schema-console', expectedConnectionId: observed.connectionId,
+      expectedDatabase: observed.database
+    });
+    assert.equal(changed.database, names.at(-1));
+  });
+});
+
+test('an untracked server schema change closes the console and invalidates its schema revision', async () => {
+  const server = fakeServer(Array(2).fill({ resolve(sql, _values, connection) {
+    if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+      return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+        rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+    }
+    return {};
+  } }));
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const before = service.getSessionState('schema-console');
+    await service.query('SELECT 1', { sessionId: 'schema-console' });
+    // Model a user statement that changed DATABASE() outside the reviewed selector.
+    server.connections[0].database = 'other_schema';
+    await assert.rejects(service.observeSqlReferenceContext('schema-console'),
+      /schema outside the schema selector.*Reconnect/);
+    const after = service.getSessionState('schema-console');
+    assert.equal(after.connected, false);
+    assert.equal(after.needsReconnect, true);
+    assert.equal(after.connectionId, null);
+    assert.ok(after.schemaRevision > before.schemaRevision);
+    assert.equal(server.connections[0].destroyed, true);
+    await assert.rejects(service.query('SELECT 2', { sessionId: 'schema-console' }), /Reconnect/);
+    const restored = await service.reconnect('schema-console');
+    assert.equal(restored.connected, true);
+    assert.equal(restored.database, config.database);
+    assert.ok(restored.schemaRevision > after.schemaRevision);
   });
 });
 

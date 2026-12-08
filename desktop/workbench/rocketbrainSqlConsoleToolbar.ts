@@ -56,6 +56,18 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const invoke = (id: string) => {
 		void options.execute(id, options.activeResource()).catch(options.error);
 	};
+	const managedActive = () => options.mode() === 'database' &&
+		(options.context('rocketbrain.dbFiles.managedConsoleActive') === true ||
+			['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode'))));
+	const activeBreadcrumbRow = (): HTMLElement | undefined => {
+		const activeGroup = root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') ??
+			options.editorPart?.querySelector<HTMLElement>('.editor-group-container.active');
+		const activeRow = activeGroup?.querySelector<HTMLElement>('.breadcrumbs-below-tabs');
+		if (activeRow) return activeRow;
+		// A single editor group remains the destination even while focus is in a tool window.
+		const rows = options.editorPart?.querySelectorAll<HTMLElement>('.editor-group-container .breadcrumbs-below-tabs');
+		return rows?.length === 1 ? rows[0] : undefined;
+	};
 	const discard = () => {
 		closeMenu?.();
 		closeParametersDialog?.();
@@ -67,9 +79,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			resolveButton = schemaButton = undefined;
 	};
 	const refresh = () => {
-		const managed = options.mode() === 'database' && options.context('rocketbrain.dbFiles.managedConsoleActive') === true;
-		const activeGroup = managed ? root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') : undefined;
-		const row = activeGroup?.querySelector<HTMLElement>('.breadcrumbs-below-tabs');
+		const row = managedActive() ? activeBreadcrumbRow() : undefined;
 		const globalExecute = options.globalExecute();
 		if (globalExecute) globalExecute.hidden = Boolean(row);
 		if (host !== row) discard();
@@ -230,7 +240,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (!resourceKey || opener.disabled) return;
 		const observed = await options.execute<SqlConsoleSchemaState>('rocketbrain.consoleToolbar.schemaState', resource);
 		if (!observed || schemaButton !== opener || options.activeResource()?.toString() !== resourceKey ||
-			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+			!managedActive()) return;
 		const menu = element('div', 'rb-sql-console-menu rb-sql-console-schema-menu');
 		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Current schema');
 		positionMenu(opener, menu, 188, true);
@@ -275,8 +285,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeMenu = close; entries[0]?.focus();
 	};
 	const showParameters = async (request?: SqlConsoleParameterRequest): Promise<boolean> => {
-		if (closeParametersDialog || options.mode() !== 'database' ||
-			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true ||
+		if (closeParametersDialog || !managedActive() ||
 			options.context('isWorkspaceTrusted') !== true) return false;
 		closeMenu?.();
 		const resource = request && 'resource' in request ? request.resource : request ?? options.activeResource();
@@ -285,8 +294,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (!resourceKey) return false;
 		const review = await options.execute<SqlConsoleParameterReview | null>('rocketbrain.sql.inspectParameters', request ?? resource);
 		if (!review?.reviewId || !review.rows.length) return false;
-		if (options.activeResource()?.toString() !== resourceKey ||
-			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) {
+		if (options.activeResource()?.toString() !== resourceKey || !managedActive()) {
 			await options.execute('rocketbrain.sql.cancelParameters', { reviewId: review.reviewId });
 			return false;
 		}
@@ -311,8 +319,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			await cancelReview();
 			throw error;
 		}
-		if (cancelledWhileOpening || options.activeResource()?.toString() !== resourceKey ||
-			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) {
+		if (cancelledWhileOpening || options.activeResource()?.toString() !== resourceKey || !managedActive()) {
 			auxiliary.dispose();
 			if (closeParametersDialog === cancelOpening) closeParametersDialog = undefined;
 			await cancelReview();
@@ -443,7 +450,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const openExplainMenu = (opener: HTMLButtonElement): void => {
 		closeMenu?.();
-		if (opener.disabled || options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+		if (opener.disabled || !managedActive()) return;
 		const resource = options.activeResource();
 		const resourceKey = resource?.toString();
 		if (!resourceKey) return;
@@ -471,8 +478,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			if (reason) button.title = reason;
 			button.addEventListener('click', () => {
 				close();
-				if (!enabled || options.activeResource()?.toString() !== resourceKey ||
-					options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+				if (!enabled || options.activeResource()?.toString() !== resourceKey || !managedActive()) return;
 				void options.execute(command, resource).catch(options.error);
 			});
 			menu.append(button);
@@ -497,7 +503,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			outcomeUnknown: boolean; needsReconnect: boolean;
 		}>('rocketbrain.consoleToolbar.transactionState', resource);
 		if (!observed || transactionButton !== opener || options.activeResource()?.toString() !== resourceKey ||
-			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+			!managedActive()) return;
 		const menu = element('div', 'rb-sql-console-menu');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', 'Transaction settings');

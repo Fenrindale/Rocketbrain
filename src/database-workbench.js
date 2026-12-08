@@ -71,6 +71,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     Boolean(fileProfiles.get(document?.uri));
   const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
   const managedResolveModes = new Map();
+  const managedSqlSourceEvents = new vscode.EventEmitter();
+  context.subscriptions.push(managedSqlSourceEvents);
   const managedResolveMode = document => isManagedConsole(document)
     ? managedResolveModes.get(document.uri.toString()) || 'Playground' : undefined;
   const parameterReviews = new Map(), parameterValues = new Map();
@@ -955,14 +957,51 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
     });
   }
+  const pendingProfileCatalogReads = new Map(), profileCatalogReadTails = new Map();
+  function sharedProfileCatalogRead(sessionId, key, read) {
+    const existing = pendingProfileCatalogReads.get(key);
+    if (existing) return existing;
+    const previous = profileCatalogReadTails.get(sessionId);
+    const pending = (async () => {
+      if (previous) await previous.catch(() => {});
+      return read();
+    })();
+    pendingProfileCatalogReads.set(key, pending);
+    profileCatalogReadTails.set(sessionId, pending);
+    void pending.finally(() => {
+      if (pendingProfileCatalogReads.get(key) === pending) pendingProfileCatalogReads.delete(key);
+      if (profileCatalogReadTails.get(sessionId) === pending) profileCatalogReadTails.delete(sessionId);
+    }).catch(() => {});
+    return pending;
+  }
   async function captureProfileSqlCatalog(document, { typeCompletion = false, requestedSchema } = {}) {
     const origin = captureSqlConsoleOrigin(document), binding = existingBinding(document);
     if (!origin?.sessionId || !binding || currentDocument() !== document) return;
     const selection = { sessionId: origin.sessionId, profileId: origin.profileId };
     const record = requireProfileSession(selection);
-    const captured = typeCompletion
-      ? await withSession(selection.sessionId, id => record.db.captureSqlTypeCompletionCatalog(id, requestedSchema))
-      : await inspectProfileSessionCatalog(selection, { observeReference: true });
+    const documentVersion = document.version, resolveMode = managedResolveMode(document);
+    const assertSelection = () => {
+      origin.assertCurrent();
+      if (document.isClosed || document.version !== documentVersion || currentDocument() !== document ||
+          managedResolveMode(document) !== resolveMode) {
+        throw Error('The SQL document or resolve mode changed. Resolve the symbol again.');
+      }
+    };
+    assertSelection();
+    const session = record.db.getSessionState(selection.sessionId);
+    const schemaRevision = session.schemaRevision;
+    const key = JSON.stringify([selection.sessionId, record.epoch, session.connectionId, schemaRevision,
+      document.uri.toString(), origin.schema, typeCompletion ? 'types' : 'references', requestedSchema ?? null]);
+    const captured = await sharedProfileCatalogRead(selection.sessionId, key, () => {
+      assertSelection();
+      if (requireProfileSession(selection) !== record || existingBinding(document) !== binding) {
+        throw Error('The SQL console changed while reading its catalog. Resolve the symbol again.');
+      }
+      return typeCompletion
+        ? record.db.captureSqlTypeCompletionCatalog(selection.sessionId, requestedSchema)
+        : inspectProfileSessionCatalog(selection, { observeReference: true });
+    });
+    assertSelection();
     const { catalog, referenceContext } = captured;
     if (!catalog.semanticContextObserved || !referenceContext ||
         catalog.database !== (requestedSchema ?? referenceContext.database) || catalog.dialect !== referenceContext.dialect ||
@@ -973,6 +1012,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const session = record.db.getSessionState(selection.sessionId);
       if (currentDocument() !== document || document.isClosed || requireProfileSession(selection) !== record ||
           !session.connected || session.connectionId !== referenceContext.connectionId || session.database !== referenceContext.database ||
+          session.schemaRevision !== schemaRevision ||
           session.needsReconnect || session.outcomeUnknown || session.inTransaction || session.busy ||
           state.running.has(selection.sessionId)) {
         throw Error(typeCompletion ? 'The bound database session changed. Open completion again.' :
@@ -990,6 +1030,67 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     return { ...frame, revalidate: () => guardedRead(() => captured.revalidate()),
       routineArgumentTypes: target => guardedRead(() => captured.routineArgumentTypes(target)) };
+  }
+  async function withManagedSqlObjectSource(document, action, assertSelection = () => {}) {
+    if (!isManagedConsole(document) || currentDocument() !== document || typeof action !== 'function') {
+      throw Error('Open a managed SQL console on its database profile before navigating to an object definition.');
+    }
+    const origin = captureSqlConsoleOrigin(document), binding = existingBinding(document);
+    if (!origin?.sessionId || !binding) throw Error('The managed SQL console is not bound to a database session.');
+    const sessionId = origin.sessionId;
+    const record = requireProfileSession({ sessionId, profileId: origin.profileId });
+    const observed = record.db.getSessionState(sessionId);
+    if (!observed.connected || !observed.connectionId || observed.needsReconnect || observed.outcomeUnknown ||
+        observed.inTransaction || state.connecting.has(sessionId)) {
+      throw Error('Finish or reconnect the managed SQL console before reading its object definition.');
+    }
+    const connectionId = observed.connectionId, schemaRevision = observed.schemaRevision;
+    const documentVersion = document.version, resolveMode = managedResolveMode(document);
+    let metadataConnection = record.db._metadataSession?.connection;
+    let sourceInvalidated = false;
+    const sourceAlive = () => {
+      if (sourceInvalidated) return false;
+      try {
+        if (!vscode.workspace.isTrusted || state.disposed || state.switching || profileSessions.get(sessionId) !== record) {
+          sourceInvalidated = true;
+          return false;
+        }
+        const current = record.db.getSessionState(sessionId);
+        const valid = current.connected && current.connectionId === connectionId &&
+          current.database === observed.database && current.schemaRevision === schemaRevision &&
+          !current.needsReconnect && !current.outcomeUnknown && !current.inTransaction &&
+          !state.connecting.has(sessionId) &&
+          existingBinding(document) === binding && document.version === documentVersion &&
+          managedResolveMode(document) === resolveMode && record.db._metadataSession?.connection === metadataConnection;
+        if (!valid) sourceInvalidated = true;
+        return valid;
+      } catch { sourceInvalidated = true; return false; }
+    };
+    const assertActive = () => {
+      assertSelection();
+      origin.assertCurrent();
+      if (currentDocument() !== document || document.isClosed || existingBinding(document) !== binding || !sourceAlive()) {
+        throw Error('The managed SQL editor or its database profile changed. Resolve the definition again.');
+      }
+    };
+    assertActive();
+    const query = async (sql, values) => {
+      assertActive();
+      const result = await record.db._metadataQuery(sql, values);
+      const connected = record.db._metadataSession?.connection;
+      if (metadataConnection && metadataConnection !== connected) {
+        throw Error('The profile metadata connection changed. Resolve the definition again.');
+      }
+      metadataConnection = connected;
+      assertActive();
+      return result;
+    };
+    const result = await sharedProfileCatalogRead(sessionId, `object-source:${randomUUID()}`, () => {
+      assertActive();
+      return action({ query, assertActive });
+    });
+    assertActive();
+    return { result, sourceKey: `profile:${record.epoch}:${sessionId}:${connectionId}`, sourceAlive };
   }
   async function closeProfileSession(selection, confirm) {
     const record = requireProfileSession(selection);
@@ -2421,12 +2522,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
     captureManagedSqlResolveCatalog: (document, schema) => isManagedConsole(document)
       ? captureProfileSqlCatalog(document, { typeCompletion: true, requestedSchema: schema }) : undefined,
+    withManagedSqlObjectSource,
     isManagedSql: isManagedConsole,
     managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     captureExplainTarget,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,
+    onDidChangeManagedSqlSource: managedSqlSourceEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
     schema: () => structuredClone(state.schema),
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
@@ -3054,6 +3157,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const key = document.uri.toString();
     managedResolveModes.set(key, mode);
     while (managedResolveModes.size > 48) managedResolveModes.delete(managedResolveModes.keys().next().value);
+    managedSqlSourceEvents.fire(document.uri);
     updateStatus();
     return { mode };
   });
