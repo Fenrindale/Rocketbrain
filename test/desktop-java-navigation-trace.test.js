@@ -16,6 +16,32 @@ const root = 'D:/Rocketbrain-CodeOSS/v143-source/src/vs/editor/contrib/gotoSymbo
 const bundlePath = 'D:/Rocketbrain-CodeOSS/codium/resources/app/out/vs/workbench/workbench.desktop.main.js';
 const pinnedInputsPresent = fs.existsSync(path.join(root, 'goToCommands.ts')) && fs.existsSync(bundlePath);
 
+test('Java definition result trace runs after referenceCount is initialized', () => {
+  const upstream = [
+    'const promise = raceCancellation(this._getLocationModel(languageFeaturesService, anchor.model, anchor.position, cts.token), cts.token)',
+    'if (!references || cts.token.isCancellationRequested) {\n\t\t\t\treturn;',
+    'const referenceCount = references.references.length;',
+    'notificationService.error(err);',
+    'const targetEditor = await editorService.openCodeEditor({',
+    'if (!targetEditor) {'
+  ].join('\n');
+  const patched = patchJavaNavigationActionTrace(upstream, false, 'command');
+  const declaration = patched.indexOf('const referenceCount = references.references.length;');
+  const trace = patched.indexOf('referenceCount === 0');
+  assert.ok(declaration >= 0 && trace > declaration,
+    'the renderer must not read referenceCount in its temporal dead zone');
+  const section = patched.slice(declaration, patched.indexOf('\n', trace));
+  const phases = [];
+  const invoke = vm.runInNewContext(transformSync(
+    `(function(references, model) { ${section} return referenceCount; })`,
+    { loader: 'ts', target: 'es2022' }).code,
+    { __rocketbrainRecordJavaNavigation: phase => phases.push(phase) });
+  const java = { getLanguageId: () => 'java' };
+  assert.equal(invoke({ references: [{}] }, java), 1);
+  assert.equal(invoke({ references: [] }, java), 0);
+  assert.deepEqual(phases, ['definition-results', 'definition-empty']);
+});
+
 test('pinned source and compiled navigation hooks accept the same upstream inputs',
   { skip: pinnedInputsPresent ? false : 'Pinned Code OSS inputs are not installed on this runner' }, () => {
   const action = fs.readFileSync(path.join(root, 'goToCommands.ts'), 'utf8').replaceAll('\r\n', '\n');

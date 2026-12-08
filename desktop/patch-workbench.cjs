@@ -90,6 +90,12 @@ function insertBefore(text, anchor, inserted) {
   if (offset < 0 || text.lastIndexOf(anchor) !== offset) throw new Error('The expected workbench insertion point was not unique.');
   return text.slice(0, offset) + inserted + text.slice(offset);
 }
+function insertAfter(text, anchor, inserted) {
+  const offset = text.indexOf(anchor);
+  if (offset < 0 || text.lastIndexOf(anchor) !== offset) throw new Error('The expected workbench insertion point was not unique.');
+  const end = offset + anchor.length;
+  return text.slice(0, end) + inserted + text.slice(end);
+}
 
 function replaceOriginal(text, original, replacement) {
   const updated = insertBefore(text, original, replacement);
@@ -270,8 +276,8 @@ function patchJavaNavigationActionTrace(source, compiled = false, kind = 'defini
     `if (model.getLanguageId() === 'java') { ${record('definition-command')}; }\n\t\tconst promise = raceCancellation(this._getLocationModel(languageFeaturesService, anchor.model, anchor.position, cts.token), cts.token)`);
   source = replaceOriginal(source, 'if (!references || cts.token.isCancellationRequested) {\n\t\t\t\treturn;',
     `if (!references || cts.token.isCancellationRequested) {\n\t\t\t\tif (model.getLanguageId() === 'java') { ${record('definition-cancelled')}; }\n\t\t\t\treturn;`);
-  source = replaceOriginal(source, 'const referenceCount = references.references.length;',
-    `const referenceCount = references.references.length;\n\t\t\tif (model.getLanguageId() === 'java') { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(referenceCount === 0 ? 'definition-empty' : 'definition-results'); }`);
+  source = insertAfter(source, 'const referenceCount = references.references.length;',
+    `\n\t\t\tif (model.getLanguageId() === 'java') { (globalThis as typeof globalThis & { __rocketbrainRecordJavaNavigation?: (phase: string) => void }).__rocketbrainRecordJavaNavigation?.(referenceCount === 0 ? 'definition-empty' : 'definition-results'); }`);
   source = replaceOriginal(source, 'notificationService.error(err);',
     `if (model.getLanguageId() === 'java') { ${record('definition-error')}; }\n\t\tnotificationService.error(err);`);
   source = replaceOriginal(source, 'const targetEditor = await editorService.openCodeEditor({',
