@@ -16,6 +16,8 @@ const manifestPath = path.join(checkout, '.rocketbrain-source-patch.json');
 const patchPath = path.join(repository, 'desktop/patch-workbench.cjs');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const tracked = [
+  'build/gulpfile.extensions.ts',
+  'build/gulpfile.vscode.ts',
   'src/vs/base/browser/ui/list/listWidget.ts',
   'src/vs/base/browser/ui/menu/menu.ts',
   'src/vs/base/browser/ui/menu/menubar.ts',
@@ -73,13 +75,33 @@ function checkStatus(withManifest) {
   }
 }
 
+function pinnedBuildEdit(name, originalSha256, before, after) {
+  const file = path.join(checkout, name);
+  const original = fs.readFileSync(file);
+  if (hash(original) !== originalSha256) throw new Error(`Unexpected pinned Code OSS build source: ${name}`);
+  const text = original.toString('utf8');
+  if (text.split(before).length !== 2) throw new Error(`Code OSS build patch anchor changed: ${name}`);
+  return { file, content: text.replace(before, after) };
+}
+
 try {
   const lock = JSON.parse(fs.readFileSync(path.join(repository, 'desktop/windows-x64.json'), 'utf8'));
   const head = git('rev-parse', 'HEAD');
   if (head !== lock.source.codeOssCommit) throw new Error('The Code OSS source is not the pinned commit.');
   if (mode === '--apply') {
     if (status().length !== 0 || fs.existsSync(manifestPath)) throw new Error('Patch a clean Code OSS checkout.');
+    const buildEdits = [
+      pinnedBuildEdit('build/gulpfile.extensions.ts',
+        'd67a619d38e3975b5c9a4ea8edb42839f691a01438991f000278baee87992b0e',
+        "export const compileCopilotExtensionBuildTask = task.define('compile-copilot-extension-build', () => ext.packageCopilotExtensionStream().pipe(gulp.dest('.build')));",
+        "export const compileCopilotExtensionBuildTask = task.define('compile-copilot-extension-build', () => es.readArray([]));"),
+      pinnedBuildEdit('build/gulpfile.vscode.ts',
+        'c08cc213b04176cbcf6645c248545a225dd874db1e9e5f39363d2fc5df26cf07',
+        "\t\tconst builtInCopilotExtensionDir = path.join(appBase, 'extensions', 'copilot');\n\t\tprepareBuiltInCopilotRipgrepShim(platform, arch, builtInCopilotExtensionDir, appNodeModulesDir);",
+        "\t\tconst builtInCopilotExtensionDir = path.join(appBase, 'extensions', 'copilot');\n\t\tif (fs.existsSync(path.join(builtInCopilotExtensionDir, 'package.json'))) {\n\t\t\tprepareBuiltInCopilotRipgrepShim(platform, arch, builtInCopilotExtensionDir, appNodeModulesDir);\n\t\t}"),
+    ];
     require(patchPath).installSourcePatch(checkout);
+    for (const edit of buildEdits) fs.writeFileSync(edit.file, edit.content);
     checkStatus(false);
     const files = Object.fromEntries([...tracked, ...added].map(name => [name, hash(fs.readFileSync(path.join(checkout, name)))]));
     const manifest = {

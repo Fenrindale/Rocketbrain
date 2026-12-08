@@ -6,7 +6,7 @@
 
 1. 별도 Code OSS 체크아웃의 `HEAD`가 `desktop/windows-x64.json`의 `source.codeOssCommit`과 같다.
 2. Code OSS가 요구하는 Node 버전과 빌드 도구를 준비하고 체크아웃에서 `npm ci`를 실행한다.
-3. Rocketbrain 저장소에서 `node scripts/source-patch-manifest.cjs --apply <체크아웃>`을 실행한다. 이 명령은 깨끗한 고정 커밋에서만 패치하고, 수정된 33개 소스 파일의 경로와 해시를 기록한다. 예상 밖 변경이나 신규 파일은 차단한다.
+3. Rocketbrain 저장소에서 `node scripts/source-patch-manifest.cjs --apply <체크아웃>`을 실행한다. 이 명령은 깨끗한 고정 커밋에서만 패치하고, 수정된 35개 소스 파일의 경로와 해시를 기록한다. 예상 밖 변경이나 신규 파일은 차단한다. Code OSS 1.143.1의 로컬 패키징에서 내장 Copilot SDK가 빠져 실패하는 경로만 비활성화하며 다른 내장 확장은 유지한다.
 4. Code OSS 체크아웃에서 `npm run gulp -- vscode-win32-x64`를 실행한다. 산출물은 체크아웃의 상위 폴더에 생기는 `VSCode-win32-x64`다.
 5. `scripts/attest-source-build.ps1 -SourceCheckoutPath <체크아웃> -SourceBuildPath <산출물>`을 실행한다. 이 명령은 기록된 소스 변경 전체, Rocketbrain 모듈 9개와 CSS, 산출물 Workbench, 실행 파일과 런처를 검사하고 산출물 루트에 증빙 파일을 만든다.
 6. 기존 VSIX와 Inno Setup 컴파일러를 준비한 뒤 `scripts/package-desktop.ps1 -SourceCheckoutPath <체크아웃> -SourceBuildPath <산출물> -ExtensionVsix <VSIX> -Compiler <ISCC.exe> -OutputDirectory <새 폴더>`를 실행한다. 패키징은 체크아웃 상태와 증빙 파일의 해시를 다시 확인한다.
