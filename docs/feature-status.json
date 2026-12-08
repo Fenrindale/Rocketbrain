@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "sourceDdl163Cohort": {
     "date": "2026-12-08",
-    "status": "final-corrected-installer-selected-input-verified-release-pending",
+    "status": "published-development-release-selected-installed-partial",
     "candidateDesktopVersion": "0.163.0",
     "candidateExtensionVersion": "0.305.22",
     "sourceBuildCommit": "f2b73b7454ebe99850ee2807bcdb9d17622deaf3",
@@ -23,7 +23,13 @@
     "installedQaEvidence": "docs/desktop-01630-installed-qa-20261208.md",
     "evidence": "docs/desktop-01630-source-candidate-20261208.md",
     "canonicalP0PairedAccepted": 0,
-    "publishedRelease": false
+    "releaseSourceCommit": "45bc2858941907a52ff2ce19352fa0a245aeef07",
+    "releaseInstallerSha256": "fc65f647c629111b427b5239c92eded64a4dedfefd8bbba16433882280c6a61a",
+    "releaseUpdateJsonSha256": "8a0c146f3e61de364af947913d82c2f7c8ba843fbf747af36c6cdd8dc417c982",
+    "releaseTag": "desktop-v0.163.0",
+    "releaseChannel": "development",
+    "releaseUrl": "https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0",
+    "publishedRelease": true
   },
   "sourceLayout162Cohort": {
     "date": "2026-12-08",

@@ -1,6 +1,6 @@
 # Desktop 0.163.0 소스 후보
 
-2026-12-08. 이 후보는 0.162.0 이후의 DataGrip 테이블 정의 이동 화면과 고정 Code OSS 소스 빌드 경로를 통합한다. 최종 소스 `355e9f07`의 Windows 설치 파일을 빌드해 격리 설치했다. [설치본 비교 기록](desktop-01630-installed-qa-20261208.md)에 실제 화면 결과를 남겼다.
+2026-12-08. 이 후보는 0.162.0 이후의 DataGrip 테이블 정의 이동 화면과 고정 Code OSS 소스 빌드 경로를 통합한다. 기능 수정 소스 `355e9f07`의 설치본에서 화면을 확인했고, 문서를 포함한 최종 소스 `45bc2858`의 Windows 설치 파일을 다시 빌드해 격리 설치했다. [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0)와 [설치본 비교 기록](desktop-01630-installed-qa-20261208.md)에 결과를 남겼다.
 
 관리형 SQL 콘솔에서 테이블명을 Ctrl+클릭하면 해당 프로필 서버의 DDL을 읽어 가상 SQL 문서를 연다. 단일 저장 데이터 소스의 탭은 `<테이블> (DDL)`, 여러 데이터 소스에서는 `<테이블> (DDL) [<프로필>]`이다. 첫 줄은 관찰된 `-- auto-generated definition`이고 그 아래에 서버가 돌려준 DDL을 원형 그대로 둔다. 같은 이름의 다른 세션은 URI fragment로 구분하고, 프로필 이름을 바꾼 뒤에는 이전 제목을 재사용하지 않는다. [원본의 관찰 범위](datagrip-schema-navigation-01610.md)와 [소스 계약](db-ddl-tab-label-source-contract-163.md)은 별도로 기록했다.
 
