@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "source193Cohort": {
     "date": "2026-12-08",
-    "status": "selected-installed-input-verified-partial",
+    "status": "published-development-release-selected-installed-partial",
     "branch": "codex/source-152-integrate",
     "candidateDesktopVersion": "0.161.0",
     "candidateExtensionVersion": "0.305.21",
@@ -23,7 +23,13 @@
     "installedGuiGap": "The r2 installed Ctrl+click and Ctrl+B failure came from the console busy guard; shared and serialized provider reads in r4 passed selected installed input. The schema popup has no large-list search or scrolling, the Introspect schema banner action remains disabled, and non-introspected-schema plan views are not yet supported. Profile DDL tab title, header and breadcrumb placement are not yet matched to the original. Same-input DataGrip paired acceptance remains zero.",
     "canonicalP0PairedAccepted": 0,
     "fullProductParityVerified": false,
-    "publishedRelease": false,
+    "publishedRelease": true,
+    "releaseTag": "desktop-v0.161.0",
+    "releaseChannel": "development",
+    "releaseSourceCommit": "bb5da419c7b7c685034441655ab6bc1259f2f214",
+    "releaseUrl": "https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.161.0",
+    "releaseInstallerSha256": "ab8220c3f8602862fe86e27aae3b5e2adbcf0892a1172ee7b059cde64bf287a6",
+    "releaseUpdateJsonSha256": "8c97950291998703d88dfa78a94cc4e7a4a37b774f0e5b341e83899caab5c91e",
     "evidence": [
       "src/db/mysql.js",
       "src/db/sql-vscode.js",
