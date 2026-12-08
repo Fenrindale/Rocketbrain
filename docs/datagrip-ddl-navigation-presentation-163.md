@@ -1,6 +1,6 @@
 # DataGrip 테이블 정의 이동 화면 후보
 
-원본 DataGrip 2026.3의 [SQL 정의 이동 관찰](datagrip-schema-navigation-01610.md)은 테이블 이름의 Ctrl+클릭 뒤 중앙에 `departments (DDL) [RB Maria Page 01566]` 탭이 열리고, 첫 줄에 `-- auto-generated definition`, 아래 경로에 `Database > RB Maria Page 01566 > rocketbrain_fixture > tables > departments`가 보인다는 범위다. 다른 객체 종류와 편집기 설정에서의 제목·경로는 관찰하지 않았다.
+원본 DataGrip 2026.3의 [앞선 SQL 정의 이동 관찰](datagrip-schema-navigation-01610.md)은 기존 시험 프로젝트에서 `departments (DDL) [RB Maria Page 01566]` 탭이 열린 사례다. 이번 공개 일회용 프로젝트에서는 같은 테이블명 Ctrl+클릭 뒤 탭 제목이 `departments (DDL)`이고 첫 줄은 `-- auto-generated definition`, 하단 경로는 `Database > RB Maria 01630 > rocketbrain_fixture > tables > departments`였다. 제목에 프로필을 붙이는 조건은 아직 확정하지 않았다. 다른 객체 종류와 편집기 설정에서의 제목·경로도 관찰하지 않았다.
 
 0.163 통합 소스 후보는 **관리형 SQL 콘솔의 테이블 정의**에 한해 해당 콘솔에 묶인 저장 프로필 이름을 받는다. 문서 경로는 `Database/<프로필>/<스키마>/tables/<테이블>`이고, 프로필 이름은 가상 문서 URI의 쿼리에 담는다. 소스 빌드 Code OSS의 편집기 제목 패치가 이 값을 읽어 `<테이블> (DDL) [<프로필>]`을 탭에 표시한다. `-- auto-generated definition`을 첫 줄에 넣고 실제 `SHOW CREATE TABLE` 문장은 그 아래에 원형 그대로 유지한다. 선언 이동 선택 범위를 새 줄 위치로 옮기고 SQL 문서 언어도 명시한다. 정의 조회의 연결·스키마·세션 무효화 검사는 기존 경로를 유지한다.
 
@@ -8,7 +8,9 @@
 
 같은 세션에서 프로필 이름이 바뀐 뒤 정의를 다시 열 때는 이전 이름의 가상 문서를 재사용하지 않는다. 집중 시험에서 기존 문서와 새 문서의 URI·프로필 값을 별도로 확인했다.
 
-0.162.0의 사전 빌드 기반에는 이 편집기 제목 패치가 없다. 소스 빌드 후보에서만 일반적인 오브젝트 URI 끝 항목과 탭 제목을 분리하며, **소스 빌드 설치본은 준비됐으나 DDL 탭 화면은 아직 확인하지 않았다**. 설치본의 탭·breadcrumb·SQL 첫 줄·선택 범위를 원본의 같은 입력과 비교해야 한다.
+0.162.0의 사전 빌드 기반에는 이 편집기 제목 패치가 없다. 0.163.0 첫 소스 빌드 설치본에서는 MariaDB 콘솔의 Ctrl+클릭으로 DDL 탭이 열렸고 첫 줄과 서버 DDL이 보였다. 탭 제목은 `departments (DDL) [RB Maria 01630]`여서 이번 원본 공개 프로젝트의 제목과 다르다. 원본에 보인 하단 경로도 첫 설치본에는 없었고 `cf38872c`에서 소스로 추가했다. 수정 설치본에서 탭·경로·선택 범위를 다시 비교해야 한다.
+
+이번 원본 DDL 탭의 바로 아래 도구 행에는 새로고침과 테이블 아이콘 두 개가 있었다. 새로고침을 누르면 같은 DDL 탭이 유지됐다. 테이블 아이콘을 누르면 같은 테이블의 데이터 그리드 탭이 열렸다. 첫 Rocketbrain 설치본에서는 일반 SQL 작업 버튼이 DDL 탭 상단에 함께 보여 별도 배치·동작 수정이 필요하다. 원본 입력 화면은 공개 일회용 MariaDB 프로젝트에만 남겼다.
 
 ## 남은 동일 입력 수락
 
