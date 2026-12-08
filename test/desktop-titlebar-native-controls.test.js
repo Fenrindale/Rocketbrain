@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const runtime = browserRuntime();
 
 test('the Windows titlebar reserves the native caption hit area outside its DOM controls', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
@@ -15,3 +18,54 @@ test('the Windows titlebar reserves the native caption hit area outside its DOM 
   assert.match(css, /\.monaco-workbench\.rb-workbench \.rb-workbench-header\s*\{[^}]*grid-column:\s*2;/us,
     'the custom toolbar must remain in the bounded middle track');
 });
+
+test('mode and utility buttons stay before native captions across compact and full titlebars',
+  { skip: runtime.skip }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(`
+      <main class="monaco-workbench rb-workbench rb-main-menu-merge" style="width:100vw">
+        <div class="part titlebar"><div class="titlebar-container" style="width:100%">
+          <div class="titlebar-left"><div class="menubar" style="width:606px"></div></div>
+          <div class="rb-workbench-header">
+            <div class="rb-header-project"><button class="rb-workbench-button" style="width:127px">Project</button></div>
+            <div class="rb-header-branch"><button class="rb-workbench-button" style="width:56px">Git</button></div>
+            <div class="rb-header-run-configuration"><button class="rb-workbench-button"><span>▶</span><span class="rb-workbench-label">Current File</span></button></div>
+            <div class="rb-workbench-actions">
+              <button class="rb-workbench-button rb-workbench-primary"><span>▶</span><span class="rb-workbench-label">Run Java</span></button>
+              <button class="rb-workbench-button"><span>◇</span><span class="rb-workbench-label">Debug Java</span></button>
+              <button class="rb-workbench-button rb-workbench-compact"><span>■</span></button>
+              <button class="rb-workbench-button rb-workbench-compact"><span>⋯</span></button>
+            </div>
+            <div class="rb-workbench-modes">
+              <button class="rb-workbench-button" id="java-mode"><span>J</span><span class="rb-workbench-label">Java</span></button>
+              <button class="rb-workbench-button" id="database-mode"><span>D</span><span class="rb-workbench-label">Database</span></button>
+            </div>
+            <div class="rb-workbench-utilities">
+              <button class="rb-workbench-button rb-workbench-compact"><span>⌕</span></button>
+              <button class="rb-workbench-button rb-workbench-compact"><span>⚙</span></button>
+              <button class="rb-workbench-button rb-workbench-compact"><span>↻</span></button>
+            </div>
+          </div>
+          <div class="titlebar-right"></div>
+        </div></div>
+      </main>
+    `);
+    await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname,
+      '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8') });
+    for (const width of [1384, 1400, 1440, 1456, 1600, 1650, 1700, 1701]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layout = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const caption = rect('.titlebar-right');
+        const mode = rect('#database-mode');
+        const utilities = rect('.rb-workbench-utilities');
+        return { captionLeft: caption.left, modeRight: mode.right, utilitiesRight: utilities.right };
+      });
+      assert.ok(layout.modeRight <= layout.captionLeft,
+        `Database Mode enters caption controls at ${width}px: ${JSON.stringify(layout)}`);
+      assert.ok(layout.utilitiesRight <= layout.captionLeft,
+        `utilities enter caption controls at ${width}px: ${JSON.stringify(layout)}`);
+    }
+  });

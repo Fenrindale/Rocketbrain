@@ -1,7 +1,9 @@
 #Requires -Version 7.2
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Archive')]
 param(
-    [Parameter(Mandatory)][string]$BaseArchive,
+    [Parameter(Mandatory, ParameterSetName = 'Archive')][string]$BaseArchive,
+    [Parameter(Mandatory, ParameterSetName = 'SourceBuild')][string]$SourceBuildPath,
+    [Parameter(Mandatory, ParameterSetName = 'SourceBuild')][string]$SourceCheckoutPath,
     [Parameter(Mandatory)][string]$ExtensionVsix,
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][string]$OutputDirectory
@@ -15,10 +17,51 @@ if ($lock.version -cnotmatch '^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,
     $lock.installerFileVersion -cne "$($lock.version).0" -or $lock.updateChannel -cnotin @('development', 'stable')) {
     throw 'The desktop package lock requires a three-part version and a recognized update channel.'
 }
-$basePath = (Resolve-Path -LiteralPath $BaseArchive).Path
+$sourceBuild = $PSCmdlet.ParameterSetName -eq 'SourceBuild'
+$basePath = if ($sourceBuild) { (Resolve-Path -LiteralPath $SourceBuildPath).Path }
+    else { (Resolve-Path -LiteralPath $BaseArchive).Path }
 $vsixPath = (Resolve-Path -LiteralPath $ExtensionVsix).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
-if ((Get-FileHash -LiteralPath $basePath).Hash -ine $lock.source.sha256) {
+if ($sourceBuild) {
+    $sourceCheckout = (Resolve-Path -LiteralPath $SourceCheckoutPath).Path
+    $sourceHead = & git -C $sourceCheckout rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]$sourceHead -cne $lock.source.codeOssCommit) {
+        throw 'The source checkout is not the pinned Code OSS commit.'
+    }
+    if (!(Test-Path -LiteralPath $basePath -PathType Container) -or
+        (Get-Item -LiteralPath $basePath).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+        throw 'The source build path must be a real directory.'
+    }
+    $attestationPath = Join-Path $basePath 'rocketbrain-source-build.json'
+    if (!(Test-Path -LiteralPath $attestationPath -PathType Leaf)) {
+        throw 'The source build is missing its Rocketbrain build attestation.'
+    }
+    $attestation = Get-Content -Raw -LiteralPath $attestationPath | ConvertFrom-Json
+    $sourceWorkbench = Join-Path $basePath 'resources/app/out/vs/workbench/workbench.desktop.main.js'
+    $sourceModule = Join-Path $desktop 'workbench/rocketbrainTitlebar.ts'
+    $sourcePatch = Join-Path $desktop 'patch-workbench.cjs'
+    $checkoutEntry = Join-Path $sourceCheckout 'src/vs/workbench/workbench.desktop.main.ts'
+    $checkoutModule = Join-Path $sourceCheckout 'src/vs/workbench/browser/rocketbrainTitlebar.ts'
+    if ($attestation.schemaVersion -ne 1 -or $attestation.kind -cne 'code-oss-source-build' -or
+        $attestation.codeOssCommit -cne $lock.source.codeOssCommit -or
+        $attestation.codeOssTag -cne $lock.source.codeOssTag -or
+        !(Test-Path -LiteralPath $sourceWorkbench -PathType Leaf) -or
+        !(Test-Path -LiteralPath $checkoutEntry -PathType Leaf) -or
+        !(Test-Path -LiteralPath $checkoutModule -PathType Leaf) -or
+        $attestation.workbenchSha256 -ine (Get-FileHash -LiteralPath $sourceWorkbench).Hash -or
+        $attestation.sourceEntrySha256 -ine (Get-FileHash -LiteralPath $checkoutEntry).Hash -or
+        $attestation.rocketbrainWorkbenchSourceSha256 -ine (Get-FileHash -LiteralPath $checkoutModule).Hash -or
+        $attestation.rocketbrainWorkbenchSourceSha256 -ine (Get-FileHash -LiteralPath $sourceModule).Hash -or
+        $attestation.sourcePatchSha256 -ine (Get-FileHash -LiteralPath $sourcePatch).Hash) {
+        throw 'The source build attestation does not match this Rocketbrain checkout and pinned Code OSS commit.'
+    }
+    foreach ($required in @('Code - OSS.exe', 'Code - OSS.VisualElementsManifest.xml',
+            'bin/code-oss', 'bin/code-oss.cmd', 'resources/app/product.json')) {
+        if (!(Test-Path -LiteralPath (Join-Path $basePath $required) -PathType Leaf)) {
+            throw "The source build is missing $required."
+        }
+    }
+} elseif ((Get-FileHash -LiteralPath $basePath).Hash -ine $lock.source.sha256) {
     throw 'The Code OSS distribution archive does not match the pinned Windows x64 SHA-256.'
 }
 $vsixHash = (Get-FileHash -LiteralPath $vsixPath).Hash.ToLowerInvariant()
@@ -40,7 +83,12 @@ function Expand-PinnedArchive {
     if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed.' }
 }
 
-Expand-PinnedArchive $basePath $payload
+if ($sourceBuild) {
+    Get-ChildItem -LiteralPath $basePath -Force | Where-Object Name -ne 'rocketbrain-source-build.json' |
+        Copy-Item -Destination $payload -Recurse -Force
+} else {
+    Expand-PinnedArchive $basePath $payload
+}
 Expand-PinnedArchive $vsixPath $unpackedVsix
 $extensionFolder = Join-Path $unpackedVsix 'extension'
 $extension = Get-Content -Raw -LiteralPath (Join-Path $extensionFolder 'package.json') | ConvertFrom-Json
@@ -67,8 +115,10 @@ if ($extensionAuthoring.Parent.FullName -ne $bundledExtensions -or
 }
 Move-Item -LiteralPath $extensionAuthoring.FullName -Destination $deferredAuthoring
 
-& node (Join-Path $desktop 'patch-workbench.cjs') $app
-if ($LASTEXITCODE -ne 0) { throw 'The pinned Code OSS workbench patch failed.' }
+if (!$sourceBuild) {
+    & node (Join-Path $desktop 'patch-workbench.cjs') $app
+    if ($LASTEXITCODE -ne 0) { throw 'The pinned Code OSS workbench patch failed.' }
+}
 $rocketMark = Get-Content -Raw -LiteralPath (Join-Path $repository 'media/rocketbrain.svg')
 $media = Join-Path $app 'out/media'
 foreach ($icon in @('code-icon.svg', 'vscode-icon.svg')) {
@@ -104,6 +154,11 @@ $product['rocketbrainDesktop'] = [ordered]@{
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
 }
+if ($sourceBuild) {
+    $product['rocketbrainDesktop'].Remove('baseArchiveSha256')
+    $product['rocketbrainDesktop']['baseKind'] = 'code-oss-source-build'
+    $product['rocketbrainDesktop']['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
+}
 # The renderer reads defaultChatAgent when it initializes its account and chat services.
 foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'extensionRecommendations', 'extensionTips',
     'remoteExtensionTips', 'virtualWorkspaceExtensionTips', 'tipsAndTricksUrl', 'chatParticipantRegistry',
@@ -113,18 +168,19 @@ foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'ext
 $relativeBundle = 'vs/workbench/workbench.desktop.main.js'
 $bundlePath = Join-Path (Join-Path $app 'out') $relativeBundle
 $bundleHash = [System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes($bundlePath))
+if (!$product.Contains('checksums') -or $null -eq $product['checksums']) { $product['checksums'] = [ordered]@{} }
 $product['checksums'][$relativeBundle] = [Convert]::ToBase64String($bundleHash).TrimEnd('=')
 $product | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $productPath -Encoding utf8NoBOM
 
-Rename-Item -LiteralPath (Join-Path $payload 'VSCodium.exe') -NewName 'Rocketbrain.exe'
-$visualManifest = Join-Path $payload 'VSCodium.VisualElementsManifest.xml'
-$visualXml = (Get-Content -Raw -LiteralPath $visualManifest).Replace('ShortDisplayName="VSCodium"', 'ShortDisplayName="Rocketbrain"')
+Rename-Item -LiteralPath (Join-Path $payload $(if ($sourceBuild) { 'Code - OSS.exe' } else { 'VSCodium.exe' })) -NewName 'Rocketbrain.exe'
+$visualManifest = Join-Path $payload $(if ($sourceBuild) { 'Code - OSS.VisualElementsManifest.xml' } else { 'VSCodium.VisualElementsManifest.xml' })
+$visualXml = (Get-Content -Raw -LiteralPath $visualManifest).Replace('ShortDisplayName="VSCodium"', 'ShortDisplayName="Rocketbrain"').Replace('ShortDisplayName="Code - OSS"', 'ShortDisplayName="Rocketbrain"')
 Set-Content -LiteralPath (Join-Path $payload 'Rocketbrain.VisualElementsManifest.xml') -Value $visualXml -Encoding utf8NoBOM
 Remove-Item -LiteralPath $visualManifest
 foreach ($suffix in @('', '.cmd')) {
-    $old = Join-Path $payload "bin/codium$suffix"
+    $old = Join-Path $payload "bin/$(if ($sourceBuild) { 'code-oss' } else { 'codium' })$suffix"
     $new = Join-Path $payload "bin/rocketbrain-desktop$suffix"
-    $updated = (Get-Content -Raw -LiteralPath $old).Replace('VSCodium.exe', 'Rocketbrain.exe').Replace('NAME="VSCodium"', 'NAME="Rocketbrain"').Replace('APP_NAME="codium"', 'APP_NAME="rocketbrain-desktop"')
+    $updated = (Get-Content -Raw -LiteralPath $old).Replace('VSCodium.exe', 'Rocketbrain.exe').Replace('Code - OSS.exe', 'Rocketbrain.exe').Replace('NAME="VSCodium"', 'NAME="Rocketbrain"').Replace('NAME="Code - OSS"', 'NAME="Rocketbrain"').Replace('APP_NAME="codium"', 'APP_NAME="rocketbrain-desktop"').Replace('APP_NAME="code-oss"', 'APP_NAME="rocketbrain-desktop"')
     [System.IO.File]::WriteAllText($new, $updated)
     Remove-Item -LiteralPath $old
 }
@@ -145,6 +201,11 @@ $receipt = [ordered]@{
     installerFile = Split-Path -Leaf $installer
     installerSha256 = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()
     installerBytes = (Get-Item -LiteralPath $installer).Length
+}
+if ($sourceBuild) {
+    $receipt.Remove('baseArchiveSha256')
+    $receipt['baseKind'] = 'code-oss-source-build'
+    $receipt['sourceBuildWorkbenchSha256'] = $attestation.workbenchSha256
 }
 $signature = (Get-AuthenticodeSignature -LiteralPath $installer).Status
 $authenticode = switch ($signature) {

@@ -894,6 +894,27 @@
 	border-inline-start: 1px solid var(--rb-border);
 }
 
+/* Keep the mode and utility controls clear of native Windows caption buttons
+   when a full menu bar shares the first titlebar row. */
+@media (max-width: 1700px) {
+	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-workbench-header {
+		column-gap: 5px;
+		padding-left: 8px;
+	}
+	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-workbench-actions .rb-workbench-label {
+		display: none;
+	}
+	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-project .rb-workbench-button {
+		max-width: 110px;
+	}
+}
+
+@media (max-width: 1500px) {
+	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-run-configuration .rb-workbench-label {
+		display: none;
+	}
+}
+
 @media (max-width: 1160px) {
 	.monaco-workbench.rb-workbench .rb-workbench-header {
 		column-gap: 4px;
