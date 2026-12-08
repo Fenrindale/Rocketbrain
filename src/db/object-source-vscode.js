@@ -223,6 +223,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const displayed = observedTable ? { ...value, source: managedTableHeader + value.source } : value;
     const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
       observedTable ? sourceLabel : undefined, singleSourceTitle);
+    documents.get(target.uri.toString()).managedOrigin = document;
     active();
     if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
     const headingLength = observedTable ? managedTableHeader.length : 0;
@@ -281,8 +282,45 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   async function refresh(uri = vscode.window.activeTextEditor?.document.uri) {
     const current = uri?.scheme === scheme && documents.get(uri.toString());
     if (!current) throw Error('Open the database object source before refreshing it.');
-    if (current.sourceAlive) throw Error('Return to the managed SQL console and resolve this definition again.');
+    if (current.sourceAlive) {
+      const assertSource = () => {
+        if (vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString() ||
+            documents.get(uri.toString()) !== current || !current.sourceAlive()) {
+          throw Error('The managed database definition changed. Resolve it again from its SQL console.');
+        }
+      };
+      assertSource();
+      const { result, sourceKey, sourceLabel, sourceAlive } = await database.withManagedSqlObjectSource(
+        current.managedOrigin, async ({ query, assertActive }) => {
+          const context = await contextOf(query);
+          assertActive();
+          return loadSource(query, context, current.object);
+        }, assertSource, { allowInactive: true });
+      assertSource();
+      if (sourceKey !== current.epoch || current.sourceLabel && sourceLabel !== current.sourceLabel || !sourceAlive()) {
+        throw Error('The database profile changed. Resolve the definition again from its SQL console.');
+      }
+      const source = current.sourceLabel ? managedTableHeader + result.source : result.source;
+      current.sourceAlive = sourceAlive;
+      current.dialect = result.dialect;
+      current.settings = result.settings;
+      if (current.source !== source) { current.source = source; changed.fire(uri); }
+      return { ...result, documentUri: uri.toString() };
+    }
     return current.presentation === 'sequence' ? openSequenceDetails(current.object) : open(current.object);
+  }
+
+  async function openManagedTableData(uri = vscode.window.activeTextEditor?.document.uri) {
+    const current = uri?.scheme === scheme && documents.get(uri.toString());
+    if (!current?.sourceAlive || !current.managedOrigin || !current.sourceLabel ||
+        current.object.kind !== 'table' ||
+        vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString()) {
+      throw Error('Open a current managed table definition to view its data.');
+    }
+    const assertCurrent = () => documents.get(uri.toString()) === current && current.sourceAlive();
+    if (!assertCurrent()) throw Error('The table definition changed. Resolve it again from its SQL console.');
+    return database.openManagedSqlObjectTableData({ origin: current.managedOrigin, object: current.object,
+      sourceKey: current.epoch, sourceLabel: current.sourceLabel, assertCurrent });
   }
 
   async function openSequenceDetails(object, frame = generation) {
@@ -440,6 +478,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     command('rocketbrain.db.inspectViewImpact', browseImpact),
     command('rocketbrain.db.findCatalogUsages', browseCatalogUsages),
     command('rocketbrain.db.refreshObjectSource', refresh),
+    command('rocketbrain.db.openDdlTableData', openManagedTableData),
     command('rocketbrain.db.inspectSequence', describeSequence)
   ];
   if (captureFileUsages) {

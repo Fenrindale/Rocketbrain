@@ -722,7 +722,7 @@ const stateKeys = new Set([
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
-	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive',
+	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);

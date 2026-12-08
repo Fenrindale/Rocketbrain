@@ -321,6 +321,46 @@ test('managed SQL toolbar recovers late context in one unstyled group', () => {
   assert.equal(row.children[0].getAttribute('aria-label'), 'SQL Console');
 });
 
+test('managed DataGrip table DDL uses a two-action row below tabs', async () => {
+  const calls = [];
+  const resource = { scheme: 'rocketbrain-object-source',
+    path: '/Database/Owned Maria/fixture/tables/departments', query: 'rbDdlProfile=Owned Maria',
+    toString: () => 'rocketbrain-object-source:/Database/Owned%20Maria/fixture/tables/departments?rbDdlProfile=Owned%20Maria' };
+  const settings = { activeEditor: { resource }, externalCommands: {
+    'rocketbrain.db.refreshObjectSource': uri => calls.push(['refresh', uri]),
+    'rocketbrain.db.openDdlTableData': uri => calls.push(['table', uri]),
+  } };
+  const workbench = createWorkbench('datagrip', false, 1, [], settings);
+  const document = workbench.root.ownerDocument;
+  const group = document.createElement('div'); group.className = 'editor-group-container active';
+  const row = document.createElement('div'); row.className = 'breadcrumbs-below-tabs hidden';
+  group.append(row);
+  const nativeQuery = workbench.root.querySelector.bind(workbench.root);
+  workbench.root.querySelector = selector => selector === '.part.editor .editor-group-container.active'
+    ? group : nativeQuery(selector);
+  workbench.updateContext('rocketbrain.profileDdlEditor', true);
+  const toolbar = row.children[0];
+  assert.equal(toolbar.getAttribute('aria-label'), 'Database Object Definition');
+  assert.deepEqual(toolbar.children.map(child => child.getAttribute('aria-label')),
+    ['Refresh Database Object Source', 'Open Table Data']);
+  assert.equal(row.classList.contains('rb-ddl-source-host'), true);
+  assert.equal(workbench.button('Run SQL').hidden, true);
+  toolbar.children[0].click(); toolbar.children[1].click(); await flush();
+  assert.deepEqual(calls, [['refresh', resource], ['table', resource]]);
+  settings.activeEditor = { resource: { scheme: 'file', path: '/fixture/query.sql', toString: () => 'file:/fixture/query.sql' } };
+  workbench.updateContext('rocketbrain.profileDdlEditor', false);
+  assert.equal(row.classList.contains('rb-ddl-source-host'), false);
+  assert.equal(row.children.length, 0);
+  assert.equal(workbench.button('Run SQL').hidden, false);
+
+  const manifest = require('../package.json');
+  const titleActions = manifest.contributes.menus['editor/title'];
+  assert.ok(titleActions.filter(item => item.when?.includes('resourceLangId == sql'))
+    .every(item => item.when.includes('!rocketbrain.profileDdlEditor')));
+  assert.ok(titleActions.find(item => item.command === 'rocketbrain.db.refreshObjectSource')
+    .when.includes('!rocketbrain.profileDdlEditor'));
+});
+
 test('managed SQL consoles alone replace breadcrumbs with working local controls and the observed transaction menu', async () => {
   const calls = [];
   let delayedState, releaseState;

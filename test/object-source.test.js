@@ -126,7 +126,7 @@ test('retained routine usages require the same live definition before and after 
 });
 
 test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
-  const providers = new Map(), events = {};
+  const providers = new Map(), events = {}, routes = new Map();
   const languageSelections = [];
   const noop = () => ({ dispose() {} });
   class Emitter {
@@ -141,7 +141,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
     EventEmitter: Emitter, Uri: { from: value => uri(value.scheme, value.path, value.query, value.fragment) },
     Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
     Location: class { constructor(value, range) { Object.assign(this, { uri: value, range }); } },
-    window: {}, commands: { registerCommand: noop }, languages: { registerReferenceProvider: noop,
+    window: {}, commands: { registerCommand(id, action) { routes.set(id, action); return noop(); } }, languages: { registerReferenceProvider: noop,
       async setTextDocumentLanguage(document, languageId) {
         languageSelections.push(languageId);
         document.languageId = languageId;
@@ -164,13 +164,14 @@ test('managed SQL definitions use their own profile source and invalidate after 
     first: 'CREATE TABLE `app`.`people` (`id` bigint)',
     second: 'CREATE TABLE `app`.`people` (`id` int)'
   };
-  let globalReads = 0, savedSources = 1;
+  let globalReads = 0, savedSources = 1, inactiveReads = 0, openedTable;
   const database = {
     onDidChangeDatabase: events.database.event,
     onDidChangeProfileSessions: events.profiles.event,
     onDidChangeManagedSqlSource: events.mode.event,
     withDatabaseAdmin: async () => { globalReads++; throw Error('The active database must not be used.'); },
-    async withManagedSqlObjectSource(document, action) {
+    async withManagedSqlObjectSource(document, action, _assertSelection, options) {
+      if (options?.allowInactive) inactiveReads++;
       const key = document.key, source = sources[key];
       const query = async sql => {
         if (sql.startsWith('SELECT VERSION()')) return { rows: [['8.4.13', 'app']] };
@@ -180,7 +181,8 @@ test('managed SQL definitions use their own profile source and invalidate after 
       };
       return { result: await action({ query, assertActive() { assert(alive[key]); } }),
         sourceKey: 'profile:' + key, sourceLabel: labels[key], sourceAlive: () => alive[key] };
-    }
+    },
+    openManagedSqlObjectTableData(request) { openedTable = request; return 'owned-table-grid'; }
   };
   const app = registerObjectSources(vscode, { database, savedSourceCount: () => savedSources });
   const object = { schema: 'app', name: 'people', kind: 'table' };
@@ -213,6 +215,20 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.notEqual(multiple.uri.toString(), second.uri.toString());
     assert.match(multiple.uri.fragment, /^[0-9a-f-]{36}$/,
       'multiple saved sources keep distinct session identities and qualified titles');
+    vscode.window.activeTextEditor = { document: { uri: first.uri } };
+    sources.first = 'CREATE TABLE `app`.`people` (`id` bigint, `name` varchar(80))';
+    assert.equal((await app.refresh(first.uri)).documentUri, first.uri.toString());
+    assert.equal(inactiveReads, 1);
+    assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
+      '-- auto-generated definition\n' + sources.first);
+    assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
+      '-- auto-generated definition\n' + sources.second, 'refresh cannot read another profile source');
+    assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(first.uri), 'owned-table-grid');
+    assert.deepEqual(openedTable.object, object);
+    assert.equal(openedTable.origin.key, 'first');
+    assert.equal(openedTable.sourceKey, 'profile:first');
+    assert.equal(openedTable.assertCurrent(), true);
+    assert.equal(globalReads, 0);
     labels.first = 'Renamed Maria';
     const renamed = await app.definitionForManagedConsole({ key: 'first' }, { object });
     assert.notEqual(renamed.uri.toString(), first.uri.toString(),
