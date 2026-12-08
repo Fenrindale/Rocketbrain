@@ -45,7 +45,9 @@ Windows 자동 검사에서 4,268개가 통과했고 실패 0개, 외부 실행 
 
 소스 커밋 `c0d75355`에서 만든 설치 파일을 Windows x64의 별도 폴더에 설치했다. 설치 파일은 266,353,976바이트이고 SHA-256은 `dee7e78ee2ba17c9143ef62010e93ad5f873dc15e1a41865d566a75aea22cbca`다. 크기와 해시는 배포용 업데이트 파일에 기록된 값과 일치한다. 설치한 제품 버전은 0.164.0, 내장 확장은 0.305.23이다. 설치된 워크벤치와 확장 매니페스트의 해시를 빌드 기록과 대조했고, 내장 확장에 시간 비교 수정이 포함된 것도 확인했다. [Windows 설치 파일 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48078367895)
 
-이 후보에서는 원본과 같은 크기로 창을 열어 Files를 숨기고 복원한 뒤, SQL에 있는 테이블을 Ctrl+클릭해 DDL과 데이터 편집기를 열고 셀을 수정·커밋하는 직접 검증이 남아 있다. 공개 개발 릴리즈는 0.163.0이다. [0.164.0 변경 사항](https://github.com/Fenrindale/Rocketbrain/pull/69) · [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0)
+1400×850 Windows 설치본에서 오른쪽 Files 헤더의 닫기 버튼을 누르자 중앙 편집 영역이 넓어졌다. 상단 폴더 버튼으로 Files를 다시 열면 공개 프로젝트의 SQL 파일과 Scratches and Consoles가 돌아왔다. MariaDB 11.4.8 전용 콘솔에서 실행하지 않은 SQL의 departments를 Ctrl+클릭하면 departments (DDL) 탭이 열리고 테이블 이름이 선택됐다. 새로고침 후에도 같은 DDL을 유지했다.
+
+Database 모드를 다시 열었을 때 왼쪽에는 일반 Explorer, Timeline, Outline이 떴다. 상단 데이터베이스 버튼을 눌러야 Database Explorer로 돌아왔다. DDL 위 표 버튼을 눌렀을 때는 데이터 탭이 잠깐 열렸다가 닫히고 테이블 정의나 연결 프로필이 바뀌었다는 오류가 표시됐다. 같은 연결의 Database Explorer에서 departments 행에 있는 표 버튼을 누르면 Engineering과 데이터 두 행이 실제 그리드에 보였다. DDL 경로에서는 셀 편집·커밋까지 도달하지 못해 후보 릴리즈를 보류했다. 공개 개발 릴리즈는 0.163.0이다. [0.164.0 변경 사항](https://github.com/Fenrindale/Rocketbrain/pull/69) · [0.163.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.163.0)
 
 ## 연결 테스트 실패 화면의 요구사항
 

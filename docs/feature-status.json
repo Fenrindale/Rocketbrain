@@ -7,6 +7,7 @@
     "candidateDesktopVersion": "0.165.0",
     "candidateExtensionVersion": "0.305.24",
     "reference": "DataGrip 2026.3. At 996x757 the refused-connection balloon was 316x166 above the result indicator. Test Connection was in the settings pane above the dialog footer.",
+    "versionDialogReference": "Clicking Specify Version opened a centered 376x162 Database Version child window with a focused input, disabled initial OK and Cancel. Cancel returned to General. Retrying the same draft on live MariaDB produced a Succeeded balloon, whose Copy action returned DBMS, case sensitivity, driver, effective version, ping and SSL.",
     "evidence": "docs/datagrip-connection-test-feedback.md",
     "liveNativeConnections": "MySQL 8.4.13 and MariaDB 11.4.8 each returned SQLSTATE 28000 for a rejected password, the server version after a successful retry, and ECONNREFUSED with no observed version or SQLSTATE after shutdown.",
     "installedUiVerified": false,
@@ -33,6 +34,7 @@
     "correctedUpdateJsonSha256": "fab6bb2da531c2db51eff2319a72474fd3f04bb56b28d32b202201c53b183b50",
     "correctedIsolatedInstall": "Installed on Windows x64. Desktop 0.164.0, bundled extension 0.305.23, workbench and extension manifest hashes verified against the build receipt. CLI reported Code OSS 1.143.1.",
     "correctedInstalledUiVerified": false,
+    "installedPartial": "At 1400x850, closing Files widened the editor and the toolbar folder restored it. In the MariaDB 11.4.8 console, Ctrl+click opened departments (DDL) and refresh retained its source. Database mode restored the generic Explorer, and Open Table Data opened a grid briefly then returned to DDL with a stale definition/profile error. The separate Explorer row button displayed the two live rows. No grid write was accepted through the DDL path.",
     "publishedRelease": false,
     "springProjectVerification": "Spring Boot/JPA on both engines returned the old department name before commit and the new value after commit. Concurrent one-microsecond, text and NULL updates still caused conflicts.",
     "referenceInstalled": "DataGrip 2026.3 fresh project at 1400x850, Files hide and restore, MySQL connection form and refused-connection popup.",
@@ -9092,7 +9094,7 @@
       "desktop01650ConnectionFeedback": {
         "cohort": "connectionFeedback165Cohort",
         "originalInput": "General > Test Connection on a stopped MySQL-compatible endpoint",
-        "pending": "Original popup action results and installed Rocketbrain physical input"
+        "pending": "Original failed Copy, Search Error, Troubleshooting, version persistence and installed Rocketbrain physical input"
       },
       "currentSourceCandidate084": {
         "state": "source-entry-simplified-installed-input-pending",

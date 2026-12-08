@@ -17,14 +17,14 @@ DataGrip 2026.3 Windows 설치본에서 MySQL 데이터 소스를 설정한 뒤 
 
 ## 버튼을 눌렀을 때 확인할 사항
 
-이 기록에서 직접 누른 버튼은 Test Connection이다. 아래 네 동작은 원본 팝업에 표시된 것을 확인했다.
+DataGrip 설치본에서 Test Connection과 실패 팝업의 Specify Version을 직접 눌렀다. 아래에는 클릭한 결과와 아직 표시만 확인한 동작을 함께 기록했다.
 
 | 동작 | 공식 문서의 설명과 남은 확인 사항 |
 | --- | --- |
 | Copy | JetBrains는 연결 검사에서 얻은 통신 정보를 복사한다고 설명한다. 이 실패 사례에서 클립보드에 포함되는 필드, 순서, 줄바꿈은 실제 복사 후 비교해야 한다. [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html) |
 | Search Error | 대화상자 도움말에서 검색 대상, 전달하는 오류 문구, 결과가 열리는 위치를 확인하지 못했다. 원본 클릭 결과가 필요하다. [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html) |
 | Troubleshooting | 공식 도움말은 연결 실패 시 네트워크와 접속 설정 등을 점검하는 절차를 제공한다. 팝업의 이 버튼이 어느 페이지나 화면을 여는지는 직접 대조해야 한다. [Cannot connect to a database](https://www.jetbrains.com/help/datagrip/2026.3/connectivity-problems.html) |
-| Specify Version | 팝업에 버전을 모른다는 표시가 나온 상태에서 보였다. 원본이 여는 선택 창, 연필 아이콘과의 관계, 선택값이 재검사·Apply·창 다시 열기에 미치는 영향은 미검증이다. 공식 문서의 JDBC 드라이버 선택은 별도의 General 설정이다. [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html) |
+| Specify Version | 버전을 모르는 실패 상태에서 누르면 부모 창 중앙에 376×162px의 별도 Database Version 창이 열린다. Enter database version 입력에 바로 포커스가 가고, 빈 입력에서는 OK가 비활성이다. Cancel을 누르면 자식 창이 닫히고 같은 연결 설정으로 돌아온다. 저장 후 재검사·Apply·창 다시 열기 및 연필 버튼과의 동작 비교는 남아 있다. 공식 문서의 JDBC 드라이버 선택은 별도의 General 설정이다. [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html) |
 
 ## Rocketbrain 0.165.0 후보
 
@@ -37,10 +37,14 @@ DataGrip 2026.3 Windows 설치본에서 MySQL 데이터 소스를 설정한 뒤 
 | Troubleshooting | 기본 브라우저에서 DataGrip 공식 연결 문제 해결 문서를 연다. |
 | Specify Version·연필 | MySQL·MariaDB 데이터 소스의 DBMS 버전을 입력하거나 비울 수 있다. Apply는 지정 버전을 프로필에 저장한다. 실제 연결에서 확인한 버전은 따로 보존한다. |
 
-Search Error의 검색 서비스, 도움말 목적지와 버전 입력 후 동작은 이 후보의 구현 선택이다. 원본 팝업에서 네 동작을 직접 누르고, 같은 결과와 포커스·재시도·저장 범위를 확인하는 검사가 남았다.
+Search Error의 검색 서비스, 도움말 목적지와 버전 입력 후 동작은 이 후보의 구현 선택이다. 원본에서 Copy·Search Error·Troubleshooting의 결과와 수동 버전을 입력한 뒤의 저장 범위를 확인하는 검사가 남았다.
 
 MySQL 8.4.13과 MariaDB 11.4.8을 각각 새 시험 디렉터리와 포트에서 구동했다. 데이터 소스 대화상자의 실제 연결 처리 경로는 두 서버 모두 잘못된 암호에서 SQLSTATE 28000과 ER_ACCESS_DENIED_ERROR를 반환했다. 같은 프로필에서 올바른 암호로 다시 검사하면 서버 버전이 확인됐다. 서버를 정상 종료한 뒤에는 ECONNREFUSED가 반환됐고 이번 접속에서 관측한 버전과 SQLSTATE는 비어 있었다. 시험 암호와 접속 문자열의 인증 정보는 오류 보고서에 포함되지 않았다.
 
-별도 창을 띄우지 않고 Edge의 실제 렌더러에서 제품 워크벤치를 실행해 마우스·키보드로 검사했다. 같은 996×757 크기의 접속 거부 사례에서 팝업 본체는 316×166px, Test Connection 버튼과의 간격은 9px였다. 복사, 바깥 클릭, Escape 뒤에도 원래 폼을 유지했다. 별도 동작 시험은 두 링크가 요청한 주소·검색어와 버전 입력·취소·재검사를 확인했다. 링크 검사는 외부 브라우저에 전달하는 요청까지만 실행했다. Windows 배포 설치본의 실제 창 위치와 DataGrip에서 네 동작을 누른 결과는 아직 대조하지 않았다.
+별도 창을 띄우지 않고 Edge의 실제 렌더러에서 제품 워크벤치를 실행해 마우스·키보드로 검사했다. 같은 996×757 크기의 접속 거부 사례에서 팝업 본체는 316×166px, Test Connection 버튼과의 간격은 9px였다. 복사, 바깥 클릭, Escape 뒤에도 원래 폼을 유지했다. 별도 동작 시험은 두 링크가 요청한 주소·검색어와 버전 입력·취소·재검사를 확인했다. 링크 검사는 외부 브라우저에 전달하는 요청까지만 실행했다. 이 렌더러 측정은 Windows 배포 설치본 비교와 구분한다.
 
 같은 크기에서 General 탭의 기본 TCP 폼도 계측했다. MySQL·MariaDB 양쪽에서 Driver·Connection type·Host·Authentication·User·Password·Database·URL의 세로 중심은 각각 154.5, 193.5, 242.5, 293.5, 332.5, 371.5, 420.5, 486.5px였다. 원본 MySQL 캡처의 여덟 중심과의 차이는 최대 약 2px다. 700×456 창에서는 양쪽 모두 마지막 URL 입력까지 스크롤할 수 있었다.
+
+## 원본에서 서버 재시도
+
+동일한 초안에서 로컬 MariaDB 11.4.8을 가동하고 Test Connection을 다시 눌렀다. 실패 표시가 초록 체크로 바뀌고 해당 위치 위에 Succeeded 팝업이 열렸다. MySQL 드라이버로 MariaDB에 연결한 이 사례에서는 감지된 DBMS, 대소문자 처리, JDBC 드라이버와 버전, Effective version, Ping, SSL 및 Copy가 표시됐다. General 하단에는 MariaDB 방언을 사용할 수 있다는 안내가 나타났다. 같은 성공 팝업에서 Copy를 실제로 눌렀다. 클립보드가 갱신됐고 DBMS, Case sensitivity, Driver, Effective version, Ping, SSL의 순서를 확인했다. 실패 보고서의 복사 결과 및 방언 전환의 후속 동작은 별도 비교 대상이다.
