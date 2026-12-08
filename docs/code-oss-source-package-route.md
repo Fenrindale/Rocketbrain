@@ -1,6 +1,6 @@
 # Code OSS 소스 빌드 패키징 경로
 
-현재 배포 경로는 고정된 VSCodium 1.143.17232 ZIP에 Rocketbrain Workbench를 패치한다. `scripts/package-desktop.ps1`의 기본 `-BaseArchive` 경로는 그대로다. 별도 `-SourceBuildPath` 경로는 고정 Code OSS 1.143.1 커밋에서 소스 패치를 적용해 **이미 완성한** `VSCode-win32-x64` 산출물만 받는다. 이 경로로 만든 설치 파일은 아직 검증되지 않았다.
+현재 배포 경로는 고정된 VSCodium 1.143.17232 ZIP에 Rocketbrain Workbench를 패치한다. `scripts/package-desktop.ps1`의 기본 `-BaseArchive` 경로는 그대로다. 별도 `-SourceBuildPath` 경로는 고정 Code OSS 1.143.1 커밋에서 소스 패치를 적용해 **이미 완성한** `VSCode-win32-x64` 산출물만 받는다. [Windows Actions 실행 #48008976319](https://github.com/Fenrindale/Rocketbrain/actions/runs/48008976319)에서 소스 컴파일, 출처 검증, Inno 설치 파일 생성과 업로드가 통과했다. 이 실행의 0.161.0 설치 파일 SHA-256은 `9757a32af0469ea4f8d42b6670eed7b60902f3f1041cb3089694712db97003bb`이며, 실제 파일·영수증·업데이트 JSON이 일치했다. 설치 실행과 UI 검사는 이 경로에서 수행하지 않았다.
 
 소스 경로의 입력 조건:
 
