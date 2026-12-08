@@ -5,13 +5,38 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 const { spawnSync } = require('node:child_process');
+const { stageVsixPayload, removeVsixStage } = require('./package-stage');
 
 const root = path.resolve(__dirname, '..');
 const manifestPath = path.join(root, 'package.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+const requiredPayloads = [
+  'package.json', 'README.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
+  'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
+  'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
+  'dist/java-async/TaskTrace.java',
+  'dist/spring-registration/RegistrationTrace.java',
+  'dist/spring-registration/BootServletRegistrationTrace.java',
+  'dist/java-async/ReactorTaskTrace.java',
+  'dist/java-debug/LocalValueInspection.java',
+  'dist/java-debug/CoroutineFrameWatch.java',
+  'dist/java-debug/KotlinWatchEvaluation.java',
+  'dist/java-debug/KotlinLocalAssignment.java',
+  'dist/java-debug/KotlinObjectFields.java',
+  'dist/java-debug/KotlinFieldAccess.java',
+  'dist/java-debug/KotlinFieldValues.java',
+  'dist/java-debug/KotlinCollectionInspection.java',
+  'dist/java-debug/JvmStringPages.java',
+  'dist/java-debug/ForcedExecution.java',
+  'dist/android-debug/AndroidBreakpoint.java',
+  'dist/ios-debug/simulator_lldb.py',
+  'dist/java-debug/KmpClassLines.java',
+  'dist/java-debug/KotlinLineBreakpoints.java',
+  'themes/rocketbrain-dark.json', 'media/rocketbrain.svg', 'media/duckdb.tmLanguage.json', 'media/sqlite.tmLanguage.json', 'media/jdbc.tmLanguage.json', 'media/scala.tmLanguage.json', 'media/jpql.tmLanguage.json', 'media/java-regex.tmLanguage.json',
+];
 
-function runNode(script, args = []) {
-  const result = spawnSync(process.execPath, [script, ...args], { cwd: root, stdio: 'inherit' });
+function runNode(script, args = [], cwd = root) {
+  const result = spawnSync(process.execPath, [script, ...args], { cwd, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Packaging step failed with exit code ${result.status}.`);
 }
@@ -90,30 +115,6 @@ function crc32(buffer) {
 
 async function verifyArchive(archive, vsceManifest) {
   const yauzl = createRequire(vsceManifest)('yauzl');
-  const requiredPayloads = [
-    'package.json', 'README.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
-    'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
-    'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
-    'dist/java-async/TaskTrace.java',
-    'dist/spring-registration/RegistrationTrace.java',
-    'dist/spring-registration/BootServletRegistrationTrace.java',
-    'dist/java-async/ReactorTaskTrace.java',
-    'dist/java-debug/LocalValueInspection.java',
-    'dist/java-debug/CoroutineFrameWatch.java',
-    'dist/java-debug/KotlinWatchEvaluation.java',
-    'dist/java-debug/KotlinLocalAssignment.java',
-    'dist/java-debug/KotlinObjectFields.java',
-    'dist/java-debug/KotlinFieldAccess.java',
-    'dist/java-debug/KotlinFieldValues.java',
-    'dist/java-debug/KotlinCollectionInspection.java',
-    'dist/java-debug/JvmStringPages.java',
-    'dist/java-debug/ForcedExecution.java',
-    'dist/android-debug/AndroidBreakpoint.java',
-    'dist/ios-debug/simulator_lldb.py',
-    'dist/java-debug/KmpClassLines.java',
-    'dist/java-debug/KotlinLineBreakpoints.java',
-    'themes/rocketbrain-dark.json', 'media/rocketbrain.svg', 'media/duckdb.tmLanguage.json', 'media/sqlite.tmLanguage.json', 'media/jdbc.tmLanguage.json', 'media/scala.tmLanguage.json', 'media/jpql.tmLanguage.json', 'media/java-regex.tmLanguage.json',
-  ];
   const allowed = new Set(['[content_types].xml', 'extension.vsixmanifest', ...requiredPayloads.map((file) => `extension/${file.toLowerCase()}`)]);
   const seen = new Set();
   await new Promise((resolve, reject) => {
@@ -183,7 +184,13 @@ async function main() {
   const vsceCli = path.join(path.dirname(vsceManifest), 'vsce');
   const archive = path.join(root, `${manifest.name}-${manifest.version}.vsix`);
   // This creates a local review package only. It does not publish or sign in.
-  runNode(vsceCli, ['package', '--no-dependencies', '--allow-missing-repository', '--no-rewrite-relative-links', '--skip-license', '-o', archive]);
+  // Keep private local fixtures outside VSCE's working directory entirely.
+  const stage = stageVsixPayload(root, requiredPayloads);
+  try {
+    runNode(vsceCli, ['package', '--no-dependencies', '--allow-missing-repository', '--no-rewrite-relative-links', '--skip-license', '-o', archive], stage);
+  } finally {
+    removeVsixStage(stage);
+  }
   await verifyArchive(archive, vsceManifest);
 }
 
