@@ -43,7 +43,7 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 	let source: FeedbackSource | undefined;
 	let failureOwner: string | null = null;
 	let failureOpen = false;
-	let versionEditor: HTMLInputElement | undefined;
+	let versionDialog: { dismiss: (restoreFocus: boolean) => void; keydown: (event: KeyboardEvent) => void } | undefined;
 	let resultToggle: HTMLButtonElement | undefined;
 	let failurePopup: HTMLElement | undefined;
 	let testPending = false;
@@ -56,7 +56,7 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 	};
 	const hideFailure = (restoreFocus = false) => {
 		failureOpen = false;
-		versionEditor = undefined;
+		versionDialog?.dismiss(false);
 		failurePopup?.remove(); failurePopup = undefined;
 		resultToggle?.setAttribute('aria-expanded', 'false');
 		if (restoreFocus) resultToggle?.focus();
@@ -80,6 +80,72 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 		popup.style.setProperty('--rb-test-arrow-x', (center - left) + 'px');
 	};
 	window.addEventListener('resize', positionFailure);
+	const editVersion = (trigger: HTMLButtonElement, declared: string) => {
+		const parent = dialog.parentElement;
+		if (versionDialog || !parent || !dialog.contains(trigger)) return;
+		const overlay = element('div', 'rb-datasources-template-overlay rb-datasources-version-overlay');
+		const box = element('div', 'rb-datasources-version-dialog');
+		box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+		box.setAttribute('aria-labelledby', 'rb-datasources-version-title');
+		const header = element('div', 'rb-datasources-version-header');
+		const title = element('h3', ''); title.id = 'rb-datasources-version-title'; title.textContent = 'Database Version';
+		const field = element('label', 'rb-datasources-version-field');
+		const label = element('span', ''); label.textContent = 'Enter database version';
+		const input = element('input', 'rb-datasources-input');
+		input.type = 'text'; input.value = declared; input.maxLength = 19;
+		field.append(label, input);
+		const error = element('span', 'rb-datasources-error'); error.setAttribute('role', 'status');
+		const actions = element('div', 'rb-datasources-version-actions');
+		let saving = false;
+		const previousInert = dialog.inert;
+		const previousHidden = dialog.getAttribute('aria-hidden');
+		const dismiss = (restoreFocus: boolean) => {
+			overlay.remove(); dialog.inert = previousInert; versionDialog = undefined;
+			if (previousHidden === null) dialog.removeAttribute('aria-hidden');
+			else dialog.setAttribute('aria-hidden', previousHidden);
+			if (restoreFocus && !isClosed()) (dialog.contains(trigger) ? trigger : resultToggle)?.focus();
+		};
+		const cancel = () => { if (!saving) dismiss(true); };
+		const closeButton = makeButton('×', cancel);
+		closeButton.setAttribute('aria-label', 'Close Database Version'); closeButton.classList.add('rb-datasources-version-close');
+		const cancelButton = makeButton('Cancel', cancel);
+		const canSave = () => Boolean(input.value.trim() || declared);
+		const save = async () => {
+			if (saving || !canSave()) return;
+			const value = input.value.trim();
+			if (value && !/^\d{1,4}(?:\.\d{1,4}){0,3}$/.test(value)) {
+				error.textContent = 'Enter a version such as 8.4.13.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return;
+			}
+			saving = true; ok.disabled = true; input.readOnly = true; box.setAttribute('aria-busy', 'true');
+			let saved = false;
+			try { saved = await saveVersion(value); } catch { /* Keep the draft available for retry. */ }
+			if (versionDialog?.dismiss !== dismiss) return;
+			if (saved) { dismiss(true); return; }
+			saving = false; input.readOnly = false; ok.disabled = !canSave(); box.removeAttribute('aria-busy');
+			error.textContent = 'The database version could not be changed.'; input.focus();
+		};
+		const ok = makeButton('OK', () => { void save(); }, true, !canSave());
+		input.addEventListener('input', () => {
+			ok.disabled = saving || !canSave(); error.textContent = ''; input.removeAttribute('aria-invalid');
+		});
+		const keydown = (event: KeyboardEvent) => {
+			if (event.isComposing) return;
+			const active = window.document.activeElement;
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
+			else if (event.key === 'Enter' && event.target === input) {
+				event.preventDefault(); event.stopPropagation(); void save();
+			} else if (event.key === 'Tab' && (event.shiftKey ? active === closeButton : active === cancelButton)) {
+				event.preventDefault(); (event.shiftKey ? cancelButton : closeButton).focus();
+			}
+		};
+		overlay.addEventListener('pointerdown', event => {
+			if (event.target === overlay) event.preventDefault();
+		});
+		header.append(title, closeButton); actions.append(error, ok, cancelButton);
+		box.append(header, field, actions); overlay.append(box); parent.append(overlay);
+		dialog.inert = true; versionDialog = { dismiss, keydown }; input.focus();
+		dialog.setAttribute('aria-hidden', 'true');
+	};
 	const showFailure = () => {
 		const toggle = resultToggle;
 		if (!source || !toggle?.parentElement || failureOwner !== source.id || source.test?.ok !== false) return;
@@ -96,7 +162,7 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 		const caseLine = family === 'mysql' ? 'Case sensitivity: plain=mixed, delimited=exact' : '';
 		const report = [dbmsLine, observedLine, caseLine, diagnostic?.endpoint, diagnostic?.sqlState && 'SQLSTATE ' + diagnostic.sqlState,
 			diagnostic?.code, cause].filter(Boolean).join('\n');
-		failurePopup?.remove(); versionEditor = undefined;
+		failurePopup?.remove();
 		const popup = element('div', 'rb-datasources-test-popup');
 		failureOpen = true; failurePopup = popup;
 		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Connection test failed');
@@ -123,33 +189,9 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 		message.textContent = cause;
 		popup.append(heading, metadata, message);
 		if (mysql) {
-			const editVersion = () => {
-				if (versionEditor) { versionEditor.focus(); return; }
-				const input = element('input', 'rb-datasources-input') as HTMLInputElement;
-				input.type = 'text'; input.value = declared; input.maxLength = 19;
-				input.setAttribute('aria-label', 'DBMS version');
-				const invalid = element('span', 'rb-datasources-error');
-				invalid.setAttribute('role', 'status');
-				const save = async () => {
-					const value = input.value.trim();
-					if (value && !/^\d{1,4}(?:\.\d{1,4}){0,3}$/.test(value)) {
-						invalid.textContent = 'Enter a version such as 8.4.13.'; input.focus(); return;
-					}
-					if (input.disabled) return; input.disabled = true;
-					const ok = await saveVersion(value);
-					if (ok) resultToggle?.focus();
-					else { input.disabled = false; invalid.textContent = 'The DBMS version could not be changed.'; }
-				};
-				input.addEventListener('keydown', e => {
-					if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); void save(); }
-				});
-				const editor = element('div', 'rb-datasources-test-version');
-				const cancelVersion = () => { showFailure(); resultToggle?.focus(); };
-				editor.append(input, link('OK', save), link('Cancel', cancelVersion), invalid);
-				specify.remove(); popup.append(editor); versionEditor = input; input.focus();
-			};
-			const specify = link('Specify Version', editVersion);
-			const pencil = link('✎', editVersion); pencil.setAttribute('aria-label', 'Edit DBMS version');
+			const specify = link('Specify Version', () => editVersion(specify, declared));
+			const pencil = link('✎', () => editVersion(pencil, declared)); pencil.setAttribute('aria-label', 'Edit DBMS version');
+			specify.setAttribute('aria-haspopup', 'dialog'); pencil.setAttribute('aria-haspopup', 'dialog');
 			dbmsRow.append(pencil); popup.append(specify);
 		}
 		toggle.parentElement.append(popup); positionFailure();
@@ -187,7 +229,7 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 				data.restricted ? 'Trust this project before managing data sources.' : '');
 		status.classList.toggle('rb-datasources-error', Boolean(data.localError || data.problem ||
 			sourceProblems.length || data.driverTest?.problem));
-		resultToggle = undefined; failurePopup = undefined; versionEditor = undefined;
+		resultToggle = undefined; failurePopup = undefined;
 		if (data.showTest) {
 			let invokedByKey = false;
 			const test = makeButton('Test Connection', () => {
@@ -216,14 +258,18 @@ export function createConnectionTestFeedback(options: FeedbackOptions) {
 	const markFailure = (id: string | null) => { failureOwner = id; failureOpen = true; };
 	const escape = () => {
 		if (!failureOpen) return false;
-		if (versionEditor) { showFailure(); resultToggle?.focus(); }
-		else hideFailure(true);
+		hideFailure(true);
 		return true;
 	};
+	const handleVersionKey = (event: KeyboardEvent) => {
+		if (!versionDialog) return false;
+		versionDialog.keydown(event); return true;
+	};
 	const dispose = () => {
+		versionDialog?.dismiss(false);
 		window.removeEventListener('resize', positionFailure);
 		dialog.removeEventListener('pointerdown', outsideClick, true);
 	};
-	return { clear: clearFailure, markFailure, render, escape, dispose };
+	return { clear: clearFailure, markFailure, render, escape, handleVersionKey, dispose };
 }
 // END ROCKETBRAIN CONNECTION TEST FEEDBACK

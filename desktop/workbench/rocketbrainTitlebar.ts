@@ -4942,6 +4942,7 @@ class RocketbrainWorkbench {
 		closeButton.addEventListener('click', () => { void cancel(); });
 		const dialogKeydown = (event: KeyboardEvent) => {
 			if (closed || templateOverlay || resolveSessionModeReview || dismissTrustReview) return;
+			if (feedback.handleVersionKey(event)) return;
 			if (event.key === 'Escape' && feedback.escape()) {
 				event.preventDefault(); event.stopPropagation(); return;
 			}

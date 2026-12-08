@@ -3555,8 +3555,24 @@
 .monaco-workbench.rb-workbench .rb-datasources-test-metadata { margin-top: 10px; color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-datasources-test-metadata button { margin-left: 3px; }
 .monaco-workbench.rb-workbench .rb-datasources-test-cause { margin: 14px 0; max-height: 24vh; overflow: auto; overflow-wrap: anywhere; user-select: text; }
-.monaco-workbench.rb-workbench .rb-datasources-test-version { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.monaco-workbench.rb-workbench .rb-datasources-test-version input { width: 92px; }
+.monaco-workbench.rb-workbench .rb-datasources-version-overlay { z-index: 20; background: rgba(0, 0, 0, .28); }
+.monaco-workbench.rb-workbench .rb-datasources-version-dialog {
+	box-sizing: border-box; display: grid; grid-template-rows: 37px auto auto; align-content: space-between;
+	width: min(376px, calc(100% - 16px)); min-height: 162px; padding: 0 15px 12px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); color: var(--vscode-foreground);
+	border: 1px solid var(--vscode-widget-border, var(--rb-border)); box-shadow: 0 6px 18px #0006; font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-datasources-version-header { display: flex; align-items: center; justify-content: space-between; }
+.monaco-workbench.rb-workbench .rb-datasources-version-header h3 { margin: 0; font: inherit; }
+.monaco-workbench.rb-workbench .rb-datasources-version-close {
+	width: 30px; min-width: 0; padding: 0; margin-right: -10px; background: transparent; color: inherit; border: 0; font-size: 18px;
+}
+.monaco-workbench.rb-workbench .rb-datasources-version-field { display: grid; gap: 7px; }
+.monaco-workbench.rb-workbench .rb-datasources-version-field input { box-sizing: border-box; width: 100%; height: 29px; }
+.monaco-workbench.rb-workbench .rb-datasources-version-field input:focus { outline: 2px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-datasources-version-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.monaco-workbench.rb-workbench .rb-datasources-version-actions button { min-width: 72px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-datasources-version-actions [role=status] { margin-right: auto; }
 .monaco-workbench.rb-workbench .rb-datasources-status { flex: 1 1 auto; }
 
 .monaco-workbench.rb-workbench .rb-datasources-status {
