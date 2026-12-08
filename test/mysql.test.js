@@ -71,6 +71,68 @@ async function until(predicate) {
   assert.fail('Expected asynchronous operation did not start');
 }
 
+test('a pinned console changes only its reviewed schema and reconnect restores the configured database', async () => {
+  const behavior = {
+    resolve(sql, values, connection) {
+      if (sql.startsWith('SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()')) {
+        return { columns: ['sql_mode', 'version', 'database', 'connection_id'],
+          rows: [['', '8.4.13', connection.database ?? config.database, connection.threadId]] };
+      }
+      if (sql.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+        return { columns: ['SCHEMA_NAME'], rows: [config.database, 'information_schema']
+          .filter(name => values.includes(name)).map(name => [name]) };
+      }
+      if (sql === 'SELECT DATABASE()') {
+        return { columns: ['DATABASE()'], rows: [[connection.database ?? config.database]] };
+      }
+      return {};
+    },
+    controlError(sql, connection) {
+      if (sql.startsWith('USE ')) connection.database = sql.slice(5, -1).replaceAll('``', '`');
+    }
+  };
+  const server = fakeServer(Array(5).fill(behavior));
+  await withService(server, async service => {
+    await service.openSession('schema-console');
+    const initial = await service.inspectConsoleSchemas('schema-console');
+    assert.equal(initial.database, config.database);
+    assert.deepEqual(initial.available, [config.database, 'information_schema']);
+    await assert.rejects(service.setConsoleSchema('unknown', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /reviewed schema/);
+    await service.begin({ sessionId: 'schema-console' });
+    await assert.rejects(service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /Commit or roll back/);
+    await service.rollback({ sessionId: 'schema-console' });
+    const changed = await service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database });
+    assert.equal(changed.database, 'information_schema');
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [['information_schema']]);
+    await assert.rejects(service.setConsoleSchema(config.database, {
+      sessionId: 'schema-console', expectedConnectionId: initial.connectionId,
+      expectedDatabase: initial.database }), /SQL console changed/);
+    const information = await service.inspectConsoleSchemas('schema-console');
+    const restored = await service.setConsoleSchema(config.database, {
+      sessionId: 'schema-console', expectedConnectionId: information.connectionId,
+      expectedDatabase: information.database });
+    assert.equal(restored.database, config.database);
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [[config.database]]);
+    const resetBeforeReconnect = await service.inspectConsoleSchemas('schema-console');
+    await service.setConsoleSchema('information_schema', {
+      sessionId: 'schema-console', expectedConnectionId: resetBeforeReconnect.connectionId,
+      expectedDatabase: resetBeforeReconnect.database });
+    const reopened = await service.reconnect('schema-console');
+    assert.equal(reopened.database, config.database);
+    assert.notEqual(reopened.connectionId, initial.connectionId);
+    assert.deepEqual((await service.query('SELECT DATABASE()', { sessionId: 'schema-console' })).rows,
+      [[config.database]]);
+  });
+});
+
 test('Create Database, Schema, and View use one guarded DDL and verify the server object', async () => {
   for (const kind of ['database', 'schema', 'view']) {
     const name = `created_${kind}`;

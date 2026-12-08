@@ -81,6 +81,24 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
           assert.deepEqual(result.result.rows, [[fixture.config.database]]);
+          const initialSchema = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
+          assert.equal(initialSchema.database, fixture.config.database);
+          assert.ok(initialSchema.available.includes('information_schema'));
+          const information = await shell.run('rocketbrain.consoleToolbar.setSchema', {
+            resource: address, observed: initialSchema, schema: 'information_schema'
+          });
+          assert.equal(information.database, 'information_schema');
+          const informationResultId = await shell.run('rocketbrain.runQuery');
+          const informationResult = shell.api.results().find(row => row.id === informationResultId);
+          assert.deepEqual(informationResult?.result?.rows, [['information_schema']]);
+          const informationSchema = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
+          const restoredSchema = await shell.run('rocketbrain.consoleToolbar.setSchema', {
+            resource: address, observed: informationSchema, schema: fixture.config.database
+          });
+          assert.equal(restoredSchema.database, fixture.config.database);
+          const restoredId = await shell.run('rocketbrain.runQuery');
+          assert.deepEqual(shell.api.results().find(row => row.id === restoredId)?.result?.rows,
+            [[fixture.config.database]]);
           document.text = 'SELECT :rb_probe_param AS bound_value;';
           document.version++;
           const parameterReview = await shell.run('rocketbrain.sql.inspectParameters', address);
@@ -124,9 +142,14 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.equal(defaulted.transactionIsolationSelection, 'database-default');
           const staleMenu = await shell.run('rocketbrain.consoleToolbar.transactionState');
           const stalePlan = shell.api.captureExplainTarget(document);
+          const schemaBeforeReconnect = await shell.run('rocketbrain.consoleToolbar.schemaState', address);
+          await shell.run('rocketbrain.consoleToolbar.setSchema', {
+            resource: address, observed: schemaBeforeReconnect, schema: 'information_schema'
+          });
           await shell.run('rocketbrain.reconnectSession');
           const reconnected = await shell.run('rocketbrain.consoleToolbar.transactionState');
           assert.notEqual(reconnected.connectionId, staleMenu.connectionId);
+          assert.equal(reconnected.database, fixture.config.database);
           await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
             { sourceDocument: document, target: stalePlan }), /dedicated profile connection changed/);
           assert.equal(reconnected.transactionIsolationSelection, 'database-default');

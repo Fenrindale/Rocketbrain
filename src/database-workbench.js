@@ -336,6 +336,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: Boolean(action?.run),
       sqlToolbarAutocommit: Boolean(session?.autocommit),
+      sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
+      sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
       sqlToolbarActiveCatalog: Boolean(action?.live),
       sqlToolbarIdleSession: sessionActions && !session?.inTransaction,
       sqlToolbarPendingTransaction: sessionActions && Boolean(session?.inTransaction),
@@ -1216,7 +1218,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return { kind: 'profile', sourceUri: document.uri.toString(), sourceVersion: document.version, sessionId: binding.id,
       connectionEpoch: binding.epoch, connectionId: session.connectionId, profileId: record.profile.id,
-      key: record.routeKey, label: record.label, database: record.profile.database };
+      key: record.routeKey, label: record.label, database: session.database };
   }
   function sameExplainTarget(target, current) {
     return target?.kind === current.kind && target.sourceUri === current.sourceUri &&
@@ -2696,6 +2698,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         current();
         return withSession(target.sessionId, async (id, db) => {
           if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Explain the query again.');
+          if (target.database !== profileSessions.get(id)?.profile.database) {
+            throw Error('Visual EXPLAIN for a non-introspected console schema is not available yet.');
+          }
           current();
           const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current });
           current();
@@ -2741,6 +2746,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         current();
         return withSession(target.sessionId, async (id, db) => {
           if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Review the query again.');
+          if (target.database !== profileSessions.get(id)?.profile.database) {
+            throw Error('Measured plans for a non-introspected console schema are not available yet.');
+          }
           current();
           const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation });
           current();
@@ -3026,6 +3034,42 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   };
   command('rocketbrain.consoleToolbar.transactionState', resource =>
     api.inspectConsoleIsolation(managedToolbarDocument(resource)));
+  command('rocketbrain.consoleToolbar.schemaState', resource => {
+    const document = managedToolbarDocument(resource);
+    if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');
+    const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
+    if (!record || record.epoch !== binding.epoch) throw Error('Reconnect this SQL console before choosing its schema.');
+    return sessionAction(async (id, db) => {
+      if (profileSessions.get(id) !== record) throw Error('The SQL console changed. Open its schema selector again.');
+      const observed = await db.inspectConsoleSchemas(id);
+      if (document.isClosed || managedToolbarDocument(document.uri) !== document ||
+          existingBinding(document) !== binding || profileSessions.get(id) !== record) {
+        throw Error('The SQL console changed. Open its schema selector again.');
+      }
+      return { ...observed, profileId: record.profile.id, connectionEpoch: binding.epoch };
+    }, document.uri);
+  });
+  command('rocketbrain.consoleToolbar.setSchema', ({ resource, observed, schema } = {}) => {
+    const document = managedToolbarDocument(resource);
+    if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');
+    const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
+    if (!record || record.epoch !== binding.epoch || observed?.id !== binding.id ||
+        observed?.connectionEpoch !== binding.epoch || observed?.profileId !== record.profile.id ||
+        !Array.isArray(observed?.available) || !observed.available.includes(schema)) {
+      throw Error('The SQL console changed. Open its schema selector again.');
+    }
+    return sessionAction((id, db) => db.setConsoleSchema(schema, {
+      sessionId: id, expectedConnectionId: observed.connectionId,
+      expectedDatabase: observed.database,
+      beforeChange: () => {
+        if (document.isClosed || managedToolbarDocument(document.uri) !== document ||
+            existingBinding(document) !== binding || profileSessions.get(id) !== record ||
+            !vscode.workspace.isTrusted) {
+          throw Error('The SQL console changed. Open its schema selector again.');
+        }
+      }
+    }), document.uri);
+  });
   command('rocketbrain.consoleToolbar.setAutocommit', async ({ resource, observed, enabled } = {}) => {
     if (typeof enabled !== 'boolean') throw Error('Choose Auto or Manual transaction mode.');
     const document = managedToolbarDocument(resource);

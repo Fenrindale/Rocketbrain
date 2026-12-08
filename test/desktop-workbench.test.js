@@ -7,7 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration } = require('../desktop/patch-workbench.cjs');
-const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
+const { glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
@@ -319,12 +319,19 @@ const exclusiveNativeCommands = [
 test('managed SQL consoles alone replace breadcrumbs with working local controls and the observed transaction menu', async () => {
   const calls = [];
   let delayedState, releaseState;
+  let selectedSchema = 'rocketbrain_fixture';
   const observed = { id: 'profile-console-7', connectionEpoch: 4, connectionId: 29,
     autocommit: true, transactionIsolation: 'REPEATABLE READ', transactionIsolationSelection: 'database-default', inTransaction: false,
     outcomeUnknown: false, needsReconnect: false };
   const settings = { activeEditor: { resource: { toString: () => 'console-a' } }, externalCommands: {
     'rocketbrain.consoleToolbar.transactionState': () => delayedState || observed,
     'rocketbrain.consoleToolbar.setAutocommit': input => calls.push(input),
+    'rocketbrain.consoleToolbar.schemaState': () => ({ id: 'profile-console-7', connectionId: 29,
+      connectionEpoch: 4, profileId: 'owned', database: selectedSchema,
+      introspected: 'rocketbrain_fixture', available: ['rocketbrain_fixture', 'information_schema'] }),
+    'rocketbrain.consoleToolbar.setSchema': ({ schema }) => {
+      selectedSchema = schema; workbench.updateContext('rocketbrain.sqlToolbarSchema', schema); return { database: schema };
+    },
   } };
   const workbench = createWorkbench('datagrip', false, 1, [], settings);
   const document = workbench.root.ownerDocument;
@@ -340,13 +347,37 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(row.children[0], breadcrumbs, 'ordinary SQL editors retain breadcrumbs');
   workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
   workbench.updateContext('rocketbrain.sqlToolbarAutocommit', true);
+  workbench.updateContext('rocketbrain.sqlToolbarSchema', selectedSchema);
+  workbench.updateContext('rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain_fixture');
   const toolbar = row.children[0];
   const button = label => toolbar.children.find(child => child.getAttribute?.('aria-label') === label);
   assert.equal(toolbar.getAttribute('aria-label'), 'SQL Console');
   assert.deepEqual(toolbar.children.filter(child => child.tag === 'button').map(child =>
     child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Explain',
     'Browse Query History Ctrl+Alt+E', 'View Parameters', 'Query Execution Settings',
-    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2']);
+    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2', 'Playground',
+    'Write, Explain, or Improve SQL with AI (Double Ctrl)', 'rocketbrain_fixture']);
+  assert.equal(button('Write, Explain, or Improve SQL with AI (Double Ctrl)').disabled, true);
+  button('Playground').click();
+  const resolveMenu = workbench.root.querySelector('.rb-sql-console-resolve-menu');
+  assert.deepEqual(resolveMenu.children.slice(1, 3).map(child => child.textContent), ['Script', 'Playground']);
+  assert.equal(resolveMenu.children[2].getAttribute('aria-checked'), 'true');
+  resolveMenu.children[1].click();
+  assert.ok(button('Script'));
+  button('Script').click();
+  workbench.root.querySelector('.rb-sql-console-resolve-menu').children[2].click();
+  assert.ok(button('Playground'));
+  button('rocketbrain_fixture').click(); await flush();
+  const schemaMenu = workbench.root.querySelector('.rb-sql-console-schema-menu');
+  assert.deepEqual(schemaMenu.children.map(child => child.textContent),
+    ['rocketbrain_fixture', 'Non-Introspected', 'information_schema']);
+  schemaMenu.children[2].click(); await flush();
+  assert.ok(button('information_schema'));
+  assert.equal(group.children[1].children[0].textContent, 'Current schema is not introspected.');
+  button('information_schema').click(); await flush();
+  workbench.root.querySelector('.rb-sql-console-schema-menu').children[0].click(); await flush();
+  assert.ok(button('rocketbrain_fixture'));
+  assert.equal(group.children.length, 1);
   assert.ok(row.classList.contains('rb-sql-console-host'));
   assert.equal(workbench.button('Run SQL').hidden, true, 'the global Execute action is replaced locally');
   assert.equal(button('Execute Ctrl+Enter').disabled, false);
@@ -726,29 +757,6 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   doubleClick({ button: 0, target: tableRow });
   await flush();
   assert.deepEqual(opened, ['table', 'table'], 'other views and Java mode must not route into the database');
-});
-
-test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {
-  const original = 'if(!o.target.position||!e||o.target.type!==2||o.target.detail.isAfterLines||' +
-    '!this.marginFreeFromNonDebugDecorations(o.target.position.lineNumber)&&' +
-    '!o.target.element?.className.includes("breakpoint"))return;return true;';
-  const patched = patchBreakpointGutter(original,true);
-  assert.match(patched,/classList\.contains\("codicon-rocketbrain-java-main"\)/);
-  assert.throws(()=>patchBreakpointGutter(patched,true),/unique insertion point/);
-  const source='\t\t\t\t|| e.target.detail.isAfterLines\n' +
-    '\t\t\t\t|| !this.marginFreeFromNonDebugDecorations(e.target.position.lineNumber)';
-  assert.match(patchBreakpointGutter(source),/classList\.contains\('codicon-rocketbrain-java-main'\)/);
-  const breakpointInput = new Function('o','e',`return (function(){${patched}}).call({
-    marginFreeFromNonDebugDecorations: () => ${JSON.stringify(javaGutterRunClass)}.includes('codicon-')
-  });`);
-  const click = className => ({target:{position:{lineNumber:5},type:2,detail:{isAfterLines:false},
-    element:{className,classList:{contains:name=>className.split(' ').includes(name)}}}});
-  assert.equal(breakpointInput(click(`cgmr ${javaGutterRunClass}`),{}),undefined,
-    'clicking Run must not add or remove a breakpoint');
-  assert.equal(breakpointInput(click('cgmr codicon-debug-breakpoint'),{}),true,
-    'the breakpoint lane on the same main line must still reach the debugger');
-  assert.equal(breakpointInput(click('cgmr'),{}),true,
-    'empty breakpoint space on that line must still add a breakpoint');
 });
 
 test('a registered Java main gutter glyph opens Run and Debug at that line without routing breakpoint clicks', async () => {

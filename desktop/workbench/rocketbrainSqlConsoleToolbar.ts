@@ -14,6 +14,10 @@ interface SqlConsoleToolbarOptions {
 
 interface SqlConsoleParameterRow { key: string; name: string; statementKind: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
+interface SqlConsoleSchemaState {
+	id: string; connectionId: number; database: string; introspected: string;
+	available: string[]; profileId: string; connectionEpoch: number;
+}
 type SqlConsoleParameterRequest = { toString(): string } | {
 	resource: { toString(): string }; sql?: string; purpose?: 'execute'
 };
@@ -30,6 +34,10 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let transactionButton: HTMLButtonElement | undefined;
 	let resultsButton: HTMLButtonElement | undefined;
 	let cancelButton: HTMLButtonElement | undefined;
+	let resolveButton: HTMLButtonElement | undefined;
+	let schemaButton: HTMLButtonElement | undefined;
+	let schemaBanner: HTMLElement | undefined;
+	const resolveModes = new Map<string, 'Playground' | 'Script'>();
 	let closeMenu: (() => void) | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
@@ -44,9 +52,11 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeMenu?.();
 		closeParametersDialog?.();
 		toolbar?.remove();
+		schemaBanner?.remove(); schemaBanner = undefined;
 		host?.classList.remove('rb-sql-console-host');
 		toolbar = host = undefined;
-		executeButton = explainButton = parametersButton = transactionButton = resultsButton = cancelButton = undefined;
+		executeButton = explainButton = parametersButton = transactionButton = resultsButton = cancelButton =
+			resolveButton = schemaButton = undefined;
 	};
 	const refresh = () => {
 		const managed = options.mode() === 'database' && options.context('rocketbrain.dbFiles.managedConsoleActive') === true;
@@ -95,7 +105,19 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			transactionButton.append(modeLabel);
 			cancelButton = action('Cancel Running Statements Ctrl+F2', 'debug-stop', () => invoke('rocketbrain.cancelQuery'));
 			cancelButton.setAttribute('aria-keyshortcuts', 'Control+F2');
+			resolveButton = action('Playground', 'chevron-down', () => openResolveMenu(resolveButton!));
+			resolveButton.classList.add('rb-sql-console-resolve');
+			resolveButton.setAttribute('aria-haspopup', 'menu');
+			const resolveLabel = element('span', 'rb-sql-console-resolve-label');
+			resolveLabel.textContent = 'Playground'; resolveButton.append(resolveLabel);
+			const ai = action('Write, Explain, or Improve SQL with AI (Double Ctrl)', 'sparkle', () => {});
+			ai.disabled = true;
 			toolbar.append(element('span', 'rb-sql-console-spacer'));
+			schemaButton = action('<schema>', 'database', () => { void openSchemaMenu(schemaButton!).catch(options.error); });
+			schemaButton.classList.add('rb-sql-console-schema');
+			schemaButton.setAttribute('aria-haspopup', 'menu');
+			const schemaLabel = element('span', 'rb-sql-console-schema-label');
+			schemaLabel.textContent = '<schema>'; schemaButton.append(schemaLabel);
 			row.classList.add('rb-sql-console-host');
 			row.prepend(toolbar);
 			host = row;
@@ -112,7 +134,137 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (transactionButton!.lastElementChild!.textContent !== transactionLabel)
 			transactionButton!.lastElementChild!.textContent = transactionLabel;
 		cancelButton!.disabled = options.context('rocketbrain.sqlToolbarCanCancel') !== true;
+		const resourceKey = options.activeResource()?.toString();
+		const resolveLabel = resolveModes.get(resourceKey ?? '') ?? 'Playground';
+		resolveButton!.title = resolveLabel;
+		resolveButton!.setAttribute('aria-label', resolveLabel);
+		if (resolveButton!.lastElementChild!.textContent !== resolveLabel)
+			resolveButton!.lastElementChild!.textContent = resolveLabel;
+		const currentSchema = options.context('rocketbrain.sqlToolbarSchema');
+		const schemaLabel = typeof currentSchema === 'string' && currentSchema ? currentSchema : '<schema>';
+		schemaButton!.title = schemaLabel;
+		schemaButton!.setAttribute('aria-label', schemaLabel);
+		if (schemaButton!.lastElementChild!.textContent !== schemaLabel)
+			schemaButton!.lastElementChild!.textContent = schemaLabel;
+		schemaButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
+		const introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
+		const needsIntrospection = typeof introspected === 'string' && typeof currentSchema === 'string' &&
+			currentSchema !== introspected;
+		if (!needsIntrospection) { schemaBanner?.remove(); schemaBanner = undefined; }
+		else if (!schemaBanner) {
+			const banner = element('div', 'rb-sql-console-schema-banner');
+			banner.setAttribute('role', 'status');
+			const message = element('span', ''); message.textContent = 'Current schema is not introspected.';
+			const introspect = element<HTMLButtonElement>('button', 'rb-sql-console-introspect');
+			introspect.type = 'button'; introspect.textContent = 'Introspect schema'; introspect.disabled = true;
+			introspect.title = 'The original Introspect schema action is still being observed.';
+			banner.append(message, introspect);
+			row.parentElement?.insertBefore(banner, row.nextSibling);
+			schemaBanner = banner;
+		}
 		resultsButton!.setAttribute('aria-pressed', String(options.context('rocketbrain.sqlInEditorResults') === true));
+	};
+	const positionMenu = (opener: HTMLButtonElement, menu: HTMLElement, width = 180, right = false) => {
+		const bounds = opener.getBoundingClientRect();
+		const viewWidth = root.ownerDocument.defaultView?.innerWidth ?? 1440;
+		menu.style.left = `${Math.max(0, Math.min(right ? bounds.right - width : bounds.left, viewWidth - width))}px`;
+		menu.style.top = `${bounds.bottom}px`;
+	};
+	const openResolveMenu = (opener: HTMLButtonElement): void => {
+		closeMenu?.();
+		const resourceKey = options.activeResource()?.toString();
+		if (!resourceKey || opener.disabled) return;
+		const current = resolveModes.get(resourceKey) ?? 'Playground';
+		const menu = element('div', 'rb-sql-console-menu rb-sql-console-resolve-menu');
+		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'File Resolve Mode');
+		positionMenu(opener, menu);
+		const close = () => {
+			menu.remove(); opener.setAttribute('aria-expanded', 'false');
+			root.ownerDocument.removeEventListener('pointerdown', outside, true);
+			root.ownerDocument.removeEventListener('keydown', onKey, true);
+			if (closeMenu === close) closeMenu = undefined;
+		};
+		const outside = (event: Event) => { if (!menu.contains(event.target as Node) && event.target !== opener) close(); };
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); opener.focus(); }
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const focused = items.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
+				items[(focused + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+			}
+		};
+		const heading = element('div', 'rb-sql-console-heading'); heading.textContent = 'File Resolve Mode'; menu.append(heading);
+		const items: HTMLButtonElement[] = [];
+		for (const mode of ['Script', 'Playground'] as const) {
+			const button = element<HTMLButtonElement>('button', 'rb-sql-console-menu-item');
+			button.type = 'button'; button.textContent = mode; button.setAttribute('role', 'menuitemradio');
+			button.setAttribute('aria-checked', String(current === mode));
+			button.addEventListener('click', () => {
+				close();
+				if (options.activeResource()?.toString() !== resourceKey) return;
+				resolveModes.set(resourceKey, mode);
+				while (resolveModes.size > 48) resolveModes.delete(resolveModes.keys().next().value!);
+				refresh();
+			});
+			items.push(button); menu.append(button);
+		}
+		const description = element('div', 'rb-sql-console-description');
+		description.textContent = 'Sequence of statements forming a coherent SQL script';
+		menu.append(description);
+		root.append(menu); opener.setAttribute('aria-expanded', 'true');
+		root.ownerDocument.addEventListener('pointerdown', outside, true);
+		root.ownerDocument.addEventListener('keydown', onKey, true);
+		closeMenu = close; items[0].focus();
+	};
+	const openSchemaMenu = async (opener: HTMLButtonElement): Promise<void> => {
+		closeMenu?.();
+		const resource = options.activeResource(), resourceKey = resource?.toString();
+		if (!resourceKey || opener.disabled) return;
+		const observed = await options.execute<SqlConsoleSchemaState>('rocketbrain.consoleToolbar.schemaState', resource);
+		if (!observed || schemaButton !== opener || options.activeResource()?.toString() !== resourceKey ||
+			options.context('rocketbrain.dbFiles.managedConsoleActive') !== true) return;
+		const menu = element('div', 'rb-sql-console-menu rb-sql-console-schema-menu');
+		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Current schema');
+		positionMenu(opener, menu, 188, true);
+		const close = () => {
+			menu.remove(); opener.setAttribute('aria-expanded', 'false');
+			root.ownerDocument.removeEventListener('pointerdown', outside, true);
+			root.ownerDocument.removeEventListener('keydown', onKey, true);
+			if (closeMenu === close) closeMenu = undefined;
+		};
+		const outside = (event: Event) => { if (!menu.contains(event.target as Node) && event.target !== opener) close(); };
+		const entries: HTMLButtonElement[] = [];
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); opener.focus(); }
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const focused = entries.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
+				entries[(focused + (event.key === 'ArrowDown' ? 1 : entries.length - 1)) % entries.length]?.focus();
+			}
+		};
+		const option = (schema: string) => {
+			const button = element<HTMLButtonElement>('button', 'rb-sql-console-menu-item');
+			button.type = 'button'; button.textContent = schema; button.setAttribute('role', 'menuitemradio');
+			button.setAttribute('aria-checked', String(observed.database === schema));
+			button.addEventListener('click', () => {
+				close();
+				if (options.activeResource()?.toString() !== resourceKey) return;
+				void options.execute('rocketbrain.consoleToolbar.setSchema',
+					{ resource, observed, schema }).then(refresh).catch(options.error);
+			});
+			entries.push(button); menu.append(button);
+		};
+		option(observed.introspected);
+		const others = observed.available.filter(schema => schema !== observed.introspected);
+		if (others.length) {
+			const heading = element('div', 'rb-sql-console-heading rb-sql-console-heading-separated');
+			heading.textContent = 'Non-Introspected'; menu.append(heading);
+			for (const schema of others) option(schema);
+		}
+		root.append(menu); opener.setAttribute('aria-expanded', 'true');
+		root.ownerDocument.addEventListener('pointerdown', outside, true);
+		root.ownerDocument.addEventListener('keydown', onKey, true);
+		closeMenu = close; entries[0]?.focus();
 	};
 	const showParameters = async (request?: SqlConsoleParameterRequest): Promise<boolean> => {
 		if (closeParametersDialog || options.mode() !== 'database' ||

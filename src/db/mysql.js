@@ -633,7 +633,7 @@ class MysqlService {
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});
     if(result.truncated||result.rows.length!==1||result.rows[0].length!==4)throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context could not be observed.');
     const [mode,version,database,connectionId]=result.rows[0];
-    if(typeof mode!=='string'||typeof version!=='string'||database!==this._options.database||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
+    if(typeof mode!=='string'||typeof version!=='string'||database!==session.database||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
     const sqlMode=scriptEngine.normalizeMode(mode.split(',').map(value=>value.trim().toUpperCase()).filter(Boolean));
     await this._refreshState(session);
     return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
@@ -662,6 +662,73 @@ class MysqlService {
   async observeSqlExecutionContext(id) {
     const session = this._session(id);
     return this._enqueue(session, () => this._scriptContext(session));
+  }
+
+  async inspectConsoleSchemas(id) {
+    const session = this._session(id);
+    return this._enqueue(session, async () => {
+      if (!session.connected || session.needsReconnect || session.outcomeUnknown || !session.connectionId) {
+        throw Error('Reconnect the SQL console before choosing its schema.');
+      }
+      const context = await this._scriptContext(session);
+      const selected = [...new Set([this._options.database, 'information_schema'])];
+      const result = await this._metadataQuery(
+        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME IN (?, ?) ORDER BY SCHEMA_NAME',
+        [this._options.database, 'information_schema']);
+      if (result.truncated || session.connectionId !== context.connectionId ||
+          session.database !== context.database || session.needsReconnect || session.outcomeUnknown) {
+        throw Error('The SQL console changed while listing schemas. Open the selector again.');
+      }
+      const available = result.rows.map(row => String(row[0]));
+      if (!selected.every(name => available.includes(name))) {
+        throw Error('The current and information schemas are not both visible to this database account.');
+      }
+      return { id, connectionId: session.connectionId, database: session.database,
+        introspected: this._options.database, available: selected };
+    });
+  }
+
+  async setConsoleSchema(schema, { sessionId, expectedConnectionId, expectedDatabase, beforeChange } = {}) {
+    if (typeof schema !== 'string' || schema.length < 1 || schema.length > 64 ||
+        ![this._options.database, 'information_schema'].includes(schema) ||
+        !Number.isSafeInteger(expectedConnectionId) || expectedConnectionId <= 0 ||
+        typeof expectedDatabase !== 'string') {
+      throw Error('Choose a reviewed schema from the current SQL console selector.');
+    }
+    const session = this._session(sessionId);
+    return this._enqueue(session, async () => {
+      if (!session.connected || session.needsReconnect || session.outcomeUnknown ||
+          session.connectionId !== expectedConnectionId || session.database !== expectedDatabase) {
+        throw Error('The SQL console changed. Open its schema selector again.');
+      }
+      if (session.inTransaction) throw Error('Commit or roll back this SQL console before changing its schema.');
+      const result = await this._metadataQuery(
+        'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [schema]);
+      if (result.truncated || result.rows.length !== 1 || result.rows[0][0] !== schema) {
+        throw Error('The selected schema is no longer available to this database account.');
+      }
+      beforeChange?.();
+      if (session.database === schema) return this._state(session);
+      const changed = await this._control(session, 'USE ' + quoteIdentifier(schema));
+      this._observe(session, changed);
+      session.database = schema;
+      try {
+        const observed = await this._scriptContext(session);
+        if (observed.database !== schema || observed.connectionId !== expectedConnectionId) {
+          throw Error('The server did not confirm the selected SQL console schema.');
+        }
+      } catch (error) {
+        this._lose(session, error);
+        error.state = this._state(session);
+        throw error;
+      }
+      this._editor.invalidate(session.id);
+      for (const [reviewId, review] of this._scriptReviews) {
+        if (review.sessionId === session.id) this._scriptReviews.delete(reviewId);
+      }
+      this._reportSession?.();
+      return this._state(session);
+    });
   }
 
   captureSqlTypeCompletionCatalog(id) {
@@ -1494,6 +1561,7 @@ class MysqlService {
       if (session.connection) { const connection = session.connection; session.connection = null; connection.destroy(); }
       session.connected = false; session.connectionId = null; session.needsReconnect = false;
       session.autocommit = true; session.inTransaction = false; session.transactionState = 'idle';
+      session.database = this._options.database;
       session.transactionIsolation = null; session.transactionIsolationSelection = 'database-default';
       // Reconnect does not prove an earlier write's outcome and replays no SQL.
       this._editor.invalidate(session.id);

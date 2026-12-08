@@ -4,6 +4,30 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { patchListContextMenu, patchInitialPersistentHover, patchSourceLists,
   patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
+const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
+
+test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {
+  const original = 'if(!o.target.position||!e||o.target.type!==2||o.target.detail.isAfterLines||' +
+    '!this.marginFreeFromNonDebugDecorations(o.target.position.lineNumber)&&' +
+    '!o.target.element?.className.includes("breakpoint"))return;return true;';
+  const patched = patchBreakpointGutter(original,true);
+  assert.match(patched,/classList\.contains\("codicon-rocketbrain-java-main"\)/);
+  assert.throws(()=>patchBreakpointGutter(patched,true),/unique insertion point/);
+  const source='\t\t\t\t|| e.target.detail.isAfterLines\n' +
+    '\t\t\t\t|| !this.marginFreeFromNonDebugDecorations(e.target.position.lineNumber)';
+  assert.match(patchBreakpointGutter(source),/classList\.contains\('codicon-rocketbrain-java-main'\)/);
+  const breakpointInput = new Function('o','e',`return (function(){${patched}}).call({
+    marginFreeFromNonDebugDecorations: () => ${JSON.stringify(javaGutterRunClass)}.includes('codicon-')
+  });`);
+  const click = className => ({target:{position:{lineNumber:5},type:2,detail:{isAfterLines:false},
+    element:{className,classList:{contains:name=>className.split(' ').includes(name)}}}});
+  assert.equal(breakpointInput(click(`cgmr ${javaGutterRunClass}`),{}),undefined,
+    'clicking Run must not add or remove a breakpoint');
+  assert.equal(breakpointInput(click('cgmr codicon-debug-breakpoint'),{}),true,
+    'the breakpoint lane on the same main line must still reach the debugger');
+  assert.equal(breakpointInput(click('cgmr'),{}),true,
+    'empty breakpoint space on that line must still add a breakpoint');
+});
 
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
