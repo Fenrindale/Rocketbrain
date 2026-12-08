@@ -14142,7 +14142,10 @@ class RocketbrainWorkbench {
 	private async focusProjectToolWindow(): Promise<void> {
 		this.setProjectRemovedFromSidebar(false);
 		if (this.isProjectDetachedMode()) await this.openProjectDetachedHost();
-		else await this.commands.executeCommand('rocketbrain.project.focus');
+		else {
+			await this.views.openView('rocketbrain.project', true);
+			this.projectTreeView()?.setVisibility(true);
+		}
 	}
 	private restoreToolTreeVisibility(id: string): void {
 		if (id === projectContainer || id === 'rocketbrain.project') this.projectTreeView()?.setVisibility(true);

@@ -7527,11 +7527,13 @@ test('Project Speed Search focuses its tree before opening the native list finde
     child.className.includes('rb-tool-header-options'));
   options.click();
   const popup = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const start = workbench.events.length;
   popup.children.find(row => row.textContent === 'Speed Search').click();
   await flush();
-  const commands = workbench.events.filter(event => event[0] === 'command').map(event => event[1]);
-  assert.ok(commands.indexOf('rocketbrain.project.focus') >= 0);
-  assert.ok(commands.indexOf('rocketbrain.project.focus') < commands.indexOf('list.find'));
+  const actions = workbench.events.slice(start);
+  const focus = actions.findIndex(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project');
+  const finder = actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find');
+  assert.ok(focus >= 0 && finder > focus, 'Speed Search opens Project before its native list finder');
   assert.equal(workbench.root.children.some(child => child.className === 'rb-tool-window-context-menu'), false);
 });
 

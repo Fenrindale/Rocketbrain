@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
 const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const sourceManifest = require('../package.json');
 
 const extension = 'rocketbrain-local.rocketbrain';
@@ -122,6 +123,27 @@ function resolveProfileKey(bindings, chord, state) {
       matchesWhen(item.when?.serialize(), state))
     .sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0]?.command;
 }
+
+test('Alt+1 resolves to a native Project command that reopens a hidden Java tool window', async () => {
+  const java = { 'rocketbrain.workspaceMode': 'intellij', inQuickOpen: false,
+    terminalFocus: false, inputFocus: false, editorTextFocus: false };
+  for (const compiled of [false, true]) {
+    const command = resolveProfileKey(evaluateProfile(compiled, true), 'alt+1', java);
+    assert.equal(command, 'rocketbrain.desktop.focusProjectToolWindow');
+    assert.equal(resolveProfileKey(evaluateProfile(compiled, true), 'alt+1',
+      { ...java, 'rocketbrain.workspaceMode': 'datagrip' }), undefined);
+    const workbench = createWorkbench('intellij');
+    await new Promise(resolve => setImmediate(resolve));
+    workbench.button('Project').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(workbench.visible.has(0), false);
+    await workbench.commands.executeCommand(command);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+    assert.equal(workbench.projectTree.visible, true);
+    assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project'));
+  }
+});
 
 test('every projected Desktop keybinding has a native same-chord route or a documented suppression', () => {
   const projected = applyDesktopExtensionProfile(sourceManifest).contributes.keybindings;
