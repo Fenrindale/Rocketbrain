@@ -1070,28 +1070,13 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accesso
 	}
 });
 
-async function openDatabaseFiles(views: IViewsService): Promise<void> {
-	const opened = await views.openView(databaseFilesView, true);
+async function openDatabaseFiles(views: IViewsService, focus = true): Promise<void> {
+	const opened = await views.openView(databaseFilesView, focus);
 	if (!opened) {
 		// The extension may still be activating; keep its dedicated container reachable.
-		await views.openViewContainer(filesContainer, true);
+		await views.openViewContainer(filesContainer, focus);
 	}
 }
-
-CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', async accessor => {
-	const views = accessor.get(IViewsService);
-	if (accessor.get(IContextKeyService).getContextKeyValue(modeKey) === 'datagrip') {
-		const descriptors = accessor.get(IViewDescriptorService);
-		const files = descriptors.getViewContainerById(filesContainer);
-		if (files && descriptors.getViewContainerLocation(files) !== ViewContainerLocation.AuxiliaryBar) {
-			descriptors.moveViewContainerToLocation(files, ViewContainerLocation.AuxiliaryBar,
-				undefined, 'rocketbrain-workbench');
-		}
-		await openDatabaseFiles(views);
-	} else {
-		await views.openViewContainer(filesContainer, true);
-	}
-});
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.copyEditorSelection', async (accessor, cut: boolean) => {
 	const control = accessor.get(IEditorService).activeTextEditorControl;
@@ -1951,6 +1936,8 @@ class RocketbrainWorkbench {
 			this.toolWindow('Documentation', 'book', dbDocumentationContainer, Parts.PANEL_PART, 'container'),
 		];
 		const databaseOutputTool = this.databaseToolActions[1];
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', () =>
+			this.databaseToolActions[2].open?.()));
 		const outputRun = databaseOutputTool.run;
 		const outputPressed = databaseOutputTool.pressed;
 		databaseOutputTool.pressed = () => this.resultToolWindowViewMode() === 'window' ? !!this.resultsWindowHost
@@ -11420,9 +11407,6 @@ class RocketbrainWorkbench {
 			if (mode === 'database' && this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
 			if (mode === 'java' && this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
 			await this.arrange(mode);
-			if (mode === 'database' && this.views.isViewContainerVisible(filesContainer)) {
-				await openDatabaseFiles(this.views);
-			}
 			this.appliedMode = mode;
 			await this.ensureJavaProjectVisible();
 			if (mode === 'java' && this.isProjectDetachedMode() && this.projectDetachedOpen) {
@@ -12987,7 +12971,11 @@ class RocketbrainWorkbench {
 		return result;
 	}
 
-	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesVisible = false,
+	private defaultDatabaseFilesVisible(): boolean {
+		return Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+	}
+
+	private matchesDefaultLayout(mode: WorkspaceMode, showFiles = this.defaultDatabaseFilesVisible(),
 		legacyJavaDatabaseOnLeft = false): boolean {
 		const database = mode === 'database';
 		const location = (id: string) => {
@@ -13007,8 +12995,10 @@ class RocketbrainWorkbench {
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
 			&& this.layout.getPanelPosition() === Position.BOTTOM
-			&& (database && legacyDatabaseFilesVisible
+			&& (database && showFiles
 				? this.layout.isVisible(Parts.AUXILIARYBAR_PART) && this.views.isViewContainerVisible(filesContainer)
+					&& (this.defaultSideBarWidths.get(mode) === undefined ||
+						Math.abs(this.layout.getSize(Parts.AUXILIARYBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
 				: !this.layout.isVisible(Parts.AUXILIARYBAR_PART))
 			&& !this.layout.isVisible(Parts.PANEL_PART);
 	}
@@ -13041,11 +13031,11 @@ class RocketbrainWorkbench {
 			const legacyDatabaseLayout = mode === 'database' && sidebar === projectContainer
 				&& this.layout.isVisible(Parts.PANEL_PART)
 				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
-			const legacyVisibleFilesDefault = mode === 'database' && sidebar === databaseContainer
-				&& this.matchesDefaultLayout(mode, true);
+			const legacyFilesDefault = mode === 'database' && sidebar === databaseContainer
+				&& this.layoutPreferences.get(mode) === 'default' && this.matchesDefaultLayout(mode, false);
 			const legacyJavaDatabaseOnLeft = mode === 'java' && sidebar === projectContainer
 				&& this.matchesDefaultLayout(mode, false, true);
-			if (existingLayout && !legacyDatabaseLayout && !legacyVisibleFilesDefault &&
+			if (existingLayout && !legacyDatabaseLayout && !legacyFilesDefault &&
 				!legacyJavaDatabaseOnLeft && !this.matchesDefaultLayout(mode)) {
 				this.rememberLayout('custom');
 			}
@@ -13104,7 +13094,13 @@ class RocketbrainWorkbench {
 		if (database) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
 			await this.views.openViewContainer(databaseContainer);
-			this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			if (this.defaultDatabaseFilesVisible()) {
+				await openDatabaseFiles(this.views, false);
+				const size = this.layout.getSize(Parts.AUXILIARYBAR_PART);
+				this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: this.defaultSideBarWidth(mode) });
+			} else {
+				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			}
 		} else {
 			await this.views.openViewContainer(projectContainer);
 			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {

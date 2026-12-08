@@ -4,6 +4,18 @@ Rocketbrain의 목표는 Code OSS를 기반으로 Java·Spring 개발자와 데�
 
 ## 비교 기준
 
+### Enterprise 프로젝트에서 첫 Java 선언까지
+
+같은 커밋의 새 사본과 같은 Windows 키맵에서 아래 순서를 이어서 확인한다. 원격 주소·토큰·프로젝트 소스는 공개 기록에서 제외한다.
+
+| 사용자 동작 | 현재까지 직접 확인한 범위 | 다음 설치본 대조 |
+| --- | --- | --- |
+| Home에서 Enterprise 저장소 복제 | IntelliJ의 저장된 계정 목록과 Rocketbrain 이전 설치본의 직접 URL 복제가 각각 동작했다. [복제 관찰](enterprise-clone-live-pair-20261207.md) | 같은 계정 상태에서 저장소 검색·선택, 인증 취소·재시도, 열 창과 Trust 선택을 양쪽에서 이어서 확인한다. |
+| 가져올 빌드 선택 | IntelliJ에서 복수 모델 선택 창과 단일 POM의 Trust를 확인했다. Enterprise 5개 Gradle 모듈은 Rocketbrain 소스에서 가져오기와 정의 이동을 확인했다. [모델 선택](idea-import-model-choice-observation-20261203.md) · [5개 모듈의 검증 범위](desktop-01630-source-candidate-20261208.md) | Maven 표본의 모델 기본값, Gradle 표본의 Wrapper·JDK와 모듈 트리, 미해결 의존성 표시를 설치본에서 대조한다. |
+| 첫 메서드 호출을 Ctrl+클릭 | 공개 Maven 표본은 IntelliJ와 Rocketbrain 0.163.0 설치본에서 선언으로 이동했다. [설치본 기록](desktop-01630-installed-qa-20261208.md) | 새로 복제한 프로젝트에서 인덱싱 중과 완료 후 같은 호출을 누른다. 호버, 열린 파일과 캐럿, 다른 모듈·라이브러리 이동, 이전 위치 복귀를 기록한다. |
+
+### 화면과 동작의 판정
+
 IntelliJ IDEA 2026.3과 DataGrip 2026.3의 설치본을 별도 시험 프로필에서 Craft Anything CLI로 관찰한다. CLI가 조작할 수 없는 Swing 컨트롤의 동작은 해당 제품의 공식 사용 설명서를 기준으로 기록하며, 관찰과 문서 근거를 구분한다. Rocketbrain은 배포용 Windows 설치본을 빈 프로젝트, Java·Spring 프로젝트, SQL 파일, 연결된 데이터 소스 상태에서 직접 조작해 판정한다. [IntelliJ IDEA 사용자 화면](https://www.jetbrains.com/help/idea/new-ui.html) · [DataGrip 사용자 화면](https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html)
 
 각 작업은 기본 위치에 진입점이 있고, View 메뉴에서 도구창을 이동·숨김·복원해도 접근 가능하며, 메뉴·단축키가 같은 작업을 열고, 팝업의 입력·취소·확인 뒤 결과가 일치할 때 완료로 판정한다. 도구창 버튼만 있거나 명령 선택창에서 시작하는 경로만 있으면 작업 흐름은 부분 구현이다. 항목별로 빈 상태와 활성 상태를 모두 확인한다.

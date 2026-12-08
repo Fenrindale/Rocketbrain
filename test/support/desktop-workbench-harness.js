@@ -72,7 +72,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   let centered = false;
   const partSizes = new Map([
     ['workbench.parts.sidebar', { width: settings.initialSideBarWidth ?? 300, height: 800 }],
-    ['workbench.parts.auxiliarybar', { width: 280, height: 800 }],
+    ['workbench.parts.auxiliarybar', { width: settings.initialAuxiliaryWidth ?? 280, height: 800 }],
     ['workbench.parts.panel', { width: 900, height: 240 }],
   ]);
   let focusedPart;

@@ -237,16 +237,18 @@ async function exercise(page) {
   await toolbar.getByRole('button', { name: 'Database Mode', exact: true }).click();
   await shown(toolHeader(page, 'Database Explorer'));
   if (compactRail) {
-    await hidden(right);
-    const [databaseWidth, windowWidth] = await Promise.all([
-      sidebar.boundingBox(), page.evaluate(() => document.documentElement.clientWidth),
+    const filesTree = right.getByText('Scratches and Consoles', { exact: true });
+    await shown(filesTree);
+    const [databaseWidth, filesWidth, windowWidth] = await Promise.all([
+      sidebar.boundingBox(), right.boundingBox(), page.evaluate(() => document.documentElement.clientWidth),
     ]);
     assert.ok(databaseWidth && Math.abs(databaseWidth.width / windowWidth - 1 / 3) < 0.08,
       `Fresh Database Explorer width is ${databaseWidth?.width}px of ${windowWidth}px instead of about one third.`);
-    await click(page, 'Files');
-    await shown(right.getByText('Explorer', { exact: true }));
+    assert.ok(filesWidth && Math.abs(filesWidth.width / windowWidth - 1 / 3) < 0.08);
     await click(page, 'Files');
     await hidden(right);
+    await click(page, 'Files');
+    await shown(filesTree);
   } else {
     await shown(right.getByText('Explorer', { exact: true }));
   }
@@ -254,7 +256,7 @@ async function exercise(page) {
   await shown(toolHeader(page, 'Project'));
   await hidden(right);
   record('Fresh mode defaults', compactRail
-    ? 'Fresh Database mode opened a one-third-width Explorer with Files closed; its top button opened and closed Files on the right'
+    ? 'The project opened with Database Explorer and Files on opposite sides. The Files button hid and restored the project tree.'
     : 'First Database mode opened Database Explorer on the left and Files on the right');
 
   const headerPicker = page.locator('.quick-input-widget:visible');
@@ -458,12 +460,13 @@ async function exercise(page) {
   await hidden(panel);
   const filesPart = compactRail ? right
     : await right.getByText('Explorer', { exact: true }).first().isVisible() ? right : sidebar;
-  if (await filesPart.getByText('Explorer', { exact: true }).first().isVisible()) {
+  const filesContent = filesPart.getByText(compactRail ? 'Scratches and Consoles' : 'Explorer', { exact: true });
+  if (await filesContent.first().isVisible()) {
     await click(page, 'Files');
     await hidden(filesPart);
   }
   await click(page, 'Files');
-  await shown(filesPart.getByText('Explorer', { exact: true }));
+  await shown(filesContent);
   await click(page, 'Files');
   await hidden(filesPart);
   if (filesPart === sidebar) {

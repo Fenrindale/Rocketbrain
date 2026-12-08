@@ -6,12 +6,12 @@ const { inspectSequence, sequenceDetailsText } = require('./sequence-details');
 const { searchDatabaseText, textHash } = require('./unified-search');
 const { sourceTokens, sourceRange } = require('./sql-analysis');
 const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location');
+const { renderManagedTable } = require('./managed-table-definition');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
 
 const scheme = 'rocketbrain-object-source';
-const managedTableHeader = '-- auto-generated definition\n';
 
 function displayPathPart(value) {
   const part = String(value ?? '').replace(/[\\/\u0000-\u001f\u007f]/g, '_');
@@ -89,6 +89,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
     if (retained?.sourceAlive && !retained.sourceAlive()) return;
     const original = retained?.source.replaceAll('\r\n', '\n');
+    const rawSource = retained?.rawSource;
     const matches = () => !document.isClosed && document.getText().replaceAll('\r\n', '\n') === original;
     if (retained?.presentation !== 'source' || !matches()) return;
     return { object: { ...retained.object }, assertCurrent() {
@@ -96,7 +97,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         if (!retained.sourceAlive()) throw Error('The database profile changed. Open the object source again.');
       } else check(frame);
       if (documents.get(key) !== retained || retained.sourceAlive && !retained.sourceAlive() ||
-          retained.source.replaceAll('\r\n', '\n') !== original || !matches()) {
+          retained.rawSource !== rawSource || retained.source.replaceAll('\r\n', '\n') !== original || !matches()) {
         throw Error('The displayed database definition changed. Open Select In again.');
       }
     } };
@@ -129,7 +130,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity &&
       item.presentation === presentation && item.sourceLabel === sourceLabel &&
       item.singleSourceTitle === singleSourceTitle &&
-      (!item.sourceAlive || item.sourceAlive()) && (!exact || item.source === value.source));
+      (!item.sourceAlive || item.sourceAlive()) && (!exact || item.source === value.source && item.rawSource === value.rawSource));
     if (existing && existing.source !== value.source) {
       existing.source = value.source;
       changed.fire(existing.uri);
@@ -144,7 +145,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (!retained) {
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
-        source: value.source, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin };
+        source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin };
       documents.set(key, retained);
     } else {
       retained.dialect = value.dialect;
@@ -211,6 +212,12 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return new vscode.Location(document.uri, new vscode.Range(document.positionAt(anchor.start), document.positionAt(anchor.end)));
   }
 
+  async function loadManagedSource(query, context, object, sqlMode) {
+    const value = await loadSource(query, context, object);
+    if (object.kind === 'table') value.displayText = await renderManagedTable(value, query, sqlMode);
+    return value;
+  }
+
   async function definitionForManagedConsole(document, { object, member, sqlMode }, assertCurrent = () => true) {
     if (!database.withManagedSqlObjectSource) return;
     const assertSelection = () => {
@@ -223,12 +230,10 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         const context = await contextOf(query);
         assertActive();
         assertSelection();
-        return loadSource(query, context, object);
+        return loadManagedSource(query, context, object, sqlMode);
       }, assertSelection);
     assertSelection();
     if (!sourceAlive()) return;
-    const anchor = ddlDefinitionLocation(value, member, sqlMode);
-    if (!anchor) return;
     const frame = generation;
     const active = () => {
       assertSelection();
@@ -238,14 +243,14 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     let singleSourceTitle = false;
     try { singleSourceTitle = observedTable && savedSourceCount?.() === 1; }
     catch { /* Keep the qualified title when the saved source count is unavailable. */ }
-    const displayed = observedTable ? { ...value, source: managedTableHeader + value.source } : value;
+    const displayed = observedTable ? { ...value, rawSource: value.source, source: value.displayText } : value;
+    const anchor = ddlDefinitionLocation(displayed, member, sqlMode);
+    if (!anchor) return;
     const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
       observedTable ? sourceLabel : undefined, singleSourceTitle, document);
     active();
     if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
-    const headingLength = observedTable ? managedTableHeader.length : 0;
-    return new vscode.Location(target.uri, new vscode.Range(target.positionAt(anchor.start + headingLength),
-      target.positionAt(anchor.end + headingLength)));
+    return new vscode.Location(target.uri, new vscode.Range(target.positionAt(anchor.start), target.positionAt(anchor.end)));
   }
 
   async function provideSourceReferences(document, position, _context, token) {
@@ -311,13 +316,14 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         current.managedOrigin, async ({ query, assertActive }) => {
           const context = await contextOf(query);
           assertActive();
-          return loadSource(query, context, current.object);
+          return loadManagedSource(query, context, current.object, current.sqlMode);
         }, assertSource, { allowInactive: true });
       assertSource();
       if (sourceKey !== current.epoch || current.sourceLabel && sourceLabel !== current.sourceLabel || !sourceAlive()) {
         throw Error('The database profile changed. Resolve the definition again from its SQL console.');
       }
-      const source = current.sourceLabel ? managedTableHeader + result.source : result.source;
+      const source = current.sourceLabel ? result.displayText : result.source;
+      if (current.sourceLabel) current.rawSource = result.source;
       current.sourceAlive = sourceAlive;
       current.dialect = result.dialect;
       current.settings = result.settings;

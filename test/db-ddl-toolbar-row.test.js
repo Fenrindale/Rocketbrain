@@ -19,7 +19,12 @@ test('DDL toolbar reserves an editor row only for managed object source tabs', (
   ].join('\n');
   const patched = patchBody(original);
   assert.match(patched, /scheme === 'rocketbrain-object-source' && uri\.query\.startsWith\('rbDdlProfile='\)/);
-  assert.match(patched, /this\.breadcrumbsContainer && \(this\.breadcrumbsControl\?\.isHidden\(\) === false \|\| this\.isManagedDdl\(\)\)/);
+  const getter = patched.slice(patched.indexOf('get height()'), patched.indexOf('constructor()')).replace('height(): number', 'height()');
+  const height = Function('BreadcrumbsControl', 'return Object.getOwnPropertyDescriptor({' + getter + '}, "height").get;')({ HEIGHT: 22 });
+  const context = { breadcrumbsContainer: {}, isManagedDdl: () => true, breadcrumbsControl: { isHidden: () => true } };
+  assert.equal(height.call(context), 35);
+  assert.equal(height.call({ ...context, isManagedDdl: () => false }), 0);
+  assert.equal(height.call({ ...context, isManagedDdl: () => false, breadcrumbsControl: { isHidden: () => false } }), 22);
   assert.match(patched, /this\.groupView\.onDidActiveEditorChange/);
   assert.match(patched, /this\.groupView\.relayout\(\)/);
   assert.match(patched, /!this\.breadcrumbsVisible && !this\.isManagedDdl\(\)/);

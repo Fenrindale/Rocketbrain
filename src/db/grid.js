@@ -159,8 +159,18 @@ function fingerprint(definition) {
     columns: definition.columns, indexes: definition.indexes, foreignKeys: definition.foreignKeys, checks: definition.checks,
     triggers: definition.triggers, triggerVisibility: definition.triggerVisibility });
 }
-function equalRows(left, right) {
-  return left.length === right.length && left.every((value, i) => value === right[i]);
+function snapshotValue(value, column) {
+  if (typeof value !== 'string' || !/^(?:datetime|timestamp|time)(?:\([0-6]\))?$/i.test(column?.type)) return value;
+  // MySQL's text and binary row formats can render the same fractional second
+  // at different widths. Compare exact digits without rounding through Date.
+  const match = /^((?:\d{4}-\d{2}-\d{2} \d{2}|-?\d{2,3}):\d{2}:\d{2})\.(\d{1,6})$/.exec(value);
+  if (!match) return value;
+  const fraction = match[2].replace(/0+$/, '');
+  return fraction ? match[1] + '.' + fraction : match[1];
+}
+function equalRows(left, right, columns) {
+  return left.length === right.length && left.every((value, i) => value === right[i] ||
+    columns && snapshotValue(value, columns[i]) === snapshotValue(right[i], columns[i]));
 }
 const reviewDigest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const isDefaultEdit = value => value?.kind === 'default' && Object.keys(value).length === 1;
@@ -708,17 +718,17 @@ class TableEditor {
         const result = await this._read(session, plan.sql, plan.parameters, count);
         if (result.truncated || !session.connected || this._editableModel(session, modelId) !== model ||
             !equalRows(result.columns, current.columns.map(column => column.name)) ||
-            [...model.rows.values()].some((row, index) => !result.rows[index] || !equalRows(row, result.rows[index]))) {
+            [...model.rows.values()].some((row, index) => !result.rows[index] || !equalRows(row, result.rows[index], current.columns))) {
           throw fail('ROCKETBRAIN_GRID_STALE', 'The current page no longer matches the captured rows. Refresh the table before staging this paste.');
         }
         if (result.rows.length !== count) throw fail('ROCKETBRAIN_GRID_BULK', 'There are too few matching rows on following pages for this paste.');
         const keyIndices = current.columns.flatMap((column, index) => column.primaryKey ? [index] : []);
-        const key = row => JSON.stringify(keyIndices.map(index => row[index]));
+        const key = row => JSON.stringify(keyIndices.map(index => snapshotValue(row[index], current.columns[index])));
         const known = new Map([...extra].map(([id, row]) => [key(row), { id, row }]));
         const present = new Set([...model.rows.values()].map(key));
         for (const row of result.rows.slice(rowIds.length)) {
           const primaryKey = key(row), previous = known.get(primaryKey);
-          if (present.has(primaryKey) || previous && !equalRows(row, previous.row)) {
+          if (present.has(primaryKey) || previous && !equalRows(row, previous.row, current.columns)) {
             throw fail('ROCKETBRAIN_GRID_STALE', 'A staged row no longer matches the observed row at its primary key. Refresh the table before staging this paste.');
           }
           present.add(primaryKey);
@@ -892,8 +902,9 @@ class TableEditor {
             const batch = originals.slice(offset, offset + 32);
             const parameters = batch.flatMap(row => keys.map(index => snapshotParameter(row[index], columns[index])));
             const { rows } = await read(prefix + batch.map(() => match).join(' OR '), parameters);
-            const digests = new Set(rows.map(reviewDigest));
-            if (rows.length !== batch.length || batch.some(row => !digests.has(reviewDigest(row)))) throw reviewRowChanged();
+            const digest = row => reviewDigest(row.map((value, index) => snapshotValue(value, columns[index])));
+            const digests = new Set(rows.map(digest));
+            if (rows.length !== batch.length || batch.some(row => !digests.has(digest(row)))) throw reviewRowChanged();
           }
         });
       }
@@ -932,7 +943,7 @@ class TableEditor {
         // Lock and compare current reads, never a repeatable-read historical row.
         for (const operation of review.operations.filter(operation => operation.row).sort((a, b) => a.rowId.localeCompare(b.rowId))) {
           const current = await this._read(session, select, pk.map((column, i) => snapshotParameter(operation.row[indices[i]], column)), 2);
-          if (current.rows.length !== 1 || !equalRows(current.rows[0], operation.row)) throw fail('ROCKETBRAIN_GRID_CONFLICT', 'A row changed or was deleted on the server. No changes from this apply were retained. Refresh the table before editing again.');
+          if (current.rows.length !== 1 || !equalRows(current.rows[0], operation.row, definition.columns)) throw fail('ROCKETBRAIN_GRID_CONFLICT', 'A row changed or was deleted on the server. No changes from this apply were retained. Refresh the table before editing again.');
         }
         for (const operation of review.operations) {
           const result = await this._read(session, operation.sql, operation.parameters);

@@ -28,6 +28,23 @@ async function withGrid(fn) {
 }
 const change = (preview, values, index = 0) => ({ modelId: preview.edit.modelId, updates: [{ rowId: preview.edit.rowIds[index], values }] });
 
+live('LIVE GRID: temporal formatting preserves clean edits and detects microsecond, text and NULL conflicts', () => withGrid(async ({ service, observer, name }) => {
+  const table = q(name), stamp = '2026-11-12 00:00:00';
+  await observer.query('ALTER TABLE ' + table + ' ADD COLUMN created_at DATETIME(6)');
+  await observer.execute('UPDATE ' + table + ' SET created_at=?, nullable_text=? WHERE id=1', [stamp, stamp + '.000000']);
+  await service.setReadOnly(false);
+  async function review() {
+    return service.reviewChangeSet(change(await service.previewTable(name), { label: 'Edited' }));
+  }
+  assert.equal((await service.applyChangeSet({ reviewId: (await review()).reviewId })).committed, true);
+  assert.equal((await observer.query('SELECT label FROM ' + table + ' WHERE id=1'))[0][0].label, 'Edited');
+  for (const [column, value] of [['created_at', stamp + '.000001'], ['nullable_text', stamp], ['created_at', null]]) {
+    const pending = await review();
+    await observer.execute('UPDATE ' + table + ' SET ' + q(column) + '=? WHERE id=1', [value]);
+    await assert.rejects(service.applyChangeSet({ reviewId: pending.reviewId }), { code: 'ROCKETBRAIN_GRID_CONFLICT' });
+  }
+}));
+
 live('LIVE GRID: explicit previews expose edit metadata; arbitrary SQL and readonly mode cannot apply', () => withGrid(async ({ service, name }) => {
   const preview = await service.previewTable(name, { maxRows: 1 });
   assert.equal(preview.edit.canEdit, true, preview.edit.reason);

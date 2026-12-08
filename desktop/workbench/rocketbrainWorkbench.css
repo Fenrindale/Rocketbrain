@@ -4418,8 +4418,8 @@
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .monaco-breadcrumbs { display: none !important; }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-ddl-source-host { display: flex !important; min-width: 0; width: 100%; }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-ddl-source-host .breadcrumbs-control { display: none !important; }
-.rb-ddl-source-toolbar { height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--vscode-editor-background); color: var(--vscode-foreground); }
-.rb-ddl-source-action { border: 0; background: transparent; color: inherit; width: 26px; height: 21px; padding: 2px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 3px; }
+.rb-ddl-source-toolbar { height: 35px; width: 100%; box-sizing: border-box; display: flex; align-items: center; padding: 0 5px; border-bottom: 1px solid var(--vscode-panel-border); background: var(--vscode-editor-background); color: var(--vscode-foreground); }
+.rb-ddl-source-action { border: 0; background: transparent; color: inherit; width: 26px; height: 26px; padding: 2px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 3px; }
 .rb-ddl-source-action:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
 .rb-ddl-source-action:disabled { opacity: .45; cursor: default; }
 .rb-sql-console-toolbar { height: 100%; min-height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 7px; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); }

@@ -71,8 +71,8 @@ class TableEditor {
     return [10, 25, 50, 100, 200, 250, 500, 1000].includes(value) ? value : 500;
   }
   _context(id) {
-    const context = this.contexts.get(id), current = this.connection();
-    if (!context || !current.mysql || current.disposed || current.epoch !== context.epoch || current.db !== context.db) throw new Error('This result belongs to an inactive connection. Open the table again.');
+    const context = this.contexts.get(id), current = context?.connection ? context.connection() : this.connection();
+    if (!context || !current?.mysql || current.disposed || current.epoch !== context.epoch || current.db !== context.db) throw new Error('This result belongs to an inactive connection. Open the table again.');
     if (!this.trusted()) throw new Error('Trust the workspace before editing a database.');
     return context;
   }
@@ -121,9 +121,9 @@ class TableEditor {
     } finally { this.onStatus(); }
     return id;
   }
-  async open({ table, sessionId, sql, filters = [], relation, surface, tableKey, onBegin, connect }) {
-    const current = this.connection();
-    if (!current.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
+  async open({ table, sessionId, sql, filters = [], relation, surface, tableKey, onBegin, connect, connection }) {
+    const current = connection ? connection() : this.connection();
+    if (!current?.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
     // A cached Explorer object may still be opened when the server is unavailable.
     // Create its central tab before attempting a new table session, then retain
     // the error in that tab so Retry can establish the session later.
@@ -131,10 +131,10 @@ class TableEditor {
     const label = relation ? `${relation.schema}.${table}` : table;
     const id = this.results.begin(sql, `${current.label} · ${sessionId} · ${label}`, {
       sessionId, readOnly: session?.readOnly ?? true, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
-      table, surface, tableKey, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
+      table, surface, tableKey, relatedOrigin: relation?.origin, catalogIdentity: connection ? undefined : this.catalogIdentity?.()
     });
     const context = { db: current.db, epoch: current.epoch, sessionId, table, relation,
-      connect, connected: !connect, query: { page: 0, pageSize: this._defaultPageSize(), sort: [], filters } };
+      connect, connection, connected: !connect, query: { page: 0, pageSize: this._defaultPageSize(), sort: [], filters } };
     this.contexts.set(id, context);
     for (const key of this.contexts.keys()) if (!this.results.history.some(record => record.id === key)) this.forget(key);
     try {
@@ -145,7 +145,7 @@ class TableEditor {
         const result = await this._preview(context, context.query);
         context.query = result.edit?.query || context.query;
         this._retain(context, result); this.results.finish(id, result);
-        if (filters.length && result.browse?.sql) this.results.editState(id, { sql: result.browse.sql });
+        if ((filters.length || connection) && result.browse?.sql) this.results.editState(id, { sql: result.browse.sql });
       });
     } catch (error) { this.results.finish(id, undefined, error.message, error.state); }
     finally { this.onStatus(); }
@@ -451,6 +451,7 @@ class TableEditor {
           await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', query, true);
           if (recount) await this._countRows(id, context, record, { modelId: record.result.edit.modelId });
         } else if (message.type === 'enableEdit') {
+          if (!record.result.edit?.canEdit) throw Error(record.result.edit?.reason || 'This table is read-only.');
           const implicit = message.implicitCell && implicitCellTarget(record, context, message,
             context.db.getSessionState(context.sessionId));
           await context.db.setReadOnly(false, { sessionId: context.sessionId });
@@ -543,7 +544,8 @@ class TableEditor {
       if (message.type === 'reloadTable' && record?.surface === 'table' && record.state === 'error' && !record.result) {
         this.results.finish(id, undefined, detail, session);
       }
-      this.results.editState(id, { editError: detail, review: undefined, ...(session ? { sessionState: session, readOnly: session.readOnly } : {}), editExpired: !context || this.connection().epoch !== context.epoch });
+      const current = context?.connection ? context.connection() : this.connection();
+      this.results.editState(id, { editError: detail, review: undefined, ...(session ? { sessionState: session, readOnly: session.readOnly } : {}), editExpired: !context || current?.epoch !== context.epoch || current?.db !== context.db });
     } finally {
       if (locked) this.results.editState(id, { editBusy: false, editResponseId: message.requestId });
       else if (scrolling && message.requestId) this.results.editState(id, { editResponseId: message.requestId });

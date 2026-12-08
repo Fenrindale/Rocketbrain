@@ -4,6 +4,23 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { openManagedDdlTableData } = require('../src/db/managed-ddl-table-data');
 
+test('DDL opens one profile editor and rechecks the definition before opening its session', async () => {
+  let current = true, checkCurrent;
+  const request = { origin: {}, object: { kind: 'table', schema: 'main', name: 'departments' },
+    sourceKey: 'profile:owned:17', sourceLabel: 'Owned MySQL', assertCurrent: () => current };
+  const result = await openManagedDdlTableData(request, {
+    openProfileTable({ key, sql, check }) {
+      assert.ok(key.includes(request.sourceKey));
+      assert.equal(sql, 'SELECT * FROM `main`.`departments`;');
+      check(); checkCurrent = check;
+      return Promise.resolve(12);
+    }
+  });
+  assert.equal(result, 12);
+  current = false;
+  assert.throws(checkCurrent, /changed/);
+});
+
 test('DDL table icon reads only its retained profile and opens a bounded read-only grid', async () => {
   const origin = { id: 'owned-console' };
   const request = { origin, object: { kind: 'table', schema: 'fixture', name: 'departments' },

@@ -195,14 +195,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
           return [defaultNode];
         }
         special.parent = undefined;
-        return [
-        ...folders.map((folder, index) => {
+        const projectRoots = folders.map((folder, index) => {
           const item = fileNode(folder.uri, folder.name, true);
           item.contextValue = index === 0 ? 'rocketbrain.dbFiles.projectRoot' : 'rocketbrain.dbFiles.attachedRoot';
           item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+          if (!item.description && folder.uri.scheme === 'file') item.description = folder.uri.fsPath;
           return item;
-        }), special
-        ];
+        });
+        return [...projectRoots, special];
       }
       if (parent.kind === 'defaultProject') {
         const project = await defaultProject.read();
