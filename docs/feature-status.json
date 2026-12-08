@@ -1,8 +1,40 @@
 {
-  "version": "0.305.19",
+  "version": "0.305.20",
   "asOf": "2026-12-08",
   "total": 216,
   "fullProductParityVerified": false,
+  "source192Cohort": {
+    "date": "2026-12-08",
+    "status": "source-candidate-uninstalled",
+    "branch": "codex/source-152-integrate",
+    "candidateDesktopVersion": "0.160.0",
+    "candidateExtensionVersion": "0.305.20",
+    "sourceChanges": [
+      "Resolve supported managed MySQL and MariaDB SQL references against the console starting schema in Playground, or a complete preceding literal USE in Script",
+      "Use the pinned read-only SQL session to inspect the selected schema for completion and hover, with document, session, mode and connection stale-response guards",
+      "Keep SQL execution scope independent of File Resolve Mode and return an explicit unknown result for unsupported or uncertain statements",
+      "Explain the existing Database Explorer or Services disconnect route when an open dedicated SQL session blocks profile editing",
+      "Recognize signal-terminated owned MySQL and MariaDB fixture children as stopped on Windows"
+    ],
+    "originalProductObserved": "DataGrip 2026.3 toggled the Playground and Script menu and checked item in the observed SQL console. The documented modes govern object resolution, not the Ctrl+Enter execution scope.",
+    "sourceTests": "The integrated build, 491 desktop and SQL/profile regressions, three owned live MySQL 8.4.13 and MariaDB 11.4.8 managed-console checks, and three additional static/shutdown checks passed. Publication and P0 source audits passed; paired installed acceptance remains zero.",
+    "candidatePackageBuilt": true,
+    "candidatePackageSha256": "d34a51815e58f045a5a61e0a76062c4202747f123204bc40caabee995ec3fc4b",
+    "candidateVsixSha256": "faf59b1a0af9ec6d8c0664919219671670c7c9f68a0b47f1f006aaf285d17213",
+    "currentSourceInstalledGuiVerified": false,
+    "installedGuiGap": "0.160.0 has not been installed or clicked. In the prior 0.159.0 installation, a disposable MariaDB reconnection test passed, but editing its saved profile was blocked by an outstanding dedicated SQL session even after the console tab closed. Parameters, schema selector, measured Query Plan and mode-resolution screen outcomes remain unpaired.",
+    "canonicalP0PairedAccepted": 0,
+    "fullProductParityVerified": false,
+    "publishedRelease": false,
+    "evidence": [
+      "docs/desktop-01600-candidate-20261208.md",
+      "docs/desktop-01590-candidate-20261208.md",
+      "src/db/sql-console-resolve-mode.js",
+      "src/db/sql-vscode.js",
+      "test/sql-console-resolve-mode.test.js",
+      "test/managed-console-live.test.js"
+    ]
+  },
   "source191Cohort": {
     "date": "2026-12-08",
     "status": "isolated-install-selected-mariadb-entry-partial",
@@ -9924,10 +9956,11 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "currentSource191": { "state": "resolve-mode-menu-only-partial", "evidence": "docs/desktop-01590-candidate-20261208.md", "scope": "관리형 SQL 콘솔에 File Resolve Mode의 Script·Playground 표시와 체크 메뉴를 배치했다. 모드에 따른 SQL 객체 해석은 아직 연결되지 않았고 설치본 입력도 확인하지 않았다." },
+      "currentSource192": { "state": "bounded-managed-console-source-unpaired", "evidence": "docs/desktop-01600-candidate-20261208.md", "scope": "관리형 MySQL·MariaDB 콘솔의 지원 구문에서 Playground는 시작 스키마, Script는 앞선 완전한 USE의 스키마로 객체 완성·호버·문서 내 정의 해석을 전환한다. 임의 구문·물리 DB 객체 이동·설치본 입력은 미수락이다." },
       "scope": "작업 공간의 특정 SQL 파일 또는 폴더에 로컬 DDL·스키마 이름·방언을 연결한다. 더 구체적인 경로가 우선하고 연결이 없는 편집기에서도 해당 타입과 완성을 사용한다.",
       "remaining": [
         "저장한 여러 활성 DB 프로필의 동시 매핑과 다중 스키마 검색 순서를 확장한다.",
-        "File Resolve Mode의 Playground는 모든 구문에 시작 스키마를, Script는 앞선 USE에 따른 스키마를 적용하도록 객체 참조·완성 의미를 연결하고 실제 설치본에서 검증한다."
+        "관리형 SQL 콘솔의 미지원·동적 구문과 물리 DB 객체 정의 이동을 확대하고, Playground·Script 의미를 실제 설치본에서 검증한다."
       ],
       "verification": {
         "state": "v0.33-installed-coverage",

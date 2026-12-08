@@ -22,4 +22,6 @@
 
 Craft Anything CLI로 설치본의 실제 **MySQL** 데이터 소스 버튼을 눌러 소유 MariaDB 11.4.8 시험 서버를 입력했다. **Test Connection**은 `Verified rocketbrain_fixture · 11.4.8-MariaDB`를 표시했고, **OK** 뒤 탐색기에서 `rb_qa_01590`를 선택해 **Open Dedicated Profile SQL Console**을 눌렀다. 열린 `console.sql` 탭의 SQL Console 줄에 **Explain**, **View Parameters**, **Playground**가 보였다. 이 단계에서는 새 팝업과 결과 표를 아직 누르지 않았으므로 동일 조건 수락에 포함하지 않는다.
 
+추가로 허락받은 화면 사용 시간에는 소유 MariaDB 시험 서버에 대한 **Test Connection**이 다시 성공했다. 저장된 프로필의 **OK**는 남아 있는 전용 SQL 세션을 닫으라는 문구를 표시하며 변경 저장을 거부했다. `console.sql` 편집기 탭을 닫아도 해당 세션은 유지됐다. 따라서 Parameters·스키마 선택기·Query Plan 표 클릭은 수행하지 못했고, 시간이 끝나 화면 입력을 멈췄다.
+
 216개 기능표의 수는 **구현 178·부분 21·미구현 6·호스트 제공 11**로 유지한다. 원본과 설치본의 동일 조건 P0 수락은 **0/322**이며, 설치본 입력은 화면 사용 허락을 받은 뒤 별도 기록한다.
