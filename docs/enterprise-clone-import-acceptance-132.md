@@ -18,6 +18,8 @@ IntelliJ의 GitHub 프로젝트 복제는 Version Control 진입, 계정/저장�
 
 `opening`, `source-indexed`, `review-required`는 완료 판정이 아니다. 특히 Clone 창은 Java Open이 계속 진행 중임을 알린 뒤 닫힐 수 있으므로, 열린 창의 Java Projects에서 최종 상태를 확인해야 한다. 기존 합성 시험은 각 경로의 분기와 반환값을 확인하지만 사용자의 Enterprise 실패나 설치본 완주를 재현하지 않는다.
 
+2026-12-08 확인한 [대형 시험 사본의 Gradle 구성 한계](enterprise-gradle-fixture-limit-162.md)는 이 사본의 의존성 오류를 해석할 때 적용한다. 누락된 구성은 복제된 커밋의 Git 트리에도 없다. 이 한계가 해결되기 전까지 해당 사본의 오류 수를 Rocketbrain 가져오기 결함이나 원본 대비 동등성 판정으로 사용하지 않는다.
+
 ## 다음 설치본 검사
 
 잠금 해제 통지 후 실행 중인 앱 경로·버전·프로필을 먼저 기록한다. 공개 또는 일회용 로컬 Java 다중 모듈 저장소로 원본과 Rocketbrain의 화면 크기·커밋·입력 조건을 맞추고, 계약의 `entry` → `enterprise-account` → `repository-selection` → `clone` → `open-and-trust` → `java-import` → `navigation-and-recovery` 순서로 결과를 기록한다. 계정 토큰, 비공개 서버 주소, 저장소명, 원시 Git 로그, 비공개 소스는 기록하지 않는다. 첫 실패 단계를 얻으면 그 입력과 정제된 오류 코드로 소스 결함을 좁힌다.

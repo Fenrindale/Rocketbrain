@@ -19,6 +19,7 @@
     "originalAndInstalledSameInputEndToEnd": false,
     "userReportedFailureFirstStage": "unknown",
     "guiInputBlockedUntilUnlockNotice": true,
+    "largeFixtureLimitation": "docs/enterprise-gradle-fixture-limit-162.md",
     "claim": "source-partial"
   },
   "fixture": {

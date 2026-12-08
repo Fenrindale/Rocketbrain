@@ -7390,6 +7390,12 @@
         "evidence": ["src/java/project-import-vscode.js", "src/java/project-import.test.js"],
         "enterpriseCloneThroughInstalledDefinitionAccepted": false
       },
+      "enterpriseFixtureLimit162": {
+        "state": "incomplete-private-fixture-verified",
+        "scope": "The existing large Gradle checkout has 17 declared members but only 15 present. Two absent members are also absent from its Git HEAD tree; unresolved dependencies cannot prove a Rocketbrain import or engine defect.",
+        "evidence": "docs/enterprise-gradle-fixture-limit-162.md",
+        "installedParityAccepted": false
+      },
       "desktopAssessment": { "status": "partial", "basis": "Reviewed Maven/Gradle source indexing exists, but Enterprise Clone through trust, first import and installed declaration navigation has no paired end-to-end acceptance." },
       "product": "IntelliJ IDEA",
       "category": "빌드·실행",
