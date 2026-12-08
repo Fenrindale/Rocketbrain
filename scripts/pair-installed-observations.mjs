@@ -134,11 +134,14 @@ function load(file, channel) {
   }
   if (data.capture.dialog) verifyHash(data.capture.dialog, 'capture.dialog');
   if (observedHover) {
-    if (!data.hoverCapture?.image || !data.hoverCapture?.craftUi) {
-      throw Error('Control hover screen and Craft UI tree are required.');
+    if (!data.hoverCapture?.image ||
+        data.action.kind === 'controlHover' && !data.hoverCapture.craftUi) {
+      throw Error('Control hover screen or required Craft UI tree is missing.');
     }
     verifyHash(data.hoverCapture.image, 'hoverCapture.image');
-    verifyHash(data.hoverCapture.craftUi, 'hoverCapture.craftUi');
+    if (data.hoverCapture.craftUi) {
+      verifyHash(data.hoverCapture.craftUi, 'hoverCapture.craftUi');
+    }
     if (data.action.kind === 'controlHoverClick' && !input) {
       throw Error('Continuous Control hover and click requires sealed input evidence.');
     }

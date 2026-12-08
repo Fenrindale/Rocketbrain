@@ -155,7 +155,7 @@ Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `acti
 
 Ctrl+클릭은 호버 관찰이 `After`까지 봉인된 뒤 **새 출력 폴더의 별도 요청**에서 `kind: "click"`, `modifiers: ["Control"]`, `requireHover: true`, `priorHoverObservationPath`를 사용한다. 마지막 필드에는 **같은 제품**의 직전 호버 폴더에 있는 `observation.json`의 절대 경로를 넣는다. 입력 명령은 같은 실행 파일·PID·HWND·창 제목·크기·프로젝트·좌표, 완료 후 2분 이내, Control 해제와 watchdog, Before·입력·PNG·Craft 파일의 해시를 확인하고 현재 커서가 지정 좌표에 있을 때만 클릭한다. 쌍 결합기도 참조한 호버 기록의 누락·변조·만료를 거부한다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
 
-Ctrl을 계속 누른 상태로 호버한 뒤 클릭하는 실제 입력 흐름은 한 요청에서 `controlHoverClick`으로 기록한다. 좌표와 수정키는 위 `controlHover` 예시와 같게 두고 `kind`만 바꾼다. 이 동작은 500–1000ms 동안 Control 호버를 유지한 채 PNG와 Craft UI 기록을 남기고, 동일 창·좌표·전경과 Control 상태를 다시 확인한 뒤 **Control을 해제하지 않고** 마우스 down/up을 보낸다. 이후 마우스와 Control을 해제한다. 독립 watchdog의 10초 기한까지 2초 미만이 남았으면 클릭하지 않는다. `input.json`의 `controlHeldThroughClick`, `clickTargetMatchedImmediatelyBefore`, `leftReleased`, `controlReleased`, `watchdogFired` 및 5개 입력 이벤트를 확인한 다음 `After`를 실행한다. 이 요청은 별도 `priorHoverObservationPath`를 사용하지 않는다.
+Ctrl을 계속 누른 상태로 호버한 뒤 클릭하는 실제 입력 흐름은 한 요청에서 `controlHoverClick`으로 기록한다. 좌표와 수정키는 위 `controlHover` 예시와 같게 두고 `kind`만 바꾼다. 이 동작은 500–1000ms 동안 Control 호버를 유지한 채 `hover.png`를 남기고, 동일 창·좌표·전경과 Control 상태를 다시 확인한 뒤 **Control을 해제하지 않고** 마우스 down/up을 보낸다. 이후 마우스와 Control을 해제한다. Craft UI 조회는 Control을 누르기 전 `Before`와 해제한 뒤 `After`에 실행한다. 조회가 늦어도 클릭과 10초 watchdog이 서로 충돌하지 않도록, 이 연속 동작에는 호버 중 Craft 트리를 요구하지 않는다. 독립 watchdog의 10초 기한까지 2초 미만이 남았으면 클릭하지 않는다. `input.json`의 `controlHeldThroughClick`, `clickTargetMatchedImmediatelyBefore`, `leftReleased`, `controlReleased`, `watchdogFired` 및 5개 입력 이벤트를 확인한 다음 `After`를 실행한다. 이 요청은 별도 `priorHoverObservationPath`를 사용하지 않는다.
 
 ## 쌍 비교와 원장
 

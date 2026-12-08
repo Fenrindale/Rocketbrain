@@ -604,7 +604,10 @@ if ($kind -in @('controlHover','controlHoverClick')) {
             throw 'Exact target, pointer, or Control state changed during hover.'
         }
         $hoverImage = Take-HoverPixels
-        $hoverTree = Take-HoverCraftUi
+        # A continuous gesture must click before the watchdog deadline. Craft UI
+        # reads can take several seconds; Before and After already seal those
+        # trees, while the Control-held pixels seal the link state here.
+        if ($kind -eq 'controlHover') { $hoverTree = Take-HoverCraftUi }
         if ($kind -eq 'controlHoverClick') {
             if ([DateTime]::UtcNow -gt $leaseDeadlineUtc.AddSeconds(-2) -or
                 -not (Exact-HoverTarget) -or
@@ -662,7 +665,8 @@ if ($kind -in @('controlHover','controlHoverClick')) {
     if ($kind -eq 'controlHover' -and -not (Exact-HoverTarget)) {
         $exactMaintained = $false
     }
-    $successful = $exactMaintained -and $null -ne $hoverImage -and $null -ne $hoverTree -and
+    $successful = $exactMaintained -and $null -ne $hoverImage -and
+        ($kind -eq 'controlHoverClick' -or $null -ne $hoverTree) -and
         $null -ne $hoverStart -and $hoverStart.Sent -eq 2 -and $releaseSent -eq 1 -and
         $controlReleased -and $leftReleased -and $leftRecoverySent -eq 0 -and
         ($kind -eq 'controlHover' -or

@@ -335,12 +335,16 @@ if ($kind -ne 'none') {
                 ($input.controlHeldThroughClick -ne $true -or
                  $input.clickTargetMatchedImmediatelyBefore -ne $true) -or
             $null -eq $input.hoverCapture.image -or
-            $null -eq $input.hoverCapture.craftUi -or
+            $kind -eq 'controlHover' -and $null -eq $input.hoverCapture.craftUi -or
             $input.hoverCapture.image.width -ne $rw -or
             $input.hoverCapture.image.height -ne $rh) {
             throw 'Control hover evidence is incomplete or the watchdog fired.'
         }
-        foreach ($part in @($input.hoverCapture.image, $input.hoverCapture.craftUi)) {
+        $hoverParts = @($input.hoverCapture.image)
+        if ($null -ne $input.hoverCapture.craftUi) {
+            $hoverParts += $input.hoverCapture.craftUi
+        }
+        foreach ($part in $hoverParts) {
             if ($part.path -cnotmatch '^(hover\.png|hover-craft-ui\.json)$' -or
                 $part.sha256 -cnotmatch '^[a-f0-9]{64}$') {
                 throw 'Control hover evidence path or hash is invalid.'
