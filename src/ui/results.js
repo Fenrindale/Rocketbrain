@@ -704,8 +704,23 @@
   function currentPlanState(plan) {
     if (!plan) return undefined;
     let state = planViewState.get(plan.id);
-    if (!state) { state = { active: 'tree', open: new Set(['tree']), selectedNodeId: plan.nodes?.[0]?.id }; planViewState.set(plan.id, state); }
+    if (!state) { state = { active: 'tree', open: new Set(['tree']), collapsed: new Set(), selectedNodeId: plan.nodes?.[0]?.id }; planViewState.set(plan.id, state); }
     return state;
+  }
+  function planMetrics(value) {
+    return Array.isArray(value) ? value.filter(metric =>
+      typeof metric?.label === 'string' && typeof metric?.value === 'string') : [];
+  }
+  function planMetric(value, keys) {
+    const metrics = planMetrics(value);
+    return keys.map(key => metrics.find(metric => metric.key === key)).find(Boolean);
+  }
+  function planCell(value, title) {
+    const cell = document.createElement('span');
+    cell.setAttribute('role', 'gridcell');
+    cell.textContent = value || '';
+    if (title) cell.title = title;
+    return cell;
   }
   function renderPlanDetails(plan, state) {
     const details = $('database-plan-details');
@@ -714,14 +729,116 @@
     if (!node) return;
     const title = document.createElement('strong');
     title.textContent = node.name || 'Operator';
-    details.append(title);
-    for (const metric of [...node.costs || [], ...node.rows || [], ...node.actual || [],
-      ...node.tags || [], ...node.expressions || []]) {
-      if (typeof metric?.label !== 'string' || typeof metric?.value !== 'string') continue;
-      const row = document.createElement('div');
-      row.textContent = `${metric.label}: ${metric.value}`;
-      details.append(row);
+    const table = document.createElement('table');
+    const head = document.createElement('thead');
+    const header = document.createElement('tr');
+    for (const label of ['Property', 'Value']) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = label;
+      header.append(cell);
     }
+    head.append(header);
+    const body = document.createElement('tbody');
+    for (const metric of [
+      ...planMetrics(node.costs), ...planMetrics(node.rows), ...planMetrics(node.actual),
+      ...planMetrics(node.tags), ...planMetrics(node.expressions)
+    ]) {
+      const row = document.createElement('tr');
+      for (const value of [metric.label, metric.value]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    table.append(head, body);
+    details.append(title, table);
+  }
+  function renderPlanTree(plan, state) {
+    const tree = $('database-plan-tree');
+    const fragment = document.createDocumentFragment();
+    const nodes = plan?.nodes || [];
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const parents = new Set(nodes.map(node => node.parentId).filter(Boolean));
+    const ancestor = (node, targetId) => {
+      let parentId = node?.parentId;
+      const visited = new Set();
+      while (parentId && !visited.has(parentId)) {
+        if (parentId === targetId) return true;
+        visited.add(parentId);
+        parentId = byId.get(parentId)?.parentId;
+      }
+      return false;
+    };
+    const select = node => {
+      state.selectedNodeId = node.id;
+      for (const row of tree.children) row.setAttribute('aria-selected', String(row.dataset.nodeId === node.id));
+      renderPlanDetails(plan, state);
+    };
+    for (const node of nodes) {
+      if ([...state.collapsed].some(id => ancestor(node, id))) continue;
+      const item = document.createElement('li');
+      item.dataset.nodeId = node.id;
+      item.setAttribute('role', 'row');
+      item.setAttribute('aria-level', String(Math.min(25, Math.max(1, Number(node.depth || 0) + 1))));
+      item.setAttribute('aria-selected', String(node.id === state.selectedNodeId));
+      item.tabIndex = 0;
+      const operation = planCell('', node.name || 'Operator');
+      operation.className = 'database-plan-operation';
+      operation.style.paddingInlineStart = `${Math.min(24, Math.max(0, Number(node.depth) || 0)) * 14}px`;
+      if (parents.has(node.id)) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'database-plan-tree-toggle';
+        toggle.setAttribute('aria-label', `${state.collapsed.has(node.id) ? 'Expand' : 'Collapse'} ${node.name || 'Operator'}`);
+        toggle.setAttribute('aria-expanded', String(!state.collapsed.has(node.id)));
+        toggle.textContent = state.collapsed.has(node.id) ? '▸' : '▾';
+        toggle.onclick = event => {
+          event.stopPropagation();
+          if (state.collapsed.has(node.id)) state.collapsed.delete(node.id);
+          else {
+            state.collapsed.add(node.id);
+            if (ancestor(byId.get(state.selectedNodeId), node.id)) state.selectedNodeId = node.id;
+          }
+          renderQueryPlan();
+          [...tree.children].find(row => row.dataset.nodeId === node.id)?.focus();
+        };
+        operation.append(toggle);
+      } else {
+        const spacer = document.createElement('span');
+        spacer.className = 'database-plan-tree-spacer';
+        operation.append(spacer);
+      }
+      const name = document.createElement('span');
+      name.textContent = node.name || 'Operator';
+      operation.append(name);
+      const params = planMetrics(node.tags).filter(metric => !['Message', 'Select ID'].includes(metric.label))
+        .map(metric => `${metric.label}: ${metric.value}`).join(' · ');
+      const rows = planMetric(node.rows, ['estimated_rows', 'rows_produced_per_join', 'rows_examined_per_scan', 'rows']);
+      const actual = planMetric(node.actual, ['actual_rows', 'r_output_rows', 'r_rows']);
+      const description = [...planMetrics(node.tags).filter(metric => ['Message', 'Select ID'].includes(metric.label)),
+        ...planMetrics(node.expressions)].map(metric => `${metric.label}: ${metric.value}`).join(' · ');
+      item.append(operation, planCell(params, params), planCell(rows?.value, rows?.label),
+        planCell(actual?.value, actual?.label), planCell(description, description));
+      item.onclick = () => select(node);
+      item.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(node); }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const rows = [...tree.children];
+          const next = rows[rows.indexOf(item) + (event.key === 'ArrowDown' ? 1 : -1)];
+          if (next) { next.focus(); next.click(); }
+        }
+        if (event.key === 'ArrowLeft' && parents.has(node.id) && !state.collapsed.has(node.id) ||
+          event.key === 'ArrowRight' && parents.has(node.id) && state.collapsed.has(node.id)) {
+          event.preventDefault();
+          operation.querySelector('button')?.click();
+        }
+      };
+      fragment.append(item);
+    }
+    tree.replaceChildren(fragment);
   }
   function renderPlanFlame(plan, mode) {
     const target = $('database-plan-flame');
@@ -773,21 +890,7 @@
     $('database-plan-raw').hidden = !plan || state.active !== 'raw';
     $('database-plan-flame').hidden = !plan || !['total','startup'].includes(state.active);
     $('database-plan-raw').textContent = plan?.raw || '';
-    const fragment = document.createDocumentFragment();
-    for (const node of plan?.nodes || []) {
-      const item = document.createElement('li');
-      item.style.paddingInlineStart = `${Math.min(24, Math.max(0, node.depth || 0)) * 14}px`;
-      item.tabIndex = 0;
-      item.setAttribute('aria-selected', String(node.id === state.selectedNodeId));
-      const metrics = [...node.costs || [], ...node.rows || [], ...node.actual || []]
-        .filter(metric => metric && typeof metric.label === 'string' && typeof metric.value === 'string')
-        .slice(0, 6).map(metric => `${metric.label}: ${metric.value}`);
-      item.textContent = [node.name || 'Operator', ...metrics].join(' · ');
-      item.onclick = () => { state.selectedNodeId = node.id; renderQueryPlan(); };
-      item.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); item.click(); } };
-      fragment.append(item);
-    }
-    $('database-plan-tree').replaceChildren(fragment);
+    renderPlanTree(plan, state);
     renderPlanDetails(plan, state);
     if (plan && ['total','startup'].includes(state.active)) renderPlanFlame(plan,state.active);
     const tabs = $('database-plan-inner-tabs');

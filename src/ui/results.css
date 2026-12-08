@@ -80,12 +80,28 @@ body[data-result-surface="table"][data-chart-panel-open="true"][data-pagination-
 #database-plan-title { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #database-plan-empty { padding:0 12px; color:var(--vscode-descriptionForeground); }
 #database-plan-operations { display:flex; flex:1; min-width:0; min-height:0; }
-#database-plan-tree, #database-plan-raw, #database-plan-flame { flex:1; min-height:0; overflow:auto; margin:0; padding:8px 12px; }
-#database-plan-tree { list-style:none; }
-#database-plan-tree li { border-bottom:1px solid var(--vscode-panel-border); padding-top:4px; padding-bottom:4px; font-family:var(--vscode-editor-font-family, monospace); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; cursor:pointer; }
+#database-plan-table { --database-plan-columns:minmax(190px,2.4fr) minmax(120px,1.25fr) minmax(70px,.6fr) minmax(90px,.8fr) minmax(160px,1.5fr);
+  flex:1 1 auto; min-width:0; min-height:0; overflow:auto; font:11px/1.5 var(--vscode-editor-font-family,monospace); }
+.database-plan-table-header, #database-plan-tree li { display:grid; grid-template-columns:var(--database-plan-columns); min-width:710px; }
+.database-plan-table-header { position:sticky; top:0; z-index:1; background:var(--vscode-sideBar-background); color:var(--vscode-descriptionForeground); }
+.database-plan-table-header > span, #database-plan-tree li > span { min-width:0; padding:5px 7px; border-right:1px solid var(--vscode-panel-border);
+  border-bottom:1px solid var(--vscode-panel-border); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#database-plan-tree { list-style:none; margin:0; padding:0; }
+#database-plan-tree li { cursor:pointer; }
+#database-plan-tree li:hover { background:var(--vscode-list-hoverBackground); }
 #database-plan-tree li[aria-selected="true"] { background:var(--vscode-list-activeSelectionBackground); color:var(--vscode-list-activeSelectionForeground); }
-#database-plan-details { flex:0 0 min(32%,340px); min-width:170px; padding:8px 12px; overflow:auto; border-left:1px solid var(--vscode-panel-border); overflow-wrap:anywhere; font:11px/1.6 var(--vscode-editor-font-family,monospace); }
-#database-plan-details strong { display:block; font:600 12px/1.5 var(--vscode-font-family); margin-bottom:5px; }
+#database-plan-tree li:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px; }
+#database-plan-tree .database-plan-operation { display:flex; align-items:center; gap:3px; }
+.database-plan-tree-toggle, .database-plan-tree-spacer { flex:none; width:17px; height:17px; }
+.database-plan-tree-toggle { padding:0; border:0; border-radius:0; line-height:16px; text-align:center; }
+#database-plan-tree .database-plan-operation > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#database-plan-details { flex:0 0 min(32%,340px); min-width:190px; overflow:auto; border-left:1px solid var(--vscode-panel-border); overflow-wrap:anywhere; font:11px/1.5 var(--vscode-editor-font-family,monospace); }
+#database-plan-details strong { display:block; position:sticky; top:0; z-index:2; padding:6px 9px; font:600 12px/1.5 var(--vscode-font-family);
+  background:var(--vscode-editor-background); border-bottom:1px solid var(--vscode-panel-border); }
+#database-plan-details table { table-layout:fixed; font-size:11px; }
+#database-plan-details th { top:31px; }
+#database-plan-details th, #database-plan-details td { width:50%; padding:5px 8px; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; }
+#database-plan-raw, #database-plan-flame { flex:1; min-height:0; overflow:auto; margin:0; padding:8px 12px; }
 #database-plan-raw { font-family:var(--vscode-editor-font-family, monospace); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
 #database-plan-flame-menu { position:absolute; top:128px; left:6px; z-index:5; min-width:140px; padding:4px; background:var(--vscode-menu-background,var(--vscode-editor-background)); border:1px solid var(--vscode-menu-border,var(--vscode-panel-border)); box-shadow:0 3px 10px var(--vscode-widget-shadow); }
 #database-plan-flame-menu button { display:block; width:100%; border:0; }

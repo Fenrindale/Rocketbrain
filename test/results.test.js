@@ -907,19 +907,41 @@ test('actual result Webview renders database values as text and routes history/c
 
   await t.test('Query Plan shares the Output header, keeps server text literal, and opens session management from the client selector', async () => {
     const raw = '<svg onload="window.__xss=true">plan</svg>';
-    await host.publishQueryPlan({ raw, engine: 'mysql', nodes: [{ id: 'node-1', depth: 0,
+    await host.publishQueryPlan({ raw, engine: 'mysql', measured: true, nodes: [{ id: 'node-1', depth: 0,
       name: '<img src=x onerror="window.__xss=true">', costs: [
         { key: 'cost', label: 'Cost', value: '1.25' },
-        { key: 'estimated_first_row_cost', label: 'Estimated first-row cost', value: '0.3' }] },
+        { key: 'estimated_first_row_cost', label: 'Estimated first-row cost', value: '0.3' }],
+      rows: [{ key: 'estimated_rows', label: 'Estimated output rows', value: '17' }],
+      actual: [{ key: 'actual_rows', label: 'Observed rows per loop', value: '7' }],
+      tags: [{ label: 'Index', value: 'idx_customer' }, { label: 'Select ID', value: '1' }],
+      expressions: [{ label: 'Filter', value: 'id > 0' }] },
       { id: 'node-2', parentId: 'node-1', depth: 1, name: 'Table access',
         costs: [{ key: 'cost', label: 'Cost', value: '0.8' }] }] },
     { sourceUri: '<b>MySQL source</b>', clientLabel: 'Fixture console', queryFingerprint: 'a'.repeat(64) });
     await lastPost;
     assert.equal(await page.locator('#database-query-plan').isVisible(), true);
-    assert.match(await page.locator('#database-plan-tree').textContent(), /Cost: 1\.25/);
+    assert.deepEqual(await page.locator('#database-plan-table [role=columnheader]').allTextContents(),
+      ['Operation', 'Params', 'Rows', 'Actual Rows', 'Raw Desc']);
+    const tableBounds = await page.locator('#database-plan-table').boundingBox();
+    const detailBounds = await page.locator('#database-plan-details').boundingBox();
+    assert.ok(tableBounds && detailBounds && detailBounds.x >= tableBounds.x + tableBounds.width - 1);
+    assert.deepEqual(await page.locator('#database-plan-tree li').first().locator('[role=gridcell]').allTextContents(),
+      ['▾<img src=x onerror="window.__xss=true">', 'Index: idx_customer', '17', '7', 'Select ID: 1 · Filter: id > 0']);
+    assert.match(await page.locator('#database-plan-title').textContent(), /Explain Analyse/);
     assert.equal(await page.locator('#database-query-plan svg, #database-query-plan img').count(), 0);
+    await page.locator('#database-plan-tree li').first().getByRole('button', { name: 'Collapse' }).click();
+    assert.equal(await page.locator('#database-plan-tree li').count(), 1);
+    await page.locator('#database-plan-tree li').first().getByRole('button', { name: 'Expand' }).click();
+    assert.equal(await page.locator('#database-plan-tree li').count(), 2);
     await page.locator('#database-plan-tree li').nth(1).click();
-    assert.match(await page.locator('#database-plan-details').textContent(), /Table access.*Cost: 0\.8/);
+    assert.equal(await page.locator('#database-plan-details strong').textContent(), 'Table access');
+    assert.deepEqual(await page.locator('#database-plan-details th').allTextContents(), ['Property', 'Value']);
+    assert.deepEqual(await page.locator('#database-plan-details tbody tr').first().locator('td').allTextContents(), ['Cost', '0.8']);
+    await page.locator('#database-plan-tree li').first().getByRole('button', { name: 'Collapse' }).click();
+    assert.equal(await page.locator('#database-plan-tree li').count(), 1);
+    assert.equal(await page.locator('#database-plan-tree li').first().getAttribute('aria-selected'), 'true');
+    assert.deepEqual(await page.locator('#database-plan-details tbody tr').first().locator('td').allTextContents(), ['Cost', '1.25']);
+    await page.locator('#database-plan-tree li').first().getByRole('button', { name: 'Expand' }).click();
     await page.getByRole('button', { name: 'Flame Graph', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Total Cost' }).click();
     assert.equal(await page.locator('#database-plan-flame .database-plan-flame-segment').count(), 2);
