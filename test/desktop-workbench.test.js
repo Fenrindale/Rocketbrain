@@ -5773,6 +5773,33 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
   assert.equal(reopened.statusItems.children[0].hidden, true);
 });
 
+test('DataGrip managed table DDL shows its clickable object path at the bottom', async () => {
+  const resource = { scheme: 'rocketbrain-object-source',
+    path: '/Database/RB Maria 01630/rocketbrain_fixture/tables/departments',
+    query: 'rbDdlProfile=RB Maria 01630' };
+  const profileStorage = new Map([['rocketbrain.workbench.navigationBarPlacement.v1', 'top']]);
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    activeEditor: { resource }, profileStorage,
+  });
+  const bar = workbench.statusItems.children[0];
+  assert.equal(bar.hidden, false);
+  assert.equal(bar.parentElement, workbench.statusItems, 'DataGrip DDL path stays in the status bar');
+  assert.deepEqual(bar.children.filter(child => child.tag === 'button').map(child => child.textContent),
+    ['Database', 'RB Maria 01630', 'rocketbrain_fixture', 'tables', 'departments']);
+  bar.children.find(child => child.textContent === 'tables').click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.databases'));
+  bar.children.find(child => child.textContent === 'departments').click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-editor' && event[1].resource === resource));
+
+  for (const invalid of [
+    { scheme: 'rocketbrain-object-source', path: resource.path, query: '' },
+    { scheme: 'file', path: '/project/query.sql' },
+  ]) {
+    const ordinary = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: invalid } });
+    assert.equal(ordinary.statusItems.children[0].hidden, true);
+  }
+});
+
 test('View Appearance Status Bar Widgets toggles live native entries and reflects external changes', async () => {
   const hiddenStatusbarEntries = new Set(['encoding']);
   const statusbarEntries = [

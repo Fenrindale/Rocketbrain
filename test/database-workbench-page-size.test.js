@@ -24,3 +24,23 @@ test('registered database workbench opens new tables at 500 rows unless the user
   configured = 250;
   assert.equal(editor._defaultPageSize(), 250, 'a supported saved size remains effective');
 });
+
+test('profile table DDL hides the general database status and restores it on other editors', async () => {
+  const shell = workstation(process.cwd(), new Map());
+  const visible = [];
+  shell.vscode.window.createStatusBarItem = () => ({
+    show() { visible.push(true); }, hide() { visible.push(false); }, dispose() {},
+  });
+  const api = await registerDatabaseWorkbench(shell.context, shell.vscode, Tree, Tree,
+    undefined, undefined, { sampleData: true });
+  assert.equal(visible.at(-1), true);
+  const ddl = { uri: { scheme: 'rocketbrain-object-source', query: 'rbDdlProfile=Owned Maria',
+    toString: () => 'rocketbrain-object-source:/Database/Owned%20Maria/fixture/tables/departments?rbDdlProfile=Owned%20Maria' },
+    languageId: 'sql', isClosed: false };
+  await shell.vscode.window.showTextDocument(ddl);
+  assert.equal(visible.at(-1), false);
+  const ordinary = { uri: shell.vscode.Uri.file(__filename), languageId: 'sql', isClosed: false };
+  await shell.vscode.window.showTextDocument(ordinary);
+  assert.equal(visible.at(-1), true);
+  await api.dispose();
+});

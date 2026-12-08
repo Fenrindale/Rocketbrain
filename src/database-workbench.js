@@ -325,7 +325,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     status.command=streamTransactions.size?'rocketbrain.import.stream':cached?'rocketbrain.db.openCachedMetadata':'rocketbrain.sessionStatus';
     status.tooltip = cached ? 'Offline analysis · captured ' + cached.capturedAt + '\nConnect to use live SQL.' :
       `${label}\n${mode}\n${streamTransactions.size ? 'Click to Commit or Roll Back the pending streamed import.' : shared ? 'All linked editors use this session and its transaction. Click for session details.' : 'Click for session details.'}`;
-    if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
+    if (document?.uri.scheme === 'rocketbrain-object-source' &&
+        document.uri.query.startsWith('rbDdlProfile=')) status.hide();
+    else if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlConnected', state.mysql);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlWritable',

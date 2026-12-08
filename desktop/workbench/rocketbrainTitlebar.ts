@@ -8251,9 +8251,18 @@ class RocketbrainWorkbench {
 
 	private syncNavigationBarVisibility(): void {
 		const java = this.currentMode() === 'java';
+		const resource = this.editors.activeEditor?.resource ??
+			(this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getModel?.()?.uri;
+		const ddl = !java && resource?.scheme === 'rocketbrain-object-source' &&
+			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
+		const status = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
+		const statusLeft = status?.querySelector<HTMLElement>('.left-items') ?? status;
+		if (ddl && statusLeft && this.navigationBar.parentElement !== statusLeft) statusLeft.prepend(this.navigationBar);
+		else if (java && this.navigationBarPlacement === 'top' && this.titleBar &&
+			this.navigationBar.parentElement !== this.titleBar) this.titleBar.append(this.navigationBar);
 		const hasPath = this.navigationBar.children.length > 0;
 		const wasTop = this.root.classList.contains('rb-navigation-top');
-		this.navigationBar.hidden = !java || !hasPath || this.navigationBarPlacement === 'hidden';
+		this.navigationBar.hidden = (!java && !ddl) || !hasPath || (java && this.navigationBarPlacement === 'hidden');
 		this.root.classList.toggle('rb-navigation-top', java && hasPath && this.navigationBarPlacement === 'top');
 		this.root.classList.toggle('rb-navigation-status', java && hasPath && this.navigationBarPlacement === 'status');
 		if (wasTop !== this.root.classList.contains('rb-navigation-top')) this.layout.layout();
@@ -8279,6 +8288,8 @@ class RocketbrainWorkbench {
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const activeResource = this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
 		const resource = activeResource && typeof activeResource.path === 'string' ? activeResource : undefined;
+		const ddl = this.currentMode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
+			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
 		const folders = this.workspace.getWorkspace?.()?.folders ?? [];
 		const comparablePath = (uri: URI) => isWindows && uri.scheme === 'file' ? uri.path.toLocaleLowerCase() : uri.path;
 		const resourcePath = resource ? comparablePath(resource) : '';
@@ -8303,6 +8314,7 @@ class RocketbrainWorkbench {
 				segments.push({ label: parts[index], kind: file ? 'file' : 'directory', run: file
 					? () => this.editors.openEditor({ resource })
 					: async () => {
+						if (ddl) { await this.views.openView('rocketbrain.databases', true); return; }
 						await this.views.openView('rocketbrain.project', true);
 						await this.commands.executeCommand('rocketbrain.project.revealUri', uri);
 					} });
