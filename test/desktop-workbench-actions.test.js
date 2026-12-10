@@ -256,7 +256,8 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
 });
 
 test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as DataGrip for other files', async () => {
-  const settings = {};
+  let panelMaximized = false;
+  const settings = { layout: { isPanelMaximized: () => panelMaximized } };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   await flush();
   const handler = id => workbench.commandRegistry.getCommand(id).handler;
@@ -311,6 +312,20 @@ test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as 
   assert.equal((await running), undefined);
   assert.equal(editorFocused, 1);
   assert.equal(rowFocused, 0, 'not the menu row that had the focus');
+  // A maximized tool window hides the editor, so that tool window gets the focus back.
+  await workbench.openView('terminal');
+  panelMaximized = true;
+  workbench.events.length = 0;
+  workbench.root.ownerDocument.activeElement = { isConnected: true, focus() { rowFocused++; },
+    closest: selector => selector.includes('.monaco-menu-container') ? {} : null };
+  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
+    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
+  await flush();
+  workbench.root.querySelector('.rb-dialog-backdrop').children[0].listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await running), undefined);
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'focus-part'), [['focus-part', 'workbench.parts.panel']]);
+  assert.equal(editorFocused, 1);
+  panelMaximized = false;
 
   running = handler('rocketbrain.desktop.copyProjectFileDialog')({ get: () => ({}) }, { name: 'pom.xml', directory: 'D:\\Work\\menu-observe',
     destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });

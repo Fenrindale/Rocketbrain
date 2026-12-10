@@ -2993,7 +2993,11 @@ class RocketbrainWorkbench {
 				// the editor then, as they do after a key opened the dialog there.
 				const gone = !previous || previous === previous.ownerDocument?.body || previous.isConnected === false ||
 					typeof previous.closest === 'function' && Boolean(previous.closest('.monaco-menu-container, .menubar'));
+				// A maximized tool window hides the editor, so the focus goes back to that tool window instead.
 				if (!gone) previous.focus?.();
+				else if (this.layout.isPanelMaximized?.() && this.layout.isVisible(Parts.PANEL_PART)) {
+					this.layout.focusPart(Parts.PANEL_PART, this.root.ownerDocument.defaultView!);
+				}
 				else (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.();
 				resolve(result);
 			};

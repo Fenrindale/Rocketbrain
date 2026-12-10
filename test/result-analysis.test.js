@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyzeResult, numericColumns } = require('../src/db/result-analysis');
+const { analyzeResult, numericColumns, integerColumns } = require('../src/db/result-analysis');
 const { ResultsView } = require('../src/results');
 
 const result = {
@@ -20,6 +20,15 @@ const result = {
   browse: { page: 3, pageSize: 25, hasPrevious: true, hasNext: false },
   state: { inTransaction: true }
 };
+
+test('integer columns come from the table, the MySQL protocol type, or whole-number values', () => {
+  assert.deepEqual(integerColumns({ columns: ['id', 'label', 'price'], rows: [],
+    edit: { columns: [{ kind: 'integer' }, { kind: 'text' }, { kind: 'decimal' }] } }), [0]);
+  assert.deepEqual(integerColumns({ columns: ['a', 'b', 'c', 'd'], rows: [],
+    fields: [{ type: 3 }, { type: 8 }, { type: 246 }, { type: 253 }] }), [0, 1]);
+  assert.deepEqual(integerColumns({ columns: ['a', 'b', 'c', 'd'],
+    rows: [[1, 1.5, '9007199254740993', 'x'], [-2, null, '-3', null]] }), [0, 2]);
+});
 
 test('captured result grouping retains precision, distinguishes SQL NULL and empty category and protects pagination context', () => {
   assert.deepEqual(numericColumns(result), [1]);

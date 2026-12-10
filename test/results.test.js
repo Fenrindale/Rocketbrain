@@ -1246,6 +1246,7 @@ test('actual result Webview renders database values as text and routes history/c
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Hide Column' }).click();
     assert.equal(await grid.locator('thead th').count(), 4);
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-result-cell')), true, 'the grid has the focus again');
     await grid.locator('thead th').nth(1).click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Pin Column', exact: true }).click();
     await grid.locator('thead th').nth(1).click({ button: 'right' });
@@ -1258,6 +1259,18 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual((await rows()).slice(3, 6), ['Pin Column', 'Pin Columns Up to Here', 'Unpin All Columns']);
     await menu.getByRole('menuitem', { name: 'Unpin All Columns' }).click();
     assert.equal(await grid.locator('th.result-pinned').count(), 0);
+
+    // A short Database Output panel keeps the whole menu inside the panel and scrolls it.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    const box = await menu.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= 320, JSON.stringify(box));
+    await page.keyboard.press('End');
+    const last = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return [document.activeElement.textContent, b.top, b.bottom]; });
+    assert.equal(last[0], 'Set Local Filter');
+    assert.ok(last[1] >= box.y && last[2] <= box.y + box.height, 'the focused row is scrolled into view');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1280, height: 800 });
   });
 
   const errorText = '<img src=x onerror="window.__errorXss=true"> Query failed';
@@ -2034,6 +2047,16 @@ test('actual result Webview renders database values as text and routes history/c
     await waitForBrowse();
     assert.deepEqual(browsed.query.sort, []);
 
+    // Alt+Shift+Down sorts the cell's column through ORDER BY, and the grid keeps the focus when the new rows arrive.
+    await page.locator('#grid tbody tr').first().locator('td').nth(2).click();
+    await page.keyboard.press('Alt+Shift+ArrowDown');
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, [{ column: 'label', direction: 'desc' }]);
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-result-cell')), true);
+    await page.keyboard.press('Control+Alt+Shift+Backspace');
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, []);
+
     await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Filter by/ }).click();
     await page.getByRole('menuitem', { name: 'Equals' }).click();
@@ -2050,6 +2073,8 @@ test('actual result Webview renders database values as text and routes history/c
       column: 'label', operator: 'contains', value: { kind: 'value', text: 'a_%' }
     });
     assert.equal(browsed.parameters.at(-1), '%a=_=%%', 'LIKE wildcard characters are escaped as literal cell text');
+    // The grid kept the focus, so the cell's quick toolbar is up; Escape closes it before the next row is used.
+    await page.keyboard.press('Escape');
     await page.locator('#grid tbody tr').nth(1).locator('td').nth(2).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Filter by/ }).click();
     await page.getByRole('menuitem', { name: 'Is NULL' }).click();
@@ -2213,6 +2238,79 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Enable Local Filter' }).click();
     assert.equal(await visibleRows(), 1, 'the staged row remains visible when local conditions are restored');
     assert.equal(await sentBrowse(tableId), 0);
+  });
+
+  await t.test('Change Display Type shows an integer column as UTC timestamps and keeps the original menu open', async () => {
+    const id = host.begin('SELECT score, city FROM people', 'DB');
+    host.finish(id, { columns: ['score', 'city'], rows: [[30, 'Seoul'], [1700000000123, 'Busan'], [null, 'Daegu']], rowCount: 3,
+      fields: [{ type: 8, characterSet: 63 }, { type: 253, characterSet: 45 }], durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const grid = page.locator('#grid'), menu = page.getByRole('menu', { name: 'Column header actions' });
+    const cells = () => grid.locator('td[data-result-column="0"]').allTextContents();
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    assert.equal(await menu.getByRole('menuitem', { name: /Change Display Type/ }).count(), 0, 'a text column has no display types');
+    await page.keyboard.press('Escape');
+    await grid.locator('thead th').nth(1).click({ button: 'right' });
+    const parent = menu.getByRole('menuitem', { name: /Change Display Type/ });
+    assert.equal(await menu.evaluate(element => element.lastElementChild.textContent), 'Change Display Type›');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
+    const submenu = page.getByRole('menu', { name: 'Change Display Type' });
+    assert.deepEqual(await submenu.getByRole('menuitemradio').allTextContents(), ['✓Number', 'Timestamp (Seconds)',
+      'Timestamp (Milliseconds)', 'Timestamp (Microseconds)']);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '✓Number');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal((await cells())[0], '1970-01-01 00:00:30.000');
+    assert.equal((await cells())[2], 'NULL');
+    assert.equal(await submenu.isVisible(), true, 'the menus stay open with the new check');
+    assert.equal(await submenu.getByRole('menuitemradio', { checked: true }).textContent(), '✓Timestamp (Seconds)');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal((await cells())[1], '2023-11-14 22:13:20.123');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal((await cells())[0], '1970-01-01 00:00:00.000');
+    assert.equal(await grid.locator('td[data-result-column="0"]').first().evaluate(cell => cell.classList.contains('numeric')), false);
+    // Escape closes the submenu first, then the menu.
+    await page.keyboard.press('Escape');
+    assert.equal(await submenu.count(), 0);
+    assert.equal(await parent.evaluate(element => element === document.activeElement), true);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    assert.equal((await cells())[0], '30');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.isVisible(), false);
+
+    // The header's right border resizes the column by dragging and fits it to its values on a double-click.
+    const header = grid.locator('thead th').nth(1), handle = header.locator('.result-column-resizer');
+    const before = (await header.boundingBox()).width;
+    const box = await handle.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    assert.equal(Math.round((await grid.locator('thead th').nth(1).boundingBox()).width), Math.round(before) + 60);
+    await grid.locator('thead th').nth(1).locator('.result-column-resizer').dblclick();
+    const fitted = Math.round((await grid.locator('thead th').nth(1).boundingBox()).width);
+    assert.ok(fitted >= 96 && fitted < Math.round(before), 'short values shrink the column to its header');
+    assert.equal(await menu.isVisible(), false, 'the border does not open the header menu or sort');
+    assert.equal(await grid.locator('thead th').nth(1).locator('.result-sort-indicator').getAttribute('data-direction'), 'none');
+    // Timestamps are wider than the header, so the fit widens the column until no value is cut off.
+    await grid.locator('thead th').nth(1).click({ button: 'right' });
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await grid.locator('thead th').nth(1).locator('.result-column-resizer').dblclick();
+    assert.ok(Math.round((await grid.locator('thead th').nth(1).boundingBox()).width) > fitted);
+    assert.deepEqual(await grid.locator('td[data-result-column="0"]').evaluateAll(cells =>
+      cells.filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.textContent)), []);
   });
 
   assert.deepEqual(pageErrors, []);

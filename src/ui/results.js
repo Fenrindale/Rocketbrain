@@ -21,6 +21,9 @@
   let rowCountButton, rowCountMenu;
   let columnPicker, rowPicker, resultFind, headerColumn;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map(), selectedColumns = new Map();
+  // The cell that had the focus when a request for new rows (ORDER BY, a page) left the grid without it.
+  let pendingCellFocus;
+  document.addEventListener('focusin', event => { if (!document.getElementById('grid')?.contains(event.target)) pendingCellFocus = undefined; });
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const queryPages = new Map();
   const recoverableDrafts = new Map();
@@ -1889,7 +1892,8 @@
           pinned: new Set(matched.filter(column => column.pinned).map(column => indices.get(column.name))),
           widths: Object.fromEntries(matched.filter(column => column.width !== undefined).map(column => [indices.get(column.name), column.width])),
           mode: viewModes.includes(previous?.mode) ? previous.mode : 'grid',
-          row: previous?.row || 0, open: previous?.open === true };
+          row: previous?.row || 0, open: previous?.open === true,
+          displayTypes: validDisplayTypes(previous?.signature === signature ? previous.displayTypes : undefined, columns.length) };
         layouts.set(record.id, layout);
       }
       savedLayouts.delete(record.id);
@@ -1908,7 +1912,8 @@
         pinned: new Set(Array.isArray(saved.pinned) ? saved.pinned.filter(validIndex) : []),
         widths: Object.fromEntries(Object.entries(saved.widths || {}).filter(([index, width]) =>
           validIndex(Number(index)) && Number.isInteger(width) && width >= 96 && width <= 600)),
-        mode: viewModes.includes(saved.mode) ? saved.mode : 'grid', row: 0, open: false };
+        mode: viewModes.includes(saved.mode) ? saved.mode : 'grid', row: 0, open: false,
+        displayTypes: validDisplayTypes(saved.displayTypes, columns.length) };
     } else {
       layout = { signature, order: columns.map((_, index) => index), hidden: new Set(), pinned: new Set(),
         widths: {}, mode: 'grid', row: 0, open: false };
@@ -2440,6 +2445,12 @@
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
     const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
     presentValue(cell, pending?.kind === 'default' || row.inserted && !pending ? 'DEFAULT' : value);
+    const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
+    const shown = display !== 'number' && timestampText(value, display);
+    if (shown) {
+      cell.textContent = cell.title = shown;
+      cell.classList.remove('numeric');
+    }
     if (pending?.kind === 'expression') {
       cell.classList.add('sql-expression');
       cell.title = 'SQL Expression: ' + pending.text;
@@ -2739,10 +2750,95 @@
     for (const index of visible) layout.widths[index] = width;
   }
 
+  // The header's right border resizes its column by dragging and fits it to its values on a double-click, as in the
+  // original grid. Widths stay within what a saved table layout accepts.
+  function columnResizer(record, index, th, table) {
+    const handle = document.createElement('span');
+    handle.className = 'result-column-resizer';
+    handle.setAttribute('aria-hidden', 'true');
+    const clamp = width => Math.max(96, Math.min(600, Math.round(width)));
+    const commit = width => updateResultLayout((layout, currentRecord) => {
+      if (currentRecord.id !== record.id) return;
+      layout.widths[index] = clamp(width);
+      saveColumnLayout(currentRecord, layout);
+    });
+    handle.onclick = event => event.stopPropagation();
+    handle.oncontextmenu = event => event.stopPropagation();
+    handle.onpointerdown = event => {
+      if (event.button !== 0 || current()?.id !== record.id) return;
+      event.preventDefault(); event.stopPropagation();
+      handle.setPointerCapture?.(event.pointerId);
+      const startX = event.clientX, startWidth = th.getBoundingClientRect().width;
+      const tableWidth = table.getBoundingClientRect().width;
+      let width = startWidth;
+      handle.onpointermove = move => {
+        width = clamp(startWidth + move.clientX - startX);
+        th.style.width = width + 'px';
+        table.style.width = tableWidth + width - startWidth + 'px';
+      };
+      handle.onpointerup = handle.onpointercancel = () => {
+        handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+        if (width !== startWidth) commit(width);
+      };
+    };
+    handle.ondblclick = event => {
+      event.preventDefault(); event.stopPropagation();
+      const cells = [th, ...$('grid').querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${index}"]`)];
+      // A fixed-layout cell is never narrower than its column, so measure what it holds instead of the cell.
+      const content = cell => {
+        const style = getComputedStyle(cell);
+        let width = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) +
+          parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth) + 2;
+        for (const node of cell.childNodes) {
+          if (node === handle) continue;
+          if (node.nodeType === Node.TEXT_NODE) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            width += range.getBoundingClientRect().width;
+          } else if (node.nodeType === Node.ELEMENT_NODE && getComputedStyle(node).position !== 'absolute') {
+            const nodeStyle = getComputedStyle(node);
+            width += node.getBoundingClientRect().width + parseFloat(nodeStyle.marginLeft) + parseFloat(nodeStyle.marginRight);
+          }
+        }
+        return Math.ceil(width);
+      };
+      commit(Math.max(...cells.map(content)));
+    };
+    return handle;
+  }
+
   function closeHeaderMenu() {
     headerColumn = undefined;
+    closeHeaderSubmenu();
     $('result-header-menu').hidden = true;
     $('result-header-menu').replaceChildren();
+  }
+
+  function closeHeaderSubmenu() {
+    document.getElementById('result-header-submenu')?.remove();
+    $('result-header-menu').querySelector('[aria-haspopup="menu"]')?.setAttribute('aria-expanded', 'false');
+  }
+
+  // Change Display Type: an integer column can show its values as UTC timestamps counted in seconds, milliseconds or
+  // microseconds since 1970, as DataGrip's column header menu offers. The values themselves do not change.
+  const displayTypes = [['number', 'Number'], ['seconds', 'Timestamp (Seconds)'],
+    ['milliseconds', 'Timestamp (Milliseconds)'], ['microseconds', 'Timestamp (Microseconds)']];
+  const timestampTypes = new Set(['seconds', 'milliseconds', 'microseconds']);
+  const validDisplayTypes = (value, count) => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
+    .filter(([index, type]) => /^\d+$/.test(index) && Number(index) < count && timestampTypes.has(type)));
+  const columnDisplayType = (record, index) =>
+    record.chart?.integer?.includes(index) && resultLayout(record).displayTypes?.[index] || 'number';
+
+  function timestampText(value, type) {
+    let units;
+    try { units = BigInt(value); } catch { return undefined; }
+    const milliseconds = type === 'seconds' ? units * 1000n : type === 'milliseconds' ? units
+      : units >= 0n ? units / 1000n : -((-units + 999n) / 1000n);
+    if (milliseconds > 8640000000000000n || milliseconds < -8640000000000000n) return undefined;
+    const date = new Date(Number(milliseconds)), pad = (number, width = 2) => String(number).padStart(width, '0');
+    const year = date.getUTCFullYear();
+    return `${year < 0 ? '-' + pad(-year, 4) : pad(year, 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ` +
+      `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}`;
   }
 
   // The column header menu of DataGrip's result grid: the same rows in the same order, shown or enabled by the same
@@ -2751,6 +2847,12 @@
     closeHeaderMenu();
     const menu = $('result-header-menu'), layout = resultLayout(record), name = record.result.columns[index];
     headerColumn = { id: record.id, index };
+    // After a row runs, the focus goes back to the grid, as in the original, unless the row opened a popup or dialog.
+    const back = () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected && !menu.contains(active)) return;
+      (gridTabCell?.isConnected ? gridTabCell : $('grid').querySelector('[data-result-cell]'))?.focus({ preventScroll: true });
+    };
     const change = action => {
       if (current()?.id !== record.id) return;
       closeHeaderMenu();
@@ -2758,8 +2860,9 @@
         action(currentLayout, currentRecord);
         saveColumnLayout(currentRecord, currentLayout);
       });
+      back();
     };
-    const run = action => () => { if (current()?.id !== record.id) return; closeHeaderMenu(); action(); };
+    const run = action => () => { if (current()?.id !== record.id) return; closeHeaderMenu(); action(); back(); };
     const add = (label, enabled, action, shortcut = '') => {
       const button = document.createElement('button');
       button.type = 'button'; button.setAttribute('role', 'menuitem');
@@ -2775,6 +2878,7 @@
       }
       button.onclick = action;
       menu.append(button);
+      return button;
     };
     const separator = label => {
       const line = document.createElement('div');
@@ -2828,6 +2932,52 @@
     add('Clear Sorting', sortable && Boolean(own), run(() => setColumnSort(record, index, undefined, true)), 'Ctrl+Alt+Shift+Backspace');
     separator();
     add('Set Highlighting Language…', false, () => {});
+    if (record.chart?.integer?.includes(index)) {
+      const parent = add('Change Display Type', true, () => openDisplayTypes(true), '›');
+      parent.setAttribute('aria-haspopup', 'menu');
+      parent.setAttribute('aria-expanded', 'false');
+      parent.querySelector('.result-header-menu-shortcut').classList.add('result-header-menu-arrow');
+      parent.addEventListener('mouseenter', () => { if (!document.getElementById('result-header-submenu')) openDisplayTypes(false); });
+      for (const button of menu.querySelectorAll('button')) if (button !== parent) button.addEventListener('mouseenter', closeHeaderSubmenu);
+      const openDisplayTypes = focus => {
+        closeHeaderSubmenu();
+        if (current()?.id !== record.id) return;
+        const submenu = document.createElement('div'), chosen = columnDisplayType(record, index);
+        submenu.id = 'result-header-submenu';
+        submenu.setAttribute('role', 'menu');
+        submenu.setAttribute('aria-label', 'Change Display Type');
+        for (const [type, label] of displayTypes) {
+          const item = document.createElement('button'), check = document.createElement('span'), text = document.createElement('span');
+          item.type = 'button';
+          item.setAttribute('role', 'menuitemradio');
+          item.setAttribute('aria-checked', String(type === chosen));
+          check.className = 'result-header-menu-check';
+          check.textContent = type === chosen ? '✓' : '';
+          text.textContent = label;
+          item.append(check, text);
+          // The original keeps both menus open with the check on the chosen row.
+          item.onclick = () => {
+            if (current()?.id !== record.id) return;
+            const at = [x, y];
+            updateResultLayout(layout => {
+              layout.displayTypes = { ...layout.displayTypes, [index]: type };
+              if (type === 'number') delete layout.displayTypes[index];
+            });
+            openHeaderMenu(record, index, ...at);
+            $('result-header-menu').querySelector('[aria-haspopup="menu"]')?.click();
+          };
+          submenu.append(item);
+        }
+        document.body.append(submenu);
+        parent.setAttribute('aria-expanded', 'true');
+        const row = parent.getBoundingClientRect();
+        let left = row.right - 2;
+        if (left + submenu.offsetWidth > innerWidth - 4) left = Math.max(4, row.left - submenu.offsetWidth + 2);
+        submenu.style.left = left + 'px';
+        submenu.style.top = Math.max(4, Math.min(row.top - 4, innerHeight - submenu.offsetHeight - 4)) + 'px';
+        if (focus) (submenu.querySelector('[aria-checked="true"]') || submenu.firstElementChild).focus();
+      };
+    }
     menu.hidden = false;
     menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + 'px';
     menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + 'px';
@@ -3394,8 +3544,20 @@
 
   function restoreCellFocus(position) {
     if (!position) return;
-    const cell = findDataCell(position);
+    const cell = findDataCell(position), record = current();
+    // While new rows load (ORDER BY, another page) the grid keeps the focus for them, as the original's grid does,
+    // even when the focused row is not among the new rows.
+    const loading = record?.id === position.result && Boolean(draft(record).pendingRequestId);
+    const waited = pendingCellFocus?.result === position.result;
+    pendingCellFocus = loading ? position : undefined;
     if (cell) cell.focus({ preventScroll: true });
+    else if (loading) return;
+    else if (waited && gridTabCell?.isConnected) {
+      // The same column in the first of the new rows.
+      const sameColumn = Number.isInteger(position.column) &&
+        $('grid').querySelector(`tbody tr:not([hidden]) td[data-result-column="${position.column}"]`);
+      (sameColumn || gridTabCell).focus({ preventScroll: true });
+    }
     else if (renderedWindow && current()?.id === position.result) $('grid').focus({ preventScroll: true });
     else focusResultTab(resultTabs().find(button => button.getAttribute('aria-selected') === 'true'));
   }
@@ -4228,7 +4390,7 @@
       button.title = 'Filter loaded values in this column';
       button.disabled = localFilterBlocked(active);
       button.onclick = () => openLocalFilterPopup(active, index, button);
-      th.append(button);
+      th.append(button, columnResizer(active, index, th, table));
       th.style.width = columnWidth(layout, index) + 'px';
       pin(th, index);
       head.append(th);
@@ -4379,7 +4541,8 @@
     const active = current();
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
-    const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement);
+    const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement) ||
+      (pendingCellFocus && (!document.activeElement || document.activeElement === document.body) ? pendingCellFocus : undefined);
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
     if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
     closeColumnMenu();
@@ -5340,7 +5503,8 @@
     if (!quickToolbar.hidden && !quickToolbar.contains(event.target) && event.target !== quickCell) {
       closeCellQuickToolbar();
     }
-    if (headerColumn && !$('result-header-menu').contains(event.target)) closeHeaderMenu();
+    if (headerColumn && !$('result-header-menu').contains(event.target) &&
+        !document.getElementById('result-header-submenu')?.contains(event.target)) closeHeaderMenu();
     if (!$('result-column-context-menu').hidden && !$('result-column-context-menu').contains(event.target)) closeColumnMenu();
     if (menuCell && !$('result-cell-menu').contains(event.target)) closeCellMenu();
     if (localFilterPopup && !$('result-local-filter-popup').contains(event.target)) closeLocalFilterPopup();
@@ -5352,14 +5516,37 @@
       gridTabCell?.focus();
       return;
     }
+    if (event.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') {
+      event.preventDefault(); event.stopPropagation();
+      document.activeElement.click();
+      return;
+    }
     const items = [...$('result-header-menu').querySelectorAll('button:not(:disabled)')];
     const index = items.indexOf(document.activeElement);
     const destination = { Home: 0, End: items.length - 1,
       ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
     if (destination === undefined || !items.length) return;
     event.preventDefault(); event.stopPropagation();
+    closeHeaderSubmenu();
     items[destination].focus();
   });
+  document.addEventListener('keydown', event => {
+    const submenu = document.getElementById('result-header-submenu');
+    if (!submenu?.contains(event.target) || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+      event.preventDefault(); event.stopPropagation();
+      closeHeaderSubmenu();
+      $('result-header-menu').querySelector('[aria-haspopup="menu"]')?.focus();
+      return;
+    }
+    const items = [...submenu.querySelectorAll('button')];
+    const index = items.indexOf(document.activeElement);
+    const destination = { Home: 0, End: items.length - 1,
+      ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
+    if (destination === undefined) return;
+    event.preventDefault(); event.stopPropagation();
+    items[destination].focus();
+  }, true);
   $('result-column-context-menu').addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.ctrlKey || event.altKey || event.metaKey) return;
     event.preventDefault(); event.stopPropagation();

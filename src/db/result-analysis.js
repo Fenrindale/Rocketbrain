@@ -18,6 +18,19 @@ function numericColumns(result) {
   });
 }
 
+// Integer columns, which DataGrip's column header menu offers other display types for (Change Display Type).
+function integerColumns(result) {
+  const protocols = result.fields;
+  return result.columns.flatMap((_, index) => {
+    const kind = result.edit?.columns?.[index]?.kind;
+    if (kind) return kind === 'integer' ? [index] : [];
+    if (protocols?.length) return [1, 2, 3, 8, 9, 13].includes(protocols[index]?.type) ? [index] : [];
+    const values = result.rows.map(row => row[index]).filter(value => value !== null);
+    return values.length && values.every(value => Number.isSafeInteger(value) ||
+      typeof value === 'string' && /^-?\d{1,20}$/.test(value)) ? [index] : [];
+  });
+}
+
 const pow10 = exponent => 10n ** BigInt(exponent);
 const abs = number => number < 0n ? -number : number;
 
@@ -166,4 +179,4 @@ function summarizeDecimalSamples(values) {
   return { count, omitted: values.length-count, min: parsed[0].value, median, max: parsed.at(-1).value };
 }
 
-module.exports = { analyzeResult, numericColumns, normalizeCapturedNumber, summarizeDecimalSamples };
+module.exports = { analyzeResult, numericColumns, integerColumns, normalizeCapturedNumber, summarizeDecimalSamples };

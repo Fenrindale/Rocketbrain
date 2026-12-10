@@ -6,7 +6,7 @@ const { createResultExport } = require('./db/result-export');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
-const { analyzeResult, numericColumns } = require('./db/result-analysis');
+const { analyzeResult, numericColumns, integerColumns } = require('./db/result-analysis');
 const { mapResult, mapColumns } = require('./db/result-map');
 const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db/dataset-comparison');
 const { createDatabaseOutput } = require('./db/database-output');
@@ -1654,7 +1654,8 @@ class ResultsView {
       record.result = result;
       record.error = error;
       record.sessionState = sessionState || result?.state;
-      record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result) } : undefined;
+      record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
+        integer: integerColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) {
         const selectCompletedClient = !this.activateOutputOnlyForSelectedFile();
