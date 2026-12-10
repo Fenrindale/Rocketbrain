@@ -72,3 +72,22 @@ Copy, Copy Aggregation Result, Export Table to Clipboard는 사용자의 클립�
 - Data Extractors의 Built-in 행, Configure CSV Formats…, Scripted의 CSV/HTML/One-row/Pretty/Python-DataFrame/SQL-Insert/XML, Go to Scripts Directory는 비활성이다. 추출기 출력 형식은 Rocketbrain이 정한 것이고 원본 스크립트 출력과 글자 단위로 비교하지 않았다.
 - Copy(Ctrl+C)로 여러 셀을 복사할 때는 아직 고른 추출기를 쓰지 않는다.
 - Filter by의 `...` 행에서 숫자 열은 따옴표 없이 넣는다. 원본은 글자 열만 기록했다.
+
+## 설치본 결과
+
+GitHub Actions 실행 48671655106의 설치 파일(제품 0.181.0, 확장 0.305.40)을 격리 폴더에 설치하고, MySQL 8.4 시험 원본으로 쿼리 결과(좁은 Database Output)와 F4 표 편집기(`qa_people`)에서 실제 마우스와 키로 확인했다. Copy, Copy Aggregation Result, Export Table to Clipboard는 사용자의 클립보드를 쓰므로 누르지 않았다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 쿼리 결과 셀 오른쪽 클릭 | 원본 순서의 행·구분선·키가 나오고, 읽기 전용 결과라 Edit, 행 동작, Revert Selected가 비활성이다. 포커스는 첫 활성 행(Show Record View)에 있다 |
+| Go To 하위 메뉴(좁은 패널) | Navigation Bar(비활성), Database Explorer, DDL, Row…, 구분선, Related Rows·Open URL·Open File URI(F4, 비활성). 패널 오른쪽 끝에 붙고 부모 행 이름을 가리지 않는다 |
+| Change Data Extractor | Data Extractors 팝업이 원본 순서로 열리고, TSV를 고르면 메뉴 행이 `Change Data Extractor (TSV)`가 되고 포커스가 셀로 돌아온다. 다시 CSV로 돌렸다 |
+| 표 편집기 메뉴 | Filter by가 들어간 메뉴가 나온다. Set SQL Expression은 `name`(varchar) 열에서 `UUID()`를 보인다 |
+| Clone Row, Ctrl+D | 값을 복사한 새 행이 맨 아래에 생기고 같은 열에 포커스가 간다. Shift+Space, Ctrl+Alt+Z로 되돌리면 행이 사라진다. 이때 포커스가 표 밖으로 빠졌다(0.182.0에서 고침) |
+| Filter by | 15행(`name IS NULL`부터 `name NOT LIKE ...`까지). `name NOT LIKE '%Ada F4%'`는 서버에서 Lin QA만 남긴다. WHERE 칸에는 원본과 달리 `ESCAPE '='`가 붙었다(0.182.0에서 고침). `name = ...`는 `AND name = ''`를 붙이고 커서를 따옴표 사이에 둔다 |
+| Local Filter By Cell Value | Ada F4 행만 남고 `name` 열 아이콘이 켜지며 포커스는 셀에 남는다 |
+| Show Aggregate View | 옆 패널의 Aggregates 탭이 열린다 |
+| Shift+Enter | 값 편집 창이 열리고 Escape로 닫으면 셀로 돌아온다 |
+| Ctrl+Shift+Enter | 표 전체가 레코드 보기로 바뀌었다. 원본은 옆 패널의 Record 탭을 열고 그 열의 입력칸에 포커스를 둔다(0.182.0에서 고침) |
+
+표 편집기 탭에서 한 번, 셀을 누를 때 이미 열려 있던 Data Extractors 팝업이 남아 있었다. 같은 순서로 다시 해 보았지만 재현되지 않았다. 0.182.0은 팝업 바깥을 누르면 언제나 닫히게 했다.
