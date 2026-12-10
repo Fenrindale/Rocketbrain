@@ -94,8 +94,10 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
       current.unsupported = true;
     }
   }, (value, stack) => {
+    // DataGrip writes $ProjectFileDir$ as the default working directory of a new data source.
     if (current && stack.length === sourceLevel + 2 &&
-        settingsRequiringEmptyValue.has(stack[sourceLevel + 1]) && value.trim()) {
+        settingsRequiringEmptyValue.has(stack[sourceLevel + 1]) && value.trim() &&
+        !(stack[sourceLevel + 1] === 'working-dir' && value.trim() === '$ProjectFileDir$')) {
       current.unsupported = true;
     }
     if (field && stack.length === sourceLevel + 2) {
@@ -117,8 +119,7 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
       if (unsupported || Object.keys(attrs).some(key =>
         !['source', 'name', 'group', 'uuid'].includes(key)) ||
           attrs.source !== 'LOCAL' || typeof attrs.name !== 'string' || !attrs.name.trim() ||
-          attrs.name.length > 120 || typeof values['jdbc-url'] !== 'string' ||
-          typeof values['user-name'] !== 'string' || !values['user-name'].trim()) {
+          attrs.name.length > 120 || typeof values['jdbc-url'] !== 'string') {
         skipped++; return;
       }
       let endpoint;
@@ -134,7 +135,8 @@ function parseDataSources(bytes, { clipboard = false } = {}) {
       }
       try {
         rows.push(normalizeProfile({ id, name: attrs.name, group: attrs.group || '',
-          host: endpoint.host, port: endpoint.port, user: values['user-name'],
+          // A data source saved before its user was entered has no user-name. Import it unconfigured.
+          host: endpoint.host, port: endpoint.port, user: values['user-name'] || '',
           database: endpoint.database, provider: endpoint.provider,
           tls: { mode: 'disabled' } }, { allowUnconfigured: true }));
       } catch { skipped++; }

@@ -45,7 +45,6 @@ const sharedNativeCommands = [
   'workbench.action.terminal.scrollDown', 'workbench.action.terminal.scrollUpPage',
   'workbench.action.terminal.scrollDownPage', 'workbench.action.terminal.scrollToTop',
   'workbench.action.terminal.scrollToBottom', 'workbench.action.terminal.sendSequence',
-  'workbench.action.zoomIn', 'workbench.action.zoomOut', 'workbench.action.zoomReset',
   'workbench.action.quickOpenLeastRecentlyUsedEditorInGroup',
   'workbench.action.quickOpenNavigateNextInEditorPicker',
   'workbench.action.quickOpenNavigatePreviousInEditorPicker',
@@ -57,6 +56,20 @@ const sharedInputCommandPatterns = [
   '^list[.](?:focus|select|toggleSelection|expand|collapse|close|clear|find|scroll|triggerTypeNavigation|toggleFindMode)',
   '^menu[.](?:focus|select|cancel)',
   '^dialog[.](?:accept|close)'
+];
+
+// Code OSS keeps these chords for its own input widgets. Neither IntelliJ IDEA nor DataGrip binds them.
+const nativeKeyExclusions = [
+  ['quickInput.first', 'ctrl+alt+home'], ['quickInput.last', 'ctrl+alt+end'],
+  ['quickInput.pageNext', 'ctrl+alt+pagedown'], ['quickInput.pagePrevious', 'ctrl+alt+pageup'],
+  ['quickInput.hide', 'ctrl+alt+escape'], ['quickInput.hide', 'alt+escape'],
+  ['quickInput.accept', 'ctrl+shift+alt+enter'], ['list.focusAnyLast', 'alt+end'],
+  ['cursorColumnSelectPageUp', 'ctrl+shift+alt+pageup'], ['cursorColumnSelectPageDown', 'ctrl+shift+alt+pagedown'],
+  ['workbench.action.terminal.sendSequence', 'alt+space'], ['workbench.action.terminal.sendSequence', 'ctrl+alt+g'],
+  ['workbench.action.terminal.toggleFindCaseSensitive', 'alt+c'],
+  ['workbench.action.terminal.toggleFindRegex', 'alt+r'],
+  ['workbench.action.terminal.toggleFindWholeWord', 'alt+w'],
+  ['workbench.action.terminal.scrollUp', 'ctrl+alt+pageup'], ['workbench.action.terminal.scrollDown', 'ctrl+alt+pagedown']
 ];
 
 const sharedExtensionCommands = [
@@ -106,6 +119,7 @@ const sqlCompletion = editorInput + ' && !codeActionMenuVisible && isWorkspaceTr
   databaseMode + ' && !editorReadonly && !editorHasMultipleSelections && !editorHasSelection';
 const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
+const toolTree = 'listFocus && !inputFocus && !editorTextFocus && !inQuickInput && !inQuickOpen && !terminalFocus';
 const javaProjectTree = 'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project' +
   ' && listFocus && !editorTextFocus && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus';
 
@@ -175,7 +189,7 @@ const newBindings = [
   ['ctrl+f4', 'workbench.action.closeActiveEditor', workspace],
   ['ctrl+alt+s', 'rocketbrain.desktop.settingsDialog', workspace],
   ['ctrl+alt+shift+s', 'rocketbrain.desktop.projectStructureDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['ctrl+alt+y', 'rocketbrain.desktop.homeReloadAllFromDisk', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+alt+y', 'rocketbrain.desktop.homeReloadAllFromDisk', workspace],
   ['shift shift', 'rocketbrain.searchEverywhere', workspace],
   ['ctrl ctrl', 'rocketbrain.java.workbench.runAnything', javaWorkspace + ' && !inQuickInput && !inDebugMode'],
   ['ctrl ctrl', 'rocketbrain.sql.runAnything', databaseWorkspace + ' && !inDebugMode'],
@@ -194,6 +208,8 @@ const newBindings = [
     ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
   ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
     ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
+  ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
+    ' && rocketbrain.workspaceMode == datagrip && workspaceFolderCount > 0 && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
@@ -487,7 +503,37 @@ const newBindings = [
   ['ctrl+alt+r', 'diffEditor.revert', diffEditor + ' && diffEditorModifiedWritable && !editorReadonly'],
   ['ctrl+alt+a', 'rocketbrain.desktop.acceptRightDiff', diffEditor],
   ['ctrl+shift+d', 'rocketbrain.desktop.compareOptions', diffEditor],
-  ['ctrl+shift+tab', 'workbench.action.compareEditor.focusOtherSide', diffEditor]
+  ['ctrl+shift+tab', 'workbench.action.compareEditor.focusOtherSide', diffEditor],
+  // Keys recorded from IntelliJ IDEA and DataGrip 2026.3 on 2026-12-10 (docs/original-keymap-20261210.md).
+  ['alt+1', 'rocketbrain.databases.focus', workspace + ' && rocketbrain.workspaceMode == datagrip'],
+  ['ctrl+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace, { tab: 'database' }],
+  ['ctrl+alt+shift+e', 'rocketbrain.desktop.searchEverywhereDialog', workspace, { tab: 'text' }],
+  ['alt+\\', 'rocketbrain.desktop.showCollapsedMainMenu', '!inQuickOpen && !inQuickInput'],
+  ['ctrl+=', 'editor.unfold', editor],
+  ['ctrl+-', 'editor.fold', editor],
+  ['ctrl+shift+=', 'editor.unfoldAll', editor],
+  ['ctrl+shift+-', 'editor.foldAll', editor],
+  ['ctrl+alt+=', 'editor.unfoldRecursively', editor],
+  ['ctrl+alt+-', 'editor.foldRecursively', editor],
+  ['ctrl+shift+.', 'editor.fold', editor],
+  ['ctrl+numpad_divide', 'editor.action.commentLine', editable],
+  ['ctrl+shift+numpad_divide', 'editor.action.blockComment', editable],
+  ['numpad_add', 'list.expand', toolTree],
+  ['numpad_subtract', 'list.collapse', toolTree],
+  ['alt+backspace', 'undo', editable],
+  ['alt+shift+backspace', 'redo', editable],
+  ['insert', 'editor.action.toggleOvertypeInsertMode', editable],
+  ['ctrl+shift+insert', 'rocketbrain.editor.pasteFromHistory', editable],
+  ['ctrl+j', 'editor.action.insertSnippet', databaseSqlEditor + ' && !editorReadonly'],
+  ['ctrl+alt+j', 'editor.action.surroundWithSnippet', editable + ' && editorHasSelection'],
+  ['alt+f3', 'actions.find', editorFocus],
+  ['ctrl+shift+l', 'editor.action.previousMatchFindAction', editorFocus],
+  ['contextmenu', 'editor.action.showContextMenu', editorFocus],
+  ["ctrl+shift+'", 'workbench.action.toggleMaximizedPanel', 'panelFocus && !inQuickInput'],
+  ["ctrl+shift+'", 'workbench.action.toggleMaximizedAuxiliaryBar', 'auxiliaryBarFocus && !inQuickInput'],
+  ['alt+shift+=', 'workbench.action.zoomIn', ''],
+  ['alt+shift+-', 'workbench.action.zoomOut', ''],
+  ['alt+shift+0', 'workbench.action.zoomReset', '']
 ];
 
 function expression(registry, parser, conditions) {
@@ -518,6 +564,7 @@ function expression(registry, parser, conditions) {
       'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.desktop.dataSourcesDialog',
       'rocketbrain.desktop.importDataSourceFromClipboard', 'rocketbrain.db.explorer.copyDataSource']);
     const completionAlias = ${parser}('ctrl+i');
+    const nativeKeyExclusions = ${JSON.stringify(nativeKeyExclusions)}.map(([command, key]) => [command, ${parser}(key)]);
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
       if (!command) return false;
@@ -527,6 +574,7 @@ function expression(registry, parser, conditions) {
       }
       if ((command === 'editor.action.triggerSuggest' || command === 'toggleSuggestionDetails') &&
           item.keybinding?.equals(completionAlias)) return false;
+      if (nativeKeyExclusions.some(([excluded, key]) => excluded === command && key && item.keybinding?.equals(key))) return false;
       return nativeCommands.has(command) || nativeInputPatterns.some(pattern => pattern.test(command));
     });
     for (const [key, command, when, commandArgs] of ${JSON.stringify(newBindings)}) {
@@ -556,4 +604,4 @@ function patchKeyboardDefaults(source, { compiled = false } = {}) {
   return source.slice(0, index) + replacement + source.slice(index + anchor.length);
 }
 
-module.exports = { sourcePath, sourceSha256, patchKeyboardDefaults };
+module.exports = { sourcePath, sourceSha256, patchKeyboardDefaults, newBindings, sharedNativeCommands, sharedInputCommandPatterns, nativeKeyExclusions };

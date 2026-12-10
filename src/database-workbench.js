@@ -7,6 +7,7 @@ const { statementAt, statementRangeAt } = require('./sql');
 const { inspectDmlScope } = require('./db/sql-dml-scope');
 const { completeSql } = require('./db/completion');
 const { normalizeDatabaseOutputOption, shouldOpenDatabaseOutput } = require('./db/output-open-policy');
+const { markClosedTableDraft, scheduleClosedTableSettle } = require('./db/table-close-settle');
 const { TableEditor } = require('./table-editor');
 const { relatedRowsFromObservation } = require('./db/related-rows');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
@@ -286,23 +287,32 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       void vscode.window.showErrorMessage('The table data tab closed after its draft exceeded the recovery limit. Unsubmitted cell values were not retained. The database session remains open; inspect it in Manage Console Sessions before continuing.');
       return;
     }
-    if (record.readOnly === false || session?.readOnly === false) {
-      record.draftRecoveryPending = true;
-      record.hasDraft = true;
-    }
-    const pending = record.state === 'running' || record.editBusy || record.hasDraft || record.review ||
+    const knownWork = record.state === 'running' || record.editBusy || record.hasDraft || record.review ||
       record.bulkDraft || session?.inTransaction || session?.outcomeUnknown;
-    if (pending || record.readOnly === false || session?.readOnly === false) {
-      void vscode.window.showInformationMessage(pending
-        ? 'The table data tab closed with pending work or a live transaction. Reopen the table or use Manage Console Sessions to resolve it.'
-        : 'The table data tab closed while editing was enabled. Its session remains open in case a final draft message is still arriving. Reopen the table or use Manage Console Sessions to close it.');
+    const release = async () => {
+      tableSessions.delete(binding.clientId);
+      results.dropTableResult(record.id);
+      if (session && !['single-shared', 'shared-introspection'].includes(binding.db.getSessionControl())) {
+        await binding.db.closeSession(binding.id);
+      }
+    };
+    if (record.readOnly === false || session?.readOnly === false) {
+      // A final draft message can still arrive from the closed tab. Hold the session for a short grace
+      // period; without a draft, the tab becomes editable again after it reopens.
+      const precaution = !knownWork;
+      markClosedTableDraft(record);
+      if (precaution) {
+        scheduleClosedTableSettle(record, { results,
+          sessionState: () => binding.db.getSessionState(binding.id),
+          release: () => { void release().catch(() => { /* The session already closed. */ }); } });
+        return;
+      }
+    }
+    if (knownWork || record.hasDraft) {
+      void vscode.window.showInformationMessage('The table data tab closed with pending work or a live transaction. Reopen the table or use Manage Console Sessions to resolve it.');
       return;
     }
-    tableSessions.delete(binding.clientId);
-    results.dropTableResult(record.id);
-    if (session && !['single-shared', 'shared-introspection'].includes(binding.db.getSessionControl())) {
-      await binding.db.closeSession(binding.id);
-    }
+    await release();
   }
   function reconcileStreamTransactions(){let removed=false;for(const [id,saved]of streamTransactions){if(!streamManagers.get(saved.db)?.hasPendingTransaction(id)){streamTransactions.delete(id);removed=true;}}if(removed&&!streamTransactions.size)state.running.delete('stream-import');}
   const exclusiveDatabaseWork=()=>{

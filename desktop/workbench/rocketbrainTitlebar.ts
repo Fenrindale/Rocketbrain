@@ -2263,6 +2263,9 @@ class RocketbrainWorkbench {
 			this.saveMainMenuPlacement('hamburger')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.mergeMainMenu', () =>
 			this.saveMainMenuPlacement('merge')));
+		// Alt+\ in both originals opens the collapsed main menu with File expanded.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showCollapsedMainMenu', () =>
+			this.compactMainMenu.openFile()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showMainMenuAbove', () =>
 			this.saveMainMenuPlacement('above')));
 		for (const placement of ['top', 'status', 'hidden'] as const) {
@@ -11887,7 +11890,7 @@ class RocketbrainWorkbench {
 	}
 
 	private projectRecentControlLocation(expected: URI | undefined): ProjectRecentLocation | undefined {
-		if (!this.projectRecentResource(expected) || this.currentMode() !== 'java') return undefined;
+		if (!this.projectRecentResource(expected)) return undefined;
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const resource = editor?.getModel?.()?.uri;
 		const position = editor?.getPosition?.();
@@ -11955,7 +11958,7 @@ class RocketbrainWorkbench {
 			this.projectRecentCursorListener = editor?.onDidChangeCursorPosition?.(event => {
 				if (!event?.position) return;
 				const resource = editor.getModel?.()?.uri;
-				if (!this.projectRecentResource(resource) || this.currentMode() !== 'java' ||
+				if (!this.projectRecentResource(resource) ||
 					resource.toString() !== this.projectRecentActiveResource?.toString()) return;
 				const previous = this.projectRecentAnchor;
 				// Code OSS cursor reason 3 is an explicit gesture. Only API jumps create a
@@ -11979,7 +11982,7 @@ class RocketbrainWorkbench {
 		};
 		const retry = () => {
 			if (this.projectRecentRetry !== undefined) window.clearTimeout(this.projectRecentRetry);
-			if (!this.projectRecentResource(this.projectRecentActiveResource) || this.currentMode() !== 'java' || reconcile()) return;
+			if (!this.projectRecentResource(this.projectRecentActiveResource) || reconcile()) return;
 			const resourceKey = this.projectRecentActiveResource.toString();
 			const delays = [0, 50, 200, 700];
 			const attempt = (index: number) => {
@@ -12047,9 +12050,8 @@ class RocketbrainWorkbench {
 		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
 			this.openHomeRecentPopup('locations'); return;
 		}
-		if (this.currentMode() === 'java' && this.workspace.getWorkspace().folders.length) {
-			return this.openProjectRecentLocations();
-		}
+		// IntelliJ IDEA and DataGrip both open Recent Locations from Ctrl+Shift+E, even with no locations yet.
+		if (this.workspace.getWorkspace().folders.length) return this.openProjectRecentLocations();
 	}
 
 	private async openProjectRecentFiles(history: IHistoryService): Promise<void> {
@@ -12079,7 +12081,7 @@ class RocketbrainWorkbench {
 				return file.value.toString().split(/\r?\n/).slice(0, 5).join('\n');
 			} catch { return undefined; }
 		}));
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		if (this.closeDialog || this.disposed) return;
 		this.renderProjectRecentPopup('locations', entries.flatMap((entry, index) => {
 			const preview = previews[index];
 			return preview === undefined ? [] : [{ ...entry, preview }];

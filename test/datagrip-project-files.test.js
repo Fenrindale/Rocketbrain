@@ -157,3 +157,20 @@ test('only exact, credential-free single-endpoint JDBC URLs become usable profil
   assert.equal(parsed.skipped, 4);
   assert.throws(() => inspectForest(Buffer.from('<!DOCTYPE project><project />')), /document type/);
 });
+
+test('a new DataGrip data source without a user and with the default working directory imports unconfigured', () => {
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<project version="4">\n' +
+    '  <component name="DataSourceManagerImpl" format="xml" multifile-model="true">\n' +
+    '    <data-source source="LOCAL" name="observe@localhost" uuid="6f0c2b7e-3d1a-4c55-9a51-0b6c2f1d7e01">\n' +
+    '      <driver-ref>mysql.8</driver-ref>\n      <synchronize>true</synchronize>\n' +
+    '      <jdbc-driver>com.mysql.cj.jdbc.Driver</jdbc-driver>\n' +
+    '      <jdbc-url>jdbc:mysql://127.0.0.1:3306</jdbc-url>\n' +
+    '      <working-dir>$ProjectFileDir$</working-dir>\n    </data-source>\n  </component>\n</project>\n';
+  const parsed = parseDataSources(Buffer.from(xml));
+  assert.equal(parsed.skipped, 0);
+  assert.deepEqual(parsed.profiles.map(item => [item.name, item.host, item.port, item.user]),
+    [['observe@localhost', '127.0.0.1', 3306, '']]);
+  const otherDirectory = parseDataSources(Buffer.from(xml.replace('$ProjectFileDir$', 'C:/elsewhere')));
+  assert.equal(otherDirectory.profiles.length, 0);
+  assert.equal(otherDirectory.skipped, 1);
+});

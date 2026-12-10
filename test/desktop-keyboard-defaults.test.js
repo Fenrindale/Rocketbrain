@@ -130,8 +130,9 @@ test('Alt+1 resolves to a native Project command that reopens a hidden Java tool
   for (const compiled of [false, true]) {
     const command = resolveProfileKey(evaluateProfile(compiled, true), 'alt+1', java);
     assert.equal(command, 'rocketbrain.desktop.focusProjectToolWindow');
+    // DataGrip's Alt+1 is Database Explorer.
     assert.equal(resolveProfileKey(evaluateProfile(compiled, true), 'alt+1',
-      { ...java, 'rocketbrain.workspaceMode': 'datagrip' }), undefined);
+      { ...java, 'rocketbrain.workspaceMode': 'datagrip' }), 'rocketbrain.databases.focus');
     const workbench = createWorkbench('intellij');
     await new Promise(resolve => setImmediate(resolve));
     workbench.button('Project').click();
@@ -353,8 +354,10 @@ test('File and Symbol shortcuts preserve their action tabs in source and compile
   for (const compiled of [false, true]) {
     const routes = evaluateProfile(compiled).filter(row =>
       row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+    // DataGrip's Ctrl+N opens Search Everywhere on Database; both originals open Text from Ctrl+Shift+Alt+E.
     assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
-      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
+      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
+    assert.match(routes[2][2], /rocketbrain.workspaceMode == datagrip/);
     assert.match(routes[1][2], /rocketbrain.workspaceMode == intellij/);
   }
 });
@@ -429,7 +432,7 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });
 
-test('Reload All from Disk uses Ctrl+Alt+Y only in the Java Home or project mode', () => {
+test('Reload All from Disk uses Ctrl+Alt+Y in both modes, as IntelliJ IDEA and DataGrip do', () => {
   const home = { 'rocketbrain.workspaceMode': 'intellij', inQuickOpen: false,
     terminalFocus: false, inputFocus: false, editorTextFocus: false };
   for (const compiled of [false, true]) {
@@ -437,7 +440,7 @@ test('Reload All from Disk uses Ctrl+Alt+Y only in the Java Home or project mode
     assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', home),
       'rocketbrain.desktop.homeReloadAllFromDisk');
     assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home,
-      'rocketbrain.workspaceMode': 'datagrip' }), undefined);
+      'rocketbrain.workspaceMode': 'datagrip' }), 'rocketbrain.desktop.homeReloadAllFromDisk');
     assert.equal(resolveProfileKey(bindings, 'ctrl+alt+y', { ...home, inQuickOpen: true }), undefined);
   }
 });
@@ -734,7 +737,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     const when = source.find(row => row[1] === command)[2];
     assert.ok(when.includes('rocketbrain.workspaceMode == datagrip') && when.includes(context));
   }
-  assert.deepEqual(keys('rocketbrain.databases.focus'), []);
+  assert.deepEqual(keys('rocketbrain.databases.focus'), ['alt+1']);
   assert.deepEqual(keys('rocketbrain.desktop.resetToolWindowLayout'), ['shift+f12']);
   assert.deepEqual(keys('rocketbrain.desktop.quickSwitchScheme'), ['ctrl+`']);
   assert.deepEqual(keys('workbench.action.terminal.toggleTerminal'), ['alt+f12']);
@@ -751,7 +754,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     'IntelliJ Home Ctrl+E uses its centered empty Recent Files popup');
   assert.match(fileRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/,
     'IntelliJ project Ctrl+E uses its history-backed Recent Files popup');
-  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e', 'ctrl+shift+e']);
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentLocations'), ['ctrl+shift+e', 'ctrl+shift+e', 'ctrl+shift+e']);
   const locationRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentLocations');
   assert.match(locationRoutes[0][2], /rocketbrain\.homeFileMenu/);
   assert.match(locationRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/);
@@ -763,7 +766,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.quickOpen'), []);
   const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
   assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
-    [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
+    [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
   assert.match(searchTabs[1][2], /rocketbrain.workspaceMode == intellij/);
   assert.deepEqual(keys('workbench.action.showCommands'), []);
   assert.deepEqual(keys('workbench.view.extensions'), []);
@@ -955,8 +958,10 @@ test('Java hierarchy keys require a focused Java editor and leave DataGrip repla
 
 test('DB tree and text editor shortcuts have disjoint scope and preserve results window access', () => {
   const rules = new Map(evaluateProfile(false).map(([chord, command, context]) => [command, { chord, context }]));
+  const all = evaluateProfile(false);
   const expect = (command, chord, ...conditions) => {
-    const binding = rules.get(command);
+    const match = all.find(([key, name]) => name === command && key === chord);
+    const binding = match ? { chord: match[0], context: match[2] } : rules.get(command);
     assert.equal(binding?.chord, chord, command);
     for (const condition of conditions) assert.ok(binding.context.split(' && ').includes(condition), `${command}: ${condition}`);
   };
