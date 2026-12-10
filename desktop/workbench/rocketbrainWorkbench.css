@@ -1112,6 +1112,17 @@
 	display: none;
 }
 
+/* A right or bottom tool window header shows its own name, as in the originals, instead of tabs for every tool
+   window there; the tool window bar switches between them. */
+.monaco-workbench.rb-workbench :is(.auxiliarybar, .panel).pane-composite-part > .title.has-composite-bar > .composite-bar-container {
+	display: none;
+}
+.monaco-workbench.rb-workbench :is(.auxiliarybar, .panel).pane-composite-part > .title.has-composite-bar > .title-label {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
 .monaco-workbench.rb-workbench .part > .composite.title.rb-files-right-header {
 	padding-top: 8px;
 }

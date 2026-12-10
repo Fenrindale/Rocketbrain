@@ -293,7 +293,45 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       'rocketbrain.java.gradle.unlinkProject');
     assert.notEqual(resolves('ctrl+v', { ...database, inputFocus: true }),
       'rocketbrain.desktop.importDataSourceFromClipboard');
-    assert.notEqual(resolves('ctrl+alt+]', database), 'rocketbrain.desktop.nextProjectWindow');
+    // DataGrip moves between DataGrip project windows with the same keys.
+    assert.equal(resolves('ctrl+alt+]', database), 'rocketbrain.desktop.nextProjectWindow');
+    assert.equal(resolves('ctrl+alt+[', database), 'rocketbrain.desktop.previousProjectWindow');
+  }
+});
+
+test('original keys reach Code OSS folding levels, inline suggestions, Git, Emmet and test actions', () => {
+  const editorState = { 'rocketbrain.workspaceMode': 'intellij', editorTextFocus: true, editorFocus: true,
+    resourceScheme: 'file', editorLangId: 'java', isWorkspaceTrusted: true, workspaceFolderCount: 1,
+    webviewId: '', gitOpenRepositoryCount: 1 };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true);
+    const binding = (chord, state) => bindings.filter(item => item.keybinding.label === chord &&
+      matchesWhen(item.when?.serialize(), state)).sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0];
+    const resolves = (chord, state = editorState) => binding(chord, state)?.command;
+    for (const digit of ['2', 'numpad2']) {
+      assert.deepEqual(JSON.parse(JSON.stringify(binding('ctrl+numpad_multiply ' + digit, editorState).commandArgs)), { commands: ['editor.foldRecursively',
+        { command: 'editor.unfold', args: { levels: 2, direction: 'down' } }] });
+      assert.deepEqual(JSON.parse(JSON.stringify(binding('ctrl+shift+numpad_multiply ' + digit, editorState).commandArgs)),
+        { commands: ['editor.unfoldAll', 'editor.foldLevel3'] });
+    }
+    assert.equal(resolves('ctrl+shift+numpad_multiply 5'), 'runCommands');
+    assert.equal(resolves('ctrl+j'), 'editor.action.insertSnippet');
+    assert.equal(resolves('shift+alt+\\'), 'editor.action.inlineSuggest.trigger');
+    assert.equal(resolves('alt+]'), undefined, 'Alt+] needs a visible inline proposal');
+    assert.equal(resolves('alt+]', { ...editorState, inlineSuggestionVisible: true }), 'editor.action.inlineSuggest.showNext');
+    assert.equal(resolves('alt+[', { ...editorState, inlineSuggestionVisible: true }), 'editor.action.inlineSuggest.showPrevious');
+    assert.equal(resolves('shift+alt+]'), 'editor.emmet.action.nextEditPoint');
+    assert.equal(resolves('shift+alt+['), 'editor.emmet.action.prevEditPoint');
+    assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 1, isWorkspaceTrusted: true }), 'git.checkout');
+    assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 0, isWorkspaceTrusted: true }), undefined);
+    assert.equal(resolves('ctrl+alt+e', { editorFocus: true, findInputFocussed: true }), 'toggleFindInSelection');
+    assert.equal(resolves('ctrl+shift+f4', { terminalFocus: true }), 'workbench.action.terminal.kill');
+    assert.equal(resolves('shift+alt+r', { ...editorState, editorTextFocus: false }), 'testing.reRunLastRun');
+    assert.equal(resolves('ctrl+shift+p'), 'editor.action.showHover');
+    // DataGrip keeps its own Ctrl+J and Ctrl+Shift+P, and has no Java tests to rerun.
+    const sql = { ...editorState, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' };
+    assert.notEqual(resolves('ctrl+shift+p', sql), 'editor.action.showHover');
+    assert.equal(resolves('shift+alt+r', { ...sql, editorTextFocus: false }), undefined);
   }
 });
 

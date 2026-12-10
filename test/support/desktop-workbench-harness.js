@@ -690,6 +690,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         panelPosition = position;
         events.push(['panel-position', position]);
       },
+      ...settings.layout,
     },
     commands,
     {

@@ -2526,8 +2526,8 @@ test('IntelliJ Window menu cycles only open project windows in both directions',
   const bindings = require('../package.json').contributes.keybindings;
   assert.deepEqual(bindings.filter(row => ['rocketbrain.desktop.nextProjectWindow',
     'rocketbrain.desktop.previousProjectWindow'].includes(row.command)).map(row => [row.key, row.when]), [
-    ['ctrl+alt+]', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
-    ['ctrl+alt+[', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+    ['ctrl+alt+]', '!inQuickOpen'],
+    ['ctrl+alt+[', '!inQuickOpen'],
   ]);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.nextProjectWindow'), true);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previousProjectWindow'), true);
@@ -7395,6 +7395,14 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
   entry('Collapse All').click();
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'outline.collapse']);
+  // Speed Search focuses the Structure tool window, then opens its tree's find box.
+  open('auxiliarybar', true);
+  const start = workbench.events.length;
+  entry('Speed Search').click();
+  await flush();
+  const actions = workbench.events.slice(start);
+  const focus = actions.findIndex(event => event[0].startsWith('open-'));
+  assert.ok(focus >= 0 && actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find') > focus);
   open('auxiliarybar');
   assert.equal(rows().includes('Hide'), false, 'the Options button has no Hide row');
   // A tool window that was not recorded keeps the Rocketbrain rows.
@@ -8924,7 +8932,7 @@ test('View and Window menus use the active mode, preserve hidden bars, and resto
   assert.ok(toolMenu().some(item => item.command.title === 'Project'));
   assert.ok(toolMenu().some(item => item.command.title === 'Database Explorer'));
   assert.ok(menus.some(({ item }) => item.command?.id === 'rocketbrain.desktop.toggleToolWindowBars'));
-  assert.ok(menus.some(({ item }) => item.command?.id === 'rocketbrain.desktop.resetToolWindowLayout'));
+  assert.ok(menus.some(({ item }) => item.command?.id === 'rocketbrain.desktop.defaultLayout'));
 
   await commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
   assert.equal(profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden'), 'true');
@@ -16272,7 +16280,9 @@ test('named layouts save, apply, update sizes, quick switch, and survive a profi
   const { commands, kinds, menus, partSizes, profileStorage, root, visible } = workbench;
   await flush();
   const namedMenu = () => menus.filter(({ id }) => id?.id === 'RocketbrainLayoutsMenu').map(({ item }) => item);
-  assert.ok(namedMenu().some(item => item.command?.title === 'Default' && item.command.icon?.id === 'check'));
+  // Default runs Restore Default Layout through its own command, so it shows no Shift+F12 as in the originals.
+  assert.ok(namedMenu().some(item => item.command?.title === 'Default' && item.command.icon?.id === 'check' &&
+    item.command.id === 'rocketbrain.desktop.defaultLayout'));
   assert.equal(namedMenu().some(item => item.command?.title === 'Save Changes in Current Layout'), false);
   await commands.executeCommand('rocketbrain.desktop.saveCurrentLayout');
   assert.equal(profileStorage.get('rocketbrain.workbench.namedLayouts.v1'), undefined);
@@ -16993,4 +17003,27 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
   descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Cancel').click();
   assert.equal(prevented, 4);
   assert.equal(stopped, 4);
+});
+
+test('the editor and right tool windows lay out up to the right tool window bar', async () => {
+  const calls = [];
+  const part = id => ({ layout(width, height, top, left) { calls.push([id, width, height, top, left]); } });
+  const parts = new Map(['editor', 'auxiliarybar', 'panel'].map(id => ['workbench.parts.' + id, part(id)]));
+  const workbench = createWorkbench('intellij', false, 1, [], { layout: { parts, mainContainerDimension: { width: 1400 } } });
+  await flush();
+  const bar = workbench.javaRightTools;
+  bar.offsetWidth = 42;
+  bar.hidden = false;
+  // The right tool window ends at the window edge, under the bar; the editor beside it does not.
+  parts.get('workbench.parts.auxiliarybar').layout(292, 776, 0, 1108);
+  parts.get('workbench.parts.editor').layout(608, 480, 0, 492);
+  // With the right tool window closed the editor reaches the edge; with the bar hidden it keeps its width.
+  parts.get('workbench.parts.editor').layout(908, 480, 0, 492);
+  bar.hidden = true;
+  parts.get('workbench.parts.editor').layout(908, 480, 0, 492);
+  assert.deepEqual(calls, [['auxiliarybar', 250, 776, 0, 1108], ['editor', 608, 480, 0, 492],
+    ['editor', 866, 480, 0, 492], ['editor', 908, 480, 0, 492]]);
+  workbench.dispose();
+  parts.get('workbench.parts.auxiliarybar').layout(292, 776, 0, 1108);
+  assert.deepEqual(calls.at(-1), ['auxiliarybar', 292, 776, 0, 1108]);
 });

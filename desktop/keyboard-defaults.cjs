@@ -145,8 +145,8 @@ const newBindings = [
   ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.java.gradle.unlinkProject',
     'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.gradleProjects && listFocus && isWorkspaceTrusted && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus'],
-  ['ctrl+alt+]', 'rocketbrain.desktop.nextProjectWindow', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
-  ['ctrl+alt+[', 'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.workspaceMode == intellij && !inQuickOpen'],
+  ['ctrl+alt+]', 'rocketbrain.desktop.nextProjectWindow', '!inQuickOpen'],
+  ['ctrl+alt+[', 'rocketbrain.desktop.previousProjectWindow', '!inQuickOpen'],
   // The bundled extension still declares these DataGrip keys, but Desktop
   // filters extension-owned defaults. Keep them scoped to their owning tree
   // or dialog; Code OSS clipboard, editor and source-selection routes remain
@@ -254,6 +254,11 @@ const newBindings = [
   ['ctrl+alt+numpad_subtract', 'editor.foldRecursively', editor],
   ['ctrl+shift+numpad_add', 'editor.unfoldAll', editor],
   ['ctrl+shift+numpad_subtract', 'editor.foldAll', editor],
+  // Expand to Level N opens the fold at the caret N levels deep; Expand All to Level N does it for the whole file.
+  ...[1, 2, 3, 4, 5].flatMap(level => [String(level), 'numpad' + level].flatMap(digit => [
+    ['ctrl+numpad_multiply ' + digit, 'runCommands', editor,
+      { commands: ['editor.foldRecursively', { command: 'editor.unfold', args: { levels: level, direction: 'down' } }] }],
+    ['ctrl+shift+numpad_multiply ' + digit, 'runCommands', editor, { commands: ['editor.unfoldAll', 'editor.foldLevel' + (level + 1)] }]])),
   ['ctrl+.', 'editor.createFoldingRangeFromSelection', editor + ' && editorHasSelection'],
   ['alt+shift+insert', 'editor.action.toggleColumnSelection', editor],
   ['ctrl+up', 'editor.action.insertCursorAbove', editor + ' && ' + cloneCaretContext],
@@ -290,6 +295,8 @@ const newBindings = [
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
+  // Type Info shows the hover, which names the expression's type.
+  ['ctrl+shift+p', 'editor.action.showHover', editorJava],
   ['ctrl+q', 'editor.action.showHover', editor +
     ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
   ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
@@ -531,6 +538,17 @@ const newBindings = [
   ['contextmenu', 'editor.action.showContextMenu', editorFocus],
   ["ctrl+shift+'", 'workbench.action.toggleMaximizedPanel', 'panelFocus && !inQuickInput'],
   ["ctrl+shift+'", 'workbench.action.toggleMaximizedAuxiliaryBar', 'auxiliaryBarFocus && !inQuickInput'],
+  // Original keys that reach a Code OSS action.
+  ['ctrl+shift+f4', 'workbench.action.terminal.kill', 'terminalFocus && !inQuickInput'],
+  ['ctrl+j', 'editor.action.insertSnippet', editable + ' && rocketbrain.workspaceMode == intellij'],
+  ['shift+alt+\\', 'editor.action.inlineSuggest.trigger', editable],
+  ['alt+]', 'editor.action.inlineSuggest.showNext', editable + ' && inlineSuggestionVisible'],
+  ['alt+[', 'editor.action.inlineSuggest.showPrevious', editable + ' && inlineSuggestionVisible'],
+  ['shift+alt+]', 'editor.emmet.action.nextEditPoint', editable],
+  ['shift+alt+[', 'editor.emmet.action.prevEditPoint', editable],
+  ['ctrl+shift+`', 'git.checkout', '!inQuickOpen && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0'],
+  ['ctrl+alt+e', 'toggleFindInSelection', 'editorFocus && (findInputFocussed || replaceInputFocussed)'],
+  ['shift+alt+r', 'testing.reRunLastRun', javaWorkspace],
   ['alt+shift+=', 'workbench.action.zoomIn', ''],
   ['alt+shift+-', 'workbench.action.zoomOut', ''],
   ['alt+shift+0', 'workbench.action.zoomReset', '']

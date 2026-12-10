@@ -43,7 +43,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
+import { arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
 import type { ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
@@ -800,6 +800,8 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : [args])),
 });
+CommandsRegistry.registerCommand('rocketbrain.desktop.defaultLayout', accessor =>
+	accessor.get(ICommandService).executeCommand('rocketbrain.desktop.resetToolWindowLayout'));
 const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]): DesktopMenuItem[] =>
 	(mainMenuSpecMode ? mainMenuSpec.items(menu, mainMenuSpecMode) as DesktopMenuItem[] | undefined : undefined) ??
 		nativeDesktopMenuItems(menu);
@@ -2044,6 +2046,7 @@ class RocketbrainWorkbench {
 		style.textContent = shellStyles;
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
+		this.disposables.add({ dispose: keepClearOfRightToolWindowBar(this.layout, this.javaRightTools) });
 		this.root.append(this.homeRightTools);
 		this.titleBar?.append(header);
 		const homeTitleControls = this.group('Main toolbar menu', 'rb-home-title-controls');
@@ -8901,7 +8904,8 @@ class RocketbrainWorkbench {
 		const windows = await this.openProjectWindows();
 		const modes = await Promise.all(windows.map(window => window.id === this.nativeHost.windowId
 			? Promise.resolve(this.currentMode()) : this.queryProjectWindowMode(window.id)));
-		return windows.filter((_, index) => modes[index] === 'java');
+		// Next Project Window moves between windows of the same product, as IntelliJ IDEA and DataGrip are separate apps.
+		return windows.filter((_, index) => modes[index] === this.currentMode());
 	}
 
 	private clearProjectWindowMenu(): void {
@@ -9043,7 +9047,6 @@ class RocketbrainWorkbench {
 	}
 
 	private async switchAdjacentProjectWindow(direction: 1 | -1): Promise<boolean> {
-		if (this.currentMode() !== 'java') return false;
 		const windows = await this.openJavaProjectWindows();
 		if (!windows.length) return false;
 		const current = windows.findIndex(window => window.id === this.nativeHost.windowId);
@@ -9067,9 +9070,9 @@ class RocketbrainWorkbench {
 	}
 
 	private async focusJavaProjectWindow(windowId: number): Promise<boolean> {
-		if (this.currentMode() !== 'java' ||
-			!(await this.openProjectWindows()).some(window => window.id === windowId) ||
-			(await this.queryProjectWindowMode(windowId)) !== 'java' || this.currentMode() !== 'java') return false;
+		const mode = this.currentMode();
+		if (!(await this.openProjectWindows()).some(window => window.id === windowId) ||
+			(await this.queryProjectWindowMode(windowId)) !== mode || this.currentMode() !== mode) return false;
 		await this.nativeHost.focusWindow({ targetWindowId: windowId });
 		return true;
 	}
@@ -11575,7 +11578,8 @@ class RocketbrainWorkbench {
 		const selected = this.activeNamedLayouts.get(mode);
 		this.namedLayoutMenuItems.push(MenuRegistry.appendMenuItem(layoutsMenu, {
 			group: 'navigation', order: 0,
-			command: { id: 'rocketbrain.desktop.resetToolWindowLayout', title: 'Default',
+			// The originals show Default without the Shift+F12 of Restore Default Layout.
+			command: { id: 'rocketbrain.desktop.defaultLayout', title: 'Default',
 				...(!selected ? { icon: { id: 'check' } } : {}) },
 		}));
 		if (selected) {
@@ -20197,8 +20201,10 @@ class RocketbrainWorkbench {
 			menu.append(item);
 		}
 		if (id !== projectContainer || recorded) menu.append(hide);
-		arrangeToolWindowMenu(menu, recorded, toolPart,
-			command => { close(); void this.commands.executeCommand(command).catch(error => this.notifications.error(error)); }, label);
+		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first.
+		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
+			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
+			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label);
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

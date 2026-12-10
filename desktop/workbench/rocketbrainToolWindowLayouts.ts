@@ -129,7 +129,7 @@ const terminalCommands = (prefix: string) => ({
 	'Select Next Tab': prefix + 'focusNext', 'Select Previous Tab': prefix + 'focusPrevious',
 });
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
-	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames' },
+	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
 	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse' },
@@ -266,5 +266,27 @@ export function arrangeToolWindowRows(submenu: HTMLElement, rows: ToolWindowMenu
 // Focus the first row that can be used; a recorded menu may start with disabled rows.
 export function focusToolWindowMenu(menu: HTMLElement): void {
 	toolWindowMenuItems(menu)[0]?.focus();
+}
+// The right tool window bar lies over the window's right edge. The part beside it, a tool window or the editor,
+// lays its content out up to the bar, as the originals keep both clear of their tool window bars.
+type LaidOutPart = { layout(width: number, height: number, top?: number, left?: number): void };
+export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement): () => void {
+	const host = layout as { parts?: Map<string, LaidOutPart>; mainContainerDimension?: { width: number }; layout(): void };
+	const restore: (() => void)[] = [];
+	for (const id of ['sidebar', 'editor', 'panel', 'auxiliarybar']) {
+		const part = host.parts?.get('workbench.parts.' + id);
+		if (!part) continue;
+		const original = part.layout;
+		part.layout = function (width, height, top, left) {
+			const edge = host.mainContainerDimension?.width ?? Infinity;
+			const covered = bar.hidden || left === undefined || left + width < edge - 1 ? 0 : bar.offsetWidth;
+			return original.call(this, Math.max(0, width - covered), height, top, left);
+		};
+		restore.push(() => { part.layout = original; });
+	}
+	const Observer = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+	const observer = restore.length && Observer ? new Observer(() => host.layout()) : undefined;
+	observer?.observe(bar, { attributes: true, attributeFilter: ['hidden'] });
+	return () => { observer?.disconnect(); for (const undo of restore) undo(); };
 }
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

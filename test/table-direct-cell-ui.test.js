@@ -385,6 +385,11 @@ test('cell context and Value Editor expose SQL expression mode, same-type range 
     assert.equal(await expressionMenu.isHidden(), true);
     await page.locator('#cancel-cell').click();
     assert.equal(await page.locator('#grid td.sql-expression').count(), 1);
+    // Ctrl+Alt+Shift+M opens the same Value Editor from the focused cell.
+    await cells.first().focus();
+    await page.keyboard.press('Control+Alt+Shift+M');
+    await page.locator('#cell-value-dialog').waitFor({ state: 'visible' });
+    await page.locator('#cancel-cell').click();
     assert.deepEqual(errors, []);
   });
 

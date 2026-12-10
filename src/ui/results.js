@@ -4158,7 +4158,7 @@
         td.tabIndex = -1;
         td.dataset.resultCell = '';
         td.dataset.resultColumn = String(index);
-        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space';
+        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+Alt+Shift+M Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space';
         td.setAttribute('aria-keyshortcuts', canOpenObjectDefinition ? shortcuts + ' Control+Alt+B' : shortcuts);
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
@@ -5302,6 +5302,11 @@
     if (event.ctrlKey && event.altKey && event.shiftKey && key === 'enter') {
       const session = record.sessionState || record.result.state;
       if (session?.autocommit === false && !$('edit-tools').hidden && !$('submit-commit').disabled) action = () => $('submit-commit').click();
+    } else if (event.ctrlKey && event.altKey && event.shiftKey && key === 'm') {
+      // Open in Value Editor, as the cell menu row does.
+      const target = gridExpressionTarget(cell);
+      if (target) action = () => openCell(target.record, target.position.rowId, target.column, target.value,
+        target.position.inserted, target.position, true);
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);
