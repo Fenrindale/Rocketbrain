@@ -2381,6 +2381,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         return vscode.commands.executeCommand(target.directory ? 'rocketbrain.java.movePackage' : 'rocketbrain.java.move', target.uri);
       }
     });
+    // F5 in the Project tool window copies the selected file (src/java/copy-class.js).
+    command('rocketbrain.project.copySelected', () => {
+      const uri = projectView.visible ? projectView.activeItem?.resourceUri : undefined;
+      if (uri?.scheme === 'file' && projectView.activeItem.contextValue !== 'rocketbrain.project.directory' && vscode.workspace.isTrusted) {
+        return vscode.commands.executeCommand('rocketbrain.java.copy', uri);
+      }
+    });
     publishProjectMoveTarget();
   } else {
     context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree),

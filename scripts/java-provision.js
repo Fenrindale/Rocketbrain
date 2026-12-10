@@ -53,12 +53,19 @@ async function download(url, file, checksum, signal) {
   } finally { await fsp.rm(partial, { force: true }); }
 }
 
+// Windows ships bsdtar, which also reads the Temurin .zip. A GNU tar found earlier on PATH, such as Git for Windows'
+// usr/bin, reads a drive letter as a remote host and cannot open zip archives.
+function tarCommand() {
+  const system = process.platform === 'win32' && process.env.SystemRoot ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : '';
+  return system && fs.existsSync(system) ? system : 'tar';
+}
+
 async function extract(archive, destination, signal, onCommit = () => {}) {
   signal?.throwIfAborted();
   if (fs.existsSync(path.join(destination, COMPLETE_FILE))) return;
   const archivePath = path.resolve(archive);
   const options = { encoding: 'utf8', windowsHide: true, maxBuffer: 20 * 1024 * 1024, signal };
-  const listing = await run('tar', ['-tf', archivePath], options);
+  const listing = await run(tarCommand(), ['-tf', archivePath], options);
   for (const entry of listing.stdout.split(/\r?\n/).filter(Boolean)) {
     const normalized = entry.replace(/\\/g, '/');
     if (normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..')) throw new Error('Unsafe archive entry.');
@@ -71,7 +78,7 @@ async function extract(archive, destination, signal, onCommit = () => {}) {
   try {
     // Windows tar can misdecode a non-ASCII -C argument. Let CreateProcessW
     // set the working directory, using a namespaced path for deep profiles.
-    await run('tar', ['-xf', archivePath], {
+    await run(tarCommand(), ['-xf', archivePath], {
       ...options, cwd: process.platform === 'win32' ? path.toNamespacedPath(staged) : staged
     });
     signal?.throwIfAborted();

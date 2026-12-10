@@ -154,7 +154,9 @@ export function showDownloadJdkDialog(host: EditorBannerHost, info: DownloadJdkI
 	row('Version:', select('Version', String(info.version).slice(0, 40)));
 	row('Vendor:', select('Vendor', String(info.vendor).slice(0, 80)));
 	const location = host.element('input', 'rb-dialog-input');
-	location.type = 'text'; location.readOnly = true; location.value = String(info.location).slice(0, 4096);
+	location.type = 'text'; location.readOnly = true;
+	// Code OSS gives storage paths a lower-case drive letter; Windows and the originals write it in upper case.
+	location.value = String(info.location).slice(0, 4096).replace(/^[a-z]:/, drive => drive.toUpperCase());
 	location.setAttribute('aria-label', 'Location');
 	const browse = host.element('button', 'rb-dialog-button rb-download-jdk-browse');
 	browse.type = 'button'; browse.disabled = true; browse.setAttribute('aria-label', 'Browse…');

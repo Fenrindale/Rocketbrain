@@ -320,6 +320,10 @@ interface DialogField {
 	browseDirectory?: boolean;
 	// Select the name without its extension when the dialog opens, as the Copy dialogs do.
 	selectStem?: boolean;
+	// Values a text field offers in its drop-down while staying editable, like the originals' editable combo boxes.
+	suggestions?: string[];
+	// A check box in the button row, left of the buttons, as Open in editor sits in the Copy dialogs.
+	footer?: boolean;
 }
 
 interface DialogRequest {
@@ -328,6 +332,8 @@ interface DialogRequest {
 	fields: DialogField[];
 	actions: { id: string; label: string; primary?: boolean }[];
 	singleColumn?: boolean;
+	// The originals' help button at the left of the button row. Rocketbrain has no help pages, so it is disabled.
+	help?: boolean;
 }
 
 interface DialogResult {
@@ -2277,11 +2283,12 @@ class RocketbrainWorkbench {
 			this.promptForm(request, accessor.get(IFileDialogService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.copyProjectFileDialog', (accessor,
 			request: { name: string; directory: string; destinations: { label: string; path: string }[] }) => {
-			if (this.currentMode() !== 'database' || !request || typeof request.name !== 'string' ||
+			// DataGrip's Copy (F5, Save As…) and IntelliJ IDEA's Copy for a file that is not a class.
+			if (!request || typeof request.name !== 'string' ||
 				typeof request.directory !== 'string' || !Array.isArray(request.destinations) ||
 				request.destinations.length > 100 || request.destinations.some(row => !row ||
 					typeof row.label !== 'string' || typeof row.path !== 'string' || row.path.length > 8192)) {
-				throw new Error('Choose a DataGrip project file to copy.');
+				throw new Error('Choose a project file to copy.');
 			}
 			const separator = request.directory.includes('\\') || !request.directory.includes('/') ? '\\' : '/';
 			return this.promptForm({ title: 'Copy', singleColumn: true,
@@ -2289,9 +2296,25 @@ class RocketbrainWorkbench {
 				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
 				{ name: 'directory', label: 'To directory', type: 'select', value: request.directory,
 					options: request.destinations.map(row => ({ label: row.label, value: row.path })), browseDirectory: true },
-				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true },
-			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }] },
+				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true, footer: true },
+			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }], help: true },
 				accessor.get(IFileDialogService));
+		}));
+		// IntelliJ IDEA's Copy Class (F5 on a class): New name, Destination package and Open in editor.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.copyClassDialog', (_,
+			request: { qualifiedName: string; name: string; packageName: string; packages: string[] }) => {
+			if (this.currentMode() !== 'java' || !request || typeof request.qualifiedName !== 'string' || request.qualifiedName.length > 1024 ||
+				typeof request.name !== 'string' || request.name.length > 255 || typeof request.packageName !== 'string' ||
+				request.packageName.length > 1024 || !Array.isArray(request.packages) || request.packages.length > 100 ||
+				request.packages.some(name => typeof name !== 'string' || name.length > 1024)) {
+				throw new Error('Choose a Java class to copy.');
+			}
+			return this.promptForm({ title: 'Copy Class', singleColumn: true, description: `Copy class ${request.qualifiedName}`, fields: [
+				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
+				{ name: 'destinationPackage', label: 'Destination package', type: 'text', value: request.packageName, maxLength: 1024,
+					suggestions: request.packages },
+				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true, footer: true },
+			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }], help: true });
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
 			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
@@ -2837,7 +2860,10 @@ class RocketbrainWorkbench {
 				field.type === 'select' && (!Array.isArray(field.options) || field.options.length > 100 ||
 					field.options.some(option => typeof option?.label !== 'string' || typeof option.value !== 'string' ||
 						option.value.length > 8192)) ||
-				field.browseDirectory === true && (field.type !== 'select' || !fileDialog)) {
+				field.browseDirectory === true && (field.type !== 'select' || !fileDialog) ||
+				field.suggestions !== undefined && (field.type !== 'text' || !Array.isArray(field.suggestions) || field.suggestions.length > 100 ||
+					field.suggestions.some(value => typeof value !== 'string' || value.length > 1024)) ||
+				field.footer === true && field.type !== 'checkbox') {
 				throw new Error('The dialog contains an invalid field.');
 			}
 			names.add(field.name);
@@ -2863,6 +2889,7 @@ class RocketbrainWorkbench {
 		}
 		const form = this.element('form', request.singleColumn ? 'rb-dialog-form rb-dialog-form-single' : 'rb-dialog-form');
 		const controls = new Map<string, HTMLInputElement | HTMLSelectElement>();
+		const footerFields: HTMLElement[] = [];
 		for (const field of request.fields) {
 			const label = this.element('label', 'rb-dialog-field');
 			const caption = this.element('span', 'rb-dialog-caption');
@@ -2884,8 +2911,26 @@ class RocketbrainWorkbench {
 				control.value = typeof field.value === 'string' ? field.value : '';
 			}
 			if (field.placeholder) control.setAttribute('placeholder', field.placeholder.slice(0, 160));
+			let suggestions: HTMLDataListElement | undefined;
+			if (field.suggestions?.length) {
+				suggestions = this.element('datalist', '');
+				suggestions.id = `rb-dialog-${field.name}-suggestions`;
+				for (const value of field.suggestions) {
+					const option = this.element('option', '');
+					option.value = value;
+					suggestions.append(option);
+				}
+				control.setAttribute('list', suggestions.id);
+			}
 			control.required = field.required === true;
 			control.disabled = field.disabled === true;
+			if (field.footer) {
+				label.className = 'rb-dialog-footer-field';
+				label.replaceChildren(control, caption);
+				footerFields.push(label);
+				controls.set(field.name, control);
+				continue;
+			}
 			if (field.browseDirectory) {
 				const browse = this.element('button', 'rb-dialog-button rb-dialog-browse');
 				browse.type = 'button'; browse.textContent = '…';
@@ -2912,10 +2957,17 @@ class RocketbrainWorkbench {
 				const pair = this.element('div', 'rb-dialog-browse-row'); pair.append(control, browse);
 				label.append(pair);
 			} else label.append(control);
+			if (suggestions) label.append(suggestions);
 			form.append(label);
 			controls.set(field.name, control);
 		}
-		const footer = this.element('div', 'rb-dialog-actions');
+		const footer = this.element('div', request.help || footerFields.length ? 'rb-dialog-actions rb-dialog-actions-with-help' : 'rb-dialog-actions');
+		if (request.help) {
+			const help = this.element('button', 'rb-dialog-button rb-dialog-help');
+			help.type = 'button'; help.textContent = '?'; help.disabled = true; help.setAttribute('aria-label', 'Help');
+			footer.append(help);
+		}
+		footer.append(...footerFields);
 		const buttons: HTMLButtonElement[] = [];
 		for (const action of request.actions) {
 			const button = this.element('button', 'rb-dialog-button');
@@ -6913,7 +6965,7 @@ class RocketbrainWorkbench {
 
 	private addEditorBanner(editor: ICodeEditor, spec: EditorBannerSpec): { readonly state: string; dispose(): void } {
 		const node: HTMLElement = createEditorBanner(this.fileActionsHost(), spec, link =>
-			void this.runEditorBannerLink(spec, link, node).catch(error => this.notifications.error(error)));
+			void this.runEditorBannerLink(spec, link, node, editor).catch(error => this.notifications.error(error)));
 		// As in the original, the banner sits above the text rather than over it: it goes before the editor in the
 		// editor's container and the editor is laid out that much shorter, so no line ever hides under it.
 		const container = editor.getContainerDomNode();
@@ -6952,7 +7004,13 @@ class RocketbrainWorkbench {
 		} };
 	}
 
-	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
+	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor): Promise<void> {
+		// As in the original, the editor has the focus again once the list or the dialog closes, whatever was chosen.
+		try { await this.runEditorBannerChoice(spec, link, banner); }
+		finally { if (!this.disposed) editor.focus(); }
+	}
+
+	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
 		if (spec.state === 'engine') {
 			await this.commands.executeCommand('rocketbrain.java.sdkBanner.install');
 			return;

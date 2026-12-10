@@ -4662,6 +4662,9 @@
 .monaco-workbench.rb-workbench .rb-dialog-actions-with-help .rb-dialog-help {
 	margin-right: auto; width: 28px; min-width: 28px; padding: 0; border-radius: 50%;
 }
+/* The Copy dialogs: ?, then Open in editor, at the left of OK and Cancel. */
+.monaco-workbench.rb-workbench .rb-dialog-actions-with-help .rb-dialog-help:has(+ .rb-dialog-footer-field) { margin-right: 4px; }
+.monaco-workbench.rb-workbench .rb-dialog-footer-field { display: flex; align-items: center; gap: 6px; margin-right: auto; }
 
 /* File Path (Ctrl+Alt+F12): a small list popup titled Show in Explorer at the caret. */
 .monaco-workbench.rb-workbench .rb-file-path-popup {

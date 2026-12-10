@@ -150,24 +150,28 @@ test('the DataGrip Copy dialog names the file, selects the name without its exte
   assert.equal(name.value, 'observe.sql');
   assert.deepEqual(name.selection, [0, 7]);
   const footer = form.children.at(-1);
-  assert.deepEqual(footer.children.map(button => button.textContent), ['OK', 'Cancel']);
-  footer.children[0].click();
+  // As in the originals: ?, Open in editor, then OK and Cancel.
+  assert.deepEqual(footer.children.map(child => child.textContent ?? child.children[1].textContent), ['?', 'Open in editor', 'OK', 'Cancel']);
+  assert.equal(footer.children[0].disabled, true);
+  assert.equal(footer.children[1].children[0].checked, true);
+  footer.children[2].click();
   assert.equal((await running).action, 'copy');
   workbench.dispose();
 });
 
 test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs found, Download JDK… and Add JDK from disk…', async () => {
   // A code editor: its container holds the banner and the editor, and layout() sets the editor's size.
-  const layouts = [];
+  const layouts = [], focused = [];
   let size = { width: 800, height: 600 };
   const makeEditor = (path, container) => ({ getModel: () => ({ uri: { scheme: 'file', path } }),
     getContainerDomNode: () => container, getLayoutInfo: () => size,
     layout(dimension) { layouts.push([path, dimension]); if (dimension) size = dimension; },
+    focus() { focused.push(path); },
     onDidChangeModel() { return { dispose() {} }; }, onDidDispose() { return { dispose() {} }; } });
   const controls = [], calls = [];
   const workbench = createWorkbench('intellij', false, 1, [], { visibleTextEditorControls: controls, externalCommands: {
     'rocketbrain.java.sdkBanner.choices': () => ({ jdks: [{ label: '25 Eclipse Temurin 25.0.1', path: 'C:\\jdks\\temurin-25' }],
-      download: { version: '25', vendor: 'Eclipse Temurin', location: 'C:\\data\\java-engine' } }),
+      download: { version: '25', vendor: 'Eclipse Temurin', location: 'c:\\data\\java-engine' } }),
     'rocketbrain.java.sdkBanner.useJdk': path => calls.push(['use', path]),
     'rocketbrain.java.sdkBanner.addFromDisk': () => calls.push(['disk']),
     'rocketbrain.java.sdkBanner.install': () => calls.push(['install']) } });
@@ -216,7 +220,7 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   assert.equal(dialog.children[0].textContent, 'Download JDK');
   const form = dialog.children[1];
   assert.deepEqual(form.children.filter((_, index) => index % 2 === 0).map(label => label.textContent), ['Version:', 'Vendor:', 'Location:']);
-  assert.equal(form.children[5].children[0].value, 'C:\\data\\java-engine');
+  assert.equal(form.children[5].children[0].value, 'C:\\data\\java-engine', 'the drive letter is upper case, as Windows writes it');
   assert.deepEqual(dialog.children[2].children.map(button => button.textContent), ['Download', 'Cancel']);
   dialog.children[2].children[0].click();
   await flush(); await flush();
@@ -226,6 +230,8 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   await flush();
   assert.equal(popup(), undefined);
   assert.equal(calls.length, 3, 'Escape chooses nothing');
+  assert.equal(focused.length, 4, 'the editor has the focus again after each choice and after Escape');
+  assert.equal(focused.every(path => path.endsWith('App.java')), true);
 
   // A chosen JDK without the language engine: the same banner offers the engine.
   workbench.updateContext('rocketbrain.java.sdkBanner', 'engine');
@@ -246,5 +252,59 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   assert.equal(banners().length, 1);
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
   assert.equal(banners().length, 0);
+  workbench.dispose();
+});
+
+test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as DataGrip for other files', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], {});
+  await flush();
+  const handler = id => workbench.commandRegistry.getCommand(id).handler;
+  let running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
+    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: ['demo.app', 'demo', 'demo.model'] });
+  await flush();
+  let dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
+  assert.equal(dialog.children[0].textContent, 'Copy Class');
+  assert.equal(dialog.children[1].textContent, 'Copy class demo.app.App');
+  const form = dialog.children[2];
+  const [name, destination] = form.children;
+  assert.deepEqual([name, destination].map(field => field.children[0].textContent), ['New name', 'Destination package']);
+  const footer = form.children.at(-1);
+  const open = footer.children[1];
+  assert.equal(form.children.length, 3, 'New name, Destination package and the button row');
+  assert.equal(name.children[1].value, 'App');
+  assert.deepEqual(name.children[1].selection, [0, 3], 'the whole name is selected');
+  const packageInput = destination.children[1];
+  assert.equal(packageInput.value, 'demo.app');
+  const list = destination.children[2];
+  assert.equal(list.tag, 'datalist');
+  assert.equal(packageInput.attributes.get('list'), list.id, 'the package stays editable and offers the project\'s packages');
+  assert.deepEqual(list.children.map(option => option.value), ['demo.app', 'demo', 'demo.model']);
+  assert.equal(open.children[1].textContent, 'Open in editor');
+  assert.equal(open.children[0].checked, true);
+  assert.deepEqual(footer.children.map(child => child.textContent ?? '[Open in editor]'), ['?', '[Open in editor]', 'OK', 'Cancel']);
+  name.children[1].value = 'Copy'; packageInput.value = 'demo.copied';
+  footer.children[2].click();
+  assert.deepEqual({ ...(await running).values }, { newName: 'Copy', destinationPackage: 'demo.copied', openInEditor: true });
+
+  running = handler('rocketbrain.desktop.copyProjectFileDialog')({ get: () => ({}) }, { name: 'pom.xml', directory: 'D:\\Work\\menu-observe',
+    destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });
+  await flush();
+  dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
+  assert.equal(dialog.children[1].textContent, 'Copy file D:\\Work\\menu-observe\\pom.xml');
+  assert.deepEqual(dialog.children[2].children[0].children[1].selection, [0, 3]);
+  dialog.children[2].children.at(-1).children[3].click();
+  assert.equal((await running).action, 'cancel');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.throws(() => handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
+    { qualifiedName: 'App', name: 'App', packageName: '', packages: [] }), /Choose a Java class to copy/);
+  workbench.dispose();
+});
+
+test('DataGrip File > Save As… opens Copy even though Code OSS has a Save As… row of its own', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], {});
+  await flush();
+  const title = item => item.command?.title?.value ?? item.command?.title ?? item.title;
+  const row = workbench.openMenu('file').find(item => title(item) === 'Save As…');
+  assert.equal(row.command.id, 'rocketbrain.db.files.copyItem', 'the recorded row keeps its own command, not workbench.action.files.saveAs');
   workbench.dispose();
 });

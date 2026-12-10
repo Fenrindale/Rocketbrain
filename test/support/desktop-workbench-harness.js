@@ -139,6 +139,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       // Code OSS registers its macOS Open row before Rocketbrain's.
       if (key === 'file') return [...nativeMenus,
         { command: { id: 'workbench.action.files.newUntitledFile' } },
+        { group: '4_save', command: { id: 'workbench.action.files.saveAs', title: { value: 'Save &&As...', original: 'Save As...' } } },
         { group: '2_open', command: { id: 'workbench.action.files.openFileFolder', title: { value: 'Open...', original: 'Open...' } },
           when: contextKeyExpr.equals('isMacNative', true) }, ...registered];
       if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' },

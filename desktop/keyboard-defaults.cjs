@@ -298,6 +298,9 @@ const newBindings = [
   ['f5', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
   ['ctrl+shift+s', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
   ['f5', 'rocketbrain.db.files.copyItem', '!inQuickOpen && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted', { source: 'files' }],
+  // IntelliJ IDEA's Copy… (F5): Copy Class for a Java class, Copy for any other file, from the editor or the Project tool window.
+  ['f5', 'rocketbrain.java.copy', editor + javaModeFile + ' && isWorkspaceTrusted && workspaceFolderCount > 0'],
+  ['f5', 'rocketbrain.project.copySelected', javaWorkspace + ' && !inQuickInput && listFocus && !inputFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],

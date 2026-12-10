@@ -1398,6 +1398,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   }
   const reportSetupError = error => vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`);
   const installOrOpenSetup = () => desktop ? setup.open() : installEngine().catch(reportSetupError);
+  // F5: Copy Class for a Java class, Copy for any other file, as IntelliJ IDEA does.
+  if (desktop) subscriptions.push(require('./copy-class').registerJavaCopy(vscode,
+    { mode: () => workspaceMode === 'datagrip' ? 'datagrip' : 'intellij' }));
   // The Project JDK banner's Setup SDK list and its rows (desktop/workbench/rocketbrainEditorBanner.ts).
   if (desktop) subscriptions.push(
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.choices', () => setup.sdkChoices()),
