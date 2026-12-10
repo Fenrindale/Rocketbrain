@@ -497,6 +497,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       MenubarDebugMenu: 'run',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance', MenubarRecentMenu: 'recent',
       EditorTitleContext: 'editor-title-context', EditorContext: 'editor-context', ViewItemContext: 'view-item-context',
+      EditorLineNumberContext: 'editor-line-number-context', EditorTabsBarContext: 'editor-tabs-bar-context',
       SCMTitle: 'scm-title',
       for(identifier) { return { id: identifier }; },
     },

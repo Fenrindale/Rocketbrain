@@ -1535,10 +1535,8 @@ test('Project and Database option menu setting applies until Escape or focus cha
     child.className.includes('rb-tool-header-options'));
   dbOptions.click();
   const dbMenu = database.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const dbToolbar = dbMenu.children.find(child => child.textContent === 'Show Toolbar');
-  dbToolbar.click();
-  assert.equal(database.root.children.includes(dbMenu), true);
-  assert.equal(dbToolbar.attributes.get('aria-checked'), 'false');
+  assert.equal(dbMenu.children.find(child => (child.children[0] ?? child).textContent === 'Show Toolbar'), undefined,
+    'DataGrip 2026.3 has no Database Explorer toolbar toggle in Options');
   database.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   const bar = database.header.children.find(group => group.className === 'rb-database-top-tools');
   bar.listeners.get('contextmenu')({ clientX: 300, clientY: 40,
@@ -4012,6 +4010,13 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');
   assert.equal(row(tab, 'Close Other Tabs').command.id, 'workbench.action.closeOtherEditors');
   assert.equal(row(tab, 'Pin Tab').command.id, 'workbench.action.pinEditor');
+  // The gutter menu follows the recorded one; the empty part of the tab bar has no menu in either original.
+  registry.appendMenuItem('editor-tabs-bar-context', { group: '1_new', command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } });
+  const gutter = shown('editor-line-number-context');
+  assert.deepEqual(gutter.map(title), ['Add Bookmark', 'Add Mnemonic Bookmark…', 'Soft-Wrap', 'Configure Soft Wraps…', 'Appearance', 'Configure Gutter Icons…']);
+  assert.equal(row(gutter, 'Add Bookmark').command.id, 'rocketbrain.bookmarks.toggle');
+  assert.equal(row(gutter, 'Soft-Wrap').command.id, 'editor.action.toggleWordWrap');
+  assert.deepEqual(shown('editor-tabs-bar-context'), []);
 
   const projectFile = shown('view-item-context', { view: 'rocketbrain.project', viewItem: 'rocketbrain.project.file' });
   assert.equal(title(projectFile[0]), 'New', 'the Project file menu starts with New');
@@ -6367,7 +6372,7 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   topButton('Database Output').listeners.get('contextmenu')({ clientX: 100, clientY: 30,
     preventDefault() {}, stopPropagation() {} });
   const contextMenu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const unpin = contextMenu.children.find(child => child.attributes.get('aria-label') === 'Unpin');
+  const unpin = contextMenu.children.map(child => child.children[0] ?? child).find(child => child.textContent === 'Unpin');
   assert.ok(unpin);
   unpin.listeners.get('click')();
   assert.equal(topButton('Database Output'), undefined);
@@ -7067,16 +7072,18 @@ test('a tool button context menu moves only its own container or view and Escape
   const choose = destination => {
     const row = popup().children.find(child => child.children[0]?.textContent === 'Move to');
     row.children[0].listeners.get('mouseenter')();
-    row.children[1].children.find(item => item.attributes.get('aria-label') === destination)
+    row.children[1].children.find(item => item.textContent === destination)
       .listeners.get('click')();
   };
 
   open('Project');
   assert.equal(popup().attributes.get('aria-label'), 'Project tool window');
+  assert.deepEqual(popup().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent),
+    ['Hide', '-', 'Move to', '-', 'Show Tool Window Names']);
   assert.deepEqual(popup().children.find(child => child.children[0]?.textContent === 'Move to')
     .children[1].children.map(item => item.textContent),
-    ['Left', 'Right', 'Top', 'Bottom']);
-  choose('Right');
+    ['Left Top', 'Left Bottom', 'Bottom Left', 'Bottom Right', 'Right Bottom', 'Right Top']);
+  choose('Right Top');
   await flush();
   assert.equal(popup(), undefined);
   assert.deepEqual(moveCalls.at(-1), ['container', 'workbench.view.extension.rocketbrain', 2]);
@@ -7085,10 +7092,10 @@ test('a tool button context menu moves only its own container or view and Escape
   assert.ok(events.some(event => event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain'));
 
   open('Structure');
-  choose('Top');
+  choose('Bottom Left');
   await flush();
   assert.deepEqual(moveCalls.at(-1), ['view', 'outline', 1]);
-  assert.ok(events.some(event => event[0] === 'panel-position' && event[1] === 3));
+  assert.ok(events.some(event => event[0] === 'panel-position' && event[1] === 2));
   assert.equal(kinds.get('workbench.view.debug'), 1);
 
   button('Structure').listeners.get('keydown')({ key: 'F10', shiftKey: true,
@@ -7113,7 +7120,7 @@ test('the active tool header exposes its own Options menu and saves a move immed
   assert.equal(popup.attributes.get('aria-label'), 'Project tool window');
   const move = popup.children.find(child => child.children[0]?.textContent === 'Move to');
   move.children[0].listeners.get('mouseenter')();
-  move.children[1].children.find(item => item.textContent === 'Right').listeners.get('click')();
+  move.children[1].children.find(item => item.textContent === 'Right Top').listeners.get('click')();
   await flush();
   assert.deepEqual(moveCalls.at(-1), ['container', 'workbench.view.extension.rocketbrain', 2]);
   assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.java'))
@@ -7245,39 +7252,42 @@ test('saved read-only provider View Options shows only its observed Filter categ
     ['Tables', 'Views']);
 });
 
-test('DataGrip Explorer Options toggles its view toolbar without hiding the tool window', async () => {
+test('Project header menu follows the recorded IntelliJ IDEA rows', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const title = workbench.toolHeader('sidebar');
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60,
+    preventDefault() {}, stopImmediatePropagation() {} });
+  assert.deepEqual(menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent),
+    ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Views', '-',
+      'Behavior', 'Appearance', 'Sort By', 'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs', 'View Mode', 'Move to',
+      'Resize', '-', 'Remove from Sidebar', '-', 'Hide', '-', 'Help']);
+  const hide = menu().children.find(row => row.children[0]?.textContent === 'Hide').children[0];
+  assert.equal(hide.disabled, false, 'the header can hide its own tool window');
+  hide.click();
+  await flush();
+  assert.equal(menu(), undefined);
+});
+
+test('DataGrip Explorer Options and header menus follow the recorded DataGrip rows', async () => {
   const first = createWorkbench('datagrip', false, 1, [], {
     sidebarPaneTitles: ['Database Explorer'],
   });
   await flush();
-  const host = first.part('workbench.parts.sidebar');
-  const pane = host.querySelectorAll('.monaco-pane-view .pane-header')[0];
-  const options = first.toolHeader('sidebar').children.find(child =>
-    child.className.includes('rb-tool-header-options'));
-  options.listeners.get('click')({ stopPropagation() {} });
+  const title = first.toolHeader('sidebar');
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
   const menu = () => first.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const show = menu().children.find(child => child.textContent === 'Show Toolbar');
-  assert.equal(show.attributes.get('aria-checked'), 'true');
-  show.listeners.get('click')();
-  assert.equal(pane.classList.contains('rb-database-explorer-toolbar-hidden'), true);
-  assert.equal(first.profileStorage.get('rocketbrain.workbench.databaseExplorerToolbarVisible'), 'false');
-  assert.equal(options.hidden, false, 'the Options entry remains available to restore the toolbar');
-
-  const restored = createWorkbench('datagrip', false, 1, [], {
-    profileStorage: first.profileStorage, sidebarPaneTitles: ['Database Explorer'],
-  });
-  await flush();
-  const restoredPane = restored.part('workbench.parts.sidebar')
-    .querySelectorAll('.monaco-pane-view .pane-header')[0];
-  assert.equal(restoredPane.classList.contains('rb-database-explorer-toolbar-hidden'), true);
-  const restoredOptions = restored.toolHeader('sidebar').children.find(child =>
-    child.className.includes('rb-tool-header-options'));
-  restoredOptions.listeners.get('click')({ stopPropagation() {} });
-  const restoredMenu = restored.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const restore = restoredMenu.children.find(child => child.textContent === 'Show Toolbar');
-  assert.equal(restore.attributes.get('aria-checked'), 'false');
-  restore.listeners.get('click')();
-  assert.equal(restoredPane.classList.contains('rb-database-explorer-toolbar-hidden'), false);
+  const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
+  options.listeners.get('click')({ stopPropagation() {} });
+  assert.deepEqual(rows(), ['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-',
+    'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Help']);
+  assert.equal(menu().children[0].children[0].disabled, true, 'a recorded row without a Rocketbrain action is disabled');
+  first.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60,
+    preventDefault() {}, stopImmediatePropagation() {} });
+  assert.deepEqual(rows(), ['Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
+    'Hide', '-', 'Help']);
 });
 
 test('empty DataGrip Explorer replaces tree rows with grouped quick actions and restores the live tree', async () => {
@@ -7427,9 +7437,9 @@ test('Project Options shows the observed View Mode order and restores dock modes
   const modeRow = () => popup().children.find(child => child.children[0]?.textContent === 'View Mode');
   const choices = () => modeRow().children[1].children;
   options.click();
-  assert.deepEqual(popup().children.map(row => (row.children[0] ?? row).textContent),
-    ['Behavior', 'Appearance', 'Sort By', 'Edit Scopes', 'Speed Search', 'Group Tabs', 'View Mode',
-      'Move to', 'Resize', 'Remove from Sidebar', 'Help']);
+  assert.deepEqual(popup().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent),
+    ['Behavior', 'Appearance', 'Sort By', 'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs', 'View Mode',
+      'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Help']);
   modeRow().children[0].listeners.get('mouseenter')();
   assert.equal(modeRow().children[1].hidden, false);
   assert.deepEqual(choices().map(item => item.textContent),
@@ -7742,7 +7752,7 @@ test('Project Edit Scopes entry opens an editor with cancel, save, and a selecta
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const control = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const open = () => { options.click(); popup().children.find(row => row.textContent === 'Edit Scopes').click(); };
+  const open = () => { options.click(); popup().children.find(row => row.children[0]?.textContent === 'Edit Scopes…').children[0].click(); };
   open(); await flush();
   assert.equal(dialog().attributes.get('aria-modal'), 'true');
   button('Add Scope').click();
@@ -7789,7 +7799,7 @@ test('Project Speed Search focuses its tree before opening the native list finde
   options.click();
   const popup = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const start = workbench.events.length;
-  popup.children.find(row => row.textContent === 'Speed Search').click();
+  popup.children.find(row => row.children[0]?.textContent === 'Speed Search').children[0].click();
   await flush();
   const actions = workbench.events.slice(start);
   const focus = actions.findIndex(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project');
@@ -7807,14 +7817,16 @@ test('Project Resize changes its docked edge and Help opens the documented refer
   options.click();
   const resize = popup().children.find(row => row.children[0]?.textContent === 'Resize');
   assert.deepEqual(resize.children[1].children.map(item => item.textContent),
-    ['Stretch to Left', 'Stretch to Right']);
+    ['Stretch to Left', 'Stretch to Right', 'Stretch to Top', 'Stretch to Bottom', 'Maximize Tool Window']);
+  assert.deepEqual(resize.children[1].children.map(item => !!item.disabled), [false, false, true, true, true],
+    'a side tool window cannot stretch up or down, and Maximize Tool Window has no action yet');
   resize.children[0].click();
   assert.equal(resize.children[1].hidden, false);
   resize.children[1].children[1].click();
   assert.deepEqual(workbench.events.filter(event => event[0] === 'resize').at(-1),
     ['resize', 'workbench.parts.sidebar', 40, 0]);
   options.click();
-  popup().children.find(row => row.textContent === 'Help').click();
+  popup().children.find(row => row.children[0]?.textContent === 'Help').children[0].click();
   await flush();
   const opened = workbench.events.filter(event => event[0] === 'command' && event[1] === 'vscode.open').at(-1);
   assert.equal(opened[2].toString(), 'https://www.jetbrains.com/help/idea/project-tool-window.html');
@@ -7825,10 +7837,9 @@ test('Project removal survives restart and View Tool Windows or Alt+1 restores t
   let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   await flush();
   const remove = async () => {
-    workbench.button('Project').listeners.get('contextmenu')({ clientX: 24, clientY: 80,
-      preventDefault() {}, stopPropagation() {} });
+    workbench.toolHeader('sidebar').children.find(child => child.className.includes('rb-tool-header-options')).click();
     workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
-      .children.find(child => child.textContent === 'Remove from Sidebar').click();
+      .children.find(child => child.children[0]?.textContent === 'Remove from Sidebar').children[0].click();
     await flush();
   };
   await remove();
@@ -8490,12 +8501,11 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   assert.equal(workbench.auxiliaryWindows.length, 2);
   assert.deepEqual(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedBounds.v1')),
     { x: 100, y: 100, width: 440, height: 800 });
-  workbench.auxiliaryWindows[1].closeByUser();
-  await flush();
-  workbench.button('Project').listeners.get('contextmenu')({
-    clientX: 100, clientY: 30, preventDefault() {}, stopPropagation() {},
-  });
-  const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  // View Mode is in the floating window's header Options menu, as in IntelliJ IDEA.
+  const floating = workbench.auxiliaryWindows[1].container;
+  const nodes = node => [node, ...(node.children ?? []).flatMap(nodes)];
+  nodes(floating).find(node => node.attributes?.get('aria-label') === 'Options for Project').click();
+  const menu = [floating, workbench.root].flatMap(nodes).find(child => child.className === 'rb-tool-window-context-menu');
   menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 3);
@@ -8623,7 +8633,7 @@ test('Undock follows the Project tool window when Move to changes its edge', asy
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const moveRow = menu.children.find(row => row.children[0]?.textContent === 'Move to');
   moveRow.children[0].click();
-  moveRow.children[1].children[1].click();
+  moveRow.children[1].children.find(item => item.textContent === 'Right Top').click();
   await flush();
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain'), 2);
   assert.equal(overlay.classList.contains('rb-project-detached-right'), true);
@@ -8738,12 +8748,11 @@ test('dragging a tool button exposes edge targets and moves the selected tool on
 });
 
 test('Project Remove from Sidebar closes the tool without moving its peers', async () => {
-  const { button, events, kinds, profileStorage, root, visible } = createWorkbench('intellij');
+  const { button, events, kinds, profileStorage, root, toolHeader, visible } = createWorkbench('intellij');
   await flush();
-  button('Project').listeners.get('contextmenu')({ clientX: 24, clientY: 80,
-    preventDefault() {}, stopPropagation() {} });
+  toolHeader('sidebar').children.find(child => child.className.includes('rb-tool-header-options')).click();
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children.find(child => child.textContent === 'Remove from Sidebar').listeners.get('click')();
+  menu.children.find(child => child.children[0]?.textContent === 'Remove from Sidebar').children[0].listeners.get('click')();
   await flush();
   assert.deepEqual(events.at(-1), ['close-container', 'workbench.view.extension.rocketbrain']);
   assert.equal(visible.has(0), false);
@@ -15967,7 +15976,7 @@ test('a Java Project moved right returns right after Database uses its own defau
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const move = menu.children.find(child => child.children[0]?.textContent === 'Move to');
   move.children[0].listeners.get('mouseenter')();
-  move.children[1].children.find(item => item.attributes.get('aria-label') === 'Right')
+  move.children[1].children.find(item => item.textContent === 'Right Top')
     .listeners.get('click')();
   await flush();
   assert.equal(kinds.get('workbench.view.extension.rocketbrain'), 2);

@@ -1410,6 +1410,13 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+.monaco-workbench.rb-workbench .rb-tool-window-context-separator {
+	height: 0;
+	margin: 4px 8px;
+	border: 0;
+	border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}
+
 .monaco-workbench.rb-workbench .rb-tool-window-context-parent {
 	position: relative;
 }
