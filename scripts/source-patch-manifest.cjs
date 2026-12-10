@@ -21,6 +21,7 @@ const tracked = [
   'src/vs/base/browser/ui/list/listWidget.ts',
   'src/vs/base/browser/ui/menu/menu.ts',
   'src/vs/base/browser/ui/menu/menubar.ts',
+  'src/vs/base/common/keybindingLabels.ts',
   'src/vs/editor/browser/controller/mouseHandler.ts',
   'src/vs/editor/browser/view/viewController.ts',
   'src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts',

@@ -29,6 +29,17 @@ test('source patch inventory covers every copied workbench module', () => {
   assert.deepEqual(attested, modules);
 });
 
+test('source patch inventory tracks every Code OSS file the desktop patch modules edit', () => {
+  const manifest = fs.readFileSync(path.join(repository, 'scripts/source-patch-manifest.cjs'), 'utf8');
+  const tracked = [...manifest.match(/const tracked = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+  const patch = fs.readFileSync(path.join(repository, 'desktop/patch-workbench.cjs'), 'utf8');
+  const edited = [...patch.matchAll(/require\('\.\/([\w-]+\.cjs)'\)/g)].flatMap(match =>
+    Object.values(require(path.join(repository, 'desktop', match[1])))
+      .filter(value => typeof value === 'string' && /^src\/vs\/.+\.ts$/.test(value)));
+  assert.ok(edited.includes('src/vs/base/common/keybindingLabels.ts'));
+  assert.deepEqual(edited.filter(name => !tracked.includes(name)), []);
+});
+
 test('source contribution proof covers copied helpers and injected styles', t => {
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-source-proof-'));
   t.after(() => {
