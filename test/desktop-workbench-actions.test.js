@@ -256,7 +256,8 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
 });
 
 test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as DataGrip for other files', async () => {
-  const workbench = createWorkbench('intellij', false, 1, [], {});
+  const settings = {};
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
   await flush();
   const handler = id => workbench.commandRegistry.getCommand(id).handler;
   let running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
@@ -285,6 +286,31 @@ test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as 
   name.children[1].value = 'Copy'; packageInput.value = 'demo.copied';
   footer.children[2].click();
   assert.deepEqual({ ...(await running).values }, { newName: 'Copy', destinationPackage: 'demo.copied', openInEditor: true });
+  // Enter in a field presses OK, although the form has two text fields and no submit button.
+  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
+    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
+  await flush();
+  dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
+  const nameInput = dialog.children[2].children[0].children[1];
+  nameInput.value = 'Entered';
+  let stopped = false;
+  dialog.listeners.get('keydown')({ key: 'Enter', target: nameInput, preventDefault() {}, stopPropagation() { stopped = true; } });
+  const entered = await running;
+  assert.equal(entered.action, 'copy');
+  assert.equal(entered.values.newName, 'Entered');
+  assert.equal(stopped, true);
+  // Opened from a menu row, whose focus is gone with the menu, the dialog returns the focus to the editor.
+  let editorFocused = 0, rowFocused = 0;
+  settings.activeTextEditorControl = { focus() { editorFocused++; } };
+  workbench.root.ownerDocument.activeElement = { isConnected: true, focus() { rowFocused++; },
+    closest: selector => selector.includes('.monaco-menu-container') ? {} : null };
+  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
+    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
+  await flush();
+  workbench.root.querySelector('.rb-dialog-backdrop').children[0].listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await running), undefined);
+  assert.equal(editorFocused, 1);
+  assert.equal(rowFocused, 0, 'not the menu row that had the focus');
 
   running = handler('rocketbrain.desktop.copyProjectFileDialog')({ get: () => ({}) }, { name: 'pom.xml', directory: 'D:\\Work\\menu-observe',
     destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });

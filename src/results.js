@@ -1268,9 +1268,19 @@ class ResultsView {
       .map(row => row.map(tsvField).join('\t')).join('\n'));
     return { resultId: record.id };
   }
-  async copySelection(record, { revision, row, column }) {
+  async copySelection(record, { revision, row, rows, column }) {
     if (!this.exportable(record) || !Number.isSafeInteger(revision) || record.chart?.revision !== revision) {
       throw Error('The captured result changed. Select the cell or row again after resolving any drafts.');
+    }
+    // A selected column copies its values one per line, in the order the grid shows them.
+    if (rows !== undefined) {
+      if (!Array.isArray(rows) || !rows.length || rows.length > record.result.rows.length || !Number.isSafeInteger(column) ||
+          column < 0 || column >= record.result.columns.length ||
+          rows.some(index => !Number.isSafeInteger(index) || index < 0 || index >= record.result.rows.length)) {
+        throw Error('Choose a column from the captured result.');
+      }
+      await this.vscode.env.clipboard.writeText(rows.map(index => spreadsheetText(record.result.rows[index][column])).join('\n'));
+      return;
     }
     if (!Number.isSafeInteger(row) || row < 0 || row >= record.result.rows.length ||
         (column !== undefined && (!Number.isSafeInteger(column) || column < 0 || column >= record.result.columns.length))) {

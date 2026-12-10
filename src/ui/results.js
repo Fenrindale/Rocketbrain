@@ -20,7 +20,7 @@
   let querySqlPopupResultId;
   let rowCountButton, rowCountMenu;
   let columnPicker, rowPicker, resultFind, headerColumn;
-  const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
+  const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map(), selectedColumns = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const queryPages = new Map();
   const recoverableDrafts = new Map();
@@ -2261,7 +2261,7 @@
     const model = record.result.edit, draftItem = draft(record);
     const rows = record.result.rows.map((values, index) => {
       const id = (model || record.result.relatedRows)?.rowIds[index];
-      return { id, values, number: rowNumber(record.result, index), deleted: draftItem.deletes.has(id),
+      return { id, values, index, number: rowNumber(record.result, index), deleted: draftItem.deletes.has(id),
         pending: draftItem.updates.get(id), inserted: false };
     });
     if (model) for (const [index, row] of draftItem.inserts.entries()) {
@@ -2290,13 +2290,13 @@
   }
   function localSortedRows(record, rows) {
     const state = localFilterState(record);
-    if (!record.result.browse || state.sortViaOrderBy || !state.sort.length) return rows;
+    if ((record.result.browse && state.sortViaOrderBy) || !state.sort.length) return rows;
     const collator = new Intl.Collator(undefined, { numeric: true });
     const columns = record.result.columns;
     return rows.map((row, index) => ({ row, index })).sort((left, right) => {
       if (left.row.inserted !== right.row.inserted) return left.row.inserted ? 1 : -1;
       for (const rule of state.sort) {
-        const index = columns.indexOf(rule.column);
+        const index = sortRuleIndex(record, rule);
         if (index < 0) continue;
         const a = localRowValue(record, left.row, index), b = localRowValue(record, right.row, index);
         const difference = a === null || a === undefined ? b === null || b === undefined ? 0 : 1
@@ -2745,9 +2745,11 @@
     $('result-header-menu').replaceChildren();
   }
 
+  // The column header menu of DataGrip's result grid: the same rows in the same order, shown or enabled by the same
+  // conditions (a pinned column offers Unpin, hidden columns add Show All Columns, sorting enables Clear Sorting).
   function openHeaderMenu(record, index, x, y) {
     closeHeaderMenu();
-    const menu = $('result-header-menu'), layout = resultLayout(record);
+    const menu = $('result-header-menu'), layout = resultLayout(record), name = record.result.columns[index];
     headerColumn = { id: record.id, index };
     const change = action => {
       if (current()?.id !== record.id) return;
@@ -2757,30 +2759,75 @@
         saveColumnLayout(currentRecord, currentLayout);
       });
     };
-    const add = (label, enabled, action) => {
+    const run = action => () => { if (current()?.id !== record.id) return; closeHeaderMenu(); action(); };
+    const add = (label, enabled, action, shortcut = '') => {
       const button = document.createElement('button');
       button.type = 'button'; button.setAttribute('role', 'menuitem');
-      button.textContent = label; button.disabled = !enabled;
+      button.disabled = !enabled;
+      const text = document.createElement('span');
+      text.textContent = label;
+      button.append(text);
+      if (shortcut) {
+        const keys = document.createElement('span');
+        keys.className = 'result-header-menu-shortcut';
+        keys.textContent = shortcut;
+        button.append(keys);
+      }
       button.onclick = action;
       menu.append(button);
     };
-    add('Manage Columns', true, () => { closeHeaderMenu(); openColumnPicker(record, cellPositions.get(gridTabCell)); });
-    add('Pin Column', !layout.pinned.has(index) && canPinColumn(layout, index),
-      () => change(layout => { layout.pinned.add(index); }));
-    add('Unpin Column', layout.pinned.has(index), () => change(layout => { layout.pinned.delete(index); }));
-    const upTo = columnOrder(layout).filter(column => !layout.hidden.has(column));
-    const until = upTo.indexOf(index);
-    const candidates = until < 0 ? [] : upTo.slice(0, until + 1);
-    const numberWidth = $('grid').querySelector('th.row-number')?.getBoundingClientRect().width || 56;
-    const pinnedWidth = candidates.reduce((width, column) => width + columnWidth(layout, column), numberWidth);
-    const available = $('grid').clientWidth || document.body.clientWidth || 800;
-    add('Pin Columns Up to Here', candidates.length > 0 && candidates.length < upTo.length &&
-      pinnedWidth <= available - 96,
-    () => change(layout => { for (const column of candidates) layout.pinned.add(column); }));
-    add('Unpin All Columns', layout.pinned.size > 0, () => change(layout => { layout.pinned.clear(); }));
+    const separator = label => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'separator');
+      line.className = label ? 'result-header-menu-group' : 'result-header-menu-separator';
+      if (label) line.textContent = label;
+      menu.append(line);
+    };
+    add('Copy Column Name', true, run(() => vscode.postMessage({ type: 'copyColumnInfo', id: record.id, column: index, field: 'name' })));
+    add('Select Column', true, run(() => selectGridColumn(record, index)), 'Ctrl+W');
+    separator();
+    const visible = columnOrder(layout).filter(column => !layout.hidden.has(column));
+    if (layout.pinned.has(index)) add('Unpin Column', true, () => change(layout => { layout.pinned.delete(index); }));
+    else {
+      add('Pin Column', canPinColumn(layout, index), () => change(layout => { layout.pinned.add(index); }));
+      const until = visible.indexOf(index);
+      const candidates = until < 0 ? [] : visible.slice(0, until + 1);
+      const numberWidth = $('grid').querySelector('th.row-number')?.getBoundingClientRect().width || 56;
+      const pinnedWidth = candidates.reduce((width, column) => width + columnWidth(layout, column), numberWidth);
+      const available = $('grid').clientWidth || document.body.clientWidth || 800;
+      add('Pin Columns Up to Here', candidates.length > 0 && candidates.length < visible.length &&
+        pinnedWidth <= available - 96,
+      () => change(layout => { for (const column of candidates) layout.pinned.add(column); }));
+    }
+    if (layout.pinned.size) add('Unpin All Columns', true, () => change(layout => { layout.pinned.clear(); }));
+    separator();
+    add('Hide Column', visible.length > 1 && visible.includes(index), () => change(layout => { layout.hidden.add(index); }));
+    add('Hide Other Columns', visible.some(column => column !== index), () => change(layout => {
+      for (const column of record.result.columns.keys()) if (column !== index) layout.hidden.add(column);
+      layout.hidden.delete(index);
+    }));
+    if (layout.hidden.size) add('Show All Columns', true, () => change(layout => { layout.hidden.clear(); }));
+    add('Manage Columns…', true, run(() => openColumnPicker(record, cellPositions.get(gridTabCell))), 'Ctrl+F12');
+    separator();
     add('Fit Columns to Window', true, () => change((layout, currentRecord) => fitColumnWidths(currentRecord, layout)));
-    add('Reset Columns Width', Object.keys(layout.widths).length > 0,
-      () => change(layout => { layout.widths = {}; }));
+    add('Reset Columns Width', true, () => change(layout => { layout.widths = {}; }), 'Ctrl+Alt+Shift+Up');
+    const sortable = columnSortable(record, index) && !sortBlocked(record);
+    const applied = appliedSort(record), own = columnSortRule(record, index);
+    separator('ORDER BY');
+    add('Ascending', sortable && own?.direction !== 'asc', run(() => setColumnSort(record, index, 'asc', false)), 'Alt+Shift+Up');
+    add('Descending', sortable && own?.direction !== 'desc', run(() => setColumnSort(record, index, 'desc', false)), 'Alt+Shift+Down');
+    separator('Add to ORDER BY');
+    const stack = sortable && !own && applied.length > 0;
+    add('Ascending', stack, run(() => setColumnSort(record, index, 'asc', true)), own ? '' : 'Alt+Click');
+    add('Descending', stack, run(() => setColumnSort(record, index, 'desc', true)), own ? '' : 'Alt+Double Click');
+    separator();
+    const filterButton = $('grid').querySelector(`th[data-result-column="${index}"] .result-local-filter-icon`);
+    add('Set Local Filter', Boolean(filterButton) && !localFilterBlocked(record),
+      run(() => openLocalFilterPopup(record, index, filterButton)));
+    separator();
+    add('Clear Sorting', sortable && Boolean(own), run(() => setColumnSort(record, index, undefined, true)), 'Ctrl+Alt+Shift+Backspace');
+    separator();
+    add('Set Highlighting Language…', false, () => {});
     menu.hidden = false;
     menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + 'px';
     menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + 'px';
@@ -2905,12 +2952,28 @@
     $('edit-selected-cell').disabled = busy;
   }
 
+  // The row of the captured result that a grid cell shows. Local sorting changes the order on screen, not the result.
+  function sourceRowIndex(cell) {
+    const value = cell?.parentElement?.dataset.sourceRow;
+    return value === undefined ? cell.parentElement.sectionRowIndex : Number(value);
+  }
+
   function copyCell(cell, single) {
     if (!cell?.isConnected || $('copy-cell').disabled) return;
     const position = cellPositions.get(cell), record = current();
     if (record?.id !== position.result) return;
+    // With a whole column selected, Ctrl+C copies its values, one per line.
+    if (single && selectedColumns.get(record.id) === position.column) {
+      const rows = selectedGridRange.filter(item => item.isConnected && item.parentElement.dataset.sourceRow !== undefined)
+        .map(sourceRowIndex);
+      if (rows.length > 1) {
+        vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
+          row: rows[0], rows, column: position.column });
+        return;
+      }
+    }
     vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
-      row: cell.parentElement.sectionRowIndex, ...(single && { column: position.column }) });
+      row: sourceRowIndex(cell), ...(single && { column: position.column }) });
   }
 
   function viewCellRecord(cell) {
@@ -2935,6 +2998,7 @@
     for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
     selectedGridRange = [];
     const record = current();
+    if (record) selectedColumns.delete(record.id);
     if (centralTable && record?.result && dockedFor(record).recordOpen &&
         dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
   }
@@ -3233,7 +3297,7 @@
     if (!browse || !model || position?.result !== record.id || position.inserted ||
         $('browse-tools').hidden || $('apply-browse').disabled) return;
     const column = model.columns[position.column];
-    const value = record.result.rows[cell.parentElement.sectionRowIndex]?.[position.column];
+    const value = record.result.rows[sourceRowIndex(cell)]?.[position.column];
     if (!column || value === undefined ||
         (value !== null && ['binary', 'json', 'unsupported'].includes(column.kind))) return;
     const existing = browse.filters || [];
@@ -3252,33 +3316,67 @@
       filters: [...existing, rule] };
   }
 
-  function sortTableColumn(record, column, stacked) {
-    const browse = record?.result?.browse;
-    if (!browse || $('browse-tools').hidden) return;
-    const local = localFilterState(record);
-    if (!local.sortViaOrderBy) {
-      if (record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id) return;
-      const applied = local.sort, previous = applied.find(rule => rule.column === column);
-      const direction = previous?.direction === 'asc' ? 'desc' : previous?.direction === 'desc' ? undefined : 'asc';
-      const other = stacked ? applied.filter(rule => rule.column !== column) : [];
-      if (direction && other.length >= 8) { $('browse-status').textContent = 'Use at most eight sort columns.'; return; }
-      local.sort = [...other, ...(direction ? [{ column, direction }] : [])];
-      render();
-      return;
-    }
-    if ($('apply-browse').disabled) return;
-    const applied = browse.sort || [];
-    const previous = applied.find(rule => rule.column === column);
-    const direction = previous?.direction === 'asc' ? 'desc'
-      : previous?.direction === 'desc' ? undefined : 'asc';
-    const other = stacked ? applied.filter(rule => rule.column !== column) : [];
+  // Whether a column can be sorted. Query results sort their loaded rows; tables sort the columns their engine can order.
+  function columnSortable(record, index) {
+    const result = record?.result, info = result?.edit?.columns[index];
+    if (!result || index < 0 || index >= result.columns.length) return false;
+    if (!result.browse) return true;
+    return Boolean(info && !['binary', 'json', 'unsupported'].includes(info.kind) &&
+      (!result.browse.sortOptions?.columns || result.browse.sortOptions.columns.some(option => option.name === info.name)));
+  }
+
+  const sortThroughOrderBy = record => Boolean(record.result.browse && localFilterState(record).sortViaOrderBy);
+  const appliedSort = record => sortThroughOrderBy(record) ? record.result.browse.sort || [] : localFilterState(record).sort;
+  // ORDER BY names a table's columns. Sorting the loaded rows keeps the column's index too, because a query result can
+  // have two columns of the same name.
+  const sortRuleIndex = (record, rule) => Number.isInteger(rule.index) ? rule.index : record.result.columns.indexOf(rule.column);
+  const columnSortRuleAt = (record, index) => appliedSort(record).findIndex(rule => sortThroughOrderBy(record)
+    ? rule.column === record.result.columns[index] : sortRuleIndex(record, rule) === index);
+  const columnSortRule = (record, index) => appliedSort(record)[columnSortRuleAt(record, index)];
+
+  function sortBlocked(record) {
+    if (record.result.browse && $('browse-tools').hidden) return true;
+    if (sortThroughOrderBy(record)) return $('apply-browse').disabled;
+    return Boolean(record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
+  }
+
+  // Sorts one column. direction is 'asc', 'desc' or undefined to clear it. stacked keeps the other sorted columns,
+  // as Add to ORDER BY and Clear Sorting do; otherwise the column becomes the only sort.
+  function setColumnSort(record, index, direction, stacked) {
+    if (!record?.result || sortBlocked(record)) return;
+    const applied = appliedSort(record), previous = columnSortRule(record, index), column = record.result.columns[index];
+    const other = stacked ? applied.filter(rule => rule !== previous) : [];
     if (direction && other.length >= 8) {
-      $('browse-status').textContent = 'Use at most eight sort columns.';
+      $(record.result.browse ? 'browse-status' : 'message').textContent = 'Use at most eight sort columns.';
       return;
     }
-    const sort = [...other, ...(direction ? [{ ...(previous || { column }), direction }] : [])];
-    send('browseTable', { query: { page: 0, pageSize: normalPageSize(browse),
-      sort, filters: browse.filters || [] } });
+    if (!direction && !previous) return;
+    if (sortThroughOrderBy(record)) {
+      const browse = record.result.browse;
+      const sort = [...other, ...(direction ? [{ ...(previous || { column }), direction }] : [])];
+      send('browseTable', { query: { page: 0, pageSize: normalPageSize(browse), sort, filters: browse.filters || [] } });
+      return;
+    }
+    localFilterState(record).sort = [...other, ...(direction ? [{ column, index, direction }] : [])];
+    render();
+  }
+
+  // Clicking a header's sort mark cycles ascending, descending and unsorted. Alt+click keeps the other sorted columns.
+  function sortTableColumn(record, index, stacked) {
+    const previous = columnSortRule(record, index);
+    setColumnSort(record, index, previous?.direction === 'asc' ? 'desc' : previous?.direction === 'desc' ? undefined : 'asc', stacked);
+  }
+
+  // Select Column: every loaded cell of the column, as the original's header menu row and Ctrl+W do.
+  function selectGridColumn(record, index) {
+    const cells = [...$('grid').querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${index}"]`)];
+    if (!cells.length) return;
+    clearGridRange();
+    selectedColumns.set(record.id, index);
+    selectedGridRange = cells;
+    for (const cell of cells) cell.classList.add('result-cell-range-selected');
+    if (!cells.includes(gridTabCell)) focusGridCell(cells[0]);
+    if (centralTable && dockedFor(record).recordOpen && dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
   }
 
   function findDataCell(position) {
@@ -4101,25 +4199,21 @@
       th.dataset.resultColumn = String(index);
       const info = result.edit?.columns[index];
       if (info) th.title = `${info.type}${info.primaryKey ? ' · primary key (updates disabled)' : ''}${info.generated ? ' · generated (read only)' : ''}`;
-      const sortable = result.browse && info && !['binary', 'json', 'unsupported'].includes(info.kind) &&
-        (!result.browse.sortOptions?.columns ||
-          result.browse.sortOptions.columns.some(option => option.name === info.name));
-      if (sortable) {
-        const local = localFilterState(active);
-        const applied = local.sortViaOrderBy ? result.browse.sort || [] : local.sort;
-        const position = applied.findIndex(rule => rule.column === info.name);
+      if (columnSortable(active, index)) {
+        const name = result.columns[index];
+        const applied = appliedSort(active);
+        const position = columnSortRuleAt(active, index);
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'result-sort-indicator';
         button.dataset.direction = position < 0 ? 'none' : applied[position].direction;
         button.dataset.level = position < 0 ? '' : String(position + 1);
-        button.setAttribute('aria-label', `Sort ${info.name}`);
+        button.setAttribute('aria-label', `Sort ${name}`);
         button.setAttribute('aria-description', 'Click to cycle sorting. Alt+click keeps other sort columns.');
         button.title = position < 0 ? 'Sort ascending · Alt+click to add to sorting'
           : `${applied[position].direction === 'asc' ? 'Ascending' : 'Descending'} · sort level ${position + 1}`;
-        button.disabled = local.sortViaOrderBy ? $('apply-browse').disabled :
-          Boolean(active.editBusy || draft(active).pendingRequestId || editingCell?.id === active.id);
-        button.onclick = event => sortTableColumn(active, info.name, event.altKey);
+        button.disabled = sortBlocked(active);
+        button.onclick = event => sortTableColumn(active, index, event.altKey);
         th.append(button);
       }
       const localFilter = localFilterState(active);
@@ -4143,6 +4237,7 @@
     for (const [rowIndex, row] of rows.entries()) {
       const tr = body.insertRow();
       tr.dataset.resultRowIndex = rowIndex;
+      if (!row.inserted) tr.dataset.sourceRow = String(row.index);
       tr.hidden = !localFilterVisible(active, row) || Boolean(pageRows && !pageRows.has(row));
       if (result.browse?.window) tr.dataset.snapshotRow = row.number;
       tr.onpointerdown = () => { layout.row = rowIndex; };
@@ -4170,6 +4265,11 @@
       }
     }
     $('grid').append(table);
+    const columnSelected = selectedColumns.get(active.id);
+    if (columnSelected !== undefined) {
+      selectedGridRange = [...table.querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${columnSelected}"]`)];
+      for (const cell of selectedGridRange) cell.classList.add('result-cell-range-selected');
+    }
     const selected = selectedCells.get(active.id);
     const preferred = selected && findDataCell(selected);
     setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) ||
@@ -5246,10 +5346,19 @@
     if (localFilterPopup && !$('result-local-filter-popup').contains(event.target)) closeLocalFilterPopup();
   });
   $('result-header-menu').addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape') {
       event.preventDefault(); event.stopPropagation(); closeHeaderMenu();
       gridTabCell?.focus();
+      return;
     }
+    const items = [...$('result-header-menu').querySelectorAll('button:not(:disabled)')];
+    const index = items.indexOf(document.activeElement);
+    const destination = { Home: 0, End: items.length - 1,
+      ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
+    if (destination === undefined || !items.length) return;
+    event.preventDefault(); event.stopPropagation();
+    items[destination].focus();
   });
   $('result-column-context-menu').addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -5302,6 +5411,12 @@
     if (event.ctrlKey && event.altKey && event.shiftKey && key === 'enter') {
       const session = record.sessionState || record.result.state;
       if (session?.autocommit === false && !$('edit-tools').hidden && !$('submit-commit').disabled) action = () => $('submit-commit').click();
+    } else if (event.ctrlKey && event.altKey && event.shiftKey && key === 'backspace') {
+      // Clear Sorting for the selected column.
+      const column = position?.column ?? selectedColumns.get(record.id);
+      if (column !== undefined && columnSortRule(record, column)) {
+        action = () => setColumnSort(record, column, undefined, true);
+      }
     } else if (event.ctrlKey && event.altKey && event.shiftKey && key === 'm') {
       // Open in Value Editor, as the cell menu row does.
       const target = gridExpressionTarget(cell);
@@ -5319,6 +5434,7 @@
         if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
           revision: record.chart?.revision, rowNumber: position.number, column: position.column,
           modelId: position.model, rowId: position.rowId, windowId: position.window });
+        if ((key === 'w' || key === ' ') && position) action = () => selectGridColumn(record, position.column);
         if (key === 'c' && position && window.getSelection()?.isCollapsed !== false && !$('copy-cell').disabled) {
           action = () => copyCell(cell, true);
         } else if (key === 'f') action = () => openGridFind(record, cell);
@@ -5329,6 +5445,11 @@
         else if (key === 'enter') action = () => {
           if (!$('edit-tools').hidden && !$('submit-changes').disabled) $('submit-changes').click();
         };
+      }
+    } else if (event.altKey && event.shiftKey && !event.ctrlKey && (key === 'arrowup' || key === 'arrowdown')) {
+      // ORDER BY Ascending and Descending for the selected column.
+      if (position && columnSortable(record, position.column)) {
+        action = () => setColumnSort(record, position.column, key === 'arrowup' ? 'asc' : 'desc', false);
       }
     } else if (event.altKey && event.shiftKey && !event.ctrlKey && key === 'b') {
       action = () => vscode.postMessage({ type: 'revealResultObject', id: record.id,
@@ -5391,6 +5512,7 @@
       default: return;
     }
     event.preventDefault(); event.stopPropagation();
+    if (selectedColumns.has(position.result)) clearGridRange();
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       const step = event.key === 'ArrowUp' ? -1 : 1;
       while (rows[rowIndex]?.hidden) rowIndex += step;

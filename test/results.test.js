@@ -1172,6 +1172,94 @@ test('actual result Webview renders database values as text and routes history/c
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
+  await t.test('the column header menu follows DataGrip: rows, order and states, sorting, Select Column and Clear Sorting', async () => {
+    const grid = page.locator('#grid');
+    const menu = page.getByRole('menu', { name: 'Column header actions' });
+    const rows = () => menu.evaluate(element => [...element.children].map(child => child.getAttribute('role') === 'separator'
+      ? (child.textContent ? '# ' + child.textContent : '-')
+      : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1] ? ' | ' + child.children[1].textContent : ''}${child.disabled ? ')' : ''}`));
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    assert.deepEqual(await rows(), ['Copy Column Name', 'Select Column | Ctrl+W', '-', 'Pin Column', 'Pin Columns Up to Here', '-',
+      'Hide Column', 'Hide Other Columns', 'Manage Columns… | Ctrl+F12', '-', 'Fit Columns to Window', 'Reset Columns Width | Ctrl+Alt+Shift+Up',
+      '# ORDER BY', 'Ascending | Alt+Shift+Up', 'Descending | Alt+Shift+Down', '# Add to ORDER BY', '(Ascending | Alt+Click)',
+      '(Descending | Alt+Double Click)', '-', 'Set Local Filter', '-', '(Clear Sorting | Ctrl+Alt+Shift+Backspace)', '-', '(Set Highlighting Language…)']);
+    assert.equal(await menu.getByRole('menuitem', { name: 'Copy Column Name' }).evaluate(item => item === document.activeElement), true);
+    await page.keyboard.press('End');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Set Local Filter', 'End skips the disabled rows');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyColumnInfo' && message.column === 1));
+    assert.equal(clipboard, 'nullable');
+
+    // A query result sorts its loaded rows: ORDER BY Ascending marks the column and Clear Sorting removes it.
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Ascending Alt+Shift+Up' }).click();
+    assert.equal(await grid.locator('thead th').nth(2).locator('.result-sort-indicator').getAttribute('data-direction'), 'asc');
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    assert.equal(await menu.getByRole('menuitem', { name: 'Ascending Alt+Shift+Up' }).isDisabled(), true, 'already ascending');
+    assert.equal(await menu.getByRole('menuitem', { name: 'Clear Sorting' }).isDisabled(), false);
+    assert.equal(await menu.getByRole('menuitem', { name: 'Ascending', exact: true }).isDisabled(), true, 'a sorted column is not added again');
+    await page.keyboard.press('Escape');
+    await grid.locator('thead th').nth(3).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Ascending Alt+Click' }).click();
+    assert.deepEqual(await grid.locator('thead .result-sort-indicator').evaluateAll(marks => marks.map(mark => mark.dataset.level)),
+      ['', '1', '2', '']);
+    // Ctrl+Alt+Shift+Backspace clears the sorting of the selected cell's column and keeps the other one.
+    await grid.locator('[data-result-cell][data-result-column="1"]').first().click();
+    await page.keyboard.press('Control+Alt+Shift+Backspace');
+    assert.deepEqual(await grid.locator('thead .result-sort-indicator').evaluateAll(marks => marks.map(mark => mark.dataset.direction)),
+      ['none', 'none', 'asc', 'none']);
+    await grid.locator('thead th').nth(3).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Clear Sorting' }).click();
+    assert.deepEqual(await grid.locator('thead .result-sort-indicator').evaluateAll(marks => marks.map(mark => mark.dataset.direction)),
+      ['none', 'none', 'none', 'none']);
+    // Alt+Shift+Down sorts the selected cell's column descending.
+    await grid.locator('[data-result-cell][data-result-column="2"]').first().click();
+    await page.keyboard.press('Alt+Shift+ArrowDown');
+    assert.equal(await grid.locator('thead th').nth(3).locator('.result-sort-indicator').getAttribute('data-direction'), 'desc');
+    await page.keyboard.press('Control+Alt+Shift+Backspace');
+
+    // Select Column marks every loaded cell of the column; Ctrl+C copies the column; a click on a cell ends it.
+    host.finish(firstId, { ...firstResult, rows: [...firstResult.rows, ['Second', null, '', '=2']], rowCount: 2 });
+    await lastPost;
+    await grid.locator('[data-result-cell][data-result-column="3"]').first().click();
+    await page.keyboard.press('Control+w');
+    assert.equal(await grid.locator('td.result-cell-range-selected').count(), await grid.locator('tbody tr:not([hidden])').count());
+    assert.equal(await grid.locator('td.result-cell-range-selected[data-result-column="3"]').count(),
+      await grid.locator('td.result-cell-range-selected').count());
+    const selectedRows = await grid.locator('td.result-cell-range-selected').count();
+    assert.equal(selectedRows, 2);
+    await page.keyboard.press('Control+c');
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copySelection' && Array.isArray(message.rows)));
+    assert.equal(clipboard, "'=1+1\n'=2");
+    const twoRows = host.history.find(entry => entry.id === firstId);
+    await host.copySelection(twoRows, { revision: twoRows.chart.revision, rows: [1, 0], column: 0 });
+    assert.equal(clipboard, `Second\n${attack}`, 'in the order the grid shows the rows');
+    await assert.rejects(host.copySelection(twoRows, { revision: twoRows.chart.revision, rows: [0, 2], column: 0 }), /Choose a column/);
+    await assert.rejects(host.copySelection(twoRows, { revision: twoRows.chart.revision, rows: [0], column: 4 }), /Choose a column/);
+    await grid.locator('[data-result-cell][data-result-column="0"]').first().click();
+    assert.equal(await grid.locator('td.result-cell-range-selected').count(), 0);
+    host.finish(firstId, firstResult);
+    await lastPost;
+
+    // Hide Column adds Show All Columns; a pinned column offers Unpin Column and Unpin All Columns.
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Hide Column' }).click();
+    assert.equal(await grid.locator('thead th').count(), 4);
+    await grid.locator('thead th').nth(1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Pin Column', exact: true }).click();
+    await grid.locator('thead th').nth(1).click({ button: 'right' });
+    const pinned = await rows();
+    assert.deepEqual(pinned.slice(3, 10), ['Unpin Column', 'Unpin All Columns', '-', 'Hide Column', 'Hide Other Columns', 'Show All Columns',
+      'Manage Columns… | Ctrl+F12']);
+    await menu.getByRole('menuitem', { name: 'Show All Columns' }).click();
+    assert.equal(await grid.locator('thead th').count(), 5);
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    assert.deepEqual((await rows()).slice(3, 6), ['Pin Column', 'Pin Columns Up to Here', 'Unpin All Columns']);
+    await menu.getByRole('menuitem', { name: 'Unpin All Columns' }).click();
+    assert.equal(await grid.locator('th.result-pinned').count(), 0);
+  });
+
   const errorText = '<img src=x onerror="window.__errorXss=true"> Query failed';
   const secondId = host.begin('SELECT missing', 'MySQL');
   host.finish(secondId, undefined, errorText);

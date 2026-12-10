@@ -2989,7 +2989,12 @@ class RocketbrainWorkbench {
 				finished = true;
 				this.closeDialog = undefined;
 				backdrop.remove();
-				previous?.focus?.();
+				// A dialog opened from a menu row had the row's focus, which is gone with the menu. The originals return to
+				// the editor then, as they do after a key opened the dialog there.
+				const gone = !previous || previous === previous.ownerDocument?.body || previous.isConnected === false ||
+					typeof previous.closest === 'function' && Boolean(previous.closest('.monaco-menu-container, .menubar'));
+				if (!gone) previous.focus?.();
+				else (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.();
 				resolve(result);
 			};
 			this.closeDialog = () => finish();
@@ -3006,6 +3011,13 @@ class RocketbrainWorkbench {
 					event.preventDefault();
 					event.stopPropagation();
 					finish();
+				} else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
+					!event.isComposing && event.target instanceof HTMLInputElement) {
+					// Enter in a field presses the default button, as in the originals' dialogs. A form with more than one
+					// text field and no submit button does not submit on Enter by itself.
+					event.preventDefault();
+					event.stopPropagation();
+					buttons.find(button => button.classList.contains('rb-dialog-primary'))?.click();
 				} else if (event.key === 'Tab') {
 					const focusable = [...controls.values(), ...buttons];
 					const first = focusable[0];
