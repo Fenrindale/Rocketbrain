@@ -39,3 +39,22 @@ Destination package는 직접 입력할 수 있고, 펼치면 소스 루트 아�
 - 다른 패키지로 복사할 때 원래 패키지의 클래스를 쓰는 곳에 import를 더하지 않는다. 원본은 참조를 고친다.
 - 폴더(패키지)의 F5는 아직 없다.
 - ? 단추는 도움말이 없어 비활성이다.
+
+## 설치본 결과
+
+2026-12-11에 CI 빌드(실행 48632395303, 커밋 343777fc)로 만든 0.177.0 설치 파일을 격리 폴더에 설치하고(제품 0.177.0, 확장 0.305.36), 새 프로필 두 개(Java 표본, DataGrip 표본)를 숨은 창에서 CDP 키·마우스 입력으로 확인했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| App.java 편집기에서 F5 | Copy Class 창. "Copy class demo.App", New name은 App 전체 선택, Destination package는 demo(목록에 demo), 아래 줄 ?(비활성), Open in editor(켜짐), OK, Cancel |
+| New name을 AppCopy177로 바꾸고 OK | src/main/java/demo/AppCopy177.java가 생기고 `public class AppCopy177`로 바뀐 채 새 탭에 열렸다(확인 뒤 지움) |
+| Refactor > Copy Class… | 같은 창이 "Copy class demo.AppCopy177"로 열렸다. Cancel로 닫음 |
+| Project 도구 창에서 pom.xml을 누르고 F5 | Copy 창. New name pom.xml(pom 선택), To directory 목록, 아래 줄 ?, Open in editor, OK, Cancel. Cancel 뒤 포커스는 Project로 돌아갔다 |
+| DataGrip File > Save As… | Copy 창이 열렸다. Code OSS의 Save As 창은 열리지 않았다 |
+| Setup SDK 팝업 Escape | 포커스가 편집기로 돌아갔다 |
+| Download JDK 창 | Location이 D:\…로 보였다. Cancel 뒤 포커스가 편집기로 돌아갔다 |
+
+설치본에서 찾은 결함(0.178.0에서 고친다):
+
+- Copy Class, Copy 창의 입력 칸에서 Enter를 눌러도 OK가 눌리지 않는다. 원본은 Enter가 OK다. 입력 칸이 두 개 이상인 Rocketbrain 창 모두 같았다.
+- 메뉴(Refactor > Copy Class…, File > Save As…)로 연 창을 Cancel로 닫으면 포커스가 편집기로 돌아가지 않는다.

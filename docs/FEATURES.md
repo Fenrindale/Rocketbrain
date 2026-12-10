@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.177.0 IntelliJ IDEA F5 Copy Class 개발 릴리즈.** IntelliJ IDEA 모드에서 F5와 Refactor > Copy Class…가 Java 클래스는 원본과 같은 Copy Class 창(New name, Destination package, Open in editor)을, 다른 파일은 Copy 창을 연다. OK는 새 이름과 패키지로 클래스를 복사한다. Copy 창들의 아래 줄을 원본처럼 ?, Open in editor, OK, Cancel로 맞췄다. 0.176.0 설치본에서 찾은 DataGrip File > Save As…, Download JDK 창, 포커스, 엔진 압축 풀기 결함도 고쳤다. [바뀐 점과 남은 차이](desktop-01770-copy-class.md)
+2026-12-11 **Desktop 0.177.0 IntelliJ IDEA F5 Copy Class 개발 릴리즈.** IntelliJ IDEA 모드에서 F5와 Refactor > Copy Class…가 Java 클래스는 원본과 같은 Copy Class 창(New name, Destination package, Open in editor)을, 다른 파일은 Copy 창을 연다. OK는 새 이름과 패키지로 클래스를 복사한다. Copy 창들의 아래 줄을 원본처럼 ?, Open in editor, OK, Cancel로 맞췄다. 0.176.0 설치본에서 찾은 DataGrip File > Save As…, Download JDK 창, 포커스, 엔진 압축 풀기 결함도 고쳤다. 설치본에서 F5, Refactor > Copy Class…, OK로 실제 복사, Project 도구 창 F5, DataGrip Save As…를 확인했다. 입력 칸에서 Enter가 OK를 누르지 않는 결함은 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01770-copy-class.md)
 
 2026-12-11 **Desktop 0.176.0 Project JDK 배너 개발 릴리즈.** JDK가 없는 Java 프로젝트에서 Java Setup 탭이 저절로 열리지 않고, 원본 IntelliJ IDEA처럼 Java 파일 위에 "Project JDK is not defined" 배너가 보인다. Setup SDK는 찾은 JDK, Download JDK…, Add JDK from disk… 팝업을 연다. JDK만 있고 언어 엔진이 없으면 같은 자리에 Install 링크가 보인다. 메뉴 막대 행이 클릭 이벤트를 명령 인자로 넘기지 않게 했고, 소문자 드라이브 글자와 Reformat File 창을 취소한 뒤의 포커스를 고쳤다. 설치본에서 배너, Setup SDK 팝업, Download JDK 창, Add JDK from disk… 폴더 창과 Download로 엔진 설치까지 확인했다. DataGrip File > Save As…는 여전히 Code OSS Save As 창을 열어 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01760-project-jdk.md)
 
