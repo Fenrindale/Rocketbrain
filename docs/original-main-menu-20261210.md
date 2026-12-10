@@ -30,8 +30,6 @@
 | 상태 | Maven 표본 프로젝트, 편집기 없음 | default 프로젝트, 편집기 없음 |
 | 햄버거 위치 | (67, 20) | (67, 20) |
 | 펼친 메뉴 행 | 12개: File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, VCS, Window, Help | 8개: File, Edit, View, Navigate, Run, VCS, Window, Help |
-| 기록한 항목 | 421개 | 213개 |
-| 하위 메뉴 | 39개, 이 중 7개는 항목 없이 열리지 않음 | 20개, 이 중 4개는 항목 없이 열리지 않음 |
 | 햄버거를 누른 결과 | 메뉴 행이 펼쳐지고 File이 열린다 | 같음 |
 | Escape | 열린 메뉴를 닫고 메뉴 행을 햄버거로 접는다 | 같음 |
 
@@ -41,7 +39,9 @@ DataGrip의 File 메뉴는 위에서부터 다음 순서다.
 - Settings, Data Sources, Plugins, SQL Dialects, SQL Resolution Scopes, Edit dataSources.xml
 - File Properties, Local History, Save All, Reload All from Disk, Manage IDE Settings, Export, Print, Power Save Mode, Exit
 
-SQL 편집기에 포커스가 있으면 DataGrip 메뉴가 달라질 수 있다. 이번 기록은 편집기가 없는 첫 화면 기준이고, 편집기를 연 상태는 다음 단위에서 기록한다.
+처음 기록했을 때는 순회 스크립트에 오류가 있었다. 하위 메뉴가 늦게 열리면 앞 하위 메뉴의 항목을 다음 하위 메뉴 이름으로 적었다. 그래서 처음 적은 항목 수(421개, 213개)는 뺐다. 메뉴 행과 각 메뉴의 첫 단계 항목, 위의 File 순서는 이 오류와 상관없다.
+
+스크립트를 고친 뒤 편집기 없는 상태와 편집기에 포커스가 있는 상태를 다시 기록했다. 결과는 [편집기 상태 메뉴 기록](original-editor-menus-20261210.md)에 있다.
 
 ## Rocketbrain 0.165.0과 다른 점
 
