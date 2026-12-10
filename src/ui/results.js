@@ -15,7 +15,10 @@
   let quickCell;
   let selectedGridRange = [];
   let gridRangeAnchor;
-  let menuCell;
+  let menuCell, cellSubmenuParent, extractorCell;
+  const dataExtractorNames = new Map([['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'],
+    ['semicolon', 'Semicolon-separated'], ['json', 'JSON'], ['markdown', 'Markdown']]);
+  let dataExtractor = dataExtractorNames.has(document.body.dataset.dataExtractor) ? document.body.dataset.dataExtractor : 'csv';
   let sqlPreviewResultId;
   let querySqlPopupResultId;
   let rowCountButton, rowCountMenu;
@@ -1008,7 +1011,8 @@
   function send(type, payload = {}) {
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
-      'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset'].includes(type)) {
+      'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
+      'setDataExtractor', 'copyAggregate', 'searchRows'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
@@ -1338,11 +1342,11 @@
         clauses.push(column + (rule.operator === 'isNull' ? ' IS NULL' : ' IS NOT NULL'));
       } else if (operators[rule.operator] && rule.value?.kind === 'value') {
         clauses.push(column + ' ' + operators[rule.operator] + ' ' + barLiteral(rule.value.text));
-      } else if (['contains', 'startsWith', 'endsWith'].includes(rule.operator) && rule.value?.kind === 'value') {
+      } else if (['contains', 'notContains', 'startsWith', 'endsWith'].includes(rule.operator) && rule.value?.kind === 'value') {
         const literal = String(rule.value.text).replace(/[=%_]/g, character => '=' + character);
         const pattern = (rule.operator === 'startsWith' ? '' : '%') + literal +
           (rule.operator === 'endsWith' ? '' : '%');
-        clauses.push(column + ' LIKE ' + barLiteral(pattern) + " ESCAPE '='");
+        clauses.push(column + (rule.operator === 'notContains' ? ' NOT' : '') + ' LIKE ' + barLiteral(pattern) + " ESCAPE '='");
       } else return null;
     }
     return clauses.join(' AND ');
@@ -1385,7 +1389,7 @@
     const identifier = '(`(?:``|[^`])+`|[A-Za-z_][\\w$]*)';
     const scalar = "(?:'((?:''|[^'])*)'|([+-]?\\d+(?:\\.\\d+)?))";
     const nullPattern = new RegExp('^' + identifier + '\\s+IS\\s+(NOT\\s+)?NULL$', 'i');
-    const likePattern = new RegExp('^' + identifier + "\\s+LIKE\\s+'((?:''|[^'])*)'(?:\\s+ESCAPE\\s+'(=)')?$", 'i');
+    const likePattern = new RegExp('^' + identifier + "\\s+(NOT\\s+)?LIKE\\s+'((?:''|[^'])*)'(?:\\s+ESCAPE\\s+'(=)')?$", 'i');
     const comparePattern = new RegExp('^' + identifier + '\\s*(=|<>|!=|<=|>=|<|>)\\s*' + scalar + '$', 'i');
     const operators = { '=': 'eq', '<>': 'ne', '!=': 'ne', '<': 'lt', '<=': 'lte', '>': 'gt', '>=': 'gte' };
     return conditions.map(clause => {
@@ -1395,22 +1399,25 @@
       if (match) {
         const column = parseBarIdentifier(match[1], columns);
         if (columns.find(item => item.name === column)?.kind !== 'text') throw Error('LIKE requires a text column.');
-        const pattern = match[2].replaceAll("''", "'");
+        const negated = Boolean(match[2]), escaped = Boolean(match[4]);
+        const pattern = match[3].replaceAll("''", "'");
         const parts = [];
         for (let index = 0; index < pattern.length; index++) {
-          if (match[3] && pattern[index] === '=') {
+          if (escaped && pattern[index] === '=') {
             if (!/[=%_]/.test(pattern[index + 1] || '')) throw Error('Invalid LIKE escape.');
             parts.push({ value: pattern[++index], wildcard: false });
           } else parts.push({ value: pattern[index], wildcard: pattern[index] === '%' });
           if (parts.at(-1).value === '_' && pattern[index] !== '=' &&
-              !(match[3] && pattern[index - 1] === '=')) throw Error('Use the advanced filter editor for LIKE underscore patterns.');
+              !(escaped && pattern[index - 1] === '=')) throw Error('Use the advanced filter editor for LIKE underscore patterns.');
         }
         const leading = parts[0]?.wildcard, trailing = parts.at(-1)?.wildcard;
         if (!leading && !trailing || parts.some((part, index) => part.wildcard && index !== 0 && index !== parts.length - 1)) {
           throw Error('WHERE supports LIKE patterns with a leading or trailing % only.');
         }
+        if (negated && !(leading && trailing)) throw Error("WHERE supports NOT LIKE '%text%' only.");
         const value = parts.slice(leading ? 1 : 0, trailing ? -1 : undefined).map(part => part.value).join('');
-        return { column, operator: leading && trailing ? 'contains' : leading ? 'endsWith' : 'startsWith', value: { kind: 'value', text: value } };
+        return { column, operator: negated ? 'notContains' : leading && trailing ? 'contains' : leading ? 'endsWith' : 'startsWith',
+          value: { kind: 'value', text: value } };
       }
       match = comparePattern.exec(clause);
       if (match) return { column: parseBarIdentifier(match[1], columns), operator: operators[match[2]],
@@ -1670,10 +1677,10 @@
     };
   }
   const filterLabels = { eq: 'Equals', ne: 'Does not equal', lt: 'Less than', lte: 'At most', gt: 'Greater than', gte: 'At least',
-    contains: 'Contains text', startsWith: 'Starts with', endsWith: 'Ends with', isNull: 'Is NULL', isNotNull: 'Is not NULL' };
+    contains: 'Contains text', notContains: 'Does not contain text', startsWith: 'Starts with', endsWith: 'Ends with', isNull: 'Is NULL', isNotNull: 'Is not NULL' };
   function filterOperators(column) {
     return ['json', 'binary', 'unsupported'].includes(column?.kind) ? ['isNull', 'isNotNull'] :
-      ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', ...(column?.kind === 'text' ? ['contains', 'startsWith', 'endsWith'] : []), 'isNull', 'isNotNull'];
+      ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', ...(column?.kind === 'text' ? ['contains', 'notContains', 'startsWith', 'endsWith'] : []), 'isNull', 'isNotNull'];
   }
   function filterInput(filters) {
     return filters.map(rule => rule.logic ? { logic: rule.logic, filters: filterInput(rule.filters) } : {
@@ -1968,6 +1975,39 @@
       cellPositions.get(cell), true);
   }
 
+  // The aggregates of the selected cells (or the focused cell), as the Aggregates tab and Copy Aggregation Result use them.
+  function gridAggregates(record, rows = localSortedRows(record, resultRows(record))) {
+    const cells = selectedGridRange.filter(cell => cell.isConnected &&
+      cell.classList.contains('result-cell-range-selected'));
+    if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
+    const rowSet = new Set(), columnSet = new Set(), numbers = [];
+    let countValues = 0;
+    for (const cell of cells) {
+      const position = cellPositions.get(cell), index = Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex);
+      const currentRow = rows[index];
+      if (!position || !currentRow) continue;
+      rowSet.add(index); columnSet.add(position.column);
+      const value = localRowValue(record, currentRow, position.column);
+      if (value !== null && value !== undefined) countValues++;
+      const numeric = typeof value === 'number' ? value : typeof value === 'string' &&
+        /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) ? Number(value) : NaN;
+      if (Number.isFinite(numeric)) numbers.push(numeric);
+    }
+    numbers.sort((a, b) => a - b);
+    const enough = numbers.length > 1;
+    const sum = numbers.reduce((total, value) => total + value, 0);
+    const average = enough ? sum / numbers.length : null;
+    const middle = Math.floor(numbers.length / 2);
+    const median = enough ? numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2 : null;
+    return [
+      ['AVG', average], ['COEFFICIENT_OF_VARIATION', enough && average ?
+        Math.sqrt(numbers.reduce((total, value) => total + (value - average) ** 2, 0) / numbers.length) / Math.abs(average) : null],
+      ['COLS', columnSet.size], ['COUNT', countValues], ['COUNT_NUMS', numbers.length],
+      ['MAX', enough ? numbers.at(-1) : null], ['MEDIAN', median],
+      ['MIN', enough ? numbers[0] : null], ['ROWS', rowSet.size], ['SUM', sum]
+    ];
+  }
+
   function renderDockedRecord(record, rows, columns, enabled) {
     if (!centralTable) return;
     const state = dockedFor(record), layout = resultLayout(record);
@@ -2038,35 +2078,7 @@
         content.append(edit);
       }
     } else {
-      const cells = selectedGridRange.filter(cell => cell.isConnected &&
-        cell.classList.contains('result-cell-range-selected'));
-      if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
-      const rowSet = new Set(), columnSet = new Set(), numbers = [];
-      let countValues = 0;
-      for (const cell of cells) {
-        const position = cellPositions.get(cell), index = Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex);
-        const currentRow = rows[index];
-        if (!position || !currentRow) continue;
-        rowSet.add(index); columnSet.add(position.column);
-        const value = localRowValue(record, currentRow, position.column);
-        if (value !== null && value !== undefined) countValues++;
-        const numeric = typeof value === 'number' ? value : typeof value === 'string' &&
-          /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) ? Number(value) : NaN;
-        if (Number.isFinite(numeric)) numbers.push(numeric);
-      }
-      numbers.sort((a, b) => a - b);
-      const enough = numbers.length > 1;
-      const sum = numbers.reduce((total, value) => total + value, 0);
-      const average = enough ? sum / numbers.length : null;
-      const middle = Math.floor(numbers.length / 2);
-      const median = enough ? numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2 : null;
-      const stats = [
-        ['AVG', average], ['COEFFICIENT_OF_VARIATION', enough && average ?
-          Math.sqrt(numbers.reduce((total, value) => total + (value - average) ** 2, 0) / numbers.length) / Math.abs(average) : null],
-        ['COLS', columnSet.size], ['COUNT', countValues], ['COUNT_NUMS', numbers.length],
-        ['MAX', enough ? numbers.at(-1) : null], ['MEDIAN', median],
-        ['MIN', enough ? numbers[0] : null], ['ROWS', rowSet.size], ['SUM', sum]
-      ];
+      const stats = gridAggregates(record, rows);
       const list = document.createElement('dl');
       list.className = 'docked-record-aggregates';
       for (const [name, value] of stats) {
@@ -3145,8 +3157,9 @@
     if (!menuCell) return;
     const cell = menuCell;
     menuCell = undefined;
+    closeCellSubmenu();
     $('result-cell-menu').hidden = true;
-    $('result-cell-menu').dataset.level = '';
+    $('result-cell-menu').replaceChildren();
     if (restoreFocus && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
@@ -3309,142 +3322,386 @@
     menu.style.top = Math.max(4, Math.min(event.clientY - rect.top, dialog.clientHeight - menu.offsetHeight - 4)) + 'px';
   }
 
+  // The cell context menu of DataGrip's result grid: the same rows in the same order and groups, the same shortcuts,
+  // the Set SQL Expression, Go To and Filter by submenus, and rows disabled where the original's condition is not met.
   function openCellMenu(cell, left, top) {
-    if (cellPositions.get(cell)?.mode !== 'grid' || editingCell || $('result-cell-tools').hidden) return;
+    const record = current(), position = cellPositions.get(cell);
+    if (position?.mode !== 'grid' || editingCell || $('result-cell-tools').hidden || !record?.result ||
+        position.result !== record.id) return;
     setGridTabCell(cell);
+    closeDataExtractors();
     const menu = $('result-cell-menu');
-    const filter = tableCellFilter(cell);
-    const actions = [
-      [$('copy-cell'), () => copyCell(cell, true)],
-      [$('copy-row'), () => copyCell(cell, false)],
-      [$('view-cell-record'), () => viewCellRecord(cell)],
-      [$('edit-selected-cell'), () => cell.ondblclick?.()]
-    ];
+    closeCellSubmenu();
     menu.replaceChildren();
-    for (const [control, action] of actions) {
-      if (control.disabled || control.hidden) continue;
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.textContent = control.textContent;
-      item.title = control.title;
-      item.setAttribute('role', 'menuitem');
-      item.tabIndex = -1;
-      item.onclick = () => { closeCellMenu(true); action(); };
-      menu.append(item);
-    }
-    const documentationPosition = cellPositions.get(cell), documentationRecord = current();
-    if (documentationPosition && !documentationPosition.inserted &&
-        Number.isSafeInteger(documentationRecord?.chart?.revision)) {
-      const item = document.createElement('button');
-      item.type = 'button'; item.textContent = 'Open in Documentation Tool Window';
-      item.setAttribute('role', 'menuitem'); item.tabIndex = -1;
-      item.onclick = () => { closeCellMenu(true); send('documentResultCell', {
-        revision: documentationRecord.chart.revision, rowNumber: documentationPosition.number,
-        column: documentationPosition.column, modelId: documentationPosition.model,
-        rowId: documentationPosition.rowId, windowId: documentationPosition.window }); };
-      menu.append(item);
-    }
-    const expressionTarget = gridExpressionTarget(cell);
-    if (expressionTarget) {
-      const valueEditor = document.createElement('button');
-      valueEditor.type = 'button'; valueEditor.textContent = 'Open in Value Editor';
-      valueEditor.setAttribute('role', 'menuitem'); valueEditor.tabIndex = -1;
-      valueEditor.onclick = () => {
-        closeCellMenu(true);
-        const { record, position, column, value } = expressionTarget;
-        openCell(record, position.rowId, column, value, position.inserted, position, true);
-      };
-      menu.append(valueEditor);
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.textContent = 'Edit as SQL Expression';
-      edit.setAttribute('role', 'menuitem'); edit.tabIndex = -1;
-      edit.onclick = () => {
-        closeCellMenu(true);
-        const { record, position, column, value } = expressionTarget;
-        openCell(record, position.rowId, column, value, position.inserted, position, true, null);
-      };
-      menu.append(edit);
-      const choices = expressionChoices(expressionTarget.column);
-      if (choices.length) {
-        const presets = document.createElement('button');
-        presets.type = 'button'; presets.textContent = 'Set SQL Expression ▸';
-        presets.setAttribute('role', 'menuitem'); presets.setAttribute('aria-haspopup', 'menu'); presets.tabIndex = -1;
-        presets.onclick = () => {
-        menu.replaceChildren();
-        const back = document.createElement('button');
-        back.type = 'button'; back.textContent = '‹ Back';
-        back.setAttribute('role', 'menuitem'); back.tabIndex = -1;
-        back.onclick = () => openCellMenu(cell, left, top);
-        menu.append(back);
-        for (const [label, expression] of choices) {
-          const option = document.createElement('button');
-          option.type = 'button'; option.textContent = label;
-          option.setAttribute('role', 'menuitem'); option.tabIndex = -1;
-          option.onclick = () => {
-            const selected = selectedExpressionCells(cell);
-            closeCellMenu(true);
-            stageSqlExpressionCells(selected, expression);
-          };
-          menu.append(option);
-        }
-        menu.dataset.level = 'expression';
-        menu.firstElementChild.focus({ preventScroll: true });
-        };
-        menu.append(presets);
+    const row = cell.parentElement, expressionTarget = gridExpressionTarget(cell);
+    const run = action => () => { if (current()?.id !== record.id) return; closeCellMenu(true); action(); };
+    const add = (label, enabled, action, shortcut = '', parent = menu) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.setAttribute('role', 'menuitem'); button.tabIndex = -1;
+      button.disabled = !enabled;
+      const text = document.createElement('span');
+      text.textContent = label;
+      button.append(text);
+      if (shortcut) {
+        const keys = document.createElement('span');
+        keys.className = 'result-header-menu-shortcut';
+        keys.textContent = shortcut;
+        button.append(keys);
       }
-      if (expressionTarget.pending?.kind === 'expression') {
-        const literal = document.createElement('button');
-        literal.type = 'button'; literal.textContent = 'Convert to Literal';
-        literal.setAttribute('role', 'menuitem'); literal.tabIndex = -1;
-        literal.onclick = () => { closeCellMenu(true); convertSqlExpressionToLiteral(cell); };
-        menu.append(literal);
+      button.onclick = action;
+      if (parent === menu) button.addEventListener('mouseenter', () => {
+        if (button.getAttribute('aria-haspopup') !== 'menu') closeCellSubmenu();
+      });
+      parent.append(button);
+      return button;
+    };
+    const separator = (parent = menu) => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'separator');
+      line.className = 'result-header-menu-separator';
+      parent.append(line);
+    };
+    const submenu = (label, enabled, build) => {
+      const parent = add(label, enabled, () => openCellSubmenu(parent, label, build, true), '›');
+      parent.setAttribute('aria-haspopup', 'menu');
+      parent.setAttribute('aria-expanded', 'false');
+      parent.addEventListener('mouseenter', () => {
+        if (!parent.disabled && cellSubmenuParent !== parent) openCellSubmenu(parent, label, build, false);
+      });
+      return parent;
+    };
+    const documentCell = () => send('documentResultCell', { revision: record.chart.revision, rowNumber: position.number,
+      column: position.column, modelId: position.model, rowId: position.rowId, windowId: position.window });
+    const editTools = !$('edit-tools').hidden;
+    const deleteButton = row?.querySelector('button[aria-label^="Delete "]');
+
+    add('Edit', cell.classList.contains('editable') && typeof cell.ondblclick === 'function',
+      run(() => cell.ondblclick?.()), 'Enter');
+    add('Show Record View', !$('view-cell-record').disabled && !$('view-cell-record').hidden,
+      run(() => viewCellRecord(cell)), 'Ctrl+Shift+Enter');
+    add('Open in Value Editor', Boolean(expressionTarget), run(() => openCellValueEditor(cell)), 'Shift+Enter');
+    add('Show Aggregate View', centralTable, run(() => showAggregateView(record, position)));
+    separator();
+    add('Revert Selected', gridChangeRevertable(record, position), run(() => revertGridChange(record, position)), 'Ctrl+Alt+Z');
+    add('Set Highlighting Language…', false, () => {});
+    separator();
+    add('Edit as SQL Expression', Boolean(expressionTarget), run(() => {
+      const { position: target, column, value } = expressionTarget;
+      openCell(record, target.rowId, column, value, target.inserted, target, true, null);
+    }));
+    const choices = expressionTarget ? expressionChoices(expressionTarget.column) : [];
+    submenu('Set SQL Expression', choices.length > 0, parent => {
+      for (const [, expression] of choices) {
+        const keys = expression === 'NULL' ? 'Ctrl+Alt+N' : expression === 'DEFAULT' ? 'Ctrl+Alt+D' : '';
+        add(expression, true, () => {
+          const selected = selectedExpressionCells(cell);
+          closeCellMenu(true);
+          stageSqlExpressionCells(selected, expression);
+        }, keys, parent);
       }
+    });
+    if (expressionTarget?.pending?.kind === 'expression') {
+      add('Convert to Literal', true, run(() => convertSqlExpressionToLiteral(cell)));
     }
-    if (filter) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.textContent = 'Filter by ▸';
-      item.title = 'Choose a server filter for this table cell';
-      item.setAttribute('role', 'menuitem');
-      item.tabIndex = -1;
-      item.onclick = () => {
-        const position = cellPositions.get(cell);
-        const kind = current()?.result?.edit?.columns[position.column]?.kind;
-        const valueIsNull = filter.filters.at(-1).operator === 'isNull';
-        const choices = valueIsNull
-          ? [['Is NULL', 'isNull'], ['Is not NULL', 'isNotNull']]
-          : [['Equals', 'eq'], ['Does not equal', 'ne'],
-            ...(kind === 'text' ? [['Contains text', 'contains']] : [])];
-        menu.replaceChildren();
-        const back = document.createElement('button');
-        back.type = 'button'; back.textContent = '‹ Back';
-        back.setAttribute('role', 'menuitem'); back.tabIndex = -1;
-        back.onclick = () => openCellMenu(cell, left, top);
-        menu.append(back);
-        for (const [label, operator] of choices) {
-          const option = document.createElement('button');
-          option.type = 'button'; option.textContent = label;
-          option.setAttribute('role', 'menuitem'); option.tabIndex = -1;
-          option.onclick = () => {
-            const query = tableCellFilter(cell, operator);
-            closeCellMenu(true);
-            if (query) send('browseTable', { query });
-          };
-          menu.append(option);
-        }
-        menu.dataset.level = 'filter';
-        menu.firstElementChild.focus({ preventScroll: true });
-      };
-      menu.append(item);
+    add('Load File…', false, () => {});
+    separator();
+    add('Copy', !$('copy-cell').disabled, run(() => copyCell(cell, true)), 'Ctrl+C');
+    add(`Change Data Extractor (${dataExtractorNames.get(dataExtractor)})`, true, () => {
+      const at = menu.getBoundingClientRect();
+      closeCellMenu();
+      openDataExtractors(cell, at.left, at.top);
+    });
+    add('Copy Aggregation Result (SUM)', record.chart?.revision !== undefined && !record.hasDraft,
+      run(() => copyAggregationResult(record)), 'Ctrl+Shift+C');
+    separator();
+    add('Add Row', editTools && !$('add-row').disabled, run(() => addGridRow()), 'Alt+Insert');
+    add('Delete Row', Boolean(deleteButton && !deleteButton.disabled), run(() => deleteButton.click()), 'Ctrl+Y');
+    add('Clone Row', editTools && !$('add-row').disabled && Boolean(record.result.edit), run(() => cloneGridRow(record, cell)), 'Ctrl+D');
+    separator();
+    submenu('Go To', true, parent => {
+      const linkKind = selectedCellLinkKind(record, position, false);
+      const related = row?.querySelector('button[aria-label^="Open related rows "]');
+      add('Navigation Bar', false, () => {}, 'Alt+Home', parent);
+      add('Database Explorer', true, run(() => vscode.postMessage({ type: 'revealResultObject', id: record.id,
+        revision: record.chart?.revision, column: position.column })), 'Alt+Shift+B', parent);
+      add('DDL', canOpenObjectDefinition, run(() => vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
+        revision: record.chart?.revision, column: position.column })), 'Ctrl+Alt+B', parent);
+      add('Row…', record.result.rows.length > 0, run(() => openRowPicker(record, position)), 'Ctrl+G', parent);
+      separator(parent);
+      add('Related Rows', Boolean(related && !related.disabled), run(() => related.click()), 'F4', parent);
+      add('Open URL', linkKind === 'url', run(() => openCellQuickLink(record, position, 'url', 'f4')), 'F4', parent);
+      add('Open File URI', linkKind === 'file', run(() => openCellQuickLink(record, position, 'file', 'f4')), 'F4', parent);
+    });
+    if (!$('browse-tools').hidden) {
+      submenu('Filter by', Boolean(tableCellFilter(cell, 'isNull')), parent => filterByItems(record, cell, parent, add, separator));
     }
-    if (!menu.childElementCount) return;
+    add('Full-Text Search…', true, run(() => send('searchRows')), 'Ctrl+Alt+Shift+F');
+    add('Export Table to Clipboard', record.chart?.revision !== undefined && !record.hasDraft,
+      run(() => send('copy', { extractor: dataExtractor })));
+    separator();
+    const filterButton = $('grid').querySelector(`th[data-result-column="${position.column}"] .result-local-filter-icon`);
+    add('Set Local Filter', Boolean(filterButton) && !localFilterBlocked(record),
+      () => { closeCellMenu(); openLocalFilterPopup(record, position.column, filterButton); });
+    add('Local Filter By Cell Value', !position.inserted && !localFilterBlocked(record),
+      run(() => localFilterByCellValue(record, cell, position)));
+    separator();
+    add('Quick Documentation', !position.inserted && Number.isSafeInteger(record.chart?.revision), run(documentCell), 'Ctrl+Q');
+
     menuCell = cell;
     menu.hidden = false;
-    menu.dataset.level = 'root';
-    menu.style.left = Math.max(4, Math.min(left, window.innerWidth - menu.offsetWidth - 4)) + 'px';
-    menu.style.top = Math.max(4, Math.min(top, window.innerHeight - menu.offsetHeight - 4)) + 'px';
-    menu.firstElementChild.focus({ preventScroll: true });
+    menu.style.left = Math.max(4, Math.min(left, innerWidth - menu.offsetWidth - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(top, innerHeight - menu.offsetHeight - 4)) + 'px';
+    menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
     return true;
+  }
+
+  // Filter by: IS NULL and IS NOT NULL, then each comparison with the cell's value and with "...", which puts the
+  // condition in the WHERE field for the value to be typed. LIKE rows are offered for text columns.
+  function filterByItems(record, cell, parent, add, separator) {
+    const position = cellPositions.get(cell), column = record.result.edit.columns[position.column];
+    const value = record.result.rows[sourceRowIndex(cell)]?.[position.column];
+    const name = barIdentifier(column.name), numeric = ['integer', 'decimal', 'float'].includes(column.kind);
+    const literal = value === null || value === undefined ? undefined
+      : numeric && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(value)) ? String(value) : barLiteral(value);
+    const apply = operator => () => {
+      const query = tableCellFilter(cell, operator);
+      closeCellMenu(true);
+      if (query) send('browseTable', { query });
+    };
+    add(name + ' IS NULL', Boolean(tableCellFilter(cell, 'isNull')), apply('isNull'), '', parent);
+    add(name + ' IS NOT NULL', Boolean(tableCellFilter(cell, 'isNotNull')), apply('isNotNull'), '', parent);
+    separator(parent);
+    const form = browseForms.get(record.id);
+    const typing = Boolean(form && !form.advancedWhere && !browseQueryBar.hidden && !$('browse-where').disabled);
+    const rows = [['=', 'eq'], ['<>', 'ne'], ['>', 'gt'], ['<', 'lt'],
+      ...(column.kind === 'text' ? [['LIKE', 'contains'], ['NOT LIKE', 'notContains']] : [])];
+    for (const [operator, kind] of rows) {
+      if (literal !== undefined) {
+        const shown = kind === 'contains' || kind === 'notContains' ? barLiteral('%' + value + '%') : literal;
+        add(`${name} ${operator} ${shown}`, Boolean(tableCellFilter(cell, kind)), apply(kind), '', parent);
+      }
+      add(`${name} ${operator} ...`, typing, () => {
+        closeCellMenu();
+        const clause = `${name} ${operator} ` + (numeric ? '' : "''");
+        prefillWhereClause(record, clause, numeric ? clause.length : clause.length - 1);
+      }, '', parent);
+    }
+  }
+
+  // Puts a condition in the table's WHERE field, after any condition already there, with the caret where the value goes.
+  function prefillWhereClause(record, clause, caret) {
+    const form = browseForms.get(record.id), input = $('browse-where');
+    if (!form || browseQueryBar.hidden || input.disabled) return;
+    const existing = input.value.trim(), prefix = existing ? existing + ' AND ' : '';
+    input.value = form.whereText = prefix + clause;
+    form.whereTouched = true;
+    form.barError = '';
+    $('browse-query-error').textContent = '';
+    input.focus();
+    input.setSelectionRange(prefix.length + caret, prefix.length + caret);
+  }
+
+  function closeCellSubmenu() {
+    document.getElementById('result-cell-submenu')?.remove();
+    cellSubmenuParent?.setAttribute('aria-expanded', 'false');
+    cellSubmenuParent = undefined;
+  }
+
+  // A submenu opens beside its row, on the right when it fits and otherwise on the left, as the original's do.
+  function openCellSubmenu(parent, label, build, focus) {
+    closeCellSubmenu();
+    if (!menuCell || parent.disabled) return;
+    const submenu = document.createElement('div');
+    submenu.id = 'result-cell-submenu';
+    submenu.setAttribute('role', 'menu');
+    submenu.setAttribute('aria-label', label);
+    document.body.append(submenu);
+    build(submenu);
+    cellSubmenuParent = parent;
+    parent.setAttribute('aria-expanded', 'true');
+    parent.scrollIntoView({ block: 'nearest' });
+    const row = parent.getBoundingClientRect(), width = submenu.offsetWidth;
+    let left = row.right - 2;
+    if (left + width > innerWidth - 4) {
+      const before = row.left - width + 2;
+      left = before >= 4 ? before : Math.max(4, innerWidth - width - 4);
+    }
+    submenu.style.left = left + 'px';
+    submenu.style.top = Math.max(4, Math.min(row.top - 4, innerHeight - submenu.offsetHeight - 4)) + 'px';
+    if (focus) submenu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  function openCellValueEditor(cell) {
+    const target = gridExpressionTarget(cell);
+    if (target) openCell(target.record, target.position.rowId, target.column, target.value, target.position.inserted,
+      target.position, true);
+  }
+
+  function showAggregateView(record, position) {
+    if (!centralTable || current()?.id !== record.id) return;
+    const state = dockedFor(record);
+    state.recordOpen = true;
+    state.recordTab = 'aggregates';
+    resultLayout(record).mode = 'grid';
+    render(position);
+  }
+
+  // Whether Revert Selected has a staged change to remove at this cell, its selected row or its selected range.
+  function gridChangeRevertable(record, position) {
+    const model = record.result.edit;
+    if (!position || !model || $('edit-tools').hidden || $('review').disabled || position.model !== model.modelId) return false;
+    const item = draft(record), changedAt = (candidate, wholeRow) => {
+      const name = model.columns[candidate.column]?.name;
+      if (!name) return false;
+      if (candidate.inserted) {
+        const inserted = item.inserts.find(value => value.id === candidate.rowId);
+        return Boolean(inserted && (wholeRow || Object.hasOwn(inserted.values, name)));
+      }
+      const pending = item.updates.get(candidate.rowId);
+      return wholeRow ? item.deletes.has(candidate.rowId) || Boolean(pending)
+        : !item.deletes.has(candidate.rowId) && Boolean(pending) && Object.hasOwn(pending, name);
+    };
+    const range = selectedGridRange.filter(cell => cell.isConnected &&
+      cell.classList.contains('result-cell-range-selected')).map(cell => cellPositions.get(cell)).filter(candidate =>
+      candidate?.result === record.id && candidate.model === model.modelId);
+    if (range.length > 1 && range.some(candidate => candidate.rowId === position.rowId &&
+        candidate.column === position.column && candidate.inserted === position.inserted)) {
+      return range.some(candidate => changedAt(candidate, false));
+    }
+    return changedAt(position, sameCellRow(position, selectedRows.get(record.id)));
+  }
+
+  function addGridRow() {
+    if ($('edit-tools').hidden || $('add-row').disabled) return;
+    $('add-row').click();
+    const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
+    focusGridCell(inserted?.querySelector('[data-result-cell].editable') || inserted?.querySelector('[data-result-cell]'));
+  }
+
+  // Clone Row adds a new row at the end with the row's values. As in the original, a generated key is left for the
+  // database to fill, and the focus moves to the same column in the new row.
+  function cloneGridRow(record, cell) {
+    const position = cellPositions.get(cell), model = record.result.edit;
+    if (!position || !model || $('edit-tools').hidden || $('add-row').disabled || position.result !== record.id) return;
+    const item = draft(record), source = position.inserted ? item.inserts.find(row => row.id === position.rowId) : undefined;
+    const rowIndex = position.inserted ? -1 : model.rowIds.indexOf(position.rowId);
+    if (position.inserted ? !source : rowIndex < 0) return;
+    const values = {};
+    for (const [index, column] of model.columns.entries()) {
+      if (!column.insertable || column.kind === 'binary') continue;
+      if (source) {
+        if (Object.hasOwn(source.values, column.name)) values[column.name] = structuredClone(source.values[column.name]);
+        continue;
+      }
+      const pending = item.updates.get(position.rowId)?.[column.name];
+      const value = record.result.rows[rowIndex]?.[index];
+      if (pending) values[column.name] = structuredClone(pending);
+      else if (value === null) values[column.name] = { kind: 'null' };
+      else if (value !== undefined) values[column.name] = { kind: 'value', text: typeof value === 'object' ? JSON.stringify(value) : String(value) };
+    }
+    item.inserts.push({ id: `new-${++item.next}`, values });
+    changed(record);
+    const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
+    focusGridCell([...(inserted?.querySelectorAll('[data-result-cell]') || [])].find(candidate =>
+        cellPositions.get(candidate)?.column === position.column) || inserted?.querySelector('[data-result-cell]'));
+  }
+
+  function copyAggregationResult(record) {
+    if (current()?.id !== record.id || record.hasDraft || record.chart?.revision === undefined) return;
+    const sum = gridAggregates(record).find(([name]) => name === 'SUM')?.[1];
+    send('copyAggregate', { revision: record.chart.revision, text: String(sum ?? 0) });
+  }
+
+  // Local Filter By Cell Value keeps only the loaded rows whose value in this column equals the cell's value.
+  function localFilterByCellValue(record, cell, position) {
+    if (localFilterBlocked(record) || position.inserted) return;
+    const rows = localSortedRows(record, resultRows(record));
+    const row = rows[Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex)];
+    if (!row) return;
+    const state = localFilterState(record);
+    state.enabled = true;
+    state.rules.set(position.column, { selected: new Set([localValueKey(localRowValue(record, row, position.column))]) });
+    for (const element of $('grid').querySelectorAll('tbody tr[data-result-row-index]')) {
+      const candidate = rows[Number(element.dataset.resultRowIndex)];
+      if (candidate) element.hidden = !localFilterVisible(record, candidate);
+    }
+    $('grid').querySelector(`th[data-result-column="${position.column}"] .result-local-filter-icon`)?.setAttribute('aria-pressed', 'true');
+    renderLocalFilterToolbar(record, rows, resultLayout(record));
+  }
+
+  // DataGrip's Data Extractors popup. The chosen extractor is what Export Table to Clipboard writes; rows Rocketbrain does
+  // not provide yet are shown disabled in their places.
+  function closeDataExtractors(restoreFocus = false) {
+    const popup = document.getElementById('result-extractor-popup');
+    if (!popup) return;
+    popup.remove();
+    const cell = extractorCell;
+    extractorCell = undefined;
+    if (restoreFocus && cell?.isConnected) cell.focus({ preventScroll: true });
+  }
+  function openDataExtractors(cell, left, top) {
+    closeDataExtractors();
+    const popup = document.createElement('div');
+    popup.id = 'result-extractor-popup';
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('aria-label', 'Data Extractors');
+    const title = document.createElement('div');
+    title.className = 'result-extractor-title';
+    title.textContent = 'Data Extractors';
+    popup.append(title);
+    const rule = () => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'separator');
+      line.className = 'result-header-menu-separator';
+      popup.append(line);
+    };
+    const group = label => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'separator');
+      line.className = 'result-header-menu-group';
+      line.textContent = label;
+      popup.append(line);
+    };
+    const item = (label, id, { checked = id === dataExtractor, role = 'menuitemradio', enabled = Boolean(id) } = {}) => {
+      const button = document.createElement('button'), check = document.createElement('span'), text = document.createElement('span');
+      button.type = 'button'; button.tabIndex = -1;
+      button.setAttribute('role', role);
+      button.setAttribute('aria-checked', String(checked));
+      button.disabled = !enabled;
+      check.className = 'result-header-menu-check';
+      check.textContent = checked ? '✓' : '';
+      text.textContent = label;
+      button.append(check, text);
+      button.onclick = () => {
+        dataExtractor = id;
+        send('setDataExtractor', { extractor: id });
+        closeDataExtractors(true);
+      };
+      popup.append(button);
+    };
+    group('Built-in');
+    item('SQL Inserts'); item('SQL Updates'); item('Where Clause');
+    rule();
+    item('Skip Computed Columns', undefined, { checked: true, role: 'menuitemcheckbox' });
+    item('Skip Generated Columns', undefined, { checked: false, role: 'menuitemcheckbox' });
+    group('CSV');
+    item('CSV', 'csv'); item('TSV', 'tsv'); item('Pipe-separated', 'pipe'); item('Semicolon-separated', 'semicolon');
+    item('Configure CSV Formats…', undefined, { role: 'menuitem' });
+    group('Scripted');
+    for (const [label, id] of [['CSV'], ['HTML (groovy)'], ['HTML (js)'], ['JSON', 'json'], ['Markdown', 'markdown'],
+      ['One-row'], ['Pretty'], ['Python-DataFrame'], ['SQL-Insert-Multirow'], ['SQL-Insert-Statements'], ['XML']]) item(label, id);
+    rule();
+    item('Go to Scripts Directory', undefined, { role: 'menuitem' });
+    const note = document.createElement('div');
+    note.className = 'result-extractor-note';
+    note.textContent = 'Binary extractors (like Excel XLSX) are available in "Export Data" action';
+    popup.append(note);
+    document.body.append(popup);
+    extractorCell = cell;
+    popup.style.left = Math.max(4, Math.min(left, innerWidth - popup.offsetWidth - 4)) + 'px';
+    popup.style.top = Math.max(4, Math.min(top, innerHeight - popup.offsetHeight - 4)) + 'px';
+    (popup.querySelector('button[aria-checked="true"]:not(:disabled)') || popup.querySelector('button:not(:disabled)'))
+      ?.focus({ preventScroll: true });
   }
 
   function tableCellFilter(cell, operator = 'eq') {
@@ -3454,20 +3711,20 @@
         $('browse-tools').hidden || $('apply-browse').disabled) return;
     const column = model.columns[position.column];
     const value = record.result.rows[sourceRowIndex(cell)]?.[position.column];
-    if (!column || value === undefined ||
-        (value !== null && ['binary', 'json', 'unsupported'].includes(column.kind))) return;
+    if (!column || value === undefined) return;
     const existing = browse.filters || [];
     const leaves = rules => rules.reduce((total, rule) =>
       total + (rule.logic ? leaves(rule.filters) : 1), 0);
     if (existing.length >= 20 || leaves(existing) >= 20) return;
     const literal = value === null ? null : String(value);
     if (literal !== null && new TextEncoder().encode(literal).length > 8192) return;
-    if (literal === null && !['eq', 'ne', 'isNull', 'isNotNull'].includes(operator) ||
-        literal !== null && !['eq', 'ne', 'contains'].includes(operator) ||
-        operator === 'contains' && column.kind !== 'text') return;
-    const rule = literal === null
-      ? { column: column.name, operator: operator === 'ne' || operator === 'isNotNull' ? 'isNotNull' : 'isNull' }
-      : { column: column.name, operator, value: { kind: 'value', text: literal } };
+    let rule;
+    if (operator === 'isNull' || operator === 'isNotNull' || literal === null && ['eq', 'ne'].includes(operator)) {
+      rule = { column: column.name, operator: operator === 'ne' || operator === 'isNotNull' ? 'isNotNull' : 'isNull' };
+    } else if (literal !== null && !['binary', 'json', 'unsupported'].includes(column.kind) &&
+        (['eq', 'ne', 'lt', 'gt'].includes(operator) || column.kind === 'text' && ['contains', 'notContains'].includes(operator))) {
+      rule = { column: column.name, operator, value: { kind: 'value', text: literal } };
+    } else return;
     return { page: 0, pageSize: normalPageSize(browse), sort: browse.sort || [],
       filters: [...existing, rule] };
   }
@@ -5518,7 +5775,9 @@
     if (headerColumn && !$('result-header-menu').contains(event.target) &&
         !document.getElementById('result-header-submenu')?.contains(event.target)) closeHeaderMenu();
     if (!$('result-column-context-menu').hidden && !$('result-column-context-menu').contains(event.target)) closeColumnMenu();
-    if (menuCell && !$('result-cell-menu').contains(event.target)) closeCellMenu();
+    if (menuCell && !$('result-cell-menu').contains(event.target) &&
+        !document.getElementById('result-cell-submenu')?.contains(event.target)) closeCellMenu();
+    if (extractorCell && !document.getElementById('result-extractor-popup')?.contains(event.target)) closeDataExtractors();
     if (localFilterPopup && !$('result-local-filter-popup').contains(event.target)) closeLocalFilterPopup();
   });
   $('result-header-menu').addEventListener('keydown', event => {
@@ -5573,25 +5832,47 @@
     if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const escape = event.key === 'Escape' && !event.shiftKey;
     if (escape || event.key === 'Tab') {
-      if (escape && ['filter', 'expression'].includes($('result-cell-menu').dataset.level) && menuCell) {
-        event.preventDefault(); event.stopPropagation();
-        openCellMenu(menuCell, Number.parseFloat($('result-cell-menu').style.left),
-          Number.parseFloat($('result-cell-menu').style.top));
-        return;
-      }
       if (escape) { event.preventDefault(); event.stopPropagation(); }
       closeCellMenu(true);
       return;
     }
     if (event.shiftKey) return;
-    const items = [...$('result-cell-menu').children];
+    if (event.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') {
+      event.preventDefault(); event.stopPropagation();
+      document.activeElement.click();
+      return;
+    }
+    const items = [...$('result-cell-menu').querySelectorAll('button:not(:disabled)')];
     const index = items.indexOf(document.activeElement);
     const destination = { Home: 0, End: items.length - 1,
       ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
-    if (destination === undefined) return;
+    if (destination === undefined || !items.length) return;
     event.preventDefault(); event.stopPropagation();
-    items[destination]?.focus({ preventScroll: true });
+    closeCellSubmenu();
+    items[destination].focus({ preventScroll: true });
   });
+  // Submenu and Data Extractors keys: Escape or Left goes back to the menu row, arrows move over enabled rows.
+  document.addEventListener('keydown', event => {
+    const submenu = document.getElementById('result-cell-submenu'), extractors = document.getElementById('result-extractor-popup');
+    const owner = submenu?.contains(event.target) ? submenu : extractors?.contains(event.target) ? extractors : undefined;
+    if (!owner || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape' || event.key === 'Tab' || owner === submenu && event.key === 'ArrowLeft') {
+      event.preventDefault(); event.stopPropagation();
+      if (owner === extractors) { closeDataExtractors(true); return; }
+      const parent = cellSubmenuParent;
+      closeCellSubmenu();
+      if (event.key === 'Tab') closeCellMenu(true);
+      else parent?.focus({ preventScroll: true });
+      return;
+    }
+    const items = [...owner.querySelectorAll('button:not(:disabled)')];
+    const index = items.indexOf(document.activeElement);
+    const destination = { Home: 0, End: items.length - 1,
+      ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
+    if (destination === undefined || !items.length) return;
+    event.preventDefault(); event.stopPropagation();
+    items[destination].focus({ preventScroll: true });
+  }, true);
   quickToolbar.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
         event.altKey || event.ctrlKey || event.metaKey) return;
@@ -5621,6 +5902,13 @@
       const target = gridExpressionTarget(cell);
       if (target) action = () => openCell(target.record, target.position.rowId, target.column, target.value,
         target.position.inserted, target.position, true);
+    } else if (event.ctrlKey && event.shiftKey && !event.altKey && (key === 'enter' || key === 'c')) {
+      // Show Record View and Copy Aggregation Result.
+      if (key === 'enter' && position && !$('view-cell-record').disabled) action = () => viewCellRecord(cell);
+      else if (key === 'c' && position && !record.hasDraft) action = () => copyAggregationResult(record);
+    } else if (event.shiftKey && !event.ctrlKey && !event.altKey && key === 'enter') {
+      // Open in Value Editor.
+      if (gridExpressionTarget(cell)) action = () => openCellValueEditor(cell);
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);
@@ -5641,6 +5929,7 @@
         else if (key === 'f12') action = () => openColumnPicker(record, position);
         else if (key === 'f5') action = () => { if (!$('reload').disabled) $('reload').click(); };
         else if (key === 'y') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
+        else if (key === 'd' && position && !$('edit-tools').hidden && !$('add-row').disabled) action = () => cloneGridRow(record, cell);
         else if (key === 'enter') action = () => {
           if (!$('edit-tools').hidden && !$('submit-changes').disabled) $('submit-changes').click();
         };
@@ -5655,12 +5944,7 @@
         revision: record.chart?.revision, column: position?.column });
     } else if (event.altKey && !event.ctrlKey && !event.shiftKey) {
       if (key === 'delete') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
-      else if (key === 'insert') action = () => {
-        if ($('edit-tools').hidden || $('add-row').disabled) return;
-        $('add-row').click();
-        const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
-        focusGridCell(inserted?.querySelector('[data-result-cell].editable') || inserted?.querySelector('[data-result-cell]'));
-      };
+      else if (key === 'insert') action = addGridRow;
     } else if (!event.ctrlKey && !event.altKey) {
       if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell, position);
       else if (key === 'f4' && !event.shiftKey) action = () => {

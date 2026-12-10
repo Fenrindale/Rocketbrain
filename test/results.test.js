@@ -8,6 +8,14 @@ const { ResultsView } = require('../src/results');
 const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
 const { browseQuery } = require('../src/db/grid');
 
+// The rows of a grid menu as text: '(row)' when disabled, 'row | shortcut', '-' for a separator, '# group' for a heading.
+function cellMenuRows(page, id = 'result-cell-menu') {
+  return page.evaluate(menuId => [...document.getElementById(menuId).children].map(child => child.getAttribute('role') === 'separator'
+    ? (child.textContent ? '# ' + child.textContent : '-')
+    : child.tagName !== 'BUTTON' ? '* ' + child.textContent
+      : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1]?.textContent ? ' | ' + child.children[1].textContent : ''}${child.disabled ? ')' : ''}`), id);
+}
+
 function browserRuntime() {
   const candidates = [
     process.env.ROCKETBRAIN_PLAYWRIGHT_PATH,
@@ -1023,11 +1031,21 @@ test('actual result Webview renders database values as text and routes history/c
     await formula.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Result cell actions' });
     assert.equal(await menu.isVisible(), true);
+    // A query result offers DataGrip's cell menu without the table editor's Filter by; rows it cannot run are disabled.
+    assert.deepEqual(await cellMenuRows(page), ['(Edit | Enter)', 'Show Record View | Ctrl+Shift+Enter',
+      '(Open in Value Editor | Shift+Enter)', '(Show Aggregate View)', '-', '(Revert Selected | Ctrl+Alt+Z)',
+      '(Set Highlighting Language…)', '-', '(Edit as SQL Expression)', '(Set SQL Expression | ›)', '(Load File…)', '-',
+      'Copy | Ctrl+C', 'Change Data Extractor (CSV)', 'Copy Aggregation Result (SUM) | Ctrl+Shift+C', '-',
+      '(Add Row | Alt+Insert)', '(Delete Row | Ctrl+Y)', '(Clone Row | Ctrl+D)', '-', 'Go To | ›',
+      'Full-Text Search… | Ctrl+Alt+Shift+F', 'Export Table to Clipboard', '-', 'Set Local Filter', 'Local Filter By Cell Value',
+      '-', 'Quick Documentation | Ctrl+Q']);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Show Record ViewCtrl+Shift+Enter');
     await page.keyboard.press('ArrowDown');
-    assert.equal(await menu.getByRole('menuitem', { name: 'Copy Row' }).evaluate(item => item === document.activeElement), true);
+    assert.equal(await menu.getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true })
+      .evaluate(item => item === document.activeElement), true, 'ArrowDown skips the disabled rows');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copySelection' && message.column === undefined));
-    assert.equal(clipboard, `${attack}\t\t${longText.replace(/[\t\r\n]/gu, ' ')}\t'=1+1`);
+    await page.waitForFunction(() => window.__completed.filter(message => message.type === 'copySelection' &&
+      message.column === 3).length > 0);
     assert.equal(await formula.evaluate(cell => cell === document.activeElement), true);
     await formula.press('Shift+F10');
     assert.equal(await menu.isVisible(), true);
@@ -1513,7 +1531,7 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Escape');
 
     await edited('one', 'label').press('Shift+F10');
-    await menu.getByRole('menuitem', { name: 'Open in Documentation Tool Window' }).click();
+    await menu.getByRole('menuitem', { name: 'Quick Documentation Ctrl+Q', exact: true }).click();
     await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
       message.type === 'documentResultCell').length === 2, id);
     assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
@@ -2059,7 +2077,10 @@ test('actual result Webview renders database values as text and routes history/c
 
     await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Filter by/ }).click();
-    await page.getByRole('menuitem', { name: 'Equals' }).click();
+    assert.deepEqual(await cellMenuRows(page, 'result-cell-submenu'), ['label IS NULL', 'label IS NOT NULL', '-',
+      "label = 'a_%'", 'label = ...', "label <> 'a_%'", 'label <> ...', "label > 'a_%'", 'label > ...', "label < 'a_%'",
+      'label < ...', "label LIKE '%a_%%'", 'label LIKE ...', "label NOT LIKE '%a_%%'", 'label NOT LIKE ...']);
+    await page.getByRole('menuitem', { name: "label = 'a_%'", exact: true }).click();
     await waitForBrowse();
     assert.deepEqual(browsed.query.filters, [
       { column: 'label', operator: 'eq', value: { kind: 'value', text: 'a_%' } }
@@ -2067,7 +2088,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(browsed.parameters, ['a_%']);
     await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Filter by/ }).click();
-    await page.getByRole('menuitem', { name: 'Contains text' }).click();
+    await page.getByRole('menuitem', { name: "label LIKE '%a_%%'", exact: true }).click();
     await waitForBrowse();
     assert.deepEqual(browsed.query.filters.at(-1), {
       column: 'label', operator: 'contains', value: { kind: 'value', text: 'a_%' }
@@ -2077,7 +2098,8 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('Escape');
     await page.locator('#grid tbody tr').nth(1).locator('td').nth(2).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Filter by/ }).click();
-    await page.getByRole('menuitem', { name: 'Is NULL' }).click();
+    assert.equal(await page.getByRole('menuitem', { name: "label = 'a_%'" }).count(), 0, 'a NULL cell has no value rows');
+    await page.getByRole('menuitem', { name: 'label IS NULL', exact: true }).click();
     await waitForBrowse();
     assert.deepEqual(browsed.query.filters.at(-1), { column: 'label', operator: 'isNull' });
 
@@ -2085,7 +2107,7 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
     assert.equal(await page.getByRole('button', { name: 'Sort id' }).isDisabled(), true);
     await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
-    assert.equal(await page.getByRole('menuitem', { name: /Filter by/ }).count(), 0);
+    assert.equal(await page.getByRole('menuitem', { name: /Filter by/ }).isDisabled(), true, 'a busy table offers no filter');
   });
 
   await t.test('WHERE and ORDER BY bar binds values, retains history, and switches header sorting to loaded rows', async () => {
@@ -2362,6 +2384,164 @@ test('actual result Webview renders database values as text and routes history/c
     } finally {
       await page.setViewportSize(size);
     }
+  });
+  await t.test('the cell menu follows DataGrip: groups, submenus, keys, Filter by, Clone Row and Data Extractors', async () => {
+    const id = host.begin('SELECT * FROM people', 'DB', { readOnly: false });
+    const columns = [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true, autoIncrement: true, insertable: false },
+      { name: 'city', kind: 'text', type: 'varchar(40)', editable: true, nullable: true, insertable: true },
+      { name: 'score', kind: 'integer', type: 'int', editable: true, nullable: true, insertable: true }];
+    const query = { page: 0, pageSize: 25, sort: [], filters: [] };
+    host.finish(id, { columns: ['id', 'city', 'score'], rows: [[1, 'Seoul', 30], [2, 'Busan', 10], [3, 'Daegu', 20]],
+      rowCount: 3, durationMs: 1, browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+      edit: { table: 'people', modelId: 'cell-menu-model', canEdit: true, rowIds: ['one', 'two', 'three'], columns, query } });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const { keyboard } = page;
+    const grid = page.locator('#grid'), menu = page.getByRole('menu', { name: 'Result cell actions' });
+    const cell = (row, column) => grid.locator('tbody tr').nth(row).locator('[data-result-cell]').nth(column);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+
+    await cell(0, 1).click({ button: 'right' });
+    assert.deepEqual(await cellMenuRows(page), ['Edit | Enter', 'Show Record View | Ctrl+Shift+Enter',
+      'Open in Value Editor | Shift+Enter', '(Show Aggregate View)', '-', '(Revert Selected | Ctrl+Alt+Z)',
+      '(Set Highlighting Language…)', '-', 'Edit as SQL Expression', 'Set SQL Expression | ›', '(Load File…)', '-',
+      'Copy | Ctrl+C', 'Change Data Extractor (CSV)', 'Copy Aggregation Result (SUM) | Ctrl+Shift+C', '-',
+      'Add Row | Alt+Insert', 'Delete Row | Ctrl+Y', 'Clone Row | Ctrl+D', '-', 'Go To | ›', 'Filter by | ›',
+      'Full-Text Search… | Ctrl+Alt+Shift+F', 'Export Table to Clipboard', '-', 'Set Local Filter', 'Local Filter By Cell Value',
+      '-', 'Quick Documentation | Ctrl+Q']);
+    assert.equal(await focused(), 'EditEnter');
+    await keyboard.press('End');
+    assert.equal(await focused(), 'Quick DocumentationCtrl+Q');
+    // Right opens a submenu with its first row focused; Escape and Left go back to the row that opened it.
+    await menu.getByRole('menuitem', { name: /^Set SQL Expression/ }).focus();
+    await keyboard.press('ArrowRight');
+    const expressions = page.getByRole('menu', { name: 'Set SQL Expression' });
+    assert.equal(await expressions.isVisible(), true);
+    assert.deepEqual(await cellMenuRows(page, 'result-cell-submenu'), ['NULL | Ctrl+Alt+N', 'DEFAULT | Ctrl+Alt+D', 'UUID()']);
+    assert.equal(await focused(), 'NULLCtrl+Alt+N');
+    await keyboard.press('ArrowDown');
+    assert.equal(await focused(), 'DEFAULTCtrl+Alt+D');
+    await keyboard.press('Escape');
+    assert.equal(await expressions.count(), 0);
+    assert.equal(await menu.isVisible(), true);
+    assert.equal(await focused(), 'Set SQL Expression›');
+    // Hovering Go To opens its submenu beside the row; hovering another row closes it.
+    await menu.getByRole('menuitem', { name: /^Go To/ }).hover();
+    const goTo = page.getByRole('menu', { name: 'Go To' });
+    assert.equal(await goTo.isVisible(), true);
+    assert.deepEqual(await cellMenuRows(page, 'result-cell-submenu'), ['(Navigation Bar | Alt+Home)',
+      'Database Explorer | Alt+Shift+B', 'DDL | Ctrl+Alt+B', 'Row… | Ctrl+G', '-', '(Related Rows | F4)', '(Open URL | F4)',
+      '(Open File URI | F4)']);
+    const beside = await page.evaluate(() => document.getElementById('result-cell-submenu').getBoundingClientRect().left -
+      [...document.querySelectorAll('#result-cell-menu button')].find(item => item.textContent.startsWith('Go To')).getBoundingClientRect().right);
+    assert.ok(Math.abs(beside) <= 4, 'the submenu opens at the right edge of its row');
+    await menu.getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true }).hover();
+    assert.equal(await goTo.count(), 0);
+    await menu.getByRole('menuitem', { name: /^Go To/ }).focus();
+    await keyboard.press('ArrowRight');
+    await keyboard.press('ArrowLeft');
+    assert.equal(await goTo.count(), 0);
+    assert.equal(await focused(), 'Go To›');
+    await keyboard.press('Escape');
+    assert.equal(await menu.isVisible(), false);
+    assert.equal(await cell(0, 1).evaluate(element => element === document.activeElement), true);
+
+    // Filter by "..." puts the condition in the WHERE field with the caret between the quotes.
+    await cell(1, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: /^Filter by/ }).click();
+    await page.getByRole('menuitem', { name: 'city <> ...', exact: true }).click();
+    assert.equal(await menu.isVisible(), false);
+    assert.deepEqual(await page.locator('#browse-where').evaluate(input =>
+      [input.value, input.selectionStart, input === document.activeElement]), ["city <> ''", 9, true]);
+    await page.locator('#browse-where').fill('');
+
+    // Local Filter By Cell Value keeps the loaded rows with the cell's value and marks the column's funnel.
+    await cell(1, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Local Filter By Cell Value', exact: true }).click();
+    assert.equal(await grid.locator('tbody tr:not([hidden])').count(), 1);
+    assert.equal(await grid.locator('tbody tr:not([hidden])').locator('[data-result-cell]').nth(1).textContent(), 'Busan');
+    assert.equal(await page.getByRole('button', { name: 'Local Filter city' }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: 'Local Filter city' }).click();
+    await page.getByRole('checkbox', { name: 'Include Busan' }).uncheck();
+    await keyboard.press('Escape');
+    assert.equal(await grid.locator('tbody tr:not([hidden])').count(), 3);
+
+    // Clone Row adds the row's values at the end, leaves the generated key to the database and moves to the same column.
+    await cell(1, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Clone Row Ctrl+D', exact: true }).click();
+    assert.equal(await grid.locator('tbody tr').count(), 4);
+    const clone = grid.locator('tbody tr').last();
+    assert.deepEqual(await clone.locator('[data-result-cell]').allTextContents().then(values => values.slice(1)), ['Busan', '10']);
+    assert.equal(await clone.locator('[data-result-cell]').nth(1).evaluate(element => element === document.activeElement), true);
+    await clone.locator('[data-result-cell]').nth(1).click({ button: 'right' });
+    assert.equal(await menu.getByRole('menuitem', { name: 'Revert Selected Ctrl+Alt+Z', exact: true }).isDisabled(), false);
+    await keyboard.press('Escape');
+    await keyboard.press('Shift+Space');
+    await keyboard.press('Control+Alt+z');
+    assert.equal(await grid.locator('tbody tr').count(), 3);
+    await cell(2, 2).click();
+    await keyboard.press('Control+d');
+    assert.equal(await grid.locator('tbody tr').count(), 4);
+    assert.deepEqual(await grid.locator('tbody tr').last().locator('[data-result-cell]').allTextContents().then(values => values.slice(1)),
+      ['Daegu', '20']);
+    await keyboard.press('Shift+Space');
+    await keyboard.press('Control+Alt+z');
+    assert.equal(await grid.locator('tbody tr').count(), 3);
+    await lastPost;
+
+    // Change Data Extractor opens the Data Extractors popup; the choice names the row and is what Export Table to Clipboard writes.
+    await cell(0, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Change Data Extractor (CSV)', exact: true }).click();
+    const extractors = page.getByRole('menu', { name: 'Data Extractors' });
+    assert.equal(await extractors.isVisible(), true);
+    assert.deepEqual(await extractors.evaluate(popup => [...popup.children].map(child => child.tagName !== 'BUTTON'
+      ? (child.getAttribute('role') === 'separator' ? (child.textContent ? '# ' + child.textContent : '-') : '* ' + child.textContent)
+      : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1].textContent}${child.disabled ? ')' : ''}`)), [
+      '* Data Extractors', '# Built-in', '(SQL Inserts)', '(SQL Updates)', '(Where Clause)', '-', '(✓Skip Computed Columns)',
+      '(Skip Generated Columns)', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', '(Configure CSV Formats…)',
+      '# Scripted', '(CSV)', '(HTML (groovy))', '(HTML (js))', 'JSON', 'Markdown', '(One-row)', '(Pretty)', '(Python-DataFrame)',
+      '(SQL-Insert-Multirow)', '(SQL-Insert-Statements)', '(XML)', '-', '(Go to Scripts Directory)',
+      '* Binary extractors (like Excel XLSX) are available in "Export Data" action']);
+    assert.equal(await focused(), '✓CSV');
+    await keyboard.press('ArrowDown');
+    assert.equal(await focused(), 'TSV');
+    await keyboard.press('Enter');
+    assert.equal(await extractors.count(), 0);
+    assert.equal(await cell(0, 1).evaluate(element => element === document.activeElement), true);
+    await page.waitForFunction(resultId => window.__completed.some(message => message.id === resultId &&
+      message.type === 'setDataExtractor' && message.extractor === 'tsv'), id);
+    await cell(0, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Export Table to Clipboard', exact: true }).click();
+    await page.waitForFunction(resultId => window.__completed.some(message => message.id === resultId &&
+      message.type === 'copy' && message.extractor === 'tsv'), id);
+    assert.equal(clipboard, 'id\tcity\tscore\n1\tSeoul\t30\n2\tBusan\t10\n3\tDaegu\t20');
+
+    // Ctrl+Shift+C copies the SUM of the selected cells, Shift+Enter opens the value editor and Ctrl+Shift+Enter the record view.
+    await cell(0, 2).click();
+    await keyboard.press('Control+Shift+c');
+    await page.waitForFunction(resultId => window.__completed.some(message => message.id === resultId &&
+      message.type === 'copyAggregate'), id);
+    assert.equal(clipboard, '30');
+    await cell(0, 1).click();
+    await keyboard.press('Shift+Enter');
+    assert.equal(await page.locator('#cell-value-dialog').evaluate(dialog => dialog.open), true);
+    await keyboard.press('Escape');
+    assert.equal(await page.locator('#cell-value-dialog').evaluate(dialog => dialog.open), false);
+    await cell(0, 1).click();
+    await keyboard.press('Control+Shift+Enter');
+    assert.equal(await page.locator('#result-view').inputValue(), 'record');
+    await page.locator('#result-view').selectOption('grid');
+
+    // NOT LIKE filters the table on the server with the cell's value as literal text.
+    await cell(0, 1).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: /^Filter by/ }).click();
+    await page.getByRole('menuitem', { name: "city NOT LIKE '%Seoul%'", exact: true }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'browseTable' &&
+      message.query?.filters?.some(rule => rule.operator === 'notContains')));
+    assert.deepEqual(browsed.query.filters, [{ column: 'city', operator: 'notContains', value: { kind: 'value', text: 'Seoul' } }]);
+    assert.deepEqual(browsed.parameters, ['%Seoul%']);
+    await lastPost;
+    assert.equal(await page.locator('#browse-where').inputValue(), "city NOT LIKE '%Seoul%' ESCAPE '='");
   });
 
   assert.deepEqual(pageErrors, []);

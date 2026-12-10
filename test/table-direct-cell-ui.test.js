@@ -355,7 +355,7 @@ test('cell context and Value Editor expose SQL expression mode, same-type range 
     assert.equal(await page.locator('#grid td.result-cell-range-selected').count(), 2);
     await cells.nth(1).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Set SQL Expression' }).click();
-    await page.getByRole('menuitem', { name: 'Generate UUID' }).click();
+    await page.getByRole('menuitem', { name: 'UUID()', exact: true }).click();
     assert.equal(await page.locator('#grid td.sql-expression').count(), 2);
     assert.deepEqual(await cells.allTextContents(), ['UUID()', 'UUID()']);
     await cells.first().click({ button: 'right' });

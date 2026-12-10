@@ -300,7 +300,7 @@ function browseQuery(definition, input = {}, schema, related = false, collations
     }
     if (++conditions > 20) throw fail('ROCKETBRAIN_GRID_QUERY', 'Use at most 20 conditions across filter groups.');
     const column = columns.get(item?.column), operator = item?.operator;
-    if (!column || ![...Object.keys(operators), 'contains', 'startsWith', 'endsWith', 'isNull', 'isNotNull'].includes(operator)) throw fail('ROCKETBRAIN_GRID_QUERY', 'Select a catalog column and a supported filter operator.');
+    if (!column || ![...Object.keys(operators), 'contains', 'notContains', 'startsWith', 'endsWith', 'isNull', 'isNotNull'].includes(operator)) throw fail('ROCKETBRAIN_GRID_QUERY', 'Select a catalog column and a supported filter operator.');
     const name = quote(column.name), isNull = item.value === null || item.value?.kind === 'null';
     if (operator === 'isNull' || operator === 'isNotNull' || isNull && ['eq', 'ne'].includes(operator)) {
       const negate = operator === 'isNotNull' || operator === 'ne';
@@ -312,10 +312,11 @@ function browseQuery(definition, input = {}, schema, related = false, collations
     if (!value || value.kind !== 'value' || typeof value.text !== 'string' || Buffer.byteLength(value.text, 'utf8') > 8192) throw fail('ROCKETBRAIN_GRID_QUERY', 'A filter requires at most 8 KiB of explicit text.');
     const typed = typedCell(value, column);
     let sql;
-    if (['contains', 'startsWith', 'endsWith'].includes(operator)) {
+    if (['contains', 'notContains', 'startsWith', 'endsWith'].includes(operator)) {
       if (column.kind !== 'text') throw fail('ROCKETBRAIN_GRID_QUERY', 'Text matching requires a text column.');
       const literal = typed.parameter.replace(/[=%_]/g, character => '=' + character);
-      sql = name + " LIKE ? ESCAPE '='"; parameters.push((operator !== 'startsWith' ? '%' : '') + literal + (operator !== 'endsWith' ? '%' : ''));
+      sql = name + (operator === 'notContains' ? ' NOT' : '') + " LIKE ? ESCAPE '='";
+      parameters.push((operator !== 'startsWith' ? '%' : '') + literal + (operator !== 'endsWith' ? '%' : ''));
     } else {
       let binding = '?', parameter = typed.parameter;
       if (related && operator === 'eq') {

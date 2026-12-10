@@ -13,6 +13,11 @@ test('literal text filters escape LIKE wildcards independently of backslash mode
  const plan=browseQuery(definition,{filters:[{column:'label',operator:'contains',value:{kind:'value',text:hostile}},{column:'payload',operator:'isNull'},{column:'id',operator:'eq',value:{kind:'null'}}]},'app');
  assert.ok(!plan.sql.includes(hostile));assert.match(plan.sql,/LIKE \? ESCAPE '='/);assert.deepEqual(plan.parameters,["%x=%=_==\\'; DROP TABLE t; --%"]);assert.match(plan.sql,/`payload` IS NULL AND `id` IS NULL/);
 });
+test('NOT LIKE matches text that does not contain the cell value, with wildcards escaped',()=>{
+ const plan=browseQuery(definition,{filters:[{column:'label',operator:'notContains',value:{kind:'value',text:'a_%'}}]},'app');
+ assert.match(plan.sql,/`label` NOT LIKE \? ESCAPE '='/);assert.deepEqual(plan.parameters,['%a=_=%%']);
+ assert.throws(()=>browseQuery(definition,{filters:[{column:'amount',operator:'notContains',value:{kind:'value',text:'1'}}]},'app'),/text column/);
+});
 test('nested OR and AND preserve precedence and exact parameter order across typed search rules',()=>{
  const match={column:'label',operator:'contains',value:{kind:'value',text:'_%'}};
  const threshold={column:'amount',operator:'gt',value:{kind:'value',text:'1234567890123456.12345678'}};

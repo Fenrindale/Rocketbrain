@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { spreadsheetText } = require('./sql');
 const { createResultExport } = require('./db/result-export');
+const { createResultExtract, extractors: dataExtractors } = require('./db/result-extract');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
@@ -367,7 +368,7 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden>
@@ -856,7 +857,17 @@ class ResultsView {
         if (record.result !== result || !this.exportable(record)) throw Error('The result changed while choosing a file. Choose it again.');
         await v.workspace.fs.writeFile(target, data);
       } else if (msg.type === 'copy') {
-        await this.copyResult(record);
+        await this.copyResult(record, msg.extractor);
+      } else if (msg.type === 'setDataExtractor') {
+        if (!dataExtractors.has(msg.extractor)) throw Error('Choose a supported data extractor.');
+        await this.context.globalState?.update?.('rocketbrain.database.dataExtractor', msg.extractor);
+      } else if (msg.type === 'copyAggregate') {
+        if (!liveSurface() || activeRecord() !== record || !this.exportable(record) || record.chart?.revision !== msg.revision ||
+            typeof msg.text !== 'string' || msg.text.length > 256) throw Error('Select current result cells to copy their aggregate.');
+        await v.env.clipboard.writeText(msg.text);
+      } else if (msg.type === 'searchRows') {
+        if (!liveSurface() || activeRecord() !== record) return;
+        await v.commands.executeCommand('rocketbrain.db.searchRows');
       } else if (msg.type === 'copySelection' && activeRecord() === record) {
         await this.copySelection(record, msg);
       }
@@ -1262,8 +1273,17 @@ class ResultsView {
     }
     return this.activeResult();
   }
-  async copyResult(record) {
+  dataExtractor() {
+    const chosen = this.context?.globalState?.get?.('rocketbrain.database.dataExtractor', 'csv');
+    return dataExtractors.has(chosen) ? chosen : 'csv';
+  }
+  async copyResult(record, extractor) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before copying.');
+    // Export Table to Clipboard writes the whole captured result with the chosen data extractor.
+    if (extractor !== undefined) {
+      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor));
+      return { resultId: record.id };
+    }
     await this.vscode.env.clipboard.writeText([record.result.columns, ...record.result.rows]
       .map(row => row.map(tsvField).join('\t')).join('\n'));
     return { resultId: record.id };

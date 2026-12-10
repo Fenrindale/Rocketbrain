@@ -147,16 +147,30 @@ td.result-cell-selected { outline: 1px solid var(--vscode-focusBorder); outline-
 #result-cell-menu {
   position: fixed;
   z-index: 10;
-  min-width: 130px;
+  min-width: 220px;
   max-width: calc(100vw - 8px);
   padding: 4px;
+  box-sizing: border-box;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
   background: var(--vscode-menu-background, var(--vscode-editor-background));
   border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
   border-radius: 4px;
   box-shadow: 0 3px 10px var(--vscode-widget-shadow);
 }
-#result-cell-menu button { display: block; width: 100%; padding: 5px 10px; border: 0; text-align: left; }
+#result-cell-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 5px 10px; border: 0; text-align: left; }
+#result-cell-submenu, #result-extractor-popup { position: fixed; z-index: 12; min-width: 180px; max-width: calc(100vw - 8px); padding: 4px;
+  box-sizing: border-box; max-height: calc(100vh - 8px); overflow-y: auto;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
+  border-radius: 4px; box-shadow: 0 3px 10px var(--vscode-widget-shadow); }
+#result-cell-submenu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 5px 10px; border: 0; text-align: left; }
+#result-extractor-popup { width: 220px; }
+#result-extractor-popup button { display: flex; gap: 6px; width: 100%; padding: 4px 10px 4px 6px; border: 0; text-align: left; }
+.result-extractor-title { padding: 4px 10px 6px; font-weight: 600; text-align: center; }
+.result-extractor-note { margin: 6px 6px 2px; font-size: 11px; opacity: .7; white-space: normal; }
 #result-cell-menu button:focus-visible { outline-offset: -1px; }
 #result-cell-quick-toolbar {
   position: fixed;
