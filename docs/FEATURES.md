@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.175.0 Reformat File, File Path, Copy 개발 릴리즈.** Ctrl+Alt+Shift+L이 원본과 같은 Scope·Options 구성의 Reformat File 창을, Ctrl+Alt+F12가 파일과 그 위 폴더를 고르는 Show in Explorer 팝업을 연다. DataGrip 모드 F5와 Ctrl+Shift+S는 원본처럼 Copy 창을 연다. 0.174.0에서 Maven 단추가 보이지 않던 결함도 고쳤다. [바뀐 점과 남은 차이](desktop-01750-file-actions.md)
+2026-12-11 **Desktop 0.175.0 Reformat File, File Path, Copy 개발 릴리즈.** Ctrl+Alt+Shift+L이 원본과 같은 Scope·Options 구성의 Reformat File 창을, Ctrl+Alt+F12가 파일과 그 위 폴더를 고르는 Show in Explorer 팝업을 연다. DataGrip 모드 F5와 Ctrl+Shift+S는 원본처럼 Copy 창을 연다. 0.174.0에서 Maven 단추가 보이지 않던 결함도 고쳤다. 설치본에서 Maven 단추, 세 키와 Code > Reformat File…, Files의 F5가 원본처럼 열렸고, DataGrip File > Save As… 메뉴 행은 열리지 않아 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01750-file-actions.md)
 
 2026-12-11 **Desktop 0.174.0 IntelliJ IDEA 도구 창 막대 개발 릴리즈.** Java 모드 도구 창 막대가 원본 IntelliJ IDEA처럼 왼쪽 아래에 Services, Terminal, Problems, Version Control을 보인다. Run, Debug, Find, Documentation, Git Log는 처음 연 뒤에 막대에 붙고 프로젝트별로 기억한다. Commit은 Git 저장소가 있을 때, Maven·Gradle은 그 빌드 파일이 있을 때만 보인다. 빌드 단추는 막대에서 빠지고 툴바와 Build 메뉴에 남는다. 설치본에서 Alt+4로 연 Run이 막대에 붙고 창을 다시 불러와도 남았다. pom.xml이 있는 프로젝트에서 Maven 단추가 보이지 않는 결함이 있어 0.175.0에서 고친다. [바뀐 점과 남은 차이](desktop-01740-tool-window-bar.md)
 

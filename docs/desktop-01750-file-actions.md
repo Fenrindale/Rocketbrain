@@ -37,4 +37,17 @@ pom.xml이 프로젝트 폴더 맨 위에 있어도 Maven 단추가 보이지 �
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+2026-12-11에 CI 빌드(실행 48600794676, 커밋 3f8306e5)로 만든 0.175.0 설치 파일을 격리 폴더에 설치하고(제품 0.175.0, 확장 0.305.34), 숨은 창에서 CDP 키·마우스 입력으로 확인했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Java 프로젝트(pom.xml이 맨 위) 도구 창 막대 | 오른쪽에 Notifications, Database Explorer 아래 Maven이 보였다. 0.174.0의 결함이 고쳐졌다 |
+| Code > Reformat File… (App.java) | Reformat File: App.java 창. Only changes uncommitted to VCS, Selected text 비활성, Whole file 선택, Optimize imports만 켤 수 있고 나머지 Options 비활성, ?, Run, Cancel |
+| 세 줄을 고른 뒤 같은 메뉴 | Selected text가 골라진 채 열렸다. Escape로 닫혔다 |
+| Ctrl+Alt+Shift+L (observe.sql, DataGrip 모드) | Reformat File: observe.sql 창. Options는 Code cleanup, Do not keep line breaks. 첫 줄 공백을 늘린 뒤 Enter(Run)를 누르자 SQL 서식이 적용됐다 |
+| Ctrl+Alt+F12 (App.java) | 캐럿 아래 Show in Explorer 팝업. App.java, demo, java, main, src, menu-observe-java … Workspace, 드라이브 순서. 위아래·Home·End로 선택이 움직였고 Escape로 닫혀 편집기로 포커스가 돌아갔다. 파일 탐색기를 열지 않으려고 행은 누르지 않았다 |
+| F5, Ctrl+Shift+S (observe.sql) | Copy 창. Copy file <경로>, New name은 observe까지 선택, OK가 Cancel 앞. Escape로 닫혀 편집기로 돌아갔다 |
+| Files에서 observe.sql에 둔 뒤 F5 | 같은 Copy 창. Escape로 닫혀 Files로 돌아갔다 |
+| File > Save As… (DataGrip 모드) | 창이 열리지 않았다. 메뉴 막대가 누른 행의 클릭 이벤트를 명령 인자로 넘기고, Copy 명령이 그것을 고른 항목으로 읽었다. 0.176.0에서 고친다 |
+
+설치본에서 본 다른 차이: Java 엔진이 없는 새 프로필에서는 Java 파일에 서식 제공자가 없어 Ctrl+Alt+Shift+L이 반응하지 않는다(메뉴 행은 창을 연다). Show in Explorer의 드라이브 행과 Copy 창 경로의 드라이브 글자가 소문자(d:)로 보이고, Reformat File 창을 Escape로 닫으면 포커스가 편집기로 돌아가지 않는다. 0.176.0에서 함께 고친다.
