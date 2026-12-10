@@ -49,8 +49,28 @@ MySQL 8.4.13과 MariaDB 11.4.8을 각각 새 시험 디렉터리와 포트에서
 
 동일한 초안에서 로컬 MariaDB 11.4.8을 가동하고 Test Connection을 다시 눌렀다. 실패 표시가 초록 체크로 바뀌고 해당 위치 위에 Succeeded 팝업이 열렸다. MySQL 드라이버로 MariaDB에 연결한 이 사례에서는 감지된 DBMS, 대소문자 처리, JDBC 드라이버와 버전, Effective version, Ping, SSL 및 Copy가 표시됐다. General 하단에는 MariaDB 방언을 사용할 수 있다는 안내가 나타났다. 같은 성공 팝업에서 Copy를 실제로 눌렀다. 클립보드가 갱신됐고 DBMS, Case sensitivity, Driver, Effective version, Ping, SSL의 순서를 확인했다. 실패 보고서의 복사 결과 및 방언 전환의 후속 동작은 별도 비교 대상이다.
 
-## Windows 설치 후보
+## Windows 설치본
 
-커밋 `5805ea85`에서 만든 0.165.0 설치 파일은 266,367,846바이트다. SHA-256은 `f8aa6ce2b2cbd2edd0e9532464186243743742eb24041665f434033a8b3022a2`다. Windows x64의 별도 폴더에 설치해 내장 확장 0.305.24와 Code OSS CLI 1.143.1을 확인했다. 설치된 워크벤치와 확장 매니페스트의 해시가 빌드 기록과 일치했다. [Windows 소스 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101798984)
+커밋 `5805ea85`에서 만든 0.165.0 r4 설치 파일은 266,367,846바이트다. SHA-256은 `f8aa6ce2b2cbd2edd0e9532464186243743742eb24041665f434033a8b3022a2`다. Windows x64의 별도 폴더에 설치해 내장 확장 0.305.24와 Code OSS CLI 1.143.1을 확인했다. 설치된 워크벤치와 확장 매니페스트의 해시가 빌드 기록과 일치했다. [Windows 소스 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101798984)
 
-메뉴·Files·모달과 워크벤치 로컬 검사 491개가 통과했다. Windows PR 테스트는 4,283개가 통과했고 378개를 건너뛰었다. 0.164.0에서 발견한 탐색기 복원과 신뢰 창 입력 충돌, DDL에서 연 그리드의 편집·커밋은 이 설치본에서 다시 눌러 확인해야 한다. [Windows 테스트](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101805132)
+메뉴·Files·모달과 워크벤치 로컬 검사 491개가 통과했다. Windows PR 테스트는 4,283개가 통과했고 378개를 건너뛰었다. 0.164.0에서 발견한 탐색기 복원과 DDL에서 연 그리드의 편집·커밋은 이 설치본에서 다시 눌러 확인했다. [설치본 결과](desktop-01640-data-editor.md) · [Windows 테스트](https://github.com/Fenrindale/Rocketbrain/actions/runs/48101805132)
+
+### r4 설치본에서 누른 결과
+
+사용자 화면과 분리된 Windows 데스크톱에서 r4를 실행하고 DevTools 연결로 입력했다. MariaDB 11.4.8 앞에 둔 중계 포트를 끈 상태에서 데이터 소스의 Test Connection을 눌렀다. 창 크기는 원본과 같은 996×757이다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 실패 팝업 | 본체 316×166px, 위치 `x=274–589`, `y=504–669`. Test Connection 위쪽과 9px 떨어져 있다. 오류 표시는 `(432, 689)`에 생겼다. |
+| 내용 | Failed, Copy, Search Error, Troubleshooting. 다음 줄은 `DBMS: MariaDB (no ver.)`와 연필, 그 아래 `Connection refused: connect.`, 맨 아래 Specify Version. 원본에 있는 대소문자 처리 두 줄(plain, delimited)은 없다. |
+| 폼 유지 | 실패 전후와 재시도 뒤 General의 입력값이 같았다. |
+| Specify Version | 376×162px Database Version 창이 `(310, 298)`에 열렸다. 중심은 창 중앙과 1px 안이다. 입력에 포커스가 있고 빈 값에서 OK가 비활성이다. 값을 입력하면 OK가 활성화되고, Escape를 누르면 창이 닫히며 포커스가 Specify Version으로 돌아왔다. |
+| 서버를 켜고 재시도 | 오류 표시가 사라지고 왼쪽 아래에 `Verified rocketbrain_fixture · 11.4.8-MariaDB`가 표시됐다. 원본은 같은 자리에 초록 체크와 Succeeded 팝업을 띄우므로 이 부분은 아직 다르다. |
+
+Copy, Search Error, Troubleshooting은 사용자의 클립보드와 기본 브라우저를 쓰기 때문에 설치본에서 누르지 않았다.
+
+### 배포 설치 파일 r5
+
+r4에서 찾은 햄버거 메뉴 회귀와 신뢰 창 입력 오류를 커밋 `15a2d50e`에서 고쳤다. 이 커밋으로 만든 설치 파일은 266,367,825바이트이고 SHA-256은 `5785c5d3f5cc21eeac5f2bd8c82a3ae3c51450a9e7db79bd0e7eff7ef8cd7350`이다. 별도 폴더에 설치해 내장 확장 0.305.24, Code OSS CLI 1.143.1, 워크벤치와 확장 매니페스트 해시를 빌드 기록과 대조했다.
+
+r5에서는 Files를 숨겼다가 복원해도 햄버거가 유지됐고, 햄버거를 누르면 메뉴 행이 펼쳐졌다. 설정 가져오기 화면 위에 열린 Trust and Open Project 창에서 Don't Open을 누르면 가져오기 화면으로 돌아갔다. 다시 연 창에서 Trust Project를 누르면 프로젝트가 열렸다. 연결 팝업과 데이터 탭 코드는 r4와 같다. Windows PR 테스트는 4,283개가 통과했고 379개를 건너뛰었다. [Windows 소스 빌드](https://github.com/Fenrindale/Rocketbrain/actions/runs/48457238248) · [Windows 테스트](https://github.com/Fenrindale/Rocketbrain/actions/runs/48457244510)

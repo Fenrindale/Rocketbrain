@@ -1,8 +1,10 @@
 # 기능별 현재 상태
 
-**Desktop 0.165.0 후보.** Data Sources and Drivers에서 Test Connection을 설정 영역 하단으로 옮겼다. 연결이 실패하면 버튼 오른쪽의 표시 위에 오류 원인과 후속 동작이 열린다. MySQL 8.4.13과 MariaDB 11.4.8에서 암호 오류, 올바른 암호로 재시도, 서버 중지 후 접속 거부를 확인했다. 원본에서 Specify Version을 누르면 가운데에 Database Version 창이 열리고 빈 값에서는 OK가 비활성이다. 후보에 이 모달과 취소·포커스 복귀를 구현했다. 배포 후보의 실제 클릭, 실패 보고서 복사와 두 외부 링크의 원본 결과를 대조 중이다. [위치와 검증 범위](datagrip-connection-test-feedback.md)
+2026-12-10 **Desktop 0.165.0 개발 릴리즈.** Data Sources and Drivers의 Test Connection을 설정 영역 하단으로 옮겼다. 연결이 실패하면 버튼 위에 오류 원인과 후속 동작이 담긴 팝업이 열린다. Windows 설치본에서 서버를 끈 MariaDB 데이터 소스로 Test Connection을 눌렀다. 팝업 크기 316×166px과 버튼과의 간격 9px은 원본과 같았다. Specify Version을 누르면 가운데에 Database Version 창이 열린다. 서버를 켜고 다시 누르면 오류 표시가 사라지지만 원본의 Succeeded 팝업은 아직 없다. Copy·Search Error·Troubleshooting의 원본 결과도 대조하지 못했다. [위치와 검증 범위](datagrip-connection-test-feedback.md) · [0.165.0 릴리즈](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.165.0)
 
-같은 후보에서 Maven 가져오기용 JDK 설정이 Gradle·일반 Java 프로젝트의 언어 서버 시작을 막던 오류도 고쳤다. 엔진 JDK 25로 공개 Gradle 9.1.0 표본을 열어 프로젝트 JDK 21과 25에서 첫 정의 요청이 다른 모듈의 선언을 가리키는지 확인했다. 프로젝트 JDK 17은 소스 전용 모델에서 같은 선언 이동을 확인했다. Maven 프로젝트를 추가하거나 다시 가져올 때 설정에 오류가 있으면 실행 중인 Java 세션을 유지한다. [Java 프로젝트와 선언 이동 검증 범위](product-parity-baseline.md)
+Database 모드를 다시 열어도 왼쪽에 Database Explorer가 온다. 오른쪽 Files 헤더의 여섯 버튼은 원본과 같은 순서와 간격이다. 설치본에서 MySQL·MariaDB 콘솔의 Ctrl+클릭으로 DDL을 열고, 표 버튼과 F4로 연 데이터 탭에서 셀을 고쳐 커밋했다. 커밋한 데이터 탭을 닫았다가 같은 표를 다시 열면 셀이 편집되지 않는다. 0.163.0부터 있던 결함으로 다음 버전에서 고친다. [설치본 결과](desktop-01640-data-editor.md)
+
+같은 릴리즈에서 Maven 가져오기용 JDK 설정이 Gradle·일반 Java 프로젝트의 언어 서버 시작을 막던 오류도 고쳤다. 엔진 JDK 25로 공개 Gradle 9.1.0 표본을 열어 프로젝트 JDK 21과 25에서 첫 정의 요청이 다른 모듈의 선언을 가리키는지 확인했다. 프로젝트 JDK 17은 소스 전용 모델에서 같은 선언 이동을 확인했다. Maven 프로젝트를 추가하거나 다시 가져올 때 설정에 오류가 있으면 실행 중인 Java 세션을 유지한다. 설치본에서 선언 이동을 직접 누르는 검사는 남아 있다. [Java 프로젝트와 선언 이동 검증 범위](product-parity-baseline.md)
 
 **Desktop 0.164.0 후보.** Windows 설치본에서 오른쪽 Files를 숨겼다가 상단 폴더 버튼으로 복원했다. Database 모드 재시작 시 왼쪽에 일반 파일 탐색기가 표시되는 결함을 확인했다. MariaDB 콘솔의 Ctrl+클릭은 DDL로 이동했지만 정의 위의 표 버튼으로 연 데이터 탭은 오류와 함께 닫혔다. MySQL·MariaDB 단순 테이블의 DDL 표시와 도구 행의 버튼 간격을 원본 관찰에 맞췄다. Spring Boot 프로젝트의 생성 시각 때문에 저장이 거부되던 오류를 수정했고, 두 DB에서 커밋 전후 값을 확인했다. Windows 자동 검사는 4,269개가 통과했다. Explorer의 테이블 행 버튼으로는 두 행을 읽었다. DDL 경로의 편집·커밋과 재시작 배치를 새 설치본에서 재검사한다. 216행 중 구현 178, 부분 21, 미구현 6, 호스트 제공 11이다. [구현과 검증 범위](desktop-01640-data-editor.md) · [PR #69](https://github.com/Fenrindale/Rocketbrain/pull/69)
 
