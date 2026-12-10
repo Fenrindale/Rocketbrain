@@ -2311,6 +2311,57 @@ test('actual result Webview renders database values as text and routes history/c
     assert.ok(Math.round((await grid.locator('thead th').nth(1).boundingBox()).width) > fitted);
     assert.deepEqual(await grid.locator('td[data-result-column="0"]').evaluateAll(cells =>
       cells.filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.textContent)), []);
+    assert.equal(await page.evaluate(() => getSelection().toString()), '', 'a double-click on the border selects no header text');
+  });
+
+  await t.test('Change Display Type in a narrow, short panel keeps its row in view, and the view gives the focus back to the grid', async () => {
+    const size = page.viewportSize();
+    const id = host.begin('SELECT score, city FROM people', 'DB');
+    host.finish(id, { columns: ['score', 'city'], rows: [[30, 'Seoul'], [10, 'Busan']], rowCount: 2,
+      fields: [{ type: 8, characterSet: 63 }, { type: 253, characterSet: 45 }], durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    await page.setViewportSize({ width: 460, height: 320 });
+    try {
+      const grid = page.locator('#grid'), menu = page.getByRole('menu', { name: 'Column header actions' });
+      const submenu = page.getByRole('menu', { name: 'Change Display Type' });
+      const parent = menu.getByRole('menuitem', { name: /Change Display Type/ });
+      const inView = () => page.evaluate(() => {
+        const row = document.querySelector('#result-header-menu [aria-haspopup="menu"]').getBoundingClientRect();
+        const box = document.getElementById('result-header-menu').getBoundingClientRect();
+        return row.top >= box.top && row.bottom <= box.bottom;
+      });
+      await grid.locator('thead th').nth(1).click({ button: 'right' });
+      await parent.hover();
+      assert.equal(await submenu.isVisible(), true);
+      // Neither side has room for the submenu, so it keeps to the right and leaves the row's name visible.
+      const [label, sub] = await Promise.all([parent.locator('span').first().boundingBox(), submenu.boundingBox()]);
+      assert.ok(label.x + label.width <= sub.x, `the submenu at ${sub.x} covers the row name ending at ${label.x + label.width}`);
+      await submenu.getByRole('menuitemradio', { name: 'Timestamp (Seconds)' }).click();
+      assert.equal(await submenu.getByRole('menuitemradio', { checked: true }).textContent(), '✓Timestamp (Seconds)');
+      assert.equal(await inView(), true, 'the menu drawn again keeps the chosen row in view');
+      assert.equal(await grid.locator('td[data-result-column="0"]').first().textContent(), '1970-01-01 00:00:30.000');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      assert.equal(await menu.isVisible(), false);
+      // A dialog closed over a maximized tool window gives the view the focus with no element in it.
+      assert.equal(await page.evaluate(async () => {
+        document.activeElement.blur();
+        window.dispatchEvent(new Event('focus'));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        return document.activeElement.hasAttribute('data-result-cell');
+      }), true);
+      // Focus that went into a control of the view stays there.
+      assert.equal(await page.evaluate(async () => {
+        const button = document.getElementById('result-local-filter-toggle');
+        button.focus();
+        window.dispatchEvent(new Event('focus'));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        return document.activeElement === button;
+      }), true);
+    } finally {
+      await page.setViewportSize(size);
+    }
   });
 
   assert.deepEqual(pageErrors, []);

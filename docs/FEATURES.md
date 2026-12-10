@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-11 **Desktop 0.180.0 결과 표 하위 메뉴·포커스 수정 개발 릴리즈.** 0.179.0 설치본에서 찾은 결함을 고쳤다. 좁은 패널에서 Change Display Type 하위 메뉴가 행 이름을 가리지 않고, 표시 형식을 고른 뒤에도 메뉴가 부모 행을 보인다. 머리글 경계를 두 번 눌러도 글자가 선택되지 않는다. 결과 창이 포커스를 받았는데 안에 포커스 받은 요소가 없으면 마지막 표 셀로 간다. [바뀐 점과 남은 차이](desktop-01800-grid-popup-fixes.md)
+
 2026-12-11 **Desktop 0.179.0 결과 표 Change Display Type 개발 릴리즈.** 정수 열의 머리글 메뉴 맨 아래에 원본과 같은 Change Display Type 하위 메뉴(Number, Timestamp (Seconds), Timestamp (Milliseconds), Timestamp (Microseconds))를 넣었다. 고른 단위로 값을 UTC 날짜와 시간으로 보인다. 머리글 오른쪽 경계를 끌어 열 너비를 바꾸고, 두 번 누르면 값에 맞춘다. 0.178.0 설치본에서 찾은 결함(낮은 패널에서 메뉴가 잘림, 메뉴 행·ORDER BY 뒤 포커스, Database Output 최대화 상태에서 창을 닫은 뒤 포커스)을 고쳤다. 설치본에서 MySQL 쿼리 결과와 F4 표 편집기의 하위 메뉴, 마우스·키보드 선택, 타임스탬프 값, 경계 끌기와 맞춤, 포커스를 확인했다. 좁은 패널에서 하위 메뉴가 메뉴를 덮는 결함과 경계를 두 번 누르면 글자가 선택되는 결함은 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01790-display-type.md)
 
 2026-12-11 **Desktop 0.178.0 결과 표 열 머리글 메뉴 개발 릴리즈.** DataGrip 결과 표의 열 머리글 메뉴를 원본과 같은 행·순서·조건(Copy Column Name, Select Column, Pin, Hide, Manage Columns…, ORDER BY, Add to ORDER BY, Set Local Filter, Clear Sorting)으로 맞췄다. 쿼리 결과도 표 안에서 정렬하고, Alt+Shift+Up/Down, Ctrl+Alt+Shift+Backspace, Ctrl+W(Select Column)가 원본처럼 동작한다. 입력 칸이 둘 이상인 창에서 Enter가 OK를 누르고, 메뉴로 연 창을 닫으면 편집기로 돌아간다. 설치본에서 MySQL 쿼리 결과와 F4 표 편집기의 메뉴, 정렬 키, Select Column, Set Local Filter, Copy Class Enter를 확인했다. 패널이 낮으면 메뉴 아래쪽이 잘리는 결함과 메뉴·ORDER BY 뒤 포커스 결함은 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01780-grid-header-menu.md)

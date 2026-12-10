@@ -2763,6 +2763,7 @@
       saveColumnLayout(currentRecord, layout);
     });
     handle.onclick = event => event.stopPropagation();
+    handle.onmousedown = event => event.preventDefault();
     handle.oncontextmenu = event => event.stopPropagation();
     handle.onpointerdown = event => {
       if (event.button !== 0 || current()?.id !== record.id) return;
@@ -2958,21 +2959,26 @@
           // The original keeps both menus open with the check on the chosen row.
           item.onclick = () => {
             if (current()?.id !== record.id) return;
-            const at = [x, y];
+            const at = [x, y], scrolled = $('result-header-menu').scrollTop;
             updateResultLayout(layout => {
               layout.displayTypes = { ...layout.displayTypes, [index]: type };
               if (type === 'number') delete layout.displayTypes[index];
             });
             openHeaderMenu(record, index, ...at);
+            $('result-header-menu').scrollTop = scrolled;
             $('result-header-menu').querySelector('[aria-haspopup="menu"]')?.click();
           };
           submenu.append(item);
         }
         document.body.append(submenu);
         parent.setAttribute('aria-expanded', 'true');
-        const row = parent.getBoundingClientRect();
+        parent.scrollIntoView({ block: 'nearest' });
+        const row = parent.getBoundingClientRect(), width = submenu.offsetWidth;
         let left = row.right - 2;
-        if (left + submenu.offsetWidth > innerWidth - 4) left = Math.max(4, row.left - submenu.offsetWidth + 2);
+        if (left + width > innerWidth - 4) {
+          const before = row.left - width + 2;
+          left = before >= 4 ? before : Math.max(4, innerWidth - width - 4);
+        }
         submenu.style.left = left + 'px';
         submenu.style.top = Math.max(4, Math.min(row.top - 4, innerHeight - submenu.offsetHeight - 4)) + 'px';
         if (focus) (submenu.querySelector('[aria-checked="true"]') || submenu.firstElementChild).focus();
@@ -5499,6 +5505,12 @@
     const cell = event.target.closest('[data-result-cell]');
     if (cell && openCellMenu(cell, event.clientX, event.clientY)) event.preventDefault();
   });
+  window.addEventListener('focus', () => setTimeout(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (document.querySelector('dialog[open]') || !gridTabCell?.isConnected || !gridTabCell.getClientRects().length) return;
+    gridTabCell.focus({ preventScroll: true });
+  }));
   document.addEventListener('pointerdown', event => {
     if (!quickToolbar.hidden && !quickToolbar.contains(event.target) && event.target !== quickCell) {
       closeCellQuickToolbar();

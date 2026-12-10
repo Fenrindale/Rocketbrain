@@ -414,7 +414,8 @@ td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBo
 }
 .result-pinned-end { box-shadow: inset -2px 0 var(--vscode-focusBorder); }
 th.result-pinned { z-index: 3; }
-.result-column-resizer { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; touch-action: none; }
+.result-column-resizer { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; touch-action: none; user-select: none; }
+#grid thead th { user-select: none; }
 td.result-pinned, td.row-number { background-color: var(--vscode-sideBar-background); }
 th.row-number { z-index: 4; }
 .result-fields {
