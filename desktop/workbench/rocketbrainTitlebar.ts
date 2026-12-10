@@ -43,8 +43,8 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
-import type { ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
+import { arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
@@ -713,6 +713,7 @@ const toolWindowLocations = {
 	[Parts.AUXILIARYBAR_PART]: ViewContainerLocation.AuxiliaryBar,
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
+const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
 const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, javaRunContainer,
 	javaDebugContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
@@ -800,6 +801,7 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : [args])),
 });
+CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
 CommandsRegistry.registerCommand('rocketbrain.desktop.defaultLayout', accessor =>
 	accessor.get(ICommandService).executeCommand('rocketbrain.desktop.resetToolWindowLayout'));
 const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]): DesktopMenuItem[] =>
@@ -1381,7 +1383,6 @@ class RocketbrainWorkbench {
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
 	private readonly compactMainMenu: ReturnType<typeof installCompactMainMenu>;
-	private homeProblemsVisible = false;
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private readonly homeFileMenuContext: IContextKey<boolean>;
 	private navigationBarPlacement: NavigationBarPlacement = 'status';
@@ -1757,7 +1758,6 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
-		this.homeProblemsVisible = layoutStorage?.getItem('rocketbrain.workbench.homeProblemsVisible') === 'true';
 		try { this.homeRecentGroups = readHomeRecentGroups(layoutStorage?.getItem(homeRecentGroupsStorageKey)); }
 		catch { this.homeRecentGroups = []; }
 		try { this.homeRecentIcons = readHomeRecentIcons(layoutStorage?.getItem(homeRecentIconsStorageKey)); }
@@ -1987,7 +1987,10 @@ class RocketbrainWorkbench {
 			this.showToolbarContextMenu(event.clientX, event.clientY);
 		});
 		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
+		// IntelliJ IDEA keeps Notifications on the right tool window bar; DataGrip keeps it at the bottom.
+		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		this.javaSupplementaryActions = [
+			notificationsTool,
 			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
@@ -2001,7 +2004,7 @@ class RocketbrainWorkbench {
 		this.databaseSupplementaryActions = [
 			this.toolWindow('Services', 'server', 'rocketbrain.dbServices', Parts.PANEL_PART),
 			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
-			this.toolWindow('Notifications', 'bell', 'workbench.view.extension.rocketbrain-db-notifications', Parts.PANEL_PART, 'container'),
+			this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.PANEL_PART, 'container'),
 			infrastructure,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
@@ -2012,7 +2015,7 @@ class RocketbrainWorkbench {
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.filter(action => action === notificationsTool || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -2047,6 +2050,15 @@ class RocketbrainWorkbench {
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
 		this.disposables.add({ dispose: keepClearOfRightToolWindowBar(this.layout, this.javaRightTools) });
+		const statusPart = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
+		const statusMenu = (event: MouseEvent) => {
+			event.preventDefault(); event.stopImmediatePropagation();
+			this.closeToolWindowMenu?.();
+			this.closeToolWindowMenu = showRecordedMenu(this.root, { x: event.clientX, y: event.clientY }, 'Status bar',
+				this.statusBarMenuRows());
+		};
+		statusPart?.addEventListener('contextmenu', statusMenu, true);
+		this.disposables.add({ dispose: () => statusPart?.removeEventListener('contextmenu', statusMenu, true) });
 		this.root.append(this.homeRightTools);
 		this.titleBar?.append(header);
 		const homeTitleControls = this.group('Main toolbar menu', 'rb-home-title-controls');
@@ -8812,7 +8824,6 @@ class RocketbrainWorkbench {
 		this.root.classList.toggle('rb-home-visible', visible);
 		this.root.classList.toggle('rb-home-default-layout', visible &&
 			this.layoutPreferences.get('java') !== 'custom');
-		this.root.classList.toggle('rb-home-show-problems', this.homeProblemsVisible);
 		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
 		this.syncHomeRightToolRail();
 		this.updateHomeMenuHeader();
@@ -12414,56 +12425,45 @@ class RocketbrainWorkbench {
 	}
 
 	private statusBarWidgetMenuItems(): ReturnType<typeof nativeMenuItems> {
-		// The pinned Code OSS status bar exposes visibility, but not an entry enumeration.
-		// Read the same live model used by its native status bar context menu.
-		const part = this.statusbar.getPart(this.root) as unknown as {
-			viewModel?: { entries?: readonly { id: string; name: string }[] };
-		};
-		const entries = part.viewModel?.entries;
-		if (!Array.isArray(entries)) return [];
-		const handled = new Set<string>();
-		const items: ReturnType<typeof nativeMenuItems> = [];
-		for (const entry of entries) {
-			if (typeof entry.id !== 'string' || !entry.id || typeof entry.name !== 'string' ||
-				!entry.name.trim() || handled.has(entry.id)) continue;
-			handled.add(entry.id);
-			let widget = this.statusBarWidgetCommands.get(entry.id);
-			if (!widget) {
-				const sequence = ++this.statusBarWidgetCommandSequence;
-				const id = `rocketbrain.desktop.statusBarWidget.${sequence}`;
-				const contextKey = `rocketbrain.statusBarWidget.${sequence}`;
-				const homeProblems = entry.id === 'status.problems' || entry.id === 'status.problemsVisibility';
-				const effectiveVisible = () => this.statusbar.isEntryVisible(entry.id) &&
-					(!homeProblems || !this.root.classList.contains('rb-home-default-layout') || this.homeProblemsVisible);
-				const visible = this.context.createKey(contextKey, effectiveVisible());
-				const registration = CommandsRegistry.registerCommand(id, () => {
-				if (homeProblems && this.root.classList.contains('rb-home-default-layout')) {
-					this.homeProblemsVisible = !effectiveVisible();
-					if (this.homeProblemsVisible && !this.statusbar.isEntryVisible(entry.id)) {
-						this.statusbar.updateEntryVisibility(entry.id, true);
-					}
-					this.root.classList.toggle('rb-home-show-problems', this.homeProblemsVisible);
-					try { this.layoutStorage?.setItem('rocketbrain.workbench.homeProblemsVisible', String(this.homeProblemsVisible)); }
-					catch { /* Keep the Home choice for this window. */ }
-					visible.set(effectiveVisible());
-					return;
-				}
-					this.statusbar.updateEntryVisibility(entry.id, !this.statusbar.isEntryVisible(entry.id));
-					visible.set(this.statusbar.isEntryVisible(entry.id));
-				});
-				widget = { id, contextKey, visible, registration };
-				this.statusBarWidgetCommands.set(entry.id, widget);
-			} else {
-				widget.visible.set(this.statusbar.isEntryVisible(entry.id) &&
-					(!(entry.id === 'status.problems' || entry.id === 'status.problemsVisibility') ||
-						!this.root.classList.contains('rb-home-default-layout') || this.homeProblemsVisible));
-			}
-			items.push({ group: 'widgets', order: items.length, command: {
-				id: widget.id, title: entry.name,
-				toggled: ContextKeyExpr.equals(widget.contextKey, true),
-			} });
-		}
-		return items;
+		return statusBarWidgetRows(this.currentMode() === 'database' ? 'database' : 'java', false).flatMap((title, order) => {
+			if (title === '-') return [];
+			const widget = this.statusBarWidget(statusBarWidgetEntries[title]);
+			return [{ group: order ? 'widgets' : 'text', order, command: widget
+				? { id: widget.id, title, toggled: ContextKeyExpr.equals(widget.contextKey, true) }
+				: { id: 'rocketbrain.desktop.statusBarWidget.none', title, precondition: ContextKeyExpr.false() } }];
+		});
+	}
+
+	// The toggle command of a status bar entry. Code OSS keeps the choice by entry id, also while the entry is away.
+	private statusBarWidget(entry: string | undefined) {
+		if (!entry) return undefined;
+		let widget = this.statusBarWidgetCommands.get(entry);
+		if (!widget) {
+			const sequence = ++this.statusBarWidgetCommandSequence;
+			const id = `rocketbrain.desktop.statusBarWidget.${sequence}`, contextKey = `rocketbrain.statusBarWidget.${sequence}`;
+			const visible = this.context.createKey(contextKey, this.statusbar.isEntryVisible(entry));
+			const registration = CommandsRegistry.registerCommand(id, () =>
+				this.statusbar.updateEntryVisibility(entry, !this.statusbar.isEntryVisible(entry)));
+			widget = { id, contextKey, visible, registration };
+			this.statusBarWidgetCommands.set(entry, widget);
+		} else widget.visible.set(this.statusbar.isEntryVisible(entry));
+		return widget;
+	}
+
+	// The status bar's own menu, as recorded in the originals: Status Text, the Navigation Bar placement and the widgets.
+	private statusBarMenuRows(): RecordedMenuEntry[] {
+		const placement = (title: string, value: NavigationBarPlacement): RecordedMenuEntry => ({ title,
+			checked: this.navigationBarPlacement === value,
+			run: () => void this.commands.executeCommand(`rocketbrain.desktop.navigationBar.${value}`) });
+		const rows: RecordedMenuEntry[] = statusBarWidgetRows(this.currentMode() === 'database' ? 'database' : 'java', true)
+			.map(title => {
+				const entry = statusBarWidgetEntries[title], checked = !!entry && this.statusbar.isEntryVisible(entry);
+				return { title, checked, run: entry ? () => this.statusbar.updateEntryVisibility(entry, !checked) : undefined };
+			});
+		rows.splice(1, 0, { title: 'Navigation Bar', rows: [placement('Top', 'top'), placement('In Status Bar', 'status'),
+			placement("Don't Show", 'hidden'), '-', { title: 'Show Members', checked: this.navigationBarShowMembers,
+				run: () => void this.commands.executeCommand('rocketbrain.desktop.navigationBar.toggleShowMembers') }] }, '-');
+		return rows;
 	}
 
 	private installTemporaryToolWindowBarReveal(window: Window): void {
@@ -13066,6 +13066,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(databaseContainer, database ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(filesContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(javaRunContainer, ViewContainerLocation.Panel);

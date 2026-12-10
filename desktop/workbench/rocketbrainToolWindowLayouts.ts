@@ -269,7 +269,7 @@ export function focusToolWindowMenu(menu: HTMLElement): void {
 }
 // The right tool window bar lies over the window's right edge. The part beside it, a tool window or the editor,
 // lays its content out up to the bar, as the originals keep both clear of their tool window bars.
-type LaidOutPart = { layout(width: number, height: number, top?: number, left?: number): void };
+type LaidOutPart = { layout(width: number, height: number, top?: number, left?: number): void; getContainer?(): HTMLElement | undefined };
 export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement): () => void {
 	const host = layout as { parts?: Map<string, LaidOutPart>; mainContainerDimension?: { width: number }; layout(): void };
 	const restore: (() => void)[] = [];
@@ -280,13 +280,113 @@ export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement)
 		part.layout = function (width, height, top, left) {
 			const edge = host.mainContainerDimension?.width ?? Infinity;
 			const covered = bar.hidden || left === undefined || left + width < edge - 1 ? 0 : bar.offsetWidth;
+			// The part element keeps the width the grid gives it, so its header, which fills the part, is padded clear too.
+			const container = part.getContainer?.();
+			if (container) container.style.paddingRight = covered ? covered + 'px' : '';
 			return original.call(this, Math.max(0, width - covered), height, top, left);
 		};
-		restore.push(() => { part.layout = original; });
+		restore.push(() => { part.layout = original; const container = part.getContainer?.(); if (container) container.style.paddingRight = ''; });
 	}
 	const Observer = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
 	const observer = restore.length && Observer ? new Observer(() => host.layout()) : undefined;
 	observer?.observe(bar, { attributes: true, attributeFilter: ['hidden'] });
 	return () => { observer?.disconnect(); for (const undo of restore) undo(); };
+}
+// Status bar widgets as IntelliJ IDEA and DataGrip 2026.3 list them: under View > Appearance > Status Bar Widgets,
+// and in the status bar's own menu, which leaves out the widgets only some editors show. Claude Usage comes from a
+// third-party plugin and is left out.
+export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean): string[] {
+	const menu = !popup, database = mode === 'database';
+	return ['Status Text', ...(menu ? ['-'] : []), 'File System Sync', ...(menu ? ['Aggregator', 'Grid Position'] : []),
+		'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
+		...(menu ? ['Editor Selection Mode'] : []), 'Indentation', 'MCP Server', ...(menu ? ['JSON Schema'] : []),
+		...(database ? ['Encoding'] : []), 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
+}
+// The status bar entry behind a widget row. Status Text shows Rocketbrain's own status messages. The other rows have
+// no widget in Rocketbrain and stay disabled.
+export const statusBarWidgetEntries: Record<string, string> = {
+	'Status Text': 'rocketbrain-local.rocketbrain', 'Line:Column Number': 'status.editor.selection',
+	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation',
+	'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', Notifications: 'status.notifications',
+};
+// A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
+// nothing to run is disabled. Returns the function that closes it.
+export interface RecordedMenuRow { title: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[] }
+export type RecordedMenuEntry = '-' | RecordedMenuRow;
+export function showRecordedMenu(root: HTMLElement, point: { x: number; y: number }, label: string,
+	entries: RecordedMenuEntry[]): () => void {
+	const document = root.ownerDocument, view = document.defaultView!;
+	const create = (tag: string, className: string, role?: string) => {
+		const element = document.createElement(tag);
+		element.className = className;
+		if (role) element.setAttribute('role', role);
+		return element;
+	};
+	const menu = create('div', 'rb-tool-window-context-menu', 'menu');
+	menu.setAttribute('aria-label', label);
+	const submenus: HTMLElement[] = [];
+	const showSubmenu = (submenu?: HTMLElement) => { for (const other of submenus) other.hidden = other !== submenu; };
+	const close = () => {
+		menu.remove();
+		document.removeEventListener('pointerdown', outside, true);
+		document.removeEventListener('keydown', keydown, true);
+	};
+	const outside = (event: Event) => { if (!menu.contains(event.target as Node)) close(); };
+	const keydown = (event: KeyboardEvent) => {
+		const active = document.activeElement as HTMLElement | null;
+		if (!active || !menu.contains(active)) return;
+		const container = active.closest<HTMLElement>('[role=menu]')!;
+		const items = toolWindowMenuItems(container).filter(item => item.closest('[role=menu]') === container);
+		const move = (step: number) => items[(items.indexOf(active) + step + items.length) % items.length]?.focus();
+		if (event.key === 'Escape') close();
+		else if (event.key === 'ArrowDown') move(1);
+		else if (event.key === 'ArrowUp') move(-1);
+		else if (event.key === 'ArrowRight' && active.getAttribute('aria-haspopup')) active.click();
+		else if (event.key === 'ArrowLeft' && container !== menu) {
+			showSubmenu(); (container.previousElementSibling as HTMLElement | null)?.focus();
+		} else return;
+		event.preventDefault(); event.stopPropagation();
+	};
+	const fill = (container: HTMLElement, list: RecordedMenuEntry[]) => {
+		for (const entry of list) {
+			if (entry === '-') {
+				container.append(create('hr', 'rb-tool-window-context-separator', 'separator'));
+				continue;
+			}
+			const item = create('button', 'rb-tool-window-context-item',
+				entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox') as HTMLButtonElement;
+			item.type = 'button'; item.textContent = entry.title;
+			if (entry.checked !== undefined) item.setAttribute('aria-checked', String(entry.checked));
+			if (entry.rows) {
+				const row = create('div', 'rb-tool-window-context-parent');
+				const submenu = create('div', 'rb-tool-window-context-submenu', 'menu');
+				submenu.hidden = true;
+				submenus.push(submenu);
+				fill(submenu, entry.rows);
+				item.setAttribute('aria-haspopup', 'menu');
+				const open = () => { showSubmenu(submenu); focusToolWindowMenu(submenu); };
+				item.addEventListener('click', open);
+				item.addEventListener('mouseenter', () => showSubmenu(submenu));
+				row.append(item, submenu);
+				container.append(row);
+				continue;
+			}
+			item.disabled = !entry.run;
+			if (container === menu) item.addEventListener('mouseenter', () => showSubmenu());
+			item.addEventListener('click', () => { close(); entry.run?.(); });
+			container.append(item);
+		}
+	};
+	fill(menu, entries);
+	root.append(menu);
+	// The status bar is at the bottom of the window, so the menu opens above the point when it does not fit below.
+	const height = menu.getBoundingClientRect?.().height ?? 0;
+	menu.style.left = `${Math.max(8, Math.min(point.x, view.innerWidth - 240))}px`;
+	menu.style.top = `${Math.max(8, point.y + height > view.innerHeight - 8 ? point.y - height : point.y)}px`;
+	menu.classList.toggle('rb-tool-window-context-flip', point.x + 420 > view.innerWidth);
+	document.addEventListener('pointerdown', outside, true);
+	document.addEventListener('keydown', keydown, true);
+	focusToolWindowMenu(menu);
+	return close;
 }
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

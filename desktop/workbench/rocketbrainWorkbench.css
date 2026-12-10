@@ -489,8 +489,18 @@
 	padding-inline-end: 66px;
 }
 
-.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problems"],
-.monaco-workbench.rb-workbench.rb-home-default-layout:not(.rb-home-show-problems) [id="status.problemsVisibility"] {
+/* Status bar widgets in the originals' order, left to right: Line:Column Number, Line Separator, File Encoding,
+   Indentation, Read-Only Attribute and, in DataGrip, Notifications. Code OSS lays the right side out in reverse. */
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.selection"] { order: -1; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.eol"] { order: -2; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.encoding"] { order: -3; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.indentation"] { order: -4; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.readOnlyAttribute"] { order: -5; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.notifications"] { order: -6; }
+
+/* Code OSS widgets the originals do not have. IntelliJ IDEA keeps Notifications on its right tool window bar. */
+.monaco-workbench.rb-workbench .part.statusbar :is([id="status.problems"], [id="status.problemsVisibility"], [id="status.editor.mode"]),
+.monaco-workbench.rb-workbench:not([data-rocketbrain-mode="database"]) .part.statusbar [id="status.notifications"] {
 	display: none !important;
 }
 

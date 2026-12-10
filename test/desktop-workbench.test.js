@@ -6030,14 +6030,9 @@ test('DataGrip managed table DDL shows its clickable object path at the bottom',
   }
 });
 
-test('View Appearance Status Bar Widgets toggles live native entries and reflects external changes', async () => {
-  const hiddenStatusbarEntries = new Set(['encoding']);
-  const statusbarEntries = [
-    { id: 'scm.branch', name: 'Git Branch' },
-    { id: 'encoding', name: 'File Encoding' },
-    { id: 'encoding', name: 'File Encoding' },
-  ];
-  const settings = { statusbarEntries, hiddenStatusbarEntries };
+test('View Appearance Status Bar Widgets lists the recorded widgets and toggles the entries behind them', async () => {
+  const hiddenStatusbarEntries = new Set(['status.editor.eol']);
+  const settings = { statusbarEntries: [], hiddenStatusbarEntries };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   const appearance = workbench.menuRegistry.getMenuItems('appearance');
   const statusBar = appearance.find(item => item.command?.title === 'Status Bar');
@@ -6045,68 +6040,84 @@ test('View Appearance Status Bar Widgets toggles live native entries and reflect
   assert.equal(widgets.submenu.id, 'RocketbrainStatusBarWidgetsMenu');
   assert.equal(widgets.order > statusBar.order, true);
   const submenu = () => workbench.menuRegistry.getMenuItems(widgets.submenu);
-  const initial = submenu();
-  assert.deepEqual(Array.from(initial, item => item.command.title), ['Git Branch', 'File Encoding']);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), true);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.2'), false);
-  assert.equal(initial[0].command.toggled.serialize(), 'rocketbrain.statusBarWidget.1 == true');
+  const item = title => submenu().find(entry => entry.command.title === title);
+  // IntelliJ IDEA 2026.3 lists these; Status Text sits apart above the widgets.
+  assert.deepEqual(submenu().map(entry => entry.command.title), ['Status Text', 'File System Sync', 'Aggregator',
+    'Grid Position', 'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
+    'Editor Selection Mode', 'Indentation', 'MCP Server', 'JSON Schema', 'Read-Only Attribute', 'Memory Indicator']);
+  assert.deepEqual([...new Set(submenu().map(entry => entry.group))], ['text', 'widgets']);
+  assert.equal(item('File System Sync').command.precondition.serialize(), 'false');
+  assert.equal(item('Memory Indicator').command.precondition.serialize(), 'false');
+  const line = item('Line:Column Number'), separator = item('Line Separator');
+  assert.equal(workbench.contextValue(line.command.toggled.serialize().split(' ')[0]), true);
+  assert.equal(workbench.contextValue(separator.command.toggled.serialize().split(' ')[0]), false);
 
-  await workbench.commands.executeCommand(initial[0].command.id);
-  assert.equal(hiddenStatusbarEntries.has('scm.branch'), true);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), false);
-  workbench.statusbarService.updateEntryVisibility('encoding', true);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.2'), true);
-  statusbarEntries.push({ id: 'editor.indent', name: 'Indentation' });
-  assert.deepEqual(Array.from(submenu(), item => item.command.title), ['Git Branch', 'File Encoding', 'Indentation']);
-  statusbarEntries.splice(1, 2);
-  assert.deepEqual(Array.from(submenu(), item => item.command.title), ['Git Branch', 'Indentation']);
+  await workbench.commands.executeCommand(line.command.id);
+  assert.equal(hiddenStatusbarEntries.has('status.editor.selection'), true);
+  assert.equal(workbench.contextValue(line.command.toggled.serialize().split(' ')[0]), false);
+  workbench.statusbarService.updateEntryVisibility('status.editor.eol', true);
+  assert.equal(workbench.contextValue(separator.command.toggled.serialize().split(' ')[0]), true);
+  await workbench.commands.executeCommand(item('Read-Only Attribute').command.id);
+  assert.equal(hiddenStatusbarEntries.has('rocketbrain-local.rocketbrain.readOnlyAttribute'), true);
 
-  const reopened = createWorkbench('intellij', false, 1, [], settings);
-  const restored = reopened.menuRegistry.getMenuItems(widgets.submenu);
-  assert.deepEqual(Array.from(restored, item => item.command.title), ['Git Branch', 'Indentation']);
-  assert.equal(reopened.contextValue('rocketbrain.statusBarWidget.1'), false);
+  // DataGrip 2026.3 adds Encoding and Notifications.
   const database = createWorkbench('datagrip', false, 1, [], settings);
   const databaseWidgets = database.menuRegistry.getMenuItems('appearance')
-    .find(item => item.title === 'Status Bar Widgets');
-  assert.deepEqual(Array.from(database.menuRegistry.getMenuItems(databaseWidgets.submenu),
-    item => item.command.title), ['Git Branch', 'Indentation']);
+    .find(entry => entry.title === 'Status Bar Widgets');
+  const titles = database.menuRegistry.getMenuItems(databaseWidgets.submenu).map(entry => entry.command.title);
+  assert.deepEqual(titles.slice(-6), ['MCP Server', 'JSON Schema', 'Encoding', 'Read-Only Attribute', 'Notifications',
+    'Memory Indicator']);
 });
 
-test('empty Java Home hides default Problems counts until View explicitly enables them', async () => {
-  const profileStorage = new Map();
-  const statusbarEntries = [{ id: 'status.problems', name: 'Problems' }];
-  const settings = { profileStorage, statusbarEntries, hiddenStatusbarEntries: new Set() };
-  const workbench = createWorkbench('intellij', false, 0, [], settings);
-  const widgets = workbench.menuRegistry.getMenuItems('appearance')
-    .find(item => item.title === 'Status Bar Widgets');
-  const problemItem = () => workbench.menuRegistry.getMenuItems(widgets.submenu)
-    .find(item => item.command?.title === 'Problems');
-  assert.ok(problemItem());
-  assert.equal(workbench.root.classList.contains('rb-home-default-layout'), true);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), false);
-  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true,
-    'Home presentation does not mutate the native visibility preference');
+test('the status bar opens the recorded menu with the Navigation Bar placement and the widgets', async () => {
+  const hiddenStatusbarEntries = new Set(['status.editor.eol']);
+  const settings = { statusbarEntries: [], hiddenStatusbarEntries };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  await flush();
+  const label = row => (row.tag === 'hr' ? '-' : (row.children[0] ?? row).textContent);
+  const open = target => {
+    let prevented = false;
+    target.part('workbench.parts.statusbar').listeners.get('contextmenu')({ clientX: 900, clientY: 820,
+      preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
+    assert.equal(prevented, true, 'the Code OSS status bar menu does not open');
+    return target.root.children.find(child => child.attributes?.get('aria-label') === 'Status bar');
+  };
+  let menu = open(workbench);
+  const row = text => menu.children.find(entry => label(entry) === text);
+  assert.deepEqual(menu.children.map(label), ['Status Text', 'Navigation Bar', '-', 'File System Sync',
+    'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode', 'Indentation',
+    'MCP Server', 'Read-Only Attribute', 'Memory Indicator']);
+  assert.equal(row('Line:Column Number').attributes.get('aria-checked'), 'true');
+  assert.equal(row('Line Separator').attributes.get('aria-checked'), 'false');
+  assert.equal(row('MCP Server').disabled, true);
+  const placement = row('Navigation Bar').children[1];
+  assert.deepEqual(placement.children.map(label), ['Top', 'In Status Bar', "Don't Show", '-', 'Show Members']);
+  assert.equal(placement.children[1].attributes.get('aria-checked'), 'true');
 
-  await workbench.commands.executeCommand(problemItem().command.id);
-  assert.equal(workbench.root.classList.contains('rb-home-show-problems'), true);
-  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), true);
-  assert.equal(profileStorage.get('rocketbrain.workbench.homeProblemsVisible'), 'true');
-  workbench.updateContext('workspaceFolderCount', 1);
-  assert.equal(workbench.root.classList.contains('rb-home-default-layout'), false);
-  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true,
-    'Home View selection leaves the project Problems preference intact');
+  row('Line Separator').click();
+  assert.equal(hiddenStatusbarEntries.has('status.editor.eol'), false);
+  assert.equal(workbench.root.children.includes(menu), false);
+  menu = open(workbench);
+  row('Navigation Bar').children[1].children[0].click();
+  await flush();
+  assert.equal(workbench.contextValue('rocketbrain.navigationBarPlacement'), 'top');
 
-  workbench.updateContext('workspaceFolderCount', 0);
-  problemItem();
-  await workbench.commands.executeCommand(problemItem().command.id);
-  assert.equal(workbench.root.classList.contains('rb-home-show-problems'), false);
-  assert.equal(workbench.statusbarService.isEntryVisible('status.problems'), true);
-  assert.equal(profileStorage.get('rocketbrain.workbench.homeProblemsVisible'), 'false');
-  const reopened = createWorkbench('intellij', false, 0, [], settings);
-  assert.equal(reopened.root.classList.contains('rb-home-show-problems'), false);
-  const database = createWorkbench('datagrip', false, 0, [], settings);
-  assert.equal(database.root.classList.contains('rb-home-default-layout'), false);
-  assert.equal(database.statusbarService.isEntryVisible('status.problems'), true);
+  const database = createWorkbench('datagrip', false, 1, [], settings);
+  await flush();
+  menu = open(database);
+  assert.deepEqual(menu.children.map(label).slice(-5), ['MCP Server', 'Encoding', 'Read-Only Attribute', 'Notifications',
+    'Memory Indicator']);
+});
+
+test('IntelliJ IDEA mode keeps the Notifications tool window on the right tool window bar', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const notifications = workbench.javaRightTools.children[0];
+  assert.equal(notifications.attributes.get('aria-label'), 'Notifications');
+  notifications.click();
+  await flush();
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-db-notifications'), 2,
+    'the Notifications tool window opens on the right, as in IntelliJ IDEA');
 });
 
 test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, folder, file and active symbol', async () => {
@@ -6761,7 +6772,7 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Database Explorer', 'Maven', 'Gradle']);
+    ['Notifications', 'Database Explorer', 'Maven', 'Gradle']);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();
@@ -16609,7 +16620,7 @@ test('the side rail connects each tool button directly to its native view or com
 
   await click('More Tools');
   assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Database Explorer', 'Maven', 'Gradle', 'Infrastructure']]);
+    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Notifications', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Database Explorer', 'Maven', 'Gradle', 'Infrastructure']]);
   assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);
@@ -17007,7 +17018,11 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
 
 test('the editor and right tool windows lay out up to the right tool window bar', async () => {
   const calls = [];
-  const part = id => ({ layout(width, height, top, left) { calls.push([id, width, height, top, left]); } });
+  const containers = new Map();
+  const part = id => {
+    containers.set(id, { style: { paddingRight: '' } });
+    return { layout(width, height, top, left) { calls.push([id, width, height, top, left]); }, getContainer: () => containers.get(id) };
+  };
   const parts = new Map(['editor', 'auxiliarybar', 'panel'].map(id => ['workbench.parts.' + id, part(id)]));
   const workbench = createWorkbench('intellij', false, 1, [], { layout: { parts, mainContainerDimension: { width: 1400 } } });
   await flush();
@@ -17017,13 +17032,18 @@ test('the editor and right tool windows lay out up to the right tool window bar'
   // The right tool window ends at the window edge, under the bar; the editor beside it does not.
   parts.get('workbench.parts.auxiliarybar').layout(292, 776, 0, 1108);
   parts.get('workbench.parts.editor').layout(608, 480, 0, 492);
+  // The part element keeps the grid's width, so its header is padded clear of the bar too.
+  assert.equal(containers.get('auxiliarybar').style.paddingRight, '42px');
+  assert.equal(containers.get('editor').style.paddingRight, '');
   // With the right tool window closed the editor reaches the edge; with the bar hidden it keeps its width.
   parts.get('workbench.parts.editor').layout(908, 480, 0, 492);
   bar.hidden = true;
   parts.get('workbench.parts.editor').layout(908, 480, 0, 492);
   assert.deepEqual(calls, [['auxiliarybar', 250, 776, 0, 1108], ['editor', 608, 480, 0, 492],
     ['editor', 866, 480, 0, 492], ['editor', 908, 480, 0, 492]]);
+  assert.equal(containers.get('editor').style.paddingRight, '');
   workbench.dispose();
+  assert.equal(containers.get('auxiliarybar').style.paddingRight, '');
   parts.get('workbench.parts.auxiliarybar').layout(292, 776, 0, 1108);
   assert.deepEqual(calls.at(-1), ['auxiliarybar', 292, 776, 0, 1108]);
 });
