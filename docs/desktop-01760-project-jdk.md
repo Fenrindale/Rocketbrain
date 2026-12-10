@@ -23,7 +23,7 @@
 | Add JDK from disk… | 없음 | "Select Home Directory for JDK" 폴더 고르기 창. 고른 폴더가 JDK가 아니면 오류를 알린다 |
 | Download JDK… | 없음 | Version, Vendor, Location이 있는 Download JDK 창. Download를 누르면 관리형 JDK와 Java 언어 엔진을 설치한다 |
 | JDK는 있고 언어 엔진이 없을 때 | Java Setup 탭이 저절로 열림 | 같은 자리에 "Java language engine is not installed" 배너와 Install 링크 |
-| 메뉴 막대 행 | 누른 행의 클릭·키 이벤트가 명령의 첫 인자로 넘어감 | 이벤트는 넘기지 않는다. DataGrip File > Save As…가 Copy 창을 연다 |
+| 메뉴 막대 행 | 누른 행의 클릭·키 이벤트가 명령의 첫 인자로 넘어감 | 이벤트는 넘기지 않는다 |
 | Show in Explorer 드라이브 행, Copy 창 경로 | 드라이브 글자 소문자(d:) | 원본처럼 대문자(D:) |
 | Reformat File 창 Cancel·Escape | 포커스가 편집기로 돌아가지 않음 | Run과 같이 편집기로 돌아간다 |
 
@@ -37,3 +37,26 @@ Java Setup 탭은 명령 팔레트의 Java Setup과 Java 엔진 설치 명령으
 - Download JDK 창의 Version과 Vendor는 바꿀 수 없다. Rocketbrain은 Eclipse Temurin 25를 관리 폴더에 설치하고, Location도 그 폴더로 고정이다. 내려받을 크기 줄은 없다.
 - 원본에는 언어 엔진이 따로 없으므로 "Java language engine is not installed" 배너는 원본에 없는 상태다. 같은 자리, 같은 모양으로 Install 링크 하나만 둔다.
 - 원본 배너 높이는 37픽셀, Rocketbrain은 32픽셀이다.
+
+## 설치본 결과
+
+2026-12-11에 CI 빌드(실행 48619058306, 커밋 5587ee02)로 만든 0.176.0 설치 파일을 격리 폴더에 설치하고(제품 0.176.0, 확장 0.305.35), 숨은 창에서 CDP 키·마우스 입력과 숨은 데스크톱의 창 단추 누르기로 확인했다. 이 PC에는 JDK 25 이상이 없다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 새 프로필로 Java 표본 열기 | Java Setup 탭이 열리지 않았다 |
+| App.java 열기 | 탭과 이동 경로 줄 아래, 1번 줄 위에 "Project JDK is not defined" 배너, 오른쪽 끝에 Setup SDK. 편집기는 배너 높이(32픽셀)만큼 아래에서 시작했다 |
+| Setup SDK | 배너 바로 아래 팝업. Download JDK…(선택됨), Add JDK from disk…. 찾은 JDK 25 이상이 없어 JDK 행은 없다 |
+| Download JDK… | Download JDK 창. Version 25, Vendor Eclipse Temurin(바꿀 수 없음), Location과 찾아보기 단추, Download, Cancel. Escape로 닫혔다 |
+| Add JDK from disk… | 운영체제의 "Select Home Directory for JDK" 폴더 창이 열렸다. 취소를 누르자 아무것도 바뀌지 않았다 |
+| Download JDK… → Download | Temurin 25와 Java 언어 엔진을 이 프로필에 설치하고 JDK와 엔진 경로를 저장했다. 설치 중에는 배너가 숨었고, 끝난 뒤 배너가 사라지고 엔진이 시작됐다 |
+| Code > Reformat File… → Escape | 포커스가 편집기로 돌아갔다 |
+| Ctrl+Alt+F12 | 드라이브 행이 D:로 보였다 |
+| DataGrip File > Save As… | Copy 창이 아니라 Code OSS의 Save As 창이 열렸다(취소함). 아래 결함 |
+
+설치본에서 찾은 결함:
+
+- DataGrip File > Save As…: 메뉴 막대가 행을 만들 때 같은 제목의 Code OSS 행(workbench.action.files.saveAs)을 기록된 명령보다 먼저 골랐다. 0.175.0 때 원인으로 본 클릭 이벤트 인자는 이 행의 원인이 아니었다. 0.177.0에서 기록된 Rocketbrain 명령이 앞서게 고친다. Ctrl+Shift+S는 Copy 창을 연다.
+- Download JDK 창의 Location 드라이브 글자가 소문자(d:)로 보인다.
+- Setup SDK 팝업이나 Download JDK 창을 Escape로 닫으면 포커스가 편집기로 돌아가지 않는다.
+- Git for Windows의 tar가 PATH에서 Windows tar보다 앞에 있으면 엔진 설치가 압축 풀기에서 실패한다("tar -tf d:\…"). Windows 기본 PATH에서는 설치됐다. 0.177.0에서 Windows의 tar.exe를 직접 쓰게 고친다.
