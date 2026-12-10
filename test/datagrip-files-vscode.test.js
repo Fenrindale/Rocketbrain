@@ -177,6 +177,20 @@ test('DataGrip Copy dialog copies a named file to a chosen directory and opens i
   } finally { await ui.dispose(); }
 });
 
+test('Files Open in Right Split opens the clicked file beside the active editor', async () => {
+  const ui = await host();
+  try {
+    await fs.writeFile(path.join(ui.project, 'source.sql'), 'SELECT 42;\n');
+    const [root] = await ui.api.provider.getChildren();
+    const [source] = await ui.api.provider.getChildren(root);
+    await ui.handlers.get(commands.openInRightSplit)(source);
+    assert.equal(ui.calls.shown.at(-1), source.resourceUri.toString());
+    assert.deepEqual(ui.calls.shownOptions.at(-1), { viewColumn: 2, preview: false });
+    await ui.handlers.get(commands.openInRightSplit)(root);
+    assert.match(ui.calls.errors.at(-1), /Choose a file in Files/);
+  } finally { await ui.dispose(); }
+});
+
 test('DataGrip editor title Copy accepts the clicked URI even when another editor is active', async () => {
   const ui = await host({ onCommand(id, request) {
     if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {

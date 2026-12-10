@@ -687,7 +687,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       getContextKeyValue: key => contextValues.get(key),
       onDidChangeContext(fn) { contextListener = fn; },
       createKey(key, defaultValue) {
+        const changed = contextValues.get(key) !== defaultValue;
         contextValues.set(key, defaultValue);
+        // Code OSS reports a new key's value at once; listeners such as trees may read menus right then.
+        if (changed) settings.onContextKeyCreated?.(key);
         return {
           set(value) { contextValues.set(key, value); contextListener?.({ affectsSome: keys => keys.has(key) }); },
           reset() { this.set(defaultValue); },

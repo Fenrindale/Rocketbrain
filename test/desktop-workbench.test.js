@@ -3915,6 +3915,20 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
   assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
 });
 
+test('A tree reading its menus while the recorded menus build does not rebuild them again', () => {
+  // A status bar widget row creates a context key while the menus build; Code OSS trees read their item menus
+  // on every context change.
+  let registry, reads = 0;
+  const settings = { statusbarEntries: [{ id: 'scm.branch', name: 'Git Branch' }],
+    onContextKeyCreated: () => { if (registry && ++reads < 50) registry.getMenuItems('view-item-context'); } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  registry = workbench.menuRegistry;
+  workbench.button('Database Mode').click();
+  assert.ok(registry.getMenuItems('view-item-context'));
+  assert.ok(registry.getMenuItems('editor-context').some(item => item.command?.title === 'Paste'));
+  assert.ok(reads < 50, 'the nested read used the menus as they were instead of building them again');
+});
+
 test('File Open… runs Rocketbrain project opening, not the macOS-only Code OSS row', () => {
   for (const [mode, id] of [['intellij', 'rocketbrain.java.openProject'], ['datagrip', 'rocketbrain.db.project.open']]) {
     const workbench = createWorkbench(mode, false, 1);
@@ -3978,16 +3992,24 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
     command: { id: 'rocketbrain.db.explorer.newTable', title: 'New Table' },
     when: expr.deserialize('view == rocketbrain.databases && viewItem == rocketbrain.schema') });
 
+  // A Code OSS row that its own condition hides here.
+  registry.appendMenuItem('editor-title-context', { group: '5_split', order: 2,
+    command: { id: 'workbench.action.splitEditorDown', title: 'Split Down' }, when: expr.deserialize('isMac') });
   const editor = shown('editor-context');
   assert.deepEqual(editor.slice(0, 4).map(title), ['Show Context Actions', 'Paste', 'Copy / Paste Special', 'Add to Agent Context'],
     'without selected text the IntelliJ IDEA editor menu shows Paste but not Cut or Copy');
-  assert.deepEqual(shown('editor-context', { editorHasSelection: true }).slice(1, 4).map(title), ['Cut', 'Copy', 'Paste']);
+  const selected = shown('editor-context', { editorHasSelection: true });
+  assert.deepEqual(selected.slice(1, 4).map(title), ['Cut', 'Copy', 'Paste']);
+  // IntelliJ IDEA 2026.3 with a word selected adds Find in Files and Search with Google and drops Analyze.
+  assert.ok(row(selected, 'Find in Files') && row(selected, 'Search with Google') && !row(selected, 'Analyze'));
+  assert.ok(row(editor, 'Analyze') && !row(editor, 'Find in Files') && !row(editor, 'Search with Google'));
   assert.equal(row(editor, 'Paste').command.id, 'editor.action.clipboardPasteAction');
   assert.ok(disabled(row(editor, 'Add to Agent Context')), 'a recorded row without an action stays visible and disabled');
   assert.ok(row(editor, 'Refactor').submenu, 'Refactor is a submenu as in the original');
   assert.equal(row(editor, 'Rename…').command.id, 'editor.action.rename');
   const tab = shown('editor-title-context');
   assert.deepEqual(tab.slice(0, 3).map(title), ['Close', 'Close Other Tabs', 'Close All Tabs']);
+  assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');
   assert.equal(row(tab, 'Close Other Tabs').command.id, 'workbench.action.closeOtherEditors');
   assert.equal(row(tab, 'Pin Tab').command.id, 'workbench.action.pinEditor');
 

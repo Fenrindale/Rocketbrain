@@ -39,6 +39,7 @@ const commands = {
   newDirectory: 'rocketbrain.db.files.newDirectory',
   renameConsole: 'rocketbrain.db.files.renameConsole',
   copyItem: 'rocketbrain.db.files.copyItem',
+  openInRightSplit: 'rocketbrain.db.files.openInRightSplit',
   duplicateConsole: 'rocketbrain.db.files.duplicateConsole',
   moveConsole: 'rocketbrain.db.files.moveConsole',
   deleteConsole: 'rocketbrain.db.files.deleteConsole'
@@ -497,6 +498,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
     }
     return choices;
   }
+  // Open a Files item beside the active editor, as DataGrip's Open in Right Split does.
+  async function openInRightSplit(target) {
+    trusted();
+    const item = target?.resourceUri ? target : selected();
+    if (!item?.resourceUri || item.kind === 'directory') throw Error('Choose a file in Files.');
+    const document = await vscode.workspace.openTextDocument(item.resourceUri);
+    return vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+  }
   async function copyItem(target) {
     trusted();
     if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
@@ -772,7 +781,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
-    copyItem,
+    copyItem, openInRightSplit,
     duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try {

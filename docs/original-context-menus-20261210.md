@@ -61,6 +61,44 @@ IDEA 폴더 메뉴에는 파일 메뉴의 Override File Type, Open in Right Spli
 
 DataGrip 데이터 소스 메뉴는 Properties(Ctrl+Alt+Shift+S)로 시작한다. 그 아래로 New, Copy/Paste, Refresh, Deactivate, Rename…, Move, Set Color, Quick Documentation, Compare Schema Structure, Navigation, Introspection Level, Tools, Import/Export, Diagrams, DDL Mapping, Diagnostics, Remove Data Source…가 있다.
 
+## 글자를 선택한 편집기
+
+같은 날 두 원본에서 편집기 본문 메뉴를 한 번 더 기록했다. 같은 자리의 단어를 두 번 눌러 선택한 뒤 오른쪽 클릭했다. 다른 조건은 위와 같다.
+
+두 제품 모두 다음이 달라진다.
+
+- Paste 앞에 Cut(Ctrl+X)과 Copy(Ctrl+C)가 나온다.
+- Find Usages 앞에 Find in Files(Ctrl+Shift+F)가 나온다.
+- Folding 다음 묶음 뒤에 Search with Google이 따로 한 묶음으로 나온다.
+- Copy / Paste Special에 Copy as Plain Text가 더해진다.
+- Open In에서 Explorer와 Terminal이 빠진다.
+
+IDEA는 Analyze 하위 메뉴가 빠진다. DataGrip은 Reformat Code 뒤에 Edit as Table...이 한 묶음으로 나오고, Execute 다음에 Execute Selection as Single Statement가 더해진다.
+
+| 자리 | IDEA 첫 단계 | DataGrip 첫 단계 |
+| --- | --- | --- |
+| 선택 없음 | 16 | 23 |
+| 단어 선택 | 19 | 29 |
+
+## 두 번째 단위: 거터, 탭 바, 도구 창
+
+같은 날 같은 조건으로 다섯 자리를 더 기록했다.
+
+| 자리 | 누른 곳 | IDEA 첫 단계 / 전체 | DataGrip 첫 단계 / 전체 |
+| --- | --- | --- | --- |
+| 편집기 거터 | 앞 기록과 같은 줄의 줄 번호 | 6 / 14 | 6 / 14 |
+| 탭 바 빈 곳 | 마지막 탭 오른쪽 빈 곳 | 메뉴 없음 | 메뉴 없음 |
+| 도구 창 단추 | IDEA는 왼쪽 막대의 Project, DataGrip은 위쪽 도구 막대의 Database Explorer | 3 / 9 | 2 / 8 |
+| 도구 창 머리글 | 도구 창 제목 | 17 / 53 | 7 / 23 |
+| 머리글의 Options 단추 | 왼쪽 클릭 | 11 / 47 | 8 / 24 |
+
+- 거터 메뉴는 두 제품이 같다. Add Bookmark(F11), Add Mnemonic Bookmark…(Ctrl+F11) / Soft-Wrap, Configure Soft Wraps… / Appearance / Configure Gutter Icons… 순서다. Appearance에는 Show Line Numbers, Breakpoints Over Line Numbers, Show Indent Guides, Show Sticky Lines, Breadcrumbs가 있다.
+- 탭 바의 빈 곳을 오른쪽 클릭하면 두 제품 모두 아무 메뉴도 뜨지 않는다.
+- IDEA의 도구 창 단추 메뉴는 Hide / Move to / Show Tool Window Names다. DataGrip 2026.3은 도구 창 단추를 창 위쪽 도구 막대에 두고, 메뉴는 Unpin / Move to다.
+- IDEA Project 창 머리글 메뉴는 Close All Tabs, Close Other Tabs / Select Next Tab(Alt+Right), Select Previous Tab(Alt+Left), Show List of Views(Alt+Down) 뒤에 Options 단추 메뉴가 이어지고, Hide(Shift+Escape)가 더해진다. Options 단추 메뉴는 Behavior, Appearance, Sort By, Edit Scopes… / Speed Search(Ctrl+F) / Group Tabs, View Mode, Move to, Resize / Remove from Sidebar / Help다.
+- DataGrip Database Explorer 머리글 메뉴는 Speed Search(Ctrl+F) / View Mode, Move to, Resize / Remove from Sidebar / Hide(Shift+Escape) / Help다. Options 단추 메뉴는 앞에 Autoscroll from Editor / Show Query Console Toolbar가 있고 Hide가 없다.
+- View Mode는 Dock Pinned, Dock Unpinned, Undock, Float, Window, Move to는 Left Top, Left Bottom, Bottom Left, Bottom Right, Right Bottom, Right Top이다. 지금 자리인 Left Top은 비활성이다. Resize는 Stretch to Left/Right/Top/Bottom과 Maximize Tool Window(Ctrl+Shift+')다.
+
 ## Rocketbrain 0.165.0과 비교
 
 항목 이름으로만 비교했다. 끝의 "…"와 "..."는 같은 것으로 봤다. 이름이 같다고 동작이 같다는 뜻은 아니다.
