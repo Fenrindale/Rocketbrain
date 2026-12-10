@@ -136,8 +136,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (key === 'view') return [...nativeMenus, ...nativeViewMenus,
         { submenu: 'appearance', title: 'Appearance' }, ...registered];
       if (key === 'appearance') return registered;
+      // Code OSS registers its macOS Open row before Rocketbrain's.
       if (key === 'file') return [...nativeMenus,
-        { command: { id: 'workbench.action.files.newUntitledFile' } }, ...registered];
+        { command: { id: 'workbench.action.files.newUntitledFile' } },
+        { group: '2_open', command: { id: 'workbench.action.files.openFileFolder', title: { value: 'Open...', original: 'Open...' } },
+          when: contextKeyExpr.equals('isMacNative', true) }, ...registered];
       if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' },
         { submenu: { id: 'MenubarSelectionMenu' }, title: 'Selection' },
         { submenu: { id: 'MenubarTerminalMenu' }, title: 'Terminal' }, ...registered];
@@ -438,21 +441,47 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const fileIdentifier = () => {};
   const nativeHostIdentifier = () => {};
   const editorIdentifier = () => {};
+  // Every expression can be negated, as in Code OSS.
+  const negatable = expr => Object.assign(expr, { negate: () => negatable({ serialize: () => `!(${expr.serialize()})`,
+    evaluate: context => !expr.evaluate(context) }) });
+  const contextKeyExpr = {
+    false() { return negatable({ serialize: () => 'false', evaluate: () => false }); },
+    equals(key, value) { return negatable({ key, value, serialize: () => `${key} == ${value}`,
+      evaluate: context => context.getValue(key) === value }); },
+    notEquals(key, value) { return negatable({ key, value, serialize: () => `${key} != ${value}`,
+      evaluate: context => context.getValue(key) !== value }); },
+    greater(key, value) { return negatable({ key, value, serialize: () => `${key} > ${value}`,
+      evaluate: context => Number(context.getValue(key)) > value }); },
+    and(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions,
+      serialize: () => expressions.map(expr => expr.serialize()).join(' && '),
+      evaluate: context => expressions.every(expr => expr.evaluate(context)) }); },
+    or(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions,
+      serialize: () => expressions.map(expr => expr.serialize()).join(' || '),
+      evaluate: context => expressions.some(expr => expr.evaluate(context)) }); },
+    // The subset of the Code OSS syntax the menus use: ==, !=, =~ /re/, !, &&, || and parentheses.
+    deserialize(text) {
+      const tokens = text.match(/\/(?:\\.|[^/])+\/[a-z]*|&&|\|\||==|!=|=~|[()!]|[^\s()!&|=]+/g) ?? [];
+      let at = 0;
+      const primary = () => {
+        const token = tokens[at++];
+        if (token === '(') { const inner = or(); at++; return inner; }
+        if (token === '!') { const inner = primary(); return inner.negate(); }
+        const op = tokens[at];
+        if (op === '==' || op === '!=') { at++; const value = tokens[at++]; const typed = value === 'true' ? true : value === 'false' ? false : value;
+          return op === '==' ? contextKeyExpr.equals(token, typed) : contextKeyExpr.notEquals(token, typed); }
+        if (op === '=~') { at++; const literal = tokens[at++]; const regex = new RegExp(literal.slice(1, literal.lastIndexOf('/')), literal.slice(literal.lastIndexOf('/') + 1));
+          return negatable({ key: token, serialize: () => `${token} =~ ${literal}`, evaluate: context => regex.test(String(context.getValue(token) ?? '')) }); }
+        return negatable({ key: token, serialize: () => token, evaluate: context => !!context.getValue(token) });
+      };
+      const and = () => { const parts = [primary()]; while (tokens[at] === '&&') { at++; parts.push(primary()); } return parts.length === 1 ? parts[0] : contextKeyExpr.and(...parts); };
+      const or = () => { const parts = [and()]; while (tokens[at] === '||') { at++; parts.push(and()); } return parts.length === 1 ? parts[0] : contextKeyExpr.or(...parts); };
+      return or();
+    },
+  };
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
-    D: {
-      false() { return { serialize: () => 'false', evaluate: () => false }; },
-      equals(key, value) { return { key, value, serialize: () => `${key} == ${value}`,
-        evaluate: context => context.getValue(key) === value }; },
-      notEquals(key, value) { return { key, value, serialize: () => `${key} != ${value}`,
-        evaluate: context => context.getValue(key) !== value }; },
-      greater(key, value) { return { key, value, serialize: () => `${key} > ${value}`,
-        evaluate: context => Number(context.getValue(key)) > value }; },
-      and(...expressions) { return { expressions,
-        serialize: () => expressions.map(expr => expr.serialize()).join(' && '),
-        evaluate: context => expressions.every(expr => expr.evaluate(context)) }; },
-    },
+    D: contextKeyExpr,
     P: Store,
     L: {
       file: path => ({ scheme: 'file', fsPath: path, path }),
@@ -467,7 +496,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       MenubarGoMenu: 'go', MenubarSelectionMenu: 'selection', MenubarTerminalMenu: 'terminal',
       MenubarDebugMenu: 'run',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance', MenubarRecentMenu: 'recent',
-      EditorTitleContext: 'editor-title-context',
+      EditorTitleContext: 'editor-title-context', EditorContext: 'editor-context', ViewItemContext: 'view-item-context',
       SCMTitle: 'scm-title',
       for(identifier) { return { id: identifier }; },
     },
@@ -765,6 +794,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { getEditors: () => settings.editors ?? [], get activeEditor() { return settings.activeEditor; },
       get activeEditorPane() { return settings.activeEditorPane; },
       get activeTextEditorControl() { return settings.activeTextEditorControl; },
+      get activeTextEditorLanguageId() { return settings.activeTextEditorLanguageId; },
       onDidActiveEditorChange: settings.onDidActiveEditorChange ?? (() => ({ dispose() {} })),
       onDidVisibleEditorsChange: settings.onDidVisibleEditorsChange ?? (() => ({ dispose() {} })),
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
@@ -831,7 +861,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       containerListener({ id: 'workbench.view.explorer', visible: true });
     },
     hidePart(part) { visible.delete(locations.get(part)); partListener({ partId: part, visible: false }); },
-    commands, commandRegistry, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
+    commands, commandRegistry, menuRegistry, contextKeyExpr, quickAccess, startupCommands, visible, windowListeners, documentListeners,
     part: id => parts.get(id),
     get sidebarPosition() { return sidebarPosition; },
     get picker() { return picker; },

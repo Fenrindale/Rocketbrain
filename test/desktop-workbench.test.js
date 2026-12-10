@@ -3915,6 +3915,101 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
   assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
 });
 
+test('File Open… runs Rocketbrain project opening, not the macOS-only Code OSS row', () => {
+  for (const [mode, id] of [['intellij', 'rocketbrain.java.openProject'], ['datagrip', 'rocketbrain.db.project.open']]) {
+    const workbench = createWorkbench(mode, false, 1);
+    const open = workbench.menuRegistry.getMenuItems('file').filter(item => item.command && /^Open(…|\.\.\.)$/.test(
+      typeof item.command.title === 'string' ? item.command.title : item.command.title?.value))
+      .filter(item => item.when?.serialize() !== 'rocketbrain.homeFileMenu == true');
+    assert.deepEqual(open.map(item => item.command.id), [id], mode);
+  }
+});
+
+test('Main menu rows read the active editor through window keys', () => {
+  const listeners = [];
+  const settings = { activeTextEditorLanguageId: 'java', activeEditor: { resource: { scheme: 'file', path: '/C:/Orders/src/App.java' } },
+    onDidActiveEditorChange: listener => { listeners.push(listener); return { dispose() {} }; } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  assert.deepEqual(['langId', 'scheme', 'extname'].map(key => workbench.contextValue(`rocketbrain.activeEditor.${key}`)), ['java', 'file', '.java']);
+  const D = workbench.contextKeyExpr;
+  workbench.menuRegistry.appendMenuItem('go', { group: '1_main', command: { id: 'rocketbrain.java.fileStructure', title: 'File Structure',
+    precondition: D.deserialize('isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)') } });
+  const row = workbench.menuRegistry.getMenuItems('go').find(item => item.command?.id === 'rocketbrain.java.fileStructure');
+  assert.equal(row.command.title, 'File Structure');
+  const enabled = () => row.command.precondition.evaluate({ getValue: key => key === 'isWorkspaceTrusted' || workbench.contextValue(key) });
+  assert.equal(enabled(), true, 'the menu bar has no editorLangId, but the window key follows the active editor');
+  settings.activeTextEditorLanguageId = 'sql';
+  settings.activeEditor = { resource: { scheme: 'file', path: '/C:/Orders/query.sql' } };
+  for (const listener of listeners) listener();
+  assert.equal(workbench.contextValue('rocketbrain.activeEditor.extname'), '.sql');
+  assert.equal(enabled(), false);
+});
+
+test('Recent Projects keeps the project list and ends with Manage Projects as in the originals', () => {
+  const workbench = createWorkbench('intellij');
+  const registry = workbench.menuRegistry;
+  registry.appendMenuItem('recent', { group: '1_editor', command: { id: 'workbench.action.reopenClosedEditor', title: 'Reopen Closed Editor' } });
+  registry.appendMenuItem('recent', { group: 'y_more', command: { id: 'workbench.action.openRecent', title: 'More...' } });
+  registry.appendMenuItem('recent', { group: 'z_clear', command: { id: 'workbench.action.clearRecentFiles', title: 'Clear Recently Opened' } });
+  const rows = () => registry.getMenuItems('recent').filter(item => item.command).map(item => [item.command.id, item.command.title]);
+  // The menu bar inserts the recent projects above the recent picker.
+  assert.deepEqual(rows(), [['workbench.action.openRecent', 'Manage Projects…']]);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.deepEqual(rows(), [['workbench.action.openRecent', 'Manage Projects…']]);
+});
+
+test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab and tree menus', () => {
+  const workbench = createWorkbench('intellij');
+  const { menuRegistry: registry, contextKeyExpr: expr } = workbench;
+  const shown = (id, values = {}) => registry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => key in values ? values[key] : workbench.contextValue(key) }))
+    .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  const row = (items, text) => items.find(item => title(item) === text);
+  const disabled = item => item.command.precondition?.evaluate({ getValue: () => undefined }) === false;
+  // Rocketbrain tree actions as the extension manifest contributes them.
+  registry.appendMenuItem('view-item-context', { group: 'navigation@2',
+    command: { id: 'rocketbrain.project.openInRightSplit', title: 'Open Project File in Right Split' },
+    when: expr.deserialize('view == rocketbrain.project && viewItem == rocketbrain.project.file') });
+  registry.appendMenuItem('view-item-context', { group: 'connection@2',
+    command: { id: 'rocketbrain.db.explorer.properties', title: 'Data Source Properties' },
+    when: expr.deserialize('view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/') });
+  registry.appendMenuItem('view-item-context', { group: 'new@1',
+    command: { id: 'rocketbrain.db.explorer.newTable', title: 'New Table' },
+    when: expr.deserialize('view == rocketbrain.databases && viewItem == rocketbrain.schema') });
+
+  const editor = shown('editor-context');
+  assert.deepEqual(editor.slice(0, 4).map(title), ['Show Context Actions', 'Paste', 'Copy / Paste Special', 'Add to Agent Context'],
+    'without selected text the IntelliJ IDEA editor menu shows Paste but not Cut or Copy');
+  assert.deepEqual(shown('editor-context', { editorHasSelection: true }).slice(1, 4).map(title), ['Cut', 'Copy', 'Paste']);
+  assert.equal(row(editor, 'Paste').command.id, 'editor.action.clipboardPasteAction');
+  assert.ok(disabled(row(editor, 'Add to Agent Context')), 'a recorded row without an action stays visible and disabled');
+  assert.ok(row(editor, 'Refactor').submenu, 'Refactor is a submenu as in the original');
+  assert.equal(row(editor, 'Rename…').command.id, 'editor.action.rename');
+  const tab = shown('editor-title-context');
+  assert.deepEqual(tab.slice(0, 3).map(title), ['Close', 'Close Other Tabs', 'Close All Tabs']);
+  assert.equal(row(tab, 'Close Other Tabs').command.id, 'workbench.action.closeOtherEditors');
+  assert.equal(row(tab, 'Pin Tab').command.id, 'workbench.action.pinEditor');
+
+  const projectFile = shown('view-item-context', { view: 'rocketbrain.project', viewItem: 'rocketbrain.project.file' });
+  assert.equal(title(projectFile[0]), 'New', 'the Project file menu starts with New');
+  assert.equal(row(projectFile, 'Open in Right Split').command.id, 'rocketbrain.project.openInRightSplit');
+  assert.equal(row(projectFile, 'Open Project File in Right Split'), undefined, 'the Rocketbrain-only label leaves the recorded menu');
+  const table = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.schema' });
+  assert.deepEqual(table.map(title).filter(Boolean), ['New Table'], 'tree items without a recorded menu keep their Rocketbrain rows');
+
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  const sqlEditor = shown('editor-context');
+  assert.equal(row(sqlEditor, 'Execute').command.id, 'rocketbrain.runQuery');
+  assert.ok(row(sqlEditor, 'Explain Plan'), 'the DataGrip editor menu has Explain Plan');
+  assert.equal(row(sqlEditor, 'Analyze'), undefined, 'the DataGrip editor menu has no Analyze');
+  const dataSource = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.connectionProfile' });
+  assert.equal(title(dataSource[0]), 'Properties');
+  assert.equal(dataSource[0].command.id, 'rocketbrain.db.explorer.properties');
+  assert.equal(title(dataSource.at(-1)), 'Remove Data Source…');
+  assert.equal(row(dataSource, 'Data Source Properties'), undefined);
+});
+
 test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ IDEA menus and leave DataGrip', async () => {
   const workbench = createWorkbench('intellij');
   const menu = id => workbench.menuRegistry.getMenuItems({ id });
@@ -10872,7 +10967,7 @@ test('View Appearance and Quick Switch share live Enter/Exit labels for Full Scr
   const labels = () => modes.map(id => workbench.menuRegistry.getMenuItems('appearance')
     .find(item => item.command?.id === id)?.command.title);
   assert.deepEqual(labels(), ['Enter Full Screen', 'Enter Distraction Free Mode',
-    'Enter Presentation Mode', 'Enter Zen Mode', 'Enter Compact Mode']);
+    'Enter Presentation Mode', 'Enter Zen Mode', 'Compact Mode'], 'IntelliJ IDEA 2026.3 names the row Compact Mode in both states');
 
   await workbench.commands.executeCommand('rocketbrain.desktop.toggleFullScreen');
   assert.equal(workbench.root.classList.contains('fullscreen'), true);

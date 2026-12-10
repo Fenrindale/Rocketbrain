@@ -34,7 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	desktopExcludedSubmenus } from './rocketbrainTitlebarMenu.js';
+	desktopExcludedSubmenus, mainMenuEditorKeys } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
@@ -792,7 +792,8 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	menus: () => ({ file: MenuId.MenubarFileMenu, edit: MenuId.MenubarEditMenu, view: MenuId.MenubarViewMenu,
 		navigate: MenuId.MenubarGoMenu, code: codeMenu, refactor: refactorMenu, build: buildMenu, run: MenuId.MenubarDebugMenu,
 		tools: toolsMenu, vcs: vcsMenu, window: windowMenu, help: MenuId.MenubarHelpMenu, homeFile: homeFileMenu,
-		homeView: homeViewMenu, homeRecent: homeRecentMenu, git: gitMenu, main: MenuId.MenubarMainMenu, recent: MenuId.MenubarRecentMenu }),
+		homeView: homeViewMenu, homeRecent: homeRecentMenu, git: gitMenu, main: MenuId.MenubarMainMenu, recent: MenuId.MenubarRecentMenu,
+		editorContext: MenuId.EditorContext, tabContext: MenuId.EditorTitleContext, treeContext: MenuId.ViewItemContext }),
 	nativeItems: menu => nativeDesktopMenuItems(menu) as MainMenuSpecItem<MenuId, MenuWhen>[],
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, accessor =>
@@ -2062,6 +2063,11 @@ class RocketbrainWorkbench {
 		this.bindNavigationBarEditor();
 		const navigationBarActiveEditor = this.editors.onDidActiveEditorChange?.(() => this.bindNavigationBarEditor());
 		if (navigationBarActiveEditor) this.disposables.add(navigationBarActiveEditor);
+		const menuEditor = mainMenuEditorKeys(key => this.context.createKey<string | undefined>(key, undefined));
+		const menuEditorState = () => menuEditor(this.editors.activeTextEditorLanguageId, this.editors.activeEditor?.resource);
+		menuEditorState();
+		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
+		if (menuEditorChange) this.disposables.add(menuEditorChange);
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
 		const projectWindowWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => {
