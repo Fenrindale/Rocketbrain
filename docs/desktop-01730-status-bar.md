@@ -42,4 +42,25 @@ Status Text는 Rocketbrain의 상태 메시지(Java 설정 상태 등)를 켜고
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+CI 실행 48584252203(커밋 062612af)의 설치 파일을 격리 폴더에 설치했다. 제품 0.173.0, 확장 0.305.32, Code OSS 1.143.1. 숨은 데스크톱에서 Java 표본과 Database 표본을 따로 열고 CDP 마우스 입력으로 눌렀다.
+
+| 확인 | Java | Database |
+| --- | --- | --- |
+| 오른쪽 위젯, 왼쪽부터 | Ln 1, Col 1 · LF · UTF-8 · Spaces: 4 · 자물쇠 | 같은 순서 뒤에 알림 |
+| Problems 개수, 언어 이름 | 보이지 않는다 | 보이지 않는다 |
+| 상태 표시줄 빈 곳 오른쪽 클릭 | Status Text, Navigation Bar ▸, 구분선, 위젯 10행. 원본 화면 기록과 같은 순서이고 Claude Usage만 없다 | 위젯 12행(Encoding, Notifications 포함). 원본과 같은 순서이고 Claude Usage만 없다 |
+| Navigation Bar 하위 메뉴 | Top, In Status Bar(선택), Don't Show, 구분선, Show Members | 같다 |
+| 메뉴에서 Line Separator 끄고 켜기 | LF가 사라졌다가 같은 자리에 돌아왔다 | 같다 |
+| 메인 메뉴 View > Appearance > Status Bar Widgets | 원본 17행 가운데 Claude Usage를 뺀 16행이 같은 순서 | — |
+
+자물쇠는 lock-probe.txt를 열고 눌렀다. 한 번 누르면 툴팁이 Make file writable로 바뀌고 Windows 파일 속성이 읽기 전용이 됐다. 편집기에 글자를 치면 바뀌지 않고 "Editor is read-only because the file was set read-only in this session" 안내가 떴다. 다시 누르면 속성이 풀리고 글자가 들어갔다.
+
+IntelliJ IDEA 모드 오른쪽 도구 창 막대 맨 위 Notifications 단추를 누르면 오른쪽에 Notifications 도구 창이 열렸다. 머리글 Options 단추는 x=1330으로 막대(x=1358부터) 앞에 있고 원본 Options 메뉴가 열린다.
+
+도구 창 메뉴(Project, Structure, Problems, Terminal, Version Control, Notifications, Maven)는 여백을 따로 넣지 않은 설치본에서 62/62 메뉴, 395/395 행이 원본 순서와 같았다. 단축키 99개 중 91개가 같고 나머지 8개는 Speed Search 표기(원본 화면은 "Ctrl+F or any symbol", 기록 도구는 Ctrl+F만 읽음)다. 0.172.0에서 막대에 가렸던 Structure·Maven 머리글과 Options 메뉴가 이번에는 열렸다.
+
+메인 메뉴 단축키는 196/196이 같다.
+
+남은 차이로 확인한 것: Project 밖 도구 창의 View Mode와 Terminal의 Terminal Engine은 하위 메뉴가 비활성이다. Services 단추는 아직 도구 창 막대에 없다.
+
+기록: research/captures/rocketbrain-main-menu-0173, rocketbrain-context-menus-unit3-0173.

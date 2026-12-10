@@ -131,6 +131,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport() {} }],
     ['./jetbrains-keymap-import', { registerJetBrainsKeymapImport() {} }],
     ['./desktop-git-widget', { registerDesktopGitWidget: disposable }],
+    ['./read-only-attribute-vscode', { registerReadOnlyAttribute: disposable }],
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: disposable }],
