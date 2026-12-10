@@ -68,4 +68,33 @@ test('mode and utility buttons stay before native captions across compact and fu
       assert.ok(layout.utilitiesRight <= layout.captionLeft,
         `utilities enter caption controls at ${width}px: ${JSON.stringify(layout)}`);
     }
+    const compact = await page.evaluate(() => {
+      const root = document.querySelector('main');
+      const left = root.querySelector('.titlebar-left');
+      const menu = left.querySelector('.menubar');
+      const controls = document.createElement('div');
+      controls.className = 'rb-home-title-controls';
+      controls.innerHTML = '<span class="rb-home-title-brand">R</span><button class="rb-workbench-button">☰</button>';
+      left.prepend(controls);
+      menu.innerHTML = '<button class="menubar-menu-button">File</button><button class="menubar-menu-button">Edit</button>';
+      root.classList.add('rb-home-compact-menu');
+      const trigger = controls.querySelector('button');
+      const rect = trigger.getBoundingClientRect();
+      const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      const clickable = document.elementFromPoint(point.x, point.y) === trigger;
+      const measure = menu.getBoundingClientRect().width;
+      const result = { clickable, measure, appRegion: getComputedStyle(trigger).webkitAppRegion };
+      menu.querySelector('button').focus();
+      result.focusRevealed = getComputedStyle(controls).display === 'none' && getComputedStyle(menu).clipPath === 'none';
+      menu.querySelector('button').blur();
+      root.classList.add('rb-home-menu-expanded');
+      const file = menu.querySelector('button').getBoundingClientRect();
+      result.fileCoversPointer = file.left <= point.x && file.right >= point.x;
+      return result;
+    });
+    assert.equal(compact.clickable, true);
+    assert.equal(compact.appRegion, 'no-drag');
+    assert.ok(compact.measure >= 90, 'native menu layout can measure titles while the header is collapsed');
+    assert.equal(compact.focusRevealed, true, 'native mnemonic focus reveals the same menu strip');
+    assert.equal(compact.fileCoversPointer, true);
   });

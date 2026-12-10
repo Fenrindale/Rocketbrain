@@ -1,6 +1,7 @@
 'use strict';
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_ORACLE_ENDPOINT' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_ORACLE_ENDPOINT', message);
 const plain = (value, maximum) => typeof value === 'string' && value.length > 0 &&
   value.length <= maximum && !/[\x00-\x20\x7f]/u.test(value);
 

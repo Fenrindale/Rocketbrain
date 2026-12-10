@@ -1,8 +1,56 @@
 {
-  "version": "0.305.23",
-  "asOf": "2026-12-08",
+  "version": "0.305.24",
+  "asOf": "2026-12-10",
   "total": 216,
   "fullProductParityVerified": false,
+  "connectionFeedback165Cohort": {
+    "candidateDesktopVersion": "0.165.0",
+    "candidateExtensionVersion": "0.305.24",
+    "reference": "DataGrip 2026.3. At 996x757 the refused-connection balloon was 316x166 above the result indicator. Test Connection was in the settings pane above the dialog footer.",
+    "versionDialogReference": "Clicking Specify Version opened a centered 376x162 Database Version child window with a focused input, disabled initial OK and Cancel. Cancel returned to General. Retrying the same draft on live MariaDB produced a Succeeded balloon, whose Copy action returned DBMS, case sensitivity, driver, effective version, ping and SSL.",
+    "r4SourceCommit": "5805ea85caa0a6fc7d3f9956169ebb96eeca78a5",
+    "r4WindowsSourceBuild": "https://github.com/Fenrindale/Rocketbrain/actions/runs/48101798984",
+    "r4InstallerSha256": "f8aa6ce2b2cbd2edd0e9532464186243743742eb24041665f434033a8b3022a2",
+    "r4InstalledResult": "On a separate Windows desktop with input sent through DevTools, the refused-connection balloon was 316x166 at x=274-589, y=504-669, 9 px above Test Connection, with Failed, Copy, Search Error, Troubleshooting, DBMS MariaDB (no ver.) and pencil, Connection refused: connect. and Specify Version. Specify Version opened a centered 376x162 Database Version modal with a focused input and disabled empty OK; Escape returned focus to Specify Version. A retry with the server up cleared the indicator and showed the verified version in the footer. General values stayed the same throughout.",
+    "installedGaps": "No Succeeded balloon or green check after a successful retry. The plain/delimited case lines are missing from the failure balloon. Copy, Search Error and Troubleshooting were not pressed because they use the user's clipboard and browser.",
+    "sourceCommit": "15a2d50ecd000c81f3464daf0984610bd08a3b23",
+    "windowsSourceBuild": "https://github.com/Fenrindale/Rocketbrain/actions/runs/48457238248",
+    "installerSha256": "5785c5d3f5cc21eeac5f2bd8c82a3ae3c51450a9e7db79bd0e7eff7ef8cd7350",
+    "installerBytes": 266367825,
+    "updateManifestSha256": "8df5671d17759ab7a814e49480a2e78d024a16d6d133e4acbf160af2ca628ae1",
+    "isolatedWindowsInstall": "Desktop 0.165.0, extension 0.305.24 and Code OSS CLI 1.143.1 x64. Installed workbench and bundled extension manifest matched the source build receipt.",
+    "localOfflineTests": { "passed": 4352, "failed": 5, "skipped": 338, "note": "The five failures needed PowerShell 7 or Windows tar, which the local shell did not provide. The three tar tests passed with Windows tar." },
+    "windowsSourceChecks": { "passed": 4283, "failed": 0, "skipped": 379, "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/48457244510" },
+    "evidence": "docs/datagrip-connection-test-feedback.md",
+    "liveNativeConnections": "MySQL 8.4.13 and MariaDB 11.4.8 each returned SQLSTATE 28000 for a rejected password, the server version after a successful retry, and ECONNREFUSED with no observed version or SQLSTATE after shutdown.",
+    "installedUiVerified": true,
+    "releaseTag": "desktop-v0.165.0",
+    "releaseChannel": "development",
+    "releaseUrl": "https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.165.0",
+    "publishedRelease": true
+  },
+  "databaseWorkspace165Candidate": {
+    "desktopVersion": "0.165.0",
+    "baseline": "Windows 0.164.0 restored the native file Explorer and overlapped Workspace Trust with Import Settings. DDL preview replacement dismissed a newly opened grid in the dedicated MariaDB console.",
+    "candidateTests": "Native sidebar restoration and saved layouts, modal priority and Escape/focus, and DDL preview replacement with live MySQL 8.4.13 and MariaDB 11.4.8. Changing the origin cancels a pending read.",
+    "projectMenu": "A Java project reference click at (67,20) expanded the native top menu row and opened File. The DataGrip project reference showed a hamburger in the same location. The candidate keeps explicit menu placement and layout choices. The DataGrip project click outcome still needs an original observation.",
+    "filesHeaderReference": "At 1400x850 the right panel begins at x=935 in both products. The reference rightmost Hide control is at x=1364. The shipped 0.164.0 had Options there. Candidate renderer tests checked Attach, Select Opened File, Expand, Collapse, Options, Hide in that order at x=1227,1260,1286,1312,1338,1364.",
+    "installedEndToEndVerified": true,
+    "installedResult": "r4: Database Explorer left and Files right on first open and after restart. Files header order and spacing matched; hide and title-bar restore worked. MariaDB and MySQL Ctrl+click opened the DDL, Open Table Data showed live rows, Enter staged and Ctrl+Enter committed on both engines and on the F4 path. r5: the hamburger stayed after Files hide and restore, and project trust over first-run import accepted Don't Open and Trust Project by mouse.",
+    "installedRegressionsFixed": "r4 replaced the hamburger with the full menu row once the layout became custom. Project trust drawn over first-run import was inert and clicks reached hidden import buttons. Both fixed in 15a2d50e.",
+    "knownDefect": "After a committed edit, closing the table tab warns about pending work and reopening the same table shows a writable session whose cells cannot be edited. Reproduced on 0.163.0 as well.",
+    "evidence": "docs/desktop-01640-data-editor.md"
+  },
+  "javaStartup165Cohort": {
+    "candidateDesktopVersion": "0.165.0",
+    "regression": "A project-default Maven importer JDK 21 prevented the Java language client from starting in Gradle-only and plain Java projects even with a valid engine JDK 25.",
+    "verification": "The normal startup path distinguishes active Maven imports, nested and mixed projects, and source-only indexing. A newly added POM and explicit reimport recheck the settings before stopping the current client.",
+    "publicGradleVerification": "With a JDK 25.0.5.1 engine and invalid Maven-only settings, the normal Java startup imported a public two-module project with Gradle 9.1.0 under project JDKs 21 and 25. Under each JDK the first and post-import definition requests reached Greeter.java line 4 in the other module. JDT reported the corresponding Java source level.",
+    "publicSourceModelVerification": "With the same JDK 25 engine, two public source projects bound to JDK 17.0.21.1 returned Greeter.java line 4, column 19 before and after model readiness. Both projects reported the selected JDK home and source, compliance and target level 17.",
+    "enterprise": "A source-only model included 5 modules and 7 source roots. The first definition request returned the expected cross-root file and position.",
+    "installedClickVerified": false,
+    "evidence": "docs/product-parity-baseline.md"
+  },
   "dataEditor164Cohort": {
     "candidateDesktopVersion": "0.164.0",
     "candidateExtensionVersion": "0.305.23",
@@ -14,6 +62,7 @@
     "correctedUpdateJsonSha256": "fab6bb2da531c2db51eff2319a72474fd3f04bb56b28d32b202201c53b183b50",
     "correctedIsolatedInstall": "Installed on Windows x64. Desktop 0.164.0, bundled extension 0.305.23, workbench and extension manifest hashes verified against the build receipt. CLI reported Code OSS 1.143.1.",
     "correctedInstalledUiVerified": false,
+    "installedPartial": "At 1400x850, closing Files widened the editor and the toolbar folder restored it. In the MariaDB 11.4.8 console, Ctrl+click opened departments (DDL) and refresh retained its source. Database mode restored the generic Explorer, and Open Table Data opened a grid briefly then returned to DDL with a stale definition/profile error. The separate Explorer row button displayed the two live rows. No grid write was accepted through the DDL path.",
     "publishedRelease": false,
     "springProjectVerification": "Spring Boot/JPA on both engines returned the old department name before commit and the new value after commit. Concurrent one-microsecond, text and NULL updates still caused conflicts.",
     "referenceInstalled": "DataGrip 2026.3 fresh project at 1400x850, Files hide and restore, MySQL connection form and refused-connection popup.",
@@ -9070,6 +9119,11 @@
     },
     {
       "id": "DG-001",
+      "desktop01650ConnectionFeedback": {
+        "cohort": "connectionFeedback165Cohort",
+        "originalInput": "General > Test Connection on a stopped MySQL-compatible endpoint",
+        "pending": "Original failed Copy, Search Error, Troubleshooting, version persistence and installed Rocketbrain physical input"
+      },
       "currentSourceCandidate084": {
         "state": "source-entry-simplified-installed-input-pending",
         "scope": "Removed the duplicate Add Database Connection title-bar button from Database Explorer; the existing New button retains the empty-tree Data Source path. Connection behavior and original button click parity are not established.",
@@ -9802,6 +9856,7 @@
     },
     {
       "id": "DG-023",
+      "installed164AndCandidate165": "Windows 0.164.0 kept the departments definition on Refresh. Open Table Data briefly opened the grid then reported a stale definition or profile. The 0.165.0 candidate handles preview replacement with the source session retained.",
       "product": "DataGrip",
       "category": "메타데이터·탐색",
       "feature": "DDL·object source 보기",
@@ -10281,6 +10336,7 @@
     },
     {
       "id": "DG-039",
+      "installed164AndCandidate165": "Ctrl+click in a 0.164.0 dedicated MariaDB 11.4.8 console selected departments in the new DDL tab without executing the SQL.",
       "desktop01640": {
         "scope": "관리형 MySQL·MariaDB 단순 테이블의 정리된 DDL 표시와 도구 행. 복합 키·외래 키 등은 서버 원문을 표시한다.",
         "evidence": "docs/desktop-01640-data-editor.md"
@@ -11118,6 +11174,7 @@
     },
     {
       "id": "DG-062",
+      "installed164AndCandidate165": "The 0.164.0 Explorer row opened a read-only grid with both fixture rows. The DDL toolbar path failed before editing. A corrected candidate passed preview-close tests on MySQL and MariaDB. Installed edit and commit via DDL are pending.",
       "desktop01640": {
         "scope": "기본 스키마의 관리형 DDL에서 해당 프로필의 테이블 편집기로 진입한다. 교차 스키마는 읽기 전용이다.",
         "evidence": "docs/desktop-01640-data-editor.md"

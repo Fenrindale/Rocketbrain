@@ -12,7 +12,8 @@ const maxQueryBytes = 64 * 1024;
 const maxColumns = 80;
 const maxCellCharacters = 2048;
 const maxExternalFileBytes = 1024n * 1024n * 1024n;
-const fail = (code, message) => Object.assign(new Error(message), { code: 'ROCKETBRAIN_DUCKDB_' + code });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = (code, message) => connectionValidationError('ROCKETBRAIN_DUCKDB_' + code, message);
 const sqlText = value => "decode(from_hex('" + Buffer.from(value, 'utf8').toString('hex') + "'))";
 
 function nativeEnvironment() {
@@ -56,7 +57,9 @@ function run(executable, args, source, { signal, limit = timeoutMs } = {}) {
       if (code !== 0) {
         const firstLine = diagnostic().replace(/\x1b\[[\d;]*m/g, '').trim().split(/\r?\n/)[0] || '';
         const message = firstLine.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 360);
-        return reject(fail('QUERY', message || 'DuckDB could not read this local database or query.'));
+        // CLI output may contain a file path or user SQL. Keep it out of connection feedback.
+        return reject(Object.assign(new Error(message || 'DuckDB could not read this local database or query.'),
+          { code: 'ROCKETBRAIN_DUCKDB_QUERY' }));
       }
       resolve(output());
     });

@@ -10,6 +10,10 @@ const verifier = path.join(repository, 'scripts/verify-source-contributions.cjs'
 const modules = [
   'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
   'rocketbrainDataSourceDialogState.ts',
+  'rocketbrainConnectionTestFeedback.ts',
+  'rocketbrainFirstRunFocus.ts',
+  'rocketbrainTitlebarMenu.ts',
+  'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ];
@@ -51,8 +55,13 @@ test('source contribution proof covers copied helpers and injected styles', t =>
   assert.notEqual(proof.modules['rocketbrainTitlebar.ts'].templateSha256,
     proof.modules['rocketbrainTitlebar.ts'].checkoutSha256);
 
-  fs.appendFileSync(path.join(copied, 'rocketbrainHomeRecentIcons.ts'), '\n// changed after build\n');
-  const changed = verify();
-  assert.equal(changed.status, 1);
-  assert.match(changed.stderr, /rocketbrainHomeRecentIcons\.ts/);
+  for (const name of ['rocketbrainHomeRecentIcons.ts', 'rocketbrainConnectionTestFeedback.ts']) {
+    const file = path.join(copied, name);
+    const original = fs.readFileSync(file);
+    fs.appendFileSync(file, '\n// changed after build\n');
+    const changed = verify();
+    assert.equal(changed.status, 1);
+    assert.ok(changed.stderr.includes(name), changed.stderr);
+    fs.writeFileSync(file, original);
+  }
 });

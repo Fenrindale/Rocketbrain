@@ -14,7 +14,7 @@ const { workstation } = require('./sql-file-profiles-host');
 class Tree { refresh() {} dispose() {} onDidChangeTreeData() { return { dispose() {} }; } }
 
 async function desktop(folder) {
-  const { vscode, context } = workstation(folder, new Map());
+  const { vscode, context, close, errors } = workstation(folder, new Map());
   context.extensionUri = vscode.Uri.file(folder);
   vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
   vscode.Uri.joinPath = (root, ...parts) => vscode.Uri.file(path.join(root.fsPath, ...parts));
@@ -24,7 +24,7 @@ async function desktop(folder) {
     asWebviewUri: uri => uri.toString(), onDidReceiveMessage() {}, postMessage() {} }, dispose() {} });
   const api = await registerDatabaseWorkbench(context, vscode, require('../src/project-tree').ProjectTree, Tree,
     undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false });
-  return { api, vscode, context };
+  return { api, vscode, context, close, errors };
 }
 
 test('desktop rejects a definition that lacks an owning managed console', async () => {
@@ -73,6 +73,54 @@ for (const engine of ['mysql', 'mariadb']) test(engine + ' DDL data editor pages
         assertCurrent: source.sourceAlive, object: { kind: 'table', schema, name: target } } };
     }
     const data = id => api.results().find(row => row.id === id);
+    await t.test('opening the grid can replace its refreshed definition preview without executing the SQL console', async () => {
+      const defined = await openDefinition({ id: randomUUID(), name: 'Fresh console' });
+      const origin = defined.request.origin;
+      origin.text = 'SELECT * FROM ' + table + ';';
+      origin.version++;
+      const createUri = vscode.Uri.from;
+      vscode.Uri.from = fields => ({ ...createUri(fields), query: fields.query || '', fragment: fields.fragment || '' });
+      vscode.workspace.registerTextDocumentContentProvider = (scheme, provider) =>
+        vscode.workspace.registerFileSystemProvider(scheme, { readFile: uri => Buffer.from(provider.provideTextDocumentContent(uri)) });
+      vscode.Range = class { constructor(start, end) { Object.assign(this, { start, end }); } };
+      vscode.Location = class { constructor(uri, range) { Object.assign(this, { uri, range }); } };
+      vscode.CancellationError = class extends Error {};
+      const sources = require('../src/db/object-source-vscode').registerObjectSources(vscode, { database: api });
+      const openPanel = vscode.window.createWebviewPanel;
+      try {
+        for (const editOriginDuringOpen of [true, false]) {
+          await vscode.window.showTextDocument(origin);
+          const location = await sources.definitionForManagedConsole(origin, { object: defined.request.object });
+          const ddl = await vscode.workspace.openTextDocument(location.uri);
+          await vscode.window.showTextDocument(ddl);
+          assert.equal((await sources.refresh(ddl.uri)).documentUri, ddl.uri.toString());
+          vscode.window.createWebviewPanel = (...args) => {
+            const panel = openPanel(...args);
+            vscode.window.activeTextEditor = undefined;
+            host.close(ddl);
+            if (editOriginDuringOpen) { origin.text += ' -- changed'; origin.version++; }
+            return panel;
+          };
+          const previousCount = api.results().length;
+          const id = await vscode.commands.executeCommand('rocketbrain.db.openDdlTableData', ddl.uri);
+          assert.equal(ddl.isClosed, true);
+          if (editOriginDuringOpen) {
+            assert.equal(id, undefined);
+            assert.match(host.errors.at(-1), /table definition or its database profile changed/);
+            assert.equal(api.results().length, previousCount);
+          } else {
+            assert.ok(id, host.errors.at(-1));
+            assert.equal(data(id)?.result?.rows[0]?.[0], 1, data(id)?.error);
+            assert.equal(data(id).result.edit.canEdit, true);
+          }
+        }
+      } finally {
+        vscode.window.createWebviewPanel = openPanel;
+        vscode.Uri.from = createUri;
+        sources.dispose();
+        await api.disconnectProfileSource(defined.profile.id, async () => true);
+      }
+    });
     await t.test('shared table stays pinned when the console schema changes', async () => {
       // Both engines expose information_schema.COLLATIONS. A session using that schema must continue
       // to read and update the explicitly qualified table from the original profile.

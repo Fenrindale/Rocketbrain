@@ -8,7 +8,8 @@ const { validateOracleSelect } = require('./oracle-read-query');
 
 const storageKey = 'rocketbrain.oracle.profiles.v1';
 const driverClass = 'oracle.jdbc.OracleDriver';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_ORACLE_PROFILE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_ORACLE_PROFILE', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const clean = (value, maximum) => typeof value === 'string' && value.length <= maximum &&
   !/[\x00-\x1f\x7f]/u.test(value);

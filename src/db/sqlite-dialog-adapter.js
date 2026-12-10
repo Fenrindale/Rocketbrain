@@ -5,7 +5,8 @@ const { randomUUID } = require('node:crypto');
 const { openSqliteSnapshot } = require('./sqlite-file');
 
 const storageKey = 'rocketbrain.sqlite.profiles.v1';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_DIALOG', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const validName = value => typeof value === 'string' && value.trim() && value.length <= 120 &&
   !/[\x00-\x1f\x7f]/u.test(value);

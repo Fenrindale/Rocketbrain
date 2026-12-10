@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomUUID}=require('node:crypto');
-const {normalizeProfile,normalizeProfileComment}=require('./connection-profiles');
+const {normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged}=require('./connection-profiles');
 const {sessionControl}=require('./session-control');
 const {providers,providerFor,userJdbcEntryAvailable}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
@@ -17,9 +17,10 @@ const {clickhouseJdbcUrl}=require('./clickhouse-jdbc-route');
 const {dynamoDbLocalUrl}=require('./dynamodb-local-dialog-adapter');
 const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
 const {safeJdbcError}=require('./jdbc-safe-error');
+const {connectionTestDiagnostics}=require('./connection-test-diagnostics');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
-const editable=new Set(['name','group','color','comment','host','port','user','database','tls','ssh',
+const editable=new Set(['name','group','color','comment','declaredServerVersion','host','port','user','database','tls','ssh',
  'transport','auth','writeProtection','sessionLifecycle','sessionControl','connectionType','jdbcUrl','socketPath','authMode','provider']);
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
@@ -201,6 +202,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   .concat([...driverDrafts.values()].filter(row=>row.created&&!driverRemovals.has(row.profile.id)));}
  function currentDriver(){return customDriverRows().find(row=>row.profile.id===selectedDriverId)||null;}
  function existing(id){return savedRows().find(row=>row.id===id)||null;}
+ function declaredVersionOnly(row,credential){
+  const saved=!row.created&&!registry.dedicated(row.engine)&&existing(row.profile.id);
+  return saved&&row.passwordPolicy===(saved.passwordPolicy||(saved.hasSavedPassword?'forever':'never'))&&
+   Object.values(credential||{}).every(value=>value===undefined)&&onlyDeclaredServerVersionChanged(saved.profile,row.profile);
+ }
  function entry(id){
   if(removed.has(id))return null;
   const draft=drafts.get(id);
@@ -656,7 +662,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      product:result.product,objects:result.objects};
    }catch(error){
     const writable=driverDrafts.get(row.profile.id)||row;
-    writable.test={ok:false,problem:problem(error,'connection')};
+    const diagnostics=connectionTestDiagnostics(error,'custom-jdbc',null,request.url);
+    writable.test={ok:false,diagnostics,problem:{kind:'connection',message:diagnostics.message}};
    }finally{busy=false;}
    return snapshot();
   }
@@ -722,6 +729,19 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
+   if(Object.hasOwn(values,'declaredServerVersion')){
+    const version=normalizeDeclaredServerVersion(values.declaredServerVersion);
+    if(Object.keys(values).length===1){
+     if(row.profile.declaredServerVersion!==version){
+      const onlyVersionWasDirty=declaredVersionOnly(row);
+      if(version===undefined)delete row.profile.declaredServerVersion;
+      else row.profile.declaredServerVersion=version;
+      row.dirty=!onlyVersionWasDirty||existing(row.profile.id).profile.declaredServerVersion!==version;
+     }
+     return snapshot();
+    }
+    values.declaredServerVersion=version;
+   }
    let clearComment=false;
    if(Object.hasOwn(values,'comment')){
     values.comment=normalizeProfileComment(values.comment);
@@ -838,10 +858,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     if(values.connectionType&&values.connectionType!=='default')throw dialogFail('Only the default local endpoint is supported.');
     if(values.authMode&&values.authMode!=='no-auth')throw dialogFail('AWS Profile is unavailable in this local route.');
    }
-    row.profile=registry.dedicated(row.engine)?
+   const previousProfile=row.profile;
+   row.profile=registry.dedicated(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
    if(row.engine==='duckdb'&&row.profile.connectionType!=='url-only')delete row.profile.jdbcUrl;
    if(clearComment)delete row.profile.comment;
+   if(Object.hasOwn(values,'declaredServerVersion')&&values.declaredServerVersion===undefined)delete row.profile.declaredServerVersion;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
     if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird','clickhouse'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
@@ -849,7 +871,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     delete row.driverStatus;
     row.rebindProof=null;
    }
-   row.test=null;row.problems=[];
+   if(!Object.hasOwn(values,'declaredServerVersion')||!onlyDeclaredServerVersionChanged(previousProfile,row.profile)){
+    row.test=null;row.problems=[];
+   }
    return snapshot();
   }
   if(action==='passwordPolicy'){
@@ -898,9 +922,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   try{
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
+    let testedProfile=row.profile;
     try{
       const backend=registry.get(row.engine);
       const profile=registry.dedicated(row.engine)?backend.normalize(row.profile):normalizeProfile(row.profile);
+      testedProfile=profile;
       const result=await backend.test({profile:row.engine==='postgresql'?row.profile:profile,password:request.password,
        rebindDriver:row.engine==='custom-jdbc'&&row.rebindDriver===true,
       openBaoToken:request.openBaoToken,clientIdentityPassphrase:request.clientIdentityPassphrase,
@@ -911,8 +937,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       if(row.engine==='custom-jdbc'&&row.rebindDriver===true)writable.rebindProof=result.rebindProof||null;
      writable.problems=[];
     }catch(error){
-     const writable=editableEntry();writable.test={ok:false};writable.rebindProof=null;
-     writable.problems=[problem(error,'connection')];
+     const diagnostics=connectionTestDiagnostics(error,row.engine,testedProfile);
+     const writable=editableEntry();writable.test={ok:false,diagnostics};writable.rebindProof=null;
+     writable.problems=[{kind:'connection',message:diagnostics.message}];
     }
    }else{
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
@@ -980,7 +1007,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
        (!row.test?.ok||typeof row.rebindProof!=='string'))
       throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
       if(registry.dedicated(row.engine))registry.get(row.engine).normalize(row.profile);
-      else normalizeProfile(row.profile);
+      else normalizeProfile(row.profile,{allowUnconfigured:declaredVersionOnly(row,credentials[id])});
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
     for(const row of drafts.values()){
@@ -1019,8 +1046,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     for(const [id,row] of orderedDrafts){
      if(!row.dirty){drafts.delete(id);continue;}
      const customJdbc=row.engine==='custom-jdbc';
-     const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
+     if(declaredVersionOnly(row,credential)){
+      const result=await registry.get(row.engine).save({profile:row.profile,expectedRevision:row.revision,declaredVersionOnly:true});
+      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
+      continue;
+     }
+     const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const password=credential.password===undefined&&row.duplicateFrom&&row.passwordPolicy!=='never'
       ?credentials[row.duplicateFrom.id]?.password:credential.password;
      const duplicateSource=row.duplicateFrom&&existing(row.duplicateFrom.id);

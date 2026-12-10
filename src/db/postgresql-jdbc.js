@@ -5,7 +5,8 @@ const net = require('node:net');
 const { dnsName } = require('./connection-security');
 
 const maxSql = 128 * 1024;
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_POSTGRESQL' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_POSTGRESQL', message);
 const identifier = value => typeof value === 'string' && /^[a-z_][a-z0-9_]{0,62}$/.test(value);
 const denied = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'INTO', 'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'SET',
   'RESET', 'COPY', 'GRANT', 'REVOKE', 'CALL', 'DO', 'LOCK', 'VACUUM', 'REINDEX', 'CLUSTER', 'DISCARD', 'PREPARE',

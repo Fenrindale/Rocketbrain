@@ -4,7 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_LOCALDB_UNAVAILABLE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_LOCALDB_UNAVAILABLE', message);
 const validInstance = value => typeof value === 'string' && value.length > 0 && value.length <= 128 &&
   /^[a-z0-9][a-z0-9 ._-]*$/iu.test(value) && value.trim() === value;
 const validName = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120 &&

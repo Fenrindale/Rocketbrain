@@ -12,6 +12,28 @@ const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('../src/db/mysql-jdb
 const base=()=>({id:'11111111-1111-4111-8111-111111111111',name:'Local dev',group:'',color:'none',
  host:'127.0.0.1',port:3306,user:'dev',database:'app',tls:{mode:'disabled'},ssh:null});
 
+test('failed source Test exposes only vetted driver diagnostics and clears them on successful retry',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
+ const secret='TOKENTEST_ONLY',credentials={password:secret,openBaoToken:secret,
+  clientIdentityPassphrase:secret,trustStorePassphrase:secret,sshCredential:secret};
+ await dialog.dispatch({action:'edit',values:{host:'::1',port:50123,user:'reader'}});
+ for(const code of ['ROCKETBRAIN_PROFILE',secret]){
+  profiles.test=async()=>{throw Object.assign(Error('password='+secret),{code,sqlState:secret,serverVersion:secret});};
+  const state=await dialog.dispatch({action:'test',...credentials});
+  const details=state.selected.test.diagnostics;
+  assert.equal(details.dbms,'MariaDB');assert.equal(details.endpoint,'[::1]:50123');
+  assert.deepEqual(Object.keys(details).sort(),['dbms','endpoint','message']);
+  assert.equal(JSON.stringify(state).includes(secret),false);
+  assert.equal(state.selected.problems[0].message,details.message);
+ }
+ profiles.test=async()=>({database:'app',serverVersion:'11.4.8-MariaDB'});
+ const retry=await dialog.dispatch({action:'test',...credentials});
+ assert.deepEqual(retry.selected.test,{ok:true,database:'app',serverVersion:'11.4.8-MariaDB'});
+ assert.deepEqual(retry.selected.problems,[]);
+ assert.equal(profiles.list().length,0);
+ dialog.dispose();
+});
+
 function manager(initial=[]){
  const rows=new Map(initial.map(row=>[row.id,structuredClone(row)]));
  const calls=[];

@@ -51,9 +51,23 @@ test('central data source session tests and saves against owned MySQL and MariaD
             name: originalName, host: fixture.config.host, port: fixture.config.port,
             user: fixture.config.user, database: fixture.config.database
           } });
+          const wrongPassword = 'unused-' + require('node:crypto').randomUUID();
+          const denied = await dialog.dispatch({ action: 'test', password: wrongPassword });
+          const deniedDetails = denied.selected.test.diagnostics;
+          assert.equal(denied.selected.test.ok, false);
+          assert.equal(deniedDetails.dbms, engine === 'mysql' ? 'MySQL' : 'MariaDB');
+          assert.equal(deniedDetails.endpoint, fixture.config.host + ':' + fixture.config.port);
+          assert.equal(deniedDetails.code, 'ER_ACCESS_DENIED_ERROR');
+          assert.equal(deniedDetails.sqlState, '28000');
+          assert.equal(deniedDetails.serverVersion, fixture.server.version.match(/^\d+\.\d+\.\d+/)[0]);
+          assert.equal(denied.selected.problems[0].message, deniedDetails.message);
+          assert.ok(!JSON.stringify(denied).includes(wrongPassword));
+          assert.equal(manager.list().length, 0);
           const tested = await dialog.dispatch({ action: 'test', password: fixture.config.password });
           assert.equal(tested.selected.test.ok, true, JSON.stringify(tested.selected.problems));
           assert.equal(tested.selected.test.database, fixture.config.database);
+          assert.equal(tested.selected.test.serverVersion, fixture.server.version);
+          assert.deepEqual(tested.selected.problems, []);
           await dialog.dispatch({ action: 'passwordPolicy', value: 'forever' });
           const applied = await dialog.dispatch({ action: 'apply',
             credentialsById: { [id]: { password: fixture.config.password } } });
@@ -75,6 +89,18 @@ test('central data source session tests and saves against owned MySQL and MariaD
           const retested = await reopened.dispatch({ action: 'test' });
           assert.equal(retested.selected.test.ok, true);
           assert.equal((await reopened.dispatch({ action: 'ok' })).closed, true);
+          await connected?.dispose();
+          connected = undefined;
+          await fixture.stop();
+          const offline = createDataSourceDialogSession(manager, { selectedId: id });
+          const refused = await offline.dispatch({ action: 'test' });
+          assert.equal(refused.selected.test.ok, false);
+          assert.deepEqual(refused.selected.test.diagnostics, {
+            dbms: deniedDetails.dbms, endpoint: deniedDetails.endpoint,
+            code: 'ECONNREFUSED', message: 'Connection refused: connect.'
+          });
+          assert.ok(!JSON.stringify(refused).includes(fixture.config.password));
+          offline.dispose();
         } finally {
           await connected?.dispose();
           await manager.dispose();

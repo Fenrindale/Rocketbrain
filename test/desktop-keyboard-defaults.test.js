@@ -367,6 +367,18 @@ test('native completion Tab binding survives the desktop keymap filter', () => {
   }
 });
 
+test('the native modal Escape route retains its focus conditions and priority', () => {
+  const native = [
+    rule('escape', 'workbench.action.closeModalEditor', null, 'editorPartModal && !editorFocus && !listFocus', 210),
+    rule('escape', 'workbench.action.closeModalEditor', null, 'editorPartModal && editorFocus', 99),
+    rule('escape', 'workbench.action.closeModalEditor', null, 'editorPartModal && listFocus && !treeFindOpen', 201),
+  ];
+  for (const compiled of [false, true]) {
+    const found = evaluateProfile(compiled, true, native).filter(row => row.command === 'workbench.action.closeModalEditor');
+    assert.deepEqual(Array.from(found), native);
+  }
+});
+
 test('Ctrl+B resolves to one declaration route per editor context in both desktop profiles', () => {
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled).filter(row => row[0] === 'ctrl+b');

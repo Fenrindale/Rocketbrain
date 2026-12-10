@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createConnectionProfiles,normalizeProfile}=require('../src/db/connection-profiles');
+const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
 const base=()=>({name:'Local dev',host:'127.0.0.1',port:3306,user:'dev',database:'app',group:'Development',color:'blue',tls:{mode:'disabled'}});
 function setup(existing){const values=existing?.values||new Map(),secretValues=existing?.secretValues||new Map(),sessionId=existing?.sessionId;let connected,closed=0,secretReads=0,failVerify=false,failUpdate=false,trusted=true;const state={get:(k,d)=>values.get(k)??d,async update(k,v){if(failUpdate&&k.endsWith('profiles.v1'))throw Error('disk');values.set(k,structuredClone(v));}},secrets={get:async k=>{secretReads++;return secretValues.get(k);},store:async(k,v)=>secretValues.set(k,v),delete:async k=>secretValues.delete(k)};const api=createConnectionProfiles({state,secrets,isTrusted:()=>trusted,getActiveProfile:()=>connected?{id:connected.id}:null,connect:async config=>{connected={...config};},disconnect:async()=>{connected=undefined;},createService:config=>({async metadata(){if(failVerify)throw Error('password='+config.password);return{database:config.database,tables:[],views:[]};},async _metadataQuery(sql){return{rows:sql.startsWith('SELECT VERSION')?[['8.4','app','dev@localhost']]:sql.startsWith('SHOW')?[['Ssl_cipher','']]:[['app']]};},async dispose(){closed++;}}),sessionId});return{api,values,secretValues,sessionId,get closed(){return closed;},get secretReads(){return secretReads;},get connected(){return connected;},set failVerify(v){failVerify=v;},set failUpdate(v){failUpdate=v;},set trusted(v){trusted=v;}};}
 test('verified profiles persist metadata separately from credentials and connect without another save',async()=>{const s=setup();try{const r=await s.api.save({profile:base(),password:'private-value',rememberPassword:true});assert.equal(r.hasSavedPassword,true);assert.equal(s.secretValues.size,1);assert.ok(!JSON.stringify([...s.values]).includes('private-value'));assert.equal(s.closed,1);await s.api.connect({id:r.id});assert.equal(s.connected.password,'private-value');const exported=s.api.exportProfiles();assert.equal(exported.credentialsIncluded,false);assert.ok(!JSON.stringify(exported).includes('private-value'));assert.equal(exported.profiles[0].id,undefined);}finally{await s.api.dispose();}});
@@ -21,6 +22,73 @@ test('provider and connection type metadata survive normalization without URL cr
  assert.throws(()=>normalizeProfile({...profile,jdbcUrl:'jdbc:mariadb://127.0.0.1:3306?password=private'}),/without credentials/);
  assert.throws(()=>normalizeProfile({...profile,connectionType:'unix-socket'}),/do not match/);
 });
+
+test('declared DBMS version accepts one to four numeric parts or an empty value',()=>{
+ for(const version of ['0','10','8.4.13','1234.5678.0000.9999']){
+  assert.equal(normalizeProfile({...base(),declaredServerVersion:version}).declaredServerVersion,version);
+ }
+ assert.equal(Object.hasOwn(normalizeProfile({...base(),declaredServerVersion:''}),'declaredServerVersion'),false);
+ for(const version of ['8.','8.45.1.2.3','12345',' 8.4','8.4\n','8.4.13-MariaDB','eight',12,null]){
+  assert.throws(()=>normalizeProfile({...base(),declaredServerVersion:version}),/DBMS version/);
+ }
+});
+
+for(const provider of ['mysql','mariadb']){
+ test(provider+' declared DBMS version survives Apply and reopen without changing credentials or the observed version',async t=>{
+  const s=setup();t.after(()=>s.api.dispose());
+  const original=await s.api.save({profile:{...base(),provider,connectionType:'default'},password:'kept-secret',rememberPassword:true});
+  let connections=0;
+  const open=()=>createDataSourceDialogSession(s.api,{selectedId:original.id,connectSaved:async()=>{connections++;}});
+  const editVersion=(dialog,value)=>dialog.dispatch({action:'edit',values:{declaredServerVersion:value}});
+  const dialog=open();
+  s.failVerify=true;
+  const failure=await dialog.dispatch({action:'test'});
+  assert.equal(failure.selected.test.ok,false);
+  assert.ok(failure.selected.problems.length);
+  await assert.rejects(editVersion(dialog,'8..4'),/DBMS version/);
+  const edited=await editVersion(dialog,'8.4.13');
+  assert.deepEqual(edited.selected.test,failure.selected.test);
+  assert.deepEqual(edited.selected.problems,failure.selected.problems);
+  assert.equal(s.api.list()[0].profile.declaredServerVersion,undefined);
+  await editVersion(dialog,'');
+  assert.equal(dialog.snapshot().actions.apply,false);
+  await editVersion(dialog,'8.4.13');
+  const reads=s.secretReads;
+  const applied=await dialog.dispatch({action:'apply'});
+  assert.equal(applied.lastApply.failed,false);
+  const [stored]=s.api.list();
+  assert.deepEqual(stored.profile,{...original.profile,declaredServerVersion:'8.4.13'});
+  assert.deepEqual(stored.observed,original.observed);
+  assert.equal(stored.observed.serverVersion,'8.4');
+  assert.equal(stored.verifiedAt,original.verifiedAt);
+  assert.equal(stored.passwordPolicy,'forever');
+  assert.equal(stored.revision,original.revision+1);
+  assert.deepEqual([...s.secretValues.values()],['kept-secret']);
+  assert.equal(s.secretReads,reads);
+  assert.equal(connections,0);
+  assert.equal(s.values.get('rocketbrain.database.profiles.v1')[0].profile.declaredServerVersion,'8.4.13');
+  await dialog.dispatch({action:'cancel'});
+  const reopened=open();
+  assert.equal(reopened.snapshot().selected.profile.declaredServerVersion,'8.4.13');
+  s.failVerify=false;
+  const success=await reopened.dispatch({action:'test'});
+  assert.equal(success.selected.test.serverVersion,'8.4');
+  assert.deepEqual((await editVersion(reopened,'')).selected.test,success.selected.test);
+  await reopened.dispatch({action:'apply'});
+  assert.equal(Object.hasOwn(s.api.list()[0].profile,'declaredServerVersion'),false);
+  assert.equal(open().snapshot().selected.profile.declaredServerVersion,undefined);
+
+  await reopened.dispatch({action:'test'});
+  const mixed=await reopened.dispatch({action:'edit',values:{declaredServerVersion:'9',port:3307}});
+  assert.equal(mixed.selected.test,null);
+  assert.deepEqual(mixed.selected.problems,[]);
+  await reopened.dispatch({action:'cancel'});
+  await assert.rejects(s.api.save({profile:{...stored.profile,port:3307,declaredServerVersion:'9'},
+   expectedRevision:s.api.list()[0].revision,declaredVersionOnly:true}),/Only the declared DBMS version/);
+  await assert.rejects(s.api.save({profile:{...stored.profile,declaredServerVersion:'9'},
+   expectedRevision:original.revision,declaredVersionOnly:true}),/stale/);
+ });
+}
 test('bounded comments persist in project profiles, copy without credentials, and disappear on removal',async t=>{
  const original=setup(),instances=[original];
  t.after(()=>Promise.all(instances.map(item=>item.api.dispose())));

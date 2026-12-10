@@ -311,6 +311,11 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     if(available.length)return available.map(member=>pathToFileURL(member).href);
    return [];
   };
+  if(expectedModel==='maven'||!expectedModel&&
+    (selectedDescriptor?path.basename(selectedDescriptor)==='pom.xml':
+      fs.lstatSync(path.join(root,'pom.xml'),{throwIfNoEntry:false})?.isFile())){
+   await java.ensureMavenImportRuntime?.(root);
+  }
   const updates=await observed(),known=updates.length>0;
    const partialNeedsRootImport=Boolean(moduleReview&&known&&!updates.includes(uri));
    if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length&&!moduleReview){

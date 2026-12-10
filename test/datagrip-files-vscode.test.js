@@ -104,6 +104,31 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
 
+test('Select Opened File reveals project files, scratches and SQL consoles through their Files parents', async t => {
+  const h = await host();
+  t.after(() => h.dispose());
+  const select = h.handlers.get(commands.selectOpenedFile);
+  const reveal = async (file, expected) => {
+    h.vscode.window.activeTextEditor = { document: { uri: file } };
+    await select();
+    const last = h.calls.revealed.at(-1);
+    assert.equal(last.item.resourceUri.fsPath, file.fsPath);
+    assert.equal(last.item.parent.kind, expected);
+    assert.deepEqual(last.options, { select: true, focus: true, expand: false });
+  };
+  const source = path.join(h.project, 'sql', 'lookup.sql');
+  await fs.mkdir(path.dirname(source));
+  await fs.writeFile(source, 'SELECT 1;');
+  await reveal(uri(source), 'directory');
+  await reveal(await h.api.newScratch(), 'scratches');
+  await reveal(await h.api.newConsole({ kind: 'consoleSource', profileId }), 'consoleSource');
+  const count = h.calls.revealed.length;
+  h.vscode.window.activeTextEditor = { document: { uri: uri(path.join(h.root, 'outside.sql')) } };
+  await select();
+  assert.equal(h.calls.revealed.length, count);
+  assert.deepEqual(h.calls.errors, []);
+});
+
 test('Files marks excluded SQL folders at their original location and offers a distinct restore context', async () => {
   const changes = new EventEmitter();
   let excluded;

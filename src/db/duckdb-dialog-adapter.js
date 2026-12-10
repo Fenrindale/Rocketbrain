@@ -5,7 +5,8 @@ const { randomUUID } = require('node:crypto');
 const { openDuckDb } = require('./duckdb-cli');
 
 const storageKey = 'rocketbrain.duckdb.profiles.v1';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_DIALOG', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const validPath = value => typeof value === 'string' && path.isAbsolute(value) &&
   (process.platform !== 'win32' || /^[a-z]:[\\/]/i.test(value)) && value.length <= 4096 &&

@@ -37,6 +37,10 @@ test('central SQLite draft tests an owned file and Apply survives a new dialog s
   let view = await first.dispatch({ action: 'add', provider: 'SQLite' });
   assert.equal(view.selected.engine, 'sqlite');
   assert.equal(view.dataSources[0].dirty, true);
+  view = await first.dispatch({ action: 'test' });
+  assert.equal(view.selected.test.diagnostics.message,
+    'Choose a name and an existing absolute local SQLite file in default connection mode.');
+  assert.equal(view.selected.problems[0].message, view.selected.test.diagnostics.message);
   view = await first.dispatch({ action: 'edit', values: { name: 'Owned SQLite', file: data.file } });
   assert.equal(view.selected.profile.file, data.file);
   view = await first.dispatch({ action: 'test' });
@@ -66,6 +70,9 @@ test('Cancel, failed Test, stale revision and untrusted workspace do not save a 
   await next.dispatch({ action: 'edit', values: { name: 'Missing', file: path.join(path.dirname(data.file), 'missing.sqlite') } });
   const failed = await next.dispatch({ action: 'test' });
   assert.equal(failed.selected.test.ok, false);
+  assert.equal(failed.selected.test.diagnostics.code, 'ROCKETBRAIN_SQLITE_OPEN');
+  assert.match(failed.selected.test.diagnostics.message, /SQLite database could not be opened/);
+  assert.ok(!JSON.stringify(failed.selected.test).includes('missing.sqlite'));
   assert.equal(data.adapter.list().length, 0);
   await next.dispatch({ action: 'cancel' });
 

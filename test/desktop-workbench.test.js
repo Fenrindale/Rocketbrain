@@ -1582,13 +1582,13 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
   assert.deepEqual(field().children.map(option => option.textContent),
     ['Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar']);
-  assert.equal(field().value, 'merge');
+  assert.equal(field().value, 'hamburger');
   field().value = 'above'; field().listeners.get('change')();
   button('Cancel').click();
   assert.equal(profileStorage.has(placementKey), false);
   assert.equal(workbench.root.classList.contains('rb-main-menu-above'), false);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
-  assert.equal(field().value, 'merge', 'Cancel discards the selected placement');
+  assert.equal(field().value, 'hamburger', 'Cancel restores the project hamburger default');
   field().value = 'above'; field().listeners.get('change')();
   button('Apply').click(); await flush();
   assert.ok(dialog(), 'Apply leaves Settings open');
@@ -1681,8 +1681,8 @@ test('Java Home starts with compact title and hamburger opens the native File me
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false,
     'Escape restores the compact Home header');
   home.updateContext('workspaceFolderCount', 1);
-  assert.equal(home.root.classList.contains('rb-home-compact-menu'), false,
-    'the project window returns to its configured menu layout');
+  assert.equal(home.root.classList.contains('rb-home-compact-menu'), true);
+  assert.equal(controls.children[2].hidden, true, 'opening a project removes the Home title');
   assert.equal(home.root.classList.contains('rb-home-menu-expanded'), false);
 
   const custom = createWorkbench('intellij', false, 0, [], {
@@ -1690,6 +1690,46 @@ test('Java Home starts with compact title and hamburger opens the native File me
   });
   assert.equal(custom.root.classList.contains('rb-home-compact-menu'), false,
     'an explicit View menu choice takes precedence over the Home default');
+});
+
+test('opened Java and Database projects use the native File menu in the top left without Home actions', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const project = createWorkbench(mode, false, 1);
+    const left = project.part('workbench.parts.titlebar').children[0].children[0];
+    const controls = left.querySelector('.rb-home-title-controls');
+    const doc = project.root.ownerDocument;
+    const menu = doc.createElement('div');
+    menu.className = 'menubar';
+    const file = doc.createElement('button');
+    file.className = 'menubar-menu-button';
+    menu.append(file);
+    left.append(menu);
+    const events = [];
+    doc.defaultView.MouseEvent = class { constructor(type, options) { Object.assign(this, options, { type }); } };
+    file.dispatchEvent = event => { events.push([event.type, event.button, event.bubbles]); return true; };
+    assert.equal(project.root.classList.contains('rb-home-compact-menu'), true, mode);
+    assert.equal(controls.children[2].hidden, true);
+    assert.equal(project.contextValue('rocketbrain.mainMenuPlacement'), 'hamburger');
+    assert.equal(project.contextValue('rocketbrain.homeFileMenu'), false);
+    controls.children[1].click(); await flush();
+    assert.deepEqual(events, [['mousedown', 0, true], ['mouseup', 0, true]]);
+    project.updateContext('inDebugMode', true);
+    assert.equal(project.root.classList.contains('rb-home-menu-expanded'), true);
+    project.documentListeners.get('keyup')({ key: 'Escape' });
+    assert.equal(project.root.classList.contains('rb-home-menu-expanded'), false);
+    for (const placement of ['hamburger', 'merge', 'above']) {
+      const saved = createWorkbench(mode, false, 1, [], { profileStorage: new Map([
+        ['rocketbrain.workbench.mainMenuPlacement.v1', placement],
+      ]) });
+      assert.equal(saved.root.classList.contains('rb-home-compact-menu'), false);
+      assert.equal(saved.root.classList.contains(`rb-main-menu-${placement}`), true);
+    }
+    const key = `rocketbrain.workbench.layout.${mode === 'intellij' ? 'java' : 'database'}`;
+    const custom = createWorkbench(mode, false, 1, [], { profileStorage: new Map([[key, 'custom']]) });
+    assert.equal(custom.root.classList.contains('rb-home-compact-menu'), true,
+      'a hidden or moved tool window does not change the main menu presentation');
+    assert.equal(custom.profileStorage.get(key), 'custom');
+  }
 });
 
 test('Home Reload All refreshes clean text models and preserves dirty edits', async () => {
@@ -8468,6 +8508,55 @@ test('Undock follows the Project tool window when Move to changes its edge', asy
   assert.equal(workbench.projectTree.node.parentElement, overlay.children[1]);
 });
 
+test('Database Explorer survives late native Explorer restoration on startup and after trust', async () => {
+  const database = 'workbench.view.extension.rocketbrain-database';
+  const files = 'workbench.view.extension.rocketbrain-database-files';
+  const native = 'workbench.view.explorer';
+  const workbench = createWorkbench('datagrip', false, 1, [[0, native]]);
+  await flush();
+  assert.equal(workbench.visible.get(0), database);
+  assert.equal(workbench.visible.get(2), files);
+  workbench.activateNativeExplorer(); await flush();
+  assert.equal(workbench.visible.get(0), database);
+  assert.equal(workbench.visible.get(2), files);
+
+  workbench.visible.set(0, native);
+  workbench.updateContext('isWorkspaceTrusted', false); await flush();
+  workbench.visible.set(0, native);
+  workbench.updateContext('isWorkspaceTrusted', true); await flush();
+  assert.equal(workbench.visible.get(0), database);
+
+  workbench.button('Files').click(); await flush();
+  assert.equal(workbench.visible.has(2), false);
+  workbench.visible.set(0, native);
+  await workbench.commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
+  const key = 'rocketbrain.workbench.layoutState.database';
+  const saved = JSON.parse(workbench.profileStorage.get(key));
+  assert.equal(saved.visible.sidebar, database);
+  saved.visible.sidebar = native;
+  workbench.profileStorage.set(key, JSON.stringify(saved));
+  const restarted = createWorkbench('datagrip', false, 1, [[0, native]], { profileStorage: workbench.profileStorage });
+  await flush();
+  assert.equal(restarted.visible.get(0), database);
+  assert.equal(restarted.visible.has(2), false);
+  restarted.button('Database Explorer').click(); await flush();
+  assert.equal(restarted.visible.has(0), false);
+  restarted.activateNativeExplorer(); await flush();
+  assert.equal(restarted.visible.has(0), false);
+  assert.equal(restarted.visible.has(2), false);
+  restarted.kinds.set(database, 2);
+  restarted.activateNativeExplorer(); await flush();
+  assert.notEqual(restarted.visible.get(0), database, 'a moved Database Explorer must stay at its chosen location');
+  assert.equal(restarted.kinds.get(database), 2);
+  saved.visible.sidebar = files;
+  saved.locations[files] = saved.viewLocations['rocketbrain.dbFiles'] = 0;
+  workbench.profileStorage.set(key, JSON.stringify(saved));
+  const custom = createWorkbench('datagrip', false, 1, [[0, native]], { profileStorage: workbench.profileStorage });
+  await flush(); custom.activateNativeExplorer(); await flush();
+  assert.equal(custom.visible.get(0), files, 'the user chose the Files tool in the left dock');
+  assert.equal(custom.visible.has(2), false);
+});
+
 test('Java Project stays active when the native Explorer resumes and an older snapshot restores', async () => {
   const first = createWorkbench('intellij');
   await flush();
@@ -13143,7 +13232,8 @@ test('DataGrip Paste Data Source opens a review draft in Data Sources and Driver
   await workbench.commands.executeCommand('rocketbrain.desktop.importDataSourceFromClipboard');
   const backdrop = dataSourcesBackdrop(workbench);
   assert.ok(backdrop);
-  const content = backdrop.children[0].querySelector('.rb-datasources-body').children[2];
+  const pane = backdrop.children[0].querySelector('.rb-datasources-body').querySelector('.rb-datasources-settings-pane');
+  const content = pane.querySelector('.rb-datasources-content');
   assert.match(content.children.map(child => child.textContent).join(' '), /Review the imported connection settings/);
   assert.equal(session.snapshot().selected.profile.name, 'Orders');
   assert.equal(saved.length, 0);
@@ -13512,7 +13602,9 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(session.snapshot().selected.profile.port, 5432);
   const body = dialog().querySelector('.rb-datasources-body');
   assert.deepEqual(body.children.map(child => child.className),
-    ['rb-datasources-rail', 'rb-datasources-sidebar', 'rb-datasources-content']);
+    ['rb-datasources-rail', 'rb-datasources-sidebar', 'rb-datasources-settings-pane']);
+  assert.deepEqual(body.children[2].children.map(child => child.className),
+    ['rb-datasources-content', 'rb-datasources-test-action']);
   assert.equal(body.children[1].children.at(-1).className, 'rb-datasources-problems');
   assert.equal(input('Name').parentElement.classList.contains('rb-datasources-top-name'), true);
   assert.equal(input('Color').disabled, true);
@@ -14169,7 +14261,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
     list: () => [...stored.values()].map(row => structuredClone(row)),
     async test(request) {
       operations.push(['test', request.profile.name]);
-      if (request.password === 'wrong') throw Object.assign(Error('Authentication failed.'), { code: 'ROCKETBRAIN_PROFILE' });
+      if (request.password === 'wrong') throw Object.assign(Error('Authentication failed.'), { code: 'ER_ACCESS_DENIED_ERROR', sqlState: '28000' });
       return { database: request.profile.database, serverVersion: '8.4' };
     },
     async save(request) {
@@ -14252,7 +14344,9 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('Test Connection').click(); await flush(); await flush();
   assert.equal(operations.filter(item => item[0] === 'test').length, 1);
   assert.equal(stored.size, 0);
-  assert.equal(descendants(dialog()).some(child => child.textContent === 'Authentication failed.'), true);
+  const failure = descendants(dialog()).find(child => child.className === 'rb-datasources-test-popup');
+  assert.ok(failure);
+  assert.ok(descendants(failure).some(child => child.textContent === 'The database server rejected the user name or password.'));
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('wrong')), false);
   const password = input('Password'); password.value = 'correct'; password.listeners.get('input')();
   button('Test Connection').click(); await flush(); await flush();

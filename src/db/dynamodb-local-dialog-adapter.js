@@ -1,9 +1,10 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { connectionValidationError } = require('./connection-test-diagnostics');
 
 const storageKey = 'rocketbrain.dynamodbLocal.profiles.v1';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DYNAMODB_LOCAL' });
+const fail = message => connectionValidationError('ROCKETBRAIN_DYNAMODB_LOCAL', message);
 const idPattern = /^[a-f0-9-]{36}$/iu;
 const tablePattern = /^[A-Za-z0-9_.-]{3,255}$/u;
 const isLoopback = host => ['127.0.0.1', 'localhost', '::1'].includes(host);
@@ -52,8 +53,7 @@ async function localRequest(profile, action, body, { signal } = {}) {
     if (content.length > 4 * 1024 * 1024) throw fail('DynamoDB Local returned an oversized response.');
     let data;
     try { data = JSON.parse(content); } catch { throw fail('DynamoDB Local returned an invalid response.'); }
-    if (!response.ok) throw fail(typeof data.message === 'string' ? data.message.slice(0, 300) :
-      `DynamoDB Local request failed (${response.status}).`);
+    if (!response.ok) throw fail(`DynamoDB Local request failed (HTTP ${response.status}).`);
     return data;
   } catch (error) {
     if (error.code === 'ROCKETBRAIN_DYNAMODB_LOCAL') throw error;

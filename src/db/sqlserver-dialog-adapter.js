@@ -7,7 +7,8 @@ const { validateQuery, tokenize } = require('./sql-policy');
 
 const storageKey = 'rocketbrain.sqlserver.profiles.v1';
 const driverClass = 'com.microsoft.sqlserver.jdbc.SQLServerDriver';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_DIALOG', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const validName = value => typeof value === 'string' && value.trim() && value.length <= 120 &&
   !/[\x00-\x1f\x7f]/u.test(value);

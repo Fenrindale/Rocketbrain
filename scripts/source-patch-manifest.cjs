@@ -48,6 +48,10 @@ const tracked = [
 const added = [
   'rocketbrainTitlebar.ts', 'rocketbrainFileConflict.ts', 'rocketbrainFileTypes.ts',
   'rocketbrainDataSourceDialogState.ts',
+  'rocketbrainConnectionTestFeedback.ts',
+  'rocketbrainFirstRunFocus.ts',
+  'rocketbrainTitlebarMenu.ts',
+  'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
 ].map(name => `src/vs/workbench/browser/${name}`);

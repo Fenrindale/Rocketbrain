@@ -30,6 +30,7 @@ async function relativeToTreeRoot(rootPath, targetPath) {
 
 const viewId = 'rocketbrain.dbFiles';
 const commands = {
+  selectOpenedFile: 'rocketbrain.db.files.selectOpenedFile',
   newScratch: 'rocketbrain.db.files.newScratch',
   newConsole: 'rocketbrain.db.files.newConsole',
   openConsole: 'rocketbrain.db.files.openConsole',
@@ -55,11 +56,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
   const storageUri = localGlobalStorageUri(context, vscode);
   const managed = createManagedConsoleFiles(storageUri);
   const scratchDirectory = vscode.Uri.joinPath(storageUri, 'scratches');
-  let disposed = false, view;
+  let disposed = false, view, openedFileRevision = 0;
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to manage DataGrip scratch files and consoles.');
   };
-  const refresh = () => { if (!disposed) events.fire(); };
+  const refresh = () => { if (!disposed) { events.fire(); if (view?.visible) publishOpenedFile(); } };
   const node = (label, kind, parent, collapsible) => {
     const item = new vscode.TreeItem(label, collapsible ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     item.kind = kind;
@@ -713,20 +714,64 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
     const uri = vscode.window.activeTextEditor?.document.uri;
     try { managed.inspectFile(uri); return true; } catch { return false; }
   }
+  async function openedFileItem(uri) {
+    if (!uri?.path) return;
+    const paths = uri.scheme === 'file' ? path : path.posix;
+    const resourcePath = item => uri.scheme === 'file' ? item.fsPath : item.path;
+    const relative = owner => {
+      if (owner?.scheme !== uri.scheme || owner.authority !== uri.authority) return;
+      const value = paths.relative(resourcePath(owner), resourcePath(uri));
+      if (value && !paths.isAbsolute(value) && value !== '..' && !value.startsWith('..' + paths.sep)) return value;
+    };
+    const roots = await provider.getChildren();
+    if (roots[0]?.kind === 'defaultProject') roots.push(...await provider.getChildren(roots[0]));
+    const owners = roots.map(item => [item, item.resourceUri]);
+    owners.push([scratches, scratchDirectory]);
+    if (relative(vscode.Uri.file(managed.root)) || relative(vscode.Uri.joinPath(storageUri, 'provider-query-consoles'))) {
+      for (const source of await provider.getChildren(consoles)) owners.push([source, source.resourceUri]);
+    }
+    const owner = owners.filter(([, directory]) => relative(directory))
+      .sort((a, b) => resourcePath(b[1]).length - resourcePath(a[1]).length)[0];
+    if (!owner) return;
+    let parent = owner[0], directory = resourcePath(owner[1]);
+    for (const name of relative(owner[1]).split(paths.sep)) {
+      directory = paths.join(directory, name);
+      const children = await provider.getChildren(parent);
+      parent = children.find(item => item.resourceUri && paths.relative(directory, resourcePath(item.resourceUri)) === '');
+      if (!parent) return;
+    }
+    return parent;
+  }
+  async function selectOpenedFile() {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    const item = await openedFileItem(uri);
+    if (item && !disposed && view?.visible && uri?.toString() === vscode.window.activeTextEditor?.document.uri.toString()) {
+      await view.reveal(item, { focus: true, select: true, expand: false });
+    }
+  }
   function publishSelection() {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.consoleSelected',
       view?.visible && view.activeItem?.kind === 'console' && !view.activeItem.provider);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.providerConsoleSelected',
       view?.visible && view.activeItem?.kind === 'console' && Boolean(view.activeItem.provider));
   }
+  function publishOpenedFile() {
+    const revision = ++openedFileRevision;
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    void openedFileItem(view?.visible ? uri : undefined).catch(() => undefined).then(item => {
+      if (!disposed && revision === openedFileRevision)
+        void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.canSelectOpenedFile', Boolean(item));
+    });
+  }
   function publishActiveEditor() {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.managedConsoleActive', managedActive());
     if (providerDefaultConsoleType(context, vscode, vscode.window.activeTextEditor?.document.uri)) refresh();
+    else publishOpenedFile();
   }
   view = vscode.window.createTreeView(viewId, { treeDataProvider: provider });
-  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection),
+  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
-  const actions = { newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
+  const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
     copyItem,
     duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
