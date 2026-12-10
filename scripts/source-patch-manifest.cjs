@@ -55,6 +55,7 @@ const added = [
   'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
+  'rocketbrainCloneRepository.ts',
 ].map(name => `src/vs/workbench/browser/${name}`);
 const expected = new Map([
   ...tracked.map(name => [name, ' M']),

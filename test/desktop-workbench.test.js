@@ -6316,12 +6316,17 @@ test('the header keeps project and branch first while the Java rail separates up
     'rb-workbench-actions', 'rb-workbench-actions', 'rb-workbench-modes', 'rb-workbench-utilities',
   ]);
   assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Commit']);
-  assert.deepEqual(javaBottomTools.children.map(item => item.attributes.get('aria-label')),
-    ['Build', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log']);
+  const labels = items => items.map(item => item.attributes.get('aria-label'));
+  // The IntelliJ IDEA bar order. Run to Git Log join the bar once opened; Commit needs a Git repository.
+  assert.deepEqual(labels(javaBottomTools.children),
+    ['Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']);
+  assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
+  assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
   await flush();
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.java.findResults']);
-  assert.equal(button('Build').classList.contains('rb-workbench-compact'), true);
+  assert.equal(button('Find').hidden, false, 'Find stays on the bar once it has been opened');
+  assert.equal(button('Find').classList.contains('rb-workbench-compact'), true);
   assert.equal(button('More Tools').parentElement.className, 'rb-workbench-tool-rail');
   const tools = menus.filter(({ id }) => id?.id === 'RocketbrainToolWindowsMenu')
     .map(({ item }) => item.command.title);
@@ -17046,4 +17051,29 @@ test('the editor and right tool windows lay out up to the right tool window bar'
   assert.equal(containers.get('auxiliarybar').style.paddingRight, '');
   parts.get('workbench.parts.auxiliarybar').layout(292, 776, 0, 1108);
   assert.deepEqual(calls.at(-1), ['auxiliarybar', 292, 776, 0, 1108]);
+});
+
+test('the IntelliJ IDEA tool window bar keeps opened tool windows and shows build tools only in their projects', async () => {
+  const profileStorage = new Map();
+  const first = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  const shown = workbench => [...workbench.javaTools.children, ...workbench.javaBottomTools.children, ...workbench.javaRightTools.children]
+    .filter(item => !item.hidden).map(item => item.attributes.get('aria-label'));
+  assert.deepEqual(shown(first), ['Project', 'Structure', 'Services', 'Terminal', 'Problems', 'Version Control',
+    'Notifications', 'Database Explorer']);
+  first.button('Run').click();
+  await flush();
+  assert.ok(shown(first).includes('Run'), 'Run joins the bar once opened');
+  first.updateContext('gitOpenRepositoryCount', 1);
+  first.updateContext('rocketbrain.mavenProject', true);
+  await flush();
+  assert.deepEqual(shown(first), ['Project', 'Structure', 'Commit', 'Run', 'Services', 'Terminal', 'Problems', 'Version Control',
+    'Notifications', 'Database Explorer', 'Maven']);
+  first.dispose();
+  // The project remembers which tool windows were opened.
+  const second = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  assert.ok(shown(second).includes('Run'));
+  assert.equal(shown(second).includes('Find'), false);
+  second.dispose();
 });

@@ -389,4 +389,47 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	focusToolWindowMenu(menu);
 	return close;
 }
+// IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
+// opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle.
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Git Log'];
+const toolWindowProjectKeys: Readonly<Record<string, string>> = {
+	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
+};
+export const toolWindowBarStateKeys = new Set(Object.values(toolWindowProjectKeys));
+export const usedToolWindowsStorageKey = 'rocketbrain.workbench.usedToolWindows.v1';
+type BarAction = { label: string; button?: HTMLElement; pressed?(): boolean };
+// Returns true when a tool window was used for the first time, so the caller can save the set.
+export function updateToolWindowBarButtons(actions: readonly BarAction[], used: Set<string>, contextValue: (key: string) => unknown): boolean {
+	let changed = false;
+	for (const action of actions) {
+		if (!action.button) continue;
+		const pressed = action.pressed?.() === true;
+		if (toolWindowsShownOnUse.includes(action.label)) {
+			if (pressed && !used.has(action.label)) { used.add(action.label); changed = true; }
+			action.button.hidden = !used.has(action.label);
+		} else if (Object.hasOwn(toolWindowProjectKeys, action.label)) {
+			const value = contextValue(toolWindowProjectKeys[action.label]);
+			action.button.hidden = !pressed && !(typeof value === 'number' ? value > 0 : value === true);
+		}
+	}
+	return changed;
+}
+export function readUsedToolWindows(raw: string | null | undefined, workspace: string): Set<string> {
+	try {
+		const list: unknown = JSON.parse(raw ?? '{}')?.[workspace];
+		return new Set(Array.isArray(list) ? list.filter((label): label is string =>
+			typeof label === 'string' && toolWindowsShownOnUse.includes(label)) : []);
+	} catch { return new Set(); }
+}
+// Keeps the 50 most recently changed projects.
+export function writeUsedToolWindows(raw: string | null | undefined, workspace: string, used: ReadonlySet<string>): string {
+	let saved: Record<string, unknown> = {};
+	try {
+		const value: unknown = JSON.parse(raw ?? '{}');
+		if (value && typeof value === 'object' && !Array.isArray(value)) saved = value as Record<string, unknown>;
+	} catch { /* Start again from this project. */ }
+	delete saved[workspace];
+	const entries: [string, unknown][] = [...Object.entries(saved), [workspace, [...used]]];
+	return JSON.stringify(Object.fromEntries(entries.slice(-50)));
+}
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

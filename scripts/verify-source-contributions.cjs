@@ -25,6 +25,7 @@ const names = [
   'rocketbrainToolWindowLayouts.ts',
   'rocketbrainHomeRecentGroups.ts',
   'rocketbrainHomeRecentIcons.ts',
+  'rocketbrainCloneRepository.ts',
 ];
 
 try {
