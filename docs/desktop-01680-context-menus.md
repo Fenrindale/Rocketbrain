@@ -58,4 +58,31 @@ Files 창 파일 메뉴의 Open in Right Split은 Files 창 전용 동작을 새
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+다시 빌드한 커밋 10cc0270을 CI 실행 48524343939에서 빌드했다. 설치 파일은 266,389,288바이트이고 SHA-256은 fdaa9290009e313d3bf9a86b94c1679bc6391608f3e07417f95902aeb136758a다. 격리 폴더에 설치하니 제품 버전 0.168.0, 확장 0.305.27, Code OSS 1.143.1이었다. 새 프로필로 두 모드를 열고 Import Settings 창은 Skip Import로 닫았다.
+
+오른쪽 클릭 메뉴를 원본과 같은 자리에서 열어 하위 메뉴까지 기록하고 순서를 비교했다.
+
+| 모드 | 같은 순서인 메뉴 | 같은 자리인 행 | 남은 차이 |
+| --- | --- | --- | --- |
+| Java (IntelliJ IDEA) | 35/35 | 289/289 | 없음 |
+| Database (DataGrip) | 36/39 | 258/261 | 편집기, 탭, Files 메뉴의 Run 'observe.sql'이 Run Current File로 보인다 |
+
+메뉴에 보이는 단축키는 Java 모드 110개 중 31개, Database 모드 95개 중 25개가 원본과 같았다. 수정자 순서와 Period 같은 키 이름은 같은 것으로 셌다. 다른 것은 대부분 원본이 NumPad 키를 보여 주는 접기 행과, 단축키가 없거나 다른 키를 보여 주는 행이다. 다음 버전에서 맞춘다.
+
+Java 모드에서 App.java를 연 채 메인 메뉴를 다시 기록했다. 59개 메뉴 중 51개가 같은 순서이고 558행 중 529행이 같은 자리였다. 남은 차이는 프로젝트와 제품 이름이 들어가는 행, Status Bar Widgets 목록, Window > Layouts의 Custom이다. File > Open…이 보이고, Compact Mode와 Maximize Editor/Normalize Splits가 원본 이름으로 보이고, Window > Active Tool Window > Resize가 남았다. Navigate에서 비활성인 행은 Forward, Endpoint…, Last Edit Location, Related Symbol…, File Path, Method Hierarchy다.
+
+설치본에서 직접 누른 행:
+
+| 누른 곳 | 결과 |
+| --- | --- |
+| Java 탭 > Close Other Tabs | pom.xml, App.java 중 App.java만 남았다 |
+| Java 탭 > Split Right | 편집기 그룹이 1개에서 2개가 됐다 |
+| Project 창 App.java > Open in Right Split | 오른쪽에 그룹이 하나 더 생겨 App.java가 열렸다 |
+| 편집기 > Go To > Declaration or Usages | 오류 없이 실행됐다. Java 엔진을 설정하지 않은 상태라 이동은 없었다 |
+| Navigate > File Structure | File Structure 선택 창이 열렸다 |
+| File > Recent Projects > Manage Projects… | 최근 프로젝트 선택 창이 열렸다 |
+| Database 탭 > Split Right | 편집기 그룹이 1개에서 2개가 됐다 |
+| Files 창 observe.sql > Open in Right Split | 오른쪽에 그룹이 하나 더 생겨 observe.sql이 열렸다 |
+| 데이터 소스 > Properties | Data Sources and Drivers 창이 열렸고 Cancel로 닫았다 |
+
+두 모드의 렌더러 기록에 호출 스택 초과 오류는 없었다. Paste, Cut, Copy는 클립보드를 건드리므로 누르지 않았다.
