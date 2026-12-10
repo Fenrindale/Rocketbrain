@@ -4017,6 +4017,24 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(row(gutter, 'Add Bookmark').command.id, 'rocketbrain.bookmarks.toggle');
   assert.equal(row(gutter, 'Soft-Wrap').command.id, 'editor.action.toggleWordWrap');
   assert.deepEqual(shown('editor-tabs-bar-context'), []);
+  // Rows show the shortcut the original shows, disabled rows included.
+  const keys = workbench.menuKeys();
+  assert.equal(keys.get(row(editor, 'Show Context Actions').command.id), 'alt+enter');
+  assert.equal(keys.get(row(editor, 'Rename…').command.id), 'shift+f6');
+  assert.equal(keys.get(row(gutter, 'Add Bookmark').command.id), 'f11');
+  // Code OSS's rows that add a breakpoint stay out of the gutter menu; other gutter actions stay.
+  const pushed = [];
+  for (const generator of workbench.gutterActions.getGutterActionsGenerators()) generator({}, { push: action => pushed.push(action.id) });
+  assert.deepEqual(pushed, ['testing.runAtCursor']);
+  // Collapse and Fold Code Block run one action; each row keeps its own recorded shortcut.
+  const folding = shown(row(editor, 'Folding').submenu);
+  const collapse = row(folding, 'Collapse').command, block = row(folding, 'Fold Code Block').command;
+  assert.notEqual(collapse.id, block.id);
+  assert.deepEqual([keys.get(collapse.id), keys.get(block.id)], ['ctrl+numpad_subtract', 'ctrl+shift+.']);
+  const alias = [collapse.id, block.id].find(id => id.startsWith('rocketbrain.mainMenu.key.'));
+  const ran = [];
+  workbench.commandRegistry.getCommand(alias).handler({ get: () => ({ executeCommand: (...args) => ran.push(args) }) }, 'menu arg');
+  assert.deepEqual(ran, [['editor.fold', 'menu arg']], 'the row runs the action with the menu\'s arguments');
 
   const projectFile = shown('view-item-context', { view: 'rocketbrain.project', viewItem: 'rocketbrain.project.file' });
   assert.equal(title(projectFile[0]), 'New', 'the Project file menu starts with New');
@@ -4057,6 +4075,9 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
   assert.ok(ids(code).includes('editor.action.formatDocument'));
   assert.ok(ids(code).includes('rocketbrain.java.generateMembers'));
+  // The rows show the recorded IntelliJ IDEA shortcuts.
+  assert.equal(workbench.menuKeys().get('editor.action.formatDocument'), 'ctrl+alt+l');
+  assert.equal(workbench.menuKeys().get('rocketbrain.java.generateMembers'), 'alt+insert');
   assert.ok(ids(code).includes('rocketbrain.java.implementMethods'));
   assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
@@ -7083,6 +7104,15 @@ test('a tool button context menu moves only its own container or view and Escape
   assert.deepEqual(popup().children.find(child => child.children[0]?.textContent === 'Move to')
     .children[1].children.map(item => item.textContent),
     ['Left Top', 'Left Bottom', 'Bottom Left', 'Bottom Right', 'Right Bottom', 'Right Top']);
+  // The tool window bar button menu shows no shortcuts, and Show Tool Window Names toggles the names.
+  const names = popup().children.find(child => child.children[0]?.textContent === 'Show Tool Window Names').children[0];
+  assert.equal(popup().children.find(child => child.children[0]?.textContent === 'Hide').children[0].attributes.has('aria-keyshortcuts'), false);
+  assert.deepEqual([!!names.disabled, names.attributes.get('role'), names.attributes.get('aria-checked')], [false, 'menuitemcheckbox', 'false']);
+  names.click();
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.toggleToolWindowNames'));
+  open('Project');
   choose('Right Top');
   await flush();
   assert.equal(popup(), undefined);
@@ -7263,7 +7293,28 @@ test('Project header menu follows the recorded IntelliJ IDEA rows', async () => 
     ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Views', '-',
       'Behavior', 'Appearance', 'Sort By', 'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs', 'View Mode', 'Move to',
       'Resize', '-', 'Remove from Sidebar', '-', 'Hide', '-', 'Help']);
-  const hide = menu().children.find(row => row.children[0]?.textContent === 'Hide').children[0];
+  const entry = text => menu().children.find(row => row.children[0]?.textContent === text).children[0];
+  // The header shows the recorded shortcuts.
+  assert.deepEqual(['Select Next Tab', 'Select Previous Tab', 'Show List of Views', 'Speed Search', 'Hide']
+    .map(text => entry(text).attributes.get('aria-keyshortcuts')), ['Alt+Right', 'Alt+Left', 'Alt+Down', 'Ctrl+F', 'Shift+Escape']);
+  const resize = menu().children.find(row => row.children[0]?.textContent === 'Resize').children[1].children;
+  const maximize = resize.find(item => item.textContent === 'Maximize Tool Window');
+  assert.deepEqual([maximize.attributes.get('aria-keyshortcuts'), maximize.disabled], ["Ctrl+Shift+'", true],
+    'Code OSS has no maximize action for the left part');
+  // Select Next Tab, Select Previous Tab and Show List of Views switch the Project view.
+  for (const [text, command] of [['Select Next Tab', 'rocketbrain.project.nextView'],
+    ['Select Previous Tab', 'rocketbrain.project.previousView'], ['Show List of Views', 'rocketbrain.desktop.showProjectViewList']]) {
+    title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60,
+      preventDefault() {}, stopImmediatePropagation() {} });
+    assert.equal(!!entry(text).disabled, false);
+    entry(text).click();
+    await flush();
+    assert.equal(menu(), undefined, text + ' closes the menu');
+    assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', command]);
+  }
+  title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60,
+    preventDefault() {}, stopImmediatePropagation() {} });
+  const hide = entry('Hide');
   assert.equal(hide.disabled, false, 'the header can hide its own tool window');
   hide.click();
   await flush();
@@ -7591,15 +7642,26 @@ test('Project header keeps Behavior, Appearance and Sort By in scoped submenus',
   row('Appearance').children[0].click();
   assert.equal(row('Behavior').children[1].hidden, true);
   assert.equal(row('Appearance').children[1].hidden, false);
-  row('Appearance').children[1].children[0].click(); await flush();
-  assert.equal(row('Appearance').children[1].children[0].attributes.get('aria-checked'), 'true');
+  // The recorded Appearance rows lead; those the Project view does not offer stay disabled.
+  const appearance = () => row('Appearance').children[1].children;
+  assert.deepEqual(appearance().filter(item => item.attributes.get('role') !== 'separator').map(item => [item.textContent, !item.disabled]),
+    [['Members', false], ['Excluded Files', false], ['Visibility Icons', false], ['Scratches and Consoles', false], ['File Details', true],
+      ['Flatten Modules', false], ['Flatten Packages', false], ['Abbreviate Qualified Names', false], ['Compact Middle Packages', false],
+      ['File Nesting…', true], ['Customize Tree Views…', false]]);
+  appearance().find(item => item.textContent === 'File Details').click(); await flush();
+  assert.equal(appearance().find(item => item.textContent === 'File Details').attributes.get('aria-checked'), 'true');
   row('Sort By').children[0].click();
-  row('Sort By').children[1].children[1].click(); await flush();
-  assert.deepEqual(row('Sort By').children[1].children.map(item => item.attributes.get('aria-checked')),
-    ['false', 'true', 'true']);
-  row('Sort By').children[1].children[2].click(); await flush();
-  assert.deepEqual(row('Sort By').children[1].children.map(item => item.attributes.get('aria-checked')),
-    ['false', 'true', 'false']);
+  // Name, Type, the two disabled Modification Time rows, a separator and Folders Always on Top.
+  const sortBy = () => row('Sort By').children[1].children;
+  const sortTexts = () => sortBy().map(item => item.attributes.get('role') === 'separator' ? '-' : item.textContent);
+  assert.deepEqual(sortTexts(), ['Name', 'Type', 'Modification Time (Newest First)', 'Modification Time (Oldest First)', '-',
+    'Folders Always on Top']);
+  sortBy()[1].click(); await flush();
+  assert.deepEqual(sortBy().map(item => item.attributes.get('aria-checked')),
+    ['false', 'true', undefined, undefined, undefined, 'true']);
+  sortBy()[5].click(); await flush();
+  assert.deepEqual(sortBy().map(item => item.attributes.get('aria-checked')),
+    ['false', 'true', undefined, undefined, undefined, 'false']);
   assert.deepEqual(requests.map(request => [request.group, request.id]),
     [['behavior', 'previewTab'], ['appearance', 'fileDetails'], ['sortBy', 'type'],
       ['sortBy', 'foldersOnTop']]);
@@ -7697,15 +7759,17 @@ test('Project Sort By submenu flips above a bottom row and scrolls in a short vi
     behavior: [], appearance: [], sortBy: [
       { id: 'name', label: 'Name', kind: 'radio', checked: true, enabled: true },
       { id: 'type', label: 'Type', kind: 'radio', checked: false, enabled: true },
-      { id: 'modified', label: 'Modification Time', kind: 'radio', checked: false, enabled: true },
-      { id: 'manual', label: 'Manual', kind: 'radio', checked: false, enabled: true },
+      { id: 'modifiedNewest', label: 'Modification Time (Newest First)', kind: 'radio', checked: false, enabled: true },
+      { id: 'modifiedOldest', label: 'Modification Time (Oldest First)', kind: 'radio', checked: false, enabled: true },
       { id: 'foldersOnTop', label: 'Folders Always on Top', kind: 'checkbox', checked: true, enabled: true },
     ],
   } });
   await flush();
-  assert.equal(submenu.children.length, 5);
+  // Five rows and the recorded separator before Folders Always on Top.
+  assert.deepEqual(submenu.children.map(child => child.attributes.get('role')),
+    ['menuitemradio', 'menuitemradio', 'menuitemradio', 'menuitemradio', 'separator', 'menuitemcheckbox']);
   assert.equal(submenu.style.maxHeight, '168px');
-  assert.equal(submenu.style.top, '-112px', 'five rows flip upward to remain inside the viewport');
+  assert.equal(submenu.style.top, '-137px', 'six rows flip upward to remain inside the viewport');
   viewport.innerHeight = 150;
   rowTop = 70;
   workbench.windowListeners.get('resize')();

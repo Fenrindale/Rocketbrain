@@ -124,6 +124,31 @@ function resolveProfileKey(bindings, chord, state) {
     .sort((left, right) => (right.weight1 ?? 0) - (left.weight1 ?? 0))[0]?.command;
 }
 
+test('menu rows show their recorded shortcut while key presses keep the resolver', () => {
+  for (const compiled of [false, true]) {
+    const anchor = compiled ? 'this._resolveKeybindingItems(Ut.getDefaultKeybindings(),!0)'
+      : 'this._resolveKeybindingItems(KeybindingsRegistry.getDefaultKeybindings(), true)';
+    // The service's methods live on its class, as in Code OSS.
+    const source = `new (class { lookupKeybinding(id, context, enforce) { return 'native ' + id; }
+      resolveUserBinding(key) { return ['shown ' + key]; } _resolveKeybindingItems(bindings) { return bindings; }
+      _getResolver() { return ${anchor}; } })()`;
+    const registry = { getDefaultKeybindings: () => [] };
+    const parser = { parseKeybinding: key };
+    const conditions = { deserialize: clause => ({ serialize: () => clause }) };
+    const service = vm.runInNewContext(patchKeyboardDefaults(source, { compiled }), {
+      Ut: registry, q0: parser, D: conditions, KeybindingsRegistry: registry, KeybindingParser: parser, ContextKeyExpr: conditions,
+      rocketbrainMenuKeys: new Map([['row.command', 'ctrl+alt+shift+c']]),
+    });
+    assert.equal(service.lookupKeybinding('row.command'), 'native row.command', 'before the resolver exists');
+    service._getResolver();
+    service._getResolver();
+    assert.equal(service.lookupKeybinding('row.command'), 'shown ctrl+alt+shift+c');
+    assert.equal(service.lookupKeybinding('row.command', undefined, true), 'native row.command',
+      'a context-checked lookup asks the resolver');
+    assert.equal(service.lookupKeybinding('other.command'), 'native other.command');
+  }
+});
+
 test('Alt+1 resolves to a native Project command that reopens a hidden Java tool window', async () => {
   const java = { 'rocketbrain.workspaceMode': 'intellij', inQuickOpen: false,
     terminalFocus: false, inputFocus: false, editorTextFocus: false };

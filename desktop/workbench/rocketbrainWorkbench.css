@@ -1463,6 +1463,24 @@
 	right: 10px;
 }
 
+/* A row's shortcut sits at its right end, and a menu with shortcuts grows to fit them. */
+.monaco-workbench.rb-workbench .rb-tool-window-context-item[aria-keyshortcuts] {
+	display: flex;
+	justify-content: space-between;
+	gap: 24px;
+}
+
+.monaco-workbench.rb-workbench .rb-tool-window-context-item[aria-keyshortcuts]::after {
+	content: attr(aria-keyshortcuts);
+	opacity: .7;
+}
+
+.monaco-workbench.rb-workbench :is(.rb-tool-window-context-menu, .rb-tool-window-context-submenu):has([aria-keyshortcuts]) {
+	width: max-content;
+	min-width: 180px;
+	max-width: 360px;
+}
+
 .monaco-workbench.rb-workbench .rb-tool-window-context-submenu {
 	position: absolute;
 	top: -4px;

@@ -480,7 +480,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   };
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
-  vm.runInNewContext(compiledRegistration(), {
+  // Code OSS gutter action generators; the debug one adds breakpoint rows to the gutter menu.
+  const gutterActions = { generators: [(context, result) => {
+    for (const id of ['addBreakpoint', 'addConditionalBreakpoint', 'addLogPoint', 'addTriggeredBreakpoint']) result.push({ id }, '2_debug');
+  }, (context, result) => result.push({ id: 'testing.runAtCursor' }, 'testing')],
+  getGutterActionsGenerators() { return [...this.generators]; } };
+  // The registration's global object; menu rows publish their recorded shortcuts there.
+  const registrationGlobal = {
     D: contextKeyExpr,
     P: Store,
     L: {
@@ -519,6 +525,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       dispose() {}
     },
     tt: decorate, he: { as(key) {
+      if (key === 'gutterActionsRegistry') return gutterActions;
       if (key === 'workbench.registry.view') return { getView: id =>
         id === 'rocketbrain.project' ? { treeView: projectTree } :
           id === 'rocketbrain.databases' ? { treeView: databaseTree } : null };
@@ -549,7 +556,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       return nativeHostIdentifier;
     },
     URL,
-  });
+  };
+  vm.runInNewContext(compiledRegistration(), registrationGlobal);
   // Code OSS registers this built-in after the workbench contribution loads.
   // The Rocketbrain redirect must not make registration look like a duplicate.
   commandRegistry.registerCommand('workbench.action.openSettings', () => undefined);
@@ -843,7 +851,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const contextMenuItems = menuRegistry.getMenuItems;
   menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
-    openMenu: id => menuRegistry.getMenuItems({ id }),
+    openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys, gutterActions,
     dispose: () => instance.dispose(),
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,

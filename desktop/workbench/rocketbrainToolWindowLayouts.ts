@@ -96,20 +96,41 @@ const toolWindowMenuAliases: Record<string, string> = {
 	'Left Top': 'Left', 'Left Bottom': 'Left', 'Bottom Left': 'Bottom', 'Bottom Right': 'Bottom',
 	'Right Bottom': 'Right', 'Right Top': 'Right', 'Edit Scopes…': 'Edit Scopes',
 };
-// Put the rows of a built tool window menu in the recorded order. Rows the record does not have leave; recorded rows
-// without a Rocketbrain action stay disabled. part is the id of the workbench part showing the tool window, if known.
-export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string): void {
-	if (!rows) return;
-	const document = menu.ownerDocument;
-	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
-	// The original disables the place the tool window is at.
-	const here = !box ? undefined : part!.includes('panel') ? 'Bottom Left'
-		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
-	// A row is a menu item, or a parent row holding one and its submenu.
-	const role = (entry: Element) => entry.getAttribute('role') ?? '';
-	const row = (entry: Element) => role(entry).startsWith('menuitem') ? entry as HTMLButtonElement
-		: [...entry.children].find(child => role(child).startsWith('menuitem')) as HTMLButtonElement | undefined;
-	const label = (entry: Element) => row(entry)?.textContent?.trim() ?? '';
+// Recorded rows that Rocketbrain menus do not build themselves, and the command each one runs.
+const toolWindowMenuCommands: Record<string, string> = {
+	'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
+	'Show List of Views': 'rocketbrain.desktop.showProjectViewList', 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames',
+};
+// Maximize Tool Window has a Code OSS action for the bottom and right parts only.
+const maximizeCommands: Record<string, string> = {
+	'workbench.parts.panel': 'workbench.action.toggleMaximizedPanel',
+	'workbench.parts.auxiliarybar': 'workbench.action.toggleMaximizedAuxiliaryBar',
+};
+// Shortcuts the header and Options menus show. The tool window bar button menu shows none.
+const toolWindowMenuKeys: Record<string, string> = {
+	'Select Next Tab': 'Alt+Right', 'Select Previous Tab': 'Alt+Left', 'Show List of Views': 'Alt+Down', 'Speed Search': 'Ctrl+F',
+	'Stretch to Left': 'Ctrl+Alt+Shift+Left', 'Stretch to Right': 'Ctrl+Alt+Shift+Right', 'Stretch to Top': 'Ctrl+Alt+Shift+Up',
+	'Stretch to Bottom': 'Ctrl+Alt+Shift+Down', 'Maximize Tool Window': "Ctrl+Shift+'", Hide: 'Shift+Escape',
+};
+// Rows of the Project view's Behavior, Appearance and Sort By submenus, which the Project view fills when it answers.
+export const projectOptionRows: Record<'behavior' | 'appearance' | 'sortBy', ToolWindowMenuRow[]> = {
+	behavior: ['Enable Preview Tab', 'Open Files with Single Click', 'Open Directories with Single Click', 'Always Select Opened File'],
+	appearance: ['Members', 'Excluded Files', 'Visibility Icons', 'Scratches and Consoles', 'File Details', '-', 'Flatten Modules',
+		'Flatten Packages', 'Abbreviate Qualified Names', 'Compact Middle Packages', '-', 'File Nesting…', '-', 'Customize Tree Views…'],
+	sortBy: ['Name', 'Type', 'Modification Time (Newest First)', 'Modification Time (Oldest First)', '-', 'Folders Always on Top'],
+};
+const menuRole = (entry: Element) => entry.getAttribute('role') ?? '';
+// A row is a menu item, or a parent row holding one and its submenu.
+const menuRow = (entry: Element) => menuRole(entry).startsWith('menuitem') ? entry as HTMLButtonElement
+	: [...entry.children].find(child => menuRole(child).startsWith('menuitem')) as HTMLButtonElement | undefined;
+// The rows of a menu or submenu that can be used, in order.
+export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
+	return [...container.children].map(menuRow).filter((item): item is HTMLButtonElement => !!item && !item.disabled);
+}
+// keep leaves rows the record does not have in place, after the row they followed.
+interface RowContext { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean }
+function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
+	const document = container.ownerDocument;
 	const item = (title: string, role = 'menuitem') => {
 		const button = document.createElement('button');
 		button.className = 'rb-tool-window-context-item';
@@ -117,63 +138,95 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 		button.setAttribute('role', role);
 		return button;
 	};
-	const place = (container: HTMLElement, list: ToolWindowMenuRow[]) => {
-		const entries = new Map<string, HTMLElement>();
-		for (const entry of [...container.children] as HTMLElement[]) entries.set(label(entry), entry);
-		const next: HTMLElement[] = [];
-		for (const recorded of list) {
-			if (recorded === '-') {
-				if (next.length && role(next[next.length - 1]) !== 'separator') {
-					const separator = document.createElement('hr');
-					separator.className = 'rb-tool-window-context-separator';
-					separator.setAttribute('role', 'separator');
-					next.push(separator);
-				}
-				continue;
+	const children = [...container.children] as HTMLElement[];
+	const entries = new Map<string, HTMLElement>();
+	for (const entry of children) entries.set(menuRow(entry)?.textContent?.trim() ?? '', entry);
+	const next: HTMLElement[] = [];
+	for (const recorded of list) {
+		if (recorded === '-') {
+			if (next.length && menuRole(next[next.length - 1]) !== 'separator') {
+				const separator = document.createElement('hr');
+				separator.className = 'rb-tool-window-context-separator';
+				separator.setAttribute('role', 'separator');
+				next.push(separator);
 			}
-			const title = typeof recorded === 'string' ? recorded : recorded[0];
-			const found = entries.get(title);
-			const alias = !found ? entries.get(toolWindowMenuAliases[title]) : undefined;
-			let entry: HTMLElement;
-			if (found && typeof recorded !== 'string') {
-				const submenu = [...found.children].find(child => role(child) === 'menu') as HTMLElement | undefined;
-				if (submenu && recorded[1]) place(submenu, recorded[1]);
-				entry = found;
-			} else if (found) {
-				entry = found;
-			} else if (alias) {
-				// The recorded title runs the Rocketbrain row with the same action.
-				const original = row(alias)!;
-				const proxy = item(title, role(original) || 'menuitem');
-				proxy.disabled = original.disabled || title === here;
-				proxy.addEventListener('click', () => original.click());
-				entry = proxy;
-			} else {
-				const placeholder = item(title);
-				placeholder.disabled = true;
-				if (typeof recorded !== 'string') placeholder.setAttribute('aria-haspopup', 'menu');
-				entry = placeholder;
-			}
-			// Rows sit in a parent row, where the menu looks for the first one to focus.
-			if (row(entry) === entry && container === menu) {
-				const parent = document.createElement('div');
-				parent.className = 'rb-tool-window-context-parent';
-				parent.append(entry);
-				entry = parent;
-			}
-			next.push(entry);
+			continue;
 		}
-		while (next.length && role(next[next.length - 1]) === 'separator') next.pop();
-		container.replaceChildren(...next);
-	};
-	place(menu, rows);
+		const title = typeof recorded === 'string' ? recorded : recorded[0];
+		const found = entries.get(title);
+		const alias = !found ? entries.get(toolWindowMenuAliases[title]) : undefined;
+		const command = title === 'Maximize Tool Window' ? maximizeCommands[context.part ?? ''] : toolWindowMenuCommands[title];
+		let entry: HTMLElement;
+		if (found && typeof recorded !== 'string') {
+			const submenu = [...found.children].find(child => menuRole(child) === 'menu') as HTMLElement | undefined;
+			if (submenu && recorded[1]) placeRows(submenu, recorded[1], { ...context, top: undefined });
+			entry = found;
+		} else if (found) {
+			entry = found;
+		} else if (alias) {
+			// The recorded title runs the Rocketbrain row with the same action.
+			const original = menuRow(alias)!;
+			const proxy = item(title, menuRole(original) || 'menuitem');
+			proxy.disabled = original.disabled || title === context.here;
+			proxy.addEventListener('click', () => original.click());
+			entry = proxy;
+		} else if (command && context.run && typeof recorded === 'string') {
+			const run = context.run;
+			const names = command === toolWindowMenuCommands['Show Tool Window Names'];
+			const action = item(title, names ? 'menuitemcheckbox' : 'menuitem');
+			if (names) action.setAttribute('aria-checked', String(!!document.querySelector?.('.rb-show-tool-window-names')));
+			action.addEventListener('click', () => run(command));
+			entry = action;
+		} else {
+			const placeholder = item(title);
+			placeholder.disabled = true;
+			if (typeof recorded !== 'string') placeholder.setAttribute('aria-haspopup', 'menu');
+			entry = placeholder;
+		}
+		const shortcut = context.keyed ? toolWindowMenuKeys[title] : undefined;
+		if (shortcut) menuRow(entry)?.setAttribute('aria-keyshortcuts', shortcut);
+		// Rows sit in a parent row, where the menu looks for the first one to focus.
+		if (menuRow(entry) === entry && container === context.top) {
+			const parent = document.createElement('div');
+			parent.className = 'rb-tool-window-context-parent';
+			parent.append(entry);
+			entry = parent;
+		}
+		next.push(entry);
+	}
+	if (context.keep) {
+		let after: HTMLElement | undefined;
+		for (const entry of children) {
+			if (next.includes(entry)) { after = entry; continue; }
+			if (menuRole(entry) === 'separator') continue;
+			next.splice(after ? next.indexOf(after) + 1 : 0, 0, entry);
+			after = entry;
+		}
+	}
+	while (next.length && menuRole(next[next.length - 1]) === 'separator') next.pop();
+	container.replaceChildren(...next);
+}
+// Put the rows of a built tool window menu in the recorded order. Rows the record does not have leave; recorded rows
+// without a Rocketbrain action run their command through run, or stay disabled. part is the id of the workbench part
+// showing the tool window, if known.
+export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string,
+	run?: (command: string) => void): void {
+	if (!rows) return;
+	const document = menu.ownerDocument;
+	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
+	// The original disables the place the tool window is at.
+	const here = !box ? undefined : part!.includes('panel') ? 'Bottom Left'
+		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
+	const keyed = !Object.values(toolWindowMenus).some(menus => menus.stripe === rows);
+	placeRows(menu, rows, { top: menu, here, part, run, keyed });
+}
+// Put the rows of a filled submenu in the recorded order; see arrangeToolWindowMenu. The record shows the Project view,
+// and rows other views add stay.
+export function arrangeToolWindowRows(submenu: HTMLElement, rows: ToolWindowMenuRow[]): void {
+	placeRows(submenu, rows, { keep: true });
 }
 // Focus the first row that can be used; a recorded menu may start with disabled rows.
 export function focusToolWindowMenu(menu: HTMLElement): void {
-	for (const entry of [...menu.children]) {
-		const item = (entry.getAttribute('role') ?? '').startsWith('menuitem') ? entry
-			: [...entry.children].find(child => (child.getAttribute('role') ?? '').startsWith('menuitem'));
-		if (item && !(item as HTMLButtonElement).disabled) { (item as HTMLElement).focus(); return; }
-	}
+	toolWindowMenuItems(menu)[0]?.focus();
 }
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

@@ -34,7 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	desktopExcludedSubmenus, mainMenuEditorKeys } from './rocketbrainTitlebarMenu.js';
+	desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
@@ -43,7 +43,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { arrangeToolWindowMenu, captureToolWindowLayouts, focusToolWindowMenu, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor } from './rocketbrainToolWindowLayouts.js';
+import { arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
 import type { ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
@@ -797,8 +797,8 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 		gutterContext: MenuId.EditorLineNumberContext, tabBarContext: MenuId.EditorTabsBarContext }),
 	nativeItems: menu => nativeDesktopMenuItems(menu) as MainMenuSpecItem<MenuId, MenuWhen>[],
 	registeredCommand: id => MenuRegistry.getCommand(id),
-	forward: (id, target, args) => CommandsRegistry.registerCommand(id, accessor =>
-		accessor.get(ICommandService).executeCommand(target, args)),
+	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : [args])),
 });
 const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]): DesktopMenuItem[] =>
 	(mainMenuSpecMode ? mainMenuSpec.items(menu, mainMenuSpecMode) as DesktopMenuItem[] | undefined : undefined) ??
@@ -2255,6 +2255,8 @@ class RocketbrainWorkbench {
 		if (inlineEditorChange) this.disposables.add(inlineEditorChange);
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowNames', () => this.toggleToolWindowNames()));
+		withoutAddBreakpointRows(Registry.as('gutterActionsRegistry'));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideMainMenuUnderHamburger', () =>
 			this.saveMainMenuPlacement('hamburger')));
@@ -12538,6 +12540,19 @@ class RocketbrainWorkbench {
 		catch { /* Keep the current window setting. */ }
 	}
 
+	private toggleToolWindowNames(): boolean {
+		this.showToolWindowNames = !this.showToolWindowNames;
+		for (const windowBar of [this.databaseTopTools, this.toolWindowRail, this.javaRightTools]) {
+			windowBar.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
+		}
+		try {
+			this.layoutStorage?.setItem('rocketbrain.workbench.toolWindowNames', String(this.showToolWindowNames));
+			this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames', String(this.showToolWindowNames));
+		}
+		catch { /* Keep the current window choice. */ }
+		return this.showToolWindowNames;
+	}
+
 	private toggleSingleToolWindowBar(): void {
 		this.singleToolWindowBar = !this.singleToolWindowBar;
 		try { this.layoutStorage?.setItem('rocketbrain.workbench.singleToolWindowBar', String(this.singleToolWindowBar)); }
@@ -13221,18 +13236,7 @@ class RocketbrainWorkbench {
 				event.preventDefault(); event.stopPropagation(); close(); opener.focus();
 			} else if (event.key === 'Tab') close();
 		};
-		names.addEventListener('click', () => {
-			this.showToolWindowNames = !this.showToolWindowNames;
-			for (const windowBar of [this.databaseTopTools, this.toolWindowRail, this.javaRightTools]) {
-				windowBar.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
-			}
-			try {
-				this.layoutStorage?.setItem('rocketbrain.workbench.toolWindowNames', String(this.showToolWindowNames));
-				this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames', String(this.showToolWindowNames));
-			}
-			catch { /* Keep the current window choice. */ }
-			this.finishCheckedMenuItem(names, this.showToolWindowNames, close, opener);
-		});
+		names.addEventListener('click', () => this.finishCheckedMenuItem(names, this.toggleToolWindowNames(), close, opener));
 		menu.append(names); this.root.append(menu);
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
@@ -19877,10 +19881,6 @@ class RocketbrainWorkbench {
 				resize.setAttribute('aria-expanded', 'false');
 			}
 		};
-		const menuItems = (container: HTMLElement): HTMLElement[] => Array.from(container.children)
-			.map(child => child.getAttribute('role')?.startsWith('menuitem') ? child : child.firstElementChild)
-			.filter((item): item is HTMLElement => !!item &&
-				!!item.getAttribute('role')?.startsWith('menuitem') && !(item as HTMLButtonElement).disabled);
 		const outside = (event: PointerEvent) => {
 			if (!menu.contains(event.target as Node)) close();
 		};
@@ -19910,7 +19910,7 @@ class RocketbrainWorkbench {
 				const selected = projectGroup ?? (focused === viewMode ? 'viewMode'
 					: focused === resize ? 'resize' : 'move');
 				openSubmenu(selected);
-				menuItems(projectGroup ? projectSubmenus.get(projectGroup)!.submenu
+				toolWindowMenuItems(projectGroup ? projectSubmenus.get(projectGroup)!.submenu
 					: selected === 'viewMode' ? viewModeSubmenu! : selected === 'resize' ? resizeSubmenu! : submenu)[0]?.focus();
 			} else if (event.key === 'ArrowLeft' &&
 				(submenu.contains(focused) || viewModeSubmenu?.contains(focused) || resizeSubmenu?.contains(focused) ||
@@ -19929,7 +19929,7 @@ class RocketbrainWorkbench {
 				const container = projectContainer ?? (!submenu.hidden && submenu.contains(focused) ? submenu
 					: viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewModeSubmenu
 						: resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resizeSubmenu : menu);
-				const items = menuItems(container);
+				const items = toolWindowMenuItems(container);
 				const index = items.indexOf(focused as HTMLElement);
 				if (index < 0 || !items.length) return;
 				event.preventDefault();
@@ -19991,6 +19991,7 @@ class RocketbrainWorkbench {
 					items.push(nesting);
 				}
 				entry.submenu.replaceChildren(...items);
+				arrangeToolWindowRows(entry.submenu, projectOptionRows[group]);
 			}
 			positionOpenProjectSubmenu();
 			if (focusChoice) {
@@ -20001,7 +20002,7 @@ class RocketbrainWorkbench {
 			} else {
 				const entry = [...projectSubmenus.values()].find(value =>
 					!value.submenu.hidden && document.activeElement === value.button);
-				if (entry) menuItems(entry.submenu)[0]?.focus();
+				if (entry) toolWindowMenuItems(entry.submenu)[0]?.focus();
 			}
 			return true;
 		};
@@ -20233,7 +20234,8 @@ class RocketbrainWorkbench {
 		const recorded = toolWindowMenuFor(this.currentMode(), point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options',
 			label, !!unpin);
 		if (id !== projectContainer || recorded) menu.append(hide);
-		arrangeToolWindowMenu(menu, recorded, kind === 'container' ? this.toolPartForContainer(id) : undefined);
+		arrangeToolWindowMenu(menu, recorded, kind === 'container' ? this.toolPartForContainer(id) : undefined,
+			command => { close(); void this.commands.executeCommand(command).catch(error => this.notifications.error(error)); });
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

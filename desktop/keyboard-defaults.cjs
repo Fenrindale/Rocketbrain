@@ -600,7 +600,15 @@ function patchKeyboardDefaults(source, { compiled = false } = {}) {
   const defaults = compiled
     ? expression('Ut.getDefaultKeybindings()', 'q0.parseKeybinding', 'D.deserialize')
     : expression('KeybindingsRegistry.getDefaultKeybindings()', 'KeybindingParser.parseKeybinding', 'ContextKeyExpr.deserialize');
-  const replacement = `this._resolveKeybindingItems(${defaults}, ${compiled ? '!0' : 'true'})`;
+  // Menu rows show the shortcut the original shows (rocketbrainTitlebarMenu.ts, mainMenuSpecKeys). The lookup is
+  // replaced once per service, when it first builds its resolver; key presses still go through the resolver.
+  const menuKeyLookup = `(Object.prototype.hasOwnProperty.call(this, 'lookupKeybinding') || (lookup => {
+      this.lookupKeybinding = (commandId, context, enforceContextCheck) => {
+        const key = enforceContextCheck ? undefined : Reflect.get(globalThis, 'rocketbrainMenuKeys')?.get(commandId);
+        return (key ? this.resolveUserBinding(key)[0] : undefined) ?? lookup.call(this, commandId, context, enforceContextCheck);
+      };
+    })(this.lookupKeybinding), ${defaults})`;
+  const replacement = `this._resolveKeybindingItems(${menuKeyLookup}, ${compiled ? '!0' : 'true'})`;
   return source.slice(0, index) + replacement + source.slice(index + anchor.length);
 }
 

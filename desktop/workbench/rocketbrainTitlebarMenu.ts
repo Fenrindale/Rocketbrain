@@ -144,6 +144,36 @@ export function mainMenuEditorKeys(createKey: (key: string) => { set(value: stri
 		extname.set(resource && /\.[^./]*$/.exec(resource.path)?.[0]);
 	};
 }
+// A recorded shortcut in the keybinding text Code OSS parses, e.g. 'Ctrl+Alt+Shift+NumPad +' -> 'ctrl+alt+shift+numpad_add'.
+// Mouse shortcuts have no keybinding text.
+const specKeyNames: Record<string, string> = { 'NumPad +': 'numpad_add', 'NumPad -': 'numpad_subtract', 'NumPad *': 'numpad_multiply',
+	'NumPad /': 'numpad_divide', Period: '.', Comma: ',', Slash: '/', 'Back Slash': '\\', Semicolon: ';', Quote: "'", Minus: '-',
+	Equals: '=', 'Open Bracket': '[', 'Close Bracket': ']', 'Back Quote': '`', 'Page Up': 'pageup', 'Page Down': 'pagedown',
+	'Back Space': 'backspace', Escape: 'escape' };
+export function mainMenuSpecKeybinding(text: string): string | undefined {
+	const strokes = text.split(', ').map(stroke => {
+		const named = Object.keys(specKeyNames).find(name => stroke === name || stroke.endsWith('+' + name));
+		const key = named ?? stroke.slice(stroke.lastIndexOf('+') + 1);
+		const modifiers = stroke.slice(0, Math.max(0, stroke.length - key.length - 1)).split('+').filter(Boolean);
+		if (!key || /button|click|wheel/i.test(stroke) || modifiers.some(m => !['Ctrl', 'Alt', 'Shift', 'Meta'].includes(m))) return undefined;
+		return [...['Ctrl', 'Shift', 'Alt', 'Meta'].filter(m => modifiers.includes(m)).map(m => m.toLowerCase()),
+			specKeyNames[key] ?? key.toLowerCase()].join('+');
+	});
+	return strokes.every(Boolean) ? strokes.join(' ') : undefined;
+}
+// The IntelliJ IDEA and DataGrip gutter menus have no rows that add a breakpoint; a click in the gutter sets one. Code OSS
+// adds these rows through gutter action generators rather than the gutter menu, so they are left out there.
+const addBreakpointRows = new Set(['addBreakpoint', 'addConditionalBreakpoint', 'addLogPoint', 'addTriggeredBreakpoint']);
+type GutterActions = (context: unknown, result: { push(action: { id: string }, group?: string): void }) => void;
+export function withoutAddBreakpointRows(registry: { getGutterActionsGenerators(): GutterActions[] } | undefined): void {
+	if (!registry) return;
+	const generators = registry.getGutterActionsGenerators.bind(registry);
+	registry.getGutterActionsGenerators = () => generators().map(generator => (context, result) => generator(context,
+		{ push: (action, group) => { if (!addBreakpointRows.has(action.id)) result.push(action, group); } }));
+}
+// Rows show the shortcut the original shows, including disabled rows. The keybinding service reads this map
+// before its own lookup; see desktop/keyboard-defaults.cjs.
+export const mainMenuSpecKeys = new Map<string, string>();
 export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainMenuSpecHost<M, E>) {
 	type Item = MainMenuSpecItem<M, E>;
 	const menus = () => host.menus();
@@ -174,6 +204,8 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 		return typeof current === 'string' ? current : String((current as { value: unknown }).value).replace(/&&/g, '');
 	};
 	const build = (mode: MainMenuSpecMode): Map<string, Item[]> => {
+		mainMenuSpecKeys.clear();
+		(globalThis as { rocketbrainMenuKeys?: Map<string, string> }).rocketbrainMenuKeys = mainMenuSpecKeys;
 		// A row keeps its own condition unless that condition only selects a workspace mode: the recorded menus
 		// already belong to one mode, and a row shown only in the other mode is not a match.
 		const forMode = (item: Item): Item | undefined => {
@@ -311,6 +343,16 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 					: row.w === 'noEditor' ? host.expr.notEquals('editorIsOpen', true)
 					: row.w === 'selection' ? host.expr.equals('editorHasSelection', true)
 					: row.w === 'noSelection' ? host.expr.notEquals('editorHasSelection', true) : undefined;
+				const shortcut = row.k && item.command ? mainMenuSpecKeybinding(row.k) : undefined;
+				const shown = shortcut && mainMenuSpecKeys.get(item.command!.id);
+				if (shortcut && shown && shown !== shortcut) {
+					// One action under two recorded shortcuts, such as Collapse and Fold Code Block: this row runs it
+					// through its own command so each row shows its own shortcut.
+					const id = `rocketbrain.mainMenu.key.${item.command!.id}.${encodeURIComponent(shortcut)}`;
+					if (!forwarded.has(id)) { forwarded.add(id); host.forward(id, item.command!.id, undefined); }
+					item = { ...item, command: { ...item.command!, id } };
+				}
+				if (shortcut) mainMenuSpecKeys.set(item.command!.id, shortcut);
 				items.push({ ...item, ...(item.rocketbrainHomeOnly ? { rocketbrainHomeOnly: false } : {}),
 					group: `${String(group).padStart(3, '0')}_original`, order,
 					...(when ? { when: item.when !== undefined ? host.expr.and(item.when, when) : when } : {}) });
