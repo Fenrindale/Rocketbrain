@@ -38,4 +38,28 @@ Agent Sessions는 Rocketbrain에 없는 도구 창이라 옮기지 않았다.
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+CI 빌드(run 48561848176, 커밋 6c4f7baa)의 설치 파일을 격리 폴더에 설치하고, 숨은 데스크톱에서 CDP로 메뉴를 열어 원본 기록과 비교했다. 설치 파일 SHA-256은 49edbe2739b1d35f906c383d3fb5ce8b73f5d32b044a3da917caa31af6324966이다.
+
+| 비교 | 0.170.0 | 0.171.0 |
+| --- | --- | --- |
+| 메인 메뉴 단축키(IntelliJ IDEA, 편집기에 포커스) | 161/201 | 196/197 |
+| 오른쪽 클릭 메뉴 단축키, Java | 88/108 | 109/109 |
+| 오른쪽 클릭 메뉴 단축키, Database | 73/95 | 95/95 |
+| 거터·탭 바·Project 머리글 메뉴(unit 2), Database | 11/11 메뉴, 59/59행. Resize 하위 메뉴가 열리지 않음 | 13/13 메뉴, 69/69행 |
+| 도구 창 머리글·Options(unit 3), Java | 기록 없음 | Project, Problems, Terminal, Version Control의 단추·머리글·Options 메뉴가 원본 순서와 같다 |
+
+메인 메뉴에서 남은 한 행은 Window > Layouts > Default다. 원본은 키가 없는데 Restore Default Layout의 Shift+F12가 보인다. unit 2의 Speed Search는 원본 관찰 에이전트가 Ctrl+F로 읽지만 원본 화면은 Ctrl+F or any symbol이라 Rocketbrain과 같다.
+
+눌러서 확인한 행:
+
+- Project 머리글의 Show List of Views: Group Tabs가 켜진 상태에서 Project, Packages, Project Files, Open Files 목록이 열린다.
+- Terminal 머리글의 Split Right: 터미널이 1개에서 2개가 된다. Close Tab: 다시 1개가 된다.
+- Terminal Options > Resize > Maximize Tool Window: 아래쪽 도구 창 높이가 292px에서 776px이 되고, 다시 누르면 292px로 돌아온다.
+
+설치본에서 찾은 결함:
+
+- 오른쪽 도구 창 막대가 창 오른쪽 끝을 덮는다. Structure, Maven처럼 오른쪽에 열린 도구 창은 머리글의 Options 단추가 막대 밑에 들어가 누를 수 없고, 내용 오른쪽 42px이 가려진다. 그래서 Structure와 Maven의 머리글·Options 메뉴와 Structure의 Expand All, Collapse All은 설치본에서 확인하지 못했다.
+- 오른쪽·아래쪽 도구 창 머리글에 Code OSS의 도구 창 탭 줄이 남아 있다. DataGrip Files 머리글의 빈 곳을 오른쪽 클릭하면 원본 메뉴 대신 Code OSS 메뉴(Activity Bar Position, Move Secondary Side Bar Left 등)가 열린다.
+- Services와 Notifications는 Java 모드 도구 창 막대에 단추가 없다. 원본 IntelliJ IDEA는 왼쪽 아래에 Services, 오른쪽에 Notifications 단추가 있다.
+
+이 결함들과 Layouts > Default는 0.172.0에서 고친다.
