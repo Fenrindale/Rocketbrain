@@ -1006,19 +1006,47 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await show.evaluate(element => element === document.activeElement), true);
   });
 
-  await t.test('copy/export buttons invoke the actual host handlers with the selected result and preserve CSV quoting', async () => {
+  await t.test('Copy TSV and Export Data invoke the actual host handlers with the selected result and preserve CSV quoting', async () => {
     await page.locator('#copy').click();
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'copy' && message.id === id), firstId);
     assert.ok(clipboard.startsWith(`${heading}\tnullable\tdetails\tformula\n${attack}\t\t`));
     assert.equal(clipboard.split('\n').length, 2);
     assert.ok(clipboard.endsWith("\t'=1+1"));
-    await page.locator('#export').click();
-    await page.waitForFunction(id => window.__completed.some(message => message.type === 'export' && message.id === id), firstId);
+    // Export Data opens DataGrip's dialog: CSV without a header row by default, options that change the preview,
+    // a file name under the home folder and Export to File, Cancel and Copy to Clipboard.
+    await page.getByRole('button', { name: 'Export Data…' }).click();
+    const exportDialog = page.getByRole('dialog', { name: 'Export Data' });
+    assert.equal(await exportDialog.isVisible(), true);
+    assert.equal(await page.getByLabel('Extractor:').evaluate(element => element === document.activeElement), true);
+    assert.equal(await page.getByLabel('Extractor:').inputValue(), 'csv');
+    assert.equal(await page.getByLabel('Source:').inputValue(), 'Result ' + firstId);
+    assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
+      input.parentElement.textContent.trim() + (input.checked ? ' on' : ' off'))), ['Transpose off', 'Add column header off', 'Add row header off']);
+    assert.deepEqual(await page.locator('#export-data-buttons button').evaluateAll(buttons => buttons.map(button =>
+      (button.getAttribute('aria-label') || button.textContent) + (button.disabled ? ' (disabled)' : ''))),
+    ['Help (disabled)', 'Export to File', 'Cancel', 'Copy to Clipboard']);
+    assert.match(await page.getByLabel('Output file:').inputValue(), /[\\/]result\.csv$/);
+    const preview = page.locator('#export-data-preview');
+    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('"<img'));
+    await page.getByRole('checkbox', { name: 'Add column header' }).check();
+    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('"<svg onload=""window.__xss=true"">column</svg>",nullable,details,formula\n'));
+    await page.getByRole('checkbox', { name: 'Transpose' }).check();
+    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('Value (1)\n'));
+    await page.getByRole('checkbox', { name: 'Transpose' }).uncheck();
+    await page.keyboard.press('Escape');
+    assert.equal(await exportDialog.isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: 'Export Data…' }).evaluate(element => element === document.activeElement), true);
+    await page.getByRole('button', { name: 'Export Data…' }).click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Add column header' }).isChecked(), false);
+    await page.getByRole('button', { name: 'Export to File' }).click();
+    await page.waitForFunction(id => window.__completed.some(message => message.type === 'exportData' && message.id === id), firstId);
+    assert.equal(await exportDialog.isVisible(), false);
+    assert.equal(await preview.isVisible(), false);
     assert.equal(writes.length, 1);
-    assert.equal(writes[0].uri, '/virtual/query-results.csv');
+    assert.match(writes[0].uri, /[\\/]result\.csv$/);
     assert.ok(writes[0].text.includes('comma, and ""quoted"" text'));
     assert.ok(writes[0].text.includes(longText.split('\n')[0]));
-    assert.ok(writes[0].text.includes('"\'=1+1"'));
+    assert.ok(writes[0].text.endsWith(',=1+1'));
   });
 
   await t.test('the grid toolbar and cell menu act on the current cell and captured row', async () => {
@@ -1103,28 +1131,39 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left), before);
     await page.locator('#result-column-cancel').click();
 
-    await page.locator('#export-format').selectOption('json');
-    await page.locator('#export').click();
-    await page.waitForFunction(() => window.__completed.some(message => message.type === 'export' && message.format === 'json'));
-    const exported = JSON.parse(writes.at(-1).text);
-    assert.equal(writes.at(-1).uri, '/virtual/query-results.json');
-    assert.deepEqual(exported.columns.map(column => column.name), firstResult.columns);
-    assert.deepEqual(exported.rows, firstResult.rows);
-    await page.locator('#export-format').selectOption('xlsx');
-    await page.locator('#export').click();
-    await page.waitForFunction(() => window.__completed.some(message => message.type === 'export' && message.format === 'xlsx'));
-    assert.equal(writes.at(-1).uri, '/virtual/query-results.xlsx');
-    assert.equal(writes.at(-1).data.readUInt32LE(), 0x04034b50);
-    await page.locator('#export-format').selectOption('insert');
-    await page.locator('#export').click();
-    await page.locator('#export-table').fill('output');
-    await page.locator('#export-schema').fill('example');
-    await page.locator('#export-columns').fill('["a", "b", "c", "d"]');
-    await page.getByRole('button', { name: 'Save INSERT Script' }).click();
-    await page.waitForFunction(() => window.__completed.some(message => message.type === 'export' && message.format === 'insert'));
-    assert.equal(writes.at(-1).uri, '/virtual/query-results.sql');
-    assert.ok(writes.at(-1).text.includes('INSERT INTO `example`.`output` (`a`, `b`, `c`, `d`) VALUES'));
-    await page.locator('#export-format').selectOption('csv');
+    const exportWith = async (extractor, check) => {
+      await page.getByRole('button', { name: 'Export Data…' }).click();
+      await page.getByLabel('Extractor:').selectOption(extractor);
+      await check?.();
+      await page.getByRole('button', { name: 'Export to File' }).click();
+      await page.waitForFunction(value => window.__completed.some(message => message.type === 'exportData' && message.extractor === value), extractor);
+      return writes.at(-1);
+    };
+    const jsonFile = await exportWith('json', async () => {
+      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('[\n  {'));
+      assert.equal(await page.locator('#export-data-options input').count(), 0);
+      assert.match(await page.getByLabel('Output file:').inputValue(), /[\\/]result\.json$/);
+    });
+    assert.match(jsonFile.uri, /[\\/]result\.json$/);
+    assert.deepEqual(JSON.parse(jsonFile.text), firstResult.rows.map(row => Object.fromEntries(firstResult.columns.map((name, index) => [name, row[index]]))));
+    const workbookFile = await exportWith('xlsx', async () => {
+      assert.equal(await page.locator('#export-data-preview').textContent(), 'Extractor is binary. Preview is not available');
+      assert.equal(await page.getByRole('button', { name: 'Copy to Clipboard' }).isDisabled(), true);
+      assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
+        input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))), ['Transpose', 'Output query to separate sheet (disabled)']);
+    });
+    assert.match(workbookFile.uri, /[\\/]result\.xlsx$/);
+    assert.equal(workbookFile.data.readUInt32LE(), 0x04034b50);
+    const insertFile = await exportWith('insert', async () => {
+      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.includes('INSERT INTO `MY_TABLE`'));
+      assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
+        input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))),
+      ['Computed (disabled)', 'Generated (disabled)', 'Add table definition (DDL) (disabled)']);
+    });
+    assert.match(insertFile.uri, /[\\/]result\.sql$/);
+    assert.ok(insertFile.text.includes('INSERT INTO `MY_TABLE` ('));
+    assert.equal(await page.getByLabel('Extractor:').evaluate(select => [...select.options].filter(option => !option.disabled)
+      .map(option => option.textContent).join(', ')), 'SQL Inserts, Excel (xlsx), CSV, TSV, Pipe-separated, Semicolon-separated, JSON, Markdown');
     await page.locator('#result-columns').click();
     await page.locator('#result-column-reset').click();
     await page.locator('#result-column-restore-order').click();
@@ -2479,6 +2518,8 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Shift+Space');
     await keyboard.press('Control+Alt+z');
     assert.equal(await grid.locator('tbody tr').count(), 3);
+    // The reverted new row is gone; the focus stays in the grid on the same column of the last row.
+    assert.equal(await cell(2, 1).evaluate(element => element === document.activeElement), true);
     await cell(2, 2).click();
     await keyboard.press('Control+d');
     assert.equal(await grid.locator('tbody tr').count(), 4);
@@ -2514,7 +2555,7 @@ test('actual result Webview renders database values as text and routes history/c
     await menu.getByRole('menuitem', { name: 'Export Table to Clipboard', exact: true }).click();
     await page.waitForFunction(resultId => window.__completed.some(message => message.id === resultId &&
       message.type === 'copy' && message.extractor === 'tsv'), id);
-    assert.equal(clipboard, 'id\tcity\tscore\n1\tSeoul\t30\n2\tBusan\t10\n3\tDaegu\t20');
+    assert.equal(clipboard, '1\tSeoul\t30\n2\tBusan\t10\n3\tDaegu\t20');
 
     // Ctrl+Shift+C copies the SUM of the selected cells, Shift+Enter opens the value editor and Ctrl+Shift+Enter the record view.
     await cell(0, 2).click();
@@ -2541,7 +2582,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(browsed.query.filters, [{ column: 'city', operator: 'notContains', value: { kind: 'value', text: 'Seoul' } }]);
     assert.deepEqual(browsed.parameters, ['%Seoul%']);
     await lastPost;
-    assert.equal(await page.locator('#browse-where').inputValue(), "city NOT LIKE '%Seoul%' ESCAPE '='");
+    assert.equal(await page.locator('#browse-where').inputValue(), "city NOT LIKE '%Seoul%'");
   });
 
   assert.deepEqual(pageErrors, []);

@@ -119,6 +119,13 @@ test('central table docks Record and Chart around the current grid and retains g
     await page.getByRole('button', { name: 'Close Record View' }).click();
     assert.equal(await page.locator('#result-record-panel').isVisible(), false);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'table-toolbar-record');
+    // Ctrl+Shift+Enter (Show Record View) opens the Record tab beside the grid and focuses the cell's field.
+    await page.locator('#grid tbody tr').nth(1).locator('td[data-result-column="1"]').click();
+    await page.keyboard.press('Control+Shift+Enter');
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    assert.equal(await page.locator('#result-record-panel').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Edit row row-2 column label');
+    await page.getByRole('button', { name: 'Close Record View' }).click();
     await page.getByRole('button', { name: 'More table actions' }).click();
     await page.locator('#discard').click();
     await page.locator('#table-toolbar-local-filter').click();

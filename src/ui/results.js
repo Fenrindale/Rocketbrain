@@ -48,7 +48,14 @@
   const statementKey = entry => entry.resultSet===undefined?String(entry.index):entry.index+'|'+entry.resultSet;
   const viewModes = ['grid', 'record', 'tree', 'text', 'transpose', 'chart', 'compare', 'map'];
   const editableModes = new Set(['grid', 'record']);
-  let insertExport;
+  let exportData;
+  // DataGrip's Export Data extractor list, in its order. Rows without a Rocketbrain extractor stay disabled.
+  const exportDataChoices = [['insert', 'SQL Inserts'], ['sql-updates', 'SQL Updates', false], ['where-clause', 'Where Clause', false],
+    ['xlsx', 'Excel (xlsx)'], ['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'], ['semicolon', 'Semicolon-separated'],
+    ['csv-groovy', 'CSV', false], ['html-groovy', 'HTML (groovy)', false], ['html-js', 'HTML (js)', false], ['json', 'JSON'],
+    ['markdown', 'Markdown'], ['one-row', 'One-row', false], ['pretty', 'Pretty', false], ['python-dataframe', 'Python-DataFrame', false],
+    ['sql-insert-multirow', 'SQL-Insert-Multirow', false], ['sql-insert-statements', 'SQL-Insert-Statements', false], ['xml', 'XML', false]];
+  const exportDataExtensions = { insert: 'sql', xlsx: 'xlsx', csv: 'csv', tsv: 'tsv', pipe: 'txt', semicolon: 'txt', json: 'json', markdown: 'md' };
   let chartObserver;
   let mapObserver;
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
@@ -1012,7 +1019,7 @@
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
-      'setDataExtractor', 'copyAggregate', 'searchRows'].includes(type)) {
+      'setDataExtractor', 'copyAggregate', 'searchRows', 'exportPreview', 'chooseExportFile', 'exportData'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
@@ -1346,7 +1353,9 @@
         const literal = String(rule.value.text).replace(/[=%_]/g, character => '=' + character);
         const pattern = (rule.operator === 'startsWith' ? '' : '%') + literal +
           (rule.operator === 'endsWith' ? '' : '%');
-        clauses.push(column + (rule.operator === 'notContains' ? ' NOT' : '') + ' LIKE ' + barLiteral(pattern) + " ESCAPE '='");
+        // Like DataGrip, the clause names an escape character only when the value needed one.
+        clauses.push(column + (rule.operator === 'notContains' ? ' NOT' : '') + ' LIKE ' + barLiteral(pattern) +
+          (literal === String(rule.value.text) ? '' : " ESCAPE '='"));
       } else return null;
     }
     return clauses.join(' AND ');
@@ -2685,7 +2694,18 @@
       clearGridRange();
     } else if (!removeGridDraftChange(item, record, position,
       sameCellRow(position, selectedRows.get(record.id)))) return;
+    // A reverted new row disappears; the focus moves to the same column of the row now in its place, as in DataGrip.
+    const visibleRows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')];
+    const rowIndex = visibleRows.findIndex(row => [...row.querySelectorAll('[data-result-cell]')]
+      .some(candidate => sameCellRow(cellPositions.get(candidate), position)));
     changed(record, position);
+    const focused = document.activeElement;
+    if (focused?.isConnected && focused.hasAttribute?.('data-result-cell')) return;
+    const rows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')];
+    const row = rows[Math.min(Math.max(rowIndex, 0), rows.length - 1)];
+    const cells = [...(row?.querySelectorAll('[data-result-cell]') || [])];
+    const target = cells.find(candidate => cellPositions.get(candidate)?.column === position.column) || cells[0];
+    if (target) focusGridCell(target);
   }
 
   function stageCell(record, { inserted, rowId, column }, cell) {
@@ -3146,6 +3166,19 @@
 
   function viewCellRecord(cell) {
     if (!cell?.isConnected || $('view-cell-record').disabled) return;
+    // In a table tab Show Record View opens the side panel's Record tab and focuses the cell's field, as in DataGrip.
+    const record = current(), position = cellPositions.get(cell);
+    if (centralTable && record?.result && position?.result === record.id) {
+      const state = dockedFor(record);
+      state.recordOpen = true;
+      state.recordTab = 'record';
+      resultLayout(record).mode = 'grid';
+      render(position);
+      const field = [...$('record-panel-content').querySelectorAll('dd')]
+        .find(candidate => cellPositions.get(candidate)?.column === position.column);
+      if (field) { field.tabIndex = field.tabIndex < 0 ? 0 : field.tabIndex; field.focus({ preventScroll: false }); }
+      return;
+    }
     updateResultLayout(layout => {
       layout.row = cell.parentElement.sectionRowIndex;
       layout.mode = 'record';
@@ -4703,14 +4736,8 @@
   }
 
   function renderExportAction(record) {
-    const format = $('export-format').value;
-    const labels = { csv: 'CSV', json: 'JSON', xlsx: 'XLSX', insert: 'INSERT' };
-    $('export').textContent = format === 'extractor' ? 'Export with Extractor' : 'Export ' + labels[format];
-    const result = record?.result;
-    const blocked = $('export').disabled || !result || insertExport?.id !== record.id ||
-      insertExport?.modelId !== result.edit?.modelId || format !== 'insert';
-    if (blocked) insertExport = undefined;
-    $('insert-export').hidden = blocked;
+    if (exportData && (exportData.id !== record?.id || $('export').disabled ||
+        exportData.revision !== record.chart?.revision)) closeExportData(false);
   }
 
   function resultTabs() {
@@ -4841,7 +4868,7 @@
     }
     const exportable = Boolean(active?.state === 'done' && active.result?.columns.length && !active.editBusy &&
       !active.hasDraft && !active.review && !active.sessionState?.outcomeUnknown && !draft(active).pendingRequestId);
-    $('copy').disabled = $('export').disabled = $('export-format').disabled = !exportable;
+    $('copy').disabled = $('export').disabled = !exportable;
     $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
     if (windowId) $('copy').title = $('export').title = 'Use all rows and columns in the retained scroll window.';
     $('result-view').disabled = true;
@@ -4933,9 +4960,6 @@
         else renderSnapshot(result, layout, columns);
       }
     }
-    $('export-format').options[3].disabled = !result.fields?.length;
-    $('export-format').disabled = $('export').disabled;
-    if ($('export-format').value === 'insert' && !result.fields?.length) $('export-format').value = 'csv';
     renderExportAction(active);
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
     const transaction = result.state?.inTransaction ? ' · transaction active when completed' : '';
@@ -5003,6 +5027,20 @@
       activeClientId = event.data.activeClientId;
       renderClientSelector();
       renderQueryPlan();
+      return;
+    }
+    if (event.data?.type === 'exportPreview') {
+      if (exportData && event.data.id === exportData.id && event.data.requestId === exportData.previewRequest) {
+        $('export-data-preview').textContent = typeof event.data.text === 'string' ? event.data.text : String(event.data.error || '');
+      }
+      return;
+    }
+    if (event.data?.type === 'exportFileChosen') {
+      if (exportData && event.data.id === exportData.id && typeof event.data.path === 'string') {
+        $('export-data-file').value = event.data.path;
+        exportData.fileTouched = true;
+        $('export-data-file').focus();
+      }
       return;
     }
     if (event.data?.type === 'focusDatabaseOutput') {
@@ -5367,36 +5405,133 @@
   };
   for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable'], ['retry-table-load', 'reloadTable']]) $(id).onclick = () => send(type);
   $('copy').onclick = () => send('copy');
-  $('export-format').onchange = () => renderExportAction(current());
-  $('export').onclick = () => {
-    const format = $('export-format').value;
-    if (format !== 'insert') { send('export', { format }); return; }
-    const record = current(), fields = record.result.fields;
-    insertExport = { id: record.id, modelId: record.result.edit?.modelId };
-    const first = fields[0];
-    const oneTable = first?.originalTable && fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
-    $('export-table').value = oneTable ? first.originalTable : '';
-    $('export-schema').value = oneTable ? first.schema : '';
-    $('export-columns').value = '';
-    $('export-columns').setCustomValidity('');
-    renderExportAction(record);
-    $('export-table').focus();
-  };
-  $('export-cancel').onclick = () => { insertExport = undefined; renderExportAction(current()); };
-  $('export-columns').oninput = () => $('export-columns').setCustomValidity('');
-  $('insert-export').onsubmit = event => {
-    event.preventDefault();
-    if (!insertExport || $('insert-export').hidden) return;
-    const target = { table: $('export-table').value, schema: $('export-schema').value };
-    const columns = $('export-columns');
-    if (columns.value.trim()) {
-      try { target.columns = JSON.parse(columns.value); }
-      catch { columns.setCustomValidity('Enter destination column names as a JSON array, for example ["id", "name"].'); columns.reportValidity(); return; }
+  $('export').onclick = () => openExportData(current());
+  // Export Data follows DataGrip's dialog: source, extractor and its options on the left, a preview on the right,
+  // and Export to File, Cancel and Copy to Clipboard below. The host writes the file or the clipboard.
+  function exportDataSource(record) {
+    const fields = record.result?.fields || [], first = fields[0];
+    const oneTable = first?.originalTable && fields.length === record.result.columns.length &&
+      fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
+    return oneTable ? { label: (first.schema ? first.schema + '.' : '') + first.originalTable,
+      file: (first.schema ? first.schema + '_' : '') + first.originalTable } : { label: record.tabName || 'Result ' + record.id, file: 'result' };
+  }
+  function exportDataFileName(extractor) {
+    const field = $('export-data-file'), extension = exportDataExtensions[extractor] || 'txt';
+    const directory = document.body.dataset.exportDirectory || '';
+    if (!exportData.fileTouched && directory) {
+      field.value = directory.replace(/[\\/]+$/u, '') + (directory.includes('/') && !directory.includes('\\') ? '/' : '\\') +
+        exportData.fileStem + '.' + extension;
+    } else if (/\.[A-Za-z0-9]+$/u.test(field.value)) field.value = field.value.replace(/\.[A-Za-z0-9]+$/u, '.' + extension);
+  }
+  function renderExportDataOptions() {
+    const extractor = exportData.extractor, box = $('export-data-options');
+    const delimited = ['csv', 'tsv', 'pipe', 'semicolon'].includes(extractor);
+    const rows = delimited ? [['transpose', 'Transpose'], ['columnHeader', 'Add column header'], ['rowHeader', 'Add row header']]
+      : extractor === 'markdown' ? [['transpose', 'Transpose']]
+      : extractor === 'xlsx' ? [['transpose', 'Transpose'], ['separateSheet', 'Output query to separate sheet', false]] : [];
+    const check = (key, label, enabled = true) => {
+      const wrapper = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.exportOption = key;
+      input.checked = exportData.options[key] === true;
+      input.disabled = !enabled;
+      input.onchange = () => { exportData.options[key] = input.checked; requestExportPreview(); };
+      wrapper.append(input, ' ' + label);
+      return wrapper;
+    };
+    const children = rows.map(([key, label, enabled]) => check(key, label, enabled));
+    if (extractor === 'insert') {
+      const columns = document.createElement('div');
+      columns.className = 'export-data-option-row';
+      columns.append('Add columns: ', check('computed', 'Computed', false), check('generated', 'Generated', false));
+      children.push(columns, check('ddl', 'Add table definition (DDL)', false));
     }
-    send('export', { format: 'insert', destination: target });
-    insertExport = undefined;
-    renderExportAction(current());
-  };
+    box.replaceChildren(...children);
+  }
+  function requestExportPreview() {
+    if (!exportData) return;
+    const record = current();
+    if (exportData.extractor === 'xlsx') {
+      exportData.previewRequest = undefined;
+      $('export-data-preview').textContent = 'Extractor is binary. Preview is not available';
+      return;
+    }
+    exportData.previewRequest = `preview:${record.id}:${++requestSequence}`;
+    send('exportPreview', { requestId: exportData.previewRequest, extractor: exportData.extractor, options: { ...exportData.options } });
+  }
+  function chooseExportDataExtractor(extractor) {
+    exportData.extractor = extractor;
+    $('export-data-extractor').value = extractor;
+    renderExportDataOptions();
+    exportDataFileName(extractor);
+    $('export-data-clipboard').disabled = extractor === 'xlsx';
+    requestExportPreview();
+  }
+  function openExportData(record) {
+    if (!record?.result || $('export').disabled) return;
+    const source = exportDataSource(record);
+    exportData = { id: record.id, revision: record.chart?.revision, options: {}, fileStem: source.file,
+      fileTouched: false, restore: document.activeElement };
+    const select = $('export-data-extractor');
+    if (!select.options.length) for (const [value, label, enabled = true] of exportDataChoices) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      option.disabled = !enabled;
+      select.append(option);
+    }
+    $('export-data-source').value = source.label;
+    $('export-data-preview').textContent = '';
+    $('export-data').hidden = false;
+    chooseExportDataExtractor(exportDataExtensions[dataExtractor] ? dataExtractor : 'csv');
+    select.focus();
+  }
+  function closeExportData(restoreFocus = true) {
+    if (!exportData) return;
+    const { restore } = exportData;
+    exportData = undefined;
+    $('export-data').hidden = true;
+    if (restoreFocus && restore?.isConnected) restore.focus({ preventScroll: true });
+  }
+  function submitExportData(target) {
+    const record = current();
+    if (!exportData || !record || record.id !== exportData.id) return;
+    if (target === 'file' && !$('export-data-file').value.trim()) { $('export-data-file').focus(); return; }
+    send('exportData', { target, extractor: exportData.extractor, options: { ...exportData.options },
+      ...(target === 'file' && { path: $('export-data-file').value.trim() }) });
+    closeExportData();
+  }
+  function browseExportFile() {
+    if (!exportData) return;
+    send('chooseExportFile', { requestId: exportData.previewRequest, extractor: exportData.extractor, path: $('export-data-file').value.trim() });
+  }
+  $('export-data-extractor').onchange = () => chooseExportDataExtractor($('export-data-extractor').value);
+  $('export-data-file').oninput = () => { if (exportData) exportData.fileTouched = true; };
+  $('export-data-browse').onclick = browseExportFile;
+  $('export-data-to-file').onclick = () => submitExportData('file');
+  $('export-data-clipboard').onclick = () => { if (!$('export-data-clipboard').disabled) submitExportData('clipboard'); };
+  $('export-data-cancel').onclick = () => closeExportData();
+  $('export-data').addEventListener('keydown', event => {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation();
+      closeExportData();
+    } else if (event.key === 'Enter' && event.shiftKey && event.target === $('export-data-file')) {
+      event.preventDefault(); event.stopPropagation();
+      browseExportFile();
+    } else if (event.key === 'Enter' && !event.shiftKey && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'SELECT') {
+      event.preventDefault(); event.stopPropagation();
+      submitExportData('file');
+    } else if (event.key === 'Tab') {
+      const stops = [...$('export-data').querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled), pre')]
+        .filter(element => element.getClientRects().length);
+      const index = stops.indexOf(document.activeElement);
+      if (event.shiftKey ? index <= 0 : index === stops.length - 1) {
+        event.preventDefault();
+        stops.at(event.shiftKey ? -1 : 0)?.focus();
+      }
+    }
+  });
   function updateResultLayout(action) {
     const record = current();
     if (!record?.result) return;
@@ -5777,9 +5912,13 @@
     if (!$('result-column-context-menu').hidden && !$('result-column-context-menu').contains(event.target)) closeColumnMenu();
     if (menuCell && !$('result-cell-menu').contains(event.target) &&
         !document.getElementById('result-cell-submenu')?.contains(event.target)) closeCellMenu();
-    if (extractorCell && !document.getElementById('result-extractor-popup')?.contains(event.target)) closeDataExtractors();
     if (localFilterPopup && !$('result-local-filter-popup').contains(event.target)) closeLocalFilterPopup();
   });
+  // The Data Extractors popup closes on any press outside it, even one a grid handler stops from bubbling.
+  document.addEventListener('pointerdown', event => {
+    const popup = document.getElementById('result-extractor-popup');
+    if (popup && !popup.contains(event.target)) closeDataExtractors();
+  }, true);
   $('result-header-menu').addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === 'Escape') {
