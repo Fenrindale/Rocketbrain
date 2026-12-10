@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.178.0 결과 표 열 머리글 메뉴 개발 릴리즈.** DataGrip 결과 표의 열 머리글 메뉴를 원본과 같은 행·순서·조건(Copy Column Name, Select Column, Pin, Hide, Manage Columns…, ORDER BY, Add to ORDER BY, Set Local Filter, Clear Sorting)으로 맞췄다. 쿼리 결과도 표 안에서 정렬하고, Alt+Shift+Up/Down, Ctrl+Alt+Shift+Backspace, Ctrl+W(Select Column)가 원본처럼 동작한다. 입력 칸이 둘 이상인 창에서 Enter가 OK를 누르고, 메뉴로 연 창을 닫으면 편집기로 돌아간다. [바뀐 점과 남은 차이](desktop-01780-grid-header-menu.md)
+2026-12-11 **Desktop 0.178.0 결과 표 열 머리글 메뉴 개발 릴리즈.** DataGrip 결과 표의 열 머리글 메뉴를 원본과 같은 행·순서·조건(Copy Column Name, Select Column, Pin, Hide, Manage Columns…, ORDER BY, Add to ORDER BY, Set Local Filter, Clear Sorting)으로 맞췄다. 쿼리 결과도 표 안에서 정렬하고, Alt+Shift+Up/Down, Ctrl+Alt+Shift+Backspace, Ctrl+W(Select Column)가 원본처럼 동작한다. 입력 칸이 둘 이상인 창에서 Enter가 OK를 누르고, 메뉴로 연 창을 닫으면 편집기로 돌아간다. 설치본에서 MySQL 쿼리 결과와 F4 표 편집기의 메뉴, 정렬 키, Select Column, Set Local Filter, Copy Class Enter를 확인했다. 패널이 낮으면 메뉴 아래쪽이 잘리는 결함과 메뉴·ORDER BY 뒤 포커스 결함은 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01780-grid-header-menu.md)
 
 2026-12-11 **Desktop 0.177.0 IntelliJ IDEA F5 Copy Class 개발 릴리즈.** IntelliJ IDEA 모드에서 F5와 Refactor > Copy Class…가 Java 클래스는 원본과 같은 Copy Class 창(New name, Destination package, Open in editor)을, 다른 파일은 Copy 창을 연다. OK는 새 이름과 패키지로 클래스를 복사한다. Copy 창들의 아래 줄을 원본처럼 ?, Open in editor, OK, Cancel로 맞췄다. 0.176.0 설치본에서 찾은 DataGrip File > Save As…, Download JDK 창, 포커스, 엔진 압축 풀기 결함도 고쳤다. 설치본에서 F5, Refactor > Copy Class…, OK로 실제 복사, Project 도구 창 F5, DataGrip Save As…를 확인했다. 입력 칸에서 Enter가 OK를 누르지 않는 결함은 다음 릴리즈에서 고친다. [바뀐 점과 남은 차이](desktop-01770-copy-class.md)
 

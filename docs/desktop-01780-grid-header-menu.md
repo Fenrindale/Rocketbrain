@@ -66,3 +66,35 @@
 - 행 앞의 아이콘(Pin, Manage Columns)이 없다.
 - 셀 여러 개를 Shift+클릭으로 고른 뒤 Ctrl+C는 여전히 현재 셀 하나만 복사한다. 열 전체 선택만 열 값을 복사한다.
 - CSV 편집기가 없어서 Add Column, Clone Column, Delete Selected Columns가 보이는 곳이 없다. 데이터베이스 결과에서는 원본과 같이 아무 일도 하지 않는다.
+
+## 설치본 결과
+
+2026-12-11에 CI 빌드(실행 48643614649, 커밋 e66931f0)로 만든 0.178.0 설치 파일을 격리 폴더에 설치하고(제품 0.178.0, 확장 0.305.37), 새 프로필 두 개(DataGrip 표본, Java 표본)를 숨은 창에서 CDP 마우스·키 입력으로 확인했다. 결과 표는 일회용 MySQL 8.4 표본에 `SELECT p.id, p.name, q.id AS id2, q.name FROM qa_people p JOIN qa_people q`(이름이 같은 열 둘, 4행)를 실행해 Database Output에 띄웠고, 표 편집기는 Database Explorer에서 qa_people을 F4로 열었다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 쿼리 결과 name 머리글 오른쪽 클릭 | 원본 기록의 1–18행이 같은 순서, 같은 활성 상태로 보였다. 처음 포커스는 Copy Column Name |
+| ORDER BY Ascending | name만 오름차순(1). 이름이 같은 두 번째 name 열에는 표시가 붙지 않았다 |
+| 다른 열에서 Add to ORDER BY Descending | id2가 내림차순(2)으로 더해지고 행이 두 기준으로 다시 놓였다 |
+| id2 칸에서 Alt+Shift+Down | id2만 내림차순(1)으로 바뀌었다 |
+| Ctrl+Alt+Shift+Backspace | 그 열의 정렬이 지워졌다 |
+| 두 번째 name 칸에서 Alt+Shift+Up 뒤 그 머리글 메뉴 | ORDER BY Ascending 비활성, Add to ORDER BY 두 행 비활성에 키 표시 없음, Clear Sorting 활성 |
+| 그 메뉴에서 End, Enter | Clear Sorting이 눌려 정렬이 지워졌다 |
+| name 칸에서 Ctrl+W | name 열 4칸이 선택됐다. 다른 칸을 누르자 풀렸다 |
+| Hide Column, 다른 머리글 메뉴 | 열이 숨고 메뉴에 Show All Columns가 생겼다. Show All Columns로 다시 보였다 |
+| Pin Column, 같은 머리글 메뉴 | Unpin Column, Unpin All Columns로 바뀌었다. Unpin All Columns로 풀렸다 |
+| Set Local Filter | "Local Filter For 'name'" 팝업(검색, Value/Count, "Select a checkbox to filter rows")이 열렸다 |
+| F4 표 편집기 name 머리글 메뉴 | 쿼리 결과와 같은 행과 상태 |
+| 표 편집기 name 칸에서 Alt+Shift+Down | ORDER BY 칸이 `name DESC`가 되고 서버에서 다시 읽어 행이 뒤집혔다 |
+| Copy Class 입력 칸에서 Enter | OK가 눌려 AppEnter178.java가 만들어지고 새 탭이 편집기 포커스로 열렸다(확인 뒤 지움) |
+| Refactor > Copy Class…를 Cancel, Escape로 닫기 | 두 번 모두 편집기로 포커스가 돌아갔다 |
+| DataGrip File > Save As… Copy 창 Cancel | 편집기로 포커스가 돌아갔다 |
+
+Copy Column Name은 사용자 클립보드를 바꾸므로 설치본에서 누르지 않았다(브라우저 테스트가 가짜 클립보드로 확인한다).
+
+설치본에서 찾은 결함(0.179.0에서 고친다):
+
+- Database Output이나 표 편집기 탭의 높이가 메뉴보다 낮으면 메뉴 아래쪽(Add to ORDER BY 아래)이 잘려 마우스로 누를 수 없다. 웹뷰 밖으로는 그릴 수 없으므로 메뉴를 창 높이에 맞추고 스크롤해야 한다.
+- 메뉴 행을 누른 뒤 포커스가 표로 돌아가지 않는다. 원본은 표에 남는다.
+- 표 편집기에서 ORDER BY로 다시 읽은 뒤 포커스가 표에서 빠진다.
+- Database Output을 최대화해 편집기가 가려진 상태에서 Save As… Copy 창을 닫으면 포커스가 어디에도 가지 않는다.
