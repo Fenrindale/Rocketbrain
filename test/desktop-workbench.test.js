@@ -4078,6 +4078,8 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   // The rows show the recorded IntelliJ IDEA shortcuts.
   assert.equal(workbench.menuKeys().get('editor.action.formatDocument'), 'ctrl+alt+l');
   assert.equal(workbench.menuKeys().get('rocketbrain.java.generateMembers'), 'alt+insert');
+  // A row the original shows without a shortcut, such as Edit > Copy Path/Reference…, shows none.
+  assert.equal(workbench.menuKeys().get('rocketbrain.desktop.copyActiveFilePath'), '');
   assert.ok(ids(code).includes('rocketbrain.java.implementMethods'));
   assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
@@ -7296,10 +7298,10 @@ test('Project header menu follows the recorded IntelliJ IDEA rows', async () => 
   const entry = text => menu().children.find(row => row.children[0]?.textContent === text).children[0];
   // The header shows the recorded shortcuts.
   assert.deepEqual(['Select Next Tab', 'Select Previous Tab', 'Show List of Views', 'Speed Search', 'Hide']
-    .map(text => entry(text).attributes.get('aria-keyshortcuts')), ['Alt+Right', 'Alt+Left', 'Alt+Down', 'Ctrl+F', 'Shift+Escape']);
+    .map(text => entry(text).attributes.get('aria-keyshortcuts')), ['Alt+Right', 'Alt+Left', 'Alt+Down', 'Ctrl+F or any symbol', 'Shift+Escape']);
   const resize = menu().children.find(row => row.children[0]?.textContent === 'Resize').children[1].children;
   const maximize = resize.find(item => item.textContent === 'Maximize Tool Window');
-  assert.deepEqual([maximize.attributes.get('aria-keyshortcuts'), maximize.disabled], ["Ctrl+Shift+'", true],
+  assert.deepEqual([maximize.attributes.get('aria-keyshortcuts'), maximize.disabled], ['Ctrl+Shift+Quote', true],
     'Code OSS has no maximize action for the left part');
   // Select Next Tab, Select Previous Tab and Show List of Views switch the Project view.
   for (const [text, command] of [['Select Next Tab', 'rocketbrain.project.nextView'],
@@ -7339,6 +7341,78 @@ test('DataGrip Explorer Options and header menus follow the recorded DataGrip ro
     preventDefault() {}, stopImmediatePropagation() {} });
   assert.deepEqual(rows(), ['Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
     'Hide', '-', 'Help']);
+});
+
+test('Terminal, Structure and DataGrip Files menus follow their recorded rows', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
+  const entry = text => {
+    const row = menu().children.find(row => (row.children[0] ?? row).textContent === text);
+    return row.children[0] ?? row;
+  };
+  const submenu = text => menu().children.find(row => row.children[0]?.textContent === text).children[1].children;
+  const lastCommand = () => workbench.events.filter(event => event[0] === 'command').at(-1);
+  const open = (part, point) => {
+    const title = workbench.toolHeader(part);
+    if (point) title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 400, preventDefault() {}, stopImmediatePropagation() {} });
+    else title.children.find(child => child.className.includes('rb-tool-header-options')).click();
+  };
+  workbench.button('Terminal').click();
+  await flush();
+  // The terminal header is its tab.
+  open('panel', true);
+  assert.deepEqual(rows(), ['Rename Session', 'Open as Editor Tab', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-',
+    'Split Right', 'Split Down', '-', 'Select Next Tab', 'Select Previous Tab']);
+  assert.deepEqual(['Open as Editor Tab', 'Close Tab'].map(text => entry(text).attributes.get('aria-keyshortcuts')),
+    ['Alt+Shift+Enter', 'Ctrl+Shift+F4']);
+  assert.deepEqual(['Close Other Tabs', 'Split Down'].map(text => entry(text).disabled), [true, true],
+    'Code OSS has no action for these rows');
+  for (const [text, command] of [['Rename Session', 'rename'], ['Open as Editor Tab', 'moveToEditor'], ['Close Tab', 'kill'],
+    ['Close All Tabs', 'killAll'], ['Split Right', 'split'], ['Select Next Tab', 'focusNext'], ['Select Previous Tab', 'focusPrevious']]) {
+    open('panel', true);
+    entry(text).click();
+    await flush();
+    assert.equal(menu(), undefined, text + ' closes the menu');
+    assert.deepEqual(lastCommand(), ['command', 'workbench.action.terminal.' + command]);
+  }
+  open('panel');
+  assert.deepEqual(rows(), ['Terminal Engine', 'Settings', '-', 'Close All', 'View Mode', 'Move to', 'Resize', '-',
+    'Remove from Sidebar', '-', 'Hide']);
+  assert.deepEqual(submenu('Resize').map(item => [item.textContent, !!item.disabled]), [['Stretch to Left', true],
+    ['Stretch to Right', true], ['Stretch to Top', false], ['Stretch to Bottom', false], ['Maximize Tool Window', false]]);
+  submenu('Resize').at(-1).click();
+  await flush();
+  assert.deepEqual(lastCommand(), ['command', 'workbench.action.toggleMaximizedPanel']);
+  workbench.button('Structure').click();
+  await flush();
+  open('auxiliarybar', true);
+  assert.deepEqual(rows(), ['Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element', '-',
+    'Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Hide']);
+  assert.deepEqual(['Expand All', 'Collapse All'].map(text => entry(text).attributes.get('aria-keyshortcuts')),
+    ['Ctrl+NumPad +', 'Ctrl+NumPad -']);
+  entry('Collapse All').click();
+  await flush();
+  assert.deepEqual(lastCommand(), ['command', 'outline.collapse']);
+  open('auxiliarybar');
+  assert.equal(rows().includes('Hide'), false, 'the Options button has no Hide row');
+  // A tool window that was not recorded keeps the Rocketbrain rows.
+  workbench.button('TODO').click();
+  await flush();
+  open('panel', true);
+  assert.deepEqual(rows(), ['Move to', 'Hide']);
+
+  const database = createWorkbench('datagrip', false, 1, [], { sidebarPaneTitles: ['Database Explorer'] });
+  await flush();
+  // Files opens with Database mode.
+  assert.equal(database.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  const files = database.toolHeader('auxiliarybar');
+  files.children.find(child => child.className.includes('rb-tool-header-options')).click();
+  const filesMenu = database.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  assert.deepEqual(filesMenu.children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent),
+    ['Behavior', 'Appearance', 'Sort By', 'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-',
+      'Remove from Sidebar', '-', 'Help']);
 });
 
 test('empty DataGrip Explorer replaces tree rows with grouped quick actions and restores the live tree', async () => {
@@ -7400,10 +7474,14 @@ test('Project Group Tabs switches the header selector to real view tabs and rest
   assert.equal(switcher.children[0].textContent, 'Packages');
   assert.equal(switcher.children[0].hidden, false);
   assert.equal(switcher.children[1].hidden, true);
-  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), false,
-    'Alt+Down is inactive while Group Tabs is enabled');
-  switcher.children[0].click();
   const list = () => workbench.root.children.find(child => child.className === 'rb-project-view-list');
+  // Show List of Views opens the list under the view selector while Group Tabs is on, and a second call closes it.
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
+  assert.deepEqual(list().children.map(child => [child.textContent, child.attributes.get('aria-checked')]),
+    [['Project', 'false'], ['Packages', 'true'], ['Project Files', 'false'], ['Open Files', 'false']]);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
+  assert.equal(list(), undefined);
+  switcher.children[0].click();
   assert.deepEqual(list().children.map(child => child.textContent),
     ['Project', 'Packages', 'Project Files', 'Open Files']);
   list().children[2].click();

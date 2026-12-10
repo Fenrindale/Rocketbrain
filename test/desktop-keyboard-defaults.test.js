@@ -129,7 +129,8 @@ test('menu rows show their recorded shortcut while key presses keep the resolver
     const anchor = compiled ? 'this._resolveKeybindingItems(Ut.getDefaultKeybindings(),!0)'
       : 'this._resolveKeybindingItems(KeybindingsRegistry.getDefaultKeybindings(), true)';
     // The service's methods live on its class, as in Code OSS.
-    const source = `new (class { lookupKeybinding(id, context, enforce) { return 'native ' + id; }
+    const source = `new (class { lookupKeybinding(id, context, enforce) {
+        return id === 'quiet.command' ? { getLabel: () => 'Ctrl+Shift+C' } : id === 'double.command' ? { getLabel: () => 'Shift Shift' } : 'native ' + id; }
       resolveUserBinding(key) { return ['shown ' + key]; } _resolveKeybindingItems(bindings) { return bindings; }
       _getResolver() { return ${anchor}; } })()`;
     const registry = { getDefaultKeybindings: () => [] };
@@ -137,7 +138,7 @@ test('menu rows show their recorded shortcut while key presses keep the resolver
     const conditions = { deserialize: clause => ({ serialize: () => clause }) };
     const service = vm.runInNewContext(patchKeyboardDefaults(source, { compiled }), {
       Ut: registry, q0: parser, D: conditions, KeybindingsRegistry: registry, KeybindingParser: parser, ContextKeyExpr: conditions,
-      rocketbrainMenuKeys: new Map([['row.command', 'ctrl+alt+shift+c']]),
+      rocketbrainMenuKeys: new Map([['row.command', 'ctrl+alt+shift+c'], ['quiet.command', ''], ['double.command', '']]),
     });
     assert.equal(service.lookupKeybinding('row.command'), 'native row.command', 'before the resolver exists');
     service._getResolver();
@@ -146,6 +147,10 @@ test('menu rows show their recorded shortcut while key presses keep the resolver
     assert.equal(service.lookupKeybinding('row.command', undefined, true), 'native row.command',
       'a context-checked lookup asks the resolver');
     assert.equal(service.lookupKeybinding('other.command'), 'native other.command');
+    // A row the original shows without a shortcut shows none, except a double modifier press.
+    assert.equal(service.lookupKeybinding('quiet.command'), undefined);
+    assert.equal(service.lookupKeybinding('quiet.command', undefined, true).getLabel(), 'Ctrl+Shift+C');
+    assert.equal(service.lookupKeybinding('double.command').getLabel(), 'Shift Shift');
   }
 });
 

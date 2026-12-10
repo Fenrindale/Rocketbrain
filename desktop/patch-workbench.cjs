@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { transformSync } = require('esbuild');
 const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchKeyboardDefaults } = require('./keyboard-defaults.cjs');
+const { sourcePath: keybindingLabelsPath, patchKeybindingLabels } = require('./keybinding-labels.cjs');
 const { sourcePath: suggestControllerPath, sourceSha256: suggestControllerSha256,
   patchJavaCompletionAcceptance } = require('./java-completion-acceptance.cjs');
 const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
@@ -310,6 +311,7 @@ function installSourcePatch(checkout) {
   const nativeFile = path.join(checkout, nativeTitlebar);
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
+  const keybindingLabelsFile = path.join(checkout, keybindingLabelsPath);
   const suggestControllerFile = path.join(checkout, suggestControllerPath);
   const listFile = path.join(checkout, listWidget);
   const actionListFile = path.join(checkout, actionList);
@@ -384,6 +386,7 @@ function installSourcePatch(checkout) {
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchCaretKeys(patchKeyboardDefaults(keyboard));
+  const keybindingLabelsPatched = patchKeybindingLabels(fs.readFileSync(keybindingLabelsFile, 'utf8'));
   const viewControllerPatched = patchMouseController(viewController);
   const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
@@ -412,6 +415,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
+  fs.writeFileSync(keybindingLabelsFile, keybindingLabelsPatched);
   fs.writeFileSync(suggestControllerFile, patchJavaCompletionAcceptance(suggestController));
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, listPatched);

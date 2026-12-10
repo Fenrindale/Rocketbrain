@@ -605,7 +605,10 @@ function patchKeyboardDefaults(source, { compiled = false } = {}) {
   const menuKeyLookup = `(Object.prototype.hasOwnProperty.call(this, 'lookupKeybinding') || (lookup => {
       this.lookupKeybinding = (commandId, context, enforceContextCheck) => {
         const key = enforceContextCheck ? undefined : Reflect.get(globalThis, 'rocketbrainMenuKeys')?.get(commandId);
-        return (key ? this.resolveUserBinding(key)[0] : undefined) ?? lookup.call(this, commandId, context, enforceContextCheck);
+        const own = key ? undefined : lookup.call(this, commandId, context, enforceContextCheck);
+        // An empty key is a row the original shows without a shortcut; a double press such as Shift Shift still shows.
+        return key ? this.resolveUserBinding(key)[0] ?? lookup.call(this, commandId, context, enforceContextCheck)
+          : key === '' && !/^(\\w+) \\1$/.test(own?.getLabel?.() ?? '') ? undefined : own;
       };
     })(this.lookupKeybinding), ${defaults})`;
   const replacement = `this._resolveKeybindingItems(${menuKeyLookup}, ${compiled ? '!0' : 'true'})`;

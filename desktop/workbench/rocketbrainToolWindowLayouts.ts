@@ -62,44 +62,78 @@ export function readToolWindowLayouts(mode: 'java' | 'database', snapshot: {
 }
 
 // Tool window menus follow the ones recorded in IntelliJ IDEA and DataGrip 2026.3 (docs/original-context-menus-20261210.md,
-// second unit): the tool window bar button, the header and the header Options button. A row is a title, '-' or
+// second and third units): the tool window bar button, the header and the header Options button. A row is a title, '-' or
 // [title, rows] for a submenu; 0 keeps the rows Rocketbrain gives that submenu.
 export type ToolWindowMenuRow = string | [string, ToolWindowMenuRow[] | 0];
 export type ToolWindowMenuPlace = 'stripe' | 'header' | 'options';
+type RecordedMenus = { header: ToolWindowMenuRow[]; options: ToolWindowMenuRow[] };
 const moveTo: ToolWindowMenuRow = ['Move to', ['Left Top', 'Left Bottom', 'Bottom Left', 'Bottom Right', 'Right Bottom', 'Right Top']];
 const resize: ToolWindowMenuRow = ['Resize', ['Stretch to Left', 'Stretch to Right', 'Stretch to Top', 'Stretch to Bottom', 'Maximize Tool Window']];
-const projectOptions: ToolWindowMenuRow[] = [['Behavior', 0], ['Appearance', 0], ['Sort By', 0], 'Edit Scopes…', '-', 'Speed Search', '-',
-	'Group Tabs', ['View Mode', 0], moveTo, resize, '-', 'Remove from Sidebar', '-'];
-const databaseTail: ToolWindowMenuRow[] = ['Speed Search', '-', ['View Mode', 0], moveTo, resize, '-', 'Remove from Sidebar', '-'];
-export const toolWindowMenus: Record<'java' | 'database', Record<ToolWindowMenuPlace, ToolWindowMenuRow[]>> = {
+const shared: ToolWindowMenuRow[] = [['View Mode', 0], moveTo, resize, '-', 'Remove from Sidebar'];
+// Most tool windows show their own rows, the shared rows, then Hide in the header; some end both menus with Help.
+const recorded = (header: ToolWindowMenuRow[], options = header, help = false): RecordedMenus => ({
+	header: [...header, ...shared, '-', 'Hide', ...help ? ['-', 'Help'] : []],
+	options: [...options, ...shared, ...help ? ['-', 'Help'] : []],
+});
+const tabRows = (list: string) => ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', list, '-'];
+const fileRows = (appearance: ToolWindowMenuRow[]): ToolWindowMenuRow[] => [['Behavior', 0], ['Appearance', appearance], ['Sort By', 0],
+	'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs'];
+const projectRows = fileRows(0);
+const treeRows = (...rows: string[]) => [...rows, '-', 'Speed Search', '-'];
+const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
+	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
+	database: ['Unpin', '-', moveTo],
+};
+const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>> = {
 	java: {
-		stripe: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
-		header: ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Views', '-',
-			...projectOptions, 'Hide', '-', 'Help'],
-		options: [...projectOptions, 'Help'],
+		Project: recorded([...tabRows('Show List of Views'), ...projectRows], projectRows, true),
+		Structure: recorded(treeRows('Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element')),
+		Problems: recorded([...tabRows('Show List of Tabs'), 'Speed Search', '-', 'Group Tabs'],
+			['Open Files with Single Click', 'Enable Preview Tab', 'Open Editor Preview', '-', 'Speed Search', '-', 'Group Tabs']),
+		// The header of a terminal is its tab; the Options button ends with Hide.
+		Terminal: {
+			header: ['Rename Session', 'Open as Editor Tab', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Split Right',
+				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
+			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
+		},
+		'Version Control': recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab',
+			'Select Previous Tab', '-'], ['Close All']),
+		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
+			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
+		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
+		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
+			'Maven tool window: Show project version next to name'), undefined, true),
 	},
 	database: {
-		stripe: ['Unpin', '-', moveTo],
-		header: [...databaseTail, 'Hide', '-', 'Help'],
-		options: ['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', ...databaseTail, 'Help'],
+		'Database Explorer': recorded(['Speed Search', '-'],
+			['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-'], true),
+		Files: recorded(fileRows(['Excluded Files', 'Scratches and Consoles', 'File Details', '-', 'File Nesting…', '-',
+			'Customize Tree Views…']), undefined, true),
 	},
 };
-// Only the recorded tool windows follow the recorded header and Options menus. Every IntelliJ IDEA bar button has the
-// same menu; in DataGrip the recorded button is a tool window pinned to the main toolbar.
+// Every IntelliJ IDEA bar button has the same menu; in DataGrip the recorded button is a tool window pinned to the main
+// toolbar. Tool windows that were not recorded keep the Rocketbrain menu.
 export function toolWindowMenuFor(mode: 'java' | 'database', place: ToolWindowMenuPlace, label: string, pinned: boolean):
 	ToolWindowMenuRow[] | undefined {
-	const recorded = mode === 'java' ? place === 'stripe' || label === 'Project' : place === 'stripe' ? pinned : label === 'Database Explorer';
-	return recorded ? toolWindowMenus[mode][place] : undefined;
+	return place === 'stripe' ? mode === 'java' || pinned ? stripeMenus[mode] : undefined : toolWindowMenus[mode][label]?.[place];
 }
 // Rocketbrain rows whose action a recorded row uses under another title.
 const toolWindowMenuAliases: Record<string, string> = {
 	'Left Top': 'Left', 'Left Bottom': 'Left', 'Bottom Left': 'Bottom', 'Bottom Right': 'Bottom',
 	'Right Bottom': 'Right', 'Right Top': 'Right', 'Edit Scopes…': 'Edit Scopes',
 };
-// Recorded rows that Rocketbrain menus do not build themselves, and the command each one runs.
-const toolWindowMenuCommands: Record<string, string> = {
-	'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
-	'Show List of Views': 'rocketbrain.desktop.showProjectViewList', 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames',
+// Recorded rows that Rocketbrain menus do not build themselves, and the command each one runs, by tool window.
+const terminalCommands = (prefix: string) => ({
+	'Rename Session': prefix + 'rename', 'Open as Editor Tab': prefix + 'moveToEditor', 'Close Tab': prefix + 'kill',
+	'Close All Tabs': prefix + 'killAll', 'Close All': prefix + 'killAll', 'Split Right': prefix + 'split',
+	'Select Next Tab': prefix + 'focusNext', 'Select Previous Tab': prefix + 'focusPrevious',
+});
+const toolWindowMenuCommands: Record<string, Record<string, string>> = {
+	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames' },
+	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
+		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
+	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse' },
+	Terminal: terminalCommands('workbench.action.terminal.'),
 };
 // Maximize Tool Window has a Code OSS action for the bottom and right parts only.
 const maximizeCommands: Record<string, string> = {
@@ -108,9 +142,11 @@ const maximizeCommands: Record<string, string> = {
 };
 // Shortcuts the header and Options menus show. The tool window bar button menu shows none.
 const toolWindowMenuKeys: Record<string, string> = {
-	'Select Next Tab': 'Alt+Right', 'Select Previous Tab': 'Alt+Left', 'Show List of Views': 'Alt+Down', 'Speed Search': 'Ctrl+F',
+	'Select Next Tab': 'Alt+Right', 'Select Previous Tab': 'Alt+Left', 'Show List of Views': 'Alt+Down', 'Speed Search': 'Ctrl+F or any symbol',
 	'Stretch to Left': 'Ctrl+Alt+Shift+Left', 'Stretch to Right': 'Ctrl+Alt+Shift+Right', 'Stretch to Top': 'Ctrl+Alt+Shift+Up',
-	'Stretch to Bottom': 'Ctrl+Alt+Shift+Down', 'Maximize Tool Window': "Ctrl+Shift+'", Hide: 'Shift+Escape',
+	'Stretch to Bottom': 'Ctrl+Alt+Shift+Down', 'Maximize Tool Window': 'Ctrl+Shift+Quote', Hide: 'Shift+Escape',
+	'Expand All': 'Ctrl+NumPad +', 'Collapse All': 'Ctrl+NumPad -', 'Show List of Tabs': 'Alt+Down', 'Open as Editor Tab': 'Alt+Shift+Enter',
+	'Close Tab': 'Ctrl+Shift+F4', 'Show Services Tree': 'Ctrl+Shift+T', 'Find…': 'Ctrl+F',
 };
 // Rows of the Project view's Behavior, Appearance and Sort By submenus, which the Project view fills when it answers.
 export const projectOptionRows: Record<'behavior' | 'appearance' | 'sortBy', ToolWindowMenuRow[]> = {
@@ -128,7 +164,8 @@ export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
 	return [...container.children].map(menuRow).filter((item): item is HTMLButtonElement => !!item && !item.disabled);
 }
 // keep leaves rows the record does not have in place, after the row they followed.
-interface RowContext { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean }
+interface RowContext { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean;
+	commands?: Record<string, string> }
 function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
 	const document = container.ownerDocument;
 	const item = (title: string, role = 'menuitem') => {
@@ -155,7 +192,8 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 		const title = typeof recorded === 'string' ? recorded : recorded[0];
 		const found = entries.get(title);
 		const alias = !found ? entries.get(toolWindowMenuAliases[title]) : undefined;
-		const command = title === 'Maximize Tool Window' ? maximizeCommands[context.part ?? ''] : toolWindowMenuCommands[title];
+		const command = title === 'Maximize Tool Window' ? maximizeCommands[context.part ?? '']
+			: context.commands?.[title] ?? toolWindowMenuCommands[''][title];
 		let entry: HTMLElement;
 		if (found && typeof recorded !== 'string') {
 			const submenu = [...found.children].find(child => menuRole(child) === 'menu') as HTMLElement | undefined;
@@ -172,7 +210,7 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			entry = proxy;
 		} else if (command && context.run && typeof recorded === 'string') {
 			const run = context.run;
-			const names = command === toolWindowMenuCommands['Show Tool Window Names'];
+			const names = title === 'Show Tool Window Names';
 			const action = item(title, names ? 'menuitemcheckbox' : 'menuitem');
 			if (names) action.setAttribute('aria-checked', String(!!document.querySelector?.('.rb-show-tool-window-names')));
 			action.addEventListener('click', () => run(command));
@@ -210,15 +248,15 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 // without a Rocketbrain action run their command through run, or stay disabled. part is the id of the workbench part
 // showing the tool window, if known.
 export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string,
-	run?: (command: string) => void): void {
+	run?: (command: string) => void, label = ''): void {
 	if (!rows) return;
 	const document = menu.ownerDocument;
 	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
 	// The original disables the place the tool window is at.
 	const here = !box ? undefined : part!.includes('panel') ? 'Bottom Left'
 		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
-	const keyed = !Object.values(toolWindowMenus).some(menus => menus.stripe === rows);
-	placeRows(menu, rows, { top: menu, here, part, run, keyed });
+	const keyed = !Object.values(stripeMenus).includes(rows);
+	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? toolWindowMenuCommands[label] : undefined });
 }
 // Put the rows of a filled submenu in the recorded order; see arrangeToolWindowMenu. The record shows the Project view,
 // and rows other views add stay.

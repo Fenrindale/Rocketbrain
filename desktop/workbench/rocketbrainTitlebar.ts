@@ -8054,6 +8054,13 @@ class RocketbrainWorkbench {
 		return element;
 	}
 
+	private contextItem(text: string, role = 'menuitem'): HTMLButtonElement {
+		const item = this.element('button', 'rb-tool-window-context-item');
+		item.type = 'button'; item.textContent = text;
+		item.setAttribute('role', role);
+		return item;
+	}
+
 	private group(label: string, className: string): HTMLDivElement {
 		const group = this.element('div', className);
 		group.setAttribute('role', 'group');
@@ -8663,10 +8670,7 @@ class RocketbrainWorkbench {
 			}
 		};
 		for (const [label, debug] of [['Run', false], ['Debug', true]] as const) {
-			const item = this.element('button', 'rb-tool-window-context-item');
-			item.type = 'button';
-			item.textContent = `${label} '${target.label}'`;
-			item.setAttribute('role', 'menuitem');
+			const item = this.contextItem(`${label} '${target.label}'`);
 			item.addEventListener('click', () => {
 				close();
 				void this.commands.executeCommand('rocketbrain.java.gutterLaunch',
@@ -13213,9 +13217,7 @@ class RocketbrainWorkbench {
 		menu.setAttribute('aria-label', 'Tool window bar');
 		menu.style.left = `${Math.max(8, Math.min(point.x, viewport.innerWidth - 234))}px`;
 		menu.style.top = `${Math.max(8, Math.min(point.y, viewport.innerHeight - 36))}px`;
-		const names = this.element('button', 'rb-tool-window-context-item');
-		names.type = 'button'; names.textContent = 'Show Tool Window Names';
-		names.setAttribute('role', 'menuitemcheckbox');
+		const names = this.contextItem('Show Tool Window Names', 'menuitemcheckbox');
 		names.setAttribute('aria-checked', String(this.showToolWindowNames));
 		const close = () => {
 			menu.remove();
@@ -19439,7 +19441,6 @@ class RocketbrainWorkbench {
 
 	private showProjectViewList(anchor?: HTMLElement): boolean {
 		if (this.currentMode() !== 'java') return false;
-		if (!anchor && this.projectGroupTabs) return false;
 		if (this.closeProjectViewList) { this.closeProjectViewList(); return true; }
 		this.closeToolWindowMenu?.();
 		if (!anchor) {
@@ -19448,7 +19449,8 @@ class RocketbrainWorkbench {
 				this.activeToolWindowAt(part)?.id === projectContainer)?.[1].parentElement;
 			const switcher = (detachedHeader ?? nativeHeader)?.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
 			const tabs = switcher?.children[1] as HTMLElement | undefined;
-			anchor = Array.from(tabs?.children ?? []).find((tab, index) =>
+			// With Group Tabs the list opens under the view selector, as in the original.
+			anchor = this.projectGroupTabs ? switcher?.children[0] as HTMLElement | undefined : Array.from(tabs?.children ?? []).find((tab, index) =>
 				this.availableProjectViews()[index]?.id === this.projectViewId) as HTMLElement | undefined;
 		}
 		if (!anchor) return false;
@@ -19664,9 +19666,7 @@ class RocketbrainWorkbench {
 				parent.addEventListener('click', () => open(id, true));
 				for (const choice of choices) {
 					const wrapper = this.element('div', 'rb-tool-window-context-parent');
-					const item = this.element('button', 'rb-tool-window-context-item');
-					item.type = 'button'; item.textContent = choice.label;
-					item.setAttribute('role', 'menuitemcheckbox');
+					const item = this.contextItem(choice.label, 'menuitemcheckbox');
 					item.setAttribute('aria-checked', String(choice.value));
 					item.addEventListener('click', () => {
 						if (choice.key === 'filterKind') {
@@ -19806,10 +19806,7 @@ class RocketbrainWorkbench {
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', `${label} tool window`);
 		const moveRow = this.element('div', 'rb-tool-window-context-parent');
-		const move = this.element('button', 'rb-tool-window-context-item');
-		move.type = 'button';
-		move.textContent = 'Move to';
-		move.setAttribute('role', 'menuitem');
+		const move = this.contextItem('Move to');
 		move.setAttribute('aria-haspopup', 'menu');
 		move.setAttribute('aria-expanded', 'false');
 		const submenu = this.element('div', 'rb-tool-window-context-submenu');
@@ -19984,9 +19981,7 @@ class RocketbrainWorkbench {
 					items.push(item);
 				}
 				if (group === 'appearance') {
-					const nesting = this.element('button', 'rb-tool-window-context-item');
-					nesting.type = 'button'; nesting.textContent = 'File Nesting…';
-					nesting.setAttribute('role', 'menuitem');
+					const nesting = this.contextItem('File Nesting…');
 					nesting.addEventListener('click', () => { close(); void this.openProjectFileNestingDialog(); });
 					items.push(nesting);
 				}
@@ -20023,10 +20018,7 @@ class RocketbrainWorkbench {
 				['Behavior', 'behavior'], ['Appearance', 'appearance'], ['Sort By', 'sortBy']
 			] as const) {
 				const row = this.element('div', 'rb-tool-window-context-parent');
-				const item = this.element('button', 'rb-tool-window-context-item');
-				item.type = 'button';
-				item.textContent = title;
-				item.setAttribute('role', 'menuitem');
+				const item = this.contextItem(title);
 				item.setAttribute('aria-haspopup', 'menu');
 				item.setAttribute('aria-expanded', 'false');
 				const optionMenu = this.element('div', 'rb-tool-window-context-submenu rb-project-option-submenu');
@@ -20043,15 +20035,10 @@ class RocketbrainWorkbench {
 				row.append(item, optionMenu);
 				menu.append(row);
 			}
-			const editScopes = this.element('button', 'rb-tool-window-context-item');
-			editScopes.type = 'button'; editScopes.textContent = 'Edit Scopes';
-			editScopes.setAttribute('role', 'menuitem');
+			const editScopes = this.contextItem('Edit Scopes');
 			editScopes.addEventListener('click', () => { close(); void this.openProjectScopesDialog(); });
 			menu.append(editScopes);
-			const search = this.element('button', 'rb-tool-window-context-item');
-			search.type = 'button';
-			search.textContent = 'Speed Search';
-			search.setAttribute('role', 'menuitem');
+			const search = this.contextItem('Speed Search');
 			search.addEventListener('click', () => {
 				close();
 				void this.focusProjectToolWindow()
@@ -20060,10 +20047,7 @@ class RocketbrainWorkbench {
 			});
 			menu.append(search);
 			const row = this.element('div', 'rb-tool-window-context-parent');
-			const groupTabs = this.element('button', 'rb-tool-window-context-item');
-			groupTabs.type = 'button';
-			groupTabs.textContent = 'Group Tabs';
-			groupTabs.setAttribute('role', 'menuitemcheckbox');
+			const groupTabs = this.contextItem('Group Tabs', 'menuitemcheckbox');
 			groupTabs.setAttribute('aria-checked', String(this.projectGroupTabs));
 			groupTabs.addEventListener('click', () => {
 				this.toggleProjectGroupTabs();
@@ -20073,9 +20057,7 @@ class RocketbrainWorkbench {
 			menu.append(row);
 		}
 		if (kind === 'container' && id === databaseContainer && this.currentMode() === 'database') {
-			const showToolbar = this.element('button', 'rb-tool-window-context-item');
-			showToolbar.type = 'button'; showToolbar.textContent = 'Show Toolbar';
-			showToolbar.setAttribute('role', 'menuitemcheckbox');
+			const showToolbar = this.contextItem('Show Toolbar', 'menuitemcheckbox');
 			showToolbar.setAttribute('aria-checked', String(this.databaseExplorerToolbarVisible));
 			showToolbar.addEventListener('click', () => {
 				this.databaseExplorerToolbarVisible = !this.databaseExplorerToolbarVisible;
@@ -20092,10 +20074,7 @@ class RocketbrainWorkbench {
 			(id === databaseContainer && this.currentMode() === 'database') ||
 			(id === resultsContainer && this.currentMode() === 'database'))) {
 			const row = this.element('div', 'rb-tool-window-context-parent');
-			viewMode = this.element('button', 'rb-tool-window-context-item');
-			viewMode.type = 'button';
-			viewMode.textContent = 'View Mode';
-			viewMode.setAttribute('role', 'menuitem');
+			viewMode = this.contextItem('View Mode');
 			viewMode.setAttribute('aria-haspopup', 'menu');
 			viewMode.setAttribute('aria-expanded', 'false');
 			viewModeSubmenu = this.element('div', 'rb-tool-window-context-submenu');
@@ -20106,10 +20085,7 @@ class RocketbrainWorkbench {
 			viewMode.addEventListener('mouseenter', () => openSubmenu('viewMode'));
 			for (const option of id === resultsContainer ?
 				[{ id: 'dock-pinned', label: 'Dock Pinned' }, { id: 'window', label: 'Window' }] : projectToolWindowViewModes) {
-				const item = this.element('button', 'rb-tool-window-context-item');
-				item.type = 'button';
-				item.textContent = option.label;
-				item.setAttribute('role', 'menuitemradio');
+				const item = this.contextItem(option.label, 'menuitemradio');
 				item.setAttribute('aria-checked', String((id === projectContainer ? this.projectToolWindowViewMode
 					: id === databaseContainer ? this.databaseToolWindowViewMode
 						: id === resultsContainer ? this.resultToolWindowViewMode() : this.runToolWindowViewMode) === option.id));
@@ -20140,10 +20116,7 @@ class RocketbrainWorkbench {
 			});
 			submenu.append(item);
 		}
-		const hide = this.element('button', 'rb-tool-window-context-item');
-		hide.type = 'button';
-		hide.textContent = 'Hide';
-		hide.setAttribute('role', 'menuitem');
+		const hide = this.contextItem('Hide');
 		hide.setAttribute('aria-label', 'Hide');
 		hide.disabled = !(id === projectContainer && this.projectDetachedHost) &&
 			!(id === databaseContainer && this.databaseDetachedHost) &&
@@ -20170,30 +20143,29 @@ class RocketbrainWorkbench {
 			this.updateToolButtons();
 		});
 		menu.append(moveRow);
-		if (kind === 'container' && id === projectContainer && this.currentMode() === 'java') {
+		const project = kind === 'container' && id === projectContainer && this.currentMode() === 'java';
+		const recorded = toolWindowMenuFor(this.currentMode(), point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options',
+			label, !!unpin);
+		const toolPart = this.toolPartForContainer(kind === 'container' ? id : this.descriptors.getViewContainerByViewId(id)?.id ?? '');
+		// Project and the recorded tool windows have Resize.
+		if (project || recorded) {
 			const row = this.element('div', 'rb-tool-window-context-parent');
-			resize = this.element('button', 'rb-tool-window-context-item');
-			resize.type = 'button';
-			resize.textContent = 'Resize';
-			resize.setAttribute('role', 'menuitem');
+			resize = this.contextItem('Resize');
 			resize.setAttribute('aria-haspopup', 'menu');
 			resize.setAttribute('aria-expanded', 'false');
 			resizeSubmenu = this.element('div', 'rb-tool-window-context-submenu');
 			resizeSubmenu.setAttribute('role', 'menu');
 			resizeSubmenu.setAttribute('aria-label', 'Resize');
 			resizeSubmenu.hidden = true;
-			const part = this.projectToolPart();
+			const part = project ? this.projectToolPart() : toolPart;
 			const directions: readonly { direction: StretchDirection; label: string }[] = part === Parts.PANEL_PART
 				? [{ direction: 'up', label: 'Stretch to Top' }, { direction: 'down', label: 'Stretch to Bottom' }]
 				: [{ direction: 'left', label: 'Stretch to Left' }, { direction: 'right', label: 'Stretch to Right' }];
-			resize.disabled = this.isProjectDetachedMode() || !part;
+			resize.disabled = project && this.isProjectDetachedMode() || !part;
 			resize.addEventListener('click', () => { if (!resize?.disabled) openSubmenu('resize'); });
 			resize.addEventListener('mouseenter', () => { if (!resize?.disabled) openSubmenu('resize'); });
 			for (const { direction, label: stretchLabel } of directions) {
-				const item = this.element('button', 'rb-tool-window-context-item');
-				item.type = 'button';
-				item.textContent = stretchLabel;
-				item.setAttribute('role', 'menuitem');
+				const item = this.contextItem(stretchLabel);
 				item.addEventListener('click', () => {
 					close();
 					this.stretchTool(direction, part);
@@ -20202,19 +20174,15 @@ class RocketbrainWorkbench {
 			}
 			row.append(resize, resizeSubmenu);
 			menu.append(row);
-			const remove = this.element('button', 'rb-tool-window-context-item');
-			remove.type = 'button';
-			remove.textContent = 'Remove from Sidebar';
-			remove.setAttribute('role', 'menuitem');
+		}
+		if (project) {
+			const remove = this.contextItem('Remove from Sidebar');
 			remove.addEventListener('click', () => {
 				close();
 				void this.removeProjectFromSidebar().catch(error => this.notifications.error(error));
 			});
 			menu.append(remove);
-			const help = this.element('button', 'rb-tool-window-context-item');
-			help.type = 'button';
-			help.textContent = 'Help';
-			help.setAttribute('role', 'menuitem');
+			const help = this.contextItem('Help');
 			help.addEventListener('click', () => {
 				close();
 				void this.commands.executeCommand('vscode.open', URI.parse('https://www.jetbrains.com/help/idea/project-tool-window.html'))
@@ -20223,19 +20191,14 @@ class RocketbrainWorkbench {
 			menu.append(help);
 		}
 		if (unpin) {
-			const item = this.element('button', 'rb-tool-window-context-item');
-			item.type = 'button';
-			item.textContent = 'Unpin';
-			item.setAttribute('role', 'menuitem');
+			const item = this.contextItem('Unpin');
 			item.setAttribute('aria-label', 'Unpin');
 			item.addEventListener('click', () => { close(); unpin(); });
 			menu.append(item);
 		}
-		const recorded = toolWindowMenuFor(this.currentMode(), point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options',
-			label, !!unpin);
 		if (id !== projectContainer || recorded) menu.append(hide);
-		arrangeToolWindowMenu(menu, recorded, kind === 'container' ? this.toolPartForContainer(id) : undefined,
-			command => { close(); void this.commands.executeCommand(command).catch(error => this.notifications.error(error)); });
+		arrangeToolWindowMenu(menu, recorded, toolPart,
+			command => { close(); void this.commands.executeCommand(command).catch(error => this.notifications.error(error)); }, label);
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

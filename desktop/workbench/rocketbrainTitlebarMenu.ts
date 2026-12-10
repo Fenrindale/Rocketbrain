@@ -343,16 +343,17 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 					: row.w === 'noEditor' ? host.expr.notEquals('editorIsOpen', true)
 					: row.w === 'selection' ? host.expr.equals('editorHasSelection', true)
 					: row.w === 'noSelection' ? host.expr.notEquals('editorHasSelection', true) : undefined;
-				const shortcut = row.k && item.command ? mainMenuSpecKeybinding(row.k) : undefined;
-				const shown = shortcut && mainMenuSpecKeys.get(item.command!.id);
-				if (shortcut && shown && shown !== shortcut) {
+				// '' is a row the original shows without a shortcut; a recorded mouse gesture leaves the row as it is.
+				const shortcut = item.command ? row.k ? mainMenuSpecKeybinding(row.k) : '' : undefined;
+				const shown = shortcut === undefined ? undefined : mainMenuSpecKeys.get(item.command!.id);
+				if (shortcut !== undefined && shown !== undefined && shown !== shortcut) {
 					// One action under two recorded shortcuts, such as Collapse and Fold Code Block: this row runs it
 					// through its own command so each row shows its own shortcut.
-					const id = `rocketbrain.mainMenu.key.${item.command!.id}.${encodeURIComponent(shortcut)}`;
+					const id = `rocketbrain.mainMenu.key.${item.command!.id}.${encodeURIComponent(shortcut) || 'none'}`;
 					if (!forwarded.has(id)) { forwarded.add(id); host.forward(id, item.command!.id, undefined); }
 					item = { ...item, command: { ...item.command!, id } };
 				}
-				if (shortcut) mainMenuSpecKeys.set(item.command!.id, shortcut);
+				if (shortcut !== undefined) mainMenuSpecKeys.set(item.command!.id, shortcut);
 				items.push({ ...item, ...(item.rocketbrainHomeOnly ? { rocketbrainHomeOnly: false } : {}),
 					group: `${String(group).padStart(3, '0')}_original`, order,
 					...(when ? { when: item.when !== undefined ? host.expr.and(item.when, when) : when } : {}) });
