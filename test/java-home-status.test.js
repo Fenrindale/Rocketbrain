@@ -44,7 +44,7 @@ test('empty desktop Home hides Java status and restores it for a project or acti
     }
   };
   const setup = { ...disposable(), openCalls: 0, open() { this.openCalls++; },
-    openAutomatic() {} };
+    refresh() {}, publishBanner() {} };
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],

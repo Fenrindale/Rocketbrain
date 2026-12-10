@@ -809,6 +809,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       get activeEditorPane() { return settings.activeEditorPane; },
       get activeTextEditorControl() { return settings.activeTextEditorControl; },
       get activeTextEditorLanguageId() { return settings.activeTextEditorLanguageId; },
+      get visibleTextEditorControls() { return settings.visibleTextEditorControls ?? []; },
       onDidActiveEditorChange: settings.onDidActiveEditorChange ?? (() => ({ dispose() {} })),
       onDidVisibleEditorsChange: settings.onDidVisibleEditorsChange ?? (() => ({ dispose() {} })),
       async openEditor(...args) { events.push(['open-editor', ...args]); } },

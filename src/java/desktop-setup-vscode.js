@@ -93,15 +93,16 @@ vscode.postMessage({ action: 'requestState' });
 </script></body></html>`;
 }
 
-function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJdk, install, save, restart, output, workspaceState }) {
+function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJdk, discoverJdks = () => [], describeJdk = jdk => jdk.version,
+  downloadLocation = '', install, save, restart, output }) {
   let panel, progress, job, lastError, notice, abort, cancelEnabled = false;
-  let automaticOpenPending = false;
-  const automaticOpenKey = 'rocketbrain.java.setupAutomaticallyOpened.v1';
+  let publishedBanner, bannerTimer;
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const settings = () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:rocketbrain-local.rocketbrain rocketbrain.java');
   const canOpenProject = () => !job && !vscode.workspace.workspaceFolders?.length;
 
   function refresh() {
+    scheduleBanner();
     if (!panel) return;
     const engine = runtime();
     const state = getState();
@@ -219,9 +220,9 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     }
   }
 
-  function open({ automatic = false } = {}) {
+  function open() {
     if (panel) {
-      if (!automatic) panel.reveal(vscode.ViewColumn.Active);
+      panel.reveal(vscode.ViewColumn.Active);
       refresh();
       return;
     }
@@ -240,20 +241,58 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     next.webview.html = setupPage();
   }
 
-  async function openAutomatic() {
-    if (automaticOpenPending || workspaceState.get(automaticOpenKey) === true) return false;
-    automaticOpenPending = true;
-    try {
-      open({ automatic: true });
-      await workspaceState.update(automaticOpenKey, true);
-      return true;
-    } catch (error) {
-      automaticOpenPending = false;
-      throw error;
-    }
+  // IntelliJ IDEA shows "Project JDK is not defined" above a Java file instead of opening a setup page. The banner
+  // reads this: 'jdk' while no JDK is chosen or found, then 'engine' while the language engine, which the original has
+  // built in, is not installed. Nothing shows during an installation or where Java cannot run yet.
+  function bannerState() {
+    if (job === 'download' || !vscode.workspace.isTrusted || !vscode.workspace.workspaceFolders?.length || !config().get('enabled', true)) return '';
+    const engine = runtime();
+    return !engine.jdk ? 'jdk' : !engine.serverPath ? 'engine' : '';
+  }
+  function publishBanner() {
+    clearTimeout(bannerTimer);
+    bannerTimer = undefined;
+    const next = bannerState();
+    if (next === publishedBanner) return next;
+    publishedBanner = next;
+    Promise.resolve(vscode.commands.executeCommand('setContext', 'rocketbrain.java.sdkBanner', next)).catch(() => undefined);
+    return next;
+  }
+  // Looking for JDKs reads the disk, so a burst of opened documents checks once.
+  function scheduleBanner() {
+    if (bannerTimer) return;
+    bannerTimer = setTimeout(() => {
+      try { publishBanner(); } catch (error) { output.appendLine(`Java setup: ${error.message}`); }
+    }, 250);
+    bannerTimer.unref?.();
+  }
+  async function runBannerJob(name, task) {
+    if (job || !vscode.workspace.isTrusted) return;
+    job = name;
+    publishBanner();
+    try { await task(); }
+    finally { job = undefined; refresh(); publishBanner(); }
   }
 
-  return { open, openAutomatic, refresh, dispose: () => panel?.dispose() };
+  // What Setup SDK lists: the compatible JDKs found, and what Download JDK… installs and where.
+  function sdkChoices() {
+    const jdks = discoverJdks().map(jdk => ({ label: describeJdk(jdk), path: jdk.path }));
+    return { jdks, download: { version: '25', vendor: 'Eclipse Temurin', location: downloadLocation } };
+  }
+  const useJdk = home => runBannerJob('pick-jdk', async () => {
+    if (typeof home !== 'string' || !home) throw Error('Choose a JDK.');
+    await save('javaHome', home);
+  });
+  const addJdkFromDisk = () => runBannerJob('pick-jdk', async () => {
+    const selection = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      title: 'Select Home Directory for JDK' });
+    if (selection?.[0]?.scheme === 'file') await save('javaHome', selection[0].fsPath);
+  });
+  // Download JDK… and the engine's Install: the managed installation reuses a JDK it already has.
+  const installFromBanner = () => runBannerJob('download', () => install(runtime().jdk?.path || detectJdk()?.path));
+
+  return { open, refresh, publishBanner, sdkChoices, useJdk, addJdkFromDisk, installFromBanner,
+    dispose: () => { clearTimeout(bannerTimer); panel?.dispose(); } };
 }
 
 module.exports = { registerDesktopJavaSetup };

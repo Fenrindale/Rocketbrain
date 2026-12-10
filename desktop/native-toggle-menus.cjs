@@ -79,6 +79,10 @@ function patchNativeToggleSources({ menubar, menu, actions }) {
 \t}
 
 \trun(...args: unknown[]): Promise<void> {
+\t\t// The menu bar runs a row with its click or key event as context. Commands receive only real arguments,
+\t\t// so a command that reads an optional first argument, such as a file, does not mistake the event for one.
+\t\tconst rocketbrainEvent = (globalThis as unknown as { Event?: new (...args: never[]) => object }).Event;
+\t\tif (rocketbrainEvent) args = args.filter(arg => !(arg instanceof rocketbrainEvent));
 \t\tlet runArgs: unknown[] = [];`);
   return { menubar, menu, actions };
 }

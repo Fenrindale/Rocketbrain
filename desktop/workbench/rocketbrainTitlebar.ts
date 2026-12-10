@@ -49,6 +49,8 @@ import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowViewMode } from '.
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
+import { createEditorBanner, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
+import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
@@ -644,6 +646,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
+const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
@@ -2282,7 +2285,7 @@ class RocketbrainWorkbench {
 			}
 			const separator = request.directory.includes('\\') || !request.directory.includes('/') ? '\\' : '/';
 			return this.promptForm({ title: 'Copy', singleColumn: true,
-				description: `Copy file ${request.directory.replace(/[\\/]+$/, '')}${separator}${request.name}`, fields: [
+				description: `Copy file ${request.directory.replace(/[\\/]+$/, '').replace(/^[a-z]:/, drive => drive.toUpperCase())}${separator}${request.name}`, fields: [
 				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
 				{ name: 'directory', label: 'To directory', type: 'select', value: request.directory,
 					options: request.destinations.map(row => ({ label: row.label, value: row.path })), browseDirectory: true },
@@ -2479,7 +2482,9 @@ class RocketbrainWorkbench {
 			this.updateViewingModeMenu();
 		});
 		if (zenChange) this.disposables.add(zenChange);
+		this.updateEditorBanners();
 		this.disposables.add(this.context.onDidChangeContext(event => {
+			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) this.updateToolButtons();
 			if (event.affectsSome(stateKeys)) {
@@ -6877,6 +6882,93 @@ class RocketbrainWorkbench {
 			get closeDialog() { return workbench.closeDialog; }, set closeDialog(value) { workbench.closeDialog = value; } };
 	}
 
+	// The banner IntelliJ IDEA shows above a Java file while the project has no JDK. Rocketbrain adds the language
+	// engine, which the original has built in, as a second state of the same banner.
+	private readonly editorBanners = new Map<ICodeEditor, { readonly state: string; dispose(): void }>();
+	private editorBannerListeners = false;
+
+	private updateEditorBanners(): void {
+		if (this.disposed) return;
+		if (!this.editorBannerListeners) {
+			this.editorBannerListeners = true;
+			const visible = this.editors.onDidVisibleEditorsChange?.(() => this.updateEditorBanners());
+			if (visible) this.disposables.add(visible);
+		}
+		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey));
+		const mode = this.currentMode();
+		const wanted = new Set<ICodeEditor>();
+		for (const control of (this.editors as { visibleTextEditorControls?: readonly unknown[] }).visibleTextEditorControls ?? []) {
+			const editor = control as ICodeEditor;
+			// Only plain code editors: a diff editor holds two, and the original shows the banner on the file editor.
+			if (typeof editor?.getContainerDomNode !== 'function' || typeof editor.getLayoutInfo !== 'function' || typeof editor.getModel !== 'function') continue;
+			if (spec && javaSdkBannerApplies(editor.getModel()?.uri?.path, mode)) wanted.add(editor);
+		}
+		for (const [editor, banner] of [...this.editorBanners]) {
+			if (wanted.has(editor) && banner.state === spec?.state) continue;
+			banner.dispose();
+			this.editorBanners.delete(editor);
+		}
+		for (const editor of wanted) if (!this.editorBanners.has(editor)) this.editorBanners.set(editor, this.addEditorBanner(editor, spec!));
+	}
+
+	private addEditorBanner(editor: ICodeEditor, spec: EditorBannerSpec): { readonly state: string; dispose(): void } {
+		const node: HTMLElement = createEditorBanner(this.fileActionsHost(), spec, link =>
+			void this.runEditorBannerLink(spec, link, node).catch(error => this.notifications.error(error)));
+		// As in the original, the banner sits above the text rather than over it: it goes before the editor in the
+		// editor's container and the editor is laid out that much shorter, so no line ever hides under it.
+		const container = editor.getContainerDomNode();
+		container.prepend(node);
+		type Dimension = { width: number; height: number };
+		type Layout = (dimension?: Dimension, postponeRendering?: boolean) => void;
+		const target = editor as unknown as { layout: Layout };
+		const ownLayout = Object.prototype.hasOwnProperty.call(target, 'layout');
+		const original = target.layout;
+		let outer: Dimension | undefined;
+		const inner = (dimension: Dimension): Dimension => ({ width: dimension.width, height: Math.max(0, dimension.height - editorBannerHeight) });
+		const layout: Layout = (dimension, postponeRendering) => {
+			// Without a size the editor measures its container, which includes the banner.
+			const measured = dimension ?? (container.clientHeight > 0 ? { width: container.clientWidth, height: container.clientHeight } : undefined);
+			if (measured) outer = { width: measured.width, height: measured.height };
+			original.call(editor, measured && inner(measured), postponeRendering);
+		};
+		target.layout = layout;
+		const current = editor.getLayoutInfo();
+		if (current.height > 0) layout({ width: current.width, height: current.height });
+		const listeners = [
+			editor.onDidChangeModel(() => this.updateEditorBanners()),
+			editor.onDidDispose(() => { gone = true; this.editorBanners.get(editor)?.dispose(); this.editorBanners.delete(editor); }),
+		];
+		let disposed = false, gone = false;
+		return { state: spec.state, dispose: () => {
+			if (disposed) return;
+			disposed = true;
+			for (const listener of listeners) listener.dispose();
+			node.remove();
+			if (target.layout === layout) {
+				if (ownLayout) target.layout = original;
+				else delete (target as { layout?: Layout }).layout;
+			}
+			if (outer && !gone) target.layout(outer);
+		} };
+	}
+
+	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
+		if (spec.state === 'engine') {
+			await this.commands.executeCommand('rocketbrain.java.sdkBanner.install');
+			return;
+		}
+		const choices = await this.commands.executeCommand<{ jdks?: SdkPopupJdk[]; download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
+		if (this.disposed || banner.isConnected === false) return;
+		const linkBox = link.getBoundingClientRect(), bannerBox = banner.getBoundingClientRect();
+		const choice = await showSdkPopup(this.fileActionsHost(), Array.isArray(choices?.jdks) ? choices.jdks : [],
+			{ x: Math.round(linkBox.left - 10), y: Math.round(bannerBox.bottom + 1) });
+		if (!choice || this.disposed) return;
+		if (choice.kind === 'jdk') await this.commands.executeCommand('rocketbrain.java.sdkBanner.useJdk', choice.path);
+		else if (choice.kind === 'disk') await this.commands.executeCommand('rocketbrain.java.sdkBanner.addFromDisk');
+		else if (choices?.download && await showDownloadJdkDialog(this.fileActionsHost(), choices.download))
+			await this.commands.executeCommand('rocketbrain.java.sdkBanner.install');
+	}
+
 	// Ctrl+Alt+Shift+L: the Reformat File dialog for the file in the editor.
 	private async reformatFileDialog(): Promise<void> {
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
@@ -6887,8 +6979,10 @@ class RocketbrainWorkbench {
 		const choice = await showReformatFileDialog(this.fileActionsHost(), { fileName: model.uri.path.split('/').pop() || model.uri.path,
 			mode, hasSelection: !!selection && !selection.isEmpty(),
 			underVersionControl: Number(this.context.getContextKeyValue('gitOpenRepositoryCount') ?? 0) > 0 });
-		if (!choice || this.disposed) return;
+		if (this.disposed) return;
+		// Run and Cancel both return to the editor, as in the originals.
 		editor.focus();
+		if (!choice) return;
 		for (const id of reformatFileCommands(choice, mode)) await this.commands.executeCommand(id);
 	}
 
@@ -19287,6 +19381,8 @@ class RocketbrainWorkbench {
 	}
 
 	dispose(): void {
+		for (const banner of this.editorBanners.values()) banner.dispose();
+		this.editorBanners.clear();
 		this.disposables.dispose();
 	}
 }

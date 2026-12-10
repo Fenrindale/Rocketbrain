@@ -138,3 +138,42 @@ test('patched action and open submenu recalculate both visible checks after sele
   mainMenu.refreshCheckedItems();
   assert.equal(child.rendered, false);
 });
+
+test('a menu bar row passes its real arguments to the command but not its click or key event', () => {
+  const patched = patchNativeToggleSources(source);
+  const head = patched.actions.match(/\trun\(\.\.\.args: unknown\[\]\): Promise<void> \{[\s\S]*?let runArgs: unknown\[\] = \[\];/)?.[0];
+  assert.ok(head);
+  // The rest of Code OSS's MenuItemAction.run, as pinned.
+  const run = `${head}
+\t\tif (this._options?.arg) runArgs = [...runArgs, this._options.arg];
+\t\tif (this._options?.shouldForwardArgs) runArgs = [...runArgs, ...args];
+\t\treturn this._commandService.executeCommand(this.id, ...runArgs);
+\t}`;
+  const js = transformSync(`class MenuItemAction {
+    constructor(id, options) { this.id = id; this._options = options; this.calls = [];
+      this._commandService = { executeCommand: (...call) => { this.calls.push(call); return Promise.resolve(); } }; }
+    ${run}
+  }
+  class Event { constructor(type) { this.type = type; } }
+  class MouseEvent extends Event {}
+  ({ MenuItemAction, MouseEvent })`, { loader: 'ts' }).code;
+  const context = {};
+  context.globalThis = context;
+  const { MenuItemAction, MouseEvent } = vm.runInContext(js, vm.createContext(context));
+  context.Event = Object.getPrototypeOf(MouseEvent);
+  // Arrays made inside the harness belong to its realm; copy them before comparing.
+  const calls = action => Array.from(action.calls, call => Array.from(call));
+  const menuBarRow = new MenuItemAction('rocketbrain.db.files.copyItem', { shouldForwardArgs: true });
+  menuBarRow.run(new MouseEvent('click'));
+  assert.deepEqual(calls(menuBarRow), [['rocketbrain.db.files.copyItem']], 'the click event is not a file to copy');
+  const file = { scheme: 'file', fsPath: 'D:\\work\\a.sql' };
+  menuBarRow.run(file);
+  assert.deepEqual(calls(menuBarRow)[1], ['rocketbrain.db.files.copyItem', file], 'a real argument still arrives');
+  const contextRow = new MenuItemAction('rocketbrain.desktop.showFilePath', { arg: file, shouldForwardArgs: true });
+  contextRow.run(new MouseEvent('click'));
+  assert.deepEqual(calls(contextRow), [['rocketbrain.desktop.showFilePath', file]], 'a row with its own argument keeps it');
+  delete context.Event;
+  const noDom = new MenuItemAction('x', { shouldForwardArgs: true });
+  noDom.run('kept');
+  assert.deepEqual(calls(noDom), [['x', 'kept']], 'without DOM events nothing is filtered');
+});

@@ -6,7 +6,7 @@ const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
-const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
+const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerSpringFeatures } = require('./spring');
@@ -1390,13 +1390,20 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
 
   if (desktop) {
     setup = registerDesktopJavaSetup(vscode, { runtime: desktopRuntime, canStart: canStartDesktop, detectJdk,
-      getState: api.getState, install: installEngine, save: saveSetup, restart: api.restart, output,
-      workspaceState: context.workspaceState });
+      discoverJdks: () => discoverDesktopJdks(managedEngine), describeJdk: desktopJdkLabel, downloadLocation: managedEngine,
+      getState: api.getState, install: installEngine, save: saveSetup, restart: api.restart, output });
     subscriptions.push(setup, vscode.workspace.onDidGrantWorkspaceTrust(setup.refresh),
       vscode.workspace.onDidChangeWorkspaceFolders(setup.refresh), vscode.workspace.onDidOpenTextDocument(setup.refresh));
+    setup.refresh();
   }
   const reportSetupError = error => vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`);
   const installOrOpenSetup = () => desktop ? setup.open() : installEngine().catch(reportSetupError);
+  // The Project JDK banner's Setup SDK list and its rows (desktop/workbench/rocketbrainEditorBanner.ts).
+  if (desktop) subscriptions.push(
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.choices', () => setup.sdkChoices()),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.useJdk', home => setup.useJdk(home).catch(reportSetupError)),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.addFromDisk', () => setup.addJdkFromDisk().catch(reportSetupError)),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', () => setup.installFromBanner().catch(reportSetupError)));
   if (desktop) subscriptions.push(vscode.commands.registerCommand(jdtCommand,
     original => runOriginalCompletionCommand(vscode, original)));
   subscriptions.push(
@@ -1542,8 +1549,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return started;
     }
     finally {
-      if (setup && javaModeActive() && ['configuration-required', 'error'].includes(state.state))
-        await setup.openAutomatic();
+      // A missing JDK or engine shows as the Project JDK banner on Java files, as in IntelliJ IDEA.
+      setup?.publishBanner();
     }
   }, error => output.appendLine(error.message), javaModeActive);
   subscriptions.push(autostart);

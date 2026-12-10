@@ -1,6 +1,7 @@
 'use strict';
 
-// Tool window bar composition (0.174.0) and the Reformat File, File Path and Copy windows (0.175.0).
+// Tool window bar composition (0.174.0), the Reformat File, File Path and Copy windows (0.175.0) and the Project JDK
+// banner (0.176.0).
 const assert = require('node:assert/strict');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
@@ -80,6 +81,7 @@ test('Reformat File opens the recorded dialog and runs the chosen scope', async 
   dialog().children[3].children[2].click();
   await running;
   assert.equal(workbench.events.slice(before).some(event => event[0] === 'command' && event[1].startsWith('editor.action.')), false);
+  assert.equal(focused, 3, 'Cancel also returns to the editor');
   workbench.dispose();
 });
 
@@ -104,7 +106,7 @@ test('File Path lists the file and the folders above it and opens the chosen one
   const nativeHostService = { windowId: 1, async getWindows() { return []; }, async focusWindow() {},
     async showItemInFolder(path) { opened.push(['select', path]); }, async openExternal(url) { opened.push(['open', url]); return true; } };
   const workbench = createWorkbench('intellij', false, 1, [], { nativeHostService,
-    activeEditor: { resource: { scheme: 'file', fsPath: 'D:\\Work\\menu-observe\\src\\App.java', path: '/D:/Work/menu-observe/src/App.java' } } });
+    activeEditor: { resource: { scheme: 'file', fsPath: 'd:\\Work\\menu-observe\\src\\App.java', path: '/D:/Work/menu-observe/src/App.java' } } });
   await flush();
   const popup = () => workbench.root.querySelector('.rb-file-path-popup');
   const key = name => popup().children[1].listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });
@@ -137,7 +139,7 @@ test('the DataGrip Copy dialog names the file, selects the name without its exte
   const workbench = createWorkbench('datagrip', false, 1, [], {});
   await flush();
   const running = workbench.commandRegistry.getCommand('rocketbrain.desktop.copyProjectFileDialog').handler(
-    { get: () => ({}) }, { name: 'observe.sql', directory: 'D:\\Work\\menu-observe',
+    { get: () => ({}) }, { name: 'observe.sql', directory: 'd:\\Work\\menu-observe',
       destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });
   await flush();
   const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
@@ -151,5 +153,98 @@ test('the DataGrip Copy dialog names the file, selects the name without its exte
   assert.deepEqual(footer.children.map(button => button.textContent), ['OK', 'Cancel']);
   footer.children[0].click();
   assert.equal((await running).action, 'copy');
+  workbench.dispose();
+});
+
+test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs found, Download JDK… and Add JDK from disk…', async () => {
+  // A code editor: its container holds the banner and the editor, and layout() sets the editor's size.
+  const layouts = [];
+  let size = { width: 800, height: 600 };
+  const makeEditor = (path, container) => ({ getModel: () => ({ uri: { scheme: 'file', path } }),
+    getContainerDomNode: () => container, getLayoutInfo: () => size,
+    layout(dimension) { layouts.push([path, dimension]); if (dimension) size = dimension; },
+    onDidChangeModel() { return { dispose() {} }; }, onDidDispose() { return { dispose() {} }; } });
+  const controls = [], calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { visibleTextEditorControls: controls, externalCommands: {
+    'rocketbrain.java.sdkBanner.choices': () => ({ jdks: [{ label: '25 Eclipse Temurin 25.0.1', path: 'C:\\jdks\\temurin-25' }],
+      download: { version: '25', vendor: 'Eclipse Temurin', location: 'C:\\data\\java-engine' } }),
+    'rocketbrain.java.sdkBanner.useJdk': path => calls.push(['use', path]),
+    'rocketbrain.java.sdkBanner.addFromDisk': () => calls.push(['disk']),
+    'rocketbrain.java.sdkBanner.install': () => calls.push(['install']) } });
+  await flush();
+  const box = () => {
+    const container = workbench.root.ownerDocument.createElement('div');
+    const view = workbench.root.ownerDocument.createElement('div');
+    view.className = 'monaco-editor';
+    container.append(view);
+    return container;
+  };
+  const javaBox = box(), sqlBox = box();
+  const java = makeEditor('/p/src/main/java/demo/App.java', javaBox);
+  controls.push(java, { ...makeEditor('/p/observe.sql', sqlBox), layout: () => assert.fail('only Java editors make room') });
+  const banners = () => javaBox.children.filter(child => child.className.split(' ').includes('rb-editor-banner'));
+  assert.equal(banners().length, 0, 'nothing is missing yet');
+  workbench.updateContext('rocketbrain.java.sdkBanner', 'jdk');
+  assert.equal(banners().length, 1);
+  assert.equal(sqlBox.children.length, 1, 'only Java files show the banner');
+  const banner = javaBox.children[0];
+  assert.equal(javaBox.children[1].className, 'monaco-editor', 'the banner comes before the editor');
+  assert.deepEqual(banner.children.map(child => child.textContent ?? child.className), ['codicon codicon-warning rb-editor-banner-icon', 'Project JDK is not defined', 'Setup SDK']);
+  assert.deepEqual({ ...size }, { width: 800, height: 568 }, 'the editor gives the banner its height, so no line hides under it');
+  java.layout({ width: 900, height: 700 });
+  assert.deepEqual({ ...size }, { width: 900, height: 668 }, 'and keeps doing so when the editor group resizes');
+
+  const popup = () => workbench.root.querySelector('.rb-sdk-popup');
+  const key = name => popup().listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });
+  const open = async () => { banner.children[2].click(); await flush(); await flush(); };
+  await open();
+  assert.deepEqual(popup().children.map(row => row.attributes.get('role') === 'separator' ? '-' : row.children[1].textContent),
+    ['25 Eclipse Temurin 25.0.1', '-', 'Download JDK…', 'Add JDK from disk…']);
+  assert.equal(popup().children[0].attributes.get('aria-selected'), 'true');
+  key('Enter');
+  await flush(); await flush();
+  assert.deepEqual(calls.at(-1), ['use', 'C:\\jdks\\temurin-25']);
+  await open();
+  key('End'); key('Enter');
+  await flush(); await flush();
+  assert.deepEqual(calls.at(-1), ['disk']);
+  // Download JDK… shows the original's Version, Vendor and Location, then installs.
+  await open();
+  key('ArrowDown'); key('Enter');
+  await flush(); await flush();
+  const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
+  assert.equal(dialog.children[0].textContent, 'Download JDK');
+  const form = dialog.children[1];
+  assert.deepEqual(form.children.filter((_, index) => index % 2 === 0).map(label => label.textContent), ['Version:', 'Vendor:', 'Location:']);
+  assert.equal(form.children[5].children[0].value, 'C:\\data\\java-engine');
+  assert.deepEqual(dialog.children[2].children.map(button => button.textContent), ['Download', 'Cancel']);
+  dialog.children[2].children[0].click();
+  await flush(); await flush();
+  assert.deepEqual(calls.at(-1), ['install']);
+  await open();
+  key('Escape');
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.equal(calls.length, 3, 'Escape chooses nothing');
+
+  // A chosen JDK without the language engine: the same banner offers the engine.
+  workbench.updateContext('rocketbrain.java.sdkBanner', 'engine');
+  assert.equal(banners().length, 1);
+  assert.deepEqual(banners()[0].children.map(child => child.textContent).slice(1), ['Java language engine is not installed', 'Install']);
+  assert.deepEqual({ ...size }, { width: 900, height: 668 }, 'the new banner takes the same room');
+  banners()[0].children[2].click();
+  await flush();
+  assert.deepEqual(calls.at(-1), ['install']);
+  workbench.updateContext('rocketbrain.java.sdkBanner', '');
+  assert.equal(banners().length, 0);
+  assert.deepEqual({ ...size }, { width: 900, height: 700 }, 'the editor gets its room back');
+  assert.equal(Object.hasOwn(java, 'layout'), true, 'the editor keeps its own layout');
+  java.layout({ width: 900, height: 650 });
+  assert.deepEqual({ ...size }, { width: 900, height: 650 });
+  // The originals show it only in IntelliJ IDEA.
+  workbench.updateContext('rocketbrain.java.sdkBanner', 'jdk');
+  assert.equal(banners().length, 1);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.equal(banners().length, 0);
   workbench.dispose();
 });

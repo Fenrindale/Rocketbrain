@@ -99,7 +99,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['./desktop-runtime', { inspectDesktopRuntime: () => ({ jdk: { path: engineHome },
       serverPath: 'C:\\fixture-jdt', debugBundlePath: '', problems: [] }),
       discoverDesktopJdk: () => ({ path: 'C:\\fixture-jdk' }), updateManagedDebugger: async () => '' }],
-    ['./desktop-setup-vscode', { registerDesktopJavaSetup: () => ({ ...disposable(), open() {} }) }],
+    ['./desktop-setup-vscode', { registerDesktopJavaSetup: () => ({ ...disposable(), open() {}, refresh() {}, publishBanner() {} }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
     ['./project-analysis-core', projectAnalysis],

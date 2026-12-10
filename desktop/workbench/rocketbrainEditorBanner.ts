@@ -1,0 +1,197 @@
+// BEGIN ROCKETBRAIN EDITOR BANNER
+// The banner IntelliJ IDEA 2026.3 shows above a Java file of a project without a JDK, "Project JDK is not defined"
+// with Setup SDK at its right end, and what Setup SDK opens: a list of the JDKs found, Download JDK… and Add JDK from
+// disk…, and the Download JDK dialog (research/captures/original-dialogs-20261211, idea-no-jdk-frame.png,
+// idea-setup-sdk-popup.png, idea-download-jdk.png).
+
+export interface EditorBannerHost {
+	readonly root: HTMLElement;
+	closeDialog: (() => void) | undefined;
+	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
+}
+export interface EditorBannerSpec { readonly state: 'jdk' | 'engine'; readonly text: string; readonly link: string }
+export interface SdkPopupJdk { readonly label: string; readonly path: string }
+export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
+export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
+
+// The Java extension publishes what is missing: 'jdk' while no JDK is chosen or found, then 'engine' while the
+// language engine that Rocketbrain needs and IntelliJ IDEA has built in is not installed.
+export const javaSdkBannerKey = 'rocketbrain.java.sdkBanner';
+export const editorBannerHeight = 32;
+
+export function javaSdkBannerSpec(state: unknown): EditorBannerSpec | undefined {
+	if (state === 'jdk') return { state, text: 'Project JDK is not defined', link: 'Setup SDK' };
+	if (state === 'engine') return { state, text: 'Java language engine is not installed', link: 'Install' };
+	return undefined;
+}
+
+// The originals show it on Java files only, and only in an IntelliJ IDEA window.
+export function javaSdkBannerApplies(path: unknown, mode: string): boolean {
+	return mode === 'java' && typeof path === 'string' && /\.java$/i.test(path);
+}
+
+export function createEditorBanner(host: EditorBannerHost, spec: EditorBannerSpec, onLink: (link: HTMLButtonElement) => void): HTMLElement {
+	const banner = host.element('div', 'rb-editor-banner');
+	banner.setAttribute('role', 'status');
+	banner.setAttribute('data-state', spec.state);
+	const icon = host.element('span', 'codicon codicon-warning rb-editor-banner-icon');
+	icon.setAttribute('aria-hidden', 'true');
+	const text = host.element('span', 'rb-editor-banner-text');
+	text.textContent = spec.text;
+	const link = host.element('button', 'rb-editor-banner-link');
+	link.type = 'button';
+	link.textContent = spec.link;
+	link.addEventListener('click', () => onLink(link));
+	banner.append(icon, text, link);
+	return banner;
+}
+
+export function sdkPopupRows(jdks: readonly SdkPopupJdk[]): { label: string; icon: string; separator: boolean; choice: SdkPopupChoice }[] {
+	const found = jdks.filter(jdk => typeof jdk?.label === 'string' && typeof jdk.path === 'string').slice(0, 30)
+		.map(jdk => ({ label: jdk.label.slice(0, 200), icon: 'folder-library', separator: false, choice: { kind: 'jdk', path: jdk.path } as SdkPopupChoice }));
+	return [...found,
+		{ label: 'Download JDK…', icon: 'cloud-download', separator: found.length > 0, choice: { kind: 'download' } },
+		{ label: 'Add JDK from disk…', icon: 'folder-opened', separator: false, choice: { kind: 'disk' } }];
+}
+
+// The list opens under the banner, starting a little left of Setup SDK, with the first row selected.
+export function showSdkPopup(host: EditorBannerHost, jdks: readonly SdkPopupJdk[], anchor: { x: number; y: number }): Promise<SdkPopupChoice | undefined> {
+	const document = host.root.ownerDocument;
+	const view = document.defaultView;
+	const previous = document.activeElement as HTMLElement | null;
+	const rows = sdkPopupRows(jdks);
+	const popup = host.element('div', 'rb-sdk-popup');
+	popup.setAttribute('role', 'listbox');
+	popup.setAttribute('aria-label', 'Setup SDK');
+	popup.tabIndex = 0;
+	const items = rows.map((row, index) => {
+		if (row.separator) {
+			const line = host.element('div', 'rb-sdk-popup-separator');
+			line.setAttribute('role', 'separator');
+			popup.append(line);
+		}
+		const item = host.element('div', 'rb-sdk-popup-row');
+		item.setAttribute('role', 'option');
+		item.id = `rb-sdk-popup-row-${index}`;
+		const icon = host.element('span', `codicon codicon-${row.icon}`);
+		icon.setAttribute('aria-hidden', 'true');
+		const label = host.element('span', 'rb-sdk-popup-label');
+		label.textContent = row.label;
+		item.append(icon, label);
+		popup.append(item);
+		return item;
+	});
+	host.root.append(popup);
+	const width = view?.innerWidth ?? 1024, height = view?.innerHeight ?? 768;
+	popup.style.left = `${Math.max(4, Math.min(anchor.x, width - 220))}px`;
+	popup.style.top = `${Math.max(4, Math.min(anchor.y, height - 16 - rows.length * 26))}px`;
+	let selected = 0;
+	const select = (index: number) => {
+		selected = Math.max(0, Math.min(items.length - 1, index));
+		items.forEach((item, position) => item.setAttribute('aria-selected', String(position === selected)));
+		popup.setAttribute('aria-activedescendant', items[selected].id);
+	};
+	select(0);
+	return new Promise(resolve => {
+		let finished = false;
+		const finish = (choice?: SdkPopupChoice) => {
+			if (finished) return;
+			finished = true;
+			document.removeEventListener('pointerdown', outside, true);
+			popup.remove();
+			if (!choice) previous?.focus?.();
+			resolve(choice);
+		};
+		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
+		document.addEventListener('pointerdown', outside, true);
+		items.forEach((item, index) => {
+			item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
+			item.addEventListener('click', () => finish(rows[index].choice));
+		});
+		popup.addEventListener('keydown', event => {
+			const move = event.key === 'ArrowDown' ? selected + 1 : event.key === 'ArrowUp' ? selected - 1
+				: event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : undefined;
+			if (move !== undefined) select(move);
+			else if (event.key === 'Enter') finish(rows[selected].choice);
+			else if (event.key === 'Escape') finish();
+			else return;
+			event.preventDefault(); event.stopPropagation();
+		});
+		popup.focus();
+	});
+}
+
+// Version, Vendor and Location as the original dialog lays them out. Rocketbrain installs one JDK build, so the
+// choices show it and stay fixed; Download starts the managed installation.
+export function showDownloadJdkDialog(host: EditorBannerHost, info: DownloadJdkInfo): Promise<boolean> {
+	if (host.closeDialog) return Promise.resolve(false);
+	const document = host.root.ownerDocument;
+	const previous = document.activeElement as HTMLElement | null;
+	const backdrop = host.element('div', 'rb-dialog-backdrop');
+	const dialog = host.element('div', 'rb-dialog rb-download-jdk-dialog');
+	dialog.setAttribute('role', 'dialog');
+	dialog.setAttribute('aria-modal', 'true');
+	dialog.setAttribute('aria-label', 'Download JDK');
+	const heading = host.element('h2', 'rb-dialog-title');
+	heading.textContent = 'Download JDK';
+	const form = host.element('div', 'rb-download-jdk-form');
+	const row = (caption: string, control: HTMLElement, ...extra: HTMLElement[]) => {
+		const label = host.element('label', 'rb-download-jdk-label');
+		label.textContent = caption;
+		const field = host.element('div', 'rb-download-jdk-field');
+		field.append(control, ...extra);
+		form.append(label, field);
+	};
+	const select = (caption: string, value: string) => {
+		const control = host.element('select', 'rb-dialog-input');
+		control.setAttribute('aria-label', caption);
+		const option = host.element('option', '');
+		option.value = value; option.textContent = value;
+		control.append(option);
+		control.disabled = true;
+		return control;
+	};
+	row('Version:', select('Version', String(info.version).slice(0, 40)));
+	row('Vendor:', select('Vendor', String(info.vendor).slice(0, 80)));
+	const location = host.element('input', 'rb-dialog-input');
+	location.type = 'text'; location.readOnly = true; location.value = String(info.location).slice(0, 4096);
+	location.setAttribute('aria-label', 'Location');
+	const browse = host.element('button', 'rb-dialog-button rb-download-jdk-browse');
+	browse.type = 'button'; browse.disabled = true; browse.setAttribute('aria-label', 'Browse…');
+	browse.append(host.element('span', 'codicon codicon-folder'));
+	row('Location:', location, browse);
+	const footer = host.element('div', 'rb-dialog-actions');
+	const download = host.element('button', 'rb-dialog-button rb-dialog-primary');
+	download.type = 'button'; download.textContent = 'Download';
+	const cancel = host.element('button', 'rb-dialog-button');
+	cancel.type = 'button'; cancel.textContent = 'Cancel';
+	footer.append(download, cancel);
+	dialog.append(heading, form, footer);
+	backdrop.append(dialog);
+	host.root.append(backdrop);
+	return new Promise(resolve => {
+		let finished = false;
+		const finish = (accepted: boolean) => {
+			if (finished) return;
+			finished = true;
+			if (host.closeDialog === close) host.closeDialog = undefined;
+			backdrop.remove();
+			previous?.focus?.();
+			resolve(accepted);
+		};
+		const close = () => finish(false);
+		host.closeDialog = close;
+		download.addEventListener('click', () => finish(true));
+		cancel.addEventListener('click', () => finish(false));
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
+			else if (event.key === 'Enter' && event.target !== cancel) { event.preventDefault(); event.stopPropagation(); finish(true); }
+			else if (event.key === 'Tab') {
+				event.preventDefault();
+				(document.activeElement === download ? cancel : download).focus();
+			}
+		});
+		download.focus();
+	});
+}
+// END ROCKETBRAIN EDITOR BANNER

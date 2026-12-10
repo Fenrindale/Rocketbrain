@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime } = require('../src/java/desktop-runtime');
+const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime } = require('../src/java/desktop-runtime');
 const { registerDesktopJavaSetup } = require('../src/java/desktop-setup-vscode');
 const { JDT_VERSION } = require('../src/java/runtime');
 
@@ -35,6 +35,11 @@ test('desktop setup accepts a full independent JDK and falls back past obsolete 
   assert.throws(() => desktopJavaHome(jre), /full JDK/);
   const env = { JDK_HOME: embedded, JAVA_HOME: old, PATH: [path.join(jre, 'bin'), path.join(compatible, 'bin')].join(path.delimiter) };
   assert.deepEqual(discoverDesktopJdk(path.join(root, 'managed'), { env, home: root }), { path: compatible, version: '25.0.5' });
+  // Setup SDK lists every compatible JDK once, in the same order.
+  const another = jdk(path.join(root, '.jdks', 'temurin-26'), { version: '26.0.1', vendor: 'Eclipse Adoptium' });
+  const listed = discoverDesktopJdks(path.join(root, 'managed'), { env: { ...env, JAVA_HOME: compatible }, home: root });
+  assert.deepEqual(listed.map(item => item.path), [compatible, another]);
+  assert.deepEqual(listed.map(desktopJdkLabel), ['25 Eclipse Temurin 25.0.5', '26 Eclipse Temurin 26.0.1']);
 });
 
 test('desktop setup uses validated profile-managed assets while keeping explicit settings authoritative', t => {
@@ -128,41 +133,52 @@ test('Java Setup opens or imports a project before the Java engine is configured
   assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['rocketbrain.java.openProject']]);
 });
 
-test('automatic Java Setup opens once per workspace and leaves restored editors alone after restart', async () => {
-  const saved = new Map();
-  const state = values => ({
-    get: key => values.get(key),
-    async update(key, value) { values.set(key, value); }
-  });
-  let panels = 0;
+test('a missing JDK shows the Project JDK banner instead of opening Java Setup, and Setup SDK sets or installs one', async t => {
+  const root = fixture(t);
+  const found = jdk(path.join(root, 'temurin'));
+  let engine = { problems: [] }, trusted = true, panels = 0;
+  const contexts = [], saved = [], installs = [], dialogs = [];
   const vscode = {
-    workspace: { isTrusted: true, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
-    window: { createWebviewPanel() {
-      panels++;
-      return { webview: { onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose() {}, dispose() {} };
-    } },
+    workspace: { get isTrusted() { return trusted; }, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: {
+      createWebviewPanel() { panels++; return { webview: { onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose() {}, dispose() {} }; },
+      async showOpenDialog(options) { dialogs.push(options); return [{ scheme: 'file', fsPath: found }]; }
+    },
+    commands: { async executeCommand(id, key, value) { if (id === 'setContext') contexts.push([key, value]); } },
     ViewColumn: { Active: -1 }
   };
-  const options = workspaceState => ({ workspaceState, runtime: () => ({ problems: [] }),
-    getState: () => ({ state: 'configuration-required' }), output: { appendLine: assert.fail } });
-
-  const first = registerDesktopJavaSetup(vscode, options(state(saved)));
-  assert.equal(await first.openAutomatic(), true);
-  assert.equal(panels, 1);
-  assert.equal(await first.openAutomatic(), false);
-  first.dispose();
-
-  const restarted = registerDesktopJavaSetup(vscode, options(state(saved)));
-  assert.equal(await restarted.openAutomatic(), false);
-  assert.equal(panels, 1, 'Restart must not replace the restored editor with Java Setup');
-  restarted.open();
-  assert.equal(panels, 2, 'The user can still open Java Setup manually');
-  restarted.dispose();
-
-  const anotherWorkspace = registerDesktopJavaSetup(vscode, options(state(new Map())));
-  assert.equal(await anotherWorkspace.openAutomatic(), true);
-  assert.equal(panels, 3, 'A new workspace receives its own first setup session');
-  anotherWorkspace.dispose();
+  const setup = registerDesktopJavaSetup(vscode, { runtime: () => engine, getState: () => ({ state: 'configuration-required' }),
+    canStart: () => true, detectJdk: () => undefined, discoverJdks: () => [desktopJavaHome(found)], describeJdk: desktopJdkLabel,
+    downloadLocation: path.join(root, 'java-engine'), output: { appendLine: assert.fail },
+    async install(javaHome) { installs.push([javaHome, setup.publishBanner()]); },
+    async save(key, value) { saved.push([key, value]); } });
+  t.after(() => setup.dispose());
+  assert.equal(setup.publishBanner(), 'jdk');
+  assert.deepEqual(contexts, [['rocketbrain.java.sdkBanner', 'jdk']]);
+  assert.equal(panels, 0, 'Java Setup no longer opens by itself');
+  assert.deepEqual(setup.sdkChoices(), { jdks: [{ label: '25 Eclipse Temurin 25.0.5', path: found }],
+    download: { version: '25', vendor: 'Eclipse Temurin', location: path.join(root, 'java-engine') } });
+  await setup.useJdk(found);
+  await setup.addJdkFromDisk();
+  assert.deepEqual(saved, [['javaHome', found], ['javaHome', found]]);
+  assert.equal(dialogs[0].title, 'Select Home Directory for JDK');
+  assert.equal(dialogs[0].canSelectFolders, true);
+  // With a JDK and without the language engine, the banner offers the engine.
+  engine = { problems: [], jdk: { path: found, version: '25.0.5' } };
+  assert.equal(setup.publishBanner(), 'engine');
+  await setup.installFromBanner();
+  assert.deepEqual(installs, [[found, '']], 'the banner hides while the engine installs, and the JDK is reused');
+  assert.equal(setup.publishBanner(), 'engine');
+  engine = { ...engine, serverPath: path.join(root, 'jdtls') };
+  assert.equal(setup.publishBanner(), '');
+  assert.deepEqual(contexts.map(([, value]) => value), ['jdk', 'engine', '', 'engine', '']);
+  // An untrusted workspace cannot run Java yet, so it shows nothing.
+  engine = { problems: [] }; trusted = false;
+  assert.equal(setup.publishBanner(), '');
+  await setup.useJdk(found);
+  assert.equal(saved.length, 2, 'nothing is saved in an untrusted workspace');
+  setup.open();
+  assert.equal(panels, 1, 'Java Setup still opens on request');
 });
 
 test('configured Java project advertises automatic startup and exposes restart only after startup', async () => {

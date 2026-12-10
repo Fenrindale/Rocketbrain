@@ -38,7 +38,8 @@ function childDirectories(folder) {
   }
 }
 
-function discoverDesktopJdk(target, { env = process.env, platform = process.platform, home = os.homedir() } = {}) {
+// Every compatible JDK found in the usual install places, in the order Java Setup prefers them.
+function discoverDesktopJdks(target, { env = process.env, platform = process.platform, home = os.homedir(), limit = 20 } = {}) {
   const macHome = root => platform === 'darwin' ? path.join(root, 'Contents', 'Home') : root;
   const managed = childDirectories(target).filter(folder => path.basename(folder).startsWith('temurin-'));
   const vendors = ['Eclipse Adoptium', 'Microsoft', 'Java', 'Amazon Corretto', 'BellSoft', 'Zulu', 'IBM', 'OpenJDK'];
@@ -57,10 +58,37 @@ function discoverDesktopJdk(target, { env = process.env, platform = process.plat
     .filter(candidate => completedManagedRuntime(target, folder, 'javaHome', macHome(candidate))));
   const candidates = [...managedHomes.map(macHome), env.JDK_HOME, env.JAVA_HOME, ...pathHomes,
     ...localHomes.flatMap(childDirectories), ...system.flatMap(childDirectories).map(macHome)];
+  const found = [];
+  const same = (left, right) => platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
   for (const candidate of new Set(candidates)) {
+    if (found.length >= limit) break;
     if (!path.isAbsolute(candidate || '')) continue;
-    try { return desktopJavaHome(candidate, platform); } catch { /* Try the next installation. */ }
+    let jdk;
+    try { jdk = desktopJavaHome(candidate, platform); } catch { continue; /* Try the next installation. */ }
+    if (!found.some(item => same(path.resolve(item.path), path.resolve(jdk.path)))) found.push(jdk);
   }
+  return found;
+}
+
+function discoverDesktopJdk(target, options = {}) {
+  return discoverDesktopJdks(target, { ...options, limit: 1 })[0];
+}
+
+// The names IntelliJ IDEA gives common JDK builds in its SDK lists, from the release file's IMPLEMENTOR.
+const JDK_VENDOR_NAMES = new Map([['eclipse adoptium', 'Eclipse Temurin'], ['oracle corporation', 'Oracle OpenJDK'],
+  ['microsoft', 'Microsoft OpenJDK'], ['amazon.com inc.', 'Amazon Corretto'], ['bellsoft', 'BellSoft Liberica'],
+  ['azul systems, inc.', 'Azul Zulu'], ['ibm corporation', 'IBM Semeru'], ['eclipse foundation', 'Eclipse OpenJ9']]);
+
+// "25 Eclipse Temurin 25.0.1": the feature version, the vendor and the full version, as the original's SDK popup lists a JDK.
+function desktopJdkLabel(jdk) {
+  let vendor = '';
+  try {
+    const release = fs.readFileSync(path.join(jdk.path, 'release'), 'utf8');
+    vendor = /(?:^|\n)IMPLEMENTOR="([^"\n]{1,80})"/.exec(release)?.[1] || '';
+  } catch { /* The version alone still names it. */ }
+  const name = JDK_VENDOR_NAMES.get(vendor.toLowerCase()) || vendor || 'JDK';
+  const version = String(jdk.version || '');
+  return [/^\d+/.exec(version)?.[0], name, version].filter(Boolean).join(' ');
 }
 
 function inspectDesktopRuntime(config, target, detectJdk = () => discoverDesktopJdk(target)) {
@@ -105,4 +133,4 @@ async function updateManagedDebugger(target, { javaHome, serverPath, debugBundle
   }
 }
 
-module.exports = { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger };
+module.exports = { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime, updateManagedDebugger };

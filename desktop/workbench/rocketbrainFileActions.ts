@@ -146,6 +146,8 @@ export interface FilePathRow { label: string; path: string; folder: boolean }
 export function filePathRows(fsPath: string): FilePathRow[] {
 	if (typeof fsPath !== 'string' || !fsPath || fsPath.length > 32768) return [];
 	const windows = /^[a-zA-Z]:[\\/]/.test(fsPath) || fsPath.startsWith('\\\\');
+	// Code OSS writes the drive letter in lower case; Windows and the originals show it in upper case.
+	if (windows && /^[a-z]:/.test(fsPath)) fsPath = fsPath[0].toUpperCase() + fsPath.slice(1);
 	const separator = windows ? '\\' : '/';
 	const parts = fsPath.split(/[\\/]+/);
 	if (parts.length > 1 && parts.at(-1) === '') parts.pop();
