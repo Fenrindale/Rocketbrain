@@ -34,4 +34,23 @@ Behavior, Appearance, Sort By의 원본 기록은 Project 보기에서 한 것�
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+CI run 48546998987(커밋 4a1a84aa)의 설치 파일을 격리 폴더에 설치해 확인했다. 제품 0.170.0, 확장 0.305.29, CLI 1.143.1. 설치 파일 SHA-256은 6b1093ad8d2f101dfa8461495acee7de68e81d7209ee0c13a51012939b1aa2e5.
+
+원본 기록과 같은 대상을 숨은 데스크톱에서 오른쪽 클릭해 읽었다. 메뉴 행은 열기만 하고 누르지 않았다.
+
+| 비교 | 0.169.0 | 0.170.0 |
+| --- | --- | --- |
+| 도구 창·거터 메뉴, Java (원본 IntelliJ IDEA) | 메뉴 13/19, 행 101/123 | 메뉴 19/19, 행 123/123 |
+| 도구 창·거터 메뉴, Database (원본 DataGrip) | 메뉴 10/11, 행 53/59 | 메뉴 11/11, 행 59/59 |
+| 도구 창 메뉴 단축키, Java | 2/18 | 16/18 |
+| 오른쪽 클릭 메뉴 단축키, Java | 31/110 | 88/108 |
+| 오른쪽 클릭 메뉴 단축키, Database | 25/95 | 73/95 |
+| 메인 메뉴 단축키, Java 편집기 | 111/201 (0.168.0) | 161/201 |
+
+- Database 모드 거터 메뉴에 중단점 추가 행이 없다. 두 원본과 같다.
+- Project 머리글 메뉴의 Select Next Tab을 누르면 Project 보기가 Packages로 바뀌고, Select Previous Tab을 누르면 Project로 돌아온다.
+- Project 도구 창 단추의 Show Tool Window Names를 누르면 이름이 켜지고 체크 표시가 생긴다. 다시 누르면 꺼진다.
+- Show List of Views는 Group Tabs가 켜져 있으면 아무 일도 하지 않는다. 원본에서 확인한 뒤 다음 버전에서 고친다.
+- Java 오른쪽 클릭 메뉴의 행 순서는 287/289로 읽혔다. 남은 2행은 Delete… 행인데, 기록 도구가 단축키 글자 "Del"을 이름 앞에서 잘라 "ete…"로 읽은 것이다. 기록 도구를 고친 뒤 읽은 Database 메뉴에서는 Delete…가 바르게 읽혔다.
+
+단축키가 다른 행은 대부분 표기만 다르다. Rocketbrain은 Code OSS 표기(Ctrl+Shift+Alt 순서, Del, NumPad_Add, LeftArrow, Ctrl+Shift+')를 쓰고 원본은 Ctrl+Alt+Shift 순서와 Delete, NumPad +, Left, Ctrl+Shift+Quote로 쓴다. 키는 같다. 메인 메뉴에서는 원본에 단축키가 없는 행 4개(Copy Path/Reference…, Rebuild Project, Layouts > Default, Hide Bottom Tool Windows)에 Rocketbrain이 키를 보여 준다.
