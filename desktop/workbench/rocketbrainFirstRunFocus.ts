@@ -1,5 +1,6 @@
 // BEGIN ROCKETBRAIN FIRST RUN FOCUS
 type FirstRunElement = <K extends keyof HTMLElementTagNameMap>(tag: K, classes: string) => HTMLElementTagNameMap[K];
+const MODAL_LAYERS = ['monaco-modal-editor-block', 'monaco-dialog-modal-block', 'rb-clone-backdrop'];
 
 export function createFirstRunFrame(panel: HTMLElement, view: string, element: FirstRunElement) {
 	panel.classList.toggle('rb-first-run-review', ['vscode-preview', 'jetbrains-preview', 'manual-components'].includes(view));
@@ -32,7 +33,8 @@ export function mountFirstRun(root: HTMLElement, element: FirstRunElement,
 	};
 	const sync = () => {
 		const children = Array.from(root.children) as HTMLElement[];
-		const modalOpen = children.some(element => element.classList.contains('monaco-modal-editor-block'));
+		// Workspace Trust, project trust and other dialogs opened over the import take input first.
+		const modalOpen = children.some(element => element !== overlay && MODAL_LAYERS.some(name => element.classList.contains(name)));
 		if (modalOpen) {
 			restore();
 			overlay.hidden = true;

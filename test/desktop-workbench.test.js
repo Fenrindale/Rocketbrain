@@ -1726,7 +1726,8 @@ test('opened Java and Database projects use the native File menu in the top left
     }
     const key = `rocketbrain.workbench.layout.${mode === 'intellij' ? 'java' : 'database'}`;
     const custom = createWorkbench(mode, false, 1, [], { profileStorage: new Map([[key, 'custom']]) });
-    assert.equal(custom.root.classList.contains('rb-home-compact-menu'), false);
+    assert.equal(custom.root.classList.contains('rb-home-compact-menu'), true,
+      'a hidden or moved tool window does not change the main menu presentation');
     assert.equal(custom.profileStorage.get(key), 'custom');
   }
 });

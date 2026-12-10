@@ -8822,8 +8822,9 @@ class RocketbrainWorkbench {
 		const inline = !this.mainMenuPlacementCustomized &&
 			(visibility === undefined || visibility === 'visible' || visibility === 'classic');
 		let scope: 'home' | WorkspaceMode | undefined;
+		// The originals keep the hamburger after tool windows are hidden, moved or resized.
 		if (inline && home) scope = 'home';
-		else if (inline && project && this.layoutPreferences.get(mode) !== 'custom') scope = mode;
+		else if (inline && project) scope = mode;
 		this.compactMainMenu.update(scope, home);
 		this.mainMenuPlacementContext.set(scope ? 'hamburger' : this.mainMenuPlacement);
 	}
