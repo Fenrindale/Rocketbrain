@@ -292,6 +292,12 @@ const newBindings = [
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
   ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && !editorHasSelection && editorHasDocumentFormattingProvider'],
   ['ctrl+alt+l', 'editor.action.formatSelection', editable + ' && editorHasSelection && editorHasDocumentSelectionFormattingProvider'],
+  ['ctrl+alt+shift+l', 'rocketbrain.desktop.reformatFileDialog', editable + ' && editorHasDocumentFormattingProvider'],
+  ['ctrl+alt+f12', 'rocketbrain.desktop.showFilePath', editor + ' && resourceScheme == file'],
+  // DataGrip's Copy… (F5) and Save As… (Ctrl+Shift+S) open the Copy dialog for the file in the editor or the Files item.
+  ['f5', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
+  ['ctrl+shift+s', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
+  ['f5', 'rocketbrain.db.files.copyItem', '!inQuickOpen && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted', { source: 'files' }],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],

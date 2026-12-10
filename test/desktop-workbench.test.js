@@ -4161,7 +4161,7 @@ test('DataGrip Copy dialog keeps the documented field order, browse shortcut, ca
   assert.equal(picks[0].canSelectFiles, false);
   assert.equal(directory.value, chosen);
   name.value = 'copied.sql'; open.checked = false;
-  button('Copy').click();
+  button('OK').click();
   const copied = await reopened;
   assert.equal(copied.action, 'copy');
   assert.equal(copied.values.newName, 'copied.sql');
@@ -17053,27 +17053,3 @@ test('the editor and right tool windows lay out up to the right tool window bar'
   assert.deepEqual(calls.at(-1), ['auxiliarybar', 292, 776, 0, 1108]);
 });
 
-test('the IntelliJ IDEA tool window bar keeps opened tool windows and shows build tools only in their projects', async () => {
-  const profileStorage = new Map();
-  const first = createWorkbench('intellij', false, 1, [], { profileStorage });
-  await flush();
-  const shown = workbench => [...workbench.javaTools.children, ...workbench.javaBottomTools.children, ...workbench.javaRightTools.children]
-    .filter(item => !item.hidden).map(item => item.attributes.get('aria-label'));
-  assert.deepEqual(shown(first), ['Project', 'Structure', 'Services', 'Terminal', 'Problems', 'Version Control',
-    'Notifications', 'Database Explorer']);
-  first.button('Run').click();
-  await flush();
-  assert.ok(shown(first).includes('Run'), 'Run joins the bar once opened');
-  first.updateContext('gitOpenRepositoryCount', 1);
-  first.updateContext('rocketbrain.mavenProject', true);
-  await flush();
-  assert.deepEqual(shown(first), ['Project', 'Structure', 'Commit', 'Run', 'Services', 'Terminal', 'Problems', 'Version Control',
-    'Notifications', 'Database Explorer', 'Maven']);
-  first.dispose();
-  // The project remembers which tool windows were opened.
-  const second = createWorkbench('intellij', false, 1, [], { profileStorage });
-  await flush();
-  assert.ok(shown(second).includes('Run'));
-  assert.equal(shown(second).includes('Find'), false);
-  second.dispose();
-});

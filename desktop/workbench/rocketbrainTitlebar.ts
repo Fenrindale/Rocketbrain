@@ -47,6 +47,8 @@ import { readUsedToolWindows, toolWindowBarStateKeys, updateToolWindowBarButtons
 	arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
+import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
+import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { createArtifactPanel } from './rocketbrainArtifacts.js';
 import type { RocketbrainArtifact } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
@@ -314,6 +316,8 @@ interface DialogField {
 	options?: { label: string; value: string }[];
 	disabled?: boolean;
 	browseDirectory?: boolean;
+	// Select the name without its extension when the dialog opens, as the Copy dialogs do.
+	selectStem?: boolean;
 }
 
 interface DialogRequest {
@@ -2263,6 +2267,8 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.reformatFileDialog', () => this.reformatFileDialog()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (accessor, request: DialogRequest) =>
 			this.promptForm(request, accessor.get(IFileDialogService))));
@@ -2274,12 +2280,14 @@ class RocketbrainWorkbench {
 					typeof row.label !== 'string' || typeof row.path !== 'string' || row.path.length > 8192)) {
 				throw new Error('Choose a DataGrip project file to copy.');
 			}
-			return this.promptForm({ title: 'Copy', singleColumn: true, fields: [
-				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255 },
+			const separator = request.directory.includes('\\') || !request.directory.includes('/') ? '\\' : '/';
+			return this.promptForm({ title: 'Copy', singleColumn: true,
+				description: `Copy file ${request.directory.replace(/[\\/]+$/, '')}${separator}${request.name}`, fields: [
+				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
 				{ name: 'directory', label: 'To directory', type: 'select', value: request.directory,
 					options: request.destinations.map(row => ({ label: row.label, value: row.path })), browseDirectory: true },
 				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true },
-			], actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'copy', label: 'Copy', primary: true }] },
+			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }] },
 				accessor.get(IFileDialogService));
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
@@ -2959,6 +2967,12 @@ class RocketbrainWorkbench {
 				buttons.find(button => button.classList.contains('rb-dialog-primary'))?.click();
 			});
 			(controls.values().next().value ?? buttons[0]).focus();
+			const stem = request.fields.find(field => field.selectStem && field.type === 'text');
+			const stemControl = stem && controls.get(stem.name);
+			if (stemControl instanceof HTMLInputElement) {
+				const dot = stemControl.value.lastIndexOf('.');
+				stemControl.setSelectionRange?.(0, dot > 0 ? dot : stemControl.value.length);
+			}
 		});
 	}
 
@@ -6855,6 +6869,43 @@ class RocketbrainWorkbench {
 		this.closeDialog = finish;
 		render();
 		tabs.querySelector<HTMLElement>('.rb-remote-tab')?.focus();
+	}
+
+	private fileActionsHost(): FileActionsHost {
+		const workbench = this;
+		return { root: this.root, storage: this.layoutStorage, element: this.element.bind(this),
+			get closeDialog() { return workbench.closeDialog; }, set closeDialog(value) { workbench.closeDialog = value; } };
+	}
+
+	// Ctrl+Alt+Shift+L: the Reformat File dialog for the file in the editor.
+	private async reformatFileDialog(): Promise<void> {
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const model = editor?.getModel?.();
+		if (!editor || !model || editor.getOption(EditorOption.readOnly)) return;
+		const selection = editor.getSelection();
+		const mode = this.currentMode();
+		const choice = await showReformatFileDialog(this.fileActionsHost(), { fileName: model.uri.path.split('/').pop() || model.uri.path,
+			mode, hasSelection: !!selection && !selection.isEmpty(),
+			underVersionControl: Number(this.context.getContextKeyValue('gitOpenRepositoryCount') ?? 0) > 0 });
+		if (!choice || this.disposed) return;
+		editor.focus();
+		for (const id of reformatFileCommands(choice, mode)) await this.commands.executeCommand(id);
+	}
+
+	// Ctrl+Alt+F12: the file and the folders above it; the chosen one opens in File Explorer.
+	private async showFilePath(resource?: URI): Promise<void> {
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const target = resource?.scheme === 'file' && typeof resource.fsPath === 'string' ? resource : this.editors.activeEditor?.resource;
+		if (target?.scheme !== 'file') return;
+		let anchor = { x: Math.round(this.root.ownerDocument.defaultView?.innerWidth ?? 800) / 2 - 70, y: 120 };
+		const position = !resource && editor?.getPosition?.();
+		const visible = position ? editor!.getScrolledVisiblePosition(position) : null;
+		const box = visible ? editor!.getDomNode()?.getBoundingClientRect() : undefined;
+		if (visible && box) anchor = { x: box.left + visible.left, y: box.top + visible.top + visible.height };
+		const row = await showFilePathPopup(this.fileActionsHost(), filePathRows(target.fsPath), anchor);
+		if (!row || this.disposed) return;
+		if (row.folder) await this.nativeHost.openExternal(URI.file(row.path).toString());
+		else await this.nativeHost.showItemInFolder(row.path);
 	}
 
 	private openCloneRepository(): void {

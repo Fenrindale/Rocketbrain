@@ -6,17 +6,33 @@ const buildFiles = {
   maven: '**/pom.xml',
   gradle: '**/{build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts}',
 };
+const rootFiles = {
+  maven: ['pom.xml'],
+  gradle: ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'],
+};
 const skipped = '**/{node_modules,.git,target,.gradle}/**';
+// File search can come back empty while the window is still starting, so a project without a build file at a
+// folder root is searched once more after startup.
+const startupRecheckMs = 15000;
 
-function registerBuildToolPresence(vscode) {
+function registerBuildToolPresence(vscode, { recheckMs = startupRecheckMs } = {}) {
   const disposables = [];
   let disposed = false;
   const generation = { maven: 0, gradle: 0 };
+  async function present(kind) {
+    for (const folder of vscode.workspace.workspaceFolders || []) {
+      if (folder?.uri?.scheme !== 'file') continue;
+      for (const name of rootFiles[kind]) {
+        try { await vscode.workspace.fs.stat(vscode.Uri.joinPath(folder.uri, name)); return true; }
+        catch { /* not at this folder's root */ }
+      }
+    }
+    try { return (await vscode.workspace.findFiles(buildFiles[kind], skipped, 1)).length > 0; }
+    catch { return false; }
+  }
   async function update(kind) {
     const run = ++generation[kind];
-    let found = false;
-    try { found = (await vscode.workspace.findFiles(buildFiles[kind], skipped, 1)).length > 0; }
-    catch { found = false; }
+    const found = await present(kind);
     if (disposed || run !== generation[kind]) return;
     await vscode.commands.executeCommand('setContext', `rocketbrain.${kind}Project`, found);
   }
@@ -27,7 +43,9 @@ function registerBuildToolPresence(vscode) {
   }
   disposables.push(vscode.workspace.onDidChangeWorkspaceFolders(updateAll));
   updateAll();
-  return { dispose() { disposed = true; for (const item of disposables.splice(0)) item.dispose(); } };
+  const recheck = setTimeout(updateAll, recheckMs);
+  recheck.unref?.();
+  return { dispose() { disposed = true; clearTimeout(recheck); for (const item of disposables.splice(0)) item.dispose(); } };
 }
 
-module.exports = { registerBuildToolPresence, buildFiles };
+module.exports = { registerBuildToolPresence, buildFiles, rootFiles };

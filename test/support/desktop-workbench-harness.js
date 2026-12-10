@@ -231,6 +231,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         },
         querySelectorAll() { return []; },
         reportValidity() { return true; },
+        setSelectionRange(start, end) { this.selection = [start, end]; },
         getBoundingClientRect() { return { left: 8, top: 40, right: 42, bottom: 74,
           width: settings.workbenchWidth ?? 1440, height: 900 }; },
         contains(element) { return element === this || this.children.some(child => child.contains(element)); },
@@ -490,7 +491,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     D: contextKeyExpr,
     P: Store,
     L: {
-      file: path => ({ scheme: 'file', fsPath: path, path }),
+      file: path => ({ scheme: 'file', fsPath: path, path, toString: () => 'file:///' + path.replace(/\\/g, '/') }),
       parse: value => ({ scheme: value.split(':')[0], path: value.replace(/^file:\/\//, ''),
         fsPath: value.replace(/^file:\/\//, ''), toString: () => value }),
       joinPath: (base, ...parts) => ({ ...base, path: [base.path, ...parts].join('/'),

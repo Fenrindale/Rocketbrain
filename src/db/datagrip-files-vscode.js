@@ -510,9 +510,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
     trusted();
     if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
     const active = vscode.window.activeTextEditor?.document.uri;
-    const explicit = target?.scheme === 'file' && typeof target.fsPath === 'string' ?
+    // F5 in Files copies the selected item; F5 or Ctrl+Shift+S in an editor copies the file shown there.
+    const fromFiles = target?.source === 'files';
+    const explicit = fromFiles ? undefined : target?.scheme === 'file' && typeof target.fsPath === 'string' ?
       { kind: 'file', resourceUri: target } : target;
-    const item = explicit || (active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
+    const item = explicit || (fromFiles ? selected() : active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
     if (!item || !['file', 'directory'].includes(item.kind) || item.resourceUri?.scheme !== 'file') {
       throw Error('Choose a project file or directory in Files.');
     }

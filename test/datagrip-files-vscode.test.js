@@ -760,3 +760,23 @@ test('provider console rename and delete release bindings and reject stale sourc
     assert.equal(h.calls.released.length, 0, 'provider files must not release MySQL sessions');
   } finally { await h.dispose(); }
 });
+
+test('F5 in Files copies the selected Files item even when an editor shows another file', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: request.name.replace('.sql', '-copy.sql'), directory: request.directory, openInEditor: false },
+    };
+  } });
+  try {
+    await fs.writeFile(path.join(ui.project, 'tree.sql'), 'SELECT tree;');
+    await fs.writeFile(path.join(ui.project, 'active.sql'), 'SELECT active;');
+    ui.vscode.window.activeTextEditor = { document: { uri: uri(path.join(ui.project, 'active.sql')) } };
+    ui.vscode.view.activeItem = { kind: 'file', resourceUri: uri(path.join(ui.project, 'tree.sql')) };
+    const copied = await ui.handlers.get(commands.copyItem)({ source: 'files' });
+    assert.equal(await fs.readFile(copied.fsPath, 'utf8'), 'SELECT tree;');
+    // Ctrl+Shift+S and F5 in the editor copy the file shown there.
+    const fromEditor = await ui.handlers.get(commands.copyItem)();
+    assert.equal(await fs.readFile(fromEditor.fsPath, 'utf8'), 'SELECT active;');
+    assert.deepEqual(ui.calls.errors, []);
+  } finally { await ui.dispose(); }
+});
