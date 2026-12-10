@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.174.0 IntelliJ IDEA 도구 창 막대 개발 릴리즈.** Java 모드 도구 창 막대가 원본 IntelliJ IDEA처럼 왼쪽 아래에 Services, Terminal, Problems, Version Control을 보인다. Run, Debug, Find, Documentation, Git Log는 처음 연 뒤에 막대에 붙고 프로젝트별로 기억한다. Commit은 Git 저장소가 있을 때, Maven·Gradle은 그 빌드 파일이 있을 때만 보인다. 빌드 단추는 막대에서 빠지고 툴바와 Build 메뉴에 남는다. [바뀐 점과 남은 차이](desktop-01740-tool-window-bar.md)
+2026-12-11 **Desktop 0.174.0 IntelliJ IDEA 도구 창 막대 개발 릴리즈.** Java 모드 도구 창 막대가 원본 IntelliJ IDEA처럼 왼쪽 아래에 Services, Terminal, Problems, Version Control을 보인다. Run, Debug, Find, Documentation, Git Log는 처음 연 뒤에 막대에 붙고 프로젝트별로 기억한다. Commit은 Git 저장소가 있을 때, Maven·Gradle은 그 빌드 파일이 있을 때만 보인다. 빌드 단추는 막대에서 빠지고 툴바와 Build 메뉴에 남는다. 설치본에서 Alt+4로 연 Run이 막대에 붙고 창을 다시 불러와도 남았다. pom.xml이 있는 프로젝트에서 Maven 단추가 보이지 않는 결함이 있어 0.175.0에서 고친다. [바뀐 점과 남은 차이](desktop-01740-tool-window-bar.md)
 
 2026-12-11 **Desktop 0.173.0 상태 표시줄과 Notifications 도구 창 개발 릴리즈.** View > Appearance > Status Bar Widgets와 상태 표시줄 오른쪽 클릭 메뉴가 원본 목록(Status Text, Navigation Bar, Line:Column Number, Line Separator, File Encoding, Indentation, Read-Only Attribute 등)을 보인다. 오른쪽 위젯은 원본처럼 줄:열, 줄 구분자, 인코딩, 들여쓰기, 읽기 전용 자물쇠 순서이고, 자물쇠를 누르면 파일의 읽기 전용 속성이 바뀐다. 원본에 없는 Problems 개수와 언어 이름은 보이지 않는다. IntelliJ IDEA 모드는 알림을 오른쪽 도구 창 막대의 Notifications 도구 창으로 연다. 오른쪽 도구 창 막대 옆 도구 창의 머리글도 막대 앞에서 끝난다. 설치본에서 상태 표시줄 오른쪽 클릭 메뉴가 원본 화면 기록과 같은 순서로 열리고, 위젯 끄고 켜기와 자물쇠의 읽기 전용 속성 바꾸기가 동작했다. 도구 창 메뉴는 62/62 메뉴, 395/395 행이 원본 순서와 같다. [바뀐 점과 남은 차이](desktop-01730-status-bar.md)
 

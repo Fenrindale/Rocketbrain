@@ -38,4 +38,19 @@ rocketbrainTitlebar.ts가 크기 한도(1152 KiB)까지 373바이트만 남아, 
 
 ## 설치본 결과
 
-설치본에서 확인한 뒤 적는다.
+CI 실행 48591111866(커밋 74ef74ad)의 설치 파일을 격리 폴더에 설치했다. 제품 0.174.0, 확장 0.305.33. 오프라인 시험은 4,718개 중 4,375개 통과, 338개 건너뜀, 5개 실패(이 PC의 Java 엔진 압축 해제 3개와 Project Space 2개, 이전과 같은 환경 문제)다.
+
+Java 표본(pom.xml이 폴더 맨 위에 있고 Git 저장소는 없음)을 숨은 데스크톱에서 열고 CDP 입력으로 눌렀다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 왼쪽 위 | Project, Structure, More Tools |
+| 왼쪽 아래, 위부터 | Services, Terminal, Problems, Version Control |
+| 오른쪽 | Notifications, Database Explorer |
+| Commit | 저장소가 없어 보이지 않음 |
+| Alt+4로 Run 열기 | 왼쪽 아래 Services 위에 Run이 붙음 |
+| 창 다시 불러오기 | Run이 그대로 남음(프로젝트별 기록) |
+| File > New > Get from Version Control… | 옮긴 모듈에서 Clone Repository 창이 이전과 같은 모양으로 열림 |
+| Database 모드 | 도구 창 자리는 0.173.0과 같음 |
+
+결함: 프로젝트 폴더 맨 위에 pom.xml이 있는데 Maven 단추가 보이지 않았다. 같은 창에서 Maven 프로젝트 표시를 직접 켜면 Notifications 아래에 나타나므로 막대 쪽은 동작한다. 창이 막 열렸을 때 파일 검색이 빈 결과를 돌려준 것으로 보고, 0.175.0에서 폴더 맨 위 빌드 파일을 먼저 확인하고 시작 뒤 한 번 더 찾도록 고친다.
