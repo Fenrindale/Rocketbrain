@@ -466,7 +466,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       MenubarFileMenu: 'file', MenubarEditMenu: 'edit', MenubarHelpMenu: 'help', MenubarMainMenu: 'main',
       MenubarGoMenu: 'go', MenubarSelectionMenu: 'selection', MenubarTerminalMenu: 'terminal',
       MenubarDebugMenu: 'run',
-      MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance',
+      MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance', MenubarRecentMenu: 'recent',
       EditorTitleContext: 'editor-title-context',
       SCMTitle: 'scm-title',
       for(identifier) { return { id: identifier }; },
@@ -805,6 +805,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
+  // Menus built inside the workbench context are arrays of that context; tests compare them as local arrays.
+  const contextMenuItems = menuRegistry.getMenuItems;
+  menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
     openMenu: id => menuRegistry.getMenuItems({ id }),
     dispose: () => instance.dispose(),

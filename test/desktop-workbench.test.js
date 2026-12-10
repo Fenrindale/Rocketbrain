@@ -1834,9 +1834,13 @@ test('Java Home File menu follows its observed routes without leaking workspace 
     event[2]?.page === 'plugins'), 'Home File > Plugins opens the existing Plugins settings page');
   home.updateContext('workspaceFolderCount', 1);
   assert.equal(home.contextValue('rocketbrain.homeFileMenu'), false);
-  assert.ok(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.java.importProject'),
-    'the project menu retains Java import');
-  assert.equal(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.desktop.pluginsDialog'), false);
+  const projectNew = visible(home, 'file').find(item => item.title === 'New');
+  assert.ok(visible(home, projectNew.submenu).some(item => item.command?.id === 'rocketbrain.java.projectFromExistingSources'),
+    'the project File > New keeps the recorded Project from Existing Sources route');
+  assert.equal(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.java.importProject'), false,
+    'IntelliJ IDEA 2026.3 has no File > Import Project row');
+  assert.ok(visible(home, 'file').some(item => item.command?.id === 'rocketbrain.desktop.pluginsDialog'),
+    'the recorded project File also has Plugins…');
 
   const database = createWorkbench('datagrip', false, 0);
   assert.equal(database.contextValue('rocketbrain.homeFileMenu'), false);
@@ -1898,12 +1902,12 @@ test('Java Home View follows the observed menu hierarchy while preserving projec
   assert.deepEqual(labels(bidi), ['Content Based', 'Left to Right', 'Right to Left']);
   for (const item of bidi) assert.equal(item.command.precondition.evaluate({ getValue: () => undefined }), false);
   assert.equal(bidi[0].command.icon.id, 'check');
-  for (const workbench of [project, database]) {
+  for (const [workbench, recorded] of [[project, true], [database, false]]) {
     const view = visible(workbench, 'view');
     assert.ok(view.some(item => item.title === 'Appearance' && item.submenu === 'appearance'),
-      'project and Database keep the native Appearance submenu');
-    assert.equal(view.some(item => item.title === 'Bidi Text Base Direction'), false,
-      'Home-only rows do not leak into other modes');
+      'project and Database keep the Appearance submenu');
+    assert.equal(view.some(item => item.title === 'Bidi Text Base Direction'), recorded,
+      'Bidi Text Base Direction appears only where the original project View shows it');
   }
 });
 
@@ -2323,7 +2327,7 @@ test('Home File entries use their own Main Menu customization without changing t
   const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
   assert.ok(saved.RocketbrainHomeFileMenu.hidden.includes('home:command:rocketbrain.desktop.pluginsDialog'));
   workbench.updateContext('workspaceFolderCount', 1);
-  assert.ok(visibleIds().includes('rocketbrain.java.importProject'),
+  assert.ok(visibleIds().includes('rocketbrain.desktop.pluginsDialog'),
     'a Home customization does not alter the project File menu');
 
   workbench = createWorkbench('intellij', false, 0, [], { profileStorage });
@@ -3762,12 +3766,14 @@ test('Main Menu Add preserves the selected registered action title across restar
   const popup = descendants(dialog()).find(element => element.classList.contains('rb-settings-menu-add-popup'));
   const categories = descendants(popup).find(element => element.className === 'rb-settings-menu-add-tree');
   const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
-  button(categories, 'File').click(); button(actions, 'New Project…').click();
-  assert.equal(button(dialog(), 'New Project…')?.attributes.get('role'), 'option');
+  button(categories, 'File › New').click(); button(actions, 'Project…').click();
+  assert.equal(button(dialog(), 'Project…')?.attributes.get('role'), 'option');
+  assert.equal(descendants(actions).some(element => element.tag === 'button' && element.textContent === 'Module…'), false,
+    'rows without a Rocketbrain action are not offered');
   button(dialog(), 'Apply').click(); await flush();
-  assert.equal(title(), 'New Project…');
+  assert.equal(title(), 'Project…');
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
-  assert.equal(title(), 'New Project…');
+  assert.equal(title(), 'Project…');
   const spoofed = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
   spoofed.view.titles['command:rocketbrain.desktop.newProjectDialog'] = 'Delete Everything';
   profileStorage.set('rocketbrain.workbench.mainMenu.v1', JSON.stringify(spoofed));
@@ -3849,7 +3855,7 @@ test('Main Menu offers registered top-level and nested menus with staged cross-m
   button('Main Menu').click();
   for (const label of ['File', 'Edit', 'View', 'Navigate', 'Code', 'Refactor', 'Build', 'Run', 'Tools',
     'VCS', 'Window', 'Help', 'File › New', 'Edit › Find', 'View › Tool Windows',
-    'Refactor › Extract', 'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
+    'Refactor › Extract/Introduce', 'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
   assert.equal(button('Selection'), undefined);
   assert.equal(button('Terminal'), undefined);
   assert.equal(button('Git'), undefined, 'Git replaces VCS only when a repository is open');
@@ -3870,7 +3876,7 @@ test('Main Menu offers registered top-level and nested menus with staged cross-m
   assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), true, 'added action runs');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
   button('Main Menu').click(); button('File › New').click();
-  const newMenu = { id: 'RocketbrainFileNewMenu' };
+  const newMenu = workbench.menuRegistry.getMenuItems('file').find(item => item.title === 'New').submenu;
   assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'));
   button('Project…').click(); button('Remove').click();
   assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'), 'nested Remove waits for Apply');
@@ -3887,12 +3893,13 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command).map(item => item.command.id);
-  assert.ok(ids('file').includes('rocketbrain.java.importProject'));
+  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command &&
+    (!item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))).map(item => item.command.id);
+  assert.ok(ids('file').includes('rocketbrain.desktop.projectStructureDialog'));
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('File').click(); button('Import Project…').click(); button('Remove').click();
+  button('Main Menu').click(); button('File').click(); button('Project Structure…').click(); button('Remove').click();
   button('Apply').click(); await flush();
-  assert.equal(ids('file').includes('rocketbrain.java.importProject'), false);
+  assert.equal(ids('file').includes('rocketbrain.desktop.projectStructureDialog'), false);
   button('Cancel').click();
 
   workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
@@ -3903,12 +3910,12 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
   button('Cancel').click();
 
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
-  assert.equal(ids('file').includes('rocketbrain.java.importProject'), false,
+  assert.equal(ids('file').includes('rocketbrain.desktop.projectStructureDialog'), false,
     'a Java-only hidden action survives a DataGrip save and Java restart');
   assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
 });
 
-test('Code, Refactor, Build and Tools main menus execute registered actions and follow the active mode', async () => {
+test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ IDEA menus and leave DataGrip', async () => {
   const workbench = createWorkbench('intellij');
   const menu = id => workbench.menuRegistry.getMenuItems({ id });
   const ids = id => menu(id).filter(item => item.command).map(item => item.command.id);
@@ -3932,10 +3939,16 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
   assert.ok(ids(refactor).includes('rocketbrain.java.encapsulateFields'));
-  assert.ok(menu(refactor).some(item => item.submenu?.id === extract));
-  assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
+  const extractRow = () => menu(refactor).find(item => item.title === 'Extract/Introduce');
+  assert.ok(extractRow().submenu, 'IntelliJ IDEA 2026.3 names the submenu Extract/Introduce');
+  assert.ok(ids(extractRow().submenu.id).includes('rocketbrain.java.extractMethod'));
   assert.ok(ids(build).includes('rocketbrain.java.workbench.build'));
-  assert.ok(ids(tools).includes('workbench.action.terminal.new'));
+  assert.equal(ids(tools).includes('workbench.action.terminal.new'), false, 'the recorded Tools menu has no Terminal row');
+  assert.deepEqual(menu(code).filter(item => item.command).slice(0, 4).map(item => item.command.title),
+    ['Override Methods…', 'Implement Methods…', 'Delegate Methods…', 'Generate…'], 'Code starts in the recorded order');
+  const delegate = menu(code).find(item => item.command?.title === 'Delegate Methods…');
+  assert.equal(delegate.command.precondition.evaluate({ getValue: () => undefined }), false,
+    'a recorded row without a Rocketbrain action stays visible and disabled');
   const selectedBuild = menu(build).find(item => item.command?.id === 'rocketbrain.java.workbench.build');
   await workbench.commands.executeCommand(selectedBuild.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.workbench.build'));
@@ -3944,30 +3957,22 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.encapsulateFields'));
 
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
-  assert.equal(roots().includes(build), false);
+  for (const id of [code, refactor, build, tools]) assert.equal(roots().includes(id), false, `DataGrip has no ${id} root`);
   assert.equal(roots().includes('MenubarSelectionMenu'), false);
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
-  assert.ok(ids(code).includes('rocketbrain.sql.format'));
-  assert.ok(ids(code).includes('rocketbrain.database.generateFromCodeMenu'));
-  assert.equal(ids(code).includes('rocketbrain.java.generateMembers'), false);
-  assert.equal(ids(code).includes('rocketbrain.java.implementMethods'), false);
-  assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
-  assert.equal(ids(refactor).includes('rocketbrain.java.encapsulateFields'), false);
-  assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
-  assert.ok(ids(refactor).includes('rocketbrain.sql.extractSubqueryAsCte'));
-  assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
-  const cte = menu(refactor).find(item => item.command?.id === 'rocketbrain.sql.extractSubqueryAsCte');
-  await workbench.commands.executeCommand(cte.command.id);
-  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.extractSubqueryAsCte'));
-  const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
-  await workbench.commands.executeCommand(sqlFormat.command.id);
+  const edit = workbench.menuRegistry.getMenuItems('edit');
+  const reformat = edit.find(item => item.command?.title === 'Reformat Code');
+  assert.equal(reformat.command.id, 'rocketbrain.sql.format', 'DataGrip Edit > Reformat Code runs the SQL formatter');
+  await workbench.commands.executeCommand(reformat.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.format'));
-  const dbGenerate = menu(code).find(item => item.command?.id === 'rocketbrain.database.generateFromCodeMenu');
-  await workbench.commands.executeCommand(dbGenerate.command.id);
-  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.database.generateFromCodeMenu'));
+  const sqlRefactor = edit.find(item => item.title === 'Refactor').submenu;
+  const cte = workbench.menuRegistry.getMenuItems(sqlRefactor).find(item => item.command?.title === 'Subquery as CTE');
+  assert.equal(cte.command.id, 'rocketbrain.sql.extractSubqueryAsCte');
+  assert.ok(workbench.menuRegistry.getMenuItems('file').some(item =>
+    item.command?.id === 'rocketbrain.desktop.dataSourcesDialog' && item.command.title === 'Data Sources…'));
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
   assert.ok(roots().includes(build));
-  assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
+  assert.ok(ids(extractRow().submenu.id).includes('rocketbrain.java.extractMethod'));
 });
 
 test('DataGrip Copy dialog keeps the documented field order, browse shortcut, cancel, and reopen choices', async () => {
@@ -5816,13 +5821,13 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
     ['demo', 'src', 'Hello.java']);
   assert.equal(workbench.contextValue('rocketbrain.navigationBarPlacement'), 'status');
   const appearance = workbench.menuRegistry.getMenuItems('appearance');
-  assert.ok(appearance.some(item => item.title === 'Navigation Bar' && item.submenu?.id ===
-    'RocketbrainNavigationBarPlacementMenu'));
-  const choices = workbench.menuRegistry.getMenuItems({ id: 'RocketbrainNavigationBarPlacementMenu' });
+  const navigationRow = appearance.find(item => item.title === 'Navigation Bar' && item.submenu);
+  assert.ok(navigationRow, 'View > Appearance keeps the recorded Navigation Bar submenu');
+  const choices = workbench.menuRegistry.getMenuItems(navigationRow.submenu);
   assert.deepEqual(choices.filter(item => ['rocketbrain.desktop.navigationBar.top',
     'rocketbrain.desktop.navigationBar.status', 'rocketbrain.desktop.navigationBar.hidden'].includes(item.command?.id))
     .map(item => item.command.title),
-    ['Top', 'In Status Bar', "Don't show"]);
+    ['Top', 'In Status Bar', "Don't Show"]);
   assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.toggleShowMembers')
     .command.title, 'Show Members');
   assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.toggleShowMembers')
@@ -10862,8 +10867,10 @@ test('View modes hide and restore workbench parts while Compact persists indepen
 test('View Appearance and Quick Switch share live Enter/Exit labels for Full Screen and Zen', async () => {
   const settings = { pick: 'Exit Full Screen' };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
-  const labels = () => workbench.menuRegistry.getMenuItems('appearance')
-    .filter(item => item.group === '2_view_mode').map(item => item.command.title);
+  const modes = ['rocketbrain.desktop.toggleFullScreen', 'rocketbrain.desktop.toggleDistractionFreeMode',
+    'rocketbrain.desktop.togglePresentationMode', 'rocketbrain.desktop.toggleZenMode', 'rocketbrain.desktop.toggleCompactMode'];
+  const labels = () => modes.map(id => workbench.menuRegistry.getMenuItems('appearance')
+    .find(item => item.command?.id === id)?.command.title);
   assert.deepEqual(labels(), ['Enter Full Screen', 'Enter Distraction Free Mode',
     'Enter Presentation Mode', 'Enter Zen Mode', 'Enter Compact Mode']);
 
@@ -16578,9 +16585,10 @@ test('IntelliJ Home export routes open the observed dialogs and empty HTML expor
     { workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }] });
   const projectFile = project.menuRegistry.getMenuItems('file').filter(item =>
     !item.when || item.when.evaluate({ getValue: key => project.contextValue(key) }));
-  assert.ok(projectFile.some(item => item.title === 'Export' &&
-    item.submenu.id === 'RocketbrainHomeExportMenu'),
-  'the same documented File > Export route remains available after a Java project opens');
+  const projectExport = projectFile.find(item => item.title === 'Export' && item.submenu);
+  assert.deepEqual(project.menuRegistry.getMenuItems(projectExport.submenu).map(item => item.command?.id),
+    ['rocketbrain.desktop.exportFilesToHtml', 'rocketbrain.desktop.exportProjectToEclipse'],
+    'the recorded File > Export rows run the same export routes after a Java project opens');
   await project.commands.executeCommand('rocketbrain.desktop.exportProjectToEclipse');
   const projectEclipse = project.root.querySelector('.rb-eclipse-export-backdrop').children[0];
   assert.match(descendants(projectEclipse).find(child => child.className === 'rb-eclipse-export-message').textContent,
@@ -16589,9 +16597,9 @@ test('IntelliJ Home export routes open the observed dialogs and empty HTML expor
   const database = createWorkbench('datagrip', false, 1);
   const databaseFile = database.menuRegistry.getMenuItems('file').filter(item =>
     !item.when || item.when.evaluate({ getValue: key => database.contextValue(key) }));
-  assert.equal(databaseFile.some(item => item.title === 'Export' &&
-    item.submenu.id === 'RocketbrainHomeExportMenu'), false,
-  'Java export is not injected into DataGrip File');
+  const databaseExport = databaseFile.find(item => item.title === 'Export' && item.submenu);
+  assert.deepEqual(database.menuRegistry.getMenuItems(databaseExport.submenu).map(item => item.command?.title),
+    ['Files or Selection to HTML…'], 'DataGrip File > Export has only the recorded HTML row');
 });
 
 test('HTML export from a Java editor writes escaped static output without replacing existing files', async () => {

@@ -33,7 +33,9 @@ import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js'
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
-import { installCompactMainMenu } from './rocketbrainTitlebarMenu.js';
+import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
+	desktopExcludedSubmenus } from './rocketbrainTitlebarMenu.js';
+import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
@@ -733,50 +735,6 @@ const modeStateKeys = new Set([modeKey]);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
-// Desktop exposes project, editor and database tools. Keep Code OSS engines available
-// to their callers while dropping product-specific commands from native user routes.
-const desktopExcludedCommands = new Set([
-	'workbench.action.showcommands',
-	'workbench.view.extensions', 'workbench.extensions.installwasm',
-	'workbench.action.openaccountsmenu', 'workbench.action.manageaccountpreferences',
-	'workbench.action.managetrustedextensionsforaccount', 'workbench.action.configuretrustedextensionauthaccess',
-	'workbench.action.togglecommandcenter',
-	'workbench.action.openwalkthrough', 'workbench.action.showwelcomepage', 'workbench.action.openwelcomepage',
-	'workbench.action.showreleasenotes', 'workbench.action.openreleasenotes',
-	'workbench.action.keybindingsreference', 'workbench.action.openvideotutorialsurl',
-	'workbench.action.opentipsandtricksurl', 'workbench.action.opendocumentationurl',
-	'workbench.action.opennewslettersignupurl', 'workbench.action.openyoutubeurl', 'workbench.action.askvscode',
-	'workbench.action.openrequestfeatureurl', 'workbench.action.openissuereporter',
-	'workbench.action.toggledevtools', 'workbench.action.openprocessexplorer',
-	'workbench.action.openagentwindow', 'workbench.action.openagentswindow',
-]);
-const desktopExcludedCommandPrefixes = [
-	'extensions.', 'workbench.extensions.', 'workbench.action.extensions.',
-	'chat.', 'inlinechat.', 'terminalchat.', 'workbench.action.chat.', 'workbench.action.inlinechat.',
-	'workbench.action.edits.', 'workbench.view.chat', 'workbench.panel.chat', 'workbench.views.chat',
-	'github.copilot.', 'copilot.', 'workbench.action.copilot',
-	'workbench.action.agentsessions.', 'workbench.action.agenthost.', 'workbench.action.agents.',
-	'workbench.action.remote.', 'workbench.action.remotetunnel', 'workbench.action.remoteexplorer.',
-	'workbench.view.remote', 'workbench.panel.remote', '~remote.',
-	'workbench.remote.', 'workbench.remotetunnel.', 'remote-explorer.', 'remote-tunnels.', 'remote-ssh.',
-	'workbench.action.ports.', 'tunnel.', 'workbench.action.tunnel',
-	'workbench.userdatasync.', 'workbench.action.sync', 'workbench.action.settingssync.',
-	'workbench.action.profiles.', 'workbench.profiles.', 'workbench.action.accounts.',
-	'mcp.', 'mcpserver.', 'workbench.mcp.', 'workbench.action.mcp.', 'workbench.views.mcp.',
-	'welcome.', 'workbench.action.welcomepage.',
-	'simplebrowser.', 'workbench.action.browser.',
-];
-const desktopExcludedSubmenus = new Set([
-	'MenubarHomeMenu', 'MenubarShare', 'ExplorerContextShare', 'OpenEditorsContextShare',
-	'EditorContextShare', 'EditorTitleContextShare', 'SCMResourceContextShare', 'SCMResourceFolderContextShare',
-	'MenubarSelectionMenu', 'MenubarTerminalMenu',
-]);
-
-function desktopCommandAvailable(id: string): boolean {
-	const command = id.toLowerCase();
-	return !desktopExcludedCommands.has(command) && !desktopExcludedCommandPrefixes.some(prefix => command.startsWith(prefix));
-}
-
 // Filter at registry lookup so startup calls and listings agree. The built-in
 // Settings command must register first; publishing a synthetic descriptor before
 // that registration makes Code OSS reject its own command as a duplicate.
@@ -802,7 +760,7 @@ let collectStatusBarWidgetMenuItems: (() => ReturnType<typeof nativeMenuItems>) 
 const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
 const movedFindCommands = new Set(['actions.find', 'editor.action.startFindReplaceAction',
 	'workbench.action.findInFiles', 'workbench.action.replaceInFiles']);
-const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
+const nativeDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 	((typeof menu === 'string' ? menu : menu.id) === statusBarWidgetsMenu.id
 		? (collectStatusBarWidgetMenuItems?.() ?? [])
 		: nativeMenuItems(menu))
@@ -823,7 +781,36 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 	.map(item => menu === MenuId.MenubarMainMenu && 'submenu' in item && item.submenu === MenuId.MenubarGoMenu
 		? { ...item, title: { value: 'Navigate', original: 'Go', mnemonicTitle: '&&Navigate' } } : item);
 
-type DesktopMenuItem = ReturnType<typeof defaultDesktopMenuItems>[number];
+type DesktopMenuItem = ReturnType<typeof nativeDesktopMenuItems>[number];
+
+// Project windows show the recorded IntelliJ IDEA and DataGrip menus; see createMainMenuSpec.
+type MenuWhen = NonNullable<DesktopMenuItem['when']>;
+let mainMenuSpecMode: MainMenuSpecMode | undefined;
+const specMenuKey = (menu: MenuId | string): string => typeof menu === 'string' ? menu : menu.id;
+const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
+	key: specMenuKey, menuFor: id => MenuId.for(id), expr: ContextKeyExpr, modeKey,
+	menus: () => ({ file: MenuId.MenubarFileMenu, edit: MenuId.MenubarEditMenu, view: MenuId.MenubarViewMenu,
+		navigate: MenuId.MenubarGoMenu, code: codeMenu, refactor: refactorMenu, build: buildMenu, run: MenuId.MenubarDebugMenu,
+		tools: toolsMenu, vcs: vcsMenu, window: windowMenu, help: MenuId.MenubarHelpMenu, homeFile: homeFileMenu,
+		homeView: homeViewMenu, homeRecent: homeRecentMenu, git: gitMenu, main: MenuId.MenubarMainMenu, recent: MenuId.MenubarRecentMenu }),
+	nativeItems: menu => nativeDesktopMenuItems(menu) as MainMenuSpecItem<MenuId, MenuWhen>[],
+	registeredCommand: id => MenuRegistry.getCommand(id),
+	forward: (id, target, args) => CommandsRegistry.registerCommand(id, accessor =>
+		accessor.get(ICommandService).executeCommand(target, args)),
+});
+const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]): DesktopMenuItem[] =>
+	(mainMenuSpecMode ? mainMenuSpec.items(menu, mainMenuSpecMode) as DesktopMenuItem[] | undefined : undefined) ??
+		nativeDesktopMenuItems(menu);
+const setMainMenuSpecMode = (mode: MainMenuSpecMode | undefined): void => {
+	if (mainMenuSpecMode === mode) return;
+	mainMenuSpecMode = mode;
+	mainMenuSpec.reset();
+	// The menu bar rebuilds a menu after the registry reports a change to it.
+	for (const menu of mainMenuSpec.refreshed()) {
+		MenuRegistry.appendMenuItem(menu, { group: 'rocketbrain_refresh',
+			command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } }).dispose();
+	}
+};
 const homeFileMenuKey = 'rocketbrain.homeFileMenu';
 const homeFileMenuWhen = ContextKeyExpr.equals(homeFileMenuKey, true);
 const standardFileMenuWhen = ContextKeyExpr.notEquals(homeFileMenuKey, true);
@@ -928,6 +915,7 @@ let cachedMainMenuTitles: Map<string, Set<string>> | undefined;
 let requestOpenProjectWindowMenuRefresh: (() => void) | undefined;
 MenuRegistry.onDidChangeMenu(() => {
 	cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; cachedMainMenuTitles = undefined;
+	mainMenuSpec.reset();
 });
 const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId }[] => {
 	if (cachedMainMenuSections) return cachedMainMenuSections;
@@ -966,7 +954,9 @@ const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId
 		}
 	};
 	for (const root of roots) {
-		if ((root.menu === vcsMenu || root.menu === gitMenu) && !visibleTopLevel.has(mainMenuId(root.menu))) continue;
+		// VCS and Git swap with the repository state; DataGrip has no Code, Refactor, Build or Tools menu.
+		if ([vcsMenu, gitMenu, codeMenu, refactorMenu, buildMenu, toolsMenu].includes(root.menu) &&
+			!visibleTopLevel.has(mainMenuId(root.menu))) continue;
 		visit(root.menu, root.label, 0);
 	}
 	return cachedMainMenuSections = sections;
@@ -11450,6 +11440,7 @@ class RocketbrainWorkbench {
 
 	private updateJetBrainsMenus(mode: WorkspaceMode): void {
 		this.clearJetBrainsMenus();
+		setMainMenuSpecMode(mode);
 		const root = (menu: MenuId, title: string, order: number): void => {
 			this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, {
 				order, submenu: menu, title: { value: title, original: title, mnemonicTitle: `&&${title}` },
@@ -17609,7 +17600,8 @@ class RocketbrainWorkbench {
 				const actionList = this.element('div', 'rb-settings-menu-add-actions'); actionList.setAttribute('role', 'listbox');
 				actionList.setAttribute('aria-label', 'Available menu actions'); chooser.append(actionList);
 				const sources = mainMenuSections().flatMap(section => defaultDesktopMenuItems(section.menu)
-					.filter((item): item is Extract<DesktopMenuItem, { command: { id: string } }> => 'command' in item)
+					.filter((item): item is Extract<DesktopMenuItem, { command: { id: string } }> => 'command' in item &&
+						!item.command.id.startsWith(mainMenuSpecUnavailablePrefix))
 					.map(item => ({ key: menuItemKey(item), item, section }))
 					.filter(source => !rows.includes(source.key)));
 				let selectedCategory = '';
