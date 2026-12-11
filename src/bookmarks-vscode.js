@@ -263,7 +263,7 @@ function registerBookmarks(vscode, context) {
   }
 
   async function createList() {
-    const name = await vscode.window.showInputBox({ title: 'Create Bookmarks List', prompt: 'Name',
+    const name = await vscode.window.showInputBox({ title: 'Create Bookmark List', prompt: 'Name',
       validateInput: value => !validListName(value) ? 'Enter a name of 1–80 characters without outer spaces.' :
         lists.includes(value) ? 'A list with this name already exists.' : undefined });
     if (!validListName(name) || lists.includes(name) || lists.length >= 50) return;
@@ -271,12 +271,38 @@ function registerBookmarks(vscode, context) {
     save();
   }
 
-  async function chooseDefaultList() {
+  // The list's context menu sets that list; the command alone asks which one.
+  async function chooseDefaultList(node) {
+    if (node?.isList) {
+      if (lists.includes(node.name)) { defaultList = node.name; save(); }
+      return;
+    }
     const picked = await vscode.window.showQuickPick(lists.map(label => ({ label })),
       { title: 'Default Bookmarks List' });
     if (!picked || !lists.includes(picked.label)) return;
     defaultList = picked.label;
     save();
+  }
+
+  // The list a selected row belongs to. The project's own list keeps the project name.
+  const listOf = item => item?.isList ? item.name : item && marks.includes(item) ? item.list : undefined;
+  const renamable = item => { const name = listOf(item); return !!name && name !== projectList && lists.includes(name); };
+  async function renameList(node) {
+    const target = listOf(node?.isList ? node : view.selection?.[0]);
+    if (!renamable(target && { isList: true, name: target })) return;
+    const name = await vscode.window.showInputBox({ title: 'Rename Bookmark List', prompt: 'Name', value: target,
+      validateInput: value => !validListName(value) ? 'Enter a name of 1–80 characters without outer spaces.' :
+        value !== target && lists.includes(value) ? 'A list with this name already exists.' : undefined });
+    if (!validListName(name) || name === target || lists.includes(name) || !lists.includes(target)) return;
+    lists[lists.indexOf(target)] = name;
+    for (const mark of marks) if (mark.list === target) mark.list = name;
+    if (defaultList === target) defaultList = name;
+    save();
+    updateRenamable();
+  }
+
+  async function expandAll() {
+    for (const name of [...lists]) await view.reveal({ isList: true, name }, { expand: true, select: false, focus: false });
   }
 
   async function moveToList(mark) {
@@ -300,8 +326,10 @@ function registerBookmarks(vscode, context) {
   }
 
   const register = (name, action) => vscode.commands.registerCommand('rocketbrain.bookmarks.' + name, action);
-  const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { treeDataProvider: {
+  // showCollapseAll adds Collapse All after Expand All, as the original header has it.
+  const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { showCollapseAll: true, treeDataProvider: {
     onDidChangeTreeData: changes.event,
+    getParent: item => item.isList ? undefined : { isList: true, name: item.list },
     getChildren: item => !item ? lists.map(name => ({ isList: true, name })) : item.isList
       ? marks.filter(mark => mark.list === item.name).sort((a, b) => a.uri.localeCompare(b.uri) ||
         (a.line ?? -1) - (b.line ?? -1)) : [],
@@ -321,8 +349,10 @@ function registerBookmarks(vscode, context) {
     }
   } });
   view.message = 'Press F11 in a source editor to add a bookmark.';
+  const updateRenamable = () => void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.renamable',
+    renamable(view.selection?.[0]));
   void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.available', true);
-  const subscriptions = [decoration, changes, view,
+  const subscriptions = [decoration, changes, view, view.onDidChangeSelection(updateRenamable),
     vscode.window.onDidChangeVisibleTextEditors(decorate),
     vscode.workspace.onDidChangeTextDocument(adjust),
     vscode.workspace.onDidCloseTextDocument(doc => prune(mark => mark.kind === 'line' && !mark.persistent && mark.uri === doc.uri.toString())),
@@ -342,6 +372,8 @@ function registerBookmarks(vscode, context) {
     register('removeFromView', mark => { if (marks.includes(mark)) prune(item => item === mark); }),
     register('createList', createList),
     register('setDefaultList', chooseDefaultList),
+    register('renameList', renameList),
+    register('expandAll', expandAll),
     register('moveToList', moveToList),
     register('deleteList', deleteList)
   ];

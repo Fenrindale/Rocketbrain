@@ -24,21 +24,28 @@ function fixture() {
       firstNonWhitespaceCharacterIndex: source[line].length - source[line].trimStart().length, text: source[line] }) });
   const main = document('file:///workspace/Book.java', ['class Book {', '  int pages;', '}']);
   const sql = document('untitled:///Console', ['SELECT 1;', 'SELECT 2;']);
-  const opened = [], notices = [], choices = [], views = new Map(), executed = [];
+  const opened = [], notices = [], choices = [], views = new Map(), executed = [], trees = new Map();
   const editor = doc => ({ document: doc, selection: { active: new Position(0, 0) },
     setDecorations(_, value) { this.decorations = value; } });
   const primary = editor(main);
   const consoleEditor = editor(sql);
   const window = {
     activeTextEditor: primary, visibleTextEditors: [primary, consoleEditor],
-    createTreeView(name, options) { views.set(name, options.treeDataProvider); return { dispose() {} }; },
+    createTreeView(name, options) {
+      views.set(name, options.treeDataProvider);
+      const tree = { options, selection: [], revealed: [], dispose() {},
+        onDidChangeSelection: callback => { tree.selected = callback; return disposable; },
+        async reveal(element, how) { tree.revealed.push([element, how]); } };
+      trees.set(name, tree);
+      return tree;
+    },
     createTextEditorDecorationType: () => disposable,
     onDidChangeVisibleTextEditors: event('visible'),
     async showTextDocument(doc, options) { opened.push({ doc, ...options }); },
     async showWarningMessage(message) { notices.push(message); return this.confirm; },
     async showInformationMessage(message) { notices.push(message); },
     async showQuickPick(items, options) { choices.push({ items, options }); return this.pick && items.find(this.pick); },
-    async showInputBox() { return this.input; }
+    async showInputBox(options) { this.inputOptions = options; return this.input; }
   };
   const vscode = { window, Position, Range, OverviewRulerLane: { Left: 1 }, ThemeColor: class {}, Uri: { parse: uri },
     EventEmitter: class { fire() {} }, TreeItem: class { constructor(label) { this.label = label; } }, ThemeIcon: class {},
@@ -57,7 +64,7 @@ function fixture() {
   registerBookmarks(vscode, { workspaceState: { get: () => [], update: async (_, value) => { persisted.push(value); } } });
   const invoke = (name, ...args) => commands.get('rocketbrain.bookmarks.' + name)(...args);
   const at = (editor, line) => { window.activeTextEditor = editor; editor.selection.active = new Position(line, 0); };
-  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri };
+  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri, trees };
 }
 
 test('line bookmarks support anonymous, digit and letter navigation while console marks stay local to the open editor', async () => {
@@ -127,4 +134,37 @@ test('replacing a used mnemonic requires confirmation, and line edits move the e
   await f.invoke('go7');
   assert.equal(f.opened.at(-1).selection.start.line, 2);
   assert.equal(moveLineAfterEdit(8, { range: new Range(new Position(1, 1), new Position(4, 2)), text: 'a\r\nb' }), 6);
+});
+
+test('the Bookmarks header renames the selected list, expands every list and lets the tree collapse them', async () => {
+  const f = fixture();
+  const provider = f.views.get('rocketbrain.bookmarks.view');
+  const tree = f.trees.get('rocketbrain.bookmarks.view');
+  assert.equal(tree.options.showCollapseAll, true, 'Collapse All sits after Expand All in the header');
+  f.window.input = 'Review';
+  await f.invoke('createList');
+  const [project, review] = provider.getChildren();
+  // The project's own list keeps its name; another list can be renamed once selected.
+  tree.selection = [project]; tree.selected();
+  assert.deepEqual(f.executed.at(-1), { name: 'setContext', args: ['rocketbrain.bookmarks.renamable', false] });
+  tree.selection = [review]; tree.selected();
+  assert.deepEqual(f.executed.at(-1), { name: 'setContext', args: ['rocketbrain.bookmarks.renamable', true] });
+  await f.invoke('toggleResource', f.main.uri);
+  f.window.pick = item => item.label === 'Review';
+  await f.invoke('moveToList', provider.getChildren(project)[0]);
+  await f.invoke('setDefaultList', review);
+  f.window.input = 'Project';
+  await f.invoke('renameList');
+  assert.deepEqual(provider.getChildren().map(node => node.name), ['Project', 'Review'], 'an existing name is refused');
+  f.window.input = 'Later';
+  await f.invoke('renameList');
+  assert.equal(f.window.inputOptions.value, 'Review');
+  assert.deepEqual(provider.getChildren().map(node => node.name), ['Project', 'Later']);
+  assert.equal(provider.getChildren(provider.getChildren()[1])[0].list, 'Later', 'the bookmarks move with their list');
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.persisted.at(-1), { lists: ['Project', 'Later'], default: 'Later' });
+  // A bookmark row knows its list, and Expand All reveals every list expanded.
+  assert.deepEqual(provider.getParent(provider.getChildren(provider.getChildren()[1])[0]), { isList: true, name: 'Later' });
+  await f.invoke('expandAll');
+  assert.deepEqual(tree.revealed.map(([node, how]) => [node.name, how.expand]), [['Project', true], ['Later', true]]);
 });

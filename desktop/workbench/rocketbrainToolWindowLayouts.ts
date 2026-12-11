@@ -80,6 +80,10 @@ const fileRows = (appearance: ToolWindowMenuRow[]): ToolWindowMenuRow[] => [['Be
 	'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs'];
 const projectRows = fileRows(0);
 const treeRows = (...rows: string[]) => [...rows, '-', 'Speed Search', '-'];
+// IntelliJ IDEA and DataGrip show the same Bookmarks menus.
+const bookmarks = recorded(['Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-', 'Speed Search', '-'],
+	['Group Line Bookmarks by File', 'Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-',
+		'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-'], true);
 const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
@@ -101,6 +105,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
 		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
+		Bookmarks: bookmarks,
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
@@ -109,6 +114,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-'], true),
 		Files: recorded(fileRows(['Excluded Files', 'Scratches and Consoles', 'File Details', '-', 'File Nesting…', '-',
 			'Customize Tree Views…']), undefined, true),
+		Bookmarks: bookmarks,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},

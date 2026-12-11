@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-12 **Desktop 0.209.0 Bookmarks 머리글 개발 릴리즈.** Bookmarks 도구 창 머리글이 원본 IntelliJ IDEA와 DataGrip처럼 아이콘 단추 `Create Bookmark List…`, `Rename Bookmark List…`, `Expand All`, `Collapse All`을 갖는다. 이름 바꾸기는 고른 목록의 책갈피와 기본 목록을 함께 옮기고, 기본 목록은 목록 행 우클릭으로 정한다. 두 모드 모두 머리글 Options 메뉴와 우클릭 메뉴가 원본 행을 따른다. 자세한 내용은 [desktop-02090-bookmarks-header.md](desktop-02090-bookmarks-header.md).
+
 2026-12-12 **Desktop 0.208.0 Editor Tabs 설정 페이지 개발 릴리즈.** Settings › Editor › General › Editor Tabs가 원본 IntelliJ IDEA처럼 Appearance, Tab Order, Opening Policy, Closing Policy 네 묶음으로 나뉜다. `Show tabs in`은 라디오 단추로 바뀌어 첫 단추 아래에 `Scroll the tabs panel`과 `Squeeze tabs`가 들여 놓이고, Closing Policy의 두 선택도 라디오가 됐다. `Close button position`과 `Open new tabs at the end`가 생겼다. 설치본에서 네 묶음과 라디오 배치, `Multiple rows`를 누르면 중첩 라디오가 꺼지는 것을 확인했다. 자세한 내용은 [desktop-02080-editor-tabs-page.md](desktop-02080-editor-tabs-page.md).
 
 2026-12-12 **Desktop 0.207.0 Ctrl+Tab Switcher 모양과 DataGrip Bookmarks 개발 릴리즈.** Ctrl+Tab으로 연 Switcher가 원본처럼 도구 창 단축키와 Recent Locations 행 없이 열리고, 도구 창을 고르면 아래쪽에 `Activate tool window: 이름`이 나온다. 터미널에 초점이 있을 때도 Ctrl+Tab이 Switcher를 연다. DataGrip 모드의 Switcher와 More 목록에서 Bookmarks 도구 창을 연다. 설치본에서 Ctrl+Tab 모양, `Activate tool window` 글자, 바로가기 `b`, 터미널에서 Ctrl+Tab을 확인했다. 자세한 내용은 [desktop-02070-switcher-quick.md](desktop-02070-switcher-quick.md).
