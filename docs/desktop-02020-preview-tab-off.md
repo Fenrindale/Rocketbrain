@@ -24,3 +24,17 @@ Rocketbrain Settings의 같은 자리에 `Enable preview tab`이 있지만, Code
 ## 시험
 
 - `test/desktop-workbench.test.js`, `test/desktop-workbench-database-explorer-clicks.test.js`: 워크벤치가 등록하는 기본 설정에 `workbench.editor.enablePreview: false`가 있다.
+
+## 설치본 결과
+
+빌드 48797404747(커밋 91750692)의 설치본을 새 상태로 띄워 DataGrip 모드로 바꿨다. setup SHA-256은 `4faa43b623660733fdf884c7ea520c187b7b8f507454f84a2f3fb78219e2772d`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Ctrl+Alt+S › Editor › General › Editor Tabs | `Enable preview tab`이 꺼져 있다 |
+| Files의 `observe.sql` 더블클릭 | 일반 탭(미리보기 아님) |
+| 이어서 `md-probe.md` 더블클릭 | 일반 탭이 하나 더 생기고 `observe.sql` 탭도 남는다 |
+
+## 남은 차이
+
+Rocketbrain Settings의 Editor Tabs 페이지는 항목마다 설명 줄이 달린 목록이다. 원본은 Appearance, Tab Order 같은 묶음 아래 체크박스와 라디오 단추를 놓는다. 페이지 배치는 따로 맞춰야 한다.
