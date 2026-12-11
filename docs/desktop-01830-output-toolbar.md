@@ -51,3 +51,25 @@ Preview Pending Changes 창은 편집 줄 아래에 열리고, 공간이 모자�
 
 - `test/results.test.js`: 도구 막대 순서와 비활성 상태, View as와 키보드 선택, Switch to Chart와 Switch to Table, Show Options Menu 행과 View Query, Open Data Views Settings…, Coloring 행과 Sequential 색, 팝업 바깥 클릭, 좁은 패널의 `»`와 그 메뉴의 Record View, 결과 탭 메뉴 행, Alt+Right, Alt+Left, Alt+Down, Ctrl+Shift+F4, × 닫기. 기존 시험은 View 선택 상자, Copy TSV, Copy Cell, Pin·Rename·Close Result 대신 도구 막대, 셀 메뉴, 탭 메뉴를 쓴다.
 - `test/data-editor-viewer-settings.test.js`: Table Result Local Filter 단추 이름.
+
+## 설치본 결과
+
+설치본 0.183.0(확장 0.305.42)을 새 QA 상태(`s25-db`)에서 MySQL 8.4 QA 콘솔로 열고, 460px Database Output에서 실제 CDP 마우스와 키로 눌렀다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 도구 막대 | 머리글 글자 줄은 보이지 않고 한 줄 도구 막대가 뜬다. 460px에서는 Switch to Table과 `»` 다음에 SQL, Open in Editor Tab, CSV, Export Data…, Copy to Database…(비활성), Compare Data, Manage Columns…, View as, Show Options Menu가 보인다 |
+| `»` | More actions 메뉴에 Switch to Chart부터 Show Geo Viewer까지 원본 순서로 나오고, 쓸 수 없는 것은 비활성이다. 여기서 Switch to Chart를 고르면 차트가 되고, Switch to Table로 돌아온다 |
+| View as | Transpose, Table ✓, Tree, Text. Tree를 고르면 트리, 다시 Table을 고르면 표가 된다 |
+| Show Options Menu | 원본 행 그대로. 읽기 전용 결과라 Show Value Editor는 비활성이다. View Query는 SQL 창을 열고 Escape로 닫으면 SQL 단추로 포커스가 간다 |
+| Table Coloring Options | Off ✓에서 Sequential을 고르면 숫자 칸 8개가 칠해지고, 다시 열면 Sequential ✓, Each Column Independently ✓. Whole Table, Off도 바뀐다 |
+| 결과 탭 메뉴 | Rename Tab, Close Tab, Close All Tabs, Close Other Tabs(탭 하나일 때 비활성), Pin Tab, Select Next/Previous Tab, Show List of Tabs. Pin Tab 뒤 탭 이름에 pinned가 붙는다 |
+| 탭 두 개 | 표 칸에서 Alt+Left, Alt+Right로 탭이 바뀌고 포커스는 표 칸에 남는다. Alt+Down은 Tabs 목록(Result 2 ✓)을 연다. Close Other Tabs는 고정한 Result 1을 남긴다. Result 2의 ×를 마우스로 누르면 그 탭만 닫힌다 |
+| CSV ▾, Export Data… | Data Extractors 팝업이 열리고 Escape로 닫히면 CSV 단추로 포커스가 간다. Export Data…는 원본 대화창을 열고 Escape로 닫힌다. 클립보드 동작은 누르지 않았다 |
+
+설치본에서 찾은 차이는 0.184.0에서 고쳤다.
+
+- Open Data Views Settings…가 설정 대화창을 Appearance 쪽으로 연다. 원본은 Data Views 쪽을 연다.
+- `»`에서 고른 팝업 행을 실행한 뒤 포커스가 사라진다. 도구 막대를 다시 배치할 때 `»`를 잠깐 숨기기 때문이다.
+- 좁은 패널에서 단추가 모두 `»`로 간 묶음이 빈 자리를 차지해, 왼쪽에 Switch to Table 하나만 남는다.
+- 원본은 Output도 결과 탭과 같은 줄의 탭이라 결과 탭이 하나여도 Select Next Tab, Select Previous Tab, Show List of Tabs가 켜져 있다.
