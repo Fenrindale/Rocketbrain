@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-12 **Desktop 0.205.0 Switcher 개발 릴리즈.** Ctrl+Tab을 누르면 원본 IntelliJ IDEA와 DataGrip처럼 창 가운데에 Switcher가 열린다. 왼쪽에 도구 창이 바로가기 글자와 단축키와 함께, 오른쪽에 최근 파일이 나오고, 아래쪽에 고른 항목의 위치가 보인다. Ctrl을 떼면 고른 항목을 연다. 전에는 화면 위쪽 빠른 선택 상자에 편집기와 도구 창이 한 목록으로 나왔다. 자세한 내용은 [desktop-02050-switcher.md](desktop-02050-switcher.md).
+2026-12-12 **Desktop 0.205.0 Switcher 개발 릴리즈.** Ctrl+Tab을 누르면 원본 IntelliJ IDEA와 DataGrip처럼 창 가운데에 Switcher가 열린다. 왼쪽에 도구 창이 바로가기 글자와 단축키와 함께, 오른쪽에 최근 파일이 나오고, 아래쪽에 고른 항목의 위치가 보인다. Ctrl을 떼면 고른 항목을 연다. 전에는 화면 위쪽 빠른 선택 상자에 편집기와 도구 창이 한 목록으로 나왔다. 설치본 DataGrip 모드에서 Switcher의 위치와 행, Ctrl 떼기, 화살표, 바로가기 글자, Recent Locations 행을 확인했다. 터미널에 초점이 있을 때 Ctrl+Tab이 셸로 가는 것은 0.206.0에서 고친다. 자세한 내용은 [desktop-02050-switcher.md](desktop-02050-switcher.md).
 
 2026-12-12 **Desktop 0.204.0 옆 막대 More 목록 개발 릴리즈.** IntelliJ IDEA 모드 왼쪽 도구 창 막대의 `⋯`를 누르면 원본처럼 단추 오른쪽에 막대에 없는 도구 창의 목록이 단축키와 함께 열린다. Remove from Sidebar로 뺀 Project도 이 목록에 `Project Alt+1`로 나온다. 전에는 화면 위쪽 빠른 선택 상자에 모든 도구 창이 나왔고, 뺀 Project는 목록에서도 숨었다. 설치본에서 원본과 같은 10행, Project를 뺀 뒤 `Project Alt+1` 행, 그 행으로 Project 되돌리기를 확인했다. 자세한 내용은 [desktop-02040-side-more-tool-windows.md](desktop-02040-side-more-tool-windows.md).
 

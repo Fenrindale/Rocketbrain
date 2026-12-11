@@ -43,3 +43,25 @@ IntelliJ IDEA(`orig-idea/switcher-0205.png`):
 - 파일 행 아이콘은 파일 종류와 상관없이 같다.
 - IntelliJ IDEA 원본은 현재 편집기가 두 번째 행에 있고 첫 행이 선택되어 있었다. DataGrip 원본처럼 이전 파일을 고르는 쪽으로 맞췄다. 왜 다른지는 아직 모른다.
 - 원본에서 Ctrl을 누른 채 Tab을 누르는 동작은 관찰 도구로 재현하지 못했다. Ctrl+Tab과 Ctrl 떼기는 Rocketbrain 기존 동작을 이어받았다.
+
+## 설치본 결과
+
+빌드 48817967042(커밋 a1198630)의 설치본을 1400×850 새 상태로 띄워 DataGrip 모드로 두고 `observe.sql`, `md-probe.md`를 열었다. setup SHA-256은 `528ece030031f560115c7220dddacdebf2fde5000bc045b7655987a1af8621d8`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Ctrl을 누른 채 Tab | 450,253 500×350 Switcher가 가운데에 열린다. 제목 `Switcher`, 왼쪽에 `0 Terminal Alt+F12`, `1 Database Explorer Alt+1`, `4 Files Alt+4`, `6 Problems Alt+6`, `7 Structure Alt+7`, `8 Database Output Alt+8`, `9 Version Control Alt+9`, `N Notifications`, `S Services`, `T TODO`, `Recent Locations Ctrl+Shift+E`, 오른쪽에 두 파일, 이전 파일이 선택되고 아래쪽에 폴더 경로가 나온다 |
+| Ctrl 떼기 | 고른 파일이 열리고 Switcher가 닫힌다 |
+| Ctrl을 누른 채 Tab 두 번, Escape | 선택이 처음 파일로 돌아가고, Escape로 아무것도 열지 않고 닫힌다 |
+| ←, ↓, ↑, → | 같은 높이의 도구 창 행으로 가고, 위아래로 움직이고 끝에서 돌고, 파일 목록으로 돌아온다 |
+| 바로가기 `0` | Terminal이 열린다 |
+| TODO 행에서 Enter | TODO 창이 열린다 |
+| Recent Locations 행 누르기 | Recent Locations 팝업이 열린다 |
+
+화면은 `s48-db/shots/switcher-db-0205.png`, `switcher-recent-0205.png`에 남겼다.
+
+설치본에서 찾은 것:
+
+- 터미널에 초점이 있으면 Ctrl+Tab이 셸로 가서 Switcher가 열리지 않는다. 원본 IntelliJ IDEA 터미널에서는 Ctrl+Tab이 Switcher를 연다(Ctrl+E와 Ctrl+Shift+E는 셸로 간다). 0.206.0에서 고친다.
+- 이 설치본에서는 Agent Sessions, Bookmarks, Coverage, Database Changes 행이 없다. 이 도구 창을 여는 명령이 없는 모드에서는 행을 빼기 때문이다. 원본 DataGrip Switcher에는 이 행들이 있다.
+- 새로 설치한 폴더를 처음 띄울 때 확장 호스트가 2분 41초 뒤에 떴다. 그동안 Database 모드 전환이 되지 않았다. 0.203.0 설치본에서도 32초 늦게 떴다.
