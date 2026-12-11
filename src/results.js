@@ -519,6 +519,13 @@ class ResultsView {
         }
         return;
       }
+      if (msg.type === 'setOutputTransactionMode') {
+        // The Output pane's Tx button switches the client console's transaction mode, as DataGrip's does.
+        if (liveOutputSurface() && Number.isSafeInteger(msg.id) && ['auto', 'manual'].includes(msg.mode)) {
+          await this.setOutputTransactionMode(msg.id, msg.mode);
+        }
+        return;
+      }
       if (msg.type === 'manageDatabaseSessions') {
         if (liveOutputSurface()) await v.commands.executeCommand('rocketbrain.manageSessions');
         return;
@@ -1192,7 +1199,7 @@ class ResultsView {
   sendDatabaseOutput(selectOutput = false, followEditor = false, selectCompletedClient = false) {
     if (this.viewReady || this.panelViewReady) {
       const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
-        ?.get?.('showTimestampForQueryOutput', false) === true;
+        ?.get?.('showTimestampForQueryOutput', true) !== false;
       const payload = { type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
         activeClientId: this.activeClientId, selectedClient: this.outputClient, showTimestamp,
         selectClient: this.forceOutputClient, ...(followEditor && { followEditor: true }),
@@ -1465,6 +1472,25 @@ class ResultsView {
       await this.vscode.commands.executeCommand('revealFileInOS', this.vscode.Uri.parse(url.href));
     }
   }
+  async setOutputTransactionMode(id, mode) {
+    const v = this.vscode, record = this.history.find(item => item.id === id && !item.closing && item.surface !== 'table');
+    const owner = record && this.queryEditors.get(record);
+    const document = owner?.uri && v.workspace?.textDocuments?.find(item => item.uri?.toString?.() === owner.uri && !item.isClosed);
+    if (!document || v.workspace?.isTrusted !== true) throw Error('Open the client console to change its transaction mode.');
+    if (v.window?.activeTextEditor?.document !== document) {
+      const visible = v.window?.visibleTextEditors?.find(editor => editor.document === document);
+      await v.window.showTextDocument(document, { preserveFocus: true, preview: false, ...(visible && { viewColumn: visible.viewColumn }) });
+    }
+    const observed = await v.commands.executeCommand('rocketbrain.consoleToolbar.transactionState', document.uri);
+    const enabled = mode === 'auto';
+    const state = observed?.autocommit === enabled ? observed : await v.commands.executeCommand('rocketbrain.consoleToolbar.setAutocommit',
+      { resource: document.uri, observed, enabled });
+    const autocommit = typeof state?.autocommit === 'boolean' ? state.autocommit : enabled;
+    for (const item of this.history) {
+      if (item.sessionState && item.sessionId !== undefined && item.sessionId === record.sessionId) item.sessionState = { ...item.sessionState, autocommit };
+    }
+    this.send();
+  }
   async returnToQuery(id = this.activeResult()?.id) {
     const record = this.history.find(item => item.id === id && !item.closing);
     const editor = record && this.queryEditors.get(record);
@@ -1519,7 +1545,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1580,7 +1606,7 @@ class ResultsView {
         this.activeClientId = clientId;
         this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
       }
-      this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri });
+      this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri, outputSchema });
       this.sendDatabaseOutput();
     }
     this.send(surface !== 'table' && selectedQuery);

@@ -1498,6 +1498,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       }
       id = results.begin(sql, source, { readOnly: session?.readOnly ?? true, sessionId: binding.id,
+        ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),

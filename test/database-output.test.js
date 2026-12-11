@@ -20,12 +20,32 @@ test('Database Output retains bounded execution messages without accumulating ro
   const [successful, failed] = output.snapshot().slice(-2);
   assert.equal(successful.status, 'done');
   assert.equal(successful.sql, originalBrowse.sql);
-  assert.equal(successful.message, '1 row returned · 1 warning · 22 ms');
+  assert.equal(successful.message, '1 row retrieved starting from 1 in 22 ms\n1 warning');
   assert.equal(Object.hasOwn(successful, 'rows'), false);
   assert.equal(failed.message, 'fixture error');
   output.clear();
   output.finish(70, { affectedRows: 0 });
   assert.deepEqual(output.snapshot(), []);
+});
+
+test('Database Output words its lines like DataGrip and keeps the console schema', () => {
+  const output = createDatabaseOutput();
+  output.begin({ id: 1, source: 'MySQL QA · fixture', sourceLabel: 'MySQL QA', outputSchema: 'fixture', sql: 'SELECT 1' });
+  output.begin({ id: 2, source: 'MySQL QA', sql: 'UPDATE t SET a = 1' });
+  output.begin({ id: 3, source: 'MySQL QA', sql: 'CREATE TABLE t (a int)' });
+  output.begin({ id: 4, source: 'MySQL QA', sql: 'SELECT * FROM t' });
+  output.finish(1, { columns: ['n'], rows: [[1], [2], [3]], rowCount: 3, durationMs: 670.4 });
+  output.finish(2, { affectedRows: 1, durationMs: 5 });
+  output.finish(3, { durationMs: 5 });
+  output.finish(4, { columns: ['a'], rows: [[1]], rowCount: 500, truncated: true, browse: { offset: 500 }, durationMs: 9 });
+  const [select, update, ddl, page] = output.snapshot();
+  assert.equal(select.schema, 'fixture');
+  assert.equal(update.schema, undefined);
+  assert.equal(select.message, '3 rows retrieved starting from 1 in 670 ms');
+  assert.equal(update.message, '1 row affected in 5 ms');
+  assert.equal(ddl.message, 'completed in 5 ms');
+  assert.equal(page.message, '500 rows retrieved starting from 501 in 9 ms');
+  assert.ok(Date.parse(select.finishedAt) >= Date.parse(select.timestamp));
 });
 
 test('the Database Output command opens the native result container on its Output tab', async () => {
@@ -203,4 +223,33 @@ test('query plans follow their SQL editor and remain bounded in the shared Datab
   assert.equal(results.queryPlans.some(item => item.id === first), false);
   activeEditorChanged({ document: { uri: { toString: () => 'file:/a.sql' } } });
   assert.equal(results.activeClientId, secondClientId);
+});
+
+test('the Output pane Tx button switches its client console through the console transaction commands', async () => {
+  const calls = [], shown = [];
+  const document = { uri: { toString: () => 'file:/console.sql' }, isClosed: false };
+  const observed = { id: 'session-a', connectionEpoch: 1, connectionId: 7, autocommit: true };
+  const vscode = {
+    Uri: { joinPath: (...parts) => path.posix.join(...parts) },
+    workspace: { isTrusted: true, textDocuments: [document], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: { activeTextEditor: undefined, visibleTextEditors: [{ document, viewColumn: 2 }],
+      showTextDocument: async (target, options) => { shown.push([target, options]); vscode.window.activeTextEditor = { document: target }; },
+      showErrorMessage: message => assert.fail(message) },
+    commands: { executeCommand: async (name, argument) => {
+      calls.push([name, argument]);
+      return name === 'rocketbrain.consoleToolbar.transactionState' ? observed : { ...observed, autocommit: argument.enabled };
+    } }
+  };
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
+  const id = results.begin('SELECT 1', 'MySQL QA · fixture', { sessionId: 'session-a', outputSchema: 'fixture',
+    queryEditor: { uri: 'file:/console.sql' } });
+  results.finish(id, { columns: ['n'], rows: [[1]], rowCount: 1, state: { autocommit: true } });
+  assert.equal(results.databaseOutput.snapshot()[0].schema, 'fixture');
+  await results.setOutputTransactionMode(id, 'manual');
+  assert.deepEqual(shown, [[document, { preserveFocus: true, preview: false, viewColumn: 2 }]], 'the console becomes active without taking focus');
+  assert.deepEqual(calls, [['rocketbrain.consoleToolbar.transactionState', document.uri],
+    ['rocketbrain.consoleToolbar.setAutocommit', { resource: document.uri, observed, enabled: false }]]);
+  assert.equal(results.history.find(record => record.id === id).sessionState.autocommit, false);
+  document.isClosed = true;
+  await assert.rejects(results.setOutputTransactionMode(id, 'auto'), /Open the client console/);
 });

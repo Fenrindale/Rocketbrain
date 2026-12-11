@@ -65,11 +65,15 @@ body[data-result-surface="table"][data-chart-panel-open="true"][data-pagination-
 #database-output-tabs button[aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
 #database-output { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #database-output-empty { padding: 0 12px; color: var(--vscode-descriptionForeground); }
-#database-output-log { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; }
-#database-output-log li { border-bottom: 1px solid var(--vscode-panel-border); padding: 6px 12px; }
-#database-output-log pre { margin: 3px 0; font-family: var(--vscode-editor-font-family, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
-.database-output-source { font-size: 11px; color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
-.database-output-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+#database-output-log { flex: 1; overflow: auto; margin: 0; padding: 4px 10px; list-style: none; white-space: pre;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); line-height: 1.6; }
+#database-output-log.database-output-soft-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+#database-output-log li { margin: 0; padding: 0; }
+#database-output-body { display: flex; flex: 1; min-height: 0; }
+#database-output-side { display: flex; flex-direction: column; gap: 2px; padding: 4px 5px; }
+body[data-result-surface="output"] #database-output-controls { align-items: center; gap: 4px; padding: 3px 8px; border-bottom: 0; }
+body[data-result-surface="output"] #database-output-empty { display: none; }
+.result-toolbar-menu-note { max-width: 180px; padding: 6px 10px 4px; font-size: 11px; white-space: normal; color: var(--vscode-descriptionForeground); }
 #database-output-log [data-status="error"] .database-output-message { color: var(--vscode-errorForeground); }
 #database-query-plan { display:flex; flex-direction:column; flex:1; min-height:0; }
 #database-plan-heading { padding:5px 12px; border-bottom:1px solid var(--vscode-panel-border); }

@@ -9,7 +9,7 @@
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map();
-  let showOutputTimestamp = false;
+  let showOutputTimestamp = true;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
@@ -358,7 +358,7 @@
   }
   // The result toolbar of DataGrip's Database Output: one row of actions in the original order. Controls Rocketbrain already
   // had move into the row and keep their ids; actions it does not have yet stay in their places, disabled.
-  let outputToolbar, toolbarMenu, toolbarMenuAnchor, autoRefresh = { seconds: 0, timer: undefined }, lastTableMode = 'grid';
+  let outputToolbar, toolbarMenu, toolbarMenuAnchor, toolbarMenuRecordId, autoRefresh = { seconds: 0, timer: undefined }, lastTableMode = 'grid';
   if (outputSurface) {
     outputToolbar = document.createElement('nav');
     outputToolbar.id = 'output-toolbar';
@@ -495,6 +495,36 @@
     openClient.setAttribute('aria-label', 'Open Client in Editor');
     // DataGrip puts Open Client in Editor right after the output client button.
     clientButton.after(openClient);
+    // DataGrip's Output pane: Tx, Cancel Running Statements and Restore Default Layout above the log,
+    // and Soft-Wrap, Scroll to End, Print… and Clear All down its right edge.
+    const outputControls = $('database-output-controls'), outputLog = $('database-output-log');
+    outputControls.setAttribute('role', 'toolbar');
+    outputControls.setAttribute('aria-label', 'Output actions');
+    tool(outputControls, 'database-output-transaction', 'Tx: Auto', 'Tx', (event, button) => openOutputTransactionMenu(button), { popup: true, word: true });
+    tool(outputControls, 'database-output-cancel', 'Cancel Running Statements', '■', () => cancelOutputClient());
+    tool(outputControls, 'database-output-restore-layout', 'Restore Default Layout', '◫', () => restoreOutputLayout());
+    const outputBody = document.createElement('div'), outputSide = document.createElement('div');
+    outputBody.id = 'database-output-body';
+    outputSide.id = 'database-output-side';
+    outputSide.setAttribute('role', 'toolbar');
+    outputSide.setAttribute('aria-label', 'Output log actions');
+    outputSide.setAttribute('aria-orientation', 'vertical');
+    outputLog.before(outputBody);
+    outputBody.append(outputLog, outputSide);
+    tool(outputSide, 'database-output-soft-wrap', 'Soft-Wrap', '↩', (event, button) => setOutputSoftWrap(button.getAttribute('aria-pressed') !== 'true'), { pressed: true });
+    tool(outputSide, 'database-output-scroll-end', 'Scroll to End', '⤓', () => toggleOutputScrollToEnd(), { pressed: true });
+    const print = tool(outputSide, 'database-output-print', 'Print…', '⎙', () => {});
+    print.disabled = true;
+    print.title = 'Print… is not available in Rocketbrain yet';
+    const clear = $('database-output-clear');
+    clear.textContent = '';
+    clear.className = 'output-tool';
+    clear.dataset.icon = '⌫';
+    clear.title = 'Clear All';
+    clear.setAttribute('aria-label', 'Clear All');
+    clear.tabIndex = -1;
+    outputSide.append(clear);
+    outputLog.addEventListener('scroll', () => syncOutputPaneTools());
     for (const id of ['add-row', 'revert-selected', 'review', 'submit-changes', 'reload', 'cancel-result-query', 'transaction-mode'])
       new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['disabled', 'hidden'] });
     for (const id of ['edit-tools', 'running-result-tools'])
@@ -514,8 +544,55 @@
     panel.style.maxHeight = Math.min(430, Math.max(110, window.innerHeight - top - 6)) + 'px';
     panel.style.left = Math.max(4, toolbar.left + 4) + 'px';
   }
+  function outputClientRecord() {
+    const clientId = selectedClientId();
+    return history.findLast(record => !record.closing && record.surface !== 'table' && (!clientId || record.clientId === clientId));
+  }
+  function syncOutputPaneTools() {
+    const transaction = $('database-output-transaction'), log = $('database-output-log');
+    if (!transaction) return;
+    const record = outputClientRecord(), label = 'Tx: ' + (record?.sessionState?.autocommit === false ? 'Manual' : 'Auto');
+    transaction.title = label;
+    transaction.setAttribute('aria-label', label);
+    transaction.disabled = !(record?.hasQueryEditor && record.sessionState && record.state !== 'running' && workspaceTrusted);
+    $('database-output-cancel').disabled = !(record?.state === 'running' && record.canCancelQuery);
+    // Like IntelliJ's Scroll to End toggle, it is on while the log shows its last line.
+    const atEnd = log.scrollHeight > log.clientHeight && log.scrollHeight - log.clientHeight - log.scrollTop < 4;
+    $('database-output-scroll-end').setAttribute('aria-pressed', String(atEnd));
+  }
+  function toggleOutputScrollToEnd() {
+    const log = $('database-output-log');
+    if ($('database-output-scroll-end').getAttribute('aria-pressed') === 'true') log.scrollTop = Math.max(0, log.scrollTop - 20);
+    else log.scrollTop = log.scrollHeight;
+    syncOutputPaneTools();
+  }
+  function setOutputSoftWrap(on) {
+    $('database-output-log').classList.toggle('database-output-soft-wrap', on);
+    $('database-output-soft-wrap').setAttribute('aria-pressed', String(on));
+    syncOutputPaneTools();
+  }
+  function restoreOutputLayout() {
+    setOutputSoftWrap(false);
+    $('database-output-log').scrollTop = $('database-output-log').scrollHeight;
+    syncOutputPaneTools();
+  }
+  function cancelOutputClient() {
+    const record = outputClientRecord();
+    if (record?.state === 'running' && record.canCancelQuery) vscode.postMessage({ type: 'cancelResultQuery', id: record.id });
+  }
+  function openOutputTransactionMenu(anchor) {
+    const record = outputClientRecord();
+    if (!record?.sessionState) return;
+    const manual = record.sessionState.autocommit === false;
+    const choose = mode => vscode.postMessage({ type: 'setOutputTransactionMode', id: record.id, mode });
+    openToolbarMenu(anchor, 'Transaction Mode', [['#', 'Transaction Mode'],
+      ['Auto', { checked: !manual, action: () => { if (manual) choose('auto'); } }],
+      ['Manual', { checked: manual, action: () => { if (!manual) choose('manual'); } }],
+      ['%', manual ? 'Changes remain pending until you commit or roll back' : 'Changes submitted to the database are auto-committed']]);
+  }
   function syncOutputToolbar() {
     if (!outputToolbar) return;
+    syncOutputPaneTools();
     const record = current(), result = record?.result, selector = $('result-view');
     outputToolbar.hidden = !record;
     const ready = Boolean(record?.state === 'done' && result?.columns.length && !selector.disabled);
@@ -625,6 +702,15 @@
         menu.append(line);
         continue;
       }
+      if (row[0] === '%') {
+        // A note under the rows, like the description at the bottom of DataGrip's Transaction Mode popup.
+        const note = document.createElement('div');
+        note.setAttribute('role', 'separator');
+        note.className = 'result-toolbar-menu-note';
+        note.textContent = row[1];
+        menu.append(note);
+        continue;
+      }
       if (row[0] === '#') {
         const heading = document.createElement('div');
         heading.setAttribute('role', 'separator');
@@ -680,6 +766,7 @@
     document.body.append(menu);
     toolbarMenu = menu;
     toolbarMenuAnchor = anchor;
+    toolbarMenuRecordId = current()?.id;
     anchor.setAttribute('aria-expanded', 'true');
     const rect = at ? { left: at.x, top: at.y, bottom: at.y } : anchor.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
@@ -1240,24 +1327,49 @@
     const items = document.createDocumentFragment();
     const clientId = selectedClientId();
     const entries = clientId ? databaseOutputEntries.filter(entry => entry.clientId === clientId) : databaseOutputEntries;
+    // DataGrip writes "[2026-12-11 10:27:09:042] main> SELECT …" when a statement starts and
+    // "[2026-12-11 10:27:09:392] 500 rows retrieved starting from 1 in 350 ms" when it ends.
+    const line = (className, time) => {
+      const element = document.createElement('div');
+      element.className = className;
+      if (showOutputTimestamp && time) {
+        const stamp = document.createElement('span');
+        stamp.className = 'database-output-time';
+        stamp.textContent = outputTimestamp(time);
+        element.append(stamp);
+      }
+      return element;
+    };
     for (const entry of entries) {
       const item = document.createElement('li');
       item.dataset.status = entry.status;
-      const source = document.createElement('div');
-      source.className = 'database-output-source';
-      source.textContent = showOutputTimestamp ? `${new Date(entry.timestamp).toLocaleString()} · ${entry.source}` : entry.source;
-      const sql = document.createElement('pre');
+      const statement = line('database-output-statement', entry.timestamp);
+      const prompt = document.createElement('span'), sql = document.createElement('span');
+      prompt.className = 'database-output-prompt';
+      prompt.textContent = (entry.schema || entry.sourceLabel || '') + '> ';
+      sql.className = 'database-output-sql';
       sql.textContent = entry.sql;
-      const message = document.createElement('div');
-      message.className = 'database-output-message';
-      message.textContent = entry.message;
-      item.append(source, sql, message);
+      statement.append(prompt, sql);
+      item.append(statement);
+      if (entry.status !== 'running') {
+        const message = line('database-output-message', entry.finishedAt || entry.timestamp);
+        message.append(entry.message);
+        item.append(message);
+      }
       items.append(item);
     }
     list.replaceChildren(items);
     if (pinnedToEnd) list.scrollTop = list.scrollHeight;
     $('database-output-empty').hidden = entries.length > 0;
     $('database-output-clear').disabled = entries.length === 0;
+    syncOutputPaneTools();
+  }
+  function outputTimestamp(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (number, size = 2) => String(number).padStart(size, '0');
+    return `[${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+      `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}:${pad(date.getMilliseconds(), 3)}] `;
   }
   const planLabels = { tree: 'Operations Tree', raw: 'Raw', total: 'Total Cost', startup: 'Startup Cost' };
   function currentPlan() {
@@ -2173,6 +2285,7 @@
       if (!state?.enabled || record.result?.browse) return;
       state.page = page;
       render();
+      keepPagingFocus();
     };
     outputPaging.first.onclick = () => go(0);
     outputPaging.last.onclick = () => go(Number.MAX_SAFE_INTEGER);
@@ -2205,6 +2318,13 @@
         vscode.postMessage({ type: 'setPaginationPosition', id: record.id, position });
       } }]));
     };
+  }
+  // A paging button that turns disabled under the pointer (Last Page on the last page) hands focus back to the grid, not the page body.
+  function keepPagingFocus() {
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.disabled) return;
+    const cell = $('grid').querySelector('tbody td[tabindex="0"]') || $('grid').querySelector('tbody td:not(.row-number)');
+    if (cell) focusGridCell(cell); else $('result-content').focus({ preventScroll: true });
   }
   function renderOutputPaging(record, result, rows, state) {
     const loaded = rows.filter(row => localFilterVisible(record, row));
@@ -5490,7 +5610,8 @@
 
   function render(requestedFocus) {
     const active = current();
-    closeToolbarMenu();
+    // An update for the same result keeps a popup from a toolbar, paging or Output pane button open, as IntelliJ does.
+    if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output'))) closeToolbarMenu();
     if (outputToolbar) queueMicrotask(syncOutputToolbar);
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
@@ -6513,8 +6634,8 @@
       else send('scrollTable', { direction, modelId: current().result.edit.modelId });
     } else browse(view.page + (direction === 'next' ? 1 : -1));
   };
-  $('page-previous').onclick = () => movePage('previous');
-  $('page-next').onclick = () => movePage('next');
+  $('page-previous').onclick = () => { movePage('previous'); if (outputSurface) keepPagingFocus(); };
+  $('page-next').onclick = () => { movePage('next'); if (outputSurface) keepPagingFocus(); };
   $('continuous-scroll').onchange = () => send('setContinuousScroll', {
     enabled: $('continuous-scroll').checked, modelId: current().result.edit.modelId
   });

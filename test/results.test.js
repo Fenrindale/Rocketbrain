@@ -927,15 +927,37 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await menu.count(), 0);
   });
 
-  await t.test('Database Output renders captured SQL and execution details without changing the retained result', async () => {
+  await t.test('Database Output writes DataGrip\'s log lines with its pane toolbars without changing the retained result', async () => {
     await host.focusDatabaseOutput();
     await page.locator('#database-output').waitFor();
     assert.equal(await page.locator('#grid').isVisible(), false);
-    assert.equal(await page.locator('#database-output-log pre').textContent(), "SELECT '<payload>' AS test");
-    assert.match(await page.locator('#database-output-log').textContent(), /<b>MySQL source<\/b>.*1 row returned.*result limited.*2 ms/);
-    assert.equal(await page.locator('#database-output-log b').count(), 0);
-    await page.getByRole('button', { name: 'Clear Output', exact: true }).click();
-    await page.locator('#database-output-empty').waitFor();
+    const log = page.locator('#database-output-log');
+    assert.equal(await log.locator('.database-output-sql').textContent(), "SELECT '<payload>' AS test");
+    // "[2026-12-11 10:27:09:042] main> SELECT …" then "[…] 1 row retrieved starting from 1 in 2 ms", timestamps on by default.
+    assert.match(await log.locator('.database-output-statement').textContent(),
+      /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}:\d{3}\] <b>MySQL source<\/b>> SELECT '<payload>' AS test$/);
+    assert.match(await log.locator('.database-output-message').textContent(), /^\[[^\]]+\] 1 row retrieved starting from 1 in 2 ms$/);
+    assert.equal(await log.locator('b').count(), 0);
+    assert.equal(await log.evaluate(element => getComputedStyle(element).whiteSpace), 'pre');
+    const names = selector => page.locator(selector + ' button').evaluateAll(buttons => buttons
+      .filter(button => button.getClientRects().length).map(button => button.getAttribute('aria-label') + (button.disabled ? ' (disabled)' : '')));
+    assert.deepEqual(await names('#database-output-controls'), ['Tx: Auto (disabled)', 'Cancel Running Statements (disabled)', 'Restore Default Layout']);
+    assert.deepEqual(await names('#database-output-side'), ['Soft-Wrap', 'Scroll to End', 'Print… (disabled)', 'Clear All']);
+    const controls = await page.locator('#database-output-controls').boundingBox(), side = await page.locator('#database-output-side').boundingBox();
+    const logBox = await log.boundingBox();
+    assert.ok(controls.y + controls.height <= logBox.y + 1, 'the Tx row sits above the log');
+    assert.ok(side.x >= logBox.x + logBox.width - 1 && side.height > side.width, 'the vertical toolbar runs down the right edge');
+    const softWrap = page.getByRole('button', { name: 'Soft-Wrap', exact: true });
+    await softWrap.click();
+    assert.equal(await softWrap.getAttribute('aria-pressed'), 'true');
+    assert.equal(await log.evaluate(element => getComputedStyle(element).whiteSpace), 'pre-wrap');
+    await page.getByRole('button', { name: 'Restore Default Layout', exact: true }).click();
+    assert.equal(await softWrap.getAttribute('aria-pressed'), 'false');
+    assert.equal(await log.evaluate(element => getComputedStyle(element).whiteSpace), 'pre');
+    assert.equal(await page.locator('#database-output-empty').isVisible(), false);
+    await page.getByRole('button', { name: 'Clear All', exact: true }).click();
+    await page.waitForFunction(() => !document.querySelector('#database-output-log li'));
+    assert.equal(await page.getByRole('button', { name: 'Clear All', exact: true }).isDisabled(), true);
     await page.locator('#tabs [role="tab"].active').click();
     await page.locator('#grid').waitFor();
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
@@ -2213,10 +2235,16 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#query-page-last').click();
     assert.equal(await size.textContent(), '401-500 ▾');
     assert.equal(await page.locator('#page-next').isDisabled(), true);
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('#grid tbody'))), true,
+      'Last Page turns disabled under the pointer and hands focus to the grid');
     await page.locator('#query-page-first').click();
     assert.equal(await size.textContent(), '1-100 ▾');
     await size.click();
     assert.equal(await sizes.getByRole('menuitem', { name: 'Set as Default', exact: true }).isDisabled(), false);
+    // An update from the host for the same result leaves the popup open.
+    host.send();
+    await lastPost;
+    assert.equal(await sizes.isVisible(), true);
     await page.keyboard.press('Escape');
     // The ⋮ menu moves the bar, as in DataGrip.
     await page.locator('#query-paging-more').click();

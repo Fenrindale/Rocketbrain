@@ -74,20 +74,26 @@ test('Database Output follows empty and populated SQL editors in the actual webv
     results.finish(first, { columns: ['n'], rows: [[1]], rowCount: 1 });
     await delivery;
     assert.equal(await pressed('results'), 'true');
-    const source = page.locator('#database-output-log .database-output-source').first();
-    assert.equal(await source.textContent(), 'Source A · console', 'timestamps are hidden by default');
+    // DataGrip's Output lines: the statement after its schema prompt, then the outcome.
+    const statement = page.locator('#database-output-log .database-output-statement').first();
+    const outcome = page.locator('#database-output-log .database-output-message').first();
+    assert.equal(await statement.textContent(), 'Source A> SELECT 1', 'the mocked setting hides timestamps');
+    assert.equal(await outcome.textContent(), '1 row retrieved starting from 1');
     showTimestamp = true;
     configurationChanged({ affectsConfiguration: key => key === 'rocketbrain.database.showTimestampForQueryOutput' });
     await delivery;
-    assert.match(await source.textContent(), / · Source A · console$/u, 'Apply updates the live Output log');
+    assert.match(await statement.textContent(), /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}:\d{3}\] Source A> SELECT 1$/u, 'Apply updates the live Output log');
+    assert.match(await outcome.textContent(), /^\[[^\]]+\] 1 row retrieved starting from 1$/u);
     showTimestamp = false;
     configurationChanged({ affectsConfiguration: key => key === 'rocketbrain.database.showTimestampForQueryOutput' });
     await delivery;
-    assert.equal(await source.textContent(), 'Source A · console', 'disabling the setting restores the hidden timestamp');
+    assert.equal(await statement.textContent(), 'Source A> SELECT 1', 'disabling the setting removes the timestamp');
 
     await switchEditor('file:/b.sql', 'session-b');
     assert.equal(await pressed('output'), 'true', 'an empty SQL console must show its Output tab');
-    assert.equal(await page.locator('#database-output-empty').isVisible(), true);
+    // Like DataGrip, an empty console's Output log is blank, without a placeholder sentence.
+    assert.equal(await page.locator('#database-output-log li').count(), 0);
+    assert.equal(await page.locator('#database-output-empty').isVisible(), false);
 
     const second = results.begin('SELECT 2', 'Source B · console',
       { sessionId: 'session-b', queryEditor: { uri: 'file:/b.sql' } });
