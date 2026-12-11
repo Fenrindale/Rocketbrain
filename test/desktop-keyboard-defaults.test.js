@@ -797,6 +797,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), []);
   assert.deepEqual(keys('rocketbrain.desktop.focusBookmarksToolWindow'), ['alt+2'], 'Alt+2 opens Bookmarks below Project, as the tool window button does');
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusBookmarksToolWindow')[2], /rocketbrain.workspaceMode == intellij/);
+  assert.deepEqual(keys('rocketbrain.desktop.focusStructureToolWindow'), ['alt+7'], 'Alt+7 opens Structure split, as the tool window button does');
+  assert.deepEqual(keys('outline.focus'), []);
   for (const [command, context] of [
     ['rocketbrain.sql.copyReference', 'editorLangId == sql'],
     ['rocketbrain.desktop.copySelectedFileReference', 'filesExplorerFocus'],

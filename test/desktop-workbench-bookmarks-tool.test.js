@@ -92,3 +92,47 @@ test('Alt+2 opens Bookmarks the way its tool window button does', async () => {
   await flush();
   assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, tops.intellij[1], 'rocketbrain-left-bottom']]);
 });
+
+// Structure splits below Project in IntelliJ IDEA (Left Bottom) and below Files in DataGrip (Right Bottom).
+test('DataGrip Structure opens below Files on the right with its own header', async () => {
+  const files = 'workbench.view.extension.rocketbrain-database-files';
+  const workbench = createWorkbench('datagrip', false, 1, [], { auxiliaryPaneTitles: ['Files', 'Structure'] });
+  await flush();
+  assert.equal(workbench.visible.get(2), files, 'DataGrip opens Files on the right');
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  workbench.windowListeners.get('keydown')({ key: '7', preventDefault() {}, stopImmediatePropagation() {} });
+  await flush(); await flush();
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1), ['view-container', 'outline', files, 'rocketbrain-left-bottom']);
+  assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'outline.focus'));
+  assert.equal(workbench.visible.get(2), files, 'Files stays open above Structure');
+  const header = workbench.part('workbench.parts.auxiliarybar').querySelectorAll('.monaco-pane-view .pane-header')
+    .find(item => item.children[0].textContent === 'Structure');
+  assert.ok(header.classList.contains('rb-left-bottom-header'));
+  const hide = header.children.find(child => child.className.includes('rb-left-bottom-hide'));
+  header.listeners.get('click')(event(hide));
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === 'outline'));
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1)[2], 'workbench.view.explorer',
+    'Structure goes back to its Explorer');
+  assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === files));
+});
+
+test('IntelliJ IDEA Structure opens below Project even with the left side closed', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'] });
+  await flush();
+  workbench.hidePart('workbench.parts.sidebar');
+  workbench.button('Structure').listeners.get('click')();
+  await flush(); await flush();
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
+    ['view-container', 'outline', tops.intellij[1], 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), tops.intellij[1]);
+});
+
+test('Alt+7 opens Structure below Project, as the tool window button does', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'] });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await flush();
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
+    ['view-container', 'outline', tops.intellij[1], 'rocketbrain-left-bottom']);
+  assert.equal(workbench.button('Structure').attributes.get('aria-pressed'), 'true');
+});

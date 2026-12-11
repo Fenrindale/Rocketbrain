@@ -40,7 +40,7 @@ Switcher의 `B`, More 목록, View › Tool Windows도 같은 길로 연다. 나
 
 ## 남은 차이
 
-- Structure는 아직 오른쪽(보조 막대)에 열린다. 원본처럼 왼쪽 아래 칸으로 옮기는 일은 다음 단위다.
+- Structure는 아직 오른쪽(보조 막대)에 열린다. 원본처럼 아래 칸으로 옮기는 일은 0.212.0에서 했다([desktop-02120-structure-split.md](desktop-02120-structure-split.md)).
 - 위 도구 창 단추(Project, Database Explorer)를 눌러 닫으면 왼쪽 전체가 닫혀 Bookmarks도 함께 숨는다. 원본은 Bookmarks가 왼쪽 전체로 커진다.
 - 나뉜 동안 Project 단추 줄이 머리글 오른쪽이 아니라 머리글 아래 줄에 있다.
 - Bookmarks 칸 머리글 높이는 Code OSS 칸 머리글 높이(설치본 28px)다. 원본 머리글은 41px이다.

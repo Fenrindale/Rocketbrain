@@ -6253,8 +6253,9 @@ test('the native shell docks Java and database tools around the editor and resto
   assert.equal(button('Java Mode').attributes.get('aria-pressed'), 'true');
   assert.ok(events.some(event => event[0] === 'hidden' && event[1] === false && event[2] === 'workbench.parts.activitybar'));
   assert.equal(kinds.get('workbench.view.debug'), 1);
-  assert.equal(kinds.get('outline'), 2);
-  assert.equal(viewContainers.get('outline'), 'outline');
+  // Structure waits in its Explorer until it opens split below Project, as the original's Left Bottom tool window.
+  assert.equal(kinds.get('outline'), 0);
+  assert.equal(viewContainers.get('outline'), 'workbench.view.explorer');
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
   assert.equal(events.some(event => event[0] === 'open-view' && event[1] === 'outline'), false);
 
@@ -6275,7 +6276,7 @@ test('the native shell docks Java and database tools around the editor and resto
   button('Java Mode').listeners.get('click')();
   await flush();
   assert.equal(kinds.get('workbench.view.explorer'), 0);
-  assert.equal(viewContainers.get('outline'), 'outline', 'Java restores Structure in the right dock');
+  assert.equal(viewContainers.get('outline'), 'workbench.view.explorer', 'Java does not dock Structure on the right');
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain');
   assert.equal(visible.has(2), false);
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 440);
@@ -7373,7 +7374,7 @@ test('DataGrip Explorer Options and header menus follow the recorded DataGrip ro
 });
 
 test('Terminal, Structure and DataGrip Files menus follow their recorded rows', async () => {
-  const workbench = createWorkbench('intellij');
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'] });
   await flush();
   const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
@@ -7416,7 +7417,13 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
   assert.deepEqual(lastCommand(), ['command', 'rocketbrain.desktop.toggleMaximizedPanel']);
   workbench.button('Structure').click();
   await flush();
-  open('auxiliarybar', true);
+  // Structure opens below Project; its pane header is its tool window header.
+  const structureHeader = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')
+    .find(item => item.children[0].textContent === 'Structure');
+  const structure = point => structureHeader.listeners.get(point ? 'contextmenu' : 'click')({
+    target: point ? structureHeader : structureHeader.children.find(child => child.className.includes('rb-left-bottom-options')),
+    clientX: 120, clientY: 400, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+  structure(true);
   assert.deepEqual(rows(), ['Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element', '-',
     'Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Hide']);
   assert.deepEqual(['Expand All', 'Collapse All'].map(text => entry(text).attributes.get('aria-keyshortcuts')),
@@ -7425,14 +7432,14 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'outline.collapse']);
   // Speed Search focuses the Structure tool window, then opens its tree's find box.
-  open('auxiliarybar', true);
+  structure(true);
   const start = workbench.events.length;
   entry('Speed Search').click();
   await flush();
   const actions = workbench.events.slice(start);
   const focus = actions.findIndex(event => event[0].startsWith('open-'));
   assert.ok(focus >= 0 && actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find') > focus);
-  open('auxiliarybar');
+  structure();
   assert.equal(rows().includes('Hide'), false, 'the Options button has no Hide row');
   // A tool window that was not recorded keeps the Rocketbrain rows.
   workbench.button('TODO').click();
@@ -16134,7 +16141,7 @@ test('a delayed settings source response cannot change the other mode first-run 
 });
 
 test('Java custom Terminal and Structure return after the first Database default layout', async () => {
-  const { button, profileStorage, visible } = createWorkbench('intellij');
+  const { button, profileStorage, visible, viewContainers } = createWorkbench('intellij');
   const click = async label => {
     button(label).listeners.get('click')();
     await flush();
@@ -16148,7 +16155,10 @@ test('Java custom Terminal and Structure return after the first Database default
   assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(visible.has(1), false);
   await click('Java Mode');
-  assert.equal(visible.get(2), 'outline');
+  // Structure stays split below Project, which Java shows again.
+  assert.equal(viewContainers.get('outline'), 'workbench.view.extension.rocketbrain');
+  assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(button('Structure').attributes.get('aria-pressed'), 'true');
   assert.equal(visible.get(1), 'terminal');
 });
 
@@ -16467,14 +16477,15 @@ test('Structure stays visible through mode switches after the user opens it', as
   assert.equal(button('Structure').attributes.get('aria-pressed'), 'true');
   assert.ok(events.some(event => event[0] === 'hidden' && event[1] === true && event[2] === 'workbench.parts.auxiliarybar'));
 
+  // A second press hides Structure alone; Project stays.
   await click('Structure');
-  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+  assert.deepEqual(events.at(-1), ['close-view', 'outline']);
   await click('Database Mode');
   await click('Java Mode');
   assert.equal(button('Structure').attributes.get('aria-pressed'), 'false');
 });
 
-test('Structure rail first click opens the right dock for an active Java file', async () => {
+test('Structure rail first click opens Structure below Project for an active Java file', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], {
     activeEditor: { resource: { scheme: 'file', fsPath: 'C:\\project\\Application.java' } },
     outlineDirectOpenFails: true,
@@ -16484,7 +16495,10 @@ test('Structure rail first click opens the right dock for an active Java file', 
   workbench.button('Structure').listeners.get('click')();
   await flush();
   assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'outline.focus'));
-  assert.equal(workbench.visible.get(2), 'outline');
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
+    ['view-container', 'outline', 'workbench.view.extension.rocketbrain', 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(workbench.visible.has(2), false, 'the right dock stays closed');
   assert.equal(workbench.button('Structure').attributes.get('aria-pressed'), 'true');
 });
 
@@ -16617,7 +16631,7 @@ test('the side rail connects each tool button directly to its native view or com
   const panel = 'workbench.parts.panel';
   const targets = [
     ['Version Control', 'open-container', 'workbench.view.scm', 'workbench.parts.sidebar'],
-    ['Structure', 'open-view', 'outline', 'workbench.parts.auxiliarybar'],
+    ['Structure', 'open-view', 'outline', ['close-view', 'outline']],
     ['Run', 'open-container', 'workbench.view.extension.rocketbrain-java-run', panel],
     ['Git Log', 'open-container', 'workbench.view.extension.rocketbrain-git-log', panel],
     ['Commit', 'open-container', 'workbench.view.extension.rocketbrain-git-commit', 'workbench.parts.sidebar'],
@@ -16631,7 +16645,7 @@ test('the side rail connects each tool button directly to its native view or com
     assert.deepEqual(events.at(-1), [action, id]);
     assert.equal(pressed(label), 'true', label);
     await click(label);
-    assert.deepEqual(events.at(-1), ['hidden', true, part]);
+    assert.deepEqual(events.at(-1), Array.isArray(part) ? part : ['hidden', true, part]);
     assert.equal(pressed(label), 'false');
   }
 

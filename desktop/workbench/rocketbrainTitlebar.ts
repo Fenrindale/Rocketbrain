@@ -642,9 +642,13 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal'];
-// IntelliJ IDEA and DataGrip open these Left Bottom tool windows in the lower half of the left side, below Project or
-// Database Explorer, each with its own header.
-const leftBottomViews = ['rocketbrain.bookmarks.view'];
+// IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
+// Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
+// below Files in DataGrip (Right Bottom).
+const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
+	'rocketbrain.bookmarks.view': { java: projectContainer, database: databaseContainer },
+	outline: { java: projectContainer, database: filesContainer },
+};
 const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
@@ -1937,6 +1941,7 @@ class RocketbrainWorkbench {
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
+		const structureTool = this.javaToolActions[1];
 		this.javaSupplementaryActions = [
 			notificationsTool,
 			bookmarksTool,
@@ -1955,9 +1960,12 @@ class RocketbrainWorkbench {
 			this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.PANEL_PART, 'container'),
 			infrastructure,
 			bookmarksTool,
+			// DataGrip opens the same Structure tool window, below Files.
+			structureTool,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
-			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool)];
+			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
+				action !== structureTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
 		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
@@ -2315,6 +2323,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusBookmarksToolWindow', () =>
 			this.toolActions.find(action => action.dragTarget?.id === 'rocketbrain.bookmarks.view')?.open?.()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusStructureToolWindow', () =>
+			this.toolActions.find(action => action.dragTarget?.id === 'outline')?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.reformatFileDialog', () => this.reformatFileDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
@@ -11255,7 +11265,7 @@ class RocketbrainWorkbench {
 				{ label: 'Project', shortcut: 'Alt+1', run: () => this.focusProjectToolWindow() },
 				{ label: 'Build', run: () => this.commands.executeCommand('rocketbrain.java.workbench.revealBuildOutput') },
 				{ label: 'Problems', shortcut: 'Alt+6', run: () => this.commands.executeCommand('workbench.actions.view.problems') },
-				{ label: 'Structure', shortcut: 'Alt+7', run: () => this.commands.executeCommand('outline.focus') },
+				{ label: 'Structure', shortcut: 'Alt+7', run: () => this.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow') },
 				{ label: 'Database', run: () => this.views.openView('rocketbrain.databases') },
 				{ label: 'Terminal', shortcut: 'Alt+F12', run: () => this.commands.executeCommand('workbench.action.terminal.toggleTerminal') },
 				{ label: 'Notifications', run: () => this.commands.executeCommand('notifications.showList') },
@@ -12224,14 +12234,15 @@ class RocketbrainWorkbench {
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
+		// Structure opens split below Project or Files (splitViewTops) and stays there across mode switches. One that an earlier
+		// version docked alone on the right goes back to the Explorer it came from.
 		const currentOutline = this.descriptors.getViewDescriptorById('outline');
-		if (currentOutline && database && outlineLocation === ViewContainerLocation.AuxiliaryBar) {
+		const outlineHome = this.descriptors.getViewContainerByViewId('outline')?.id;
+		if (currentOutline && outlineLocation === ViewContainerLocation.AuxiliaryBar && outlineHome !== filesContainer) {
 			const nativeExplorer = this.descriptors.getDefaultContainerById('outline');
-			if (nativeExplorer && this.descriptors.getViewContainerByViewId('outline')?.id !== nativeExplorer.id) {
+			if (nativeExplorer && outlineHome !== nativeExplorer.id) {
 				this.descriptors.moveViewsToContainer([currentOutline], nativeExplorer, undefined, 'rocketbrain-workbench');
 			}
-		} else if (currentOutline && !database && outlineLocation !== ViewContainerLocation.AuxiliaryBar) {
-			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
 		if (database) {
@@ -12250,8 +12261,9 @@ class RocketbrainWorkbench {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
 			if (this.restoreStructure) {
-				await this.views.openView('outline');
-			} else if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure) {
+				await this.openLeftBottomView('outline');
+			}
+			if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure || this.restoreStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
 		}
@@ -13355,27 +13367,33 @@ class RocketbrainWorkbench {
 		this.captureModeLayout('java');
 	}
 
-	// The left tool window a Left Bottom view splits below: Project in IntelliJ IDEA, Database Explorer in DataGrip, when it
-	// is open on the left.
-	private leftTopContainer(): string | undefined {
-		const id = this.currentMode() === 'java' ? projectContainer : databaseContainer;
-		return this.layout.isVisible(Parts.SIDEBAR_PART) && this.views.isViewContainerVisible(id) ? id : undefined;
+	// The tool window a split view opens below in this mode, when that tool window is open.
+	private splitTopContainer(id: string): string | undefined {
+		const top = splitViewTops[id]?.[this.currentMode()];
+		const descriptor = top ? this.descriptors.getViewContainerById(top) : null;
+		const location = descriptor ? this.descriptors.getViewContainerLocation(descriptor) : null;
+		const part = location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+			: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART : undefined;
+		return top && part && this.layout.isVisible(part) && this.views.isViewContainerVisible(top) ? top : undefined;
 	}
 
 	private leftBottomSplit(id: string): boolean {
 		const container = this.descriptors.getViewContainerByViewId(id)?.id;
-		return leftBottomViews.includes(id) && (container === projectContainer || container === databaseContainer);
+		return !!container && Object.values(splitViewTops[id] ?? {}).includes(container);
 	}
 
-	// The view joins Project or Database Explorer as a second pane and takes the lower half; with neither open on the left it
-	// opens alone in its own container, as the original fills the left side with it.
+	// The view joins the tool window above it as a second pane and takes the lower half. With that tool window closed,
+	// Bookmarks opens alone in its own container, as the original fills the side with it; Structure has no container of its
+	// own to open alone in, so it opens together with the tool window above it.
 	private async openLeftBottomView(id: string): Promise<void> {
 		const descriptor = this.descriptors.getViewDescriptorById(id);
-		const top = this.leftTopContainer();
+		const top = this.splitTopContainer(id) ?? (id === 'outline' ? splitViewTops[id][this.currentMode()] : undefined);
 		const target = top ? this.descriptors.getViewContainerById(top) : this.descriptors.getDefaultContainerById(id);
 		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id;
 		if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
-		await this.views.openView(id, true);
+		// The outline view may not open directly before its contribution is ready; its focus command waits for it.
+		if (id === 'outline') await this.commands.executeCommand('outline.focus');
+		else await this.views.openView(id, true);
 		if (!moved || !top) return;
 		const panes = this.views.getActiveViewPaneContainerWithId?.(top) as unknown as
 			{ panes?: { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void } | null;
@@ -18935,9 +18953,11 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
 					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
 				if (name === 'Database Explorer') this.installDatabaseViewOptionsHeader(header);
-				// Project keeps its buttons in a row under its header while a Left Bottom tool window is split below it.
-				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java');
+				// Project and Files keep their buttons in a row under their header while a tool window is split below them.
+				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java' ||
+					name === 'Files' && this.currentMode() === 'database');
 				if (name === 'Bookmarks') this.installLeftBottomHeader(header, 'rocketbrain.bookmarks.view', name);
+				if (name === 'Structure' || name === 'Outline') this.installLeftBottomHeader(header, 'outline', 'Structure');
 			}
 			button.hidden = !target;
 			if (target) {
@@ -19782,9 +19802,7 @@ class RocketbrainWorkbench {
 			}
 			if (id === filesContainer && this.currentMode() === 'database') {
 				await openDatabaseFiles(this.views);
-			} else if (id === 'outline') {
-				await this.commands.executeCommand('outline.focus');
-			} else if (leftBottomViews.includes(id)) {
+			} else if (splitViewTops[id]) {
 				await this.openLeftBottomView(id);
 			} else {
 				await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
