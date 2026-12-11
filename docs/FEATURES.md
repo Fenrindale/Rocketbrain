@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.198.0 데이터 소스 한 번 클릭 개발 릴리즈.** Database Explorer에서 연결되지 않은 데이터 소스를 한 번 누르면 원본 DataGrip처럼 선택만 한다. 전에는 바로 연결을 시작해 비밀번호 입력 창이 열렸다. 연결은 더블클릭이나 오른쪽 클릭 메뉴의 Connect로 한다. 원본에서는 연결을 끊은 데이터 소스도 전에 읽은 자식과 펼치기 단추를 보여 주지만, Rocketbrain은 아직 그렇지 않다. 자세한 내용은 [desktop-01980-source-single-click.md](desktop-01980-source-single-click.md).
+2026-12-11 **Desktop 0.198.0 데이터 소스 한 번 클릭 개발 릴리즈.** Database Explorer에서 연결되지 않은 데이터 소스를 한 번 누르면 원본 DataGrip처럼 선택만 한다. 전에는 바로 연결을 시작해 비밀번호 입력 창이 열렸다. 연결은 더블클릭이나 오른쪽 클릭 메뉴의 Connect로 한다. 원본에서는 연결을 끊은 데이터 소스도 전에 읽은 자식과 펼치기 단추를 보여 주지만, Rocketbrain은 아직 그렇지 않다. 설치본에서 한 번 누르면 선택만 되고, 더블클릭하면 비밀번호 입력 창이 한 번 열리는 것을 확인했다. 펼칠 수 있는 행은 아직 한 번 누르면 펼쳐진다. 원본 DataGrip과 IntelliJ IDEA는 더블클릭으로 펼친다. 자세한 내용은 [desktop-01980-source-single-click.md](desktop-01980-source-single-click.md).
 
 2026-12-11 **Desktop 0.197.0 Files 기본 폭 개발 릴리즈.** DataGrip 모드 기본 레이아웃에서 Files 도구 창이 원본처럼 창 폭의 4분의 1이다. 전에는 Database Explorer와 같은 3분의 1이라 편집기가 좁았다. 기본 레이아웃을 이미 쓰던 창은 Files 폭을 그대로 두고, 기본 레이아웃으로 되돌리면 새 폭이 된다. 설치본에서 1400px 창의 Files가 342px, Database Explorer가 463px이었고, Files를 줄인 뒤 Shift+F12를 누르면 342px로 돌아왔다. 자세한 내용은 [desktop-01970-files-width.md](desktop-01970-files-width.md).
 
