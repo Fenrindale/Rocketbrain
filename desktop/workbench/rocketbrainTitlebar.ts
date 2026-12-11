@@ -1440,6 +1440,7 @@ class RocketbrainWorkbench {
 	private compactMode = false;
 	private keepPopupsOpenForToggleItems = false;
 	private hideToolWindowsOnEditorTabDoubleClick = false;
+	private panelHeightBeforeMaximize: number | undefined;
 	private activeViewMode: 'distraction' | 'presentation' | undefined;
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
 	private zenModeActive = false;
@@ -1978,6 +1979,7 @@ class RocketbrainWorkbench {
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
 		this.disposables.add({ dispose: keepClearOfRightToolWindowBar(this.layout, this.javaRightTools) });
+		this.alignBottomToolWindows();
 		const statusPart = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
 		const statusMenu = (event: MouseEvent) => {
 			event.preventDefault(); event.stopImmediatePropagation();
@@ -2243,6 +2245,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', () => this.hideViewToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resetToolWindowLayout', () => this.resetToolWindowLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveNewLayout', () => this.saveNewLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
@@ -2505,6 +2508,7 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
 			if (partId === Parts.PANEL_PART && visible) this.ensureInitialDatabasePanelHeight();
+			if (partId === Parts.PANEL_PART && !visible) this.panelHeightBeforeMaximize = undefined;
 			if (visible && toolWindowParts.some(part => part === partId)) {
 				this.hiddenToolWindows = undefined;
 			}
@@ -11679,6 +11683,12 @@ class RocketbrainWorkbench {
 		anchor.focus = () => { void this.views.openViewContainer(resultsContainer, true); };
 		this.showToolWindowContextMenu(anchor, found.target.label, found.target.id, found.target.kind,
 			{ x: box.left + x, y: box.top + y }, undefined, 'options');
+		// The click in the view gives the view focus after the menu opens, so the menu takes it back for its keys.
+		const menu = this.root.querySelector<HTMLElement>(':scope > .rb-tool-window-context-menu');
+		const window = this.root.ownerDocument.defaultView!;
+		for (const delay of [0, 150]) window.setTimeout(() => {
+			if (menu?.isConnected && !menu.contains(this.root.ownerDocument.activeElement)) focusToolWindowMenu(menu);
+		}, delay);
 		return true;
 	}
 
@@ -12212,6 +12222,26 @@ class RocketbrainWorkbench {
 		if (this.layout.getPanelPosition() !== Position.BOTTOM) {
 			this.layout.setPanelPosition(Position.BOTTOM);
 		}
+		this.alignBottomToolWindows();
+	}
+
+	// In IntelliJ IDEA and DataGrip the bottom tool windows span the window, under the left and right tool windows.
+	private alignBottomToolWindows(): void {
+		if (this.layout.getPanelPosition() === Position.BOTTOM && this.layout.getPanelAlignment() !== 'justify') {
+			this.layout.setPanelAlignment('justify');
+		}
+	}
+
+	// Maximize Tool Window gives a bottom tool window the window's height: the editor and the tool windows above keep
+	// only their smallest height, as in the originals. Code OSS cannot maximize a panel that spans the window, so the
+	// panel takes the height and gives back the one it had.
+	private toggleMaximizedPanel(): void {
+		if (!this.layout.isVisible(Parts.PANEL_PART)) return;
+		const size = this.layout.getSize(Parts.PANEL_PART);
+		const restore = this.panelHeightBeforeMaximize;
+		this.panelHeightBeforeMaximize = restore === undefined ? size.height : undefined;
+		const height = restore ?? this.root.ownerDocument.defaultView?.innerHeight ?? size.height;
+		this.layout.setSize(Parts.PANEL_PART, { width: size.width, height });
 	}
 
 	private ensureInitialDatabasePanelHeight(): void {

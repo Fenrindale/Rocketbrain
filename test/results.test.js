@@ -920,6 +920,13 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(header.slice(0, 3), ['database-output-title', 'database-output-show-output', 'tabs']);
     assert.deepEqual(header.slice(-4), ['database-output-client-button', 'focus-query-editor', 'database-output-options', 'database-output-hide']);
     assert.equal(await page.locator('#database-output-title').textContent(), 'Database Output');
+    // In a narrow tool window the row keeps one line: the result tabs scroll and their titles do not wrap.
+    await page.setViewportSize({ width: 470, height: 800 });
+    const rowHeight = await page.locator('#database-output-tabs').evaluate(row => Math.round(row.getBoundingClientRect().height));
+    const tabHeights = await page.locator('#tabs [role="tab"]').evaluateAll(tabs => tabs.map(tab => Math.round(tab.getBoundingClientRect().height)));
+    assert.ok(rowHeight <= 36, 'header row ' + rowHeight);
+    assert.ok(tabHeights.every(height => height <= 26), 'tab heights ' + tabHeights);
+    await page.setViewportSize({ width: 1280, height: 800 });
     const options = page.getByRole('button', { name: 'Options', exact: true });
     assert.equal(await options.getAttribute('aria-haspopup'), 'menu');
     assert.equal(await page.getByRole('button', { name: 'Hide', exact: true }).getAttribute('aria-keyshortcuts'), 'Shift+Escape');

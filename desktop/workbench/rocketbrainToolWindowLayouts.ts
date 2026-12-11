@@ -138,9 +138,10 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	Terminal: terminalCommands('workbench.action.terminal.'),
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs' },
 };
-// Maximize Tool Window has a Code OSS action for the bottom and right parts only.
+// Maximize Tool Window has an action for the bottom and right parts only; the bottom one is Rocketbrain's, because the
+// bottom part spans the window.
 const maximizeCommands: Record<string, string> = {
-	'workbench.parts.panel': 'workbench.action.toggleMaximizedPanel',
+	'workbench.parts.panel': 'rocketbrain.desktop.toggleMaximizedPanel',
 	'workbench.parts.auxiliarybar': 'workbench.action.toggleMaximizedAuxiliaryBar',
 };
 // Shortcuts the header and Options menus show. The tool window bar button menu shows none.

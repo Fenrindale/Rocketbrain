@@ -67,7 +67,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const partsByLocation = new Map([...locations].map(([part, location]) => [location, part]));
   let activityBarVisible = false;
   let statusBarVisible = true;
-  let panelPosition = 2;
+  let panelPosition = 2, panelAlignment = settings.panelAlignment ?? 'center';
   let sidebarPosition = settings.sidebarPosition ?? 0;
   let centered = false;
   const partSizes = new Map([
@@ -690,6 +690,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       getSize: part => partSizes.get(part) ?? { width: 300, height: 800 },
       setSize(part, size) { partSizes.set(part, { ...size }); events.push(['size', part, size.width, size.height]); },
       getPanelPosition: () => panelPosition,
+      getPanelAlignment: () => panelAlignment,
+      setPanelAlignment(alignment) { panelAlignment = alignment; events.push(['panel-alignment', alignment]); },
       setPanelPosition(position) {
         panelPosition = position;
         events.push(['panel-position', position]);

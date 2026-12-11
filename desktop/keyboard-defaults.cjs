@@ -545,7 +545,7 @@ const newBindings = [
   ['alt+f3', 'actions.find', editorFocus],
   ['ctrl+shift+l', 'editor.action.previousMatchFindAction', editorFocus],
   ['contextmenu', 'editor.action.showContextMenu', editorFocus],
-  ["ctrl+shift+'", 'workbench.action.toggleMaximizedPanel', 'panelFocus && !inQuickInput'],
+  ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedPanel', 'panelFocus && !inQuickInput'],
   ["ctrl+shift+'", 'workbench.action.toggleMaximizedAuxiliaryBar', 'auxiliaryBarFocus && !inQuickInput'],
   // Original keys that reach a Code OSS action.
   ['ctrl+shift+f4', 'workbench.action.terminal.kill', 'terminalFocus && !inQuickInput'],

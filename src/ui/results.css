@@ -950,6 +950,10 @@ body[data-result-surface="output"] #database-output-show-plan:disabled { display
    Options and Hide. */
 body[data-tool-window-header="true"] #database-output-title { flex: 0 0 auto; padding: 0 14px 0 4px; font-size: 13px; font-weight: 600;
   white-space: nowrap; }
+/* A narrow row scrolls the result tabs and shortens the client button; tab titles stay on one line. */
+body[data-result-surface="output"] #database-output-tabs > #tabs { scrollbar-width: none; }
+body[data-result-surface="output"] #database-output-tabs > #tabs button { flex: 0 0 auto; white-space: nowrap; }
+body[data-result-surface="output"] #database-output-client-button { flex: 0 1 auto; min-width: 48px; }
 /* The other tool window headers are 35px high. */
 body[data-tool-window-header="true"] #database-output-tabs { min-height: 35px; padding-inline-end: 4px; }
 
