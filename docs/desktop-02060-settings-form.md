@@ -45,3 +45,16 @@ IntelliJ IDEA 2026.3 Settings › Editor › General › Editor Tabs(`orig-idea/
 - 원본 Editor Tabs의 `Show tabs in`은 라디오 단추다. Rocketbrain은 콤보다.
 - 원본에 없는 `Settings for [This application]` 줄이 페이지 위쪽에 남아 있다.
 - 원본에서 설명 줄이 있는 항목(`Enable preview tab` 등)도 Rocketbrain은 툴팁으로만 보인다.
+
+## 설치본 결과
+
+빌드 48828306352(커밋 8045af55)의 설치본을 1400×850 새 상태로 띄워 IntelliJ IDEA 모드로 두었다. setup SHA-256은 `68d0a9b623ce32b75a506fc6e661ba1b4ad773618fc48cdf17e8e2daae17f421`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Ctrl+Alt+S › Editor › General › Editor Tabs | `Tab placement: [Top]`, `Side tab width: [220]`, `Show tabs in: [One row]`, `When one row does not fit: [Scroll tabs panel]`가 이름 뒤에 값이 오는 한 줄로 놓인다. 체크박스 세 개는 상자가 이름 앞(448)에, 이름은 472에 있다. 설명 줄은 모두 숨고 툴팁에 있다 |
+| Closing Policy 묶음 | 회색 제목 오른쪽으로 줄이 가고, 그 아래 세 항목이 24px 들여 놓인다 |
+| `Show file icon` 이름 누르기 | 체크가 풀리고 Apply가 켜진다. Cancel로 닫아 바꾸지 않았다 |
+| 터미널(Alt+F12)에 초점을 두고 Ctrl+Tab | **Switcher가 열리지 않는다.** 건너뛰기 목록에는 Switcher 명령이 들어 있지만, Ctrl+Tab 키 바인딩 조건에 `!terminalFocus`가 있어 터미널에서는 명령이 정해지지 않는다. 0.207.0에서 터미널용 바인딩을 더해 고친다 |
+
+화면은 `s49-java/shots/settings-form-0206.png`에 남겼다. 이번에는 확장 호스트가 4초 만에 떴다.
