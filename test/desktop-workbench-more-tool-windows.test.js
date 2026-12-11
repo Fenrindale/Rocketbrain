@@ -76,3 +76,24 @@ test('More Tool Windows moves its selection with the arrow keys past disabled ro
   press('Escape');
   assert.equal(workbench.root.children.includes(menu), false);
 });
+
+test('IntelliJ IDEA\'s More button lists the tool windows that are not on a bar beside itself, without pins', async () => {
+  const workbench = createWorkbench('intellij', false, 1, []);
+  await flush();
+  workbench.button('More Tools').listeners.get('click')();
+  await flush();
+  const menu = workbench.root.children.find(child => child.className.includes('rb-more-tool-windows-beside'));
+  assert.ok(menu);
+  assert.deepEqual(menu.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Find', 'Run', 'Debug',
+    'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO']);
+  assert.deepEqual(text(row(menu, 'Run')).slice(1), ['Run', 'Alt+4']);
+  // The list opens to the right of the button, level with its top.
+  assert.equal(menu.style.left, '43px');
+  assert.equal(menu.style.top, '40px');
+  assert.ok(menu.children.every(item => !item.children.some(part => part.className.includes('rb-more-tool-window-pin'))));
+  assert.equal(row(menu, 'Endpoints').disabled, true);
+  row(menu, 'Bookmarks').listeners.get('click')();
+  await flush();
+  assert.equal(workbench.root.children.includes(menu), false);
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.bookmarks.view'));
+});

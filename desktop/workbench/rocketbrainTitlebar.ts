@@ -34,7 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
@@ -1975,8 +1975,9 @@ class RocketbrainWorkbench {
 		this.databaseBottomTools = this.group('Database lower tool windows', 'rb-workbench-tool-group rb-database-bottom-tools');
 		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]),
 			this.button(this.databaseSupplementaryActions[2]));
+		const moreTools: WorkbenchAction = { label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(moreTools.button), compact: true };
 		rail.append(this.javaTools, this.databaseTools,
-			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
+			this.button(moreTools),
 			this.javaBottomTools, this.databaseBottomTools);
 		for (const bar of [rail, this.javaRightTools]) {
 			const contextMenu = (event: MouseEvent) => {
@@ -12329,18 +12330,21 @@ class RocketbrainWorkbench {
 		this.initialDatabasePanelHeightPending = false;
 	}
 
-	private async openMoreTools(): Promise<void> {
+	// The More button on IntelliJ IDEA's tool window bars opens a list beside itself of the tool windows that are not on
+	// a bar, with their icons and shortcuts.
+	private openMoreTools(opener?: HTMLElement): void {
 		const mode = this.currentMode();
-		const actions = (mode === 'java'
-			? [...this.javaToolActions, ...this.javaSupplementaryActions]
-			: [...this.databaseToolActions, ...this.databaseSupplementaryActions])
-			.filter(action => !this.projectRemovedFromSidebar || action !== this.javaToolActions[0]);
-		const selected = await this.quickInput.pick(actions.map(action => ({ label: action.label, action })), {
-			placeHolder: 'Select a tool window',
-		});
-		if (!this.disposed && mode === this.currentMode()) {
-			await selected?.action.open?.();
-		}
+		const tools = mode === 'java' ? [...this.javaToolActions, ...this.javaSupplementaryActions]
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+		const bars = mode === 'java' ? [this.javaTools, this.javaBottomTools, this.javaRightTools] : [this.databaseTools, this.databaseBottomTools];
+		const onBar = (label: string) => tools.some(tool => tool.label === label && tool.button && !tool.button.hidden &&
+			bars.some(bar => bar.contains(tool.button!)));
+		// IntelliJ IDEA lists these only while the project has them; Agent Sessions sits on its bar.
+		const absent = new Set(['Agent Sessions', 'Backup and Sync History', 'Build', 'Gradle', 'Maven', 'Merge Requests',
+			'Pull Requests', 'TypeScript']);
+		const rows = this.moreToolWindowRows(mode).filter(row => !onBar(row.label) && (mode !== 'java' || !absent.has(row.label)));
+		const button = opener ?? this.root.ownerDocument.activeElement as HTMLElement | null;
+		if (button) this.showMoreToolWindowList(button, rows, true);
 	}
 
 	private updateDatabasePinnedTools(): void {
@@ -12444,33 +12448,42 @@ class RocketbrainWorkbench {
 		names.focus();
 	}
 
-	// DataGrip's More Tool Windows button drops a list of its tool windows below itself: icon, name and shortcut, with a pin
-	// on the rows in the tool window bar and on the selected row. The pin keeps the list open; a row opens its tool window.
+	// DataGrip's More Tool Windows button drops a list of its tool windows below itself, with a pin on the rows in the tool
+	// window bar and on the selected row.
 	private openDatabaseTopMore(): void {
-		if (this.currentMode() !== 'database') return;
-		this.closeToolWindowMenu?.();
 		const opener = this.databaseTopTools.lastElementChild as HTMLElement | null;
-		if (!opener) return;
-		const document = opener.ownerDocument;
-		const viewport = document.defaultView!;
+		if (this.currentMode() === 'database' && opener) this.showMoreToolWindowList(opener, this.moreToolWindowRows('database'), false);
+	}
+
+	// The tool windows of View > Tool Windows, without the two rows DataGrip leaves out of its list.
+	private moreToolWindowRows(mode: 'java' | 'database'): { label: string; shortcut?: string; icon: string; id?: string;
+		run?: () => unknown }[] {
 		const pinnable = [databaseContainer, resultsContainer, filesContainer];
-		const tools = [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+		const tools = mode === 'java' ? [...this.javaToolActions, ...this.javaSupplementaryActions]
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
 		const icons: Record<string, string> = { Commit: 'git-commit', 'Agent Sessions': 'comment-discussion', Find: 'search',
 			Debug: 'debug-alt', Problems: 'warning', Structure: 'list-tree', 'Version Control': 'git-branch', Bookmarks: 'bookmark',
 			Coverage: 'shield', 'Database Changes': 'database', Hierarchy: 'type-hierarchy', Learn: 'mortar-board', Run: 'play',
-			Terminal: 'terminal' };
-		// The list is View > Tool Windows without the two rows DataGrip leaves out of it.
-		const spec = datagripMainMenuSpec.find(menu => menu.title === 'View')?.items
+			Terminal: 'terminal', Endpoints: 'plug', TODO: 'checklist' };
+		const spec = (mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec).find(menu => menu.title === 'View')?.items
 			.find(row => row !== '-' && row.t === 'Tool Windows');
-		const rows = (spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
+		return (spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
 			row.t === 'Backup and Sync History' || row.t === 'Big Data Tools' ? [] : [row]).map(row => {
 			const action = tools.find(tool => tool.label === row.t);
-			const index = this.databaseToolActions.indexOf(action!);
+			const index = mode === 'database' ? this.databaseToolActions.indexOf(action!) : -1;
 			const command = row.c && desktopCommandAvailable(row.c) && CommandsRegistry.getCommand(row.c) ? row.c : undefined;
 			const run = action?.open ? action.open : command ? () => this.commands.executeCommand(command) : undefined;
-			return { label: row.t, shortcut: row.k, icon: action?.icon ?? icons[row.t] ?? 'window', id: index >= 0 ? pinnable[index] : undefined, run };
+			return { label: row.t, shortcut: row.k, icon: action?.icon ?? icons[row.t] ?? 'window', id: pinnable[index], run };
 		});
-		const menu = this.element('div', 'rb-tool-window-context-menu rb-more-tool-windows-menu');
+	}
+
+	// A row opens its tool window. In the list below DataGrip's header bar a pin keeps the list open.
+	private showMoreToolWindowList(opener: HTMLElement, rows: { label: string; shortcut?: string; icon: string; id?: string;
+		run?: () => unknown }[], beside: boolean): void {
+		this.closeToolWindowMenu?.();
+		const document = opener.ownerDocument;
+		const viewport = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-more-tool-windows-menu' + (beside ? ' rb-more-tool-windows-beside' : ''));
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', 'More Tool Windows');
 		const buttons: HTMLButtonElement[] = [];
@@ -12515,7 +12528,7 @@ class RocketbrainWorkbench {
 			const shortcut = this.element('span', 'rb-more-tool-window-shortcut');
 			shortcut.textContent = row.shortcut ?? '';
 			const pin = this.element('span', 'rb-more-tool-window-pin codicon codicon-pinned');
-			const id = row.id;
+			const id = beside ? undefined : row.id;
 			const showPin = () => {
 				const pinned = !!id && this.pinnedDatabaseTools.has(id);
 				pin.classList.toggle('rb-pinned', pinned);
@@ -12529,7 +12542,8 @@ class RocketbrainWorkbench {
 				showPin();
 				select(index);
 			});
-			button.append(icon, label, shortcut, pin);
+			button.append(icon, label, shortcut);
+			if (!beside) button.append(pin);
 			button.addEventListener('mouseenter', () => { if (!button.disabled) select(index); });
 			button.addEventListener('click', () => {
 				if (!row.run) return;
@@ -12540,8 +12554,8 @@ class RocketbrainWorkbench {
 			menu.append(button);
 		}
 		const rect = opener.getBoundingClientRect();
-		menu.style.left = `${Math.max(8, Math.min(rect.left + 2, viewport.innerWidth - 238))}px`;
-		menu.style.top = `${rect.bottom}px`;
+		menu.style.left = `${Math.max(8, Math.min(beside ? rect.right + 1 : rect.left + 2, viewport.innerWidth - (beside ? 308 : 238)))}px`;
+		menu.style.top = `${beside ? Math.max(8, Math.min(rect.top, viewport.innerHeight - rows.length * 24 - 16)) : rect.bottom}px`;
 		this.root.append(menu);
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);

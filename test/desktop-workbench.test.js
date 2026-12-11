@@ -8008,10 +8008,13 @@ test('Project removal survives restart and View Tool Windows or Alt+1 restores t
   await remove();
   assert.equal(workbench.button('Project').hidden, true);
   assert.equal(profileStorage.get('rocketbrain.workbench.projectRemovedFromSidebar.v1'), 'true');
+  // IntelliJ IDEA lists a removed tool window in the More list of the tool window bar.
   workbench.button('More Tools').click();
   await flush();
-  assert.equal(workbench.events.filter(event => event[0] === 'pick' &&
-    event[1] === 'Select a tool window').at(-1)[2].includes('Project'), false);
+  const more = workbench.root.children.find(child => child.className.includes('rb-more-tool-windows-menu'));
+  const project = more.children.find(row => row.attributes.get('aria-label') === 'Project');
+  assert.deepEqual(project.children.map(part => part.textContent ?? ''), ['', 'Project', 'Alt+1']);
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
   assert.equal(workbench.picker.items.some(item => item.label === 'Project'), false);
   workbench.picker.hide();
@@ -16555,7 +16558,15 @@ test('desktop closes previously restored exclusive native panels', async () => {
 });
 
 test('the side rail connects each tool button directly to its native view or command', async () => {
-  const { button, commands, events, menus, rail, javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems } = createWorkbench();
+  const { button, commands, events, menus, rail, root, documentListeners, javaTools, javaBottomTools, javaRightTools, databaseTools,
+    statusItems } = createWorkbench();
+  // The More list beside the bar: the tool windows that are not on a bar.
+  const moreRows = () => {
+    const menu = root.children.find(child => child.className.includes('rb-more-tool-windows-beside'));
+    const rows = menu.children.map(row => row.attributes.get('aria-label'));
+    documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    return rows;
+  };
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const toolButton = label => label === 'Documentation' && !javaTools.hidden
     ? descendants(javaBottomTools).find(element => element.attributes.get('aria-label') === label)
@@ -16621,9 +16632,7 @@ test('the side rail connects each tool button directly to its native view or com
   assert.equal(javaRightTools.hidden, false);
 
   await click('More Tools');
-  assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Notifications', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Database Explorer', 'Maven', 'Gradle', 'Infrastructure']]);
-  assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
+  assert.deepEqual(moreRows(), ['Commit', 'Debug', 'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);
   assert.equal(javaRightTools.hidden, true);
@@ -16649,7 +16658,8 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Documentation', 'Services', 'TODO', 'Notifications', 'Infrastructure']]);
+  assert.deepEqual(moreRows(), ['Commit', 'Agent Sessions', 'Find', 'Debug', 'Problems', 'Structure', 'Version Control',
+    'Bookmarks', 'Coverage', 'Database Changes', 'Hierarchy', 'Learn', 'Run', 'Terminal']);
   assert.equal(descendants(databaseTools).some(item =>
     item.attributes.get('aria-label') === 'Agent Sessions'), false);
 });

@@ -37,7 +37,7 @@ DataGrip 2026.3, 격리한 설정, 1400×992 창에서 관찰했다.
 - 핀은 Database Explorer, Database Output, Files에만 있다. 원본은 모든 행을 막대에 넣을 수 있다.
 - 원본 목록은 글자를 치면 행을 찾는다(speed search). Rocketbrain 목록에는 아직 없다.
 - 원본에서 행을 눌러 도구 창을 여는 동작은 이번에 다시 누르지 않았다.
-- IntelliJ IDEA 모드의 `⋯`는 아직 빠른 선택 상자다.
+- IntelliJ IDEA 모드의 `⋯`는 아직 빠른 선택 상자다. 0.204.0에서 바꿨다([desktop-02040-side-more-tool-windows.md](desktop-02040-side-more-tool-windows.md)).
 
 ## 설치본 결과
 

@@ -1428,6 +1428,10 @@
 	max-height: calc(100vh - 48px);
 	overflow-y: auto;
 }
+/* The More button of a side tool window bar opens its list beside itself. */
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-more-tool-windows-menu.rb-more-tool-windows-beside {
+	width: 300px;
+}
 .monaco-workbench.rb-workbench .rb-tool-window-context-item.rb-more-tool-window-row {
 	display: flex;
 	align-items: center;
