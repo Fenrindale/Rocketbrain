@@ -1324,6 +1324,7 @@ class RocketbrainWorkbench {
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
 	private readonly watchedTitleLabels = new WeakSet<HTMLElement>();
+	private readonly structureHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
@@ -1973,7 +1974,8 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
+		this.javaTools.append(...[this.javaToolActions[0], this.javaToolActions[1], bookmarksTool, this.javaToolActions[2]]
+			.map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
@@ -13424,6 +13426,30 @@ class RocketbrainWorkbench {
 		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
 	}
 
+	// Structure open alone has the part header as its header: View Options goes before Options there, and the Code OSS
+	// outline buttons give way to it, as in the split pane header.
+	private updateStructureHeader(part: ToolWindowPart, options: HTMLElement, host: HTMLElement | undefined, structure: boolean): void {
+		host?.classList.toggle('rb-structure-alone', structure);
+		let viewOptions = this.structureHeaderButtons.get(part);
+		if (!structure && !viewOptions) return;
+		if (!viewOptions || viewOptions.nextElementSibling !== options) {
+			viewOptions?.remove();
+			if (!options.parentElement) return;
+			const created = this.element('button', 'rb-tool-header-view-options codicon codicon-eye');
+			created.type = 'button';
+			created.title = 'View Options';
+			created.setAttribute('aria-label', 'View Options');
+			created.setAttribute('aria-haspopup', 'menu');
+			const click = (event: MouseEvent) => { event?.stopPropagation?.(); this.showStructureViewOptions(created); };
+			created.addEventListener('click', click);
+			options.parentElement.insertBefore(created, options);
+			this.structureHeaderButtons.set(part, created);
+			this.disposables.add({ dispose: () => { created.removeEventListener('click', click); created.remove(); } });
+			viewOptions = created;
+		}
+		viewOptions.hidden = !structure;
+	}
+
 	// Structure's View Options list below its button. Code OSS keeps one sort for the outline; Rocketbrain remembers which
 	// one it chose so the marks match after a restart.
 	private showStructureViewOptions(button: HTMLElement): void {
@@ -19035,6 +19061,7 @@ class RocketbrainWorkbench {
 				}
 			}
 			renameOutline(titleLabel?.querySelector<HTMLElement>('h2'));
+			this.updateStructureHeader(part, button, host, target?.id === 'outline');
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
 				renameOutline(header.querySelector<HTMLElement>('.title'));
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();

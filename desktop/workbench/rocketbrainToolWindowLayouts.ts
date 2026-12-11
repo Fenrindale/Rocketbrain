@@ -452,8 +452,9 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	return close;
 }
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
-// opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle.
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Git Log'];
+// opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
+// the left bar below Structure once opened.
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Bookmarks'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

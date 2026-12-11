@@ -1103,7 +1103,7 @@
 	display: none;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options) {
 	flex: 0 0 28px;
 	align-self: center;
 	width: 28px;
@@ -1117,13 +1117,13 @@
 	cursor: default;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:hover,
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:focus-visible {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options):hover,
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options):focus-visible {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 	outline: 1px solid var(--vscode-focusBorder);
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options[hidden] {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options)[hidden] {
 	display: none;
 }
 
@@ -5042,4 +5042,13 @@
 	font-size: 12px;
 	color: var(--vscode-descriptionForeground);
 	cursor: default;
+}
+
+/* Structure open alone shows View Options in place of the Code OSS outline buttons. */
+.monaco-workbench.rb-workbench .pane-composite-part.rb-structure-alone > .composite.title .title-actions {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-view-options {
+	margin-right: 0;
 }

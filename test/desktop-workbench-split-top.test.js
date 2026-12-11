@@ -125,3 +125,21 @@ test('Alt+1 splits Bookmarks below Project again', async () => {
   assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, project, 'rocketbrain-left-bottom']);
   assert.equal(workbench.visible.get(0), project);
 });
+
+test('Bookmarks joins the IntelliJ IDEA left bar below Structure once it has been opened', async () => {
+  const workbench = await java();
+  const labels = () => workbench.javaTools.children.filter(item => !item.hidden).map(item => item.attributes.get('aria-label'));
+  assert.deepEqual(labels(), ['Project', 'Structure']);
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await settle();
+  assert.deepEqual(labels(), ['Project', 'Structure', 'Bookmarks']);
+  assert.equal(pressed(workbench, 'Bookmarks'), 'true');
+  // Its button hides it alone, as the Hide button in its header does.
+  const before = workbench.events.length;
+  workbench.button('Bookmarks').listeners.get('click')();
+  await settle();
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === bookmarks));
+  assert.ok(!workbench.events.slice(before).some(event => event[0] === 'hidden' && event[1] === true ||
+    event[0] === 'close-container' && event[1] === project), 'Project stays open');
+  assert.deepEqual(labels(), ['Project', 'Structure', 'Bookmarks'], 'the button stays on the bar');
+});

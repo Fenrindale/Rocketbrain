@@ -6332,7 +6332,7 @@ test('the header keeps project and branch first while the Java rail separates up
     'rb-header-project', 'rb-header-branch', 'rb-header-run-configuration', 'rb-database-top-tools',
     'rb-workbench-actions', 'rb-workbench-actions', 'rb-workbench-modes', 'rb-workbench-utilities',
   ]);
-  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Commit']);
+  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Bookmarks', 'Commit']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. Run to Git Log join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
@@ -11331,8 +11331,8 @@ test('Java Home divider stays in the observed position across window sizes and r
     assert.equal(homeRight.hidden, false, 'default Home keeps the notification rail on the right');
     assert.deepEqual(homeRight.children.map(button => button.attributes.get('aria-label')), ['Notifications']);
     assert.equal(home.javaRightTools.hidden, true, 'project-only tools stay off the Home rail');
-    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 3),
-      ['Project', 'Structure', 'Commit']);
+    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 4),
+      ['Project', 'Structure', 'Bookmarks', 'Commit']);
     assert.ok(home.javaBottomTools.children.some(button => button.attributes.get('aria-label') === 'Terminal'));
     assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 625,
       `Home pane width at ${workbenchWidth}px`);

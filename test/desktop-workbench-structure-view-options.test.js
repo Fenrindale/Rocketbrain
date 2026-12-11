@@ -84,3 +84,23 @@ test('the chosen sort is remembered across a restart', async () => {
   open();
   assert.deepEqual(rows().slice(1, 3), ['Alphabetically', '✓ By Kind']);
 });
+
+test('Structure open alone has View Options before Options in its part header', async () => {
+  const { workbench, rows } = await structureHeader('sql');
+  const viewOptions = () => workbench.toolHeader('sidebar').children.find(child => child.className.includes('rb-tool-header-view-options'));
+  assert.equal(viewOptions(), undefined, 'Project heads the side while Structure is split below it');
+  workbench.button('Project').listeners.get('click')();
+  await settle();
+  assert.equal(workbench.visible.get(0), 'outline');
+  const title = workbench.toolHeader('sidebar');
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
+  assert.equal(title.children.indexOf(viewOptions()), title.children.indexOf(options) - 1);
+  assert.equal(viewOptions().hidden, false);
+  assert.ok(workbench.part('workbench.parts.sidebar').classList.contains('rb-structure-alone'), 'the Code OSS outline buttons give way');
+  viewOptions().click();
+  assert.deepEqual(rows().slice(0, 2), ['[Sort]', 'Alphabetically']);
+  workbench.button('Project').listeners.get('click')();
+  await settle();
+  assert.equal(viewOptions().hidden, true, 'Project heads the side again');
+  assert.ok(!workbench.part('workbench.parts.sidebar').classList.contains('rb-structure-alone'));
+});

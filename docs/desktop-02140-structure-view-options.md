@@ -54,7 +54,7 @@ Code OSS와 같은 일을 하는 행이 없는 줄(By Visibility, Anonymous Clas
 
 - 원본은 Alphabetically와 By Kind를 함께 켤 수 있다. Code OSS Outline 정렬은 하나라서 하나를 켜면 다른 하나는 꺼진다.
 - Code OSS Outline의 Follow Cursor, Filter on Type은 머리글에서 바꿀 수 없다.
-- 혼자 열린 Structure(위 도구 창을 숨긴 경우)의 머리글은 아직 Code OSS 단추를 쓴다.
+- 혼자 열린 Structure(위 도구 창을 숨긴 경우)의 머리글은 아직 Code OSS 단추를 쓴다. 0.215.0에서 고쳤다([desktop-02150-structure-alone-bookmarks-bar.md](desktop-02150-structure-alone-bookmarks-bar.md)).
 - View Options 단추 아이콘은 원본과 다르다.
 
 ## 설치본 결과
