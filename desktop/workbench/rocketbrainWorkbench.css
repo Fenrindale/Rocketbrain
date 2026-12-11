@@ -1098,6 +1098,11 @@
 	font-size: 17px;
 }
 
+/* Database Output draws DataGrip's header row in its view, so the part hides its own title row (setTitleInView). */
+.monaco-workbench.rb-workbench .part.rb-title-in-view > .composite.title {
+	display: none;
+}
+
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options {
 	flex: 0 0 28px;
 	align-self: center;

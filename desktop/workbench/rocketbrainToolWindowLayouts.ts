@@ -109,6 +109,8 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-'], true),
 		Files: recorded(fileRows(['Excluded Files', 'Scratches and Consoles', 'File Details', '-', 'File Nesting…', '-',
 			'Customize Tree Views…']), undefined, true),
+		// The header of Database Output has no menu; its Options button ends with Hide and Help.
+		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},
 };
 // Every IntelliJ IDEA bar button has the same menu; in DataGrip the recorded button is a tool window pinned to the main
@@ -134,6 +136,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
 	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse' },
 	Terminal: terminalCommands('workbench.action.terminal.'),
+	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs' },
 };
 // Maximize Tool Window has a Code OSS action for the bottom and right parts only.
 const maximizeCommands: Record<string, string> = {
@@ -257,6 +260,23 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
 	const keyed = !Object.values(stripeMenus).includes(rows);
 	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? toolWindowMenuCommands[label] : undefined });
+}
+// DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
+// itself. While a part shows that tool window, the part hides its own title row and gives the view the height.
+const titleHeights = new WeakMap<object, (() => number) | undefined>();
+export function setTitleInView(layout: unknown, part: string, container: HTMLElement | undefined, inView: boolean): void {
+	const host = layout as { parts?: Map<string, { options?: { titleHeight?: () => number } }>; layout?(): void };
+	const options = host.parts?.get(part)?.options;
+	if (!container || !options || container.classList.contains('rb-title-in-view') === inView) return;
+	container.classList.toggle('rb-title-in-view', inView);
+	if (inView) {
+		titleHeights.set(options, options.titleHeight);
+		options.titleHeight = () => 0;
+	} else {
+		options.titleHeight = titleHeights.get(options);
+		titleHeights.delete(options);
+	}
+	host.layout?.();
 }
 // Put the rows of a filled submenu in the recorded order; see arrangeToolWindowMenu. The record shows the Project view,
 // and rows other views add stay.

@@ -7439,6 +7439,56 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
       'Remove from Sidebar', '-', 'Help']);
 });
 
+test('Database Output draws its header in its view, so the part hides its title row and the view opens the recorded Options menu', async () => {
+  const output = 'workbench.view.extension.rocketbrain-query-panel';
+  const panelOptions = {};
+  let relayouts = 0;
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    layout: { parts: new Map([['workbench.parts.panel', { options: panelOptions }]]), layout() { relayouts++; } } });
+  await flush();
+  const panel = workbench.part('workbench.parts.panel');
+  const content = panel.ownerDocument.createElement('div');
+  content.className = 'content';
+  panel.append(content);
+  assert.equal(panel.classList.contains('rb-title-in-view'), false);
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  assert.equal(workbench.visible.get(1), output);
+  // The results view draws DataGrip's one header row, so the part's own title row takes no height.
+  assert.equal(panel.classList.contains('rb-title-in-view'), true);
+  assert.equal(panelOptions.titleHeight(), 0);
+  assert.ok(relayouts > 0);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 'left', y: 30 }), false);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 }), true);
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const rows = () => popup().children.map(row => row.attributes.get('role') === 'separator' ? '-'
+    : (row.children[0] ?? row).textContent + ((row.children[0] ?? row).disabled ? ' (disabled)' : ''));
+  assert.deepEqual(rows(), ['Close All', 'Group Tabs (disabled)', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)', '-',
+    'Hide', '-', 'Help (disabled)']);
+  // The menu opens under the view's Options button: the view's corner plus the button's point.
+  assert.equal(popup().style.top, '70px');
+  const start = workbench.events.length;
+  popup().children[0].children[0].click();
+  await flush();
+  assert.ok(workbench.events.slice(start).some(event => event[0] === 'command' && event[1] === 'rocketbrain.results.closeAllTabs'));
+  assert.equal(popup(), undefined);
+  // Hide in the menu and the view's Hide button close the tool window, and the part gets its title row back.
+  await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 });
+  popup().children.find(row => (row.children[0] ?? row).textContent === 'Hide').children[0].click();
+  await flush();
+  assert.notEqual(workbench.visible.get(1), output);
+  assert.equal(panel.classList.contains('rb-title-in-view'), false);
+  assert.equal(panelOptions.titleHeight, undefined);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideToolWindow'), false);
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  assert.equal(panel.classList.contains('rb-title-in-view'), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideToolWindow'), true);
+  await flush();
+  assert.notEqual(workbench.visible.get(1), output);
+  assert.equal(panel.classList.contains('rb-title-in-view'), false);
+});
+
 test('empty DataGrip Explorer replaces tree rows with grouped quick actions and restores the live tree', async () => {
   const errors = [];
   const workbench = createWorkbench('datagrip', false, 1, [], {

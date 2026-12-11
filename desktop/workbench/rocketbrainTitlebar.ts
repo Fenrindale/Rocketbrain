@@ -44,8 +44,8 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
-import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
@@ -2241,6 +2241,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.appearanceSettings', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', () => this.hideViewToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resetToolWindowLayout', () => this.resetToolWindowLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveNewLayout', () => this.saveNewLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
@@ -11655,6 +11657,42 @@ class RocketbrainWorkbench {
 		this.updateToolButtons();
 	}
 
+	// The results view draws the Database Output header row (see setTitleInView), and its Options and Hide buttons come here.
+	private viewToolWindow(): { part: ToolWindowPart; target: { id: string; label: string; kind: 'view' | 'container' } } | undefined {
+		for (const part of toolWindowParts) {
+			const target = this.activeToolWindowAt(part);
+			if (target?.id === resultsContainer) return { part, target };
+		}
+		return undefined;
+	}
+
+	// The point is the Options button's lower left corner in the view.
+	private showViewToolWindowOptions(point: unknown): boolean {
+		const { x, y } = (point ?? {}) as { x?: unknown; y?: unknown };
+		const found = this.viewToolWindow();
+		if (!found || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+		const box = this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
+			?.querySelector<HTMLElement>(':scope > .content')?.getBoundingClientRect();
+		if (!box) return false;
+		// Escape goes back to the view, as it goes back to the Options button in the original.
+		const anchor = this.element('button', 'rb-tool-view-options');
+		anchor.focus = () => { void this.views.openViewContainer(resultsContainer, true); };
+		this.showToolWindowContextMenu(anchor, found.target.label, found.target.id, found.target.kind,
+			{ x: box.left + x, y: box.top + y }, undefined, 'options');
+		return true;
+	}
+
+	private hideViewToolWindow(): boolean {
+		const found = this.viewToolWindow();
+		if (!found) return false;
+		if (found.target.kind === 'container') this.views.closeViewContainer(found.target.id);
+		else this.views.closeView(found.target.id);
+		this.rememberLayout('custom');
+		this.captureModeLayout(this.currentMode());
+		this.updateToolButtons();
+		return true;
+	}
+
 	private async resetToolWindowLayout(): Promise<void> {
 		this.restoreStructure = false;
 		const mode = this.currentMode();
@@ -18601,6 +18639,7 @@ class RocketbrainWorkbench {
 					run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e) });
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
+			setTitleInView(this.layout, part, host, target?.id === resultsContainer);
 			const databaseExplorer = target?.id === databaseContainer;
 			host?.classList.toggle('rb-single-database-explorer',
 				this.currentMode() === 'database' && databaseExplorer);
@@ -18852,7 +18891,7 @@ class RocketbrainWorkbench {
 	}
 
 	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
-		kind: 'view' | 'container', point?: { x: number; y: number }, unpin?: () => void): void {
+		kind: 'view' | 'container', point?: { x: number; y: number }, unpin?: () => void, place?: ToolWindowMenuPlace): void {
 		this.closeProjectViewList?.();
 		this.closeToolWindowMenu?.();
 		const document = button.ownerDocument;
@@ -19202,7 +19241,7 @@ class RocketbrainWorkbench {
 		});
 		menu.append(moveRow);
 		const project = kind === 'container' && id === projectContainer && this.currentMode() === 'java';
-		const recorded = toolWindowMenuFor(this.currentMode(), point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options',
+		const recorded = toolWindowMenuFor(this.currentMode(), place ?? (point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options'),
 			label, !!unpin);
 		const toolPart = this.toolPartForContainer(kind === 'container' ? id : this.descriptors.getViewContainerByViewId(id)?.id ?? '');
 		// Project and the recorded tool windows have Resize.

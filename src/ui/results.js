@@ -472,6 +472,17 @@
     // DataGrip keeps the result tabs in the Database Output title row after Output, and ends that row with the output
     // client button (the client's name and its last run time) and Open Client in Editor.
     $('database-output-show-output').after($('tabs'));
+    const outputTab = $('database-output-show-output');
+    outputTab.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      openOutputTabMenu(outputTab, event.clientX, event.clientY);
+    });
+    outputTab.addEventListener('keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openOutputTabMenu(outputTab);
+    });
     $('database-output-show-results').hidden = true;
     document.querySelector('label[for="database-output-client"]').hidden = true;
     $('database-output-client').hidden = true;
@@ -495,6 +506,21 @@
     openClient.setAttribute('aria-label', 'Open Client in Editor');
     // DataGrip puts Open Client in Editor right after the output client button.
     clientButton.after(openClient);
+    // In the Database Output tool window this row is DataGrip's whole header: the title comes first, and Options and Hide
+    // end the row. The workbench hides its own title row for this tool window and opens the Options menu at the button.
+    if (document.body.dataset.toolWindowHeader === 'true') {
+      const header = $('database-output-tabs'), title = document.createElement('span');
+      title.id = 'database-output-title';
+      title.textContent = 'Database Output';
+      header.prepend(title);
+      const options = tool(header, 'database-output-options', 'Options', '⋮', (event, button) => {
+        const rect = button.getBoundingClientRect();
+        vscode.postMessage({ type: 'toolWindowOptions', x: Math.round(rect.left), y: Math.round(rect.bottom) });
+      });
+      options.setAttribute('aria-haspopup', 'menu');
+      tool(header, 'database-output-hide', 'Hide', '—', () => vscode.postMessage({ type: 'hideToolWindow' }))
+        .setAttribute('aria-keyshortcuts', 'Shift+Escape');
+    }
     // DataGrip's Output pane: Tx, Cancel Running Statements and Restore Default Layout above the log,
     // and Soft-Wrap, Scroll to End, Print… and Clear All down its right edge.
     const outputControls = $('database-output-controls'), outputLog = $('database-output-log');
@@ -921,6 +947,18 @@
   }
   function openResultTabList(anchor) {
     openToolbarMenu(anchor, 'Tabs', contentTabs().map(tab => [tab.label, { checked: tab.selected, action: () => tab.show(true) }]));
+  }
+  // Output's tab menu in DataGrip has no Rename, Close Tab or Pin; Close Other Tabs closes the result tabs.
+  function openOutputTabMenu(button, x, y) {
+    const results = visibleHistory(), several = contentTabs().length > 1;
+    openToolbarMenu(button, 'Output tab actions', [
+      ['Close All Tabs', { action: () => closeResultTabs(results) }],
+      ['Close Other Tabs', { enabled: results.length > 0, action: () => closeResultTabs(results) }],
+      '-',
+      ['Select Next Tab', { shortcut: 'Alt+Right', enabled: several, action: () => selectResultTab(1) }],
+      ['Select Previous Tab', { shortcut: 'Alt+Left', enabled: several, action: () => selectResultTab(-1) }],
+      ['Show List of Tabs', { shortcut: 'Alt+Down', enabled: several, action: () => openResultTabList(button) }]
+    ], x === undefined ? undefined : { x, y });
   }
   function openResultTabMenu(record, button, x, y) {
     const others = visibleHistory().filter(item => item.id !== record.id), several = contentTabs().length > 1;
@@ -5890,6 +5928,11 @@
     }
     if (event.data?.type === 'focusDatabaseOutput') {
       showDatabaseOutput(true, true);
+      return;
+    }
+    // Close All in the tool window's Options menu closes the result tabs; pinned tabs and Output stay.
+    if (event.data?.type === 'closeAllResultTabs') {
+      closeResultTabs(visibleHistory());
       return;
     }
     if (event.data?.type === 'focusQueryPlan') {

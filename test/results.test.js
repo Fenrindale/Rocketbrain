@@ -914,6 +914,23 @@ test('actual result Webview renders database values as text and routes history/c
     assert.match(await button.textContent(), /^.+\d+ ms▾$/);
     // The client button comes before Open Client in Editor at the right end of the row, as in DataGrip.
     assert.equal(await button.evaluate(element => element.nextElementSibling.id), 'focus-query-editor');
+    // In the tool window the row is DataGrip's whole Database Output header: the title first, then Output and the result
+    // tabs, and Options and Hide after Open Client in Editor.
+    const header = await page.locator('#database-output-tabs > *').evaluateAll(items => items.map(item => item.id || item.className));
+    assert.deepEqual(header.slice(0, 3), ['database-output-title', 'database-output-show-output', 'tabs']);
+    assert.deepEqual(header.slice(-4), ['database-output-client-button', 'focus-query-editor', 'database-output-options', 'database-output-hide']);
+    assert.equal(await page.locator('#database-output-title').textContent(), 'Database Output');
+    const options = page.getByRole('button', { name: 'Options', exact: true });
+    assert.equal(await options.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(await page.getByRole('button', { name: 'Hide', exact: true }).getAttribute('aria-keyshortcuts'), 'Shift+Escape');
+    const box = await options.boundingBox();
+    await options.click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'toolWindowOptions'));
+    // The workbench opens the Options menu under the button, from the view's coordinates.
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.desktop.toolWindowOptions', x: Math.round(box.x), y: Math.round(box.y + box.height) });
+    await page.getByRole('button', { name: 'Hide', exact: true }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'hideToolWindow'));
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.desktop.hideToolWindow' });
     await button.click();
     const menu = page.getByRole('menu', { name: 'Choose Output Client' });
     const rows = await menu.locator(':scope > *').evaluateAll(rows => rows.map(row => row.getAttribute('role') === 'separator'
@@ -2181,6 +2198,13 @@ test('actual result Webview renders database values as text and routes history/c
       'Pin Tab', '-', 'Select Next Tab | Alt+Right', 'Select Previous Tab | Alt+Left', 'Show List of Tabs | Alt+Down']);
     await page.keyboard.press('Escape');
     assert.equal(await tabMenu.count(), 0);
+    // Output's tab menu has only the close and select rows, as in DataGrip.
+    await page.locator('#database-output-show-output').click({ button: 'right' });
+    const outputTabMenu = page.getByRole('menu', { name: 'Output tab actions' });
+    assert.deepEqual(await menuRows(outputTabMenu), ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab | Alt+Right',
+      'Select Previous Tab | Alt+Left', 'Show List of Tabs | Alt+Down']);
+    await page.keyboard.press('Escape');
+    assert.equal(await outputTabMenu.count(), 0);
     await page.locator('#grid [data-result-cell]').first().click();
     await page.keyboard.press('Alt+ArrowRight');
     assert.equal(await page.getByRole('tab', { name: `Result ${second}`, exact: true }).getAttribute('aria-selected'), 'true');
@@ -3063,6 +3087,13 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.deepEqual(cancelled, ['Second session']);
   host.finish(running, undefined, 'Cancellation requested.', { needsReconnect: true });
   await page.getByRole('status').filter({ hasText: /Cancellation requested/ }).waitFor();
+  // Close All in the Database Output Options menu closes the result tabs; Output stays.
+  assert.equal(await page.locator('#tabs [role="tab"]').count(), 3);
+  assert.equal(await host.closeAllResultTabs(), true);
+  await writes;
+  await page.waitForFunction(() => !document.querySelector('#tabs [role="tab"]'));
+  assert.equal(host.history.length, 0);
+  assert.equal(await page.locator('#database-output-show-output').isVisible(), true);
   assert.deepEqual(errors, []);
 });
 

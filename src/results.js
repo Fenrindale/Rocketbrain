@@ -380,13 +380,13 @@ class ResultsView {
     }
     return true;
   }
-  buildWebview(view, surface = 'output') {
+  buildWebview(view, surface = 'output', toolWindowHeader = false) {
     const v = this.vscode, root = v.Uri.joinPath(this.context.extensionUri, 'dist');
     view.webview.options = { enableScripts: true, localResourceRoots: [root] };
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-export-directory="${attributeText(os.homedir())}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}" data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-export-directory="${attributeText(os.homedir())}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden>
@@ -444,7 +444,8 @@ class ResultsView {
       this.viewReady = false;
     }
     this.panelViewReady = false;
-    this.buildWebview(view);
+    // The Database Output tool window draws its whole header row, as DataGrip does.
+    this.buildWebview(view, 'output', true);
     this.bindWebviewMessages(view);
     view.onDidDispose(() => {
       if (this.panelView === view) { this.panelView = null; this.panelViewReady = false; }
@@ -542,6 +543,17 @@ class ResultsView {
         if (liveOutputSurface() && typeof msg.id === 'string') {
           await this.openQueryPlanDiagram(msg.id);
         }
+        return;
+      }
+      // The header's Options and Hide buttons act on the Database Output tool window in the workbench.
+      if (msg.type === 'toolWindowOptions') {
+        if (view === this.panelView && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
+          await v.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: msg.x, y: msg.y });
+        }
+        return;
+      }
+      if (msg.type === 'hideToolWindow') {
+        if (view === this.panelView) await v.commands.executeCommand('rocketbrain.desktop.hideToolWindow');
         return;
       }
       if (msg.type === 'focusQueryEditor') {
@@ -1140,6 +1152,12 @@ class ResultsView {
     if (!this.panelFocusRequested || !this.panelViewReady || !this.panelView) return;
     this.panelFocusRequested = false;
     await this.panelView.webview.postMessage({ type: 'focusDatabaseOutput' });
+  }
+  // Close All in the Database Output Options menu closes the result tabs of the tool window.
+  async closeAllResultTabs() {
+    if (!this.panelView || !this.panelViewReady) return false;
+    await this.panelView.webview.postMessage({ type: 'closeAllResultTabs' });
+    return true;
   }
   async focusOutputPanel() {
     if (this.windowMode() && this.resultsLocation() !== 'editor' &&

@@ -931,11 +931,11 @@ body[data-result-surface="output"] .output-tool:disabled { opacity: .4; }
 /* 0.184: the result tabs, Output and the output client button share DataGrip's Database Output title row. */
 body[data-result-surface="output"] #database-output-tabs { flex-wrap: nowrap; gap: 2px; padding: 2px 6px; min-height: 32px; }
 body[data-result-surface="output"] #database-output-tabs > #tabs { display: flex; flex: 0 1 auto; min-width: 0; min-height: 0; border-bottom: 0; overflow-x: auto; }
-body[data-result-surface="output"] #database-output-tabs > button:not(#database-output-client-button):not(#focus-query-editor),
+body[data-result-surface="output"] #database-output-tabs > button:not(#database-output-client-button):not(.output-tool),
 body[data-result-surface="output"] #database-output-tabs > #tabs button { padding: 3px 10px; border: 1px solid transparent; border-radius: 4px; background: transparent;
   color: var(--vscode-foreground); }
 /* The selected tab repeats the plain tab rule's ids so its fill and border win, like DataGrip's selected content tab. */
-body[data-result-surface="output"] #database-output-tabs > button:not(#database-output-client-button):not(#focus-query-editor)[aria-pressed="true"],
+body[data-result-surface="output"] #database-output-tabs > button:not(#database-output-client-button):not(.output-tool)[aria-pressed="true"],
 body[data-result-surface="output"][data-result-pane="result"] #database-output-tabs > #tabs button.active { background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, .2));
   border-color: var(--vscode-focusBorder); border-bottom-width: 1px; }
 body[data-result-surface="output"]:not([data-result-pane="result"]) #tabs button.active { border-bottom: 1px solid transparent; background: transparent; }
@@ -945,6 +945,13 @@ body[data-result-surface="output"] #database-output-show-plan:disabled { display
 #database-output-client-button > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #database-output-client-button:hover:not(:disabled), #database-output-client-button[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground); }
 .output-client-time { color: var(--vscode-descriptionForeground); }
+
+/* 0.193: in the Database Output tool window the row starts with the title, like DataGrip's header, and ends with
+   Options and Hide. */
+body[data-tool-window-header="true"] #database-output-title { flex: 0 0 auto; padding: 0 14px 0 4px; font-size: 13px; font-weight: 600;
+  white-space: nowrap; }
+/* The other tool window headers are 35px high. */
+body[data-tool-window-header="true"] #database-output-tabs { min-height: 35px; padding-inline-end: 4px; }
 
 /* 0.185: groups a result cannot use leave the toolbar, and query results get DataGrip's floating paging bar. */
 #output-toolbar .output-toolbar-group[hidden] { display: none !important; }
