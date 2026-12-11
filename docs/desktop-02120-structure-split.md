@@ -48,7 +48,7 @@ IntelliJ IDEA 모드는 Structure를 오른쪽 보조 막대에 혼자 열었다
 - 위 도구 창(Project, Files)이 닫혀 있을 때 Structure는 그 도구 창과 함께 열린다. 원본은 Structure 혼자 그 쪽을 다 쓴다.
 - 나뉜 동안 Project와 Files 단추 줄이 머리글 아래 줄에 있다.
 - DataGrip 모드 Structure 메뉴는 원본을 기록하지 않아 Rocketbrain 기본 메뉴다.
-- Structure 칸 머리글 제목이 Code OSS 보기 이름 `Outline`으로 보인다. 원본은 `Structure`다(설치본에서 확인).
+- Structure 칸 머리글 제목이 Code OSS 보기 이름 `Outline`으로 보인다. 원본은 `Structure`다(설치본에서 확인). 0.213.0에서 고쳤다([desktop-02130-split-top-hide.md](desktop-02130-split-top-hide.md)).
 - 명령 팔레트에서 Code OSS의 Outline 보기 열기 명령(`outline.focus`)을 고르면 Structure가 나뉘지 않고 Explorer 묶음에 열린다.
 - 원본에서 Structure가 활성일 때 Alt+7은 Structure를 숨긴다. Rocketbrain Alt+7은 늘 연다.
 

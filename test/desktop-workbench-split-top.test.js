@@ -1,0 +1,127 @@
+'use strict';
+
+// IntelliJ IDEA and DataGrip 2026.3 show a tool window and the one split below it independently. Hiding the upper one
+// (Project, Database Explorer, Files) leaves the lower one (Bookmarks, Structure) on that side alone at full height; showing
+// the upper one again splits the side in two again. Bookmarks and Structure share IntelliJ IDEA's Left Bottom slot, so one
+// replaces the other.
+
+const assert = require('node:assert/strict');
+const { setImmediate: flush } = require('node:timers/promises');
+const test = require('node:test');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+const bookmarks = 'rocketbrain.bookmarks.view';
+const project = 'workbench.view.extension.rocketbrain';
+const files = 'workbench.view.extension.rocketbrain-database-files';
+const settle = async () => { for (let index = 0; index < 4; index++) await flush(); };
+const pressed = (workbench, label) => workbench.button(label).attributes.get('aria-pressed');
+const lastMove = (workbench, id) => workbench.moveCalls.filter(call => call[1] === id).at(-1);
+
+async function java() {
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Bookmarks', 'Structure'] });
+  await settle();
+  if (workbench.visible.get(0) !== project) await workbench.commands.executeCommand(project);
+  return workbench;
+}
+
+test('hiding Project leaves Bookmarks alone on the left, and Project splits it again', async () => {
+  const workbench = await java();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await settle();
+  assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, project, 'rocketbrain-left-bottom']);
+  const before = workbench.events.length;
+  workbench.button('Project').listeners.get('click')();
+  await settle();
+  assert.ok(!workbench.events.slice(before).some(event => event[0] === 'hidden' && event[1] === true),
+    'the left side stays open');
+  assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, bookmarks, 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), bookmarks);
+  assert.equal(pressed(workbench, 'Project'), 'false');
+  workbench.button('Project').listeners.get('click')();
+  await settle();
+  assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, project, 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), project);
+  assert.equal(pressed(workbench, 'Project'), 'true');
+});
+
+test('Shift+Escape in Project leaves Structure alone on the left until Structure itself hides', async () => {
+  const workbench = await java();
+  workbench.button('Structure').listeners.get('click')();
+  await settle();
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view-container', 'outline', project, 'rocketbrain-left-bottom']);
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
+  await settle();
+  // Code OSS makes Structure a container of its own on the left.
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view', 'outline', 0]);
+  assert.equal(workbench.visible.get(0), 'outline');
+  assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === project));
+  assert.deepEqual([pressed(workbench, 'Project'), pressed(workbench, 'Structure')], ['false', 'true']);
+  workbench.button('Structure').listeners.get('click')();
+  await settle();
+  assert.deepEqual(workbench.events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
+  // With Project still hidden, Structure opens alone again.
+  const moves = workbench.moveCalls.length;
+  workbench.button('Structure').listeners.get('click')();
+  await settle();
+  assert.equal(workbench.moveCalls.length, moves);
+  assert.equal(workbench.visible.get(0), 'outline');
+  assert.equal(pressed(workbench, 'Project'), 'false');
+});
+
+test('Structure replaces Bookmarks below Project, as both are Left Bottom tool windows', async () => {
+  const workbench = await java();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await settle();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === bookmarks));
+  assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, bookmarks, 'rocketbrain-left-bottom']);
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view-container', 'outline', project, 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), project);
+});
+
+test('hiding DataGrip Files leaves Structure alone on the right, and Files splits it again', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], { auxiliaryPaneTitles: ['Files', 'Structure'] });
+  await settle();
+  assert.equal(workbench.visible.get(2), files);
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view-container', 'outline', files, 'rocketbrain-left-bottom']);
+  workbench.button('Files').listeners.get('click')();
+  await settle();
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view', 'outline', 2]);
+  assert.equal(workbench.visible.get(2), 'outline');
+  assert.deepEqual([pressed(workbench, 'Files'), pressed(workbench, 'Structure')], ['false', 'true']);
+  workbench.button('Files').listeners.get('click')();
+  await settle();
+  assert.deepEqual(lastMove(workbench, 'outline'), ['view-container', 'outline', files, 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(2), files);
+  assert.deepEqual([pressed(workbench, 'Files'), pressed(workbench, 'Structure')], ['true', 'true']);
+});
+
+test('the Hide row of Project keeps Bookmarks open alone', async () => {
+  const workbench = await java();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await settle();
+  workbench.button('Project').listeners.get('contextmenu')({ clientX: 20, clientY: 70, preventDefault() {}, stopPropagation() {} });
+  const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const row = menu.children.find(item => (item.children[0] ?? item).textContent === 'Hide');
+  (row.children[0] ?? row).click();
+  await settle();
+  assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === project));
+  assert.equal(workbench.visible.get(0), bookmarks);
+});
+
+test('Alt+1 splits Bookmarks below Project again', async () => {
+  const workbench = await java();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await settle();
+  workbench.button('Project').listeners.get('click')();
+  await settle();
+  assert.equal(workbench.visible.get(0), bookmarks);
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  await settle();
+  assert.deepEqual(lastMove(workbench, bookmarks), ['view-container', bookmarks, project, 'rocketbrain-left-bottom']);
+  assert.equal(workbench.visible.get(0), project);
+});

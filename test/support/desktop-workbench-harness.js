@@ -738,7 +738,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         const previous = kinds.get(id);
         if (visible.get(previous) === id) visible.delete(previous);
         kinds.set(id, location);
-        if (id === 'outline') viewContainers.set(id, location === 2 ? 'outline' : 'workbench.view.explorer');
+        if (id === 'outline') viewContainers.set(id, 'outline');
       },
       moveViewsToContainer(descriptors, container, _visibility, reason) {
         for (const { id } of descriptors) {

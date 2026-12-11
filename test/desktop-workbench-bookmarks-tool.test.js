@@ -96,7 +96,8 @@ test('Alt+2 opens Bookmarks the way its tool window button does', async () => {
 // Structure splits below Project in IntelliJ IDEA (Left Bottom) and below Files in DataGrip (Right Bottom).
 test('DataGrip Structure opens below Files on the right with its own header', async () => {
   const files = 'workbench.view.extension.rocketbrain-database-files';
-  const workbench = createWorkbench('datagrip', false, 1, [], { auxiliaryPaneTitles: ['Files', 'Structure'] });
+  // Code OSS titles the pane Outline; the header shows Structure, as the originals do.
+  const workbench = createWorkbench('datagrip', false, 1, [], { auxiliaryPaneTitles: ['Files', 'Outline'] });
   await flush();
   assert.equal(workbench.visible.get(2), files, 'DataGrip opens Files on the right');
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');

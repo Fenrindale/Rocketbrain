@@ -11699,8 +11699,9 @@ class RocketbrainWorkbench {
 		if (!part) return;
 		const focused = this.views.getFocusedView()?.id;
 		const target = focused && this.leftBottomSplit(focused) ? { id: focused, kind: 'view' as const } : this.activeToolWindowAt(part);
-		if (target?.kind === 'container') this.views.closeViewContainer(target.id);
-		else if (target?.kind === 'view') this.closeToolView(target.id);
+		if (target?.kind === 'container') {
+			if (!this.hideSplitTop(target.id)) this.views.closeViewContainer(target.id);
+		} else if (target?.kind === 'view') this.closeToolView(target.id);
 		else this.layout.setPartHidden(true, part);
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
@@ -12238,7 +12239,7 @@ class RocketbrainWorkbench {
 		// version docked alone on the right goes back to the Explorer it came from.
 		const currentOutline = this.descriptors.getViewDescriptorById('outline');
 		const outlineHome = this.descriptors.getViewContainerByViewId('outline')?.id;
-		if (currentOutline && outlineLocation === ViewContainerLocation.AuxiliaryBar && outlineHome !== filesContainer) {
+		if (currentOutline && !database && outlineLocation === ViewContainerLocation.AuxiliaryBar && outlineHome !== filesContainer) {
 			const nativeExplorer = this.descriptors.getDefaultContainerById('outline');
 			if (nativeExplorer && outlineHome !== nativeExplorer.id) {
 				this.descriptors.moveViewsToContainer([currentOutline], nativeExplorer, undefined, 'rocketbrain-workbench');
@@ -13387,8 +13388,22 @@ class RocketbrainWorkbench {
 	// own to open alone in, so it opens together with the tool window above it.
 	private async openLeftBottomView(id: string): Promise<void> {
 		const descriptor = this.descriptors.getViewDescriptorById(id);
-		const top = this.splitTopContainer(id) ?? (id === 'outline' ? splitViewTops[id][this.currentMode()] : undefined);
-		const target = top ? this.descriptors.getViewContainerById(top) : this.descriptors.getDefaultContainerById(id);
+		const current = this.descriptors.getViewContainerByViewId(id)?.id;
+		const home = splitViewTops[id][this.currentMode()];
+		const homeContainer = this.descriptors.getViewContainerById(home);
+		const currentContainer = current ? this.descriptors.getViewContainerById(current) : null;
+		// Structure left alone on its side when the tool window above it hid (hideSplitTop) opens there again.
+		const alone = id === 'outline' && !!current && !!currentContainer && !!homeContainer && current !== home &&
+			current !== this.descriptors.getDefaultContainerById(id)?.id && !Object.values(splitViewTops[id]).includes(current) &&
+			this.descriptors.getViewContainerLocation(currentContainer) === this.descriptors.getViewContainerLocation(homeContainer);
+		const top = this.splitTopContainer(id) ?? (id === 'outline' && !alone ? home : undefined);
+		// One slot holds one tool window: Structure and Bookmarks replace each other below Project.
+		if (top) {
+			for (const other of Object.keys(splitViewTops)) {
+				if (other !== id && this.descriptors.getViewContainerByViewId(other)?.id === top) this.closeToolView(other);
+			}
+		}
+		const target = top ? this.descriptors.getViewContainerById(top) : alone ? currentContainer : this.descriptors.getDefaultContainerById(id);
 		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id;
 		if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
 		// The outline view may not open directly before its contribution is ready; its focus command waits for it.
@@ -13401,6 +13416,41 @@ class RocketbrainWorkbench {
 		if (!pane || !panes?.getPaneSize || !panes.resizePane) return;
 		const total = panes.panes!.reduce((sum, candidate) => sum + panes.getPaneSize!(candidate), 0);
 		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
+	}
+
+	// IntelliJ IDEA and DataGrip hide only the upper tool window; the one split below it then takes the whole side, alone.
+	// Bookmarks goes to its own container. Structure has none of its own on that side, so Code OSS makes one for it there.
+	private hideSplitTop(id: string): boolean {
+		const top = this.descriptors.getViewContainerById(id);
+		const location = top ? this.descriptors.getViewContainerLocation(top) : null;
+		const below = Object.keys(splitViewTops).filter(view =>
+			this.descriptors.getViewContainerByViewId(view)?.id === id && this.views.isViewVisible(view));
+		if (!top || location === null || !below.length) return false;
+		void (async () => {
+			for (const view of below) {
+				const descriptor = this.descriptors.getViewDescriptorById(view);
+				if (!descriptor) continue;
+				const own = this.descriptors.getDefaultContainerById(view);
+				if (view !== 'outline' && own && this.descriptors.getViewContainerLocation(own) === location) {
+					this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-left-bottom');
+				} else {
+					this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-left-bottom');
+				}
+				if (view === 'outline') await this.commands.executeCommand('outline.focus');
+				else await this.views.openView(view, true);
+			}
+			this.rememberLayout('custom');
+			this.captureModeLayout(this.currentMode());
+			this.updateToolButtons();
+		})().catch(error => this.notifications.error(error));
+		return true;
+	}
+
+	// The split tool windows open alone on the side of the tool window that is about to open; they join it as its lower half.
+	private splitViewsToRejoin(id: string): string[] {
+		const mode = this.currentMode();
+		return Object.keys(splitViewTops).filter(view => splitViewTops[view][mode] === id &&
+			this.descriptors.getViewContainerByViewId(view)?.id !== id && this.views.isViewVisible(view));
 	}
 
 	// Hiding a split view gives it back to its own container, so Project or Database Explorer fills the left side again.
@@ -13417,8 +13467,10 @@ class RocketbrainWorkbench {
 		this.setProjectRemovedFromSidebar(false);
 		if (this.isProjectDetachedMode()) await this.openProjectDetachedHost();
 		else {
+			const rejoin = this.splitViewsToRejoin(projectContainer);
 			await this.views.openView('rocketbrain.project', true);
 			this.projectTreeView()?.setVisibility(true);
+			for (const view of rejoin) await this.openLeftBottomView(view);
 		}
 	}
 	private restoreToolTreeVisibility(id: string): void {
@@ -18931,6 +18983,9 @@ class RocketbrainWorkbench {
 	}
 
 	private updateToolWindowHeaders(): void {
+		const renameOutline = (title: HTMLElement | null | undefined) => {
+			if (title?.textContent?.trim() === 'Outline') title.textContent = 'Structure';
+		};
 		this.installToolWindowHeaders();
 		const window = this.root.ownerDocument.defaultView!;
 		for (const [part, button] of this.toolWindowHeaderButtons) {
@@ -18947,7 +19002,10 @@ class RocketbrainWorkbench {
 			const databaseExplorer = target?.id === databaseContainer;
 			host?.classList.toggle('rb-single-database-explorer',
 				this.currentMode() === 'database' && databaseExplorer);
+			// Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure.
+			if (target?.id === 'outline') renameOutline(host?.querySelector<HTMLElement>(':scope > .composite.title .title-label h2'));
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
+				renameOutline(header.querySelector<HTMLElement>('.title'));
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
 				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
@@ -18957,7 +19015,7 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java' ||
 					name === 'Files' && this.currentMode() === 'database');
 				if (name === 'Bookmarks') this.installLeftBottomHeader(header, 'rocketbrain.bookmarks.view', name);
-				if (name === 'Structure' || name === 'Outline') this.installLeftBottomHeader(header, 'outline', 'Structure');
+				if (name === 'Structure') this.installLeftBottomHeader(header, 'outline', 'Structure');
 			}
 			button.hidden = !target;
 			if (target) {
@@ -19587,8 +19645,9 @@ class RocketbrainWorkbench {
 				void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 				return;
 			}
-			if (kind === 'container') this.views.closeViewContainer(id);
-			else this.closeToolView(id);
+			if (kind === 'container') {
+				if (!this.hideSplitTop(id)) this.views.closeViewContainer(id);
+			} else this.closeToolView(id);
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
@@ -19800,6 +19859,7 @@ class RocketbrainWorkbench {
 			if (part() === Parts.PANEL_PART && this.layoutPreferences.get(this.currentMode()) !== 'custom') {
 				this.dockPanelAtBottom();
 			}
+			const rejoin = container ? this.splitViewsToRejoin(id) : [];
 			if (id === filesContainer && this.currentMode() === 'database') {
 				await openDatabaseFiles(this.views);
 			} else if (splitViewTops[id]) {
@@ -19807,6 +19867,7 @@ class RocketbrainWorkbench {
 			} else {
 				await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
 			}
+			for (const view of rejoin) await this.openLeftBottomView(view);
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
@@ -19829,7 +19890,7 @@ class RocketbrainWorkbench {
 						return;
 					}
 					if (this.leftBottomSplit(id)) this.closeToolView(id);
-					else this.layout.setPartHidden(true, part());
+					else if (!container || !this.hideSplitTop(id)) this.layout.setPartHidden(true, part());
 					this.rememberLayout('custom');
 					this.captureModeLayout(this.currentMode());
 					this.updateToolButtons();
