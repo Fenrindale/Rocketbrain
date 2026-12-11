@@ -1501,13 +1501,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
-        // DataGrip's page buttons run the statement again on the same console and read another page.
-        ...(session && !executionValues && db.consoleQueryLimits && { fetchPage: (skipRows, maxRows) => {
-          const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
-          if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
-          return withSession(binding.id, (sessionId, database) => database.query(executionSql,
-            { sessionId, ...database.consoleQueryLimits, maxRows, skipRows }));
-        } }),
+        // DataGrip's page buttons run the statement again on the same console and read another page;
+        // Count Rows runs its COUNT statement there.
+        ...(session && !executionValues && db.consoleQueryLimits && (() => {
+          const sameConsole = () => {
+            const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
+            if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
+          };
+          const countSql = require('./db/count-rows-sql').countRowsSql(executionSql);
+          return {
+            fetchPage: (skipRows, maxRows) => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
+              database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows })); },
+            ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
+              database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1 })); } } })
+          };
+        })()),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),

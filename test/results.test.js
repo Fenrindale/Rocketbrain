@@ -2280,10 +2280,13 @@ test('actual result Webview renders database values as text and routes history/c
       rowCount: Math.min(maxRows, Math.max(0, all.length - skipRows)), truncated: skipRows + maxRows < all.length,
       totalRowCount: all.length, durationMs: 4, executionMs: 1, fetchingMs: 3, startRow: skipRows + 1,
       state: { connected: true, connectionId: 7 } });
+    const counts = [];
     const served = host.begin('SELECT n FROM twelve_hundred_served', 'Paging', { fetchPage: async (skipRows, maxRows) => {
       reads.push([skipRows, maxRows]); return pageOf(skipRows, maxRows);
-    } });
-    host.finish(served, { ...pageOf(0, 500), startRow: undefined });
+    }, countRows: { sql: 'SELECT COUNT(*) FROM twelve_hundred_served', run: async () => {
+      counts.push(1); return { columns: ['COUNT(*)'], rows: [[1200]], rowCount: 1, durationMs: 3, state: { connected: true, connectionId: 7 } };
+    } } });
+    host.finish(served, { ...pageOf(0, 500), startRow: undefined, totalRowCount: undefined });
     await lastPost;
     await page.getByRole('tab', { name: `Result ${served}`, exact: true }).click();
     await size.click();
@@ -2291,6 +2294,14 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await size.textContent(), '1-500 ▾');
     assert.equal(await total.textContent(), 'of 501+');
     assert.equal(await page.locator('#page-next').isDisabled(), false);
+    // The count is unknown until Count Rows runs DataGrip's COUNT statement on the server; then Last Page knows where to go.
+    assert.equal(await page.locator('#query-page-last').isDisabled(), true);
+    assert.equal(await total.isDisabled(), false);
+    await total.click();
+    await page.waitForFunction(() => document.querySelector('#query-row-total')?.textContent === 'of 1,200');
+    assert.equal(counts.length, 1);
+    assert.deepEqual([host.databaseOutput.snapshot().at(-1).sql, host.databaseOutput.snapshot().at(-1).message],
+      ['SELECT COUNT(*) FROM twelve_hundred_served', 'completed in 3 ms']);
     assert.equal(await page.locator('#query-page-last').isDisabled(), false);
     const firstRow = () => page.locator('#grid tbody tr:visible').first().locator('td.row-number').innerText();
     await page.locator('#page-next').click();
@@ -2298,7 +2309,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(reads, [[500, 500]]);
     assert.equal(await firstRow(), '501');
     assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td').nth(1).innerText(), '501');
-    assert.equal(await total.textContent(), 'of 1,001+');
+    assert.equal(await total.textContent(), 'of 1,200');
     assert.equal(await page.locator('#query-page-first').isDisabled(), false);
     assert.equal(host.databaseOutput.snapshot().at(-1).message, '500 rows retrieved starting from 501 in 4 ms (execution: 1 ms, fetching: 3 ms)');
     assert.equal(host.databaseOutput.snapshot().at(-1).sql, 'SELECT n FROM twelve_hundred_served');

@@ -2287,10 +2287,13 @@
     for (const id of ['page-previous', 'page-next']) $(id).tabIndex = -1;
     $('page-previous').setAttribute('aria-label', 'Previous Page');
     $('page-next').setAttribute('aria-label', 'Next Page');
-    // DataGrip's Count Rows turns "of 501+" into the whole count. The client read every row past the page, so it knows it.
+    // DataGrip's Count Rows turns "of 501+" into the whole count with a COUNT statement on the server. Without one,
+    // the client may know the count from the rows it read past the page.
     outputPaging.total.onclick = () => {
       const record = current(), state = record && queryPages.get(record.id);
-      if (!state || !Number.isSafeInteger(record.result?.totalRowCount)) return;
+      if (!state || record.paging) return;
+      if (record.canCountRows) { vscode.postMessage({ type: 'countResultRows', id: record.id }); return; }
+      if (!Number.isSafeInteger(record.result?.totalRowCount)) return;
       state.counted = true;
       render();
     };
@@ -2349,7 +2352,9 @@
     const loaded = rows.filter(row => localFilterVisible(record, row)), result = record.result;
     const offset = Number.isSafeInteger(result.startRow) && result.startRow > 1 ? result.startRow - 1 : 0;
     const more = result.truncated === true, windowEnd = offset + loaded.length;
-    const known = more ? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
+    // A server Count Rows gives the whole count; otherwise the client may know it from the rows it read past the page.
+    const counted = Number.isSafeInteger(record.countedRows) ? record.countedRows : undefined;
+    const known = more ? counted ?? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
     const canFetch = record.canFetchPages === true && !record.paging;
     const all = !(state.pageSize > 0), size = all ? Math.max(1, loaded.length) : state.pageSize;
     const lastPage = all ? 0 : canFetch ? (known === undefined ? undefined : Math.max(0, Math.ceil(known / size) - 1))
@@ -2358,7 +2363,7 @@
       (!canFetch || Math.min((page + 1) * size, known ?? Infinity) <= windowEnd);
     const reachable = page => page >= 0 && (lastPage === undefined || page <= lastPage) &&
       (page === 0 || page * size < (known ?? Infinity)) && (local(page) || canFetch);
-    return { loaded, offset, more, windowEnd, known, all, size, lastPage, local, reachable };
+    return { loaded, offset, more, windowEnd, known, counted, all, size, lastPage, local, reachable };
   }
   function goOutputPage(page) {
     const record = current(), state = record && queryPages.get(record.id);
@@ -2387,11 +2392,11 @@
     $('continuous-scroll-choice').hidden = true;
     outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
       : `${loaded.length.toLocaleString('en-US')} ${loaded.length === 1 ? 'row' : 'rows'}`) + ' ▾';
-    outputPaging.total.textContent = paged ? 'of ' + (more ? (state.counted && known !== undefined ? known.toLocaleString('en-US')
+    outputPaging.total.textContent = paged ? 'of ' + (more ? ((state.counted || view.counted !== undefined) && known !== undefined ? known.toLocaleString('en-US')
       : `${(offset + result.rowCount + 1).toLocaleString('en-US')}+`) : windowEnd.toLocaleString('en-US')) : '';
     // A result whose connection closed past the page has no count; a complete capture already shows all of it.
-    outputPaging.total.disabled = !more || known === undefined || record.paging === true;
-    outputPaging.total.title = more && known === undefined ? 'Count Rows is not available for this result' : 'Count Rows';
+    outputPaging.total.disabled = !more || record.paging === true || known === undefined && record.canCountRows !== true;
+    outputPaging.total.title = more && known === undefined && record.canCountRows !== true ? 'Count Rows is not available for this result' : 'Count Rows';
     outputPaging.size.disabled = record.paging === true;
     outputPaging.first.disabled = state.page === 0 || !view.reachable(0);
     $('page-previous').disabled = !view.reachable(state.page - 1);

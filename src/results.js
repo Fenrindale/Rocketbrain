@@ -553,6 +553,11 @@ class ResultsView {
         if (!isTable && liveSurface()) await v.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
         return;
       }
+      if (msg.type === 'countResultRows') {
+        const record = activeRecord();
+        if (!isTable && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id) await this.countResultRows(record);
+        return;
+      }
       if (msg.type === 'fetchResultPage') {
         const record = activeRecord();
         if (!isTable && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id) {
@@ -1224,7 +1229,7 @@ class ResultsView {
   // writing it to Output as "500 rows retrieved starting from 501 in 343 ms (execution: 23 ms, fetching: 320 ms)".
   async fetchResultPage(record, skipRows, maxRows) {
     const pager = this.pageFetchers.get(record);
-    if (!pager || record.closing || record.state !== 'done' || record.paging || record.editBusy || record.hasDraft || record.review ||
+    if (!pager?.fetch || record.closing || record.state !== 'done' || record.paging || record.editBusy || record.hasDraft || record.review ||
         !record.result?.columns?.length || !Number.isSafeInteger(skipRows) || skipRows < 0 ||
         !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000) {
       throw Error('This result cannot read another page. Run the statement again.');
@@ -1247,6 +1252,30 @@ class ResultsView {
         integer: integerColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
     }
+    this.send();
+    if (error) throw error;
+  }
+  // DataGrip's Count Rows runs a COUNT statement on the server and writes it to Output as "completed in 3 ms".
+  async countResultRows(record) {
+    const pager = this.pageFetchers.get(record);
+    if (!pager?.count || record.closing || record.state !== 'done' || record.paging || !record.result?.columns?.length) {
+      throw Error('Count Rows is not available for this result.');
+    }
+    const entryId = `${record.id}:count:${crypto.randomUUID()}`;
+    record.paging = true;
+    this.databaseOutput.begin({ ...record, id: entryId, sql: pager.count.sql, clientUri: pager.clientUri, outputSchema: pager.outputSchema });
+    this.sendDatabaseOutput();
+    this.send();
+    let result, error;
+    try { result = await pager.count.run(); }
+    catch (caught) { error = caught; }
+    finally { record.paging = false; }
+    const count = Number(result?.rows?.[0]?.[0]);
+    if (!error && !(Number.isSafeInteger(count) && count >= 0)) error = Error('The server did not return a row count.');
+    this.databaseOutput.finish(entryId, error ? undefined : { durationMs: result.durationMs },
+      error && (error.message || String(error)), result?.state ?? error?.state);
+    this.sendDatabaseOutput();
+    if (!error && !record.closing && this.history.includes(record)) record.countedRows = count;
     this.send();
     if (error) throw error;
   }
@@ -1583,7 +1612,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1630,7 +1659,9 @@ class ResultsView {
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
     if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
-    if (fetchPage && surface !== 'table') this.pageFetchers.set(record, { fetch: fetchPage, outputSchema, clientUri: queryEditor?.uri });
+    if ((fetchPage || countRows) && surface !== 'table') {
+      this.pageFetchers.set(record, { fetch: fetchPage, count: countRows, outputSchema, clientUri: queryEditor?.uri });
+    }
     if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
@@ -1859,11 +1890,12 @@ class ResultsView {
     const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
     const canOpenTableDdl = record.surface === 'table' && Boolean(this.openObjectDefinition &&
       this.objectCatalogs.has(record) && record.result?.edit?.table);
-    const canFetchPages = record.surface !== 'table' && record.state === 'done' && this.pageFetchers.has(record) &&
-      Boolean(record.result?.columns?.length) && this.vscode.workspace?.isTrusted === true;
-    if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl || canFetchPages) record = { ...record, ...(spatial && { result }),
+    const pager = record.surface !== 'table' && record.state === 'done' && Boolean(record.result?.columns?.length) &&
+      this.vscode.workspace?.isTrusted === true ? this.pageFetchers.get(record) : undefined;
+    const canFetchPages = Boolean(pager?.fetch), canCountRows = Boolean(pager?.count);
+    if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl || canFetchPages || canCountRows) record = { ...record, ...(spatial && { result }),
       ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }),
-      ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages }) };
+      ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages }), ...(canCountRows && { canCountRows }) };
     const key = this.layoutKey(record);
     return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
       ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
