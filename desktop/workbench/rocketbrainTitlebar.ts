@@ -965,6 +965,11 @@ const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 	}).dispose();
 };
 
+// IntelliJ draws its confirmation dialogs inside the IDE window, so confirmations use Code OSS's
+// in-window dialog rather than an operating system message box. A user setting still wins.
+Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string, unknown> }[]): void }>('base.contributions.configuration')
+	.registerDefaultConfigurations([{ overrides: { 'window.dialogStyle': 'custom' } }]);
+
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
 // restore disabled native command, view, marketplace or MCP access.

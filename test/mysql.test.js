@@ -672,12 +672,27 @@ test('cancel before a queued statement starts prevents network access rather tha
     assert.equal(server.connections.length, 1);
   });
 });
-test('bounded streaming truncation explicitly loses manual transaction and requires reconnect', async () => {
-  const server = fakeServer([{ rows: [[1], [2], [3]] }]);
+test('rows past the page are dropped while the console connection and its transaction stay open', async () => {
+  const server = fakeServer([{ resolve: sql => sql === 'SELECT 4' ? { rows: [[4]] } : { rows: [[1], [2], [3]] } }]);
   await withService(server, async service => {
     await service.setReadOnly(false); await service.begin();
     const result = await service.query('SELECT x FROM t', { maxRows: 2 });
-    assert.deepEqual(result.rows, [[1], [2]]); assert.equal(result.truncated, true);
+    assert.deepEqual(result.rows, [[1], [2]]); assert.equal(result.truncated, true); assert.equal(result.rowCount, 2);
+    assert.equal(result.totalRowCount, 3, 'the dropped rows still count');
+    assert.equal(result.state.needsReconnect, false); assert.equal(result.state.outcomeUnknown, false);
+    assert.equal(result.state.inTransaction, true);
+    assert.equal(server.connections[0].destroyed, false);
+    assert.deepEqual((await service.query('SELECT 4')).rows, [[4]]);
+    assert.equal(server.connections.length, 1, 'the next statement reuses the same connection');
+  });
+});
+test('a result far past the page still closes the console connection and requires reconnect', async () => {
+  const server = fakeServer([{ rows: Array.from({ length: 100003 }, (_, index) => [index]) }]);
+  await withService(server, async service => {
+    await service.setReadOnly(false); await service.begin();
+    const result = await service.query('SELECT x FROM t', { maxRows: 2 });
+    assert.deepEqual(result.rows, [[0], [1]]); assert.equal(result.truncated, true);
+    assert.equal(result.totalRowCount, undefined, 'a closed result has no count');
     assert.equal(result.state.needsReconnect, true); assert.equal(result.state.outcomeUnknown, true);
     await assert.rejects(service.commit(), { code: 'ROCKETBRAIN_RECONNECT_REQUIRED' });
     assert.equal(server.connections[0].destroyed, true);

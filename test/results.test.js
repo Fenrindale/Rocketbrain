@@ -943,6 +943,11 @@ test('actual result Webview renders database values as text and routes history/c
       .filter(button => button.getClientRects().length).map(button => button.getAttribute('aria-label') + (button.disabled ? ' (disabled)' : '')));
     assert.deepEqual(await names('#database-output-controls'), ['Tx: Auto (disabled)', 'Cancel Running Statements (disabled)', 'Restore Default Layout']);
     assert.deepEqual(await names('#database-output-side'), ['Soft-Wrap', 'Scroll to End', 'Print… (disabled)', 'Clear All']);
+    // The selected title row tab is filled and outlined, as DataGrip's selected content tab; the others are plain.
+    const tabLook = selector => page.locator(selector).evaluate(element => { const style = getComputedStyle(element);
+      return [style.backgroundColor !== 'rgba(0, 0, 0, 0)', style.borderTopColor !== 'rgba(0, 0, 0, 0)']; });
+    assert.deepEqual(await tabLook('#database-output-show-output'), [true, true], 'Output is marked while its pane shows');
+    assert.deepEqual(await tabLook('#tabs button.active'), [false, false], 'the result tab is plain while Output shows');
     const controls = await page.locator('#database-output-controls').boundingBox(), side = await page.locator('#database-output-side').boundingBox();
     const logBox = await log.boundingBox();
     assert.ok(controls.y + controls.height <= logBox.y + 1, 'the Tx row sits above the log');
@@ -958,8 +963,11 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Clear All', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('#database-output-log li'));
     assert.equal(await page.getByRole('button', { name: 'Clear All', exact: true }).isDisabled(), true);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'database-output', 'focus stays in the Output pane');
     await page.locator('#tabs [role="tab"].active').click();
     await page.locator('#grid').waitFor();
+    assert.deepEqual(await tabLook('#tabs button.active'), [true, true], 'the shown result tab is marked');
+    assert.deepEqual(await tabLook('#database-output-show-output'), [false, false]);
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
   });
 
@@ -2260,6 +2268,15 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#page-next').isVisible(), false);
     assert.equal(await total.isVisible(), false);
     assert.equal(await page.locator('#query-paging-more').isVisible(), true);
+    // When the client read the rows past the page, Count Rows shows the whole count, as DataGrip's `of 501+` → `of 1,200`.
+    const counted = host.begin('SELECT n FROM twelve_hundred', 'Paging');
+    host.finish(counted, { columns: ['n'], rows, rowCount: rows.length, truncated: true, totalRowCount: 1200, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${counted}`, exact: true }).click();
+    assert.equal(await total.textContent(), 'of 501+');
+    assert.equal(await total.isDisabled(), false);
+    await total.click();
+    assert.equal(await total.textContent(), 'of 1,200');
   });
 
   await t.test('naming and pinning a tab stays visible while a captured statement opens by exact index', async () => {

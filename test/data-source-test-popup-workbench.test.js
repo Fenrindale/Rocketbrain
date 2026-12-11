@@ -223,7 +223,7 @@ test('headless Chromium places the rendered failure balloon above Test Connectio
     const noop = () => {};
     window.stub = new Proxy(noop, { get: () => noop });
     window.services = {
-      Registry: { as: () => ({ getQuickAccessProvider: noop, getQuickAccessProviders: () => [] }) },
+      Registry: { as: () => ({ getQuickAccessProvider: noop, getQuickAccessProviders: () => [], registerDefaultConfigurations: noop }) },
       registerWorkbenchContribution2(_id, Type) { window.Contribution = Type; },
       DisposableStore: class {
         constructor() { this.items = []; }

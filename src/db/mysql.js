@@ -36,6 +36,9 @@ const { sessionLifecycle, initializationStatements } = require('./session-lifecy
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
 const MAX_RESULT_BYTES = 4 * 1024 * 1024;
+// Rows past the page are read and dropped so the console connection and its transaction stay open, as in DataGrip.
+// A result far larger than a page still closes the connection rather than streaming it all.
+const MAX_SKIPPED_ROWS = 100000;
 const METADATA_ID = '__rocketbrain_metadata__';
 const MAX_PROTECTED_DEPENDENCIES = 128;
 const CASCADE_RULES = new Set(['CASCADE', 'SET NULL', 'SET DEFAULT']);
@@ -1414,9 +1417,14 @@ class MysqlService {
       const active = { mayWrite, abort: finish };
       session.active = active;
       const timer = setTimeout(() => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.')), timeoutMs);
+      let skipped = 0;
       const truncate = message => {
         result.truncated = true; result.warning = message;
         this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', message), mayWrite, false); finish();
+      };
+      const skip = () => {
+        result.truncated = true;
+        if (++skipped > MAX_SKIPPED_ROWS) truncate('The result has more than ' + MAX_SKIPPED_ROWS + ' rows past the page. This console connection was closed; reconnect before running more SQL.');
       };
       try {
         // Binary-protocol binding avoids SQL_MODE-dependent value escaping.
@@ -1441,7 +1449,7 @@ class MysqlService {
             if (row.insertId != null) result.insertId = String(row.insertId);
             return;
           }
-          if (result.rows.length >= maxRows) { truncate('The row limit was reached. This console connection was closed; reconnect before running more SQL.'); return; }
+          if (result.truncated || result.rows.length >= maxRows) { skip(); return; }
           let normalized;
           const cells = {};
           try {
@@ -1460,7 +1468,7 @@ class MysqlService {
             (spatial ? Buffer.byteLength(JSON.stringify(spatial), 'utf8') : 0);
           if (bytes + rowBytes > MAX_RESULT_BYTES) {
             if (!result.rows.length) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
-            else truncate('The 4 MiB result limit was reached. This console connection was closed; reconnect before running more SQL.');
+            else skip();
             return;
           }
           if (spatial) {
@@ -1473,7 +1481,11 @@ class MysqlService {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
           else finish(error);
         });
-        query.on('end', () => finish());
+        query.on('end', () => {
+          // Every dropped row was read, so the whole count is known for Count Rows.
+          if (skipped) result.totalRowCount = result.rows.length + skipped;
+          finish();
+        });
       } catch (error) { if (error?.fatal) this._lose(session, safeError(error), mayWrite); else finish(error); }
     });
   }

@@ -1584,7 +1584,8 @@
   $('database-output-show-results').onclick = () => showDatabaseOutput(false);
   $('database-output-show-output').onclick = () => showDatabaseOutput(true);
   $('database-output-show-plan').onclick = () => showDatabaseOutput('plan');
-  $('database-output-clear').onclick = () => vscode.postMessage({ type: 'clearDatabaseOutput' });
+  // Clear All turns disabled once the log is empty, so keep focus in the Output pane rather than the page body.
+  $('database-output-clear').onclick = () => { $('database-output').focus({ preventScroll: true }); vscode.postMessage({ type: 'clearDatabaseOutput' }); };
   $('database-plan-copy').onclick = () => vscode.postMessage({ type: 'copyDatabasePlan', id: $('database-plan-copy').dataset.planId });
   $('database-plan-raw-toggle').onclick = () => {
     const state = currentPlanState(currentPlan());
@@ -2287,6 +2288,13 @@
       render();
       keepPagingFocus();
     };
+    // DataGrip's Count Rows turns "of 501+" into the whole count. The client read every row past the page, so it knows it.
+    outputPaging.total.onclick = () => {
+      const record = current(), state = record && queryPages.get(record.id);
+      if (!state || !Number.isSafeInteger(record.result?.totalRowCount)) return;
+      state.counted = true;
+      render();
+    };
     outputPaging.first.onclick = () => go(0);
     outputPaging.last.onclick = () => go(Number.MAX_SAFE_INTEGER);
     outputPaging.size.onclick = () => {
@@ -2339,10 +2347,12 @@
     $('continuous-scroll-choice').hidden = true;
     outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
       : `${loaded.length.toLocaleString('en-US')} rows`) + ' ▾';
-    outputPaging.total.textContent = paged ? 'of ' + (more ? `${(result.rowCount + 1).toLocaleString('en-US')}+` : loaded.length.toLocaleString('en-US')) : '';
-    // Counting needs the server to run the query again; captured results show what they hold.
-    outputPaging.total.disabled = true;
-    outputPaging.total.title = more ? 'Count Rows is not available for captured query results yet' : 'Count Rows';
+    const known = more && Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined;
+    outputPaging.total.textContent = paged ? 'of ' + (more ? (state.counted && known !== undefined ? known.toLocaleString('en-US')
+      : `${(result.rowCount + 1).toLocaleString('en-US')}+`) : loaded.length.toLocaleString('en-US')) : '';
+    // A result whose connection closed past the page has no count; a complete capture already shows all of it.
+    outputPaging.total.disabled = known === undefined;
+    outputPaging.total.title = more && known === undefined ? 'Count Rows is not available for this result' : 'Count Rows';
     outputPaging.first.disabled = $('page-previous').disabled = state.page === 0;
     outputPaging.last.disabled = $('page-next').disabled = state.page >= pages - 1;
     return new Set(loaded.slice(start, end));

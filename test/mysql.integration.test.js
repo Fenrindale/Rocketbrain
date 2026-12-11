@@ -154,12 +154,12 @@ live('LIVE MariaDB: cancellation and timeout return promptly, lose the session a
   await pause(550);
 }));
 
-live('LIVE MariaDB: row limit during a manual transaction exposes lost-session and outcome-unknown state', () => withDatabase(async service => {
+live('LIVE MariaDB: row limit during a manual transaction keeps the session and its transaction', () => withDatabase(async service => {
   await service.setReadOnly(false); await service.begin();
   const result = await service.query('SELECT id FROM people ORDER BY id', { maxRows: 1 });
   assert.equal(result.rows.length, 1); assert.equal(result.truncated, true);
-  assert.equal(result.state.inTransaction, null);
-  assert.equal(result.state.transactionState, 'unknown'); assert.equal(result.state.needsReconnect, true);
-  assert.equal(result.state.outcomeUnknown, true);
-  await assert.rejects(service.commit(), { code: 'ROCKETBRAIN_RECONNECT_REQUIRED' });
+  assert.equal(result.state.inTransaction, true); assert.equal(result.state.needsReconnect, false);
+  assert.equal(result.state.outcomeUnknown, false);
+  assert.equal((await service.query('SELECT 1')).rows.length, 1);
+  await service.commit();
 }));

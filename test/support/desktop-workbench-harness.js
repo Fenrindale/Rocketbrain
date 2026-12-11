@@ -98,6 +98,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { group: '3_open', command: { id: 'workbench.action.openView' } },
   ];
   const providers = ['', '>', '?', 'view ', 'ext install ', 'mcpr ', '#', '@', ':'].map(prefix => ({ prefix }));
+  const configurationDefaults = [];
   const quickAccess = {
     getQuickAccessProvider(value) {
       return providers.slice(1).find(provider => value.startsWith(provider.prefix)) ?? providers[0];
@@ -528,6 +529,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     tt: decorate, he: { as(key) {
       if (key === 'gutterActionsRegistry') return gutterActions;
+      if (key === 'base.contributions.configuration') return { registerDefaultConfigurations: defaults => configurationDefaults.push(...defaults) };
       if (key === 'workbench.registry.view') return { getView: id =>
         id === 'rocketbrain.project' ? { treeView: projectTree } :
           id === 'rocketbrain.databases' ? { treeView: databaseTree } : null };
@@ -877,7 +879,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       containerListener({ id: 'workbench.view.explorer', visible: true });
     },
     hidePart(part) { visible.delete(locations.get(part)); partListener({ partId: part, visible: false }); },
-    commands, commandRegistry, menuRegistry, contextKeyExpr, quickAccess, startupCommands, visible, windowListeners, documentListeners,
+    commands, commandRegistry, menuRegistry, contextKeyExpr, quickAccess, configurationDefaults, startupCommands, visible, windowListeners, documentListeners,
     part: id => parts.get(id),
     get sidebarPosition() { return sidebarPosition; },
     get picker() { return picker; },
