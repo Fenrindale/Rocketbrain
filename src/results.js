@@ -150,7 +150,9 @@ class ResultsView {
     const config = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
     const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 20);
     const requestedPagination = config?.get?.('dataEditor.paginationPosition', 'gridBottom');
+    const requestedPageSize = config?.get?.('dataEditor.pageSize', 500);
     return {
+      pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
         ? requestedHistory : 20,
       localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', false) === true,
@@ -630,8 +632,17 @@ class ResultsView {
         if (typeof value === 'string') await v.env.clipboard.writeText(value);
         return;
       }
+      if (msg.type === 'setDefaultPageSize') {
+        // The page size popup's Set as Default, from a Database Output query result.
+        if (isTable || !liveSurface() || activeRecord() !== record || ![10, 25, 50, 100, 200, 250, 500, 1000].includes(msg.pageSize)) return;
+        const configuration = v.workspace?.getConfiguration?.('rocketbrain.database');
+        if (typeof configuration?.update !== 'function') throw Error('Page size settings cannot be saved.');
+        await configuration.update('dataEditor.pageSize', msg.pageSize, v.ConfigurationTarget?.Global ?? true);
+        this.send();
+        return;
+      }
       if (msg.type === 'setPaginationPosition') {
-        if (!isTable || !liveSurface() || activeRecord() !== record || !record.result?.browse ||
+        if (!liveSurface() || activeRecord() !== record || !(isTable ? record.result?.browse : record.result?.columns?.length) ||
             !['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar'].includes(msg.position)) {
           return;
         }

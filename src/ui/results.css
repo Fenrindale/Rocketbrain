@@ -940,3 +940,22 @@ body[data-result-surface="output"] #database-output-show-plan:disabled { display
 #database-output-client-button > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #database-output-client-button:hover:not(:disabled), #database-output-client-button[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground); }
 .output-client-time { color: var(--vscode-descriptionForeground); }
+
+/* 0.185: groups a result cannot use leave the toolbar, and query results get DataGrip's floating paging bar. */
+#output-toolbar .output-toolbar-group[hidden] { display: none !important; }
+body[data-result-surface="output"] #query-page-toggle { display: none !important; }
+body[data-result-surface="output"] #browse-pagination { gap: 1px; padding: 3px 4px; border-radius: 6px; }
+body[data-result-surface="output"] #browse-pagination #page-label,
+body[data-result-surface="output"] #browse-pagination > label:has(#page-size) { display: none; }
+body[data-result-surface="output"] #browse-pagination > button { min-width: 24px; height: 24px; padding: 0 5px; border: 1px solid transparent; border-radius: 3px;
+  background: transparent; color: var(--vscode-foreground); font: 11px var(--vscode-font-family); }
+body[data-result-surface="output"] #browse-pagination > button:hover:not(:disabled),
+body[data-result-surface="output"] #browse-pagination > button[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground); }
+body[data-result-surface="output"] #browse-pagination > button:disabled { opacity: .4; }
+body[data-result-surface="output"] #page-previous, body[data-result-surface="output"] #page-next { font-size: 0 !important; }
+body[data-result-surface="output"] #page-previous::after { content: '‹'; font-size: 16px; }
+body[data-result-surface="output"] #page-next::after { content: '›'; font-size: 16px; }
+body[data-result-surface="output"] #query-row-total { color: var(--vscode-descriptionForeground); }
+body[data-result-surface="output"] #query-row-total:disabled { opacity: 1; }
+body[data-result-surface="output"] #query-paging-more { border-left: 1px solid var(--vscode-panel-border) !important; border-radius: 0 3px 3px 0; font-size: 14px; }
+body[data-result-surface="output"][data-paged-query="false"] :is(#query-page-first, #page-previous, #page-next, #query-page-last, #query-row-total) { display: none; }

@@ -912,6 +912,8 @@ test('actual result Webview renders database values as text and routes history/c
   await t.test('Database Output groups client choices by data source without interpreting their labels as HTML', async () => {
     const button = page.locator('#database-output-client-button');
     assert.match(await button.textContent(), /^.+\d+ ms▾$/);
+    // The client button comes before Open Client in Editor at the right end of the row, as in DataGrip.
+    assert.equal(await button.evaluate(element => element.nextElementSibling.id), 'focus-query-editor');
     await button.click();
     const menu = page.getByRole('menu', { name: 'Choose Output Client' });
     const rows = await menu.locator(':scope > *').evaluateAll(rows => rows.map(row => row.getAttribute('role') === 'separator'
@@ -2056,12 +2058,12 @@ test('actual result Webview renders database values as text and routes history/c
         (row.disabled ? ' (disabled)' : '')));
     const focusedName = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ||
       document.activeElement.querySelector?.('.result-toolbar-menu-label')?.textContent || document.activeElement.id);
-    // One row in the original order; actions this result cannot run stay in place, disabled.
+    // One row in the original order. As in DataGrip, a result that cannot be edited has no Add Row … Submit, Tx or DDL;
+    // other actions it cannot run stay in place, disabled.
     assert.deepEqual(await toolbar.evaluate(nav => [...nav.querySelectorAll('button')].filter(item => item.getClientRects().length)
       .map(item => (item.getAttribute('aria-label') || item.textContent.trim()) + (item.disabled ? ' (disabled)' : ''))), [
       'Switch to Table', 'Switch to Chart', 'Reload Page (disabled)', 'Table Result Auto Refresh (disabled)',
-      'Cancel Running Statements (disabled)', 'Add Row (disabled)', 'Delete Row (disabled)', 'Revert Selected (disabled)',
-      'Preview Pending Changes (disabled)', 'Submit (disabled)', 'Tx: Auto (disabled)', 'DDL (disabled)', 'Pin Tab',
+      'Cancel Running Statements (disabled)', 'Pin Tab',
       'Find on Current Page', 'Table Result Local Filter', 'Record View', 'Table Coloring Options', 'Show Geo Viewer (disabled)',
       'SQL', 'Open in Editor Tab', 'CSV', 'Export Data…', 'Copy to Database… (disabled)', 'Compare Data', 'Manage Columns…',
       'View as', 'Show Options Menu']);
@@ -2177,6 +2179,59 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('tab', { name: `Result ${first}`, exact: true }).waitFor({ state: 'detached' });
     await page.locator(`#query-result-${second} .result-tab-close`).click();
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'closeResult' && message.id === id), second);
+  });
+
+  await t.test('a Database Output query result pages with DataGrip\'s floating paging bar', async () => {
+    const rows = Array.from({ length: 500 }, (_, index) => [index + 1]);
+    const id = host.begin('SELECT n FROM many_rows', 'Paging');
+    host.finish(id, { columns: ['n'], rows, rowCount: rows.length, truncated: true, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const bar = page.locator('#browse-pagination'), size = page.locator('#query-page-size'), total = page.locator('#query-row-total');
+    const visibleRows = () => page.locator('#grid tbody tr:visible').count();
+    const rowsOf = menu => menu.evaluate(element => [...element.children].map(row => row.getAttribute('role') === 'separator'
+      ? row.textContent || '-' : row.querySelector('.result-toolbar-menu-label').textContent +
+        (row.getAttribute('aria-checked') === 'true' ? ' ✓' : '') + (row.disabled ? ' (disabled)' : '')));
+    // A full capture of the default 500 rows reads like DataGrip's first page of a longer result.
+    assert.equal(await bar.isVisible(), true);
+    assert.equal(await page.locator('#query-page-toggle').isVisible(), false);
+    assert.equal(await size.textContent(), '1-500 ▾');
+    assert.equal(await total.textContent(), 'of 501+');
+    assert.deepEqual(await bar.evaluate(element => [...element.children].filter(item => item.tagName === 'BUTTON' && item.getClientRects().length)
+      .map(item => item.getAttribute('aria-label') + (item.disabled ? ' (disabled)' : ''))),
+      ['First Page (disabled)', 'Previous Page (disabled)', 'Page Size', 'Count Rows (disabled)', 'Next Page (disabled)', 'Last Page (disabled)', 'More']);
+    assert.equal(await visibleRows(), 500);
+    await size.click();
+    const sizes = page.getByRole('menu', { name: 'Page Size' });
+    assert.deepEqual(await rowsOf(sizes), ['Page Size', '10', '100', '250', '500 Default ✓', '1,000', 'All', 'Custom… (disabled)', '-', 'Set as Default (disabled)']);
+    await sizes.getByRole('menuitemradio', { name: '100', exact: true }).click();
+    assert.equal(await size.textContent(), '1-100 ▾');
+    assert.equal(await visibleRows(), 100);
+    await page.locator('#page-next').click();
+    assert.equal(await size.textContent(), '101-200 ▾');
+    assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td.row-number').innerText(), '101');
+    await page.locator('#query-page-last').click();
+    assert.equal(await size.textContent(), '401-500 ▾');
+    assert.equal(await page.locator('#page-next').isDisabled(), true);
+    await page.locator('#query-page-first').click();
+    assert.equal(await size.textContent(), '1-100 ▾');
+    await size.click();
+    assert.equal(await sizes.getByRole('menuitem', { name: 'Set as Default', exact: true }).isDisabled(), false);
+    await page.keyboard.press('Escape');
+    // The ⋮ menu moves the bar, as in DataGrip.
+    await page.locator('#query-paging-more').click();
+    const positions = page.getByRole('menu', { name: 'Paging position' });
+    assert.deepEqual(await rowsOf(positions), ['Move This Paging To Left', 'Move This Paging To Right', 'Move This Paging To Editor Toolbar']);
+    await page.keyboard.press('Escape');
+    // Rows that fit one page show only their count.
+    const small = host.begin('SELECT 1 AS n UNION ALL SELECT 2', 'Paging');
+    host.finish(small, { columns: ['n'], rows: [[1], [2]], rowCount: 2, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${small}`, exact: true }).click();
+    assert.equal(await size.textContent(), '2 rows ▾');
+    assert.equal(await page.locator('#page-next').isVisible(), false);
+    assert.equal(await total.isVisible(), false);
+    assert.equal(await page.locator('#query-paging-more').isVisible(), true);
   });
 
   await t.test('naming and pinning a tab stays visible while a captured statement opens by exact index', async () => {

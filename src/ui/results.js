@@ -32,7 +32,7 @@
   const queryPages = new Map();
   const recoverableDrafts = new Map();
   const localFilters = new Map();
-  let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
+  let dataEditorPreferences = { pageSize: 500, filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
     paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false,
     showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
     quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true };
@@ -493,7 +493,8 @@
     openClient.dataset.icon = '↗';
     openClient.title = 'Open Client in Editor';
     openClient.setAttribute('aria-label', 'Open Client in Editor');
-    $('database-output-client').after(openClient);
+    // DataGrip puts Open Client in Editor right after the output client button.
+    clientButton.after(openClient);
     for (const id of ['add-row', 'revert-selected', 'review', 'submit-changes', 'reload', 'cancel-result-query', 'transaction-mode'])
       new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['disabled', 'hidden'] });
     for (const id of ['edit-tools', 'running-result-tools'])
@@ -529,6 +530,9 @@
     set('output-switch-chart', available('chart'), mode === 'chart');
     const editing = !$('edit-tools').hidden;
     const usable = id => editing && !$(id).hidden && !$(id).disabled;
+    // DataGrip leaves Add Row … Submit, Tx and DDL out of the toolbar for a result it cannot edit.
+    for (const name of ['edits', 'transaction']) outputToolbar.querySelector(`[data-group="${name}"]`).hidden = !editing;
+    outputToolbar.querySelector('[data-group="definition"]').hidden = !editing && !record?.canOpenTableDdl;
     set('output-reload', usable('reload'));
     set('output-auto-refresh', usable('reload') || autoRefresh.seconds > 0);
     set('output-cancel', record?.state === 'running' && !$('running-result-tools').hidden && !$('cancel-result-query').disabled);
@@ -568,7 +572,7 @@
   function layoutOutputToolbar() {
     if (!outputToolbar || outputToolbar.hidden) return;
     const overflow = $('output-toolbar-overflow'), spacer = outputToolbar.querySelector('.output-toolbar-spacer');
-    const groups = [...outputToolbar.querySelectorAll('.output-toolbar-group')].filter(group =>
+    const groups = [...outputToolbar.querySelectorAll('.output-toolbar-group')].filter(group => !group.hidden &&
       group.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING), left = groups.flatMap(group => [...group.children]);
     // Measuring hides » for a moment; give it back the focus it had, or a popup chosen from it would leave none.
     const focused = document.activeElement === overflow;
@@ -2110,16 +2114,17 @@
     let state = queryPages.get(record.id);
     if (!state) {
       state = { enabled: inEditorResult ? dataEditorPreferences.inEditorPagingByDefault : true,
-        page: 0, pageSize: 200 };
+        page: 0, pageSize: outputSurface ? dataEditorPreferences.pageSize : 200 };
       queryPages.set(record.id, state);
     }
     return state;
   }
   function renderQueryPaging(record, result, layout, rows) {
     const eligible = !centralTable && !result.browse && result.columns.length > 0 && layout.mode === 'grid';
-    queryPageToggle.hidden = !eligible;
+    queryPageToggle.hidden = !eligible || outputSurface;
     if (!eligible) return null;
     const state = queryPageState(record);
+    if (outputSurface) return renderOutputPaging(record, result, rows, state);
     queryPageToggle.setAttribute('aria-pressed', String(state.enabled));
     queryPageToggle.textContent = state.enabled ? 'Disable Paging' : 'Enable Paging';
     if (!state.enabled) return null;
@@ -2135,6 +2140,92 @@
     $('page-size').value = String(state.pageSize);
     $('page-label').textContent = `Page ${state.page + 1} of ${pages} · ${loaded.length} captured rows`;
     return new Set(loaded.slice(state.page * state.pageSize, (state.page + 1) * state.pageSize));
+  }
+  // Database Output query results get DataGrip's floating paging bar: |‹ ‹ 1-500 ▾ of 501+ › ›| ⋮, or "N rows ▾ ⋮"
+  // when the rows fit one page. The query keeps at most 500 captured rows, so a full capture reads "of 501+".
+  const outputPaging = {};
+  if (outputSurface && !centralTable) {
+    const pagination = $('browse-pagination');
+    const make = (id, label, text, popup) => {
+      const button = document.createElement('button');
+      button.id = id;
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.textContent = text;
+      if (popup) { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
+      return button;
+    };
+    outputPaging.first = make('query-page-first', 'First Page', '|‹');
+    outputPaging.last = make('query-page-last', 'Last Page', '›|');
+    outputPaging.size = make('query-page-size', 'Page Size', '', true);
+    outputPaging.total = make('query-row-total', 'Count Rows', '');
+    outputPaging.more = make('query-paging-more', 'More', '⋮', true);
+    pagination.prepend(outputPaging.first);
+    $('page-next').before(outputPaging.size, outputPaging.total);
+    $('page-next').after(outputPaging.last, outputPaging.more);
+    for (const id of ['page-previous', 'page-next']) $(id).tabIndex = -1;
+    $('page-previous').setAttribute('aria-label', 'Previous Page');
+    $('page-next').setAttribute('aria-label', 'Next Page');
+    const go = page => {
+      const record = current(), state = record && queryPages.get(record.id);
+      if (!state?.enabled || record.result?.browse) return;
+      state.page = page;
+      render();
+    };
+    outputPaging.first.onclick = () => go(0);
+    outputPaging.last.onclick = () => go(Number.MAX_SAFE_INTEGER);
+    outputPaging.size.onclick = () => {
+      const record = current(), state = record && queryPages.get(record.id);
+      if (!state) return;
+      const choose = size => () => { state.pageSize = size; state.page = 0; render(); };
+      const sizes = [10, 100, 250, 500, 1000];
+      if (!sizes.includes(dataEditorPreferences.pageSize)) sizes.push(dataEditorPreferences.pageSize);
+      openToolbarMenu(outputPaging.size, 'Page Size', [
+        ['#', 'Page Size'],
+        ...sizes.sort((a, b) => a - b).map(size => [size.toLocaleString('en-US') + (size === dataEditorPreferences.pageSize ? ' Default' : ''),
+          { checked: state.pageSize === size, action: choose(size) }]),
+        ['All', { checked: state.pageSize === 0, action: choose(0) }],
+        ['Custom…', { enabled: false }],
+        '-',
+        ['Set as Default', { enabled: state.pageSize > 0 && state.pageSize !== dataEditorPreferences.pageSize && [10, 25, 50, 100, 200, 250, 500, 1000].includes(state.pageSize),
+          action: () => { dataEditorPreferences.pageSize = state.pageSize; vscode.postMessage({ type: 'setDefaultPageSize', id: record.id, pageSize: state.pageSize }); render(); } }]
+      ]);
+    };
+    outputPaging.more.onclick = () => {
+      const record = current();
+      if (!record) return;
+      const labels = { gridBottom: 'Move This Paging To Center', gridBottomLeft: 'Move This Paging To Left',
+        gridBottomRight: 'Move This Paging To Right', toolbar: 'Move This Paging To Editor Toolbar' };
+      const order = ['gridBottomLeft', 'gridBottomRight', 'gridBottom', 'toolbar'].filter(position => position !== dataEditorPreferences.paginationPosition);
+      openToolbarMenu(outputPaging.more, 'Paging position', order.map(position => [labels[position], { action: () => {
+        dataEditorPreferences.paginationPosition = position;
+        positionPagination();
+        vscode.postMessage({ type: 'setPaginationPosition', id: record.id, position });
+      } }]));
+    };
+  }
+  function renderOutputPaging(record, result, rows, state) {
+    const loaded = rows.filter(row => localFilterVisible(record, row));
+    const size = state.pageSize > 0 ? state.pageSize : Math.max(1, loaded.length);
+    const pages = Math.max(1, Math.ceil(loaded.length / size));
+    state.page = Math.max(0, Math.min(state.page, pages - 1));
+    const start = state.page * size, end = Math.min(loaded.length, start + size), more = result.truncated === true;
+    const paged = pages > 1 || more;
+    $('browse-pagination').hidden = false;
+    document.body.dataset.paginationVisible = 'true';
+    document.body.dataset.pagedQuery = String(paged);
+    $('continuous-scroll-choice').hidden = true;
+    outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
+      : `${loaded.length.toLocaleString('en-US')} rows`) + ' ▾';
+    outputPaging.total.textContent = paged ? 'of ' + (more ? `${(result.rowCount + 1).toLocaleString('en-US')}+` : loaded.length.toLocaleString('en-US')) : '';
+    // Counting needs the server to run the query again; captured results show what they hold.
+    outputPaging.total.disabled = true;
+    outputPaging.total.title = more ? 'Count Rows is not available for captured query results yet' : 'Count Rows';
+    outputPaging.first.disabled = $('page-previous').disabled = state.page === 0;
+    outputPaging.last.disabled = $('page-next').disabled = state.page >= pages - 1;
+    return new Set(loaded.slice(start, end));
   }
   function renderSortRules(sortOptions, scalar, form, blocked, select, remove) {
     const columns = sortOptions?.columns || scalar;
@@ -5703,6 +5794,7 @@
           ? requestedSize : 20,
         localFilterByDefault: requestedPreferences.localFilterByDefault === true,
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
+        pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPreferences.pageSize) ? requestedPreferences.pageSize : 500,
         submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
         inEditorPagingByDefault: requestedPreferences.inEditorPagingByDefault === true,
         showQuickActionsPopupToolbar: requestedPreferences.showQuickActionsPopupToolbar !== false,

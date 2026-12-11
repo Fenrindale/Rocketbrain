@@ -24,7 +24,8 @@ test('Data Editor settings are validated and sent to active results when Apply c
     ['dataEditor.sortViaOrderBy', false],
     ['dataEditor.submitChangesImmediately', true],
     ['dataEditor.paginationPosition', 'gridBottomRight'],
-    ['dataEditor.inEditorPagingByDefault', true]
+    ['dataEditor.inEditorPagingByDefault', true],
+    ['dataEditor.pageSize', 100]
   ]);
   let changed;
   const messages = [];
@@ -36,7 +37,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   view.panelView = { webview: { postMessage: message => messages.push(message) } };
   view.send();
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
+    { pageSize: 100, filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: true,
       inEditorPagingByDefault: true,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
@@ -48,9 +49,10 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.submitChangesImmediately', 'true');
   values.set('dataEditor.paginationPosition', 'not-a-position');
   values.set('dataEditor.inEditorPagingByDefault', 'true');
+  values.set('dataEditor.pageSize', 123);
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: false,
+    { pageSize: 500, filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
