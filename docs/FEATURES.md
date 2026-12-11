@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.195.0 Database Output Group Tabs 개발 릴리즈.** Database Output의 Options 메뉴에서 Group Tabs를 켜면 원본 DataGrip처럼 Output 탭과 결과 탭이 선택된 탭 제목의 단추 하나(`Output ▾`)로 묶이고, 단추를 누르면 탭 목록이 열린다. 새 DataGrip 레이아웃에서 처음 여는 Database Output은 원본처럼 창 높이의 3분의 1이다. Database Output에 포커스가 있을 때 Ctrl+Shift+'와 Shift+Escape가 다른 아래 도구 창처럼 돈다. 자세한 내용은 [desktop-01950-group-tabs.md](desktop-01950-group-tabs.md).
+2026-12-11 **Desktop 0.195.0 Database Output Group Tabs 개발 릴리즈.** Database Output의 Options 메뉴에서 Group Tabs를 켜면 원본 DataGrip처럼 Output 탭과 결과 탭이 선택된 탭 제목의 단추 하나(`Output ▾`)로 묶이고, 단추를 누르면 탭 목록이 열린다. 새 DataGrip 레이아웃에서 처음 여는 Database Output은 원본처럼 창 높이의 3분의 1이다. Database Output에 포커스가 있을 때 Ctrl+Shift+'와 Shift+Escape가 다른 아래 도구 창처럼 돈다. 설치본에서 Group Tabs 켜기와 끄기, 묶인 단추의 목록, 처음 연 Database Output 높이(850px 창에서 292px), Database Output 로그에서 Ctrl+Shift+'와 Shift+Escape를 확인했다. 자세한 내용은 [desktop-01950-group-tabs.md](desktop-01950-group-tabs.md).
 
 2026-12-11 **Desktop 0.194.0 아래 도구 창 전체 너비 개발 릴리즈.** Database Output, Terminal, Problems 같은 아래 도구 창이 원본 IntelliJ IDEA와 DataGrip처럼 왼쪽과 오른쪽 도구 창 아래까지 창 전체 너비를 차지한다. Maximize Tool Window(Ctrl+Shift+')는 아래 도구 창에 창 높이를 주고 다시 누르면 전 높이로 돌린다. 0.193.0의 한 줄 머리글도 이 버전으로 나간다. 좁은 도구 창에서 결과 탭 제목이 접히지 않고, ⋮ 메뉴가 열리면 메뉴가 포커스를 받아 Escape로 닫힌다. 설치본에서 DataGrip 모드의 Database Output과 Java 모드의 Terminal이 창 너비를 차지하고, Resize 메뉴와 Terminal의 Ctrl+Shift+'로 최대화와 복원이 됐다. Database Output 웹뷰에 포커스가 있을 때는 Ctrl+Shift+'와 Shift+Escape가 먹지 않았다. 자세한 내용은 [desktop-01940-bottom-tool-windows.md](desktop-01940-bottom-tool-windows.md).
 

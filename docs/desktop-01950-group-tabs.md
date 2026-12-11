@@ -43,3 +43,17 @@ Code OSS는 웹뷰 틀을 패널 요소 밖에 겹쳐 그린다. 그래서 Datab
 - `test/desktop-workbench-bottom-tool-windows.test.js`: 아래 부분 위에 있는 틀에 포커스가 있을 때 키를 누르면 `rocketbrain.panelWebviewFocus`가 참이 되고, 다른 부분 위의 틀이나 틀이 아닌 요소면 거짓이다.
 - `test/desktop-keyboard-defaults.test.js`: Shift+Escape의 Close Panel 조건이 `(panelFocus || rocketbrain.panelWebviewFocus)`다.
 - `test/results.test.js`: 확장이 Group Tabs를 켜면 Output 탭과 결과 탭이 숨고 `Result n ▾` 단추가 보인다. 단추의 도움말은 선택된 결과 탭과 같다. 단추의 목록은 Output으로 시작하고 Output을 고르면 단추가 `Output ▾`가 된다. 끄면 탭이 돌아온다. 확장의 켜기와 끄기는 저장 값, 컨텍스트 키, 웹뷰에 보내는 상태를 같이 바꾼다.
+
+## 설치본 결과
+
+설치본 0.195.0(확장 0.305.54, setup SHA-256 4667541f76ce36fbcc0e26ec3f68aa4b52a5b33e83aaa523c04b72bdbfa57adf)을 새 QA 상태(`s38-db`)에서 1400×850 창으로 열었다. DataGrip 모드에서 MySQL 8.4 QA 콘솔로 `SELECT 1 AS n`, `SELECT 2 AS m`을 실행했다. 단추와 키는 실제 CDP 마우스와 키보드로 눌렀다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 처음 연 Database Output | 4,526 1392×292. 창 높이의 34%다 |
+| Options의 Group Tabs | 체크 행. 누르면 머리글이 `Database Output`, `Result 2 ▾` 단추, 콘솔 단추, ↗, ⋮, —가 된다. 다시 열면 체크 표시가 붙어 있다 |
+| `Result 2 ▾` 단추 | 단추 아래에 Output, ✓ Result 2 목록이 열린다. Output을 고르면 단추가 `Output ▾`가 되고 로그가 보인다 |
+| Group Tabs 끄기 | Output 탭과 결과 탭이 돌아온다 |
+| Output 로그에 포커스를 두고 Ctrl+Shift+' | 위의 세 부분이 70px로 줄고 Database Output이 4,116 1392×702가 된다. 다시 누르면 292px로 돌아온다 |
+| Output 로그에 포커스를 두고 Shift+Escape | Database Output이 닫힌다 |
+
