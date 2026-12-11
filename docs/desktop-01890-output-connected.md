@@ -34,3 +34,22 @@ DataGrip 2026.3의 SQLite 콘솔 Output 기록이다(0.186.0 문서에 기록).
 - `test/mysql.test.js`: 행 결과에 실행과 가져오기 시간이 있다.
 - `test/sql-script.test.js`: 쪽 크기를 넘은 문장 뒤에도 같은 연결로 다음 문장을 실행한다.
 - `test/results.test.js`: 한 행 결과의 `1 row ▾`와 상태 줄 `1 row`.
+
+## 설치본 결과
+
+설치본 0.189.0(확장 0.305.48)을 새 QA 상태(`s32-db`)에서 MySQL 8.4 QA 콘솔로 열고, 문장 두 개를 Ctrl+Enter로 실행했다.
+
+```
+[2026-12-11 14:38:58:847] Connected
+[2026-12-11 14:38:58:847] rocketbrain_fixture> WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000) SELECT x, x*2 AS y
+[2026-12-11 14:38:58:849] 500 rows retrieved starting from 1 in 1 ms (execution: 1 ms, fetching: 1 ms)
+[2026-12-11 14:39:08:043] rocketbrain_fixture> SELECT COUNT(*) AS n FROM qa_people
+[2026-12-11 14:39:08:045] 1 row retrieved starting from 1 in 1 ms (execution: 1 ms, fetching: 0 ms)
+```
+
+| 확인 | 결과 |
+| --- | --- |
+| Connected | 첫 문장 앞에 한 번 쓰이고, 같은 연결로 실행한 두 번째 문장 앞에는 쓰이지 않는다 |
+| 시간 나눔 | 두 행 결과 모두 `(execution: …, fetching: …)`가 붙는다 |
+| 500행보다 긴 결과 뒤 | 다시 연결을 묻지 않고 두 번째 문장을 실행한다 |
+| 한 행 결과 | 페이지 막대 `1 row ▾`, 상태 줄 `1 row · 1.2 ms · read only` |
