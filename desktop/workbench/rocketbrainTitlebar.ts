@@ -17921,6 +17921,11 @@ class RocketbrainWorkbench {
 				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' :
 					workspaceOverride
 						? `${field.description || ''} Current project overrides this setting.` : field.description;
+				// The original pages lay options out as forms: a check box before its name, "Name: [value]" for the rest, and
+				// no explanation under most rows. The explanation stays as the row's tooltip unless it reports a state.
+				row.dataset.kind = field.kind;
+				if (field.description) row.title = field.description;
+				description.hidden = inspected?.policyValue === undefined && !workspaceOverride;
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');

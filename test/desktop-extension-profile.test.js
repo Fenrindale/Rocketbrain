@@ -100,6 +100,10 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['[java]']['editor.codeLens'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], 22);
   assert.ok(contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.toggleToolWindows'));
+  assert.ok(contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.switchEditorOrTool'),
+    'Ctrl+Tab opens the Switcher while the terminal has focus');
+  assert.ok(!contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.homeRecentFiles'),
+    'Ctrl+E goes to the shell');
   assert.deepEqual(applyDesktopExtensionProfile(desktop), desktop);
   assert.deepEqual(manifest, original);
 });

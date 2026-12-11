@@ -131,6 +131,8 @@ function applyDesktopExtensionProfile(manifest) {
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
       'rocketbrain.desktop.toggleToolWindows',
+      // Ctrl+Tab opens the Switcher from the original terminal too. Ctrl+E and Ctrl+Shift+E go to the shell there.
+      'rocketbrain.desktop.switchEditorOrTool',
     ])],
   };
   delete contributions.themes;

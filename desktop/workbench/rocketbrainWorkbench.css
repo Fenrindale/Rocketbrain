@@ -4863,3 +4863,45 @@
 	color: var(--vscode-descriptionForeground);
 	border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
 }
+
+/* Settings pages built from the catalog follow the original forms: a check box before its name, "Name: [value]" for other
+   options, rows under a titled separator line, and no lines between rows. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind] {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	padding: 4px 0;
+	border-top: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] > .rb-settings-input {
+	order: -1;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind]:not([data-kind="checkbox"]) > .rb-settings-field-name::after {
+	content: ':';
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind]:not([data-kind="checkbox"]) > :is(.rb-settings-input, .rb-clone-select) {
+	width: auto;
+	min-width: 90px;
+	max-width: 100%;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind] > .rb-settings-field-description {
+	flex-basis: 100%;
+	padding-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-section-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-section-heading::after {
+	content: '';
+	flex: 1;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field[data-kind] {
+	margin-left: 24px;
+}
