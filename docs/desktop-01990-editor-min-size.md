@@ -25,3 +25,15 @@ Code OSS는 모든 편집기 그룹을 가로 220px, 세로 70px보다 작게 �
 ## 시험
 
 - `test/editor-min-size.test.js`: 고정된 줄만 `new Dimension(30, 30)`으로 바뀐다. 줄이 없거나 두 번 있거나 파일 해시가 다르면 거부한다. 소스 빌드 패처가 해시를 확인한 뒤 이 패치를 쓴다.
+
+## 설치본 결과
+
+첫 빌드(48776345717, 커밋 92a747f6)는 소스 패치 목록에 `editor.ts`가 없어 소스 기여 증명 시험에서 멈췄다. 목록에 넣은 커밋 1e0c28e6을 다시 빌드(48777042011)했고, 그 설치본을 새 상태로 띄워 DataGrip 모드로 바꿨다. setup SHA-256은 `4ab9a2c97eae55a059f898774996322120e9e74e6cdf7e9e5e6a46212397e4a0`이다. 창은 1400×850이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Files에서 Ctrl+Shift+' | Files 501,42 895×776, 편집기 26px 폭. Database Explorer 463px은 그대로다. 다시 누르면 Files 342px, 편집기 579px로 돌아온다 |
+| Database Output 기록에서 Ctrl+Shift+' | 위쪽 부분이 모두 30px 높이, Database Output 4,76 1392×742. 다시 누르면 위쪽 480px, Database Output 292px로 돌아온다 |
+| Database Explorer에서 Ctrl+Shift+' | Database Explorer 4,42 1016×480, 편집기 26px 폭. Files와 Database Output은 그대로다. 다시 누르면 돌아온다 |
+
+측정한 편집기 상자는 26px이고, 원본 DataGrip은 Files 890px, 편집기 30px, Database Explorer 1000px이었다.
