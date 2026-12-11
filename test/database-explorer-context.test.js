@@ -436,6 +436,11 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   assert.equal(root[1].command, undefined);
   assert.equal(root[0].contextValue, 'rocketbrain.connectionProfile');
   assert.equal(root[0].command.command, 'rocketbrain.connections.connect');
+  // As in DataGrip, a single click only selects the row; the Explorer keeps Connect for the double-click.
+  const shown = tree.getTreeItem(root[0]);
+  assert.equal(shown.command, undefined);
+  assert.deepEqual(shown.connectCommand, { command: 'rocketbrain.connections.connect', title: 'Connect', arguments: [{ profileId: 'alpha' }] });
+  assert.equal(tree.getTreeItem(root[1]).connectCommand, undefined, 'a connected source has nothing to connect');
   await new Promise(resolve => setImmediate(resolve));
   const current = tree.getChildren();
   assert.equal(current[1].id, root[1].id);

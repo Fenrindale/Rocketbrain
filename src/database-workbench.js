@@ -1711,6 +1711,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.results.openWindow', () => results.openResultsWindow({ focus: true }));
   command('rocketbrain.results.closeWindow', () => results.closeResultsWindow());
   command('rocketbrain.results.closeAllTabs', () => results.closeAllResultTabs());
+  // A double-click on an unconnected data source in Database Explorer runs the Connect its row used to run on a click.
+  command('rocketbrain.db.explorer.connectSelected', async () => {
+    const connect = databaseTreeView?.visible ? databaseTreeView.activeItem?.connectCommand : undefined;
+    if (!connect?.command) return false;
+    await vscode.commands.executeCommand(connect.command, ...(connect.arguments || []));
+    return true;
+  });
   command('rocketbrain.results.toggleGroupTabs', () => results.toggleOutputGroupTabs());
   void Promise.resolve(vscode.commands.executeCommand?.('setContext', 'rocketbrain.results.groupTabs', results.outputGroupTabs()))
     .catch(() => {});

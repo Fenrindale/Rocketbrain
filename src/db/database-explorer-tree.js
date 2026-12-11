@@ -51,7 +51,15 @@ class SchemaTree {
     });
     this.refresh();
   }
-  getTreeItem(item) { return item; }
+  // DataGrip only selects a data source on a single click and connects it when it is opened with a double-click.
+  // The providers give an unconnected source a Connect click command; the Explorer keeps it for the double-click.
+  getTreeItem(item) {
+    if (item?.command?.title === 'Connect') {
+      item.connectCommand = item.command;
+      item.command = undefined;
+    }
+    return item;
+  }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {
     if (this.quickStartVisible === visible) return;
