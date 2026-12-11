@@ -48,5 +48,32 @@ IntelliJ IDEA에서 왼쪽 아래 자리는 도구 창 하나만 보인다. Book
 
 ## 남은 차이
 
-- 혼자 남은 Structure의 머리글은 Code OSS 묶음 머리글이다. 제목은 바꾸지만 단추는 Code OSS 단추다.
+- 혼자 남은 Structure의 머리글은 Code OSS 묶음 머리글이다. 단추는 Code OSS 단추이고, 설치본에서 제목이 `Outline`으로 보였다(Code OSS가 제목을 나중에 다시 쓴다). 제목은 0.214.0에서 고친다.
 - 다시 나눌 때 Rocketbrain은 늘 반씩 나눈다. 원본이 이전 비율을 기억하는지는 보지 않았다.
+
+## 설치본 결과
+
+빌드 48879525602(커밋 d4a64d3b)의 설치본을 1400×850 새 상태로 띄우고 `md-probe.md`를 열었다. setup SHA-256은 `1de29c448e2b4245fcfc0ba2dca5e403b47e149b6390d03825450a21191270be`이다. 막대 단추는 마우스로 눌렀다.
+
+IntelliJ IDEA 모드(왼쪽):
+
+| 순서 | 결과 | 눌린 단추 |
+| --- | --- | --- |
+| Alt+7 | Project 49,75 437×368, Structure 49,443 437×369. 칸 제목 `Structure` | Project, Structure |
+| Project 단추 | Structure 혼자 49,75 437×737. 위 제목 `Outline` | Structure |
+| Project 단추 다시 | Project 368, Structure 369로 다시 나뉜다 | Project, Structure |
+| Alt+2 | Structure가 닫히고 Project 368, Bookmarks 369 | Project |
+| Project 단추 | Bookmarks 혼자 437×737, 위 제목 `Bookmarks` | 없음 |
+| Alt+1 | Project 368, Bookmarks 369로 다시 나뉜다 | Project |
+
+DataGrip 모드(오른쪽, `database-mode` 뒤 첫 실행 화면을 한 번 더 닫았다):
+
+| 순서 | 결과 | 눌린 단추 |
+| --- | --- | --- |
+| Alt+7 | Files 1055,75 339×368, Structure 1055,443 339×369 | Database Explorer, Files |
+| Files 단추 | Structure 혼자 1055,75 339×737. 위 제목 `Outline` | Database Explorer |
+| Files 단추 다시 | Files 368, Structure 369로 다시 나뉜다 | Database Explorer, Files |
+
+화면은 `s56-java/shots/structure-alone-0213.png`, `structure-alone-dg-0213.png`에 남겼다.
+
+설치본에서 찾은 차이: 혼자 남은 Structure의 위 제목이 `Outline`이다. 0.214.0에서 고친다.
