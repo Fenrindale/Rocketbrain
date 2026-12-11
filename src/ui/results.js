@@ -8,7 +8,7 @@
   const outputSurface = document.body.dataset.resultSurface === 'output';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
-  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
+  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map();
   let showOutputTimestamp = false;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
@@ -469,6 +469,23 @@
     tool(settings, 'output-view-as', 'View as', '◑', (event, button) => openViewAsMenu(button), { popup: true });
     tool(settings, 'output-options', 'Show Options Menu', '⚙', (event, button) => openOptionsMenu(button), { popup: true });
     $('tabs').after(outputToolbar);
+    // DataGrip keeps the result tabs in the Database Output title row after Output, and ends that row with the output
+    // client button (the client's name and its last run time) and Open Client in Editor.
+    $('database-output-show-output').after($('tabs'));
+    $('database-output-show-results').hidden = true;
+    document.querySelector('label[for="database-output-client"]').hidden = true;
+    $('database-output-client').hidden = true;
+    const clientButton = document.createElement('button');
+    clientButton.id = 'database-output-client-button';
+    clientButton.type = 'button';
+    clientButton.title = 'Choose Output Client';
+    clientButton.setAttribute('aria-haspopup', 'menu');
+    clientButton.setAttribute('aria-expanded', 'false');
+    clientButton.onclick = () => openOutputClientMenu(clientButton);
+    $('database-output-client').after(clientButton);
+    // Like the rest of the tool window header, these are not in the Tab order: Tab from a result tab goes to the result.
+    clientButton.tabIndex = -1;
+    $('focus-query-editor').tabIndex = -1;
     new ResizeObserver(() => layoutOutputToolbar()).observe(outputToolbar);
     const openClient = $('focus-query-editor');
     openClient.textContent = '';
@@ -551,15 +568,24 @@
   function layoutOutputToolbar() {
     if (!outputToolbar || outputToolbar.hidden) return;
     const overflow = $('output-toolbar-overflow'), spacer = outputToolbar.querySelector('.output-toolbar-spacer');
-    const left = [...outputToolbar.querySelectorAll('.output-toolbar-group')].filter(group =>
-      group.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING).flatMap(group => [...group.children]);
-    for (const item of left) item.classList.remove('output-overflowed');
+    const groups = [...outputToolbar.querySelectorAll('.output-toolbar-group')].filter(group =>
+      group.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING), left = groups.flatMap(group => [...group.children]);
+    // Measuring hides » for a moment; give it back the focus it had, or a popup chosen from it would leave none.
+    const focused = document.activeElement === overflow;
+    for (const item of [...groups, ...left]) item.classList.remove('output-overflowed');
     overflow.hidden = true;
-    if (outputToolbar.scrollWidth <= outputToolbar.clientWidth + 1) return;
+    if (outputToolbar.scrollWidth <= outputToolbar.clientWidth + 1) {
+      if (focused) ($('result-content').hidden ? outputToolbar : $('result-content')).focus({ preventScroll: true });
+      return;
+    }
     overflow.hidden = false;
+    if (focused) overflow.focus({ preventScroll: true });
     for (const item of [...left].reverse()) {
       if (outputToolbar.scrollWidth <= outputToolbar.clientWidth + 1) break;
       item.classList.add('output-overflowed');
+      // A group whose actions all moved behind » takes no room, its separator included.
+      const group = item.parentElement;
+      if ([...group.children].every(child => child.classList.contains('output-overflowed') || child.hidden)) group.classList.add('output-overflowed');
     }
   }
   function openToolbarOverflow(anchor) {
@@ -781,20 +807,32 @@
   function closeResultTabs(records) {
     for (const record of records) if (!record.tabPinned) closeResultTab(record.id);
   }
+  // In DataGrip, Output and a query plan are content tabs of Database Output like the result tabs, so Select Next Tab,
+  // Select Previous Tab and Show List of Tabs go through them too.
+  function contentTabs() {
+    const pane = document.body.dataset.resultPane || 'result', tabs = [];
+    if (outputSurface) tabs.push({ element: $('database-output-show-output'), label: 'Output', selected: pane === 'output', show: () => showDatabaseOutput(true, true) });
+    for (const record of visibleHistory()) {
+      const element = $('query-result-' + record.id);
+      if (element && !element.disabled) tabs.push({ element, label: record.tabName || 'Result ' + record.id, selected: pane === 'result' && record.id === currentId,
+        show: focusGrid => { element.click(); if (focusGrid) ($('grid').querySelector('[data-result-cell][tabindex="0"]') || $('result-content')).focus({ preventScroll: true }); } });
+    }
+    if (outputSurface && !$('database-output-show-plan').disabled) tabs.push({ element: $('database-output-show-plan'), label: 'Query Plan', selected: pane === 'plan',
+      show: () => showDatabaseOutput('plan', true) });
+    return tabs;
+  }
   function selectResultTab(step) {
-    const tabs = resultTabs();
+    const tabs = contentTabs();
     if (tabs.length < 2) return;
     const fromGrid = $('result-content').contains(document.activeElement);
-    const at = tabs.findIndex(tab => tab.id === 'query-result-' + currentId);
-    tabs[(at + step + tabs.length) % tabs.length].click();
-    if (fromGrid) ($('grid').querySelector('[data-result-cell][tabindex="0"]') || $('result-content')).focus({ preventScroll: true });
+    const at = Math.max(0, tabs.findIndex(tab => tab.selected));
+    tabs[(at + step + tabs.length) % tabs.length].show(fromGrid);
   }
   function openResultTabList(anchor) {
-    openToolbarMenu(anchor, 'Tabs', visibleHistory().map(record => [record.tabName || 'Result ' + record.id,
-      { checked: record.id === currentId, action: () => $('query-result-' + record.id)?.click() }]));
+    openToolbarMenu(anchor, 'Tabs', contentTabs().map(tab => [tab.label, { checked: tab.selected, action: () => tab.show(true) }]));
   }
   function openResultTabMenu(record, button, x, y) {
-    const others = visibleHistory().filter(item => item.id !== record.id);
+    const others = visibleHistory().filter(item => item.id !== record.id), several = contentTabs().length > 1;
     openToolbarMenu(button, 'Result tab actions', [
       ['Rename Tab', { action: () => vscode.postMessage({ type: 'renameResult', id: record.id }) }],
       '-',
@@ -804,9 +842,9 @@
       '-',
       [record.tabPinned ? 'Unpin Tab' : 'Pin Tab', { action: () => vscode.postMessage({ type: 'setResultPin', id: record.id, pinned: !record.tabPinned }) }],
       '-',
-      ['Select Next Tab', { shortcut: 'Alt+Right', enabled: others.length > 0, action: () => selectResultTab(1) }],
-      ['Select Previous Tab', { shortcut: 'Alt+Left', enabled: others.length > 0, action: () => selectResultTab(-1) }],
-      ['Show List of Tabs', { shortcut: 'Alt+Down', enabled: others.length > 0, action: () => openResultTabList(button) }]
+      ['Select Next Tab', { shortcut: 'Alt+Right', enabled: several, action: () => selectResultTab(1) }],
+      ['Select Previous Tab', { shortcut: 'Alt+Left', enabled: several, action: () => selectResultTab(-1) }],
+      ['Show List of Tabs', { shortcut: 'Alt+Down', enabled: several, action: () => openResultTabList(button) }]
     ], x === undefined ? undefined : { x, y });
   }
   if (outputSurface) {
@@ -814,12 +852,14 @@
       if (toolbarMenu && !toolbarMenu.contains(event.target) && !toolbarMenuAnchor?.contains(event.target)) closeToolbarMenu();
     }, true);
     document.addEventListener('keydown', event => {
-      if (event.defaultPrevented || event.isComposing || editingCell || toolbarMenu || $('result-content').hidden) return;
+      if (event.defaultPrevented || event.isComposing || editingCell || toolbarMenu) return;
       if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], dialog, [role="dialog"], [role="menu"]')) return;
       const key = event.key, plainAlt = event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
-      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && key === 'F4') closeResultTab(currentId);
+      const showingResult = !$('result-content').hidden, selected = contentTabs().find(tab => tab.selected);
+      // Output cannot be closed, as in DataGrip.
+      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && key === 'F4' && showingResult) closeResultTab(currentId);
       else if (plainAlt && (key === 'ArrowRight' || key === 'ArrowLeft')) selectResultTab(key === 'ArrowRight' ? 1 : -1);
-      else if (plainAlt && key === 'ArrowDown' && $('query-result-' + currentId)) openResultTabList($('query-result-' + currentId));
+      else if (plainAlt && key === 'ArrowDown' && selected) openResultTabList(selected.element);
       else return;
       event.preventDefault();
       event.stopPropagation();
@@ -1107,7 +1147,7 @@
     if (showingPane && rowPicker) closeRowPicker();
     if (showingPane && querySqlPopupResultId !== undefined) closeQuerySqlPopup();
     const opening = tab === 'output' && $('database-output').hidden;
-    for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = showingPane;
+    for (const id of ['result-toolbar', ...(outputSurface ? [] : ['tabs']), 'result-content', 'status']) $(id).hidden = showingPane;
     $('database-output').hidden = tab !== 'output';
     $('database-query-plan').hidden = tab !== 'plan';
     $('database-output-show-results').setAttribute('aria-pressed', String(tab === 'result'));
@@ -1150,6 +1190,42 @@
       }), option('__manage_sessions__', 'Manage Sessions…'));
     selector.value = selected;
     selector.disabled = Boolean(editingCell || clients.size === 0);
+    outputClients = clients;
+    const button = $('database-output-client-button');
+    if (!button) return;
+    const id = selectedClientId(), client = id && clients.get(id);
+    const last = id && history.findLast(record => record.clientId === id && record.result && Number.isFinite(Number(record.result.durationMs)));
+    const name = document.createElement('span'), time = document.createElement('span'), arrow = document.createElement('span');
+    name.textContent = client?.label || (clientFilter === 'all' ? 'All clients' : 'No client');
+    time.className = 'output-client-time';
+    time.textContent = last ? Math.round(Number(last.result.durationMs)) + ' ms' : '';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '▾';
+    button.replaceChildren(name, time, arrow);
+    button.setAttribute('aria-label', name.textContent);
+    button.disabled = selector.disabled;
+  }
+  // The output client popup lists the clients under their data sources, then Manage sessions….
+  function openOutputClientMenu(anchor) {
+    if (editingCell) return;
+    const selected = selectedClientId(), groups = new Map(), rows = [];
+    for (const [id, client] of outputClients) {
+      const source = String(client.sourceLabel || 'Data source').slice(0, 100);
+      if (!groups.has(source)) groups.set(source, []);
+      groups.get(source).push([id, client]);
+    }
+    for (const [source, clients] of groups) {
+      rows.push(['#', source]);
+      for (const [id, client] of clients) rows.push([client.label, { checked: id === selected, action: () => chooseOutputClient(id) }]);
+    }
+    if (!rows.length) rows.push(['No clients', { enabled: false }]);
+    rows.push('-', ['Manage sessions…', { action: () => vscode.postMessage({ type: 'manageDatabaseSessions' }) }]);
+    openToolbarMenu(anchor, 'Choose Output Client', rows);
+  }
+  function chooseOutputClient(id) {
+    const selector = $('database-output-client');
+    selector.value = id;
+    selector.dispatchEvent(new Event('change'));
   }
   function selectedClientId() {
     return clientFilter === 'all' ? undefined : clientFilter === 'active' ? activeClientId : clientFilter;
@@ -5236,6 +5312,7 @@
       button.onclick = () => {
         currentId = record.id;
         vscode.postMessage({ type: 'selectResult', id: currentId });
+        if (outputSurface && document.body.dataset.resultPane !== 'result') showDatabaseOutput(false);
         render();
         focusResultTab($(button.id));
       };

@@ -118,7 +118,12 @@ test('Database Output client dropdown follows completion policy after a manual s
     await delivery;
     const aClient = host.history.find(item => item.id === a).clientId;
     const bClient = host.history.find(item => item.id === b).clientId;
-    await page.selectOption('#database-output-client', bClient);
+    const chooseClient = async id => {
+      await page.locator('#database-output-client-button').click();
+      const label = await page.locator('#database-output-client option[value="' + id + '"]').textContent();
+      await page.getByRole('menu', { name: 'Choose Output Client' }).getByRole('menuitemradio', { name: label, exact: true }).click();
+    };
+    await chooseClient(bClient);
     const pending = host.begin('UPDATE A', 'Source A', { sessionId: 'a', queryEditor: { uri: 'file:/a.sql' } });
     await delivery;
     assert.equal(await page.locator('#database-output-client').inputValue(), bClient);
@@ -128,14 +133,14 @@ test('Database Output client dropdown follows completion policy after a manual s
       'checked: a background completion keeps the manually selected console');
 
     selectedOnly = false;
-    await page.selectOption('#database-output-client', 'all');
+    await chooseClient(bClient);
     const next = host.begin('UPDATE A2', 'Source A', { sessionId: 'a', queryEditor: { uri: 'file:/a.sql' } });
     await delivery;
-    assert.equal(await page.locator('#database-output-client').inputValue(), 'all');
+    assert.equal(await page.locator('#database-output-client').inputValue(), bClient);
     host.finish(next, { columns: [], rows: [], affectedRows: 1 });
     await delivery;
     assert.equal(await page.locator('#database-output-client').inputValue(), 'active',
-      'unchecked: even All clients is replaced with the completed console');
+      'unchecked: a chosen console is replaced with the completed console');
     assert.equal(host.activeClientId, aClient);
     assert.equal(await page.locator('#database-output-log li').count(), 3);
     assert.deepEqual(errors, []);

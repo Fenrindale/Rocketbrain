@@ -910,10 +910,19 @@ test('actual result Webview renders database values as text and routes history/c
   });
 
   await t.test('Database Output groups client choices by data source without interpreting their labels as HTML', async () => {
-    const group = page.locator('#database-output-client optgroup').first();
-    assert.equal(await group.getAttribute('label'), '<b>MySQL source</b>');
-    assert.equal(await group.locator('option').count(), 1);
-    assert.equal(await page.locator('#database-output-client b').count(), 0);
+    const button = page.locator('#database-output-client-button');
+    assert.match(await button.textContent(), /^.+\d+ ms▾$/);
+    await button.click();
+    const menu = page.getByRole('menu', { name: 'Choose Output Client' });
+    const rows = await menu.locator(':scope > *').evaluateAll(rows => rows.map(row => row.getAttribute('role') === 'separator'
+      ? row.textContent || '-' : row.querySelector('.result-toolbar-menu-label').textContent + (row.getAttribute('aria-checked') === 'true' ? ' ✓' : '')));
+    assert.equal(rows[0], '<b>MySQL source</b>');
+    assert.equal(rows.length, 4);
+    assert.match(rows[1], / ✓$/);
+    assert.deepEqual(rows.slice(2), ['-', 'Manage sessions…']);
+    assert.equal(await menu.locator('b').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.count(), 0);
   });
 
   await t.test('Database Output renders captured SQL and execution details without changing the retained result', async () => {
@@ -925,7 +934,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#database-output-log b').count(), 0);
     await page.getByRole('button', { name: 'Clear Output', exact: true }).click();
     await page.locator('#database-output-empty').waitFor();
-    await page.getByRole('button', { name: 'Result', exact: true }).click();
+    await page.locator('#tabs [role="tab"].active').click();
     await page.locator('#grid').waitFor();
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
   });
@@ -993,11 +1002,12 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Copy Original Query Plan' }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyDatabasePlan'));
     assert.equal(clipboard, raw);
-    await page.locator('#database-output-client').selectOption('__manage_sessions__');
+    await page.locator('#database-output-client-button').click();
+    await page.getByRole('menuitem', { name: 'Manage sessions…', exact: true }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'manageDatabaseSessions'));
     assert.equal(statementSelection.command, 'rocketbrain.manageSessions');
     assert.equal(await page.locator('#database-output-client').inputValue(), 'active');
-    await page.getByRole('button', { name: 'Result', exact: true }).click();
+    await page.locator('#tabs [role="tab"].active').click();
     assert.equal(await page.locator('#grid').isVisible(), true);
   });
 
@@ -2091,7 +2101,7 @@ test('actual result Webview renders database values as text and routes history/c
     await button('Show Options Menu').click();
     await options.getByRole('menuitem', { name: 'Open Data Views Settings…', exact: true }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'openDataViewsSettings'));
-    assert.equal(statementSelection.command, 'workbench.action.openSettings');
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.desktop.settingsDialog', page: 'data-editor-viewer' });
 
     // Table Coloring Options and the outside click that closes a toolbar popup.
     await button('Table Coloring Options').click();
@@ -2148,8 +2158,20 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('Alt+ArrowDown');
     const list = page.getByRole('menu', { name: 'Tabs' });
     assert.ok((await menuRows(list)).includes(`Result ${first} ✓`));
+    // Output is a tab of the same Database Output row, so the list starts with it and Alt+Left/Right go through it.
+    assert.equal((await menuRows(list))[0], 'Output');
     await page.keyboard.press('Escape');
     assert.equal(await list.count(), 0);
+    await page.locator('#database-output-show-output').click();
+    await page.locator('#database-output').waitFor();
+    assert.equal(await page.locator('#database-output-tabs #tabs').isVisible(), true);
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.locator('#result-content').waitFor();
+    assert.equal(await page.locator('#tabs [role="tab"]').first().getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await page.locator('#database-output').waitFor();
+    await page.getByRole('tab', { name: `Result ${first}`, exact: true }).click();
+    await page.locator('#grid [data-result-cell]').first().click();
     await page.keyboard.press('Control+Shift+F4');
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'closeResult' && message.id === id), first);
     await page.getByRole('tab', { name: `Result ${first}`, exact: true }).waitFor({ state: 'detached' });
@@ -2802,17 +2824,20 @@ test('query result tabs support manual keyboard activation and route focus to th
   const last = host.begin('SELECT 2', 'MariaDB', { queryEditor: { uri: 'file:/last.sql', viewColumn: 2 } });
   host.finish(last, { columns: ['n'], rows: [[2]], rowCount: 1 });
   await host.focusDatabaseOutput();
-  const consoleChoice = page.getByRole('combobox', { name: 'Session client' });
+  const chooseClient = async name => {
+    await page.locator('#database-output-client-button').click();
+    await page.getByRole('menu', { name: 'Choose Output Client' }).getByRole('menuitemradio', { name, exact: true }).click();
+  };
   assert.equal(await page.locator('#database-output-log li').count(), 1);
   assert.match(await page.locator('#database-output-log').textContent(), /MariaDB/);
-  await consoleChoice.selectOption('all');
-  assert.equal(await page.locator('#database-output-log li').count(), 2);
-  await consoleChoice.selectOption(host.history.find(record => record.id === first).clientId);
+  // The result tabs stay in the Output row while the output is shown, as in DataGrip's Database Output title row.
+  assert.equal(await page.locator('#database-output-tabs #tabs [role="tab"]').count(), 2);
+  assert.equal(await page.locator('#tabs').isVisible(), true);
+  await chooseClient(host.history.find(record => record.id === first).clientLabel || 'MySQL');
   assert.equal(await page.locator('#database-output-log li').count(), 1);
   assert.match(await page.locator('#database-output-log').textContent(), /MySQL/);
-  await page.getByRole('button', { name: 'Result', exact: true }).click();
+  await page.locator('#tabs [role="tab"].active').click();
   assert.equal(await page.locator('#query-result-' + first).getAttribute('aria-selected'), 'true');
-  await consoleChoice.selectOption('active');
   activeEditorChanged({ document: { uri: { toString: () => 'file:/first.sql' } } });
   await writes;
   assert.equal(await page.locator('#query-result-' + first).getAttribute('aria-selected'), 'true');

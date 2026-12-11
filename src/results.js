@@ -539,8 +539,8 @@ class ResultsView {
         return;
       }
       if (msg.type === 'openDataViewsSettings') {
-        // Show Options Menu > Open Data Views Settings… opens the data editor settings, as DataGrip opens Data Views.
-        if (!isTable && liveSurface()) await v.commands.executeCommand('workbench.action.openSettings', 'rocketbrain.database.dataEditor');
+        // Show Options Menu > Open Data Views Settings… opens Settings at Database > Data Editor and Viewer, as DataGrip does.
+        if (!isTable && liveSurface()) await v.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
         return;
       }
       if (msg.type === 'copyResultSql' || msg.type === 'rerunResultSql') {
