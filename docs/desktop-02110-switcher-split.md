@@ -29,3 +29,16 @@
 
 - 파일 행 아이콘은 파일 종류와 상관없이 같다.
 - 원본 `pom.xml (menu-observe)`처럼 이름 뒤에 붙는 모듈 이름은 없다.
+
+## 설치본 결과
+
+빌드 48863565165(커밋 d9b484dd)의 설치본을 1400×850 새 상태로 띄워 IntelliJ IDEA 모드로 두고 `md-probe.md`, `observe.sql`을 열었다. setup SHA-256은 `ca5f7fc0ef9febcb8c00a6ca0cc2764bdc2bbc46336d7bed231cca9ed6740195`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Ctrl을 누른 채 Tab | Switcher 450,289 500×276. 파일 행은 `observe.sql`, `md-probe.md`(고름) |
+| 분할 단추 | 두 행 모두 `Open in Right Split` 단추가 있고, 고른 `md-probe.md` 행에서만 보인다(923,359 18×18, 팝업 오른쪽 끝). `observe.sql` 행의 단추는 숨어 있다 |
+| 고른 행의 분할 단추 누르기 | Switcher가 닫히고 편집기가 493,43 430×774(`md-probe.md`, `observe.sql`)와 923,43 430×774 두 묶음으로 나뉜다. 오른쪽 묶음이 활성이고 `md-probe.md`가 열려 있다 |
+| Alt+2로 Bookmarks를 Project 아래에 나누기 | Project 368, Bookmarks 369로 나뉘고, 위 머리글의 `Views and More Actions...`는 숨어 있다. `Options for Project`만 보인다 |
+
+화면은 `s54-java/shots/switcher-split-0211.png`, `bookmarks-split-0211.png`에 남겼다.

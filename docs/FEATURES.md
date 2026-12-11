@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-12 **Desktop 0.211.0 Switcher 오른쪽 분할 단추 개발 릴리즈.** Switcher에서 고른 파일 행 오른쪽 끝에 원본처럼 `Open in Right Split` 단추가 생겼다. 누르면 그 파일을 오른쪽 분할에 열고 Switcher를 닫는다. 왼쪽 도구 창이 여러 칸으로 나뉠 때 머리글에 보이던 Code OSS의 `Views and More Actions...` 단추는 숨겼다. 자세한 내용은 [desktop-02110-switcher-split.md](desktop-02110-switcher-split.md).
+2026-12-12 **Desktop 0.211.0 Switcher 오른쪽 분할 단추 개발 릴리즈.** Switcher에서 고른 파일 행 오른쪽 끝에 원본처럼 `Open in Right Split` 단추가 생겼다. 누르면 그 파일을 오른쪽 분할에 열고 Switcher를 닫는다. 왼쪽 도구 창이 여러 칸으로 나뉠 때 머리글에 보이던 Code OSS의 `Views and More Actions...` 단추는 숨겼다. 설치본에서 고른 행에만 보이는 단추, 누르면 오른쪽 묶음에 열리는 것, 숨겨진 Code OSS 단추를 확인했다. 자세한 내용은 [desktop-02110-switcher-split.md](desktop-02110-switcher-split.md).
 
 2026-12-12 **Desktop 0.210.0 Bookmarks 왼쪽 아래 칸 개발 릴리즈.** 왼쪽에 Project(IntelliJ IDEA 모드)나 Database Explorer(DataGrip 모드)가 열려 있을 때 Bookmarks를 열면, 원본처럼 그 아래 두 번째 칸에 반씩 나뉘어 열린다. Bookmarks 칸 머리글에는 제목, 목록 단추, Options, Hide가 있고, Hide와 Shift+Esc는 Bookmarks만 닫는다. Alt+2도 같은 자리로 연다. 설치본에서 두 모드 모두 반씩 나뉜 자리, 칸 머리글 단추와 메뉴, Hide 뒤 위 도구 창이 다시 왼쪽을 다 쓰는 것을 확인했다. 자세한 내용은 [desktop-02100-bookmarks-split.md](desktop-02100-bookmarks-split.md).
 
