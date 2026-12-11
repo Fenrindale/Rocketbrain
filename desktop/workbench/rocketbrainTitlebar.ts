@@ -972,7 +972,9 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// IntelliJ IDEA and DataGrip select a tree row on a single click and expand or collapse it on a double-click.
 		'workbench.tree.expandMode': 'doubleClick',
 		// They also open a file from the Project or Files tree only on a double-click; a single click selects it.
-		'workbench.list.openMode': 'doubleClick' } }]);
+		'workbench.list.openMode': 'doubleClick',
+		// Their Editor Tabs settings leave Enable preview tab off, so an opened file gets an ordinary tab.
+		'workbench.editor.enablePreview': false } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
