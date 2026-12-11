@@ -42,3 +42,19 @@ IntelliJ IDEA 2026.3 터미널에서 Ctrl+Tab으로 연 Switcher도 500×395로,
 - Rocketbrain은 Bookmarks를 왼쪽 옆 막대 자리에 열어 Database Explorer(IntelliJ IDEA 모드에서는 Project)를 가린다. 원본은 그 아래로 나눠 연다.
 - 원본에 있는 Agent Sessions, Coverage, Database Changes 행은 Rocketbrain에 그 도구 창이 없어 Switcher에 없다.
 - 파일 행의 오른쪽 분할 아이콘과 파일 종류별 아이콘은 아직 없다.
+
+## 설치본 결과
+
+빌드 48834903364(커밋 e962f5d6)의 설치본을 1400×850 새 상태로 띄워 DataGrip 모드로 두고 `observe.sql`, `md-probe.md`를 열었다. setup SHA-256은 `9561544462eec4cdc229926e963950c9a2f3c6b861dec17a2fee1f39b2a9f8f0`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 편집기에서 Ctrl을 누른 채 Tab | 450,253 500×348 Switcher. 도구 창 행은 `0 Terminal`, `1 Database Explorer`, `4 Files`, `6 Problems`, `7 Structure`, `8 Database Output`, `9 Version Control`, `B Bookmarks`, `N Notifications`, `S Services`, `T TODO`로 단축키가 없고 Recent Locations 행이 없다. 이전 파일이 선택된다 |
+| ← 뒤 ↓ | 아래쪽이 `Activate tool window: Database Explorer`, `… Files`, … `… Bookmarks`, `… Notifications`로 바뀐다 |
+| 바로가기 `b` | 왼쪽에 Bookmarks 도구 창이 열린다 |
+| 터미널(Alt+F12)에 초점을 두고 Ctrl을 누른 채 Tab | Switcher가 열린다. 같은 행과 파일 목록, 현재 파일이 선택된다. Escape로 닫았다 |
+| 바로가기 `1` | Database Explorer가 돌아온다 |
+
+화면은 `s50-db/shots/switcher-quick-0207.png`, `switcher-terminal-0207.png`, `bookmarks-db-0207.png`에 남겼다. 확장 호스트는 1초 만에 떴다.
+
+설치본에서 본 것: Bookmarks 도구 창 머리글의 동작이 `Create Bookmarks List`, `Set Default Bookmarks List` 글자 단추로 보인다. 원본 DataGrip Bookmarks 머리글은 아이콘 단추다.
