@@ -5,6 +5,7 @@
   const centralTable = document.body.dataset.resultSurface === 'table';
   const inEditorResult = document.body.dataset.resultSurface === 'inline';
   const detachedResult = document.body.dataset.resultSurface === 'query-tab';
+  const outputSurface = document.body.dataset.resultSurface === 'output';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
@@ -355,11 +356,480 @@
       { attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-pressed'] });
     queueMicrotask(syncCommands);
   }
+  // The result toolbar of DataGrip's Database Output: one row of actions in the original order. Controls Rocketbrain already
+  // had move into the row and keep their ids; actions it does not have yet stay in their places, disabled.
+  let outputToolbar, toolbarMenu, toolbarMenuAnchor, autoRefresh = { seconds: 0, timer: undefined }, lastTableMode = 'grid';
+  if (outputSurface) {
+    outputToolbar = document.createElement('nav');
+    outputToolbar.id = 'output-toolbar';
+    outputToolbar.setAttribute('aria-label', 'Result toolbar');
+    const group = name => {
+      const element = document.createElement('div');
+      element.className = 'output-toolbar-group';
+      element.dataset.group = name;
+      outputToolbar.append(element);
+      return element;
+    };
+    const tool = (place, id, label, icon, onclick, { pressed = false, popup = false, word = false } = {}) => {
+      const button = document.createElement('button');
+      button.id = id;
+      button.type = 'button';
+      button.className = word ? 'output-tool output-word-tool' : 'output-tool';
+      // IntelliJ toolbar buttons are not in the Tab order: Tab goes from the result tab to the grid.
+      button.tabIndex = -1;
+      button.dataset.icon = icon;
+      button.textContent = word ? icon : '';
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      if (pressed) button.setAttribute('aria-pressed', 'false');
+      if (popup) { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
+      button.onclick = event => { if (!button.disabled) onclick(event, button); };
+      button.runToolbarAction = anchor => { if (!button.disabled) onclick(undefined, anchor); };
+      place.append(button);
+      return button;
+    };
+    const move = (place, id, label, icon) => {
+      const element = $(id);
+      element.classList.add('output-tool');
+      element.dataset.moved = 'true';
+      element.tabIndex = -1;
+      if (icon) element.dataset.icon = icon;
+      if (label) { element.setAttribute('aria-label', label); element.title = label; }
+      place.append(element);
+      return element;
+    };
+    const mode = () => current()?.result ? resultLayout(current()).mode : 'grid';
+    const setMode = next => updateResultLayout(layout => {
+      if (layout.mode !== 'chart') lastTableMode = layout.mode;
+      layout.mode = next;
+    });
+    const toggleMode = next => setMode(mode() === next ? 'grid' : next);
+    const views = group('views'), refresh = group('refresh'), edits = group('edits'), transaction = group('transaction'),
+      definition = group('definition'), grid = group('grid'), spacer = document.createElement('span');
+    spacer.className = 'output-toolbar-spacer';
+    // When the row is too narrow, IntelliJ moves the actions that do not fit behind a » button at the end of the toolbar.
+    const overflow = document.createElement('button');
+    overflow.id = 'output-toolbar-overflow';
+    overflow.type = 'button';
+    overflow.className = 'output-tool output-word-tool';
+    overflow.textContent = '»';
+    overflow.title = 'Show more actions';
+    overflow.setAttribute('aria-label', 'Show more actions');
+    overflow.setAttribute('aria-haspopup', 'menu');
+    overflow.setAttribute('aria-expanded', 'false');
+    overflow.tabIndex = -1;
+    overflow.hidden = true;
+    overflow.onclick = () => openToolbarOverflow(overflow);
+    outputToolbar.append(overflow, spacer);
+    const query = group('query'), extractor = group('extractor'), data = group('data'), settings = group('settings');
+    tool(views, 'output-switch-table', 'Switch to Table', '▦', () => { if (mode() === 'chart') setMode(lastTableMode || 'grid'); }, { pressed: true });
+    tool(views, 'output-switch-chart', 'Switch to Chart', '⌁', () => { if (mode() !== 'chart') setMode('chart'); }, { pressed: true });
+    tool(refresh, 'output-reload', 'Reload Page', '↻', () => $('reload').click());
+    tool(refresh, 'output-auto-refresh', 'Table Result Auto Refresh', '◷', (event, button) => openAutoRefreshMenu(button), { popup: true });
+    tool(refresh, 'output-cancel', 'Cancel Running Statements', '■', () => cancelRunningResult());
+    tool(edits, 'output-add-row', 'Add Row', '+', () => $('add-row').click());
+    tool(edits, 'output-delete-row', 'Delete Row', '−', () => selectedRowDelete()?.click());
+    tool(edits, 'output-revert', 'Revert Selected', '↶', () => $('revert-selected').click());
+    tool(edits, 'output-preview', 'Preview Pending Changes', '◉', () => $('review').click());
+    tool(edits, 'output-submit', 'Submit', '↑', () => $('submit-changes').click());
+    const transactionPlaceholder = tool(transaction, 'output-transaction', 'Tx: Auto', 'Tx: Auto', () => {}, { word: true });
+    transactionPlaceholder.disabled = true;
+    const transactionMode = $('transaction-mode');
+    transaction.append($('transaction-mode-label'), transactionMode);
+    transactionMode.tabIndex = -1;
+    tool(definition, 'output-ddl', 'DDL', 'DDL', () => {
+      const record = current();
+      if (record?.canOpenTableDdl) vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id, revision: record.chart?.revision });
+    }, { word: true });
+    move(grid, 'pin-result', 'Pin Tab', '⊤');
+    tool(grid, 'output-find', 'Find on Current Page', '⌕', () => {
+      const record = current();
+      if (record?.result) openGridFind(record, gridTabCell || $('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)'));
+    });
+    move(grid, 'result-local-filter-toggle', 'Table Result Local Filter', '▽');
+    tool(grid, 'output-record', 'Record View', '▣', () => {
+      // Record View shows the current cell's row, like the cell menu's Show Record View.
+      if (mode() === 'record') setMode('grid');
+      else if (gridTabCell?.isConnected && !$('view-cell-record').disabled) viewCellRecord(gridTabCell);
+      else setMode('record');
+    }, { pressed: true });
+    tool(grid, 'output-coloring', 'Table Coloring Options', '◐', (event, button) => openColoringMenu(button), { popup: true });
+    tool(grid, 'output-geo', 'Show Geo Viewer', '◎', () => toggleMode('map'), { pressed: true });
+    move(query, 'show-result-sql').classList.add('output-word-tool');
+    move(query, 'open-result-editor', 'Open in Editor Tab', '⧉');
+    tool(extractor, 'output-extractor', 'Data Extractor', 'CSV ▾', (event, button) => {
+      const rect = button.getBoundingClientRect();
+      button.setAttribute('aria-expanded', 'true');
+      openDataExtractors(button, rect.left, rect.bottom + 2);
+    }, { popup: true, word: true });
+    move(data, 'export', 'Export Data…', '⤓');
+    tool(data, 'output-copy-database', 'Copy to Database…', '⇉', () => {}).disabled = true;
+    tool(data, 'output-compare', 'Compare Data', '⇆', () => toggleMode('compare'), { pressed: true });
+    move(settings, 'result-columns', 'Manage Columns…', '☷');
+    tool(settings, 'output-view-as', 'View as', '◑', (event, button) => openViewAsMenu(button), { popup: true });
+    tool(settings, 'output-options', 'Show Options Menu', '⚙', (event, button) => openOptionsMenu(button), { popup: true });
+    $('tabs').after(outputToolbar);
+    new ResizeObserver(() => layoutOutputToolbar()).observe(outputToolbar);
+    const openClient = $('focus-query-editor');
+    openClient.textContent = '';
+    openClient.className = 'output-tool';
+    openClient.dataset.icon = '↗';
+    openClient.title = 'Open Client in Editor';
+    openClient.setAttribute('aria-label', 'Open Client in Editor');
+    $('database-output-client').after(openClient);
+    for (const id of ['add-row', 'revert-selected', 'review', 'submit-changes', 'reload', 'cancel-result-query', 'transaction-mode'])
+      new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['disabled', 'hidden'] });
+    for (const id of ['edit-tools', 'running-result-tools'])
+      new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+  }
+  function selectedRowDelete() {
+    const row = (gridTabCell?.isConnected ? gridTabCell : document.activeElement)?.closest?.('#grid tbody tr');
+    return row?.querySelector('button[aria-label^="Delete "]');
+  }
+  // The review panel opens under the row it belongs to and shrinks rather than covering that row.
+  function placeReviewPanel() {
+    const panel = $('review-panel');
+    if (panel.hidden) return;
+    const toolbar = (centralTable ? $('result-toolbar') : $('edit-tools')).getBoundingClientRect();
+    const top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 120));
+    panel.style.top = top + 'px';
+    panel.style.maxHeight = Math.min(430, Math.max(110, window.innerHeight - top - 6)) + 'px';
+    panel.style.left = Math.max(4, toolbar.left + 4) + 'px';
+  }
+  function syncOutputToolbar() {
+    if (!outputToolbar) return;
+    const record = current(), result = record?.result, selector = $('result-view');
+    outputToolbar.hidden = !record;
+    const ready = Boolean(record?.state === 'done' && result?.columns.length && !selector.disabled);
+    const available = value => ready && !selector.querySelector(`option[value="${value}"]`)?.disabled;
+    const mode = ready ? resultLayout(record).mode : 'grid';
+    const set = (id, enabled, pressed) => {
+      const button = $(id);
+      button.disabled = !enabled;
+      if (pressed !== undefined) button.setAttribute('aria-pressed', String(pressed));
+    };
+    set('output-switch-table', ready, mode !== 'chart');
+    set('output-switch-chart', available('chart'), mode === 'chart');
+    const editing = !$('edit-tools').hidden;
+    const usable = id => editing && !$(id).hidden && !$(id).disabled;
+    set('output-reload', usable('reload'));
+    set('output-auto-refresh', usable('reload') || autoRefresh.seconds > 0);
+    set('output-cancel', record?.state === 'running' && !$('running-result-tools').hidden && !$('cancel-result-query').disabled);
+    set('output-add-row', usable('add-row'));
+    const remove = selectedRowDelete();
+    set('output-delete-row', editing && Boolean(remove && !remove.disabled));
+    set('output-revert', usable('revert-selected'));
+    set('output-preview', usable('review'));
+    set('output-submit', usable('submit-changes'));
+    // The Tx selector moved out of the edit row; it shows only while that row is active, otherwise the disabled Tx button.
+    const transactionShown = editing && !$('transaction-mode').hidden;
+    $('output-transaction').hidden = transactionShown;
+    $('output-transaction').parentElement.dataset.editing = String(transactionShown);
+    $('output-transaction').textContent = 'Tx: ' + ($('transaction-mode').value === 'manual' ? 'Manual' : 'Auto');
+    set('output-ddl', Boolean(record?.canOpenTableDdl && record.state === 'done' && !record.editBusy));
+    set('output-find', ready && mode === 'grid' && Boolean($('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)')));
+    set('output-record', ready && available('record') && Boolean(result.rows.length), mode === 'record');
+    set('output-coloring', ready);
+    set('output-geo', available('map'), mode === 'map');
+    set('output-compare', available('compare'), mode === 'compare');
+    set('output-view-as', ready);
+    set('output-options', Boolean(record));
+    const extractorButton = $('output-extractor'), label = exportDataChoices.find(([id]) => id === dataExtractor)?.[1] || 'CSV';
+    extractorButton.textContent = label + ' ▾';
+    extractorButton.title = 'Data Extractor: ' + label;
+    extractorButton.setAttribute('aria-label', label);
+    extractorButton.disabled = !ready;
+    if (!document.getElementById('result-extractor-popup')) extractorButton.setAttribute('aria-expanded', 'false');
+    // DataGrip shows its toolbar actions disabled rather than removing them.
+    for (const element of outputToolbar.querySelectorAll('[data-moved]')) if (element.hidden) { element.hidden = false; element.disabled = true; }
+    if (!ready || !usable('reload')) stopAutoRefresh();
+    placeReviewPanel();
+    applyTableColoring(record);
+    layoutOutputToolbar();
+  }
+  // Hides the left part's last actions until the row fits and lists them under ».
+  function layoutOutputToolbar() {
+    if (!outputToolbar || outputToolbar.hidden) return;
+    const overflow = $('output-toolbar-overflow'), spacer = outputToolbar.querySelector('.output-toolbar-spacer');
+    const left = [...outputToolbar.querySelectorAll('.output-toolbar-group')].filter(group =>
+      group.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING).flatMap(group => [...group.children]);
+    for (const item of left) item.classList.remove('output-overflowed');
+    overflow.hidden = true;
+    if (outputToolbar.scrollWidth <= outputToolbar.clientWidth + 1) return;
+    overflow.hidden = false;
+    for (const item of [...left].reverse()) {
+      if (outputToolbar.scrollWidth <= outputToolbar.clientWidth + 1) break;
+      item.classList.add('output-overflowed');
+    }
+  }
+  function openToolbarOverflow(anchor) {
+    const items = [...outputToolbar.querySelectorAll('.output-overflowed')].filter(item => item.tagName === 'BUTTON' && !item.hidden);
+    openToolbarMenu(anchor, 'More actions', items.map(item => [item.getAttribute('aria-label') || item.textContent.trim(), {
+      enabled: !item.disabled, ...(item.hasAttribute('aria-pressed') && { role: 'menuitemcheckbox', checked: item.getAttribute('aria-pressed') === 'true' }),
+      action: () => item.runToolbarAction ? item.runToolbarAction(anchor) : item.click()
+    }]));
+  }
+  function closeToolbarMenu(restoreFocus = false) {
+    if (!toolbarMenu) return;
+    toolbarMenu.remove();
+    toolbarMenu = undefined;
+    const anchor = toolbarMenuAnchor;
+    toolbarMenuAnchor = undefined;
+    anchor?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
+  }
+  // A popup under a toolbar button. rows: [label, { enabled, checked, role, shortcut, action }] or '-' for a separator
+  // or ['#', label] for a group heading.
+  function openToolbarMenu(anchor, name, rows, at) {
+    if (toolbarMenu && toolbarMenuAnchor === anchor && !at) { closeToolbarMenu(true); return; }
+    closeToolbarMenu();
+    const menu = document.createElement('div');
+    menu.id = 'result-toolbar-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', name);
+    for (const row of rows) {
+      if (row === '-') {
+        const line = document.createElement('div');
+        line.setAttribute('role', 'separator');
+        line.className = 'result-header-menu-separator';
+        menu.append(line);
+        continue;
+      }
+      if (row[0] === '#') {
+        const heading = document.createElement('div');
+        heading.setAttribute('role', 'separator');
+        heading.className = 'result-toolbar-menu-heading';
+        heading.textContent = row[1];
+        menu.append(heading);
+        continue;
+      }
+      const [label, { enabled = true, checked, role = checked === undefined ? 'menuitem' : 'menuitemradio', shortcut = '', submenu = false,
+        action = () => {} } = {}] = row;
+      const button = document.createElement('button'), check = document.createElement('span'), text = document.createElement('span');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.setAttribute('role', role);
+      if (checked !== undefined) button.setAttribute('aria-checked', String(checked));
+      if (submenu) button.setAttribute('aria-haspopup', 'menu');
+      button.disabled = !enabled;
+      check.className = 'result-header-menu-check';
+      check.setAttribute('aria-hidden', 'true');
+      check.textContent = checked ? '✓' : '';
+      text.className = 'result-toolbar-menu-label';
+      text.textContent = label;
+      button.append(check, text);
+      if (shortcut || submenu) {
+        const key = document.createElement('span');
+        key.className = submenu ? 'result-header-menu-arrow' : 'result-header-menu-shortcut';
+        key.textContent = submenu ? '›' : shortcut;
+        button.append(key);
+      }
+      if (shortcut) button.setAttribute('aria-keyshortcuts', shortcut.replace(/Ctrl/g, 'Control'));
+      button.onclick = () => {
+        if (button.disabled) return;
+        closeToolbarMenu();
+        action();
+        const active = document.activeElement;
+        if (!active || active === document.body || !active.isConnected) anchor.focus({ preventScroll: true });
+      };
+      menu.append(button);
+    }
+    menu.addEventListener('keydown', event => {
+      const items = [...menu.querySelectorAll('button:not(:disabled)')], at = items.indexOf(document.activeElement);
+      if (event.key === 'Escape') closeToolbarMenu(true);
+      else if (event.key === 'Tab') closeToolbarMenu(false);
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        items[(at + step + items.length) % items.length]?.focus();
+      } else if (event.key === 'Home') items[0]?.focus();
+      else if (event.key === 'End') items.at(-1)?.focus();
+      else return;
+      if (event.key !== 'Tab') event.preventDefault();
+      event.stopPropagation();
+    });
+    document.body.append(menu);
+    toolbarMenu = menu;
+    toolbarMenuAnchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    const rect = at ? { left: at.x, top: at.y, bottom: at.y } : anchor.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
+    const below = rect.bottom + 2, above = rect.top - menu.offsetHeight - 2;
+    menu.style.top = (below + menu.offsetHeight <= innerHeight - 4 || above < 4 ? Math.max(4, Math.min(below, innerHeight - menu.offsetHeight - 4)) : above) + 'px';
+    (menu.querySelector('button[aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+  }
+  function openViewAsMenu(anchor) {
+    const record = current();
+    if (!record?.result) return;
+    const mode = resultLayout(record).mode, selector = $('result-view');
+    const enabled = value => !selector.disabled && !selector.querySelector(`option[value="${value}"]`)?.disabled;
+    const show = value => () => updateResultLayout(layout => { layout.mode = value; });
+    openToolbarMenu(anchor, 'View as', [
+      ['Transpose', { role: 'menuitemcheckbox', checked: mode === 'transpose', enabled: enabled('transpose'),
+        action: show(mode === 'transpose' ? 'grid' : 'transpose') }],
+      '-',
+      ['Table', { checked: !['tree', 'text'].includes(mode), enabled: enabled('grid'), action: show('grid') }],
+      ['Tree', { checked: mode === 'tree', enabled: enabled('tree'), action: show('tree') }],
+      ['Text', { checked: mode === 'text', enabled: enabled('text'), action: show('text') }]
+    ]);
+  }
+  function openOptionsMenu(anchor) {
+    const record = current();
+    if (!record) return;
+    const cell = gridTabCell?.isConnected ? gridTabCell : undefined;
+    const sql = Boolean(record.state === 'done' && record.sql?.trim());
+    openToolbarMenu(anchor, 'Options', [
+      ['Show Value Editor', { shortcut: 'Shift+Enter', enabled: Boolean(cell && gridExpressionTarget(cell)), action: () => openCellValueEditor(cell) }],
+      ['Show Aggregate View', { enabled: false }],
+      '-',
+      ['Paste Format', { enabled: false, submenu: true }],
+      '-',
+      ['Reset View', { enabled: false }],
+      '-',
+      ['View Query', { enabled: sql && !$('show-result-sql').disabled, action: () => $('show-result-sql').click() }],
+      ['Copy Query to Console', { enabled: false }],
+      ['Copy Query to Clipboard', { enabled: sql && !record.sqlTruncated, action: () => vscode.postMessage({ type: 'copyResultSql', id: record.id }) }],
+      ['Open Data Views Settings…', { action: () => vscode.postMessage({ type: 'openDataViewsSettings' }) }]
+    ]);
+  }
+  const autoRefreshChoices = [[0, 'Disabled'], [5, '5 s'], [10, '10 s'], [30, '30 s'], [60, '1 m'], [300, '5 m']];
+  function stopAutoRefresh() {
+    clearInterval(autoRefresh.timer);
+    autoRefresh = { seconds: 0, timer: undefined };
+    $('output-auto-refresh')?.setAttribute('aria-pressed', 'false');
+  }
+  function startAutoRefresh(seconds) {
+    stopAutoRefresh();
+    if (!seconds) return;
+    const id = currentId;
+    autoRefresh = { seconds, id, timer: setInterval(() => {
+      const reload = $('reload');
+      // Reload only the same result while nothing is being edited or sent, as DataGrip skips a refresh with pending changes.
+      if (currentId !== id || editingCell || reload.hidden || reload.disabled || $('edit-tools').hidden ||
+          !$('review').disabled) return;
+      reload.click();
+    }, seconds * 1000) };
+    $('output-auto-refresh').setAttribute('aria-pressed', 'true');
+  }
+  function openAutoRefreshMenu(anchor) {
+    openToolbarMenu(anchor, 'Table Result Auto Refresh', [
+      ...autoRefreshChoices.map(([seconds, label]) => [label, { checked: autoRefresh.seconds === seconds,
+        action: () => startAutoRefresh(seconds) }]),
+      '-',
+      ['Custom…', { enabled: false }]
+    ]);
+  }
+  // Table Coloring Options: Sequential shades numeric cells by value, Diverging shades below and above the middle of
+  // the range in two colors. The range is each column's or the whole table's, as chosen under Options.
+  const tableColoring = record => {
+    const value = resultLayout(record).coloring;
+    return { mode: ['sequential', 'diverging'].includes(value?.mode) ? value.mode : 'off', scope: value?.scope === 'table' ? 'table' : 'column' };
+  };
+  function openColoringMenu(anchor) {
+    const record = current();
+    if (!record?.result) return;
+    const { mode, scope } = tableColoring(record), on = mode !== 'off';
+    const set = change => () => updateResultLayout(layout => { layout.coloring = { ...tableColoring(record), ...change }; });
+    openToolbarMenu(anchor, 'Table Coloring Options', [
+      ['#', 'Table Color Mapping'],
+      ['Off', { checked: mode === 'off', action: set({ mode: 'off' }) }],
+      ['Sequential', { checked: mode === 'sequential', action: set({ mode: 'sequential' }) }],
+      ['Diverging', { checked: mode === 'diverging', action: set({ mode: 'diverging' }) }],
+      ['#', 'Options'],
+      ['Each Column Independently', { checked: on && scope === 'column', enabled: on, action: set({ scope: 'column' }) }],
+      ['Whole Table', { checked: on && scope === 'table', enabled: on, action: set({ scope: 'table' }) }],
+      '-',
+      ['Color Boolean Columns', { role: 'menuitemcheckbox', checked: false, enabled: false }]
+    ]);
+  }
+  function applyTableColoring(record) {
+    const grid = $('grid'), { mode, scope } = record?.result ? tableColoring(record) : { mode: 'off' };
+    const cells = [...grid.querySelectorAll('tbody td[data-result-column]')];
+    for (const cell of cells) if (cell.dataset.coloring) { cell.style.removeProperty('background-color'); delete cell.dataset.coloring; }
+    $('output-coloring')?.setAttribute('aria-pressed', String(mode !== 'off'));
+    if (mode === 'off' || resultLayout(record).mode !== 'grid') return;
+    const numeric = new Set((record.chart?.numeric || []).map(String));
+    // NULL and empty cells, and values shown in another form (a timestamp display type), are left uncolored.
+    const values = cells.filter(cell => numeric.has(cell.dataset.resultColumn) && cell.textContent.trim() !== '')
+      .map(cell => ({ cell, value: Number(cell.textContent.trim()) })).filter(item => Number.isFinite(item.value));
+    const ranges = new Map();
+    for (const { cell, value } of values) {
+      const key = scope === 'table' ? 'table' : cell.dataset.resultColumn, range = ranges.get(key) || { min: value, max: value };
+      range.min = Math.min(range.min, value); range.max = Math.max(range.max, value);
+      ranges.set(key, range);
+    }
+    for (const { cell, value } of values) {
+      const { min, max } = ranges.get(scope === 'table' ? 'table' : cell.dataset.resultColumn);
+      if (max === min) continue;
+      let color, share;
+      if (mode === 'sequential') { color = 'var(--vscode-charts-blue)'; share = (value - min) / (max - min); }
+      else {
+        const middle = (min + max) / 2, offset = (value - middle) / ((max - min) / 2);
+        color = offset < 0 ? 'var(--vscode-charts-blue)' : 'var(--vscode-charts-red)';
+        share = Math.abs(offset);
+      }
+      cell.style.backgroundColor = `color-mix(in srgb, ${color} ${Math.round(share * 45)}%, transparent)`;
+      cell.dataset.coloring = mode;
+    }
+  }
+  // The result tabs of Database Output: a close button on each tab and DataGrip's tab menu.
+  function closeResultTab(id) {
+    const record = history.find(item => item.id === id);
+    if (!record || record.closing || record.state === 'running' || record.editBusy || editingCell || draft(record).pendingRequestId) return;
+    vscode.postMessage({ type: 'closeResult', id });
+  }
+  // Close All Tabs and Close Other Tabs leave pinned tabs open, as in the original.
+  function closeResultTabs(records) {
+    for (const record of records) if (!record.tabPinned) closeResultTab(record.id);
+  }
+  function selectResultTab(step) {
+    const tabs = resultTabs();
+    if (tabs.length < 2) return;
+    const fromGrid = $('result-content').contains(document.activeElement);
+    const at = tabs.findIndex(tab => tab.id === 'query-result-' + currentId);
+    tabs[(at + step + tabs.length) % tabs.length].click();
+    if (fromGrid) ($('grid').querySelector('[data-result-cell][tabindex="0"]') || $('result-content')).focus({ preventScroll: true });
+  }
+  function openResultTabList(anchor) {
+    openToolbarMenu(anchor, 'Tabs', visibleHistory().map(record => [record.tabName || 'Result ' + record.id,
+      { checked: record.id === currentId, action: () => $('query-result-' + record.id)?.click() }]));
+  }
+  function openResultTabMenu(record, button, x, y) {
+    const others = visibleHistory().filter(item => item.id !== record.id);
+    openToolbarMenu(button, 'Result tab actions', [
+      ['Rename Tab', { action: () => vscode.postMessage({ type: 'renameResult', id: record.id }) }],
+      '-',
+      ['Close Tab', { shortcut: 'Ctrl+Shift+F4', action: () => closeResultTab(record.id) }],
+      ['Close All Tabs', { action: () => closeResultTabs(visibleHistory()) }],
+      ['Close Other Tabs', { enabled: others.length > 0, action: () => closeResultTabs(others) }],
+      '-',
+      [record.tabPinned ? 'Unpin Tab' : 'Pin Tab', { action: () => vscode.postMessage({ type: 'setResultPin', id: record.id, pinned: !record.tabPinned }) }],
+      '-',
+      ['Select Next Tab', { shortcut: 'Alt+Right', enabled: others.length > 0, action: () => selectResultTab(1) }],
+      ['Select Previous Tab', { shortcut: 'Alt+Left', enabled: others.length > 0, action: () => selectResultTab(-1) }],
+      ['Show List of Tabs', { shortcut: 'Alt+Down', enabled: others.length > 0, action: () => openResultTabList(button) }]
+    ], x === undefined ? undefined : { x, y });
+  }
+  if (outputSurface) {
+    document.addEventListener('pointerdown', event => {
+      if (toolbarMenu && !toolbarMenu.contains(event.target) && !toolbarMenuAnchor?.contains(event.target)) closeToolbarMenu();
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || editingCell || toolbarMenu || $('result-content').hidden) return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], dialog, [role="dialog"], [role="menu"]')) return;
+      const key = event.key, plainAlt = event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
+      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && key === 'F4') closeResultTab(currentId);
+      else if (plainAlt && (key === 'ArrowRight' || key === 'ArrowLeft')) selectResultTab(key === 'ArrowRight' ? 1 : -1);
+      else if (plainAlt && key === 'ArrowDown' && $('query-result-' + currentId)) openResultTabList($('query-result-' + currentId));
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
   function positionPagination() {
     const control = $('browse-pagination');
     if (dataEditorPreferences.paginationPosition === 'toolbar') {
       if (centralTable) $('table-compact-actions').prepend(control);
-      else $('result-toolbar').append(control);
+      else (outputToolbar || $('result-toolbar')).append(control);
     } else $('status').before(control);
     document.body.dataset.paginationPosition = dataEditorPreferences.paginationPosition;
   }
@@ -1877,9 +2347,7 @@
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) {
       $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
-      const toolbar = (centralTable ? $('result-toolbar') : $('edit-tools')).getBoundingClientRect();
-      $('review-panel').style.top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 210)) + 'px';
-      $('review-panel').style.left = Math.max(4, toolbar.left + 4) + 'px';
+      placeReviewPanel();
     }
     return enabled;
   }
@@ -3670,6 +4138,7 @@
     popup.remove();
     const cell = extractorCell;
     extractorCell = undefined;
+    syncOutputToolbar();
     if (restoreFocus && cell?.isConnected) cell.focus({ preventScroll: true });
   }
   function openDataExtractors(cell, left, top) {
@@ -4770,6 +5239,30 @@
         render();
         focusResultTab($(button.id));
       };
+      if (outputSurface) {
+        const close = document.createElement('span');
+        close.className = 'result-tab-close';
+        close.setAttribute('aria-hidden', 'true');
+        close.textContent = '×';
+        close.title = 'Close. Alt+Click to Close Others';
+        close.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.altKey) closeResultTabs(visibleHistory().filter(item => item.id !== record.id));
+          else closeResultTab(record.id);
+        });
+        button.append(close);
+        button.addEventListener('contextmenu', event => {
+          event.preventDefault();
+          openResultTabMenu(record, button, event.clientX, event.clientY);
+        });
+        button.addEventListener('keydown', event => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          openResultTabMenu(record, button);
+        });
+      }
       return button;
     }));
     if (active) {
@@ -4829,6 +5322,8 @@
 
   function render(requestedFocus) {
     const active = current();
+    closeToolbarMenu();
+    if (outputToolbar) queueMicrotask(syncOutputToolbar);
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
     const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement) ||

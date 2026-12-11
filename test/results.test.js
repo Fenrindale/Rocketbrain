@@ -9,6 +9,22 @@ const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
 const { browseQuery } = require('../src/db/grid');
 
 // The rows of a grid menu as text: '(row)' when disabled, 'row | shortcut', '-' for a separator, '# group' for a heading.
+// Changes the result presentation with DataGrip's result toolbar: View as for Table, Tree, Text and Transpose, and the
+// toolbar buttons for Chart, Record View, Show Geo Viewer and Compare Data.
+async function showResultAs(page, mode) {
+  if (await page.locator('#result-view').inputValue() === mode) return;
+  const toolbar = page.getByRole('navigation', { name: 'Result toolbar' });
+  const press = name => toolbar.getByRole('button', { name, exact: true }).click();
+  if (mode === 'chart') return press('Switch to Chart');
+  if (mode === 'record') return press('Record View');
+  if (mode === 'map') return press('Show Geo Viewer');
+  if (mode === 'compare') return press('Compare Data');
+  await press('View as');
+  const menu = page.getByRole('menu', { name: 'View as' });
+  if (mode === 'transpose') return menu.getByRole('menuitemcheckbox', { name: 'Transpose', exact: true }).click();
+  return menu.getByRole('menuitemradio', { name: { grid: 'Table', tree: 'Tree', text: 'Text' }[mode], exact: true }).click();
+}
+
 function cellMenuRows(page, id = 'result-cell-menu') {
   return page.evaluate(menuId => [...document.getElementById(menuId).children].map(child => child.getAttribute('role') === 'separator'
     ? (child.textContent ? '# ' + child.textContent : '-')
@@ -827,6 +843,7 @@ test('actual result Webview renders database values as text and routes history/c
   host.resolveWebviewView(fakeView);
   await lastPost;
   await page.exposeFunction('__postToHost', async message => receiveMessage(message));
+  page.on('pageerror', error => console.log('PAGEERROR', error.message, error.stack?.split('\n')[1]));
   await page.evaluate(() => {
     window.__sent = [];
     window.__completed = [];
@@ -1007,11 +1024,22 @@ test('actual result Webview renders database values as text and routes history/c
   });
 
   await t.test('Copy TSV and Export Data invoke the actual host handlers with the selected result and preserve CSV quoting', async () => {
-    await page.locator('#copy').click();
+    // The toolbar's extractor button opens Data Extractors; Export Table to Clipboard writes the whole result with it.
+    await page.getByRole('button', { name: 'CSV', exact: true }).click();
+    await page.getByRole('menu', { name: 'Data Extractors' }).getByRole('menuitemradio', { name: 'TSV', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'TSV', exact: true })
+      .evaluate(button => button === document.activeElement), true);
+    await page.locator('#grid [data-result-cell]').first().click({ button: 'right' });
+    await page.getByRole('menu', { name: 'Result cell actions' })
+      .getByRole('menuitem', { name: 'Export Table to Clipboard', exact: true }).click();
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'copy' && message.id === id), firstId);
-    assert.ok(clipboard.startsWith(`${heading}\tnullable\tdetails\tformula\n${attack}\t\t`));
-    assert.equal(clipboard.split('\n').length, 2);
-    assert.ok(clipboard.endsWith("\t'=1+1"));
+    // TSV quotes a value with quotes in it and doubles them, as DataGrip does.
+    assert.ok(clipboard.startsWith(`"${attack.replaceAll('"', '""')}"\t\t`), clipboard.slice(0, 80));
+    assert.equal(clipboard.includes('\tnullable\t'), false, 'no header row by default');
+    assert.ok(clipboard.endsWith('\t=1+1'), clipboard.slice(-20));
+    await page.getByRole('button', { name: 'TSV', exact: true }).click();
+    await page.getByRole('menu', { name: 'Data Extractors' }).getByRole('menuitemradio', { name: 'CSV', exact: true }).first().click();
+    assert.equal(await page.getByRole('button', { name: 'CSV', exact: true }).isVisible(), true);
     // Export Data opens DataGrip's dialog: CSV without a header row by default, options that change the preview,
     // a file name under the home folder and Export to File, Cancel and Copy to Clipboard.
     await page.getByRole('button', { name: 'Export Data…' }).click();
@@ -1052,7 +1080,8 @@ test('actual result Webview renders database values as text and routes history/c
   await t.test('the grid toolbar and cell menu act on the current cell and captured row', async () => {
     const longCell = page.locator('#grid [data-result-cell]').nth(2);
     await longCell.click();
-    await page.getByRole('button', { name: 'Copy Cell', exact: true }).click();
+    await longCell.click({ button: 'right' });
+    await page.getByRole('menu', { name: 'Result cell actions' }).getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'copySelection' && message.column === 2));
     assert.equal(clipboard, longText);
     const formula = page.locator('#grid [data-result-cell]').nth(3);
@@ -1080,9 +1109,9 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('Escape');
     assert.equal(await menu.isVisible(), false);
     assert.equal(await formula.evaluate(cell => cell === document.activeElement), true);
-    await page.getByRole('button', { name: 'View Record' }).click();
+    await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Record View', exact: true }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /Row 1.*1 of 1/);
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
     const record = host.history.find(entry => entry.id === firstId);
     await assert.rejects(host.copySelection(record, { revision: record.chart.revision - 1, row: 0 }), /changed/);
     await assert.rejects(host.copySelection(record, { revision: record.chart.revision, row: 0, column: 99 }), /from the captured result/);
@@ -1091,26 +1120,26 @@ test('actual result Webview renders database values as text and routes history/c
   await t.test('alternate views present the captured records safely and navigate within the current preview', async () => {
     host.finish(firstId, { ...firstResult, rows: [...firstResult.rows, ['Second', null, '', '']], rowCount: 2 });
     await lastPost;
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     assert.match(await page.locator('#result-row-status').textContent(), /Row 1.*1 of 2/);
     assert.equal(await page.locator('.result-fields dd').first().textContent(), attack);
     await page.locator('#result-row-next').click();
     assert.equal(await page.locator('.result-fields dd').first().textContent(), 'Second');
     assert.equal(await page.locator('#result-row-next').isDisabled(), true);
-    await page.locator('#result-view').selectOption('tree');
+    await showResultAs(page, 'tree');
     assert.equal(await page.locator('#grid details').count(), 2);
     await page.locator('#grid summary').first().click();
     await page.locator('#grid details dd').first().waitFor();
     assert.equal(await page.locator('#grid details dd').first().textContent(), attack);
-    await page.locator('#result-view').selectOption('text');
+    await showResultAs(page, 'text');
     assert.ok((await page.locator('#grid pre').textContent()).includes(JSON.stringify(attack)));
     assert.ok((await page.locator('#grid pre').textContent()).includes('\tnull\t'));
-    await page.locator('#result-view').selectOption('transpose');
+    await showResultAs(page, 'transpose');
     assert.deepEqual(await page.locator('#grid thead th').allTextContents(), ['Column', 'Row 1', 'Row 2']);
     assert.equal(await page.locator('#grid tbody th').first().textContent(), heading);
     assert.equal(await page.locator('#grid img, #grid svg').count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
     host.finish(firstId, firstResult);
     await lastPost;
   });
@@ -1336,7 +1365,8 @@ test('actual result Webview renders database values as text and routes history/c
   await lastPost;
   await t.test('errors are text, clear the grid and disable result actions; history restores an earlier result', async () => {
     assert.equal(await page.locator('#message').textContent(), errorText);
-    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).count(), 0);
+    // The result toolbar keeps SQL in its place, disabled, as DataGrip shows unavailable toolbar actions.
+    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).isDisabled(), true);
     assert.equal(await page.locator('#message').getAttribute('class'), 'error');
     assert.equal(await page.locator('#message img').count(), 0);
     assert.equal(await page.evaluate(() => window.__errorXss), undefined);
@@ -1407,7 +1437,7 @@ test('actual result Webview renders database values as text and routes history/c
       }});
     await lastPost;
     for (const mode of ['grid','record']) {
-      await page.locator('#result-view').selectOption(mode);
+      await showResultAs(page, mode);
       if (mode === 'grid') {
         const hit = await page.getByRole('button',{name:'Open related rows for row 1'}).evaluate(button => {
           const rect = button.getBoundingClientRect();
@@ -1422,7 +1452,7 @@ test('actual result Webview renders database values as text and routes history/c
         {id,count:mode==='grid'?1:2});
       assert.deepEqual(relatedSelection,{id,modelId:'captured-relation',rowId:'saved-employee'});
     }
-    await page.locator('#close-result').click();
+    await page.locator('#tabs [role="tab"][aria-selected="true"] .result-tab-close').click();
     await page.waitForFunction(value => window.__completed.some(message => message.type==='closeResult' && message.id===value),id);
     await lastPost;
   });
@@ -1433,7 +1463,7 @@ test('actual result Webview renders database values as text and routes history/c
       state: { readOnly: true, autocommit: true }, edit: { modelId: 'source-related', table: 'departments',
         rowIds: ['first-id', 'second-id'], columns: [{ name: 'name', type: 'varchar(64)' }] } });
     await lastPost;
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     assert.equal(await page.locator('.result-fields dd').first().textContent(), 'first source');
     const target = host.begin('SELECT name FROM employees', 'Related table', {
       relatedOrigin: { id: source, modelId: 'source-related', rowId: 'second-id' }
@@ -1467,9 +1497,9 @@ test('actual result Webview renders database values as text and routes history/c
     host.editState(id, { editMessage: 'Retained focus' });
     await lastPost;
     assert.equal(await focused.textContent(), '2');
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     assert.equal(await page.locator('#grid dd').first().textContent(), '2');
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
     await page.locator('#result-columns').click();
     await page.getByRole('checkbox', { name: 'Show column 2 label' }).uncheck();
     await page.getByRole('checkbox', { name: 'Pin column 3 note' }).check();
@@ -1701,8 +1731,8 @@ test('actual result Webview renders database values as text and routes history/c
         assert.ok(sections[index - 1].bottom <= sections[index].top + 1,
           `${sections[index - 1].id} overlaps ${sections[index].id} in a narrow panel.`);
       }
-      await edited('one', 'label').click();
-      await page.getByRole('button', { name: 'Edit Cell', exact: true }).click();
+      await edited('one', 'label').click({ button: 'right' });
+      await page.getByRole('menu', { name: 'Result cell actions' }).getByRole('menuitem', { name: 'Edit Enter', exact: true }).click();
       assert.equal(await editor.isVisible(), true);
       await editor.getByRole('button', { name: 'Cancel' }).click();
     } finally {
@@ -1716,8 +1746,8 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await editor.isVisible(), false);
     assert.equal(await focused.getAttribute('aria-label'), 'Edit row one column note');
 
-    await edited('one', 'label').click();
-    await page.getByRole('button', { name: 'Edit Cell', exact: true }).click();
+    await edited('one', 'label').click({ button: 'right' });
+    await page.getByRole('menu', { name: 'Result cell actions' }).getByRole('menuitem', { name: 'Edit Enter', exact: true }).click();
     assert.equal(await page.locator('#copy-cell').isDisabled(), true);
     await page.locator('#cell-value').fill('discard this');
     await page.keyboard.press('Shift+Escape');
@@ -1732,7 +1762,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await edited('one', 'label').textContent(), 'One');
     assert.equal(await changesSent(), initial);
 
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     await edited('one', 'label').press('F2');
     await page.locator('#cell-value').fill('staged by keyboard');
     await page.getByRole('button', { name: 'Stage Cell' }).click();
@@ -1776,7 +1806,7 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
     assert.deepEqual(streamedFrom.at(-1), { id, table });
 
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     assert.equal(await page.getByRole('button', { name: 'Edit row a column id' }).count(), 0);
     await page.getByRole('button', { name: 'Edit row a column label' }).press('Enter');
     await page.locator('#cell-value').fill('Draft Record');
@@ -1787,30 +1817,30 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#result-view option[value=transpose]').isDisabled(), true);
     assert.equal(await page.locator('#export').isDisabled(), true);
     assert.equal(await page.locator('#copy').isDisabled(), true);
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
     assert.equal(await page.getByRole('button', { name: 'Edit row a column label' }).textContent(), 'Draft Record');
     await page.getByRole('button', { name: 'Edit row a column note' }).press('F2');
     await page.locator('#cell-null').check();
     await page.getByRole('button', { name: 'Stage Cell' }).click();
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     assert.equal(await page.getByRole('button', { name: 'Edit row a column note' }).textContent(), 'NULL');
     await page.locator('#result-row-next').click();
     assert.equal(await page.getByRole('button', { name: 'Edit row b column label' }).textContent(), 'Second');
 
-    await page.locator('#add-row').click();
+    await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Add Row', exact: true }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /New row 1.*local draft/);
     assert.equal(await page.getByRole('button', { name: 'Edit new row new-1 column label' }).textContent(), 'DEFAULT');
     await page.getByRole('button', { name: 'Delete new row new-1' }).click();
     await page.getByRole('button', { name: 'Delete row b' }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /deletion staged/);
     await page.getByRole('button', { name: 'Restore row b' }).click();
-    await page.locator('#review').click();
+    await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Preview Pending Changes', exact: true }).click();
     await page.locator('#review-panel').waitFor({ state: 'visible' });
     const review = await page.evaluate(id => window.__sent.find(message => message.id === id && message.type === 'reviewChanges'), id);
     assert.deepEqual(review.changes, { updates: [{ rowId: 'a', values: {
       label: { kind: 'value', text: 'Draft Record' }, note: { kind: 'null' }
     } }], deletes: [], inserts: [] });
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
     assert.equal(await page.locator('#review-panel').isVisible(), true);
     await page.locator('#discard').click();
     await page.waitForFunction(() => !document.getElementById('export').disabled);
@@ -1827,7 +1857,7 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
     host.editState(id, { readOnly: true });
     await lastPost;
-    await page.locator('#close-result').click();
+    await page.locator('#tabs [role="tab"][aria-selected="true"] .result-tab-close').click();
     await page.getByRole('tab', { name: `Result ${id}`, exact: true }).waitFor({ state: 'detached' });
 
     const reopened = host.begin('SELECT * FROM records', 'fixture, renamed connection', { tableLayoutConnection: connection, table });
@@ -1849,7 +1879,7 @@ test('actual result Webview renders database values as text and routes history/c
     const id = host.begin('SELECT category, amount FROM totals', 'DB');
     host.finish(id, result);
     await lastPost;
-    await page.locator('#result-view').selectOption('chart');
+    await showResultAs(page, 'chart');
     await page.locator('.chart-data tbody td').last().waitFor();
     assert.equal(await page.locator('.chart-data tbody td').last().textContent(), '30');
     await page.locator('#chart-category').selectOption('0');
@@ -1882,7 +1912,7 @@ test('actual result Webview renders database values as text and routes history/c
     ];
     const id = host.begin('SELECT label, geom FROM samples', 'DB');
     host.finish(id, { columns: ['label', 'geom <map>'], fields, rows, spatial, rowCount: rows.length, durationMs: 1 });
-    await page.locator('#result-view').selectOption('map');
+    await showResultAs(page, 'map');
     const canvas = page.locator('.result-map-canvas');
     await canvas.waitFor();
     assert.match(await page.locator('.map-status').first().textContent(), /3 of 4 captured rows mapped.*1 SQL NULL/);
@@ -1902,7 +1932,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Open Record' }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /Row 2 · 2 of 4 captured/);
     assert.match(await page.locator('#grid').textContent(), /north coast/);
-    await page.locator('#result-view').selectOption('map');
+    await showResultAs(page, 'map');
     await page.getByLabel('Coordinates').selectOption('cartesian');
     assert.equal(await page.getByLabel('Feature').locator('option').count(), 1);
     assert.equal(await page.getByRole('button', { name: 'World', exact: true }).count(), 0);
@@ -1933,7 +1963,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#cell-value').inputValue(), JSON.stringify(original));
     await page.locator('#cell-value').fill(JSON.stringify(exactText));
     await page.getByRole('button', { name: 'Stage Cell' }).click();
-    await page.locator('#result-view').selectOption('record');
+    await showResultAs(page, 'record');
     await page.getByRole('button', { name: 'Edit row typed column config' }).press('Enter');
     assert.equal(await page.locator('#cell-null').isChecked(), true);
     await page.locator('#cell-null').uncheck();
@@ -1960,7 +1990,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#cell-value').fill('new\ntext\n');
     await page.getByRole('button', { name: 'Stage Cell' }).click();
     assert.equal(await page.locator('#result-view option[value=chart]').isDisabled(), true);
-    await page.locator('#review').click();
+    await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Preview Pending Changes', exact: true }).click();
     await page.locator('#review-panel').waitFor({ state: 'visible' });
     const review = await page.evaluate(id => window.__sent.find(message => message.type === 'reviewChanges' && message.id === id), id);
     assert.deepEqual(review.changes.updates[0].values, {
@@ -1979,7 +2009,7 @@ test('actual result Webview renders database values as text and routes history/c
         columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true }, { name: 'label', kind: 'text', type: 'varchar(60)', editable: true, nullable: true }] } });
     await lastPost;
     await page.getByRole('tab', { name: `Result ${target}`, exact: true }).click();
-    await page.locator('#result-view').selectOption('compare');
+    await showResultAs(page, 'compare');
     await page.locator('#compare-source').selectOption(String(source));
     await page.getByRole('button', { name: 'Add Column Pair' }).click();
     await page.getByRole('checkbox', { name: 'Match key 1' }).check();
@@ -1999,24 +2029,157 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#review').isEnabled(), true);
   });
 
+  await t.test('the Database Output result toolbar follows DataGrip: order, View as, Options, Coloring, tab menu and keys', async () => {
+    const first = host.begin('SELECT n, label FROM toolbar_rows', 'Toolbar');
+    host.finish(first, { columns: ['n', 'label'], rows: [[1, 'one'], [2, 'two']], rowCount: 2, durationMs: 1 });
+    const second = host.begin('SELECT 2 AS n', 'Toolbar');
+    host.finish(second, { columns: ['n'], rows: [[2]], rowCount: 1, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${first}`, exact: true }).click();
+    const toolbar = page.getByRole('navigation', { name: 'Result toolbar' });
+    const button = name => toolbar.getByRole('button', { name, exact: true });
+    const menuRows = menu => menu.evaluate(element => [...element.children].map(row => row.getAttribute('role') === 'separator'
+      ? row.textContent || '-'
+      : row.querySelector('.result-toolbar-menu-label').textContent +
+        (row.querySelector('.result-header-menu-shortcut') ? ' | ' + row.querySelector('.result-header-menu-shortcut').textContent : '') +
+        (row.querySelector('.result-header-menu-arrow') ? ' ›' : '') + (row.getAttribute('aria-checked') === 'true' ? ' ✓' : '') +
+        (row.disabled ? ' (disabled)' : '')));
+    const focusedName = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ||
+      document.activeElement.querySelector?.('.result-toolbar-menu-label')?.textContent || document.activeElement.id);
+    // One row in the original order; actions this result cannot run stay in place, disabled.
+    assert.deepEqual(await toolbar.evaluate(nav => [...nav.querySelectorAll('button')].filter(item => item.getClientRects().length)
+      .map(item => (item.getAttribute('aria-label') || item.textContent.trim()) + (item.disabled ? ' (disabled)' : ''))), [
+      'Switch to Table', 'Switch to Chart', 'Reload Page (disabled)', 'Table Result Auto Refresh (disabled)',
+      'Cancel Running Statements (disabled)', 'Add Row (disabled)', 'Delete Row (disabled)', 'Revert Selected (disabled)',
+      'Preview Pending Changes (disabled)', 'Submit (disabled)', 'Tx: Auto (disabled)', 'DDL (disabled)', 'Pin Tab',
+      'Find on Current Page', 'Table Result Local Filter', 'Record View', 'Table Coloring Options', 'Show Geo Viewer (disabled)',
+      'SQL', 'Open in Editor Tab', 'CSV', 'Export Data…', 'Copy to Database… (disabled)', 'Compare Data', 'Manage Columns…',
+      'View as', 'Show Options Menu']);
+    assert.equal(await button('Switch to Table').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#result-toolbar').isVisible(), false);
+
+    // View as: Transpose, then Table, Tree and Text, with the focus on the checked row.
+    await button('View as').click();
+    const viewAs = page.getByRole('menu', { name: 'View as' });
+    assert.deepEqual(await menuRows(viewAs), ['Transpose', '-', 'Table ✓', 'Tree', 'Text']);
+    assert.equal(await focusedName(), 'Table');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#result-view').inputValue(), 'tree');
+    assert.equal(await viewAs.count(), 0);
+    assert.equal(await focusedName(), 'View as');
+    await button('View as').click();
+    assert.deepEqual(await menuRows(viewAs), ['Transpose', '-', 'Table', 'Tree ✓', 'Text']);
+    await viewAs.getByRole('menuitemradio', { name: 'Table', exact: true }).click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+    await button('Switch to Chart').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'chart');
+    assert.equal(await button('Switch to Chart').getAttribute('aria-pressed'), 'true');
+    await button('Switch to Table').click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+
+    // Show Options Menu: the original rows; View Query opens the query popup and the settings row opens Data Views settings.
+    await page.locator('#grid [data-result-cell]').first().click();
+    await button('Show Options Menu').click();
+    const options = page.getByRole('menu', { name: 'Options' });
+    assert.deepEqual(await menuRows(options), ['Show Value Editor | Shift+Enter (disabled)', 'Show Aggregate View (disabled)', '-',
+      'Paste Format › (disabled)', '-', 'Reset View (disabled)', '-', 'View Query', 'Copy Query to Console (disabled)',
+      'Copy Query to Clipboard', 'Open Data Views Settings…']);
+    await options.getByRole('menuitem', { name: 'View Query', exact: true }).click();
+    assert.equal(await page.getByRole('dialog', { name: 'Query that produced this result' }).isVisible(), true);
+    await page.keyboard.press('Escape');
+    await button('Show Options Menu').click();
+    await options.getByRole('menuitem', { name: 'Open Data Views Settings…', exact: true }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'openDataViewsSettings'));
+    assert.equal(statementSelection.command, 'workbench.action.openSettings');
+
+    // Table Coloring Options and the outside click that closes a toolbar popup.
+    await button('Table Coloring Options').click();
+    const coloring = page.getByRole('menu', { name: 'Table Coloring Options' });
+    assert.deepEqual(await menuRows(coloring), ['Table Color Mapping', 'Off ✓', 'Sequential', 'Diverging',
+      'Options', 'Each Column Independently (disabled)', 'Whole Table (disabled)', '-', 'Color Boolean Columns (disabled)']);
+    // Sequential shades the numeric column by value; the label column stays plain.
+    await coloring.getByRole('menuitemradio', { name: 'Sequential', exact: true }).click();
+    assert.deepEqual(await page.locator('#grid tbody td[data-coloring]').evaluateAll(cells => cells.map(cell =>
+      [cell.dataset.resultColumn, cell.textContent, cell.style.backgroundColor.includes('45%') || cell.style.backgroundColor.includes('0.45')])),
+      [['0', '1', false], ['0', '2', true]]);
+    assert.equal(await button('Table Coloring Options').getAttribute('aria-pressed'), 'true');
+    await button('Table Coloring Options').click();
+    assert.deepEqual(await menuRows(coloring), ['Table Color Mapping', 'Off', 'Sequential ✓', 'Diverging',
+      'Options', 'Each Column Independently ✓', 'Whole Table', '-', 'Color Boolean Columns (disabled)']);
+    await coloring.getByRole('menuitemradio', { name: 'Off', exact: true }).click();
+    assert.equal(await page.locator('#grid tbody td[data-coloring]').count(), 0);
+    await button('Table Coloring Options').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await coloring.count(), 0);
+    assert.equal(await focusedName(), 'Table Coloring Options');
+    await button('Table Coloring Options').click();
+    await page.locator('#grid [data-result-cell]').nth(1).click();
+    assert.equal(await coloring.count(), 0);
+
+    // A narrow panel keeps the right part and moves the left part's last actions behind », as IntelliJ toolbars do.
+    await page.setViewportSize({ width: 460, height: 800 });
+    await page.waitForFunction(() => !document.getElementById('output-toolbar-overflow').hidden);
+    assert.equal(await toolbar.evaluate(nav => nav.scrollWidth <= nav.clientWidth + 1), true);
+    assert.equal(await button('Show Options Menu').isVisible(), true);
+    await button('Show more actions').click();
+    const more = page.getByRole('menu', { name: 'More actions' });
+    const overflowed = await menuRows(more);
+    assert.ok(overflowed.includes('Record View') && overflowed.at(-1) === 'Show Geo Viewer (disabled)', overflowed.join(', '));
+    await more.getByRole('menuitemcheckbox', { name: 'Record View', exact: true }).click();
+    assert.equal(await page.locator('#result-view').inputValue(), 'record');
+    await showResultAs(page, 'grid');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForFunction(() => document.getElementById('output-toolbar-overflow').hidden);
+
+    // The result tab menu, then Alt+Right, Alt+Left, Alt+Down and Ctrl+Shift+F4 as in DataGrip.
+    await page.getByRole('tab', { name: `Result ${first}`, exact: true }).click({ button: 'right' });
+    const tabMenu = page.getByRole('menu', { name: 'Result tab actions' });
+    assert.deepEqual(await menuRows(tabMenu), ['Rename Tab', '-', 'Close Tab | Ctrl+Shift+F4', 'Close All Tabs', 'Close Other Tabs', '-',
+      'Pin Tab', '-', 'Select Next Tab | Alt+Right', 'Select Previous Tab | Alt+Left', 'Show List of Tabs | Alt+Down']);
+    await page.keyboard.press('Escape');
+    assert.equal(await tabMenu.count(), 0);
+    await page.locator('#grid [data-result-cell]').first().click();
+    await page.keyboard.press('Alt+ArrowRight');
+    assert.equal(await page.getByRole('tab', { name: `Result ${second}`, exact: true }).getAttribute('aria-selected'), 'true');
+    assert.equal(await page.evaluate(() => document.getElementById('result-content').contains(document.activeElement)), true);
+    await page.keyboard.press('Alt+ArrowLeft');
+    assert.equal(await page.getByRole('tab', { name: `Result ${first}`, exact: true }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Alt+ArrowDown');
+    const list = page.getByRole('menu', { name: 'Tabs' });
+    assert.ok((await menuRows(list)).includes(`Result ${first} ✓`));
+    await page.keyboard.press('Escape');
+    assert.equal(await list.count(), 0);
+    await page.keyboard.press('Control+Shift+F4');
+    await page.waitForFunction(id => window.__completed.some(message => message.type === 'closeResult' && message.id === id), first);
+    await page.getByRole('tab', { name: `Result ${first}`, exact: true }).waitFor({ state: 'detached' });
+    await page.locator(`#query-result-${second} .result-tab-close`).click();
+    await page.waitForFunction(id => window.__completed.some(message => message.type === 'closeResult' && message.id === id), second);
+  });
+
   await t.test('naming and pinning a tab stays visible while a captured statement opens by exact index', async () => {
     const id = host.begin('SELECT 1; SELECT 2;', 'Script');
     host.finish(id, { columns: ['Statement'], rows: [[1], [2]], rowCount: 2, durationMs: 1,
       scriptStatements: [{ index: 0, label: 'Statement 1 · SELECT 1' }, { index: 1, label: 'Statement 2 · SELECT 2' }] });
     await lastPost;
     await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
-    await page.getByRole('button', { name: 'Rename Result' }).click();
+    // The result tab's own menu renames, pins and closes it, as DataGrip's content tab menu does.
+    const tabMenu = async name => {
+      await page.getByRole('tab', { selected: true }).click({ button: 'right' });
+      await page.getByRole('menu', { name: 'Result tab actions' }).getByRole('menuitem', { name, exact: true }).click();
+    };
+    await tabMenu('Rename Tab');
     await page.getByRole('tab', { name: 'Quarterly results', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Pin Result' }).click();
+    await tabMenu('Pin Tab');
     await page.getByRole('tab', { name: 'Quarterly results (pinned)', exact: true }).waitFor();
     await page.locator('#script-result-selection').selectOption('1');
     await page.getByRole('button', { name: 'Open Captured Statement' }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'openScriptStatement'));
     assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.openScriptResult', resultId: id, index: 1 });
-    await page.getByRole('button', { name: 'Close Result' }).click();
+    await tabMenu('Close Tab Ctrl+Shift+F4');
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'closeResult' && message.id === id), id);
     assert.ok(await page.getByRole('tab', { name: 'Quarterly results (pinned)', exact: true }).isVisible());
-    await page.getByRole('button', { name: 'Unpin Result' }).click();
+    await tabMenu('Unpin Tab');
     await page.getByRole('tab', { name: 'Quarterly results', exact: true }).waitFor();
   });
 
@@ -2253,9 +2416,9 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('checkbox', { name: 'Include 1' }).check();
     assert.equal(await visibleRows(), 1, 'different columns combine on the loaded rows');
     assert.equal(await sentBrowse(id), 0, 'query results do not send a server filter request');
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Table Result Local Filter' }).click();
     assert.equal(await visibleRows(), 4);
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Table Result Local Filter' }).click();
     assert.equal(await visibleRows(), 1, 'toggling the local filter retains both conditions');
     await page.getByRole('button', { name: 'Local Filter id' }).click();
     await page.getByRole('checkbox', { name: 'Include 1' }).uncheck();
@@ -2293,10 +2456,10 @@ test('actual result Webview renders database values as text and routes history/c
     await page.waitForFunction(resultId => window.__sent.some(message =>
       message.id === resultId && message.type === 'reviewChanges' &&
       message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'Other')), tableId);
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Table Result Local Filter' }).click();
     assert.equal(await visibleRows(), 2, 'a user can still reveal all rows while drafts are staged');
-    assert.equal(await page.getByRole('button', { name: 'Enable Local Filter' }).isDisabled(), false);
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Table Result Local Filter' }).isDisabled(), false);
+    await page.getByRole('button', { name: 'Table Result Local Filter' }).click();
     assert.equal(await visibleRows(), 1, 'the staged row remains visible when local conditions are restored');
     assert.equal(await sentBrowse(tableId), 0);
   });
@@ -2414,7 +2577,8 @@ test('actual result Webview renders database values as text and routes history/c
       }), true);
       // Focus that went into a control of the view stays there.
       assert.equal(await page.evaluate(async () => {
-        const button = document.getElementById('result-local-filter-toggle');
+        // In a narrow panel the local filter button is behind »; View as stays in the row.
+        const button = document.getElementById('output-view-as');
         button.focus();
         window.dispatchEvent(new Event('focus'));
         await new Promise(resolve => setTimeout(resolve, 20));
@@ -2571,7 +2735,7 @@ test('actual result Webview renders database values as text and routes history/c
     await cell(0, 1).click();
     await keyboard.press('Control+Shift+Enter');
     assert.equal(await page.locator('#result-view').inputValue(), 'record');
-    await page.locator('#result-view').selectOption('grid');
+    await showResultAs(page, 'grid');
 
     // NOT LIKE filters the table on the server with the cell's value as literal text.
     await cell(0, 1).click({ button: 'right' });

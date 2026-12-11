@@ -128,26 +128,26 @@ test('new grids use Data Editor defaults while current grid choices survive Appl
     const first = table('first_table');
     await posted;
     await page.getByRole('tab', { name: `Result ${first}`, exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'Enable Local Filter' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Table Result Local Filter' }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('checkbox', { name: 'Sort via ORDER BY' }).isChecked(), false);
     assert.deepEqual(await page.evaluate(() => window.__savedState.filterBarHistory[0][1]),
       { where: ['id=1', 'id=2'], order: ['id ASC', 'id DESC'] });
 
-    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Table Result Local Filter' }).click();
     await page.getByRole('checkbox', { name: 'Sort via ORDER BY' }).check();
     values.set('dataEditor.filterHistorySize', 0);
     values.set('dataEditor.localFilterByDefault', false);
     values.set('dataEditor.sortViaOrderBy', false);
     configurationChanged({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
     await posted;
-    assert.equal(await page.getByRole('button', { name: 'Enable Local Filter' }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.getByRole('button', { name: 'Table Result Local Filter' }).getAttribute('aria-pressed'), 'false');
     assert.equal(await page.getByRole('checkbox', { name: 'Sort via ORDER BY' }).isChecked(), true);
     assert.deepEqual(await page.evaluate(() => window.__savedState.filterBarHistory), []);
 
     const second = table('second_table');
     await posted;
     await page.getByRole('tab', { name: `Result ${second}`, exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'Enable Local Filter' }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.getByRole('button', { name: 'Table Result Local Filter' }).getAttribute('aria-pressed'), 'false');
     assert.equal(await page.getByRole('checkbox', { name: 'Sort via ORDER BY' }).isChecked(), false);
     assert.deepEqual(errors, []);
   });

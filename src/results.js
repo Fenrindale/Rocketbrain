@@ -538,6 +538,11 @@ class ResultsView {
         if (!isTable && this.view === view && Number.isSafeInteger(msg.id)) await this.returnToQuery(msg.id);
         return;
       }
+      if (msg.type === 'openDataViewsSettings') {
+        // Show Options Menu > Open Data Views Settings… opens the data editor settings, as DataGrip opens Data Views.
+        if (!isTable && liveSurface()) await v.commands.executeCommand('workbench.action.openSettings', 'rocketbrain.database.dataEditor');
+        return;
+      }
       if (msg.type === 'copyResultSql' || msg.type === 'rerunResultSql') {
         const record = activeRecord();
         if (!isTable && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id &&
