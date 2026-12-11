@@ -30,6 +30,7 @@ const tracked = [
   'src/vs/editor/contrib/suggest/browser/suggestController.ts',
   'src/vs/platform/actionWidget/browser/actionList.ts',
   'src/vs/platform/actions/common/actions.ts',
+  'src/vs/workbench/browser/parts/editor/editor.ts',
   'src/vs/workbench/browser/parts/editor/editorGroupView.ts',
   'src/vs/workbench/browser/parts/editor/editorHeaderControl.ts',
   'src/vs/workbench/browser/parts/editor/editorTitleControl.ts',
