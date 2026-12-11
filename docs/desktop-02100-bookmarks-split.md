@@ -45,3 +45,20 @@ Switcher의 `B`, More 목록, View › Tool Windows도 같은 길로 연다. 나
 - 나뉜 동안 Project 단추 줄이 머리글 오른쪽이 아니라 머리글 아래 줄에 있다.
 - Bookmarks 칸 머리글 높이는 Code OSS 칸 머리글 높이(22px)다. 원본 머리글은 더 높다.
 - Bookmarks는 왼쪽 막대에 단추가 없다. 원본은 Structure와 같은 아래 묶음에 단추를 둔다.
+- 나뉜 동안 위 도구 창 머리글에 Code OSS의 `Views and More Actions...`(⋯) 단추가 하나 더 보인다. 원본에는 없다.
+- 원본 2026.3의 Alt+2는 Agent Sessions를 연다. Bookmarks에는 단축키가 없다. Rocketbrain은 Agent Sessions가 없어 IntelliJ IDEA 모드 Alt+2로 Bookmarks를 연다.
+
+## 설치본 결과
+
+빌드 48856127560(커밋 39a05b7e)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `9e23c3de929024491635b3c945f8f4da91e10f59dca12467109b9036094dcd78`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| IntelliJ IDEA 모드, Project가 열린 채 Alt+2 | 왼쪽 머리글은 `Project` 그대로다. Project 칸이 49,75 437×368, Bookmarks 칸이 49,443 437×369로 반씩 나뉜다. Project 단추(Choose Project View, Project View Options, Refresh, More Actions)는 머리글 아래 줄에 있다 |
+| Bookmarks 칸 머리글 | 제목 `Bookmarks`, 그 오른쪽에 `Create Bookmark List…`(333), `Rename Bookmark List…`(357), `Expand All`(381), `Collapse All`(405), Options(430), Hide(454) |
+| 칸 머리글의 Options, 우클릭 | 원본 Options 행 16줄과 머리글 행 14줄 |
+| 칸 머리글 제목 누르기 | 두 칸 크기가 그대로다. 칸이 접히지 않는다 |
+| 칸 머리글 Hide | Bookmarks만 닫히고 Project 칸이 49,75 437×737로 왼쪽을 다 쓴다 |
+| DataGrip 모드, Database Explorer가 열린 채 Ctrl+Tab, `b` | Database Explorer 칸 5,75 460×368(위에 Database Explorer 단추 줄), Bookmarks 칸 5,443 460×369. 머리글 단추, 두 메뉴, 제목 누르기, Hide 결과는 IntelliJ IDEA 모드와 같다. Hide 뒤 Database Explorer가 460×737이 된다 |
+
+DataGrip 모드로 바꾼 직후에는 첫 실행 화면이 떠서 Ctrl+Tab이 Switcher를 열지 않았다. 그 화면을 닫은 뒤 다시 확인했다. 화면은 `s53-java/shots/bookmarks-split-0210.png`, `bookmarks-split-db-0210.png`에 남겼다. 나뉜 동안 위 머리글에 Code OSS의 `Views and More Actions...` 단추가 더 보이는 것을 이 확인에서 찾았다.
