@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.203.0 More Tool Windows 목록 개발 릴리즈.** DataGrip 모드 상단 도구 창 막대의 `⋯`를 누르면 원본 DataGrip처럼 단추 바로 아래에 도구 창 20개의 목록이 열린다. 행마다 아이콘, 이름, 단축키가 있고, 막대에 있는 도구 창은 핀을 보인다. 핀을 누르면 막대에서 빼거나 넣고 목록은 열린 채다. 전에는 화면 위쪽 빠른 선택 상자에 세 개만 나왔다. 자세한 내용은 [desktop-02030-more-tool-windows.md](desktop-02030-more-tool-windows.md).
+2026-12-11 **Desktop 0.203.0 More Tool Windows 목록 개발 릴리즈.** DataGrip 모드 상단 도구 창 막대의 `⋯`를 누르면 원본 DataGrip처럼 단추 바로 아래에 도구 창 20개의 목록이 열린다. 행마다 아이콘, 이름, 단축키가 있고, 막대에 있는 도구 창은 핀을 보인다. 핀을 누르면 막대에서 빼거나 넣고 목록은 열린 채다. 전에는 화면 위쪽 빠른 선택 상자에 세 개만 나왔다. 설치본에서 목록 위치와 행, Files 핀으로 막대에서 빼기, 화살표 이동, Services 행으로 도구 창 열기를 확인했다. 자세한 내용은 [desktop-02030-more-tool-windows.md](desktop-02030-more-tool-windows.md).
 
 2026-12-11 **Desktop 0.202.0 미리보기 탭 끄기 개발 릴리즈.** Settings의 Editor › General › Editor Tabs에 있는 Enable preview tab이 원본 IntelliJ IDEA와 DataGrip처럼 기본으로 꺼져 있다. 열린 파일은 늘 일반 탭이 된다. 전에는 Code OSS 기본값대로 켜져 있었다. 설치본에서 이 설정이 꺼져 있고, Files에서 두 파일을 차례로 더블클릭하면 일반 탭 두 개가 남는 것을 확인했다. 자세한 내용은 [desktop-02020-preview-tab-off.md](desktop-02020-preview-tab-off.md).
 
