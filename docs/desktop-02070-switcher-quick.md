@@ -41,7 +41,7 @@ IntelliJ IDEA 2026.3 터미널에서 Ctrl+Tab으로 연 Switcher도 500×395로,
 
 - Rocketbrain은 Bookmarks를 왼쪽 옆 막대 자리에 열어 Database Explorer(IntelliJ IDEA 모드에서는 Project)를 가린다. 원본은 그 아래로 나눠 연다.
 - 원본에 있는 Agent Sessions, Coverage, Database Changes 행은 Rocketbrain에 그 도구 창이 없어 Switcher에 없다.
-- 파일 행의 오른쪽 분할 아이콘과 파일 종류별 아이콘은 아직 없다.
+- 파일 행의 오른쪽 분할 아이콘과 파일 종류별 아이콘은 아직 없다. 오른쪽 분할 단추는 0.211.0에서 넣었다([desktop-02110-switcher-split.md](desktop-02110-switcher-split.md)).
 
 ## 설치본 결과
 

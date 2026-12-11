@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-12 **Desktop 0.211.0 Switcher 오른쪽 분할 단추 개발 릴리즈.** Switcher에서 고른 파일 행 오른쪽 끝에 원본처럼 `Open in Right Split` 단추가 생겼다. 누르면 그 파일을 오른쪽 분할에 열고 Switcher를 닫는다. 왼쪽 도구 창이 여러 칸으로 나뉠 때 머리글에 보이던 Code OSS의 `Views and More Actions...` 단추는 숨겼다. 자세한 내용은 [desktop-02110-switcher-split.md](desktop-02110-switcher-split.md).
+
 2026-12-12 **Desktop 0.210.0 Bookmarks 왼쪽 아래 칸 개발 릴리즈.** 왼쪽에 Project(IntelliJ IDEA 모드)나 Database Explorer(DataGrip 모드)가 열려 있을 때 Bookmarks를 열면, 원본처럼 그 아래 두 번째 칸에 반씩 나뉘어 열린다. Bookmarks 칸 머리글에는 제목, 목록 단추, Options, Hide가 있고, Hide와 Shift+Esc는 Bookmarks만 닫는다. Alt+2도 같은 자리로 연다. 설치본에서 두 모드 모두 반씩 나뉜 자리, 칸 머리글 단추와 메뉴, Hide 뒤 위 도구 창이 다시 왼쪽을 다 쓰는 것을 확인했다. 자세한 내용은 [desktop-02100-bookmarks-split.md](desktop-02100-bookmarks-split.md).
 
 2026-12-12 **Desktop 0.209.0 Bookmarks 머리글 개발 릴리즈.** Bookmarks 도구 창 머리글이 원본 IntelliJ IDEA와 DataGrip처럼 아이콘 단추 `Create Bookmark List…`, `Rename Bookmark List…`, `Expand All`, `Collapse All`을 갖는다. 이름 바꾸기는 고른 목록의 책갈피와 기본 목록을 함께 옮기고, 기본 목록은 목록 행 우클릭으로 정한다. 두 모드 모두 머리글 Options 메뉴와 우클릭 메뉴가 원본 행을 따른다. 설치본에서 단추 자리, 두 메뉴, 목록 만들기와 이름 바꾸기, 모두 접기와 펼치기를 확인했다. 자세한 내용은 [desktop-02090-bookmarks-header.md](desktop-02090-bookmarks-header.md).

@@ -5004,3 +5004,25 @@
 .monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-top-header.expanded .actions-container {
 	justify-content: flex-start;
 }
+
+/* The selected Switcher file row ends with the original's Open in Right Split button. */
+.monaco-workbench.rb-workbench .rb-switcher-split {
+	flex: 0 0 18px;
+	height: 18px;
+	line-height: 18px;
+	text-align: center;
+	border-radius: 3px;
+	visibility: hidden;
+}
+.monaco-workbench.rb-workbench .rb-switcher-row.rb-selected .rb-switcher-split {
+	visibility: visible;
+}
+.monaco-workbench.rb-workbench .rb-switcher-split:hover {
+	background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .3));
+}
+
+/* Code OSS adds a Views and More Actions menu to a left container that shows several views (Bookmarks split below Project
+   or Database Explorer, or Schema Catalog); the originals have no such menu in the tool window header. */
+.monaco-workbench.rb-workbench .part.sidebar > .composite.title .action-item:has(> .monaco-dropdown a.codicon-toolbar-more[aria-label="Views and More Actions..."]) {
+	display: none;
+}

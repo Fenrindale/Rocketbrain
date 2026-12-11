@@ -12604,10 +12604,14 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => {
 			const resource = editor.resource;
+			const live = () => { const group = this.editorGroups.getGroup(groupId); return group?.contains(editor) && !editor.isDisposed() ? group : undefined; };
 			return { label: editor.getName(), icon: 'file', detail: resource?.scheme === 'file'
 				? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor.getDescription() ?? '', open: () => {
-				const group = this.editorGroups.getGroup(groupId);
-				if (group?.contains(editor) && !editor.isDisposed()) return this.editors.openEditor(editor, { revealIfOpened: true }, group);
+				const group = live();
+				if (group) return this.editors.openEditor(editor, { revealIfOpened: true }, group);
+			}, openToSide: () => {
+				// -2 is SIDE_GROUP: the group to the right of the active one, made when there is none.
+				if (live()) return this.editors.openEditor(editor, undefined, -2);
 			} };
 		});
 		const rows = new Map(this.moreToolWindowRows(mode).map(row => [row.label, row]));

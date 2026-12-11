@@ -43,9 +43,9 @@ Switcher의 `B`, More 목록, View › Tool Windows도 같은 길로 연다. 나
 - Structure는 아직 오른쪽(보조 막대)에 열린다. 원본처럼 왼쪽 아래 칸으로 옮기는 일은 다음 단위다.
 - 위 도구 창 단추(Project, Database Explorer)를 눌러 닫으면 왼쪽 전체가 닫혀 Bookmarks도 함께 숨는다. 원본은 Bookmarks가 왼쪽 전체로 커진다.
 - 나뉜 동안 Project 단추 줄이 머리글 오른쪽이 아니라 머리글 아래 줄에 있다.
-- Bookmarks 칸 머리글 높이는 Code OSS 칸 머리글 높이(22px)다. 원본 머리글은 더 높다.
+- Bookmarks 칸 머리글 높이는 Code OSS 칸 머리글 높이(설치본 28px)다. 원본 머리글은 41px이다.
 - Bookmarks는 왼쪽 막대에 단추가 없다. 원본은 Structure와 같은 아래 묶음에 단추를 둔다.
-- 나뉜 동안 위 도구 창 머리글에 Code OSS의 `Views and More Actions...`(⋯) 단추가 하나 더 보인다. 원본에는 없다.
+- 나뉜 동안 위 도구 창 머리글에 Code OSS의 `Views and More Actions...`(⋯) 단추가 하나 더 보인다. 원본에는 없다. 0.211.0에서 숨겼다([desktop-02110-switcher-split.md](desktop-02110-switcher-split.md)).
 - 원본 2026.3의 Alt+2는 Agent Sessions를 연다. Bookmarks에는 단축키가 없다. Rocketbrain은 Agent Sessions가 없어 IntelliJ IDEA 모드 Alt+2로 Bookmarks를 연다.
 
 ## 설치본 결과

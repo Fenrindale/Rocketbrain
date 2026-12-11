@@ -92,3 +92,26 @@ test('the DataGrip Switcher opens Bookmarks with its mnemonic key', async () => 
   assert.ok(workbench.events.slice(before).some(event => event.includes('rocketbrain.bookmarks.view')),
     JSON.stringify(workbench.events.slice(before)));
 });
+
+test('the selected Switcher file row ends with a button that opens the file in a split on the right', async () => {
+  const editor = name => ({ getName: () => name, getDescription: () => '', resource: undefined, isDisposed: () => false });
+  const app = editor('App.java'), pom = editor('pom.xml');
+  const group = { contains: candidate => [app, pom].includes(candidate) };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    editors: [{ editor: app, groupId: 3 }, { editor: pom, groupId: 3 }], getGroup: id => id === 3 ? group : undefined,
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  const [tools, files] = switcher.children[1].children;
+  const split = row => row.children.find(part => part.className.includes('rb-switcher-split'));
+  assert.deepEqual(files.children.map(row => split(row)?.attributes.get('aria-label')), ['Open in Right Split', 'Open in Right Split']);
+  assert.equal(tools.children.some(row => split(row)), false, 'tool window rows have no split button');
+  // The second file is selected; its button opens it beside the active group (-2 is SIDE_GROUP) and closes the Switcher.
+  let reachedRow = false;
+  split(files.children[1]).listeners.get('click')({ stopPropagation() { reachedRow = true; } });
+  await flush();
+  assert.ok(reachedRow, 'the click stops at the button, so the row does not also open the file in its own group');
+  assert.equal(workbench.root.children.includes(switcher), false);
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'open-editor').map(event => [event[1].getName(), event[3]]), [['pom.xml', -2]]);
+});

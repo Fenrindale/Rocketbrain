@@ -475,7 +475,7 @@ export const switcherToolKeys: Readonly<Record<'java' | 'database', readonly (re
 		['Structure', '7'], ['Database Output', '8'], ['Version Control', '9'], ['Bookmarks', 'B'], ['Coverage', 'C'],
 		['Database Changes', 'D'], ['Notifications', 'N'], ['Services', 'S'], ['TODO', 'T']],
 };
-export interface SwitcherRow { label: string; icon: string; key?: string; shortcut?: string; detail?: string; open(): unknown }
+export interface SwitcherRow { label: string; icon: string; key?: string; shortcut?: string; detail?: string; open(): unknown; openToSide?(): unknown }
 // The Switcher: tool windows with their mnemonic keys on the left, recent files on the right and the selected entry's
 // location at the bottom. Arrows move, Left and Right change list, a mnemonic key opens its tool window, Enter opens the
 // selection, and with releaseOpens Ctrl+Tab steps through the list and releasing Ctrl opens the selection. Opened with Ctrl
@@ -544,6 +544,19 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 			if (name === 'tools') item.append(create('span', 'rb-switcher-key', row.key ?? ''));
 			item.append(create('span', `rb-switcher-icon codicon codicon-${row.icon}`), create('span', 'rb-switcher-label', row.label));
 			if (!releaseOpens) item.append(create('span', 'rb-switcher-shortcut', row.shortcut ?? ''));
+			// The selected file row ends with the original's button that opens the file in a split on the right.
+			if (name === 'files' && row.openToSide) {
+				const split = create('span', 'rb-switcher-split codicon codicon-split-horizontal');
+				split.setAttribute('role', 'button');
+				split.setAttribute('aria-label', 'Open in Right Split');
+				split.title = 'Open in Right Split';
+				split.addEventListener('click', event => {
+					event.stopPropagation();
+					close();
+					void Promise.resolve(row.openToSide!()).catch(() => undefined);
+				});
+				item.append(split);
+			}
 			item.addEventListener('mouseenter', () => select(name, at));
 			item.addEventListener('click', () => open(row));
 			lists[name].push(item);
