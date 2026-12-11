@@ -795,8 +795,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusFilesTool')[2], /!inQuickInput && rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), []);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), []);
-  assert.deepEqual(keys('rocketbrain.desktop.focusBookmarksToolWindow'), ['alt+2'], 'Alt+2 opens Bookmarks below Project, as the tool window button does');
-  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusBookmarksToolWindow')[2], /rocketbrain.workspaceMode == intellij/);
+  // IntelliJ IDEA 2026.3 gives Alt+2 to Agent Sessions, which Rocketbrain leaves out, and Bookmarks has no shortcut.
+  assert.deepEqual(keys('rocketbrain.desktop.focusBookmarksToolWindow'), []);
+  assert.deepEqual(source.filter(row => row[0] === 'alt+2' && !String(row[1]).startsWith('-')), []);
   assert.deepEqual(keys('rocketbrain.desktop.focusStructureToolWindow'), ['alt+7'], 'Alt+7 opens Structure split, as the tool window button does');
   assert.deepEqual(keys('outline.focus'), []);
   for (const [command, context] of [

@@ -104,3 +104,26 @@ test('Structure open alone has View Options before Options in its part header', 
   assert.equal(viewOptions().hidden, true, 'Project heads the side again');
   assert.ok(!workbench.part('workbench.parts.sidebar').classList.contains('rb-structure-alone'));
 });
+
+test('Structure Options turns Always Select Opened Element on and off through the outline Follow Cursor', async () => {
+  const state = { followCursor: false };
+  const { workbench, header } = await structureHeader('java',
+    { settings: { activeView: id => id === 'outline' ? { outlineViewState: state } : null } });
+  const options = () => header.children.find(child => child.className.includes('rb-left-bottom-options'));
+  const openOptions = () => header.listeners.get('click')({ target: options(), preventDefault() {}, stopImmediatePropagation() {} });
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const row = () => menu().children.map(item => item.children[0] ?? item)
+    .find(item => item.textContent === 'Always Select Opened Element');
+  openOptions();
+  // The original's marks: Navigate with Single Click on, Always Select Opened Element off.
+  assert.equal(row().attributes.get('role'), 'menuitemcheckbox');
+  assert.equal(row().attributes.get('aria-checked'), 'false');
+  assert.notEqual(row().disabled, true);
+  const before = workbench.events.length;
+  row().listeners.get('click')();
+  await settle();
+  assert.ok(workbench.events.slice(before).some(([kind, id]) => kind === 'command' && id === 'outline.followCursor'));
+  state.followCursor = true;
+  openOptions();
+  assert.equal(row().attributes.get('aria-checked'), 'true');
+});

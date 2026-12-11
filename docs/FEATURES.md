@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-12 **Desktop 0.216.0 나뉜 동안의 Project 머리글, Alt+2, Structure 선택 따라가기 개발 릴리즈.** Structure나 Bookmarks가 아래에 나뉘어도 Project 단추가 원본처럼 `Project ⌄` 머리글 줄에 있다. DataGrip Files도 둘째 줄이 없어졌다. Alt+2는 원본처럼 Bookmarks를 열지 않는다. Structure Options의 Always Select Opened Element가 Code OSS 개요의 Follow Cursor를 켜고 끈다. 자세한 내용은 [desktop-02160-split-header-row.md](desktop-02160-split-header-row.md).
+
 2026-12-12 **Desktop 0.215.0 혼자 남은 Structure 머리글과 Bookmarks 막대 단추 개발 릴리즈.** 위 도구 창을 숨겨 혼자 남은 Structure의 머리글도 View Options, Options를 가지고 Code OSS 단추는 숨는다. IntelliJ IDEA 모드에서 Bookmarks를 한 번 열면 원본처럼 왼쪽 막대 Structure 아래에 Bookmarks 단추가 생긴다. 자세한 내용은 [desktop-02150-structure-alone-bookmarks-bar.md](desktop-02150-structure-alone-bookmarks-bar.md). 설치본에서 혼자 남은 Structure 머리글의 View Options가 SQL 목록을 열고, Alt+2 뒤 Bookmarks 단추가 Structure 아래에 남는 것을 확인했다.
 
 2026-12-12 **Desktop 0.214.0 Structure View Options 개발 릴리즈.** Structure 칸 머리글이 원본처럼 View Options, Options, Hide 단추를 가진다. View Options는 Java 파일이면 IntelliJ IDEA 목록, SQL 파일이면 DataGrip 목록을 열고, Alphabetically, By Kind, Fields는 Code OSS Outline 정렬과 설정을 바꾼다. DataGrip 모드 Structure 메뉴도 원본 행이고, 혼자 남은 Structure의 위 제목도 `Structure`다. 설치본에서 두 모드의 머리글 단추, Java와 SQL 목록, SQL 개요의 이름순 정렬과 되돌리기, DataGrip 메뉴, 혼자 남은 제목을 확인했다. 자세한 내용은 [desktop-02140-structure-view-options.md](desktop-02140-structure-view-options.md).

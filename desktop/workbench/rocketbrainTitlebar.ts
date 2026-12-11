@@ -43,7 +43,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -1325,6 +1325,8 @@ class RocketbrainWorkbench {
 	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
 	private readonly watchedTitleLabels = new WeakSet<HTMLElement>();
 	private readonly structureHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
+	private readonly leftTopActions = new Map<ToolWindowPart, { actions: HTMLElement; header: HTMLElement; next: Node | null }>();
+	private readonly watchedLeftTopHeaders = new WeakSet<HTMLElement>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
@@ -13426,6 +13428,49 @@ class RocketbrainWorkbench {
 		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
 	}
 
+	// The originals keep Project's and Files' buttons in their header row while a tool window is split below them. Code OSS
+	// gives each split view a header of its own, so the upper view's header gives way and its buttons join the part header.
+	private updateLeftTopHeader(part: ToolWindowPart, options: HTMLElement, containerId: string | undefined): void {
+		type SplitPane = { element?: HTMLElement; headerVisible?: boolean };
+		const container = containerId ? this.views.getActiveViewPaneContainerWithId?.(containerId) as unknown as
+			{ panes?: readonly SplitPane[] } | null : null;
+		const panes = container?.panes ?? [];
+		const top = panes.length > 1 ? panes[0] : undefined;
+		const header = top?.element?.querySelector<HTMLElement>(':scope > .pane-header.rb-left-top-header') ?? undefined;
+		const moved = this.leftTopActions.get(part);
+		if (moved && moved.header !== header) {
+			// Back to its view, which shows it again if the view stays (a removed view takes it away).
+			moved.actions.classList.remove('rb-left-top-actions');
+			moved.actions.remove();
+			moved.header.insertBefore(moved.actions, moved.next?.parentNode === moved.header ? moved.next : null);
+			this.leftTopActions.delete(part);
+		}
+		if (!top || !header || !options.parentElement) return;
+		top.headerVisible = false;
+		if (!this.watchedLeftTopHeaders.has(header)) {
+			// Code OSS shows the header again whenever a view joins or leaves the container.
+			this.watchedLeftTopHeaders.add(header);
+			const MutationObserverCtor = this.root.ownerDocument.defaultView?.MutationObserver;
+			if (MutationObserverCtor) {
+				const observer = new MutationObserverCtor(() => {
+					if (!header.isConnected) { observer.disconnect(); return; }
+					if (!header.classList.contains('hidden') && header.classList.contains('rb-left-top-header')) this.updateToolWindowHeaders();
+				});
+				observer.observe(header, { attributes: true, attributeFilter: ['class'] });
+				this.disposables.add({ dispose: () => observer.disconnect() });
+			}
+		}
+		// Files draws its own header buttons, so only its view header gives way.
+		if (options.parentElement.querySelector(':scope > .rb-files-header-actions')) return;
+		const actions = this.leftTopActions.get(part)?.actions ?? header.querySelector<HTMLElement>(':scope > .actions');
+		if (!actions) return;
+		if (!this.leftTopActions.has(part)) this.leftTopActions.set(part, { actions, header, next: actions.nextSibling });
+		actions.classList.add('rb-left-top-actions');
+		const view = this.structureHeaderButtons.get(part);
+		const before = view?.parentElement === options.parentElement ? view : options;
+		if (actions.nextElementSibling !== before) options.parentElement.insertBefore(actions, before);
+	}
+
 	// Structure open alone has the part header as its header: View Options goes before Options there, and the Code OSS
 	// outline buttons give way to it, as in the split pane header.
 	private updateStructureHeader(part: ToolWindowPart, options: HTMLElement, host: HTMLElement | undefined, structure: boolean): void {
@@ -19069,12 +19114,13 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
 					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
 				if (name === 'Database Explorer') this.installDatabaseViewOptionsHeader(header);
-				// Project and Files keep their buttons in a row under their header while a tool window is split below them.
+				// Project and Files: the upper view while a tool window is split below them (see updateLeftTopHeader).
 				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java' ||
 					name === 'Files' && this.currentMode() === 'database');
 				if (name === 'Bookmarks') this.installLeftBottomHeader(header, 'rocketbrain.bookmarks.view', name);
 				if (name === 'Structure') this.installLeftBottomHeader(header, 'outline', 'Structure');
 			}
+			this.updateLeftTopHeader(part, button, target?.id);
 			button.hidden = !target;
 			if (target) {
 				button.title = `Options for ${target.label}`;
@@ -19779,7 +19825,9 @@ class RocketbrainWorkbench {
 		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
 			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label,
-			key => this.context.getContextKeyValue(key));
+			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
+				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
+				: this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

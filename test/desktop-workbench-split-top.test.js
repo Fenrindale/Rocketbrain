@@ -143,3 +143,40 @@ test('Bookmarks joins the IntelliJ IDEA left bar below Structure once it has bee
     event[0] === 'close-container' && event[1] === project), 'Project stays open');
   assert.deepEqual(labels(), ['Project', 'Structure', 'Bookmarks'], 'the button stays on the bar');
 });
+
+test('Project keeps its buttons in its header row while Structure is split below it', async () => {
+  let split = true;
+  const panes = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'],
+    paneContainer: id => id === project && split ? { panes } : null });
+  const [projectHeader, structureHeader] = workbench.part('workbench.parts.sidebar').children
+    .filter(child => child.className.split(/\s+/).includes('pane-header'));
+  const actions = workbench.root.ownerDocument.createElement('div');
+  actions.className = 'actions';
+  projectHeader.append(actions);
+  const pane = header => ({
+    element: { querySelector: selector => selector.split('.').filter(Boolean).slice(1)
+      .every(name => header.classList.contains(name)) ? header : null },
+    visible: true,
+    get headerVisible() { return this.visible; },
+    set headerVisible(visible) { this.visible = visible; header.classList.toggle('hidden', !visible); },
+  });
+  panes.push(pane(projectHeader), pane(structureHeader));
+  await settle();
+  if (workbench.visible.get(0) !== project) await workbench.commands.executeCommand(project);
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  const title = workbench.toolHeader('sidebar');
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
+  assert.equal(panes[0].headerVisible, false, 'the Project view header gives way');
+  assert.equal(panes[1].headerVisible, true, 'Structure keeps its header');
+  assert.equal(actions.parentElement, title, 'the Project buttons join the part header');
+  assert.ok(title.children.indexOf(actions) < title.children.indexOf(options), 'before Options');
+  assert.ok(actions.classList.contains('rb-left-top-actions'));
+  // Structure hidden again: Project is alone and its buttons go back to its view.
+  split = false;
+  workbench.button('Structure').listeners.get('click')();
+  await settle();
+  assert.equal(actions.parentElement, projectHeader);
+  assert.ok(!actions.classList.contains('rb-left-top-actions'));
+});

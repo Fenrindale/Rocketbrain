@@ -405,7 +405,6 @@ const newBindings = [
   ['f2', 'editor.action.marker.next', editor],
   ['shift+f2', 'editor.action.marker.prev', editor],
   ['alt+1', 'rocketbrain.desktop.focusProjectToolWindow', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+2', 'rocketbrain.desktop.focusBookmarksToolWindow', workspace + ' && !inQuickInput && rocketbrain.bookmarks.available && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],

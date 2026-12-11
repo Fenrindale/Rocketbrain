@@ -4990,7 +4990,8 @@
 	margin-right: 6px;
 }
 
-/* While a Left Bottom tool window is split below it, Project shows its buttons in a row under its header. */
+/* While a Left Bottom tool window is split below it, Project's view header gives way to the part header. Should Code OSS
+   show it for a moment, it shows only the buttons. */
 .monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-top-header.expanded > :is(.twisty-container, .icon, .title, .description) {
 	display: none !important;
 }
@@ -5051,4 +5052,17 @@
 
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-view-options {
 	margin-right: 0;
+}
+
+/* While a tool window is split below Project, Project's buttons stay in the part header, before Options. */
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .actions.rb-left-top-actions {
+	display: flex !important;
+	flex: 0 0 auto;
+	align-items: center;
+	height: 100%;
+	margin: 0 2px 0 auto;
+}
+
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .actions.rb-left-top-actions .actions-container {
+	justify-content: flex-end;
 }

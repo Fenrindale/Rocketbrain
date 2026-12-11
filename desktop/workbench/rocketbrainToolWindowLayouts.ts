@@ -143,13 +143,17 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
-	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse' },
+	// Always Select Opened Element keeps the element at the caret selected, as the Code OSS outline's Follow Cursor does.
+	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse', 'Always Select Opened Element': 'outline.followCursor' },
 	Terminal: terminalCommands('workbench.action.terminal.'),
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
+// The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
+export const structureFollowsCursorKey = 'rocketbrain.structureFollowsCursor';
 // Recorded rows with a check mark, and the context key that holds the state, by tool window.
 const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
+	Structure: { 'Always Select Opened Element': structureFollowsCursorKey },
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
 // only the editor's width, where Code OSS would hide the rest of the workbench.

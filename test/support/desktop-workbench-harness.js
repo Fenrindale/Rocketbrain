@@ -773,6 +773,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           setExpanded(expanded) { viewExpanded.set(id, expanded); events.push(['expanded', id, expanded]); return true; },
         } : { id };
       },
+      getActiveViewPaneContainerWithId(id) { return settings.paneContainer?.(id) ?? null; },
+      getActiveViewWithId(id) { return settings.activeView?.(id) ?? null; },
       getViewWithId(id) {
         return viewExpanded.has(id) ? {
           id, isBodyVisible: () => viewExpanded.get(id),
@@ -862,7 +864,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
     openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys, gutterActions,
-    dispose: () => instance.dispose(),
+    dispose: () => instance.dispose(), instance,
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,

@@ -84,7 +84,7 @@ test('with the left side closed, Bookmarks opens alone on the left', async () =>
   assert.equal(workbench.visible.get(0), bookmarks);
 });
 
-test('Alt+2 opens Bookmarks the way its tool window button does', async () => {
+test('the Bookmarks tool window command opens it the way its tool window button does', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Bookmarks'] });
   await flush();
   if (workbench.visible.get(0) !== tops.intellij[1]) await workbench.commands.executeCommand(tops.intellij[1]);
