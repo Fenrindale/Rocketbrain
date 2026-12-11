@@ -17059,5 +17059,6 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   const workbench = createWorkbench('database');
   // The registration runs in its own realm, so compare plain copies.
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
-    [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick' } }]);
+    [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
+      'workbench.list.openMode': 'doubleClick' } }]);
 });

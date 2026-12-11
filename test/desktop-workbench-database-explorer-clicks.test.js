@@ -40,6 +40,8 @@ test('a double-click opens a Database Explorer table without expanding its row, 
   await flush();
   // Trees expand on a double-click like IntelliJ IDEA and DataGrip.
   assert.equal(workbench.configurationDefaults[0].overrides['workbench.tree.expandMode'], 'doubleClick');
+  // Files and other rows that open something open on a double-click too.
+  assert.equal(workbench.configurationDefaults[0].overrides['workbench.list.openMode'], 'doubleClick');
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   workbench.updateContext('rocketbrain.databaseObjectDataSelected', true);
   const row = parts => ({ getAttribute: key => key === 'aria-selected' ? 'true' : null,
