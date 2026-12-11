@@ -43,3 +43,22 @@ DataGrip 2026.3의 SQLite 콘솔에서 Output 탭을 누르고 UI 트리와 화�
 - `test/database-output.test.js`: `rows retrieved starting from`, `row affected`, `completed` 문장, 쪽을 넘긴 결과의 시작 행, 콘솔 스키마. Output 창 Tx가 콘솔을 포커스 없이 활성으로 만들고 콘솔 트랜잭션 명령으로 모드를 바꾸는 것.
 - `test/results.test.js` 페이지 막대: Last Page 뒤 포커스가 표에 있는 것, 같은 결과의 갱신 뒤에도 Page Size 팝업이 열려 있는 것.
 - `test/database-output-follow-editor-ui.test.js`: 시각 설정을 켜고 끌 때의 줄, 빈 콘솔의 빈 기록.
+
+## 설치본 결과
+
+설치본 0.186.0(확장 0.305.45)을 새 QA 상태(`s28-db`)에서 MySQL 8.4 QA 콘솔로 열고, 460px Database Output의 Output 창을 실제 CDP 마우스로 눌렀다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 배치 | 위 줄(30px)에 Tx, Cancel Running Statements(비활성), Restore Default Layout. 기록 오른쪽 36px 폭에 Soft-Wrap, Scroll to End, Print…(비활성), Clear All이 세로로 |
+| 기록 줄 | Consolas 글꼴, 줄 바꿈 없음. `[2026-12-11 12:19:59:119] rocketbrain_fixture> SELECT p.id, …`와 `[2026-12-11 12:19:59:124] 4 rows retrieved starting from 1 in 3 ms` |
+| Soft-Wrap, Restore Default Layout | Soft-Wrap이 켜지면 줄을 바꾸고, Restore Default Layout이 다시 끈다 |
+| Tx | Transaction Mode, `Auto ✓`, Manual, `Changes submitted to the database are auto-committed`. Manual을 고르면 단추가 `Tx: Manual`, 콘솔 도구 막대가 `Tx Manual`이 되고, Auto로 돌아온다 |
+| Scroll to End | 쿼리 열 개를 실행해 기록이 넘치면 켜져 있고, 누르면 한 줄 위로 가며 꺼지고, 다시 누르면 끝으로 가며 켜진다 |
+| Clear All | 기록이 비고 Clear All이 비활성이 된다 |
+
+설치본에서 찾은 것:
+
+- Clear All을 누르면 단추가 비활성이 되면서 포커스가 문서 본문으로 빠진다.
+- Output 탭이 골라져도 제목 줄에서 골라진 표시가 거의 보이지 않는다. 원본은 골라진 탭에 채운 배경이 있다.
+- 0.185.0에서 본 WITH RECURSIVE 문제의 원인을 찾았다. 하위 쿼리가 있는 문장은 캐럿이 문장 끝에 있어도 `Choose the SQL statement to execute.` 확인 창을 띄웠고, 이 창은 숨은 데스크톱의 네이티브 창이라 QA 화면에 보이지 않았다. 원본은 캐럿이 하위 쿼리 안에 있을 때만 묻는다. 0.187.0에서 고친다.
