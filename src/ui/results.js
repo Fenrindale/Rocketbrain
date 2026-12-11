@@ -1343,6 +1343,12 @@
     for (const entry of entries) {
       const item = document.createElement('li');
       item.dataset.status = entry.status;
+      // "[2026-12-11 07:48:05:225] Connected" when the console's server connection opens.
+      if (entry.connected) {
+        const connected = line('database-output-connected', entry.timestamp);
+        connected.append('Connected');
+        item.append(connected);
+      }
       const statement = line('database-output-statement', entry.timestamp);
       const prompt = document.createElement('span'), sql = document.createElement('span');
       prompt.className = 'database-output-prompt';
@@ -2346,7 +2352,7 @@
     document.body.dataset.pagedQuery = String(paged);
     $('continuous-scroll-choice').hidden = true;
     outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
-      : `${loaded.length.toLocaleString('en-US')} rows`) + ' ▾';
+      : `${loaded.length.toLocaleString('en-US')} ${loaded.length === 1 ? 'row' : 'rows'}`) + ' ▾';
     const known = more && Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined;
     outputPaging.total.textContent = paged ? 'of ' + (more ? (state.counted && known !== undefined ? known.toLocaleString('en-US')
       : `${(result.rowCount + 1).toLocaleString('en-US')}+`) : loaded.length.toLocaleString('en-US')) : '';
@@ -5757,7 +5763,7 @@
     renderExportAction(active);
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
     const transaction = result.state?.inTransaction ? ' · transaction active when completed' : '';
-    $('status').textContent = `${result.columns.length ? `${result.rowCount} rows` : `${result.affectedRows || 0} rows affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
+    $('status').textContent = `${result.columns.length ? `${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}` : `${result.affectedRows || 0} ${result.affectedRows === 1 ? 'row' : 'rows'} affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
     if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     if (editingCell?.inline) attachInlineCell(inlineFocused);

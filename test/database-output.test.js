@@ -48,6 +48,27 @@ test('Database Output words its lines like DataGrip and keeps the console schema
   assert.ok(Date.parse(select.finishedAt) >= Date.parse(select.timestamp));
 });
 
+test('Database Output splits row timing and writes Connected when a client gets a new server connection', () => {
+  const output = createDatabaseOutput();
+  for (const id of [1, 2, 3, 4, 5]) output.begin({ id, clientId: id === 5 ? 'other' : 'console', source: 'MySQL QA', sql: 'SELECT ' + id });
+  output.finish(1, { columns: ['n'], rows: [[1]], rowCount: 3, durationMs: 670.4, executionMs: 6, fetchingMs: 664,
+    state: { connected: true, connectionId: 10 } });
+  output.finish(2, { affectedRows: 1, durationMs: 5, executionMs: 5, fetchingMs: 0, state: { connected: true, connectionId: 10 } });
+  output.finish(3, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 2, state: { connected: true, connectionId: 11 } });
+  output.finish(4, undefined, 'Lost', { connected: false, connectionId: null });
+  output.finish(5, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 2, state: { connected: true, connectionId: 10 } });
+  const [first, again, reconnected, lost, other] = output.snapshot();
+  assert.equal(first.message, '3 rows retrieved starting from 1 in 670 ms (execution: 6 ms, fetching: 664 ms)');
+  assert.equal(again.message, '1 row affected in 5 ms', 'only row results split their time');
+  assert.equal(reconnected.message, '1 row retrieved starting from 1 in 2 ms');
+  assert.deepEqual([first, again, reconnected, lost, other].map(entry => entry.connected === true), [true, false, true, false, true],
+    'the first run and a new connection id are Connected; the same connection and a closed one are not; clients are separate');
+  output.clear();
+  output.begin({ id: 6, clientId: 'console', source: 'MySQL QA', sql: 'SELECT 6' });
+  output.finish(6, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 1, state: { connected: true, connectionId: 11 } });
+  assert.equal(output.snapshot()[0].connected, undefined, 'Clear All does not repeat Connected for the same connection');
+});
+
 test('the Database Output command opens the native result container on its Output tab', async () => {
   const commands = [], messages = [], show = [];
   let receive;

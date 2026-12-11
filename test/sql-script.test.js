@@ -93,7 +93,7 @@ test('reserved words used as parameter names are values rather than execution-po
  const bound=bindScript(analyzeScript('SELECT :delete,:set,:insert',options),{delete:text('a'),set:text('b'),insert:text('c')});assert.equal(bound.hasWrites,false);assert.equal(bound.statements[0].preparedSql,'SELECT ?,?,?');assert.deepEqual(bound.statements[0].values,['a','b','c']);
 });
 
-function fakeServer({delay=0,wide=false}={}){
+function fakeServer({delay=0,wide=false,many=false}={}){
  const connections=[];
  function createConnection(){
   const c=new EventEmitter();Object.assign(c,{calls:[],threadId:100+connections.length,status:2,mode:'',destroyed:false});
@@ -103,6 +103,7 @@ function fakeServer({delay=0,wide=false}={}){
    const send=()=>{if(c.destroyed)return;if(sql.includes('SLEEP'))return;if(sql.includes('BROKEN')){emitter.emit('error',{code:'ER_BAD_FIELD_ERROR'});return;}
     if(sql.startsWith('SELECT @@SESSION.sql_mode')){emitter.emit('fields',['mode','version','database','connectionId'].map(name=>({name})));emitter.emit('result',[c.mode,'8.4.13','fixture',c.threadId]);}
     else if(/^(?:INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)/.test(sql)){if(/^(?:INSERT|UPDATE|DELETE)/.test(sql)&&!(c.status&2))c.status|=1;if(/^(?:CREATE|ALTER|DROP)/.test(sql))c.status&=~1;emitter.emit('result',{affectedRows:1,serverStatus:c.status});}
+    else if(many&&sql.includes('many')){emitter.emit('fields',[{name:'value'}]);for(const value of [1,2,3])emitter.emit('result',[value]);}
     else{emitter.emit('fields',[{name:'value'}]);emitter.emit('result',wide&&sql.includes('wide')?['x'.repeat(2500000)]:[request.values?.[0]??1]);}
     emitter.emit('end');};
    if(delay&&sql.includes('slow'))setTimeout(send,delay);else queueMicrotask(send);return emitter;
@@ -146,6 +147,12 @@ test('SQL mode or connection changes invalidate a reviewed script before effects
 }));
 test('cancel closes only the active script console and executes no following statement',()=>fixture({},async(db,server)=>{
  const plan=await db.previewScript('SELECT SLEEP(5);SELECT after_cancel;'),running=db.runScript({reviewId:plan.reviewId});for(let i=0;i<100&&!userCalls(server).length;i++)await new Promise(resolve=>setImmediate(resolve));await db.cancel();const result=await running;assert.equal(result.state,'cancelled');assert.equal(result.notRun,1);assert.equal(db.getSessionState().needsReconnect,true);assert.equal(userCalls(server).length,1);
+}));
+test('a statement result past the page keeps the script running on the same connection',()=>fixture({many:true},async(db,server)=>{
+ const plan=await db.previewScript('SELECT many;SELECT after;',{maxRows:2}),result=await db.runScript({reviewId:plan.reviewId});
+ assert.equal(result.state,'completed');assert.equal(result.completed,2);assert.equal(result.statements[0].result.truncated,true);
+ assert.deepEqual(result.statements[0].result.rows,[[1],[2]]);assert.equal(result.statements[0].result.totalRowCount,3);
+ assert.equal(db.getSessionState().needsReconnect,false);assert.equal(server.connections.length,1);
 }));
 test('script aggregate result cap stops after a drained result and does not drop its healthy session',()=>fixture({wide:true},async(db,server)=>{
  const plan=await db.previewScript('SELECT wide;SELECT wide;SELECT never;'),result=await db.runScript({reviewId:plan.reviewId});assert.equal(result.state,'stopped');assert.equal(result.stopReason,'script-result-limit');assert.equal(result.completed,2);assert.equal(result.notRun,1);assert.equal(result.statements[1].result.resultOmitted,true);assert.ok(result.resultBytes<=LIMITS.resultBytes);assert.equal(db.getSessionState().needsReconnect,false);assert.equal(userCalls(server).length,2);

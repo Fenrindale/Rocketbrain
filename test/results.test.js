@@ -905,7 +905,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('tbody td').nth(3).getAttribute('title'), longText);
     assert.equal(await page.locator('#grid img, #grid svg, #source b').count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
-    assert.match(await page.locator('#status').textContent(), /1 rows.*limit reached.*2\.4 ms.*read only/);
+    assert.match(await page.locator('#status').textContent(), /1 row .*limit reached.*2\.4 ms.*read only/);
     assert.equal(await page.locator('#copy').isDisabled(), false);
   });
 
@@ -2268,6 +2268,11 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#page-next').isVisible(), false);
     assert.equal(await total.isVisible(), false);
     assert.equal(await page.locator('#query-paging-more').isVisible(), true);
+    const single = host.begin('SELECT 1 AS n', 'Paging');
+    host.finish(single, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${single}`, exact: true }).click();
+    assert.equal(await size.textContent(), '1 row ▾', 'one row reads in the singular');
     // When the client read the rows past the page, Count Rows shows the whole count, as DataGrip's `of 501+` → `of 1,200`.
     const counted = host.begin('SELECT n FROM twelve_hundred', 'Paging');
     host.finish(counted, { columns: ['n'], rows, rowCount: rows.length, truncated: true, totalRowCount: 1200, durationMs: 1 });

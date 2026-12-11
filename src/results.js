@@ -1792,7 +1792,7 @@ class ResultsView {
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
         integer: integerColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
-      if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) {
+      if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error, record.sessionState)) {
         const selectCompletedClient = !this.activateOutputOnlyForSelectedFile();
         if (selectCompletedClient) {
           this.activeClientId = record.clientId;

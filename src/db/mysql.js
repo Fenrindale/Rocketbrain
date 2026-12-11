@@ -1270,7 +1270,8 @@ class MysqlService {
           else{entry.result=result;bytes+=size;}
           try{onStatement?.(structuredClone(entry));}catch{}
           if(stopReason)break;
-          if(session.needsReconnect||result.truncated){resultState='stopped';stopReason='statement-result-limit';break;}
+          // A result past the page keeps its connection, so the script goes on as in DataGrip; a closed one stops it.
+          if(session.needsReconnect){resultState='stopped';stopReason='statement-result-limit';break;}
           const nextContext=await this._scriptContext(session);
           if(JSON.stringify(nextContext)!==JSON.stringify(review.context)){resultState='stopped';stopReason='sql-context-changed';break;}
         }
@@ -1404,7 +1405,7 @@ class MysqlService {
     if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
-      let finished = false, bytes = 0, reportOutcome;
+      let finished = false, bytes = 0, reportOutcome, fieldsAt;
       const result = { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: 0, affectedRows: 0, warningCount: 0, fields: [] };
       const finish = error => {
         if (finished) return;
@@ -1412,7 +1413,13 @@ class MysqlService {
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
         if (error) reject(safeError(error, session.connection?._handshakePacket?.serverVersion));
-        else { result.rowCount = result.rows.length; result.durationMs = Math.round((performance.now() - started) * 100) / 100; resolve(result); }
+        else {
+          const ended = performance.now();
+          result.rowCount = result.rows.length; result.durationMs = Math.round((ended - started) * 100) / 100;
+          // DataGrip splits a row result's time into execution (until the columns arrive) and fetching (the rows).
+          if (fieldsAt !== undefined) { result.executionMs = Math.round(fieldsAt - started); result.fetchingMs = Math.round(ended - fieldsAt); }
+          resolve(result);
+        }
       };
       const active = { mayWrite, abort: finish };
       session.active = active;
@@ -1434,6 +1441,7 @@ class MysqlService {
         reportOutcome = this._activity(session, activity || driverActivity(sql));
         query.on('fields', fields => {
           if (finished || !fields) return;
+          fieldsAt ??= performance.now();
           result.columns = fields.map(field => String(field.name));
           result.fields = fields.map(field => ({ name: String(field.name), schema: field.schema || '', table: field.table || '',
             originalTable: field.orgTable || '', originalName: field.orgName || '', type: field.columnType ?? null, flags: field.flags ?? 0,

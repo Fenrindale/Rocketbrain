@@ -97,9 +97,13 @@ test('Database Output follows empty and populated SQL editors in the actual webv
 
     const second = results.begin('SELECT 2', 'Source B · console',
       { sessionId: 'session-b', queryEditor: { uri: 'file:/b.sql' } });
-    results.finish(second, { columns: ['n'], rows: [[2]], rowCount: 1 });
+    results.finish(second, { columns: ['n'], rows: [[2]], rowCount: 1, durationMs: 670, executionMs: 6, fetchingMs: 664,
+      state: { connected: true, connectionId: 21 } });
     await delivery;
     assert.equal(await pressed('results'), 'true', 'running a query selects its Result tab');
+    // A new server connection writes DataGrip's "Connected" line before the statement, and row timing is split.
+    assert.deepEqual(await page.locator('#database-output-log li').last().locator(':scope > div').allTextContents(),
+      ['Connected', 'Source B> SELECT 2', '1 row retrieved starting from 1 in 670 ms (execution: 6 ms, fetching: 664 ms)']);
 
     await switchEditor('file:/a.sql', 'session-a');
     assert.equal(await pressed('results'), 'true', 'a console with a result restores its Result tab');

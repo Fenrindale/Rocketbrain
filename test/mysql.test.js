@@ -679,6 +679,7 @@ test('rows past the page are dropped while the console connection and its transa
     const result = await service.query('SELECT x FROM t', { maxRows: 2 });
     assert.deepEqual(result.rows, [[1], [2]]); assert.equal(result.truncated, true); assert.equal(result.rowCount, 2);
     assert.equal(result.totalRowCount, 3, 'the dropped rows still count');
+    assert.ok(Number.isInteger(result.executionMs) && Number.isInteger(result.fetchingMs), 'a row result splits execution and fetching time');
     assert.equal(result.state.needsReconnect, false); assert.equal(result.state.outcomeUnknown, false);
     assert.equal(result.state.inTransaction, true);
     assert.equal(server.connections[0].destroyed, false);

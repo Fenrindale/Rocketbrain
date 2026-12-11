@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-11 **Desktop 0.189.0 Output Connected 줄 개발 릴리즈.** Database Output의 Output 기록에 원본 DataGrip처럼 콘솔이 새 서버 연결로 처음 실행할 때 `[시각] Connected` 줄을 쓰고, 행을 돌려준 문장은 `500 rows retrieved starting from 1 in 350 ms (execution: 9 ms, fetching: 341 ms)`처럼 실행과 가져오기 시간을 나눠 쓴다. 스크립트는 쪽 크기를 넘은 결과 뒤에도 연결이 남아 있으면 다음 문장을 실행한다. 한 행 결과는 `1 row ▾`로 쓴다. `Connected` 시각은 그 연결로 처음 실행한 문장의 시작 시각이다. 자세한 내용은 [desktop-01890-output-connected.md](desktop-01890-output-connected.md).
+
 2026-12-11 **Desktop 0.188.0 한 쪽보다 긴 결과 개발 릴리즈.** 500행보다 긴 쿼리 결과를 받은 뒤에도 원본 DataGrip처럼 콘솔 연결과 트랜잭션을 그대로 둔다. 쪽 뒤의 행은 읽어서 버리고 수만 세어, 떠 있는 페이지 막대의 `of 501+`(Count Rows)를 누르면 `of 1,200`처럼 전체 수가 된다. 쪽 뒤로 100,000행이 넘게 남으면 전처럼 연결을 닫는다. 확인 창은 운영체제 메시지 상자 대신 원본처럼 앱 창 안에 그린다. Output 창에서 Clear All 뒤 포커스가 창에 남고, 제목 줄의 골라진 탭에 채운 배경과 테두리가 보인다. Next Page로 500번째 행 뒤를 가져오지는 못한다. 설치본에서 1,000행 결과, Count Rows의 `of 1,000`, 다시 연결하지 않는 다음 실행, 앱 안 확인 창, 골라진 탭, Clear All 뒤 포커스를 확인했다. 자세한 내용은 [desktop-01880-result-past-page.md](desktop-01880-result-past-page.md).
 
 2026-12-11 **Desktop 0.187.0 Statements 팝업 개발 릴리즈.** SQL 콘솔에서 Ctrl+Enter를 누를 때 하위 쿼리가 있는 문장은 캐럿이 하위 쿼리 괄호 안에 있을 때만 원본 DataGrip처럼 캐럿 아래에 Statements 목록을 띄운다. 목록은 캐럿 둘레의 UNION 가지, 하위 쿼리, 문장 전체 순서이고 문장 전체가 골라져 있다. 위아래 키와 Enter, 클릭으로 실행하고 Escape로 닫으며, 고른 줄의 범위를 편집기에 표시한다. Customize는 Query Execution의 Execute 설정을 연다. 전에는 캐럿이 문장 끝에 있어도 운영체제 확인 창을 띄워 WITH 쿼리가 멈춘 것처럼 보였다. 설치본에서 문장 끝 실행, 팝업 배치와 목록, 위 키, Escape, 고른 하위 쿼리 실행, Customize를 눌러 확인했다. 자세한 내용은 [desktop-01870-statement-chooser.md](desktop-01870-statement-chooser.md).
