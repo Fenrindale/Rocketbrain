@@ -33,3 +33,18 @@ DataGrip 2026.3과 IntelliJ IDEA 2026.3에서 Bookmarks 도구 창을 열고 읽
 
 - Options의 체크 세 줄, `Enable Preview Tab`, `Navigate with Single Click`은 Rocketbrain에 맞는 동작이 없어 비활성이다.
 - Bookmarks는 원본처럼 Database Explorer(또는 Project) 아래로 나뉘지 않고 그 자리를 대신해 열린다.
+
+## 설치본 결과
+
+빌드 48849956247(커밋 b75d5683)의 설치본을 1400×850 새 상태로 띄워 IntelliJ IDEA 모드로 두었다. setup SHA-256은 `bffb45015becf2a0ff688f2eda7187a304d5a1a207ef8a691270a6f015dcf4a2`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Alt+2 | 왼쪽에 Bookmarks가 열리고 머리글은 `Bookmarks` 다음 오른쪽에 아이콘 단추 `Create Bookmark List…`(348,48), `Rename Bookmark List…`(374,48, 비활성), `Expand All`(400,48), `Collapse All`(426,48), Options(450,46)가 있다 |
+| Options | 원본 Options 행 16줄이 그대로 나온다 |
+| 머리글 우클릭 | 원본 머리글 행 14줄이 그대로 나온다 |
+| `Create Bookmark List…` | 이름 칸에 `Review`를 넣자 트리에 `menu-observe-db-import`, `Review` 두 목록이 생겼다 |
+| `Review` 고르기, `Rename Bookmark List…` | 이름 바꾸기 단추가 켜지고, 이름 칸에 `Review`가 들어 있다. `Later`로 바꾸자 트리가 `menu-observe-db-import`, `Later`가 됐다 |
+| `Collapse All`, `Expand All` | 두 목록이 접혔다가 다시 펼쳐졌다 |
+
+화면은 `s52-java/shots/bookmarks-header-0209.png`에 남겼다.
