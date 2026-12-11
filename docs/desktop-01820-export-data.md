@@ -77,3 +77,22 @@ CSV 등 텍스트 추출기는 원본처럼 값을 그대로 쓴다. 이전 CSV 
 - `test/export-data-host.test.js`: 미리보기, Excel·지원하지 않는 추출기의 미리보기 문구, SQL Inserts 표 이름, 클립보드 Markdown, 파일 쓰기, Browse…, 상대 경로·폴더·Excel 클립보드 거절, 기존 파일을 바꿀지 묻기.
 - `test/results.test.js`: 실제 웹뷰에서 대화창 열기, 포커스, 옵션 목록, 단추 순서, 미리보기 변화, Escape, CSV·JSON·Excel·SQL Inserts 파일 쓰기, 켜진 추출기 목록. 복제 행을 되돌린 뒤 포커스, NOT LIKE의 WHERE 문구.
 - `test/central-table-docked-panels.test.js`: 표 탭에서 Ctrl+Shift+Enter가 Record 탭을 열고 그 열의 칸에 포커스를 두는지.
+
+## 설치본 결과
+
+GitHub Actions 실행 48677405212의 설치 파일(제품 0.182.0, 확장 0.305.41)을 격리 폴더에 설치하고, MySQL 8.4 시험 원본으로 쿼리 결과(너비 460px Database Output)와 F4 표 편집기(`qa_people`)에서 실제 마우스와 키로 확인했다. Copy to Clipboard는 사용자의 클립보드를 쓰므로 누르지 않았다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Export Data… 누름 | 대화창이 열리고 Extractor 칸에 포커스가 있다. Source는 `rocketbrain_fixture.qa_people`, Output file은 홈 폴더의 `rocketbrain_fixture_qa_people.csv`, 켜진 추출기는 SQL Inserts, Excel (xlsx), CSV, TSV, Pipe-separated, Semicolon-separated, JSON, Markdown이다 |
+| CSV 미리보기 | 머리글 없이 `1,Ada F4,1,Ada F4`부터 4행. Add column header를 누르면 `id,name,id2,name`이 붙는다 |
+| 키보드로 TSV 고름 | 파일 이름이 `.tsv`로 바뀌고 미리보기가 탭으로 나뉜다 |
+| Export to File | `_local` 아래 경로에 머리글 포함 TSV 5줄(88바이트)을 썼다. 대화창이 닫히고 포커스가 Export Data… 단추로 돌아온다 |
+| Excel (xlsx) | 옵션은 Transpose와 비활성 Output query to separate sheet, 미리보기는 "Extractor is binary. Preview is not available", Copy to Clipboard는 비활성이다 |
+| Escape | 대화창이 닫히고 Export Data… 단추로 포커스가 돌아온다 |
+| 표 탭 Ctrl+Shift+Enter | 옆 패널이 Record 탭(id, name, status)으로 열리고 누른 `status` 칸에 포커스가 있다. Escape로 닫았다 |
+| Filter by `name NOT LIKE '%Ada F4%'` | WHERE 칸이 `name NOT LIKE '%Ada F4%'`이고 서버에서 Lin QA만 남는다. WHERE를 지워 2행으로 되돌렸다 |
+| Ctrl+D 뒤 Shift+Space, Ctrl+Alt+Z | 복제 행이 사라지고 포커스가 남은 마지막 행의 같은 열 칸에 있다(편집 켜기와 Roll Back and Browse는 설정 단계로 DOM에서 눌렀다) |
+| Data Extractors 팝업 | 0.181.0에서 남아 보였던 것은 누른 셀이 팝업 아래에 있어 누름이 팝업에 떨어진 것이었다. 팝업 밖 셀을 누르면 닫히고 그 셀로 포커스가 간다 |
+
+너비 460px Database Output에서는 대화창이 웹뷰 크기(444x384)에 맞춰 줄어든다. 원본은 IDE 창 위에 850x653 대화창을 띄운다.
