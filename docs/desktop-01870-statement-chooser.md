@@ -31,3 +31,20 @@ DataGrip 2026.3의 SQLite 콘솔에서 `WITH RECURSIVE c(x) AS (SELECT 1 UNION A
 
 - `test/query-execution-settings.test.js`: 캐럿이 바깥 쿼리나 문장 끝에 있으면 바로 실행하고, 괄호 안에 있을 때만 묻는다. 함수 호출 괄호는 하위 쿼리가 아니다. 원본 목록과 같은 후보 순서(UNION 가지, CTE 쿼리, 문장 전체)와 두 겹 하위 쿼리.
 - `test/sql-statement-chooser.test.js`: 브라우저에서 팝업을 열어 제목, 목록, Customize, 캐럿 아래 위치, 목록 포커스, 처음 표시 범위를 보고, 아래 키, Enter, Escape, 클릭, 바깥 클릭, Customize를 누른다.
+
+## 설치본 결과
+
+설치본 0.187.0(확장 0.305.46)을 새 QA 상태(`s29-db`, `s30-db`)에서 MySQL 8.4 QA 콘솔로 열고 실제 CDP 키로 확인했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 캐럿이 문장 끝 | `WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000) SELECT x, x*2 AS y FROM c`가 묻지 않고 바로 실행되어 500행과 `1-500 ▾`, `of 501+`가 보인다 |
+| 캐럿이 `x+1` 앞 | 캐럿 바로 아래(352×145)에 `Statements` 팝업. `SELECT x+1 FROM c WHERE x<1000`, `SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000`, `WITH RECURSIVE …`이고 마지막 줄이 골라져 있으며 편집기에 문장 전체가 표시된다. 포커스는 목록에 있다 |
+| 위 키 | 가운데 줄이 골라지고 편집기 표시가 그 범위로 줄어든다 |
+| Escape | 팝업이 닫히고 아무것도 실행하지 않는다. 포커스는 편집기로 돌아간다 |
+| 고르기 | `SELECT v * 10 AS w FROM (SELECT 1 AS v UNION ALL SELECT 2) t`에서 캐럿을 `2)` 앞에 두고 위 키와 Enter를 누르면 Output에 `rocketbrain_fixture> SELECT 1 AS v UNION ALL SELECT 2`, `2 rows retrieved starting from 1 in 1 ms`가 찍힌다 |
+| Customize | Settings가 Database > Query Execution > Execute 페이지로 열린다 |
+
+설치본에서 찾은 것:
+
+- 500행보다 긴 결과를 받으면 0.187.0도 콘솔 연결을 닫고 `Session closed; reconnect explicitly before running another statement.`를 보인다. 다음 실행은 다시 연결을 묻는 운영체제 창에 걸린다. 원본은 연결을 그대로 둔다. 0.188.0에서 고친다.
