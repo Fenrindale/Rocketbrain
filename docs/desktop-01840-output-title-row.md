@@ -42,3 +42,19 @@ DataGrip 2026.3에서 SQLite 콘솔의 `select * from people` 결과를 띄운 �
 
 - `test/results.test.js`: Open Data Views Settings…가 Data Editor and Viewer 페이지로 설정 대화창을 여는 것, Tabs 목록 맨 위의 Output, Output에서 Alt+Right로 첫 결과 탭, 거기서 Alt+Left로 Output. 클라이언트 단추 글자(이름과 ms), 목록의 소스 머리글이 HTML로 해석되지 않는 것, ✓, `Manage sessions…`, Escape. Output을 보는 동안 결과 탭이 Output 줄에 남고, 결과 탭을 누르면 결과로 돌아가는 것. 클라이언트를 골라 출력 줄을 거르는 것. 결과 탭에서 Tab을 누르면 결과로 가는 것.
 - `test/database-output-selected-file.test.js`: 목록에서 고른 콘솔이 뒤에서 끝난 다른 콘솔 실행에 그대로 남고, 설정을 끄면 끝난 콘솔로 바뀌는 것.
+
+## 설치본 결과
+
+설치본 0.184.0(확장 0.305.43)을 새 QA 상태(`s26-db`)에서 MySQL 8.4 QA 콘솔로 열고, 460px Database Output에서 실제 CDP 마우스와 키로 눌렀다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 제목 줄 | 한 줄(32px)에 Output, `Result 1 ×`, Open Client in Editor, `console.sql 1 ms ▾`가 있다. Result 단추와 Session client 선택 상자는 없다 |
+| Output과 결과 탭 | Output을 누르면 실행 기록이 보이고 결과 탭은 같은 줄에 남는다. 결과 탭을 누르면 결과로 돌아간다 |
+| 클라이언트 단추 | 목록에 `MySQL 8.4 QA` 머리글, `console.sql ✓`, 구분선, `Manage sessions…`. Escape로 닫힌다. Manage sessions…는 Console Sessions 목록을 연다 |
+| Alt 키 | 표 칸에서 Alt+Left로 Output, Alt+Right로 Result 1. Alt+Down은 Tabs 목록(Output, Result 1 ✓) |
+| 탭 메뉴 | 결과 탭이 하나여도 Select Next Tab, Select Previous Tab, Show List of Tabs가 켜져 있다. Close Other Tabs만 비활성 |
+| 좁은 도구 막대 | 왼쪽에 Switch to Table, Switch to Chart, `»`가 남는다. `»`에서 Record View를 두 번 골라 레코드 보기와 표를 오가도 포커스는 `»`에 남는다 |
+| Open Data Views Settings… | 설정 대화창이 Database › Data Editor and Viewer 페이지로 열린다 |
+
+Open Client in Editor가 클라이언트 단추 앞에 있었다. 원본은 클라이언트 단추 뒤에 있어 0.185.0에서 고쳤다.
