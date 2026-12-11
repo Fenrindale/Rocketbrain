@@ -4776,3 +4776,90 @@
 .monaco-workbench.rb-workbench .rb-download-jdk-field { display: flex; gap: 6px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-download-jdk-field > select, .monaco-workbench.rb-workbench .rb-download-jdk-field > input { flex: 1 1 auto; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-download-jdk-browse { width: 30px; min-width: 30px; padding: 0; }
+
+/* The Switcher (Ctrl+Tab): a 500px popup in the middle of the window with a title row, the tool windows on the left, the
+   recent files on the right and the selected entry's location at the bottom. */
+.monaco-workbench.rb-workbench .rb-switcher {
+	position: fixed;
+	z-index: 1000;
+	box-sizing: border-box;
+	width: 500px;
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--vscode-menu-border, var(--rb-border));
+	border-radius: 8px;
+	background: var(--vscode-menu-background);
+	color: var(--vscode-menu-foreground);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+	overflow: hidden;
+}
+.monaco-workbench.rb-workbench .rb-switcher-title {
+	height: 42px;
+	line-height: 42px;
+	padding: 0 20px;
+	font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-switcher-body {
+	display: flex;
+	min-height: 96px;
+	padding-bottom: 8px;
+}
+.monaco-workbench.rb-workbench .rb-switcher-tools {
+	width: 195px;
+	flex: none;
+	border-right: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}
+.monaco-workbench.rb-workbench .rb-switcher-files {
+	flex: 1;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-switcher-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	width: 100%;
+	height: 24px;
+	padding: 0 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-switcher-row:focus {
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-switcher-row.rb-selected {
+	background: var(--vscode-menu-selectionBackground);
+	color: var(--vscode-menu-selectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-switcher-key {
+	width: 10px;
+	text-decoration: underline;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-switcher-label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-switcher-shortcut {
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-switcher-recent {
+	margin-top: 2px;
+	padding-left: 12px;
+}
+.monaco-workbench.rb-workbench .rb-switcher-footer {
+	height: 31px;
+	line-height: 31px;
+	padding: 0 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}

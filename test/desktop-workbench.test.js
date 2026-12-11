@@ -1029,25 +1029,40 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
     getGroup: id => id === 7 ? group : undefined
   });
   await flush();
+  const switcher = () => workbench.root.children.find(child => child.className === 'rb-switcher');
+  const labels = list => list.children.map(row => row.attributes.get('aria-label'));
+  const selected = () => switcher().children[1].children.flatMap(list => list.children)
+    .find(row => row.classList.contains('rb-selected'))?.attributes.get('aria-label');
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  assert.equal(workbench.picker.title, 'Switch Editor or Tool Window');
-  assert.equal(workbench.picker.activeItems[0].label, 'Second.java');
-  assert.ok(workbench.picker.items.some(item => item.label === 'Bookmarks'));
+  assert.equal(switcher().attributes.get('aria-label'), 'Switcher');
+  assert.equal(switcher().children[0].textContent, 'Switcher');
+  const [tools, files] = switcher().children[1].children;
+  assert.deepEqual(labels(files), ['First.java', 'Second.java']);
+  assert.deepEqual(labels(tools), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
+    'Notifications', 'Recent Locations']);
+  assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project', 'Alt+1']);
+  assert.equal(selected(), 'Second.java');
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
   await flush();
   assert.equal(workbench.events.find(item => item[0] === 'open-editor')[1], second);
   assert.equal(workbench.windowListeners.has('keyup'), false);
+  assert.equal(switcher(), undefined);
 
+  // Ctrl+Tab steps through the files; the Switcher keeps the key from the keybinding service.
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
   let consumed = false;
   workbench.windowListeners.get('keydown')({
     key: 'Tab', ctrlKey: true, preventDefault() { consumed = true; }, stopImmediatePropagation() {}
   });
   assert.equal(consumed, true);
-  assert.equal(workbench.picker.activeItems[0].label, 'Project');
+  assert.equal(selected(), 'First.java');
+  workbench.windowListeners.get('keydown')({ key: 'ArrowLeft', preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(selected(), 'Terminal');
+  // A tool window's mnemonic key opens it.
   const beforeProject = workbench.events.length;
-  workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
+  workbench.windowListeners.get('keydown')({ key: '1', preventDefault() {}, stopImmediatePropagation() {} });
   await flush();
+  assert.equal(switcher(), undefined);
   assert.ok(workbench.events.slice(beforeProject).some(event =>
     event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain'));
 });
@@ -8016,8 +8031,10 @@ test('Project removal survives restart and View Tool Windows or Alt+1 restores t
   assert.deepEqual(project.children.map(part => part.textContent ?? ''), ['', 'Project', 'Alt+1']);
   workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  assert.equal(workbench.picker.items.some(item => item.label === 'Project'), false);
-  workbench.picker.hide();
+  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  assert.equal(switcher.children[1].children[0].children.some(row => row.attributes.get('aria-label') === 'Project'), false);
+  workbench.windowListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(workbench.root.children.includes(switcher), false);
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   await flush();
   assert.equal(workbench.button('Project').hidden, true);

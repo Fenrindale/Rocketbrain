@@ -35,7 +35,7 @@ Rocketbrain에 없는 도구 창(Coverage, Endpoints, Hierarchy, Learn, TODO 등
 
 - DataGrip 옆 막대의 More 목록은 원본을 기록하지 않았다. 상단 막대 목록에서 막대에 있는 행을 뺀 것으로 맞췄다.
 - 목록에서 글자를 쳐 행을 찾는 기능(speed search)은 아직 없다.
-- Ctrl+Tab 전환기는 뺀 Project를 여전히 숨긴다. 원본 전환기는 아직 기록하지 않았다.
+- Ctrl+Tab 전환기는 뺀 Project를 여전히 숨긴다. 원본에서 Project를 뺀 채 Switcher를 연 기록은 아직 없다. 0.205.0의 Switcher도 이 동작을 이어받았다([desktop-02050-switcher.md](desktop-02050-switcher.md)).
 
 ## 설치본 결과
 
@@ -51,4 +51,4 @@ Rocketbrain에 없는 도구 창(Coverage, Endpoints, Hierarchy, Learn, TODO 등
 
 화면은 `s47-java/shots/side-more-0204.png`, `project-restored-0204.png`에 남겼다.
 
-이 확인 중에 Project 머리글 Options 메뉴에 Hide가 없는 것을 봤다. 원본은 Remove from Sidebar 다음에 Hide, 그다음 Help가 있다. 따로 고친다.
+이 확인 중에 Project 머리글 Options(⋮) 메뉴에 Hide가 없는 것을 봤다. 원본 IntelliJ IDEA의 Options(⋮) 메뉴도 Behavior부터 Remove from Sidebar, Help까지이고 Hide가 없어 같다. Hide는 원본과 Rocketbrain 모두 머리글을 우클릭한 메뉴에 있다.

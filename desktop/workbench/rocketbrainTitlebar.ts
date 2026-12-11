@@ -44,7 +44,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -12586,78 +12586,29 @@ class RocketbrainWorkbench {
 		else await selected.action.run?.();
 	}
 
+	// Ctrl+Tab opens the Switcher of IntelliJ IDEA and DataGrip: the tool windows with their mnemonic keys and the recent
+	// files. The previous file is selected; Ctrl+Tab steps on and releasing Ctrl opens the selection.
 	private switchEditorOrTool(): void {
-		type Choice = IQuickPickItem & { open: () => unknown };
 		const mode = this.currentMode();
-		const editorChoices: Choice[] = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => ({
-			label: editor.getName(),
-			description: editor.getDescription(),
-			open: () => {
+		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => {
+			const resource = editor.resource;
+			return { label: editor.getName(), icon: 'file', detail: resource?.scheme === 'file'
+				? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor.getDescription() ?? '', open: () => {
 				const group = this.editorGroups.getGroup(groupId);
-				if (group?.contains(editor) && !editor.isDisposed()) {
-					return this.editors.openEditor(editor, { revealIfOpened: true }, group);
-				}
-			}
-		}));
-		const tools = (mode === 'java'
-			? [...this.javaToolActions, ...this.javaSupplementaryActions]
-			: [...this.databaseToolActions, ...this.databaseSupplementaryActions])
-			.filter(action => !this.projectRemovedFromSidebar || action !== this.javaToolActions[0]);
-		const toolChoices: Choice[] = tools.map(tool => ({ label: tool.label, open: () => tool.open?.() }));
-		const choices = [...editorChoices, ...toolChoices];
-		const picker = this.quickInput.createQuickPick<Choice>({ useSeparators: true });
-		picker.title = 'Switch Editor or Tool Window';
-		picker.placeholder = 'Select an open editor or tool window';
-		picker.matchOnDescription = true;
-		picker.items = [
-			...(editorChoices.length ? [{ type: 'separator' as const, label: 'Open Editors' }, ...editorChoices] : []),
-			{ type: 'separator', label: 'Tool Windows' }, ...toolChoices
-		];
-		const initial = !this.focusedToolPart() && editorChoices.length > 1 ? editorChoices[1] : choices[0];
-		if (initial) {
-			picker.activeItems = [initial];
-		}
-		const window = this.root.ownerDocument.defaultView!;
-		const lifetime = new DisposableStore();
-		const accept = () => {
-			const picked = picker.selectedItems[0] ?? picker.activeItems[0];
-			picker.hide();
-			if (picked && !this.disposed && this.currentMode() === mode) {
-				void Promise.resolve().then(() => picked.open()).catch(error => this.notifications.error(error));
-			}
-		};
-		const advance = (event: KeyboardEvent) => {
-			if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) {
-				return;
-			}
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			// While filtering, the native picker owns movement among visible matches.
-			if (picker.value || !choices.length) {
-				return;
-			}
-			const current = choices.indexOf(picker.activeItems[0]);
-			picker.activeItems = [choices[(current + choices.length + (event.shiftKey ? -1 : 1)) % choices.length]];
-		};
-		const release = (event: KeyboardEvent) => {
-			if (event.key === 'Control' && !event.ctrlKey) {
-				accept();
-			}
-		};
-		const dismiss = () => picker.hide();
-		window.addEventListener('keydown', advance, true);
-		window.addEventListener('keyup', release, true);
-		window.addEventListener('blur', dismiss, false);
-		lifetime.add({ dispose: () => {
-			window.removeEventListener('keydown', advance, true);
-			window.removeEventListener('keyup', release, true);
-			window.removeEventListener('blur', dismiss, false);
-			picker.dispose();
-		} });
-		lifetime.add(picker.onDidAccept(accept));
-		lifetime.add(picker.onDidHide(() => this.disposables.delete(lifetime)));
-		this.disposables.add(lifetime);
-		picker.show();
+				if (group?.contains(editor) && !editor.isDisposed()) return this.editors.openEditor(editor, { revealIfOpened: true }, group);
+			} };
+		});
+		const rows = new Map(this.moreToolWindowRows(mode).map(row => [row.label, row]));
+		const actions = [...this.javaToolActions, ...this.javaSupplementaryActions];
+		// Maven and Gradle belong to projects that have them, and a Project removed from the sidebar is not listed.
+		const hidden = (label: string) => (label === 'Maven' || label === 'Gradle') && actions.find(action => action.label === label)?.button?.hidden !== false ||
+			label === 'Project' && this.projectRemovedFromSidebar;
+		const tools = switcherToolKeys[mode].flatMap(([label, key]) => {
+			const row = rows.get(label);
+			return row?.run && !hidden(label) ? [{ label, key, icon: row.icon, shortcut: row.shortcut, open: row.run }] : [];
+		});
+		showSwitcher(this.root, tools, files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, true,
+			() => this.openHomeRecentLocations());
 	}
 
 	private async recentChanges(history: IWorkingCopyHistoryService): Promise<void> {

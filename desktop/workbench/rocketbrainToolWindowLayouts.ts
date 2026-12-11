@@ -460,4 +460,105 @@ export function writeUsedToolWindows(raw: string | null | undefined, workspace: 
 	const entries: [string, unknown][] = [...Object.entries(saved), [workspace, [...used]]];
 	return JSON.stringify(Object.fromEntries(entries.slice(-50)));
 }
+// The Switcher's tool windows and their mnemonic keys, in the order IntelliJ IDEA 2026.3 and DataGrip 2026.3 list them.
+export const switcherToolKeys: Readonly<Record<'java' | 'database', readonly (readonly [string, string])[]>> = {
+	java: [['Terminal', '0'], ['Project', '1'], ['Agent Sessions', '2'], ['Problems', '6'], ['Structure', '7'], ['Services', '8'],
+		['Version Control', '9'], ['Bookmarks', 'B'], ['Coverage', 'C'], ['Endpoints', 'E'], ['Gradle', 'G'], ['Maven', 'M'],
+		['Notifications', 'N'], ['TODO', 'T']],
+	database: [['Terminal', '0'], ['Database Explorer', '1'], ['Agent Sessions', '2'], ['Files', '4'], ['Problems', '6'],
+		['Structure', '7'], ['Database Output', '8'], ['Version Control', '9'], ['Bookmarks', 'B'], ['Coverage', 'C'],
+		['Database Changes', 'D'], ['Notifications', 'N'], ['Services', 'S'], ['TODO', 'T']],
+};
+export interface SwitcherRow { label: string; icon: string; key?: string; shortcut?: string; detail?: string; open(): unknown }
+// The Switcher: tool windows with their mnemonic keys on the left, recent files on the right and the selected entry's
+// location at the bottom. Arrows move, Left and Right change list, a mnemonic key opens its tool window, Enter opens the
+// selection, and with releaseOpens Ctrl+Tab steps through the list and releasing Ctrl opens the selection.
+export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: SwitcherRow[], selected: number,
+	releaseOpens: boolean, recentLocations?: () => unknown): () => void {
+	const document = root.ownerDocument, view = document.defaultView!;
+	const create = (tag: string, className: string, text?: string) => {
+		const element = document.createElement(tag);
+		element.className = className;
+		if (text !== undefined) element.textContent = text;
+		return element;
+	};
+	const popup = create('div', 'rb-switcher');
+	popup.setAttribute('role', 'dialog');
+	popup.setAttribute('aria-label', 'Switcher');
+	const footer = create('div', 'rb-switcher-footer');
+	const lists = { tools: [] as HTMLElement[], files: [] as HTMLElement[] };
+	const rows = { tools, files };
+	let side: 'tools' | 'files' = files.length ? 'files' : 'tools', index = files.length ? selected : 0;
+	const select = (list: 'tools' | 'files', at: number) => {
+		if (!lists[list].length) return;
+		side = list; index = (at + lists[list].length) % lists[list].length;
+		for (const name of ['tools', 'files'] as const) lists[name].forEach((row, position) =>
+			row.classList.toggle('rb-selected', name === side && position === index));
+		footer.textContent = rows[side][index]?.detail ?? '';
+		lists[side][index].focus();
+	};
+	const close = () => {
+		popup.remove();
+		document.removeEventListener('pointerdown', outside, true);
+		view.removeEventListener('keydown', keydown, true);
+		view.removeEventListener('keyup', keyup, true);
+		view.removeEventListener('blur', close);
+	};
+	const open = (row: SwitcherRow | undefined) => { close(); if (row) void Promise.resolve(row.open()).catch(() => undefined); };
+	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(); };
+	const keydown = (event: KeyboardEvent) => {
+		const key = event.key.length === 1 ? event.key.toUpperCase() : '';
+		const mnemonic = key && !event.altKey && !event.metaKey ? tools.find(row => row.key === key) : undefined;
+		const handled = event.key === 'Tab' && event.ctrlKey ? (select(side, index + (event.shiftKey ? -1 : 1)), true)
+			: event.key === 'ArrowDown' || event.key === 'ArrowUp' ? (select(side, index + (event.key === 'ArrowDown' ? 1 : -1)), true)
+				: event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+					? (select(event.key === 'ArrowLeft' ? 'tools' : 'files', Math.min(index, lists[event.key === 'ArrowLeft' ? 'tools' : 'files'].length - 1)), true)
+					: event.key === 'Enter' ? (open(rows[side][index]), true)
+						: event.key === 'Escape' ? (close(), true)
+							: mnemonic ? (open(mnemonic), true) : false;
+		// The window hears keys before the keybinding service, so Ctrl+Tab does not open a second Switcher.
+		if (handled) { event.preventDefault(); event.stopImmediatePropagation(); }
+	};
+	const keyup = (event: KeyboardEvent) => { if (releaseOpens && event.key === 'Control') open(rows[side][index]); };
+	const title = create('div', 'rb-switcher-title', 'Switcher');
+	const body = create('div', 'rb-switcher-body');
+	for (const name of ['tools', 'files'] as const) {
+		const list = create('div', `rb-switcher-list rb-switcher-${name}`);
+		list.setAttribute('role', 'listbox');
+		list.setAttribute('aria-label', name === 'tools' ? 'Tool windows' : 'Files');
+		for (const [at, row] of rows[name].entries()) {
+			const item = create('button', 'rb-switcher-row');
+			(item as HTMLButtonElement).type = 'button';
+			item.setAttribute('role', 'option');
+			item.setAttribute('aria-label', row.label);
+			if (name === 'tools') item.append(create('span', 'rb-switcher-key', row.key ?? ''));
+			item.append(create('span', `rb-switcher-icon codicon codicon-${row.icon}`), create('span', 'rb-switcher-label', row.label),
+				create('span', 'rb-switcher-shortcut', row.shortcut ?? ''));
+			item.addEventListener('mouseenter', () => select(name, at));
+			item.addEventListener('click', () => open(row));
+			lists[name].push(item);
+			list.append(item);
+		}
+		if (name === 'tools' && recentLocations) {
+			const recent = create('button', 'rb-switcher-row rb-switcher-recent');
+			(recent as HTMLButtonElement).type = 'button';
+			recent.setAttribute('aria-label', 'Recent Locations');
+			recent.append(create('span', 'rb-switcher-label', 'Recent Locations'), create('span', 'rb-switcher-shortcut', 'Ctrl+Shift+E'));
+			recent.addEventListener('click', () => open({ label: 'Recent Locations', icon: '', open: recentLocations }));
+			list.append(recent);
+		}
+		body.append(list);
+	}
+	popup.append(title, body, footer);
+	const height = 42 + Math.max((tools.length + (recentLocations ? 1 : 0)) * 24, files.length * 24, 96) + 8 + 31;
+	popup.style.left = `${Math.max(0, Math.round((view.innerWidth - 500) / 2))}px`;
+	popup.style.top = `${Math.max(0, Math.round((view.innerHeight - height) / 2))}px`;
+	root.append(popup);
+	document.addEventListener('pointerdown', outside, true);
+	view.addEventListener('keydown', keydown, true);
+	view.addEventListener('keyup', keyup, true);
+	view.addEventListener('blur', close);
+	select(side, index);
+	return close;
+}
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS
