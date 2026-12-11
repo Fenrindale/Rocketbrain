@@ -34,3 +34,20 @@ DataGrip 2026.3의 SQLite 콘솔에서 1,200행을 돌려주는 `WITH RECURSIVE 
 - `test/mysql.test.js`: 쪽 크기를 넘는 결과 뒤에도 같은 연결로 다음 문장을 실행하고 트랜잭션이 남는다. 버린 행까지 센 `totalRowCount`. 100,000행이 넘게 남으면 연결을 닫고 다시 연결을 요구한다.
 - `test/desktop-workbench.test.js`: 워크벤치가 `window.dialogStyle` 기본값을 custom으로 등록한다.
 - `test/results.test.js`: `totalRowCount`가 있는 결과에서 Count Rows가 활성이고 누르면 `of 1,200`이 된다. 없는 결과에서는 비활성이다. Clear All 뒤 포커스가 Output 창에 있다. Output이 보일 때 Output 탭만, 결과가 보일 때 결과 탭만 채움과 테두리가 있다.
+
+## 설치본 결과
+
+설치본 0.188.0(확장 0.305.47)을 새 QA 상태(`s31-db`)에서 MySQL 8.4 QA 콘솔로 열고 실제 CDP 마우스와 키로 확인했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 1,000행 결과 | `WITH RECURSIVE … x<1000 … FROM c`를 실행하면 500행과 `1-500 ▾`, `of 501+`(활성)가 보이고 `limit reached, more rows available`이 뜬다 |
+| Count Rows | `of 501+`를 누르면 `of 1,000`이 된다 |
+| 다음 문장 | 이어서 `SELECT COUNT(*) AS n FROM qa_people`를 Ctrl+Enter로 실행하면 다시 연결을 묻지 않고 바로 실행된다. Output에 `1 row retrieved starting from 1`이 이어진다 |
+| 확인 창 | Reconnect 확인 창이 앱 창 가운데에 그린 대화 상자(Start New Session, Cancel)로 뜨고, Escape로 닫힌다 |
+| 골라진 탭 | Output이 보일 때 Output 탭에 채운 배경과 테두리가 보인다 |
+| Clear All | 기록이 비고 포커스가 Output 창(`Database execution output`)에 남는다 |
+
+설치본에서 찾은 것:
+
+- 한 행 결과의 페이지 막대가 `1 rows ▾`로 나온다. 단수 표기를 원본과 맞춰야 한다.
