@@ -19,7 +19,12 @@ interface SqlConsoleToolbarOptions {
 	onEditorChange(listener: () => void): { dispose(): void } | undefined;
 	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T>;
 	error(error: unknown): void;
+	caretAnchor?(): { x: number; y: number; top: number } | undefined;
+	highlight?(start: number, end: number): { dispose(): void } | undefined;
+	focusEditor?(): void;
 }
+
+interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
 
 interface SqlConsoleParameterRow { key: string; name: string; statementKind: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
@@ -32,7 +37,8 @@ type SqlConsoleParameterRequest = { toString(): string } | {
 };
 
 export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
-	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>; dispose(): void
+	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>;
+	chooseStatement(request?: SqlConsoleStatementRequest): Promise<number | undefined>; dispose(): void
 } {
 	const { root, window } = options;
 	let toolbar: HTMLElement | undefined;
@@ -603,7 +609,88 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		observer.observe(options.editorPart, { childList: true, subtree: true });
 	}
 	window.setTimeout(refresh, 0);
-	return { refresh, showParameters, dispose() {
+	// DataGrip's Statements popup under the caret, smallest query first and the whole statement last. Up and Down
+	// move, Enter or a click runs the row, Escape cancels, and the editor marks the statement of the selected row.
+	let closeStatements: (() => void) | undefined;
+	const chooseStatement = (request?: SqlConsoleStatementRequest): Promise<number | undefined> => {
+		closeStatements?.();
+		closeMenu?.();
+		const rows = (Array.isArray(request?.statements) ? request!.statements : []).filter(item =>
+			typeof item?.label === 'string' && Number.isInteger(item.start) && Number.isInteger(item.end)).slice(0, 12);
+		if (!rows.length) return Promise.resolve(undefined);
+		return new Promise(resolve => {
+			const popup = element<HTMLDivElement>('div', 'rb-sql-statement-chooser');
+			popup.setAttribute('role', 'dialog');
+			popup.setAttribute('aria-label', 'Statements');
+			const title = element('div', 'rb-sql-statement-title');
+			title.textContent = 'Statements';
+			const list = element<HTMLDivElement>('div', 'rb-sql-statement-list');
+			list.setAttribute('role', 'listbox');
+			list.setAttribute('aria-label', 'Statements');
+			list.tabIndex = 0;
+			const customize = element<HTMLButtonElement>('button', 'rb-sql-statement-customize');
+			customize.type = 'button';
+			customize.textContent = 'Customize';
+			let selected = rows.length - 1, marked: { dispose(): void } | undefined, done = false;
+			const finish = (index: number | undefined) => {
+				if (done) return;
+				done = true;
+				marked?.dispose();
+				popup.remove();
+				root.ownerDocument.removeEventListener('pointerdown', outside, true);
+				closeStatements = undefined;
+				options.focusEditor?.();
+				resolve(index);
+			};
+			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
+			const items = rows.map((row, index) => {
+				const item = element<HTMLDivElement>('div', 'rb-sql-statement-row');
+				item.setAttribute('role', 'option');
+				item.id = `rb-sql-statement-${index}`;
+				item.textContent = String(row.label);
+				item.title = String(row.label);
+				item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
+				item.addEventListener('click', () => finish(index));
+				list.append(item);
+				return item;
+			});
+			const select = (index: number) => {
+				selected = index;
+				items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index)));
+				list.setAttribute('aria-activedescendant', items[index].id);
+				items[index].scrollIntoView?.({ block: 'nearest' });
+				marked?.dispose();
+				marked = options.highlight?.(Number(rows[index].start), Number(rows[index].end));
+			};
+			list.addEventListener('keydown', event => {
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') select((selected + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
+				else if (event.key === 'Home') select(0);
+				else if (event.key === 'End') select(rows.length - 1);
+				else if (event.key === 'Enter') finish(selected);
+				else if (event.key === 'Escape') finish(undefined);
+				else return;
+				event.preventDefault();
+				event.stopPropagation();
+			});
+			customize.addEventListener('click', () => {
+				finish(undefined);
+				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
+			});
+			popup.append(title, list, customize);
+			root.append(popup);
+			const view = root.ownerDocument.defaultView, anchor = options.caretAnchor?.();
+			const width = popup.offsetWidth, height = popup.offsetHeight;
+			const below = anchor?.y ?? 120;
+			popup.style.left = `${Math.max(4, Math.min(anchor?.x ?? 240, (view?.innerWidth ?? 1400) - width - 4))}px`;
+			popup.style.top = `${below + height <= (view?.innerHeight ?? 900) - 4 ? below : Math.max(4, (anchor?.top ?? below) - height)}px`;
+			root.ownerDocument.addEventListener('pointerdown', outside, true);
+			closeStatements = () => finish(undefined);
+			select(selected);
+			list.focus();
+		});
+	};
+	return { refresh, showParameters, chooseStatement, dispose() {
+		closeStatements?.();
 		editorChange?.dispose(); observer?.disconnect(); discard();
 		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
 	} };

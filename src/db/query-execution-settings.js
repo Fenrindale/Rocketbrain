@@ -78,22 +78,31 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   boundedText(text);
   if (!['mysql', 'mariadb', 'sqlite'].includes(dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
   const statements = [];
-  let start = 0, firstCode = -1, lastCode = -1, code = '', quote = '', quoteStart = -1;
+  let start = 0, firstCode = -1, lastCode = -1, code = '', codeStart = -1, quote = '', quoteStart = -1;
   let lineComment = false, blockComment = false, depth = 0, nestedQuery = false;
+  // Parentheses that hold a query: the caret is "inside a nested query" only between one of them and its closing parenthesis.
+  let parens = [], nestedRanges = [];
   const finish = end => {
     if (firstCode >= 0) {
       if (statements.length >= MAX_STATEMENTS) throw fail('Select at most 100 SQL statements.');
       statements.push({ start, end, firstCode, lastCode,
-        sql: text.slice(start, end).trim(), nestedQuery });
+        sql: text.slice(start, end).trim(), nestedQuery, nestedRanges });
     }
-    start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false;
+    start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false; parens = []; nestedRanges = [];
   };
   const mark = (at, width = 1) => {
     if (firstCode < 0) firstCode = at;
     lastCode = at + width;
   };
   const word = () => {
-    if (depth > 0 && /^(?:SELECT|WITH)$/i.test(code)) nestedQuery = true;
+    if (depth > 0 && /^(?:SELECT|WITH)$/i.test(code)) {
+      nestedQuery = true;
+      if (parens.length) parens[parens.length - 1].query = true;
+    }
+    // UNION, INTERSECT and EXCEPT split a subquery into the branches DataGrip also offers.
+    if (parens.length && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) {
+      parens[parens.length - 1].operators.push({ start: codeStart, end: codeStart + code.length });
+    }
     code = '';
   };
   for (let i = 0; i < text.length; i++) {
@@ -115,7 +124,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
       }
       continue;
     }
-    if (/[A-Za-z0-9_$]/.test(c)) { code += c; mark(i); continue; }
+    if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
     word();
     if (c === '-' && next === '-' && (dialect === 'sqlite' || /\s/.test(text[i + 2] || ' '))) {
       lineComment = true; i++; continue;
@@ -123,8 +132,12 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     if ((dialect === 'mysql' || dialect === 'mariadb') && c === '#') { lineComment = true; continue; }
     if (c === '/' && next === '*') { blockComment = true; i++; continue; }
     if (c === "'" || c === '"' || c === '`') { quote = c; quoteStart = i; mark(i); continue; }
-    if (c === '(') { depth++; mark(i); continue; }
-    if (c === ')') { depth = Math.max(0, depth - 1); mark(i); continue; }
+    if (c === '(') { depth++; parens.push({ start: i, query: false, operators: [] }); mark(i); continue; }
+    if (c === ')') {
+      const open = parens.pop();
+      if (open?.query) nestedRanges.push({ start: open.start, end: i + 1, operators: open.operators });
+      depth = Math.max(0, depth - 1); mark(i); continue;
+    }
     if (c === ';') { mark(i); finish(i + 1); continue; }
     if (!/\s|\uFEFF/.test(c)) mark(i);
   }
@@ -133,6 +146,34 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   if (blockComment) throw fail('The SQL block comment is not closed.');
   finish(text.length);
   return statements;
+}
+
+// The queries DataGrip's Statements popup lists for a caret inside a subquery: the branch and the subquery
+// around the caret, from the innermost outwards, then the whole statement.
+function statementCandidates(text, statement, caret) {
+  const candidates = [];
+  const add = (from, to) => {
+    while (from < to && /\s/.test(text[from])) from++;
+    while (to > from && /\s/.test(text[to - 1])) to--;
+    if (to > from && !candidates.some(item => item.start === from && item.end === to)) candidates.push({ sql: text.slice(from, to), start: from, end: to });
+  };
+  const ranges = statement.nestedRanges.filter(range => caret > range.start && caret < range.end)
+    .sort((a, b) => (a.end - a.start) - (b.end - b.start));
+  for (const range of ranges) {
+    const inner = { start: range.start + 1, end: range.end - 1 };
+    if (range.operators.length) {
+      let from = inner.start;
+      for (const operator of [...range.operators, { start: inner.end, end: inner.end }]) {
+        if (caret >= from && caret <= operator.start) { add(from, operator.start); break; }
+        from = operator.end;
+        const rest = /^\s+(?:ALL|DISTINCT)\b/i.exec(text.slice(from, inner.end));
+        if (rest) from += rest[0].length;
+      }
+    }
+    add(inner.start, inner.end);
+  }
+  candidates.push({ sql: statement.sql, start: statement.firstCode, end: statement.lastCode });
+  return candidates;
 }
 
 function resolveQueryExecution(input, settingsInput = DEFAULTS) {
@@ -166,9 +207,11 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   if (!SUPPORTED.executeCaretInside.includes(settings.executeCaretInside)) {
     throw fail('This inside-statement execution policy is not implemented yet. Choose an enabled policy.');
   }
-  if (current.nestedQuery && settings.executeCaretInside === 'Ask what to execute') {
+  // Like DataGrip, ask only when the caret is inside a subquery; elsewhere the whole statement runs.
+  const insideSubquery = current.nestedRanges.some(range => caret > range.start && caret < range.end);
+  if (insideSubquery && settings.executeCaretInside === 'Ask what to execute') {
     return { kind: 'reviewRequired', reason: 'nested-query-scope',
-      statement: current.sql, range: { start: current.start, end: current.end } };
+      statement: current.sql, range: { start: current.start, end: current.end }, candidates: statementCandidates(text, current, caret) };
   }
   return { kind: 'execute', scope: 'statement', statements: [current.sql],
     ranges: [{ start: current.start, end: current.end }] };

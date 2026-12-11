@@ -2382,6 +2382,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.parametersDialog',
 			(_, request?: URI | { resource: URI; sql?: string; purpose?: 'execute' }) =>
 				this.sqlConsoleToolbarController?.showParameters(request) ?? Promise.resolve(false)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseSqlStatement',
+			(_, request?: { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }) =>
+				this.sqlConsoleToolbarController?.chooseStatement(request) ?? Promise.resolve(undefined)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
@@ -7586,6 +7589,25 @@ class RocketbrainWorkbench {
 			onEditorChange: listener => this.editors.onDidActiveEditorChange?.(listener),
 			execute: <T = unknown>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
 			error: error => this.notifications.error(error instanceof Error ? error : String(error)),
+			caretAnchor: () => {
+				const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+				const position = editor?.getPosition?.(), node = editor?.getDomNode?.();
+				const visible = position ? editor?.getScrolledVisiblePosition?.(position) : undefined;
+				if (!node || !visible) return undefined;
+				const box = node.getBoundingClientRect();
+				return { x: box.left + visible.left, y: box.top + visible.top + visible.height, top: box.top + visible.top };
+			},
+			highlight: (start, end) => {
+				const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+				const model = editor?.getModel?.();
+				if (!editor || !model) return undefined;
+				const from = model.getPositionAt(start), to = model.getPositionAt(end);
+				const marks = editor.createDecorationsCollection([{ range: { startLineNumber: from.lineNumber, startColumn: from.column,
+					endLineNumber: to.lineNumber, endColumn: to.column }, options: { description: 'rocketbrain-sql-statement-candidate',
+					className: 'rb-sql-statement-candidate' } }]);
+				return { dispose: () => marks.clear() };
+			},
+			focusEditor: () => (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.(),
 		});
 		this.disposables.add(this.sqlConsoleToolbarController);
 	}

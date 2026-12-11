@@ -54,6 +54,28 @@ test('caret outside a statement does nothing and nesting requires review', () =>
   assert.deepEqual(smallest.statements, ['SELECT (SELECT 2);']);
   assert.deepEqual(resolveQueryExecution({ text, caretOffset: text.length }),
     { kind: 'none', reason: 'caret-outside-statement' });
+  // A statement with a subquery runs at once when the caret is in its outer part, as in DataGrip.
+  const outer = resolveQueryExecution({ text, caretOffset: text.indexOf('SELECT (') + 3 });
+  assert.equal(outer.kind, 'execute');
+  assert.deepEqual(outer.statements, ['SELECT (SELECT 2);']);
+  const cte = 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000) SELECT x, x*2 AS y FROM c';
+  assert.deepEqual(resolveQueryExecution({ text: cte, caretOffset: cte.length }).statements, [cte]);
+  assert.equal(resolveQueryExecution({ text: cte, caretOffset: cte.indexOf('UNION') }).kind, 'reviewRequired');
+  // DataGrip's Statements popup for a caret on x+1: the UNION branch, the CTE query, then the whole statement.
+  assert.deepEqual(resolveQueryExecution({ text: cte, caretOffset: cte.indexOf('x+1') }).candidates.map(item => item.sql), [
+    'SELECT x+1 FROM c WHERE x<1000', 'SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000', cte]);
+  assert.deepEqual(resolveQueryExecution({ text: cte, caretOffset: cte.indexOf('SELECT 1') + 2 }).candidates.map(item => item.sql), [
+    'SELECT 1', 'SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000', cte]);
+  const candidate = resolveQueryExecution({ text: cte, caretOffset: cte.indexOf('x+1') }).candidates[0];
+  assert.equal(cte.slice(candidate.start, candidate.end), candidate.sql, 'each candidate keeps its document range');
+  const twoLevels = 'SELECT * FROM (SELECT a FROM (SELECT 1 AS a) i) o;';
+  assert.deepEqual(resolveQueryExecution({ text: twoLevels, caretOffset: twoLevels.indexOf('1 AS') }).candidates.map(item => item.sql),
+    ['SELECT 1 AS a', 'SELECT a FROM (SELECT 1 AS a) i', twoLevels]);
+  const derived = 'SELECT * FROM (SELECT 1 AS v) t';
+  assert.equal(resolveQueryExecution({ text: derived, caretOffset: derived.length }).kind, 'execute');
+  assert.equal(resolveQueryExecution({ text: derived, caretOffset: derived.indexOf('(') }).kind, 'execute', 'just before the parenthesis is outside');
+  assert.equal(resolveQueryExecution({ text: derived, caretOffset: derived.indexOf('(') + 1 }).kind, 'reviewRequired');
+  assert.equal(resolveQueryExecution({ text: 'SELECT COUNT(*) FROM t', caretOffset: 13 }).kind, 'execute', 'a function call is not a subquery');
 });
 
 test('unimplemented policies stop execution rather than silently falling back', () => {

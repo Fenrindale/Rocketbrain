@@ -4615,6 +4615,13 @@
 .rb-sql-console-schema-banner button:disabled { opacity: .6; cursor: default; }
 .rb-sql-console-menu { position: fixed; z-index: 3000; box-sizing: border-box; width: 180px; min-width: 180px; max-width: 180px; padding: 7px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
 .rb-sql-console-menu .rb-sql-console-heading { font-size: 11px; opacity: .65; padding: 6px 5px 3px; }
+.rb-sql-statement-chooser { position: fixed; z-index: 3000; box-sizing: border-box; width: 352px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); font-size: 12px; }
+.rb-sql-statement-chooser .rb-sql-statement-title { padding: 11px 10px; font-weight: 600; text-align: center; }
+.rb-sql-statement-chooser .rb-sql-statement-list { max-height: 312px; overflow-y: auto; outline: none; }
+.rb-sql-statement-chooser .rb-sql-statement-row { padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.rb-sql-statement-chooser .rb-sql-statement-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.rb-sql-statement-chooser .rb-sql-statement-customize { display: block; border: 0; background: transparent; color: var(--vscode-textLink-foreground); padding: 2px 4px 4px; cursor: pointer; font: inherit; }
+.monaco-editor .rb-sql-statement-candidate { background: var(--vscode-editor-rangeHighlightBackground, rgba(90, 160, 90, .25)); }
 .rb-sql-console-menu .rb-sql-console-heading-separated { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 5px; padding-top: 9px; }
 .rb-sql-console-menu button { box-sizing: border-box; width: 100%; text-align: left; border: 0; border-radius: 3px; background: transparent; color: inherit; min-height: 24px; padding: 3px 9px; cursor: pointer; }
 .rb-sql-console-menu button:focus { outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }

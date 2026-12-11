@@ -1778,12 +1778,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         selectionStart: document.offsetAt(selection.start), selectionEnd: document.offsetAt(selection.end),
         dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES') }, settings);
       if (decision.kind === 'none') return;
+      let chosen;
       if (decision.kind === 'reviewRequired') {
-        const accepted = await vscode.window.showInformationMessage('Choose the SQL statement to execute.',
-          { modal: true, detail: 'The caret is inside a nested query. Review the surrounding statement.' }, 'Execute Statement');
-        if (accepted !== 'Execute Statement') return;
+        // DataGrip's Statements popup under the caret: the query around the caret first, the whole statement last.
+        const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseSqlStatement', {
+          statements: decision.candidates.map(item => ({ label: item.sql.replace(/\s+/g, ' '), start: item.start, end: item.end })) });
+        if (!Number.isInteger(index) || !decision.candidates[index]) return;
+        if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
+        chosen = decision.candidates[index].sql;
       }
-      const statements = decision.kind === 'reviewRequired' ? [decision.statement] : decision.statements;
+      const statements = decision.kind === 'reviewRequired' ? [chosen] : decision.statements;
       const results = [];
       for (const statement of statements) {
         if (document.isClosed || document.version !== version ||
