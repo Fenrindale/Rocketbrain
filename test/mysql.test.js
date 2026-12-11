@@ -687,6 +687,35 @@ test('rows past the page are dropped while the console connection and its transa
     assert.equal(server.connections.length, 1, 'the next statement reuses the same connection');
   });
 });
+test('console statements read a 500-row page, skip to a later page and run without a practical timeout', async () => {
+  const server = fakeServer([{ rows: Array.from({ length: 1200 }, (_, index) => [index + 1]) }]);
+  await withService(server, async service => {
+    assert.deepEqual(service.consoleQueryLimits, { maxRows: 500, timeoutMs: 24 * 60 * 60 * 1000 });
+    const first = await service.query('SELECT x FROM t', service.consoleQueryLimits);
+    assert.equal(first.rows.length, 500); assert.equal(first.truncated, true); assert.equal(first.startRow, undefined);
+    assert.equal(first.totalRowCount, 1200);
+    const second = await service.query('SELECT x FROM t', { ...service.consoleQueryLimits, skipRows: 500 });
+    assert.deepEqual([second.rows[0], second.rows.at(-1), second.rows.length], [[501], [1000], 500]);
+    assert.equal(second.startRow, 501); assert.equal(second.truncated, true); assert.equal(second.totalRowCount, 1200);
+    const last = await service.query('SELECT x FROM t', { ...service.consoleQueryLimits, skipRows: 1000 });
+    assert.deepEqual([last.rows[0], last.rows.length, last.truncated, last.totalRowCount], [[1001], 200, false, 1200]);
+    await assert.rejects(service.query('SELECT 1', { skipRows: -1 }), /skipRows must be a non-negative integer/);
+    await assert.rejects(service.query('SELECT 1', { timeoutMs: 24 * 60 * 60 * 1000 + 1 }), /timeoutMs must be an integer from 10 to 86400000/);
+  });
+});
+test('a WITH query reads rows like SELECT while WITH ... UPDATE and DELETE still write', () => {
+  assert.equal(validateQuery('WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 1200) SELECT x FROM c').mayWrite, false);
+  assert.equal(validateQuery('WITH c AS (SELECT id FROM t) UPDATE t JOIN c USING (id) SET x = 1 WHERE id > 0', { readOnly: false }).mayWrite, true);
+  assert.equal(validateQuery('WITH c AS (SELECT id FROM t) DELETE t FROM t JOIN c USING (id) WHERE id > 0', { readOnly: false }).mayWrite, true);
+});
+test('another page is read only for a statement that reads rows', async () => {
+  const server = fakeServer([{ rows: [[1]] }]);
+  await withService(server, async service => {
+    await service.setReadOnly(false);
+    await assert.rejects(service.query('UPDATE t SET x = 1 WHERE id = 1', { skipRows: 500 }),
+      error => error.code === 'ROCKETBRAIN_PAGE_WRITE' && /Only a statement that reads rows/.test(error.message));
+  });
+});
 test('a result far past the page still closes the console connection and requires reconnect', async () => {
   const server = fakeServer([{ rows: Array.from({ length: 100003 }, (_, index) => [index]) }]);
   await withService(server, async service => {

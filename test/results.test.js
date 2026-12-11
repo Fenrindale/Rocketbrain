@@ -2273,6 +2273,56 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
     await page.getByRole('tab', { name: `Result ${single}`, exact: true }).click();
     assert.equal(await size.textContent(), '1 row ▾', 'one row reads in the singular');
+    // DataGrip's page buttons run the statement again and read that page from the server; Output logs each read.
+    const reads = [];
+    const all = Array.from({ length: 1200 }, (_, index) => [index + 1]);
+    const pageOf = (skipRows, maxRows) => ({ columns: ['n'], rows: all.slice(skipRows, skipRows + maxRows),
+      rowCount: Math.min(maxRows, Math.max(0, all.length - skipRows)), truncated: skipRows + maxRows < all.length,
+      totalRowCount: all.length, durationMs: 4, executionMs: 1, fetchingMs: 3, startRow: skipRows + 1,
+      state: { connected: true, connectionId: 7 } });
+    const served = host.begin('SELECT n FROM twelve_hundred_served', 'Paging', { fetchPage: async (skipRows, maxRows) => {
+      reads.push([skipRows, maxRows]); return pageOf(skipRows, maxRows);
+    } });
+    host.finish(served, { ...pageOf(0, 500), startRow: undefined });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${served}`, exact: true }).click();
+    await size.click();
+    await page.getByRole('menu', { name: 'Page Size' }).getByRole('menuitemradio', { name: /^500/ }).click();
+    assert.equal(await size.textContent(), '1-500 ▾');
+    assert.equal(await total.textContent(), 'of 501+');
+    assert.equal(await page.locator('#page-next').isDisabled(), false);
+    assert.equal(await page.locator('#query-page-last').isDisabled(), false);
+    const firstRow = () => page.locator('#grid tbody tr:visible').first().locator('td.row-number').innerText();
+    await page.locator('#page-next').click();
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '501-1,000 ▾');
+    assert.deepEqual(reads, [[500, 500]]);
+    assert.equal(await firstRow(), '501');
+    assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td').nth(1).innerText(), '501');
+    assert.equal(await total.textContent(), 'of 1,001+');
+    assert.equal(await page.locator('#query-page-first').isDisabled(), false);
+    assert.equal(host.databaseOutput.snapshot().at(-1).message, '500 rows retrieved starting from 501 in 4 ms (execution: 1 ms, fetching: 3 ms)');
+    assert.equal(host.databaseOutput.snapshot().at(-1).sql, 'SELECT n FROM twelve_hundred_served');
+    await page.locator('#query-page-last').click();
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '1,001-1,200 ▾');
+    assert.deepEqual(reads.at(-1), [1000, 500]);
+    assert.equal(await page.locator('#grid tbody tr:visible').count(), 200);
+    assert.equal(await total.textContent(), 'of 1,200');
+    assert.equal(await page.locator('#page-next').isDisabled(), true);
+    assert.equal(await page.locator('#query-page-last').isDisabled(), true);
+    assert.equal(host.databaseOutput.snapshot().at(-1).message, '200 rows retrieved starting from 1001 in 4 ms (execution: 1 ms, fetching: 3 ms)');
+    await page.locator('#page-previous').click();
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '501-1,000 ▾');
+    assert.deepEqual(reads.at(-1), [500, 500]);
+    await page.locator('#query-page-first').click();
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '1-500 ▾');
+    assert.deepEqual(reads.at(-1), [0, 500]);
+    assert.equal(await firstRow(), '1');
+    // Within the rows on hand a smaller page moves without reading the server again.
+    await size.click();
+    await page.getByRole('menu', { name: 'Page Size' }).getByRole('menuitemradio', { name: '100', exact: true }).click();
+    await page.locator('#page-next').click();
+    assert.equal(await size.textContent(), '101-200 ▾');
+    assert.equal(reads.length, 4);
     // When the client read the rows past the page, Count Rows shows the whole count, as DataGrip's `of 501+` → `of 1,200`.
     const counted = host.begin('SELECT n FROM twelve_hundred', 'Paging');
     host.finish(counted, { columns: ['n'], rows, rowCount: rows.length, truncated: true, totalRowCount: 1200, durationMs: 1 });

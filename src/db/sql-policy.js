@@ -116,7 +116,8 @@ function validateQuery(sql, { readOnly = true, sqlMode, allowOptimizerHints = tr
       }
     }
   }
-  const mayWrite = !['SELECT', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN'].includes(first) || words.some(w => ['INSERT', 'UPDATE', 'DELETE', 'REPLACE'].includes(w));
+  // A WITH query reads like SELECT; WITH ... UPDATE or DELETE still names its write.
+  const mayWrite = !['SELECT', 'WITH', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN'].includes(first) || words.some(w => ['INSERT', 'UPDATE', 'DELETE', 'REPLACE'].includes(w));
   const scope = mayWrite && !readOnly ? inspectDmlTokens(tokens) : undefined;
   return { sql, first, mayWrite, ddl: ['CREATE', 'ALTER', 'DROP', 'TRUNCATE'].includes(first),
     ...(scope && !scope.hasWhere && { unboundedDml:scope }) };

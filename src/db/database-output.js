@@ -11,7 +11,7 @@ function databaseOutputSummary(result) {
   const time = Number.isFinite(result.durationMs) && result.durationMs >= 0 ? ` in ${Math.round(result.durationMs)} ms` : '';
   const plural = (count, word) => `${count} ${count === 1 ? word : word + 's'}`;
   const rows = result.columns?.length ? result.rowCount ?? result.rows?.length : undefined;
-  const offset = result.browse?.offset;
+  const offset = result.browse?.offset ?? (Number.isSafeInteger(result.startRow) ? result.startRow - 1 : undefined);
   const split = time && [result.executionMs, result.fetchingMs].every(value => Number.isFinite(value) && value >= 0)
     ? ` (execution: ${Math.round(result.executionMs)} ms, fetching: ${Math.round(result.fetchingMs)} ms)` : '';
   const lines = [Number.isSafeInteger(rows) && rows >= 0

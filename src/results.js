@@ -70,6 +70,7 @@ class ResultsView {
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
     this.queryCancellations = new WeakMap();
+    this.pageFetchers = new WeakMap();
     this.objectCatalogs = new WeakMap();
     this.revealObject = revealObject;
     this.openObjectDefinition = openObjectDefinition;
@@ -550,6 +551,13 @@ class ResultsView {
       if (msg.type === 'openDataViewsSettings') {
         // Show Options Menu > Open Data Views Settings… opens Settings at Database > Data Editor and Viewer, as DataGrip does.
         if (!isTable && liveSurface()) await v.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+        return;
+      }
+      if (msg.type === 'fetchResultPage') {
+        const record = activeRecord();
+        if (!isTable && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id) {
+          await this.fetchResultPage(record, msg.skipRows, msg.maxRows);
+        }
         return;
       }
       if (msg.type === 'copyResultSql' || msg.type === 'rerunResultSql') {
@@ -1212,6 +1220,36 @@ class ResultsView {
       this.forceOutputClient = false;
     }
   }
+  // DataGrip's First, Previous, Next and Last Page run the statement again and read that page from the server,
+  // writing it to Output as "500 rows retrieved starting from 501 in 343 ms (execution: 23 ms, fetching: 320 ms)".
+  async fetchResultPage(record, skipRows, maxRows) {
+    const pager = this.pageFetchers.get(record);
+    if (!pager || record.closing || record.state !== 'done' || record.paging || record.editBusy || record.hasDraft || record.review ||
+        !record.result?.columns?.length || !Number.isSafeInteger(skipRows) || skipRows < 0 ||
+        !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000) {
+      throw Error('This result cannot read another page. Run the statement again.');
+    }
+    const entryId = `${record.id}:page:${crypto.randomUUID()}`;
+    record.paging = true;
+    this.databaseOutput.begin({ ...record, id: entryId, clientUri: pager.clientUri, outputSchema: pager.outputSchema });
+    this.sendDatabaseOutput();
+    this.send();
+    let result, error;
+    try { result = await pager.fetch(skipRows, maxRows); }
+    catch (caught) { error = caught; }
+    finally { record.paging = false; }
+    this.databaseOutput.finish(entryId, result, error && (error.message || String(error)), result?.state ?? error?.state);
+    this.sendDatabaseOutput();
+    if (!error && !record.closing && this.history.includes(record)) {
+      record.result = { ...result, startRow: skipRows + 1 };
+      record.sessionState = result.state;
+      record.chart = result.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
+        integer: integerColumns(result) } : undefined;
+      record.mapColumns = mapColumns(result);
+    }
+    this.send();
+    if (error) throw error;
+  }
   recordTableBrowse(id, result) {
     const record = this.history.find(item => item.id === id);
     if (!record || typeof result?.browse?.sql !== 'string') return false;
@@ -1545,7 +1583,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1592,6 +1630,7 @@ class ResultsView {
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
     if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
+    if (fetchPage && surface !== 'table') this.pageFetchers.set(record, { fetch: fetchPage, outputSchema, clientUri: queryEditor?.uri });
     if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
@@ -1820,9 +1859,11 @@ class ResultsView {
     const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
     const canOpenTableDdl = record.surface === 'table' && Boolean(this.openObjectDefinition &&
       this.objectCatalogs.has(record) && record.result?.edit?.table);
-    if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl) record = { ...record, ...(spatial && { result }),
+    const canFetchPages = record.surface !== 'table' && record.state === 'done' && this.pageFetchers.has(record) &&
+      Boolean(record.result?.columns?.length) && this.vscode.workspace?.isTrusted === true;
+    if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl || canFetchPages) record = { ...record, ...(spatial && { result }),
       ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }),
-      ...(canOpenTableDdl && { canOpenTableDdl }) };
+      ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages }) };
     const key = this.layoutKey(record);
     return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
       ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),

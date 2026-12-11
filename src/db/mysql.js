@@ -39,6 +39,8 @@ const MAX_RESULT_BYTES = 4 * 1024 * 1024;
 // Rows past the page are read and dropped so the console connection and its transaction stay open, as in DataGrip.
 // A result far larger than a page still closes the connection rather than streaming it all.
 const MAX_SKIPPED_ROWS = 100000;
+// A console statement runs until it ends or is cancelled, as in DataGrip; one day bounds a forgotten one.
+const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const METADATA_ID = '__rocketbrain_metadata__';
 const MAX_PROTECTED_DEPENDENCIES = 128;
 const CASCADE_RULES = new Set(['CASCADE', 'SET NULL', 'SET DEFAULT']);
@@ -49,10 +51,11 @@ const quoteIdentifier = name => {
 };
 function fail(code, message, extra = {}) { return Object.assign(new Error(message), { code, ...extra }); }
 function limits(options = {}) {
-  const maxRows = options.maxRows ?? 500, timeoutMs = options.timeoutMs ?? 5000;
+  const maxRows = options.maxRows ?? 500, timeoutMs = options.timeoutMs ?? 5000, skipRows = options.skipRows ?? 0;
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000) throw new Error('maxRows must be an integer from 1 to 5000.');
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > 120000) throw new Error('timeoutMs must be an integer from 10 to 120000.');
-  return { maxRows, timeoutMs };
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > MAX_TIMEOUT_MS) throw new Error('timeoutMs must be an integer from 10 to ' + MAX_TIMEOUT_MS + '.');
+  if (!Number.isSafeInteger(skipRows) || skipRows < 0) throw new Error('skipRows must be a non-negative integer.');
+  return { maxRows, timeoutMs, skipRows };
 }
 function connectionOptions(config) {
   if (!config || typeof config !== 'object') throw new Error('A MySQL connection is required.');
@@ -486,6 +489,9 @@ class MysqlService {
     try { this._observe(session, await this._control(session, 'DO 0')); }
     catch (error) { this._lose(session, error); throw error; }
   }
+  // Console statements read DataGrip's 500-row page and run until they end or Cancel Running Statements stops them,
+  // as DataGrip sets no query timeout. Another page runs the statement again with skipRows.
+  get consoleQueryLimits() { return { maxRows: 500, timeoutMs: MAX_TIMEOUT_MS }; }
   async query(sql, options = {}) {
     const bounded = limits(options), values = parameters(options.values);
     const reviewedContext = options.expectedSqlMode !== undefined || options.expectedConnectionId !== undefined;
@@ -508,6 +514,7 @@ class MysqlService {
         sqlMode = observed.sqlMode;
       }
       const policy = validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
+      if (bounded.skipRows && policy.mayWrite) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
       if (policy.unboundedDml && options.allowUnboundedDml !== true) {
         throw fail('ROCKETBRAIN_UNBOUNDED_DML', 'Review the ' + policy.unboundedDml.command + ' without an outer WHERE clause before running it.');
       }
@@ -1394,19 +1401,20 @@ class MysqlService {
       throw error;
     }
   }
-  async _stream(session, sql, values, { maxRows, timeoutMs }, mayWrite, activity) {
+  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows }, mayWrite, activity) {
     const userSql = activity?.category === 'query' || activity?.category === 'script';
     const target = requireStatementScope(this._writeProtection, sql, session.database,
       { mayWrite, readOnly: session.readOnly, userSql, sqlMode: activity?.sqlMode });
-    const execute = left => this._executeStream(session, sql, values, { maxRows, timeoutMs: left }, mayWrite, activity);
+    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, timeoutMs: left }, mayWrite, activity);
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
-  _executeStream(session, sql, values, { maxRows, timeoutMs }, mayWrite, activity) {
+  _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0 }, mayWrite, activity) {
     if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let finished = false, bytes = 0, reportOutcome, fieldsAt;
-      const result = { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: 0, affectedRows: 0, warningCount: 0, fields: [] };
+      const result = { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: 0, affectedRows: 0, warningCount: 0, fields: [],
+        ...(skipRows > 0 && { startRow: skipRows + 1 }) };
       const finish = error => {
         if (finished) return;
         finished = true; clearTimeout(timer);
@@ -1424,7 +1432,8 @@ class MysqlService {
       const active = { mayWrite, abort: finish };
       session.active = active;
       const timer = setTimeout(() => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.')), timeoutMs);
-      let skipped = 0;
+      // Rows before a requested page are read and dropped, as DataGrip's Next Page runs the statement again.
+      let skipped = 0, leading = 0;
       const truncate = message => {
         result.truncated = true; result.warning = message;
         this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', message), mayWrite, false); finish();
@@ -1457,6 +1466,7 @@ class MysqlService {
             if (row.insertId != null) result.insertId = String(row.insertId);
             return;
           }
+          if (leading < skipRows) { leading++; return; }
           if (result.truncated || result.rows.length >= maxRows) { skip(); return; }
           let normalized;
           const cells = {};
@@ -1491,7 +1501,7 @@ class MysqlService {
         });
         query.on('end', () => {
           // Every dropped row was read, so the whole count is known for Count Rows.
-          if (skipped) result.totalRowCount = result.rows.length + skipped;
+          if (skipped || leading) result.totalRowCount = leading + result.rows.length + skipped;
           finish();
         });
       } catch (error) { if (error?.fatal) this._lose(session, safeError(error), mayWrite); else finish(error); }

@@ -1501,6 +1501,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
+        // DataGrip's page buttons run the statement again on the same console and read another page.
+        ...(session && !executionValues && db.consoleQueryLimits && { fetchPage: (skipRows, maxRows) => {
+          const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
+          if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
+          return withSession(binding.id, (sessionId, database) => database.query(executionSql,
+            { sessionId, ...database.consoleQueryLimits, maxRows, skipRows }));
+        } }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
@@ -1514,7 +1521,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           consoleDatabase(binding.id) === db,
         cancel: () => cancelBoundQuery(binding, db) ?? false
       });
-      try { result = await db.query(executionSql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000,
+      // MySQL and MariaDB consoles run without a practical timeout; the other engines keep their own bounds.
+      const consoleLimits = db.consoleQueryLimits ?? { maxRows: 500, timeoutMs: 5000 };
+      try { result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits,
         allowUnboundedDml, ...(executionValues && { values: executionValues }), ...parameterExecutionContext }); }
       finally {
         backgroundQuery?.dispose();

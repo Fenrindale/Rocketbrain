@@ -2287,13 +2287,6 @@
     for (const id of ['page-previous', 'page-next']) $(id).tabIndex = -1;
     $('page-previous').setAttribute('aria-label', 'Previous Page');
     $('page-next').setAttribute('aria-label', 'Next Page');
-    const go = page => {
-      const record = current(), state = record && queryPages.get(record.id);
-      if (!state?.enabled || record.result?.browse) return;
-      state.page = page;
-      render();
-      keepPagingFocus();
-    };
     // DataGrip's Count Rows turns "of 501+" into the whole count. The client read every row past the page, so it knows it.
     outputPaging.total.onclick = () => {
       const record = current(), state = record && queryPages.get(record.id);
@@ -2301,12 +2294,22 @@
       state.counted = true;
       render();
     };
-    outputPaging.first.onclick = () => go(0);
-    outputPaging.last.onclick = () => go(Number.MAX_SAFE_INTEGER);
+    outputPaging.first.onclick = () => goOutputPage(0);
+    outputPaging.last.onclick = () => goOutputPage('last');
     outputPaging.size.onclick = () => {
       const record = current(), state = record && queryPages.get(record.id);
       if (!state) return;
-      const choose = size => () => { state.pageSize = size; state.page = 0; render(); };
+      // A new page size starts again from the first row, read from the server when the rows on hand do not hold it.
+      const choose = size => () => {
+        state.pageSize = size; state.page = 0;
+        if (current() !== record || record.paging) return;
+        const view = outputPageWindow(record, state, record.result.rows);
+        if (!view.local(0) && view.reachable(0)) {
+          vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: size });
+          return;
+        }
+        render();
+      };
       const sizes = [10, 100, 250, 500, 1000];
       if (!sizes.includes(dataEditorPreferences.pageSize)) sizes.push(dataEditorPreferences.pageSize);
       openToolbarMenu(outputPaging.size, 'Page Size', [
@@ -2340,28 +2343,63 @@
     const cell = $('grid').querySelector('tbody td[tabindex="0"]') || $('grid').querySelector('tbody td:not(.row-number)');
     if (cell) focusGridCell(cell); else $('result-content').focus({ preventScroll: true });
   }
+  // The rows on hand are one window of the result from result.startRow. A page outside it is read from the server
+  // when the host can run the statement again (DataGrip's page buttons do); otherwise only the window's pages are reachable.
+  function outputPageWindow(record, state, rows) {
+    const loaded = rows.filter(row => localFilterVisible(record, row)), result = record.result;
+    const offset = Number.isSafeInteger(result.startRow) && result.startRow > 1 ? result.startRow - 1 : 0;
+    const more = result.truncated === true, windowEnd = offset + loaded.length;
+    const known = more ? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
+    const canFetch = record.canFetchPages === true && !record.paging;
+    const all = !(state.pageSize > 0), size = all ? Math.max(1, loaded.length) : state.pageSize;
+    const lastPage = all ? 0 : canFetch ? (known === undefined ? undefined : Math.max(0, Math.ceil(known / size) - 1))
+      : Math.max(0, Math.ceil(windowEnd / size) - 1);
+    const local = page => all ? page === 0 : page * size >= offset && page * size < Math.max(windowEnd, offset + 1) &&
+      (!canFetch || Math.min((page + 1) * size, known ?? Infinity) <= windowEnd);
+    const reachable = page => page >= 0 && (lastPage === undefined || page <= lastPage) &&
+      (page === 0 || page * size < (known ?? Infinity)) && (local(page) || canFetch);
+    return { loaded, offset, more, windowEnd, known, all, size, lastPage, local, reachable };
+  }
+  function goOutputPage(page) {
+    const record = current(), state = record && queryPages.get(record.id);
+    if (!state?.enabled || !record.result || record.result.browse || record.paging) return;
+    const view = outputPageWindow(record, state, record.result.rows);
+    if (page === 'last') page = view.lastPage;
+    if (!Number.isSafeInteger(page) || !view.reachable(page)) return;
+    if (!view.local(page)) {
+      vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: page * view.size, maxRows: view.size });
+      return;
+    }
+    state.page = page;
+    render();
+    keepPagingFocus();
+  }
   function renderOutputPaging(record, result, rows, state) {
-    const loaded = rows.filter(row => localFilterVisible(record, row));
-    const size = state.pageSize > 0 ? state.pageSize : Math.max(1, loaded.length);
-    const pages = Math.max(1, Math.ceil(loaded.length / size));
-    state.page = Math.max(0, Math.min(state.page, pages - 1));
-    const start = state.page * size, end = Math.min(loaded.length, start + size), more = result.truncated === true;
-    const paged = pages > 1 || more;
+    const view = outputPageWindow(record, state, rows), { loaded, offset, more, windowEnd, known, size, lastPage } = view;
+    // After a server read the window holds the requested page; a page the window lacks follows the window.
+    if (!view.local(state.page)) state.page = view.all ? 0 : Math.floor(offset / size);
+    if (lastPage !== undefined) state.page = Math.max(0, Math.min(state.page, lastPage));
+    const start = view.all ? offset : state.page * size, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
+    const paged = more || offset > 0 || (lastPage ?? 1) > 0;
     $('browse-pagination').hidden = false;
     document.body.dataset.paginationVisible = 'true';
     document.body.dataset.pagedQuery = String(paged);
     $('continuous-scroll-choice').hidden = true;
     outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
       : `${loaded.length.toLocaleString('en-US')} ${loaded.length === 1 ? 'row' : 'rows'}`) + ' ▾';
-    const known = more && Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined;
     outputPaging.total.textContent = paged ? 'of ' + (more ? (state.counted && known !== undefined ? known.toLocaleString('en-US')
-      : `${(result.rowCount + 1).toLocaleString('en-US')}+`) : loaded.length.toLocaleString('en-US')) : '';
+      : `${(offset + result.rowCount + 1).toLocaleString('en-US')}+`) : windowEnd.toLocaleString('en-US')) : '';
     // A result whose connection closed past the page has no count; a complete capture already shows all of it.
-    outputPaging.total.disabled = known === undefined;
+    outputPaging.total.disabled = !more || known === undefined || record.paging === true;
     outputPaging.total.title = more && known === undefined ? 'Count Rows is not available for this result' : 'Count Rows';
-    outputPaging.first.disabled = $('page-previous').disabled = state.page === 0;
-    outputPaging.last.disabled = $('page-next').disabled = state.page >= pages - 1;
-    return new Set(loaded.slice(start, end));
+    outputPaging.size.disabled = record.paging === true;
+    outputPaging.first.disabled = state.page === 0 || !view.reachable(0);
+    $('page-previous').disabled = !view.reachable(state.page - 1);
+    $('page-next').disabled = !view.reachable(state.page + 1);
+    outputPaging.last.disabled = lastPage === undefined || state.page >= lastPage || !view.reachable(lastPage);
+    // While a page is read from the server the bar waits for it.
+    if (record.paging) for (const button of [outputPaging.first, $('page-previous'), $('page-next'), outputPaging.last]) button.disabled = true;
+    return new Set(loaded.slice(Math.max(0, start - offset), Math.max(0, end - offset)));
   }
   function renderSortRules(sortOptions, scalar, form, blocked, select, remove) {
     const columns = sortOptions?.columns || scalar;
@@ -2884,7 +2922,9 @@
     $('chart-panel-export').disabled = $('chart-export').disabled;
   }
 
-  const rowNumber = (result, index) => (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + index + 1;
+  // A query page read from the server keeps the result's row numbers (Next Page starts at 501).
+  const rowNumber = (result, index) => (result.browse ? (result.browse.window?.firstPage ?? result.browse.page ?? 0) * (result.browse.pageSize || 0)
+    : Number.isSafeInteger(result.startRow) && result.startRow > 1 ? result.startRow - 1 : 0) + index + 1;
   const columnWidth = (layout, index) => layout.widths[index] || layout.defaultWidths?.[index] || 180;
   const columnOrder = layout => [true, false].flatMap(pinned => layout.order.filter(index => layout.pinned.has(index) === pinned));
 
@@ -6641,6 +6681,7 @@
     if (!view) {
       const state = record && queryPages.get(record.id);
       if (!state?.enabled) return;
+      if (outputSurface) { goOutputPage(state.page + (direction === 'next' ? 1 : -1)); return; }
       state.page += direction === 'next' ? 1 : -1;
       render();
       return;
