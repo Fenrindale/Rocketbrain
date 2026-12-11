@@ -28,6 +28,8 @@ const { sourcePath: ddlToolbarRowPath, sourceSha256: ddlToolbarRowSha256,
   patchSource: patchDdlToolbarRowSource } = require('./db-ddl-toolbar-row.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
+const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
+  patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
@@ -333,6 +335,7 @@ function installSourcePatch(checkout) {
   const ddlTabLabelFile = path.join(checkout, ddlTabLabelPath);
   const ddlToolbarRowFile = path.join(checkout, ddlToolbarRowPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
+  const editorMinSizeFile = path.join(checkout, editorMinSizePath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -358,6 +361,7 @@ function installSourcePatch(checkout) {
   const ddlTabLabel = fs.readFileSync(ddlTabLabelFile, 'utf8').replaceAll('\r\n', '\n');
   const ddlToolbarRow = fs.readFileSync(ddlToolbarRowFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorMinSize = fs.readFileSync(editorMinSizeFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
   const javaNavigationAction = fs.readFileSync(javaNavigationActionFile, 'utf8').replaceAll('\r\n', '\n');
@@ -378,6 +382,7 @@ function installSourcePatch(checkout) {
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
+  verify(editorMinSizePath, digest(editorMinSize), editorMinSizeSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
@@ -441,6 +446,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
   fs.writeFileSync(ddlToolbarRowFile, patchDdlToolbarRowSource(ddlToolbarRow));
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
+  fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
   fs.writeFileSync(javaLinkGestureFile, patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(javaLinkGesture)));
