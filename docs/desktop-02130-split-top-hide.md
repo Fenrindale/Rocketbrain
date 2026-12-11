@@ -48,7 +48,7 @@ IntelliJ IDEA에서 왼쪽 아래 자리는 도구 창 하나만 보인다. Book
 
 ## 남은 차이
 
-- 혼자 남은 Structure의 머리글은 Code OSS 묶음 머리글이다. 단추는 Code OSS 단추이고, 설치본에서 제목이 `Outline`으로 보였다(Code OSS가 제목을 나중에 다시 쓴다). 제목은 0.214.0에서 고친다.
+- 혼자 남은 Structure의 머리글은 Code OSS 묶음 머리글이다. 단추는 Code OSS 단추이고, 설치본에서 제목이 `Outline`으로 보였다(Code OSS가 제목을 나중에 다시 쓴다). 제목은 0.214.0에서 고쳤다([desktop-02140-structure-view-options.md](desktop-02140-structure-view-options.md)).
 - 다시 나눌 때 Rocketbrain은 늘 반씩 나눈다. 원본이 이전 비율을 기억하는지는 보지 않았다.
 
 ## 설치본 결과

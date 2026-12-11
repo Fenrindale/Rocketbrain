@@ -109,6 +109,17 @@ test('DataGrip Structure opens below Files on the right with its own header', as
   const header = workbench.part('workbench.parts.auxiliarybar').querySelectorAll('.monaco-pane-view .pane-header')
     .find(item => item.children[0].textContent === 'Structure');
   assert.ok(header.classList.contains('rb-left-bottom-header'));
+  // DataGrip 2026.3 shows the same Structure menus as IntelliJ IDEA.
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
+  const structureRows = ['Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element', '-',
+    'Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'];
+  header.listeners.get('click')(event(header.children.find(child => child.className.includes('rb-left-bottom-options'))));
+  assert.deepEqual(rows(), structureRows);
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  header.listeners.get('contextmenu')(event(header));
+  assert.deepEqual(rows(), [...structureRows, '-', 'Hide']);
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   const hide = header.children.find(child => child.className.includes('rb-left-bottom-hide'));
   header.listeners.get('click')(event(hide));
   assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === 'outline'));

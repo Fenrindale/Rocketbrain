@@ -44,8 +44,8 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems } from './rocketbrainToolWindowLayouts.js';
-import type { RecordedMenuEntry, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry, StructureSort, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
@@ -645,6 +645,11 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 // IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
 // Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
 // below Files in DataGrip (Right Bottom).
+const structureSortStorageKey = 'rocketbrain.workbench.structureSort';
+// Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure.
+const renameOutline = (title: HTMLElement | null | undefined) => {
+	if (title?.textContent?.trim() === 'Outline') title.textContent = 'Structure';
+};
 const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
 	'rocketbrain.bookmarks.view': { java: projectContainer, database: databaseContainer },
 	outline: { java: projectContainer, database: filesContainer },
@@ -1318,6 +1323,7 @@ class RocketbrainWorkbench {
 	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
+	private readonly watchedTitleLabels = new WeakSet<HTMLElement>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
@@ -13418,6 +13424,23 @@ class RocketbrainWorkbench {
 		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
 	}
 
+	// Structure's View Options list below its button. Code OSS keeps one sort for the outline; Rocketbrain remembers which
+	// one it chose so the marks match after a restart.
+	private showStructureViewOptions(button: HTMLElement): void {
+		this.closeToolWindowMenu?.();
+		const stored = this.layoutStorage?.getItem(structureSortStorageKey);
+		const sort: StructureSort = stored === 'name' || stored === 'kind' ? stored : 'position';
+		const fields = this.configuration.getValue?.<boolean>('outline.showFields') !== false;
+		const box = button.getBoundingClientRect();
+		const entries = structureViewOptions(this.editors.activeTextEditorLanguageId, { sort, fields }, next => {
+			try { this.layoutStorage?.setItem(structureSortStorageKey, next); } catch { /* the sort still applies */ }
+			const command = next === 'name' ? 'outline.sortByName' : next === 'kind' ? 'outline.sortByKind' : 'outline.sortByPosition';
+			void this.commands.executeCommand(command).catch(error => this.notifications.error(error));
+		}, show => void this.configuration.updateValue('outline.showFields', show, ConfigurationTarget.USER)
+			.catch(error => this.notifications.error(error)));
+		this.closeToolWindowMenu = showRecordedMenu(this.root, { x: box.left, y: box.bottom + 2 }, 'View Options', entries);
+	}
+
 	// IntelliJ IDEA and DataGrip hide only the upper tool window; the one split below it then takes the whole side, alone.
 	// Bookmarks goes to its own container. Structure has none of its own on that side, so Code OSS makes one for it there.
 	private hideSplitTop(id: string): boolean {
@@ -18983,9 +19006,6 @@ class RocketbrainWorkbench {
 	}
 
 	private updateToolWindowHeaders(): void {
-		const renameOutline = (title: HTMLElement | null | undefined) => {
-			if (title?.textContent?.trim() === 'Outline') title.textContent = 'Structure';
-		};
 		this.installToolWindowHeaders();
 		const window = this.root.ownerDocument.defaultView!;
 		for (const [part, button] of this.toolWindowHeaderButtons) {
@@ -19002,8 +19022,19 @@ class RocketbrainWorkbench {
 			const databaseExplorer = target?.id === databaseContainer;
 			host?.classList.toggle('rb-single-database-explorer',
 				this.currentMode() === 'database' && databaseExplorer);
-			// Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure.
-			if (target?.id === 'outline') renameOutline(host?.querySelector<HTMLElement>(':scope > .composite.title .title-label h2'));
+			// Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure. Code OSS sets the
+			// title of Structure open alone after this runs, so the title label is watched.
+			const titleLabel = host?.querySelector<HTMLElement>(':scope > .composite.title .title-label');
+			if (titleLabel && !this.watchedTitleLabels.has(titleLabel)) {
+				this.watchedTitleLabels.add(titleLabel);
+				const Observer = (titleLabel.ownerDocument.defaultView as (Window & typeof globalThis) | null)?.MutationObserver;
+				if (Observer) {
+					const observer = new Observer(() => renameOutline(titleLabel.querySelector<HTMLElement>('h2')));
+					observer.observe(titleLabel, { childList: true, characterData: true, subtree: true });
+					this.disposables.add({ dispose: () => observer.disconnect() });
+				}
+			}
+			renameOutline(titleLabel?.querySelector<HTMLElement>('h2'));
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
 				renameOutline(header.querySelector<HTMLElement>('.title'));
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
@@ -19044,12 +19075,22 @@ class RocketbrainWorkbench {
 		hide.type = 'button';
 		hide.title = 'Hide';
 		hide.setAttribute('aria-label', 'Hide');
+		// Structure's header has View Options before Options; Code OSS's outline buttons give way to it.
+		const viewOptions = id === 'outline' ? this.element('button', 'rb-left-bottom-view-options codicon codicon-eye') : undefined;
+		if (viewOptions) {
+			viewOptions.type = 'button';
+			viewOptions.title = 'View Options';
+			viewOptions.setAttribute('aria-label', 'View Options');
+			viewOptions.setAttribute('aria-haspopup', 'menu');
+			header.classList.add('rb-structure-header');
+		}
 		const inside = (target: EventTarget | null, element: HTMLElement) => target === element || element.contains(target as Node);
 		const click = (event: MouseEvent) => {
 			if ((event.target as HTMLElement | null)?.closest?.('.actions')) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			if (inside(event.target, options)) this.showToolWindowContextMenu(options, label, id, 'view', undefined, undefined, 'options');
+			if (viewOptions && inside(event.target, viewOptions)) this.showStructureViewOptions(viewOptions);
+			else if (inside(event.target, options)) this.showToolWindowContextMenu(options, label, id, 'view', undefined, undefined, 'options');
 			else if (inside(event.target, hide)) {
 				this.closeToolView(id);
 				this.rememberLayout('custom');
@@ -19065,7 +19106,7 @@ class RocketbrainWorkbench {
 		};
 		header.addEventListener('click', click, true);
 		header.addEventListener('contextmenu', context, true);
-		header.append(options, hide);
+		header.append(...viewOptions ? [viewOptions] : [], options, hide);
 		this.disposables.add({ dispose: () => {
 			header.removeEventListener('click', click, true);
 			header.removeEventListener('contextmenu', context, true);

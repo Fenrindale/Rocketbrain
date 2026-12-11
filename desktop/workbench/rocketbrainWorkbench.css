@@ -4968,7 +4968,7 @@
 	margin-left: auto;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-options, .rb-left-bottom-hide) {
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide) {
 	flex: 0 0 22px;
 	align-self: center;
 	width: 22px;
@@ -4982,7 +4982,7 @@
 	cursor: default;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-options, .rb-left-bottom-hide):hover {
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide):hover {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 }
 
@@ -5025,4 +5025,21 @@
    or Database Explorer, or Schema Catalog); the originals have no such menu in the tool window header. */
 .monaco-workbench.rb-workbench .part.sidebar > .composite.title .action-item:has(> .monaco-dropdown a.codicon-toolbar-more[aria-label="Views and More Actions..."]) {
 	display: none;
+}
+
+/* Structure's header shows View Options, Options and Hide in place of the Code OSS outline buttons. */
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header.rb-structure-header > .actions {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header.rb-structure-header > .rb-left-bottom-view-options {
+	margin-left: auto;
+}
+
+/* A section caption in a list popup, as Sort, Show and Group in Structure's View Options. */
+.monaco-workbench.rb-workbench .rb-tool-window-context-caption {
+	padding: 4px 12px 2px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	cursor: default;
 }

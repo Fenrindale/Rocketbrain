@@ -84,6 +84,8 @@ const treeRows = (...rows: string[]) => [...rows, '-', 'Speed Search', '-'];
 const bookmarks = recorded(['Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-', 'Speed Search', '-'],
 	['Group Line Bookmarks by File', 'Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-',
 		'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-'], true);
+// DataGrip's Structure shows the same Options and header menus as IntelliJ IDEA's.
+const structure = recorded(treeRows('Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element'));
 const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
@@ -91,7 +93,7 @@ const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>> = {
 	java: {
 		Project: recorded([...tabRows('Show List of Views'), ...projectRows], projectRows, true),
-		Structure: recorded(treeRows('Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element')),
+		Structure: structure,
 		Problems: recorded([...tabRows('Show List of Tabs'), 'Speed Search', '-', 'Group Tabs'],
 			['Open Files with Single Click', 'Enable Preview Tab', 'Open Editor Preview', '-', 'Speed Search', '-', 'Group Tabs']),
 		// The header of a terminal is its tab; the Options button ends with Hide.
@@ -115,6 +117,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Files: recorded(fileRows(['Excluded Files', 'Scratches and Consoles', 'File Details', '-', 'File Nesting…', '-',
 			'Customize Tree Views…']), undefined, true),
 		Bookmarks: bookmarks,
+		Structure: structure,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},
@@ -346,7 +349,26 @@ export const statusBarWidgetEntries: Record<string, string> = {
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.
 export interface RecordedMenuRow { title: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[] }
-export type RecordedMenuEntry = '-' | RecordedMenuRow;
+// A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
+export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
+export type StructureSort = 'position' | 'name' | 'kind';
+// Structure's View Options in IntelliJ IDEA 2026.3 (a Java file) and DataGrip 2026.3 (an SQL file), with their marks as
+// recorded. A row runs the Code OSS outline option that does the same; the others keep their mark and are disabled. Other
+// languages were not recorded and show Alphabetically alone.
+export function structureViewOptions(language: string | undefined, state: { sort: StructureSort; fields: boolean },
+	sortBy: (sort: StructureSort) => void, showFields: (show: boolean) => void): RecordedMenuEntry[] {
+	const toggle = (sort: StructureSort) => ({ checked: state.sort === sort, run: () => sortBy(state.sort === sort ? 'position' : sort) });
+	const fixed = (title: string, checked = false) => ({ title, checked });
+	if (language === 'sql') return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }, '-',
+		{ caption: 'Show' }, fixed('DDL statements', true), fixed('DML statements', true), fixed('Other', true), fixed('Select statements', true),
+		'-', { caption: 'Group' }, fixed('Group by type')];
+	if (language === 'java') return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') },
+		{ title: 'By Kind', ...toggle('kind') }, fixed('By Visibility'), '-',
+		{ caption: 'Show' }, fixed('Anonymous Classes'), { title: 'Fields', checked: state.fields, run: () => showFields(!state.fields) },
+		fixed('Inherited'), fixed('Lambdas'), fixed('Non-public', true), '-',
+		{ caption: 'Group' }, fixed('Members by Defining Type'), fixed('Properties')];
+	return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }];
+}
 export function showRecordedMenu(root: HTMLElement, point: { x: number; y: number }, label: string,
 	entries: RecordedMenuEntry[]): () => void {
 	const document = root.ownerDocument, view = document.defaultView!;
@@ -385,6 +407,12 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		for (const entry of list) {
 			if (entry === '-') {
 				container.append(create('hr', 'rb-tool-window-context-separator', 'separator'));
+				continue;
+			}
+			if ('caption' in entry) {
+				const caption = create('div', 'rb-tool-window-context-caption', 'presentation');
+				caption.textContent = entry.caption;
+				container.append(caption);
 				continue;
 			}
 			const item = create('button', 'rb-tool-window-context-item',
