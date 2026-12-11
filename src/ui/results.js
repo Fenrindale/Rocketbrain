@@ -483,6 +483,16 @@
       event.stopPropagation();
       openOutputTabMenu(outputTab);
     });
+    const tabCombo = document.createElement('button');
+    tabCombo.id = 'database-output-tab-combo';
+    tabCombo.type = 'button';
+    tabCombo.tabIndex = -1;
+    tabCombo.setAttribute('aria-haspopup', 'menu');
+    tabCombo.onclick = () => openResultTabList(tabCombo);
+    outputTab.before(tabCombo);
+    new MutationObserver(updateTabCombo).observe(document.body, { attributes: true, attributeFilter: ['data-result-pane'] });
+    new MutationObserver(updateTabCombo).observe($('tabs'), { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['class', 'aria-selected'] });
     $('database-output-show-results').hidden = true;
     document.querySelector('label[for="database-output-client"]').hidden = true;
     $('database-output-client').hidden = true;
@@ -948,6 +958,21 @@
   function openResultTabList(anchor) {
     openToolbarMenu(anchor, 'Tabs', contentTabs().map(tab => [tab.label, { checked: tab.selected, action: () => tab.show(true) }]));
   }
+  // Group Tabs (the tool window's Options menu) shows the tabs as one button with the selected tab's title. The button
+  // lists Output and the result tabs, as DataGrip's grouped content tabs do.
+  let groupTabs = false;
+  function updateTabCombo() {
+    const combo = $('database-output-tab-combo');
+    if (!combo) return;
+    const grouped = groupTabs && !outputOnly;
+    document.body.dataset.groupTabs = String(grouped);
+    if (!grouped) return;
+    const selected = contentTabs().find(tab => tab.selected), label = (selected?.label ?? 'Output') + ' ▾';
+    if (combo.textContent !== label) combo.textContent = label;
+    // As on the tab it stands for, the tooltip is the result's query.
+    const tip = selected?.element?.title || '';
+    if (combo.title !== tip) combo.title = tip;
+  }
   // Output's tab menu in DataGrip has no Rename, Close Tab or Pin; Close Other Tabs closes the result tabs.
   function openOutputTabMenu(button, x, y) {
     const results = visibleHistory(), several = contentTabs().length > 1;
@@ -988,7 +1013,7 @@
       // Output cannot be closed, as in DataGrip.
       if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && key === 'F4' && showingResult) closeResultTab(currentId);
       else if (plainAlt && (key === 'ArrowRight' || key === 'ArrowLeft')) selectResultTab(key === 'ArrowRight' ? 1 : -1);
-      else if (plainAlt && key === 'ArrowDown' && selected) openResultTabList(selected.element);
+      else if (plainAlt && key === 'ArrowDown' && selected) openResultTabList(document.body.dataset.groupTabs === 'true' ? $('database-output-tab-combo') : selected.element);
       else return;
       event.preventDefault();
       event.stopPropagation();
@@ -6011,6 +6036,7 @@
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
     workspaceTrusted = event.data.workspaceTrusted === true;
+    groupTabs = event.data.groupTabs === true;
     const requestedPreferences = event.data.dataEditorPreferences;
     if (requestedPreferences && typeof requestedPreferences === 'object') {
       const requestedSize = requestedPreferences.filterHistorySize;
@@ -6049,6 +6075,7 @@
     history = event.data.history;
     outputOnly = event.data.outputOnly === true;
     document.body.dataset.resultOutputOnly = String(outputOnly);
+    updateTabCombo();
     visibleResultIds = Array.isArray(event.data.visibleResultIds) ? new Set(event.data.visibleResultIds) : null;
     const visible = visibleHistory();
     if (outputOnly) showDatabaseOutput(true);

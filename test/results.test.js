@@ -915,9 +915,10 @@ test('actual result Webview renders database values as text and routes history/c
     // The client button comes before Open Client in Editor at the right end of the row, as in DataGrip.
     assert.equal(await button.evaluate(element => element.nextElementSibling.id), 'focus-query-editor');
     // In the tool window the row is DataGrip's whole Database Output header: the title first, then Output and the result
-    // tabs, and Options and Hide after Open Client in Editor.
+    // tabs, and Options and Hide after Open Client in Editor. The Group Tabs button stands in their place when it is on.
     const header = await page.locator('#database-output-tabs > *').evaluateAll(items => items.map(item => item.id || item.className));
-    assert.deepEqual(header.slice(0, 3), ['database-output-title', 'database-output-show-output', 'tabs']);
+    assert.deepEqual(header.slice(0, 4), ['database-output-title', 'database-output-tab-combo', 'database-output-show-output', 'tabs']);
+    assert.equal(await page.locator('#database-output-tab-combo').isVisible(), false);
     assert.deepEqual(header.slice(-4), ['database-output-client-button', 'focus-query-editor', 'database-output-options', 'database-output-hide']);
     assert.equal(await page.locator('#database-output-title').textContent(), 'Database Output');
     // In a narrow tool window the row keeps one line: the result tabs scroll and their titles do not wrap.
@@ -3094,6 +3095,31 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.deepEqual(cancelled, ['Second session']);
   host.finish(running, undefined, 'Cancellation requested.', { needsReconnect: true });
   await page.getByRole('status').filter({ hasText: /Cancellation requested/ }).waitFor();
+  // Group Tabs shows Output and the result tabs as one button titled with the selected tab; its list switches tabs.
+  const stored = new Map([['rocketbrain.results.groupTabs', true]]);
+  host.context.globalState = { get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } };
+  host.send();
+  await writes;
+  const combo = page.locator('#database-output-tab-combo');
+  await combo.waitFor();
+  assert.equal(await page.locator('#database-output-show-output').isVisible(), false);
+  assert.equal(await page.locator('#database-output-tabs > #tabs').isVisible(), false);
+  assert.match(await combo.textContent(), /^Result \d+ ▾$/);
+  assert.equal(await combo.getAttribute('title'), await page.locator('#tabs [role="tab"][aria-selected="true"]').getAttribute('title'));
+  await combo.click();
+  const tabList = page.getByRole('menu', { name: 'Tabs' });
+  const listRows = await tabList.locator('[role^="menuitem"]').evaluateAll(rows => rows.map(row => row.querySelector('.result-toolbar-menu-label').textContent));
+  assert.equal(listRows[0], 'Output');
+  assert.equal(listRows.length, 4);
+  await tabList.locator('[role^="menuitem"]').first().click();
+  await page.locator('#database-output').waitFor();
+  await page.waitForFunction(() => document.getElementById('database-output-tab-combo').textContent === 'Output ▾');
+  stored.set('rocketbrain.results.groupTabs', false);
+  host.send();
+  await writes;
+  await page.waitForFunction(() => document.body.dataset.groupTabs === 'false');
+  assert.equal(await combo.isVisible(), false);
+  assert.equal(await page.locator('#database-output-show-output').isVisible(), true);
   // Close All in the Database Output Options menu closes the result tabs; Output stays.
   assert.equal(await page.locator('#tabs [role="tab"]').count(), 3);
   assert.equal(await host.closeAllResultTabs(), true);
@@ -3102,6 +3128,22 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.equal(host.history.length, 0);
   assert.equal(await page.locator('#database-output-show-output').isVisible(), true);
   assert.deepEqual(errors, []);
+});
+
+test('Group Tabs in the Database Output Options menu is kept for every project and sets its context key', async () => {
+  const stored = new Map(), contexts = [], posts = [];
+  const v = { commands: { async executeCommand(...args) { contexts.push(args); } } };
+  const host = new ResultsView(v, { subscriptions: [], workspaceState: { get() {} },
+    globalState: { get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } } });
+  host.panelView = { webview: { postMessage: message => { posts.push(message); return Promise.resolve(true); } } };
+  assert.equal(host.outputGroupTabs(), false);
+  assert.equal(await host.toggleOutputGroupTabs(), true);
+  assert.equal(stored.get('rocketbrain.results.groupTabs'), true);
+  assert.deepEqual(contexts.at(-1), ['setContext', 'rocketbrain.results.groupTabs', true]);
+  assert.equal(posts.at(-1).groupTabs, true);
+  assert.equal(await host.toggleOutputGroupTabs(), false);
+  assert.deepEqual(contexts.at(-1), ['setContext', 'rocketbrain.results.groupTabs', false]);
+  assert.equal(posts.at(-1).groupTabs, false);
 });
 
 test('the selected result can return to its query while the result view reloads', async () => {

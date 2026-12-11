@@ -110,7 +110,9 @@ const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && 
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
 const diffEditor = editor + ' && isInDiffEditor';
 const versionControl = workspace + ' && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0';
-const workbenchTool = '(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused';
+// Code OSS draws the Database Output webview over the bottom part, so panelFocus is false while it has focus.
+const bottomToolFocus = '(panelFocus || rocketbrain.panelWebviewFocus)';
+const workbenchTool = '(sideBarFocus || auxiliaryBarFocus || panelFocus || rocketbrain.panelWebviewFocus) && !inQuickInput && !isAuxiliaryWindowFocused';
 const javaStatement = javaRefactoring + ' && !editorHasSelection';
 const javaTypeCompletion = editorInput + javaModeFile + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted' +
   ' && !editorHasMultipleSelections && !editorHasSelection && workspaceFolderCount > 0';
@@ -424,7 +426,7 @@ const newBindings = [
   ['ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', '!inQuickOpen'],
   ['shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', '!inQuickOpen'],
   ['shift+escape', 'workbench.action.closeSidebar', '!inQuickOpen && sideBarFocus'],
-  ['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && panelFocus'],
+  ['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && ' + bottomToolFocus],
   ['shift+escape', 'workbench.action.closeAuxiliaryBar', '!inQuickOpen && auxiliaryBarFocus'],
   ...['left', 'right', 'up', 'down'].map(direction =>
     ['ctrl+alt+shift+' + direction, 'rocketbrain.desktop.stretchTool', workbenchTool, direction]),
@@ -545,7 +547,7 @@ const newBindings = [
   ['alt+f3', 'actions.find', editorFocus],
   ['ctrl+shift+l', 'editor.action.previousMatchFindAction', editorFocus],
   ['contextmenu', 'editor.action.showContextMenu', editorFocus],
-  ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedPanel', 'panelFocus && !inQuickInput'],
+  ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedPanel', bottomToolFocus + ' && !inQuickInput'],
   ["ctrl+shift+'", 'workbench.action.toggleMaximizedAuxiliaryBar', 'auxiliaryBarFocus && !inQuickInput'],
   // Original keys that reach a Code OSS action.
   ['ctrl+shift+f4', 'workbench.action.terminal.kill', 'terminalFocus && !inQuickInput'],

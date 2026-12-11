@@ -6407,7 +6407,7 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   await flush();
   assert.ok(events.some(event => event[0] === 'open-container' &&
     event[1] === 'workbench.view.extension.rocketbrain-query-panel'));
-  assert.equal(workbench.partSizes.get('workbench.parts.panel').height, 468);
+  assert.equal(workbench.partSizes.get('workbench.parts.panel').height, 297);
   topButton('Database Output').listeners.get('contextmenu')({ clientX: 100, clientY: 30,
     preventDefault() {}, stopPropagation() {} });
   const contextMenu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
@@ -7050,8 +7050,8 @@ test('a fresh Database Output gets a readable height once and keeps stored panel
   let fresh;
   fresh = createWorkbench('datagrip', false, 1, [], { beforeOpenViewContainer(id) {
     if (id === 'workbench.view.extension.rocketbrain-query-panel' && shownPanelHeights.length === 0) {
-      fresh.partSizes.set('workbench.parts.panel', { width: 900, height: 300 });
-      shownPanelHeights.push(300);
+      fresh.partSizes.set('workbench.parts.panel', { width: 900, height: 200 });
+      shownPanelHeights.push(200);
     }
   } });
   await flush();
@@ -7061,8 +7061,8 @@ test('a fresh Database Output gets a readable height once and keeps stored panel
   assert.equal(fresh.profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
   fresh.button('Database Output').click();
   await flush();
-  assert.deepEqual(shownPanelHeights, [300]);
-  assert.equal(fresh.partSizes.get('workbench.parts.panel').height, 468);
+  assert.deepEqual(shownPanelHeights, [200]);
+  assert.equal(fresh.partSizes.get('workbench.parts.panel').height, 297);
   fresh.button('Database Output').click();
   await flush();
   fresh.partSizes.set('workbench.parts.panel', { width: 900, height: 360 });

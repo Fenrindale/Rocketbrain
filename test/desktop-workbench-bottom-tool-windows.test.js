@@ -28,6 +28,21 @@ test('bottom tool windows span the window, and Maximize Tool Window gives the bo
   assert.deepEqual(heights().slice(start), [900, before]);
 });
 
+test('the first Database Output of a new DataGrip layout is a third of the window high, as in DataGrip', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const heights = () => workbench.events.filter(event => event[0] === 'size' && event[1] === 'workbench.parts.panel').map(event => event[3]);
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  // The window is 900 high: 297 is 33%, DataGrip's 324 of 992.
+  assert.deepEqual(heights(), [297]);
+  await workbench.commands.executeCommand('workbench.action.closePanel');
+  await flush();
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  assert.deepEqual(heights(), [297], 'only the first opening sets the height');
+});
+
 test('Database Output draws its header in its view, so the part hides its title row and the view opens the recorded Options menu', async () => {
   const output = 'workbench.view.extension.rocketbrain-query-panel';
   const panelOptions = {};
@@ -52,7 +67,7 @@ test('Database Output draws its header in its view, so the part hides its title 
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const rows = () => popup().children.map(row => row.attributes.get('role') === 'separator' ? '-'
     : (row.children[0] ?? row).textContent + ((row.children[0] ?? row).disabled ? ' (disabled)' : ''));
-  assert.deepEqual(rows(), ['Close All', 'Group Tabs (disabled)', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)', '-',
+  assert.deepEqual(rows(), ['Close All', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)', '-',
     'Hide', '-', 'Help (disabled)']);
   // The menu opens under the view's Options button: the view's corner plus the button's point.
   assert.equal(popup().style.top, '70px');
@@ -61,6 +76,19 @@ test('Database Output draws its header in its view, so the part hides its title 
   await flush();
   assert.ok(workbench.events.slice(start).some(event => event[0] === 'command' && event[1] === 'rocketbrain.results.closeAllTabs'));
   assert.equal(popup(), undefined);
+  // Group Tabs is a check row: the results view keeps the choice and sets the context key the check mark reads.
+  const groupTabs = () => popup().children[1].children[0];
+  await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 });
+  assert.equal(groupTabs().getAttribute('role'), 'menuitemcheckbox');
+  assert.equal(groupTabs().getAttribute('aria-checked'), 'false');
+  groupTabs().click();
+  await flush();
+  assert.ok(workbench.events.slice(start).some(event => event[0] === 'command' && event[1] === 'rocketbrain.results.toggleGroupTabs'));
+  workbench.updateContext('rocketbrain.results.groupTabs', true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 });
+  assert.equal(groupTabs().getAttribute('aria-checked'), 'true');
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await flush();
   // Hide in the menu and the view's Hide button close the tool window, and the part gets its title row back.
   await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 });
   popup().children.find(row => (row.children[0] ?? row).textContent === 'Hide').children[0].click();
@@ -76,4 +104,29 @@ test('Database Output draws its header in its view, so the part hides its title 
   await flush();
   assert.notEqual(workbench.visible.get(1), output);
   assert.equal(panel.classList.contains('rb-title-in-view'), false);
+});
+
+test('a key pressed in the Database Output webview counts as focus in the bottom tool window', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  // Code OSS draws the webview frame over the bottom part, outside the part's element, so panelFocus stays false.
+  const panel = workbench.part('workbench.parts.panel');
+  panel.getBoundingClientRect = () => ({ left: 0, top: 500, right: 1400, bottom: 850, width: 1400, height: 350 });
+  const frame = workbench.root.ownerDocument.createElement('iframe');
+  frame.tagName = 'IFRAME';
+  frame.getBoundingClientRect = () => ({ left: 10, top: 540, right: 900, bottom: 840, width: 890, height: 300 });
+  frame.focus();
+  const keydown = workbench.windowListeners.get('keydown');
+  keydown({ key: "'", ctrlKey: true, shiftKey: true });
+  assert.equal(workbench.contextValue('rocketbrain.panelWebviewFocus'), true);
+  // A webview over another part, or a focused element that is not a frame, does not count.
+  frame.getBoundingClientRect = () => ({ left: 10, top: 40, right: 400, bottom: 400, width: 390, height: 360 });
+  keydown({ key: "'", ctrlKey: true, shiftKey: true });
+  assert.equal(workbench.contextValue('rocketbrain.panelWebviewFocus'), false);
+  frame.getBoundingClientRect = () => ({ left: 10, top: 540, right: 900, bottom: 840, width: 890, height: 300 });
+  frame.tagName = 'DIV';
+  keydown({ key: "'", ctrlKey: true, shiftKey: true });
+  assert.equal(workbench.contextValue('rocketbrain.panelWebviewFocus'), false);
 });

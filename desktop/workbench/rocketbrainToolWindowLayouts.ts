@@ -136,7 +136,11 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
 	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse' },
 	Terminal: terminalCommands('workbench.action.terminal.'),
-	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs' },
+	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
+};
+// Recorded rows with a check mark, and the context key that holds the state, by tool window.
+const toolWindowMenuChecks: Record<string, Record<string, string>> = {
+	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
 };
 // Maximize Tool Window has an action for the bottom and right parts only; the bottom one is Rocketbrain's, because the
 // bottom part spans the window.
@@ -169,7 +173,7 @@ export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
 }
 // keep leaves rows the record does not have in place, after the row they followed.
 interface RowContext { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean;
-	commands?: Record<string, string> }
+	commands?: Record<string, string>; checks?: Record<string, string>; contextValue?: (key: string) => unknown }
 function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
 	const document = container.ownerDocument;
 	const item = (title: string, role = 'menuitem') => {
@@ -214,9 +218,10 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			entry = proxy;
 		} else if (command && context.run && typeof recorded === 'string') {
 			const run = context.run;
-			const names = title === 'Show Tool Window Names';
-			const action = item(title, names ? 'menuitemcheckbox' : 'menuitem');
+			const names = title === 'Show Tool Window Names', check = context.checks?.[title];
+			const action = item(title, names || check ? 'menuitemcheckbox' : 'menuitem');
 			if (names) action.setAttribute('aria-checked', String(!!document.querySelector?.('.rb-show-tool-window-names')));
+			if (check) action.setAttribute('aria-checked', String(context.contextValue?.(check) === true));
 			action.addEventListener('click', () => run(command));
 			entry = action;
 		} else {
@@ -252,7 +257,7 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 // without a Rocketbrain action run their command through run, or stay disabled. part is the id of the workbench part
 // showing the tool window, if known.
 export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string,
-	run?: (command: string) => void, label = ''): void {
+	run?: (command: string) => void, label = '', contextValue?: (key: string) => unknown): void {
 	if (!rows) return;
 	const document = menu.ownerDocument;
 	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
@@ -260,7 +265,8 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 	const here = !box ? undefined : part!.includes('panel') ? 'Bottom Left'
 		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
 	const keyed = !Object.values(stripeMenus).includes(rows);
-	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? toolWindowMenuCommands[label] : undefined });
+	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? toolWindowMenuCommands[label] : undefined,
+		checks: keyed ? toolWindowMenuChecks[label] : undefined, contextValue });
 }
 // DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
 // itself. While a part shows that tool window, the part hides its own title row and gives the view the height.

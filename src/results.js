@@ -1153,6 +1153,18 @@ class ResultsView {
     this.panelFocusRequested = false;
     await this.panelView.webview.postMessage({ type: 'focusDatabaseOutput' });
   }
+  // Group Tabs in the Database Output Options menu shows the tabs as one Output ▾ button with a list, as DataGrip does.
+  // The choice is kept for every project, and the workbench reads it from a context key for the menu's check mark.
+  outputGroupTabs() {
+    return this.context?.globalState?.get?.('rocketbrain.results.groupTabs') === true;
+  }
+  async toggleOutputGroupTabs() {
+    const value = !this.outputGroupTabs();
+    await this.context?.globalState?.update?.('rocketbrain.results.groupTabs', value);
+    await this.vscode.commands?.executeCommand?.('setContext', 'rocketbrain.results.groupTabs', value);
+    this.send();
+    return value;
+  }
   // Close All in the Database Output Options menu closes the result tabs of the tool window.
   async closeAllResultTabs() {
     if (!this.panelView || !this.panelViewReady) return false;
@@ -1953,16 +1965,17 @@ class ResultsView {
         dataEditorPreferences, workspaceTrusted,
         ...(showResults && inlineView === this.view && { showResults: true }) });
     }
+    const groupTabs = this.outputGroupTabs();
     if (this.panelView) this.panelView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
-      dataEditorPreferences, workspaceTrusted,
+      dataEditorPreferences, workspaceTrusted, groupTabs,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0 ||
         this.view === this.windowView,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
     if (this.windowView) this.windowView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
-      dataEditorPreferences, workspaceTrusted,
+      dataEditorPreferences, workspaceTrusted, groupTabs,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       ...(showResults && this.windowView === this.view && { showResults: true }) });
     for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);

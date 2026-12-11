@@ -1319,6 +1319,7 @@ class RocketbrainWorkbench {
 	private navigationBarModelListener: { dispose(): void } | undefined;
 	private navigationBarUpdateSequence = 0;
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
+	private readonly panelWebviewFocusContext: IContextKey<boolean>;
 	private projectGroupTabs = true;
 	private projectRemovedFromSidebar = false;
 	private usedToolWindows = new Set<string>();
@@ -1696,6 +1697,9 @@ class RocketbrainWorkbench {
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
+		// Code OSS draws a webview over its part, not in the part's element, so panelFocus is false while the Database
+		// Output webview has focus. The window's key listener marks it before the keybinding service reads the keys.
+		this.panelWebviewFocusContext = this.context.createKey('rocketbrain.panelWebviewFocus', false);
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
 		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged(Object.keys(this.mainMenuState));
@@ -11529,6 +11533,7 @@ class RocketbrainWorkbench {
 		let firstAltDown = false;
 		let firstAltReleasedAt = 0;
 		const keydown = (event: KeyboardEvent) => {
+			this.panelWebviewFocusContext.set(this.panelWebviewFocused());
 			if (this.settingsEscapeCapture?.(event)) return;
 			if (event.key !== 'Alt' || event.ctrlKey || event.shiftKey || event.metaKey) {
 				firstAltDown = false;
@@ -12225,6 +12230,18 @@ class RocketbrainWorkbench {
 		this.alignBottomToolWindows();
 	}
 
+	// The focused element is a webview frame drawn over the bottom part.
+	private panelWebviewFocused(): boolean {
+		const window = this.root.ownerDocument.defaultView;
+		const active = this.root.ownerDocument.activeElement as HTMLElement | null;
+		if (!window || active?.tagName !== 'IFRAME' || !this.layout.isVisible(Parts.PANEL_PART)) return false;
+		const panel = this.layout.getContainer(window, Parts.PANEL_PART)?.getBoundingClientRect();
+		const frame = active.getBoundingClientRect();
+		if (!panel || !frame.width || !frame.height) return false;
+		const x = frame.left + frame.width / 2, y = frame.top + frame.height / 2;
+		return x >= panel.left && x <= panel.right && y >= panel.top && y <= panel.bottom;
+	}
+
 	// In IntelliJ IDEA and DataGrip the bottom tool windows span the window, under the left and right tool windows.
 	private alignBottomToolWindows(): void {
 		if (this.layout.getPanelPosition() === Position.BOTTOM && this.layout.getPanelAlignment() !== 'justify') {
@@ -12244,6 +12261,8 @@ class RocketbrainWorkbench {
 		this.layout.setSize(Parts.PANEL_PART, { width: size.width, height });
 	}
 
+	// DataGrip's first Database Output is a third of the window high (324 of 992 in the recorded window). A part the user
+	// already made higher keeps its height.
 	private ensureInitialDatabasePanelHeight(): void {
 		if (!this.initialDatabasePanelHeightPending || this.currentMode() !== 'database' ||
 			!this.layout.isVisible(Parts.PANEL_PART) ||
@@ -12251,7 +12270,7 @@ class RocketbrainWorkbench {
 			this.layout.getPanelPosition() !== Position.BOTTOM) return;
 		const current = this.layout.getSize(Parts.PANEL_PART);
 		const windowHeight = this.root.ownerDocument.defaultView?.innerHeight ?? this.root.getBoundingClientRect().height;
-		const target = Math.max(320, Math.min(520, Math.round(windowHeight * 0.52)));
+		const target = Math.max(200, Math.round(windowHeight * 0.33));
 		if (Number.isFinite(current.width) && Number.isFinite(current.height) && current.height < target - 2) {
 			this.layout.setSize(Parts.PANEL_PART, { width: current.width, height: target });
 		}
@@ -19327,7 +19346,8 @@ class RocketbrainWorkbench {
 		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first.
 		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
-			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label);
+			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label,
+			key => this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

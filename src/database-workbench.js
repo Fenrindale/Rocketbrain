@@ -1711,6 +1711,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.results.openWindow', () => results.openResultsWindow({ focus: true }));
   command('rocketbrain.results.closeWindow', () => results.closeResultsWindow());
   command('rocketbrain.results.closeAllTabs', () => results.closeAllResultTabs());
+  command('rocketbrain.results.toggleGroupTabs', () => results.toggleOutputGroupTabs());
+  void Promise.resolve(vscode.commands.executeCommand?.('setContext', 'rocketbrain.results.groupTabs', results.outputGroupTabs()))
+    .catch(() => {});
   command('rocketbrain.results.canOpenWindow', () => results.canOpenResultsWindow());
   command('rocketbrain.showDatabaseOutput', target => results.focusDatabaseOutput(target));
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());

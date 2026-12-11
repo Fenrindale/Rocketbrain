@@ -954,6 +954,10 @@ body[data-tool-window-header="true"] #database-output-title { flex: 0 0 auto; pa
 body[data-result-surface="output"] #database-output-tabs > #tabs { scrollbar-width: none; }
 body[data-result-surface="output"] #database-output-tabs > #tabs button { flex: 0 0 auto; white-space: nowrap; }
 body[data-result-surface="output"] #database-output-client-button { flex: 0 1 auto; min-width: 48px; }
+/* Group Tabs: one Output ▾ button stands for Output and the result tabs. */
+#database-output-tab-combo { white-space: nowrap; }
+body:not([data-group-tabs="true"]) #database-output-tab-combo,
+body[data-group-tabs="true"] #database-output-tabs > :is(#database-output-show-output, #tabs) { display: none !important; }
 /* The other tool window headers are 35px high. */
 body[data-tool-window-header="true"] #database-output-tabs { min-height: 35px; padding-inline-end: 4px; }
 

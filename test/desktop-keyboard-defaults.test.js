@@ -811,7 +811,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.terminal.toggleTerminal'), ['alt+f12']);
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2],
     /!inQuickOpen.*!inQuickInput.*terminalFocus.*!isAuxiliaryWindowFocused/);
-  for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', 'panelFocus'], ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
+  // The Database Output webview is drawn over the bottom part, so its focus has its own key.
+  for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', '(panelFocus || rocketbrain.panelWebviewFocus)'],
+    ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
     const id = 'workbench.action.' + command;
     assert.deepEqual(keys(id), ['shift+escape']);
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
