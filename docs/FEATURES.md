@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.196.0 옆 도구 창 최대화 개발 릴리즈.** 왼쪽과 오른쪽 도구 창의 Maximize Tool Window(Ctrl+Shift+', Resize 메뉴)가 원본 DataGrip처럼 편집기 폭만 가져가고, 반대쪽 도구 창과 아래 도구 창은 크기를 지킨다. 다시 누르면 전 폭으로 돌아온다. 전에는 오른쪽 도구 창에서 편집기와 다른 도구 창이 모두 사라졌고, 왼쪽 도구 창에는 이 동작이 없었다. 자세한 내용은 [desktop-01960-side-maximize.md](desktop-01960-side-maximize.md).
+2026-12-11 **Desktop 0.196.0 옆 도구 창 최대화 개발 릴리즈.** 왼쪽과 오른쪽 도구 창의 Maximize Tool Window(Ctrl+Shift+', Resize 메뉴)가 원본 DataGrip처럼 편집기 폭만 가져가고, 반대쪽 도구 창과 아래 도구 창은 크기를 지킨다. 다시 누르면 전 폭으로 돌아온다. 전에는 오른쪽 도구 창에서 편집기와 다른 도구 창이 모두 사라졌고, 왼쪽 도구 창에는 이 동작이 없었다. 설치본에서 Files와 Database Explorer가 편집기 폭만 가져가고(편집기 216px) 반대쪽과 아래 도구 창은 그대로인 것을 확인했다. 자세한 내용은 [desktop-01960-side-maximize.md](desktop-01960-side-maximize.md).
 
 2026-12-11 **Desktop 0.195.0 Database Output Group Tabs 개발 릴리즈.** Database Output의 Options 메뉴에서 Group Tabs를 켜면 원본 DataGrip처럼 Output 탭과 결과 탭이 선택된 탭 제목의 단추 하나(`Output ▾`)로 묶이고, 단추를 누르면 탭 목록이 열린다. 새 DataGrip 레이아웃에서 처음 여는 Database Output은 원본처럼 창 높이의 3분의 1이다. Database Output에 포커스가 있을 때 Ctrl+Shift+'와 Shift+Escape가 다른 아래 도구 창처럼 돈다. 설치본에서 Group Tabs 켜기와 끄기, 묶인 단추의 목록, 처음 연 Database Output 높이(850px 창에서 292px), Database Output 로그에서 Ctrl+Shift+'와 Shift+Escape를 확인했다. 자세한 내용은 [desktop-01950-group-tabs.md](desktop-01950-group-tabs.md).
 

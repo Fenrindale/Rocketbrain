@@ -32,3 +32,16 @@ Code OSS 격자는 편집기가 내줄 수 없는 만큼을 반대쪽 도구 창
 
 - `test/desktop-workbench-bottom-tool-windows.test.js`: 오른쪽과 왼쪽 최대화 명령이 그 부분에 편집기 폭(600)을 더하고, 격자가 반대쪽을 줄이면 반대쪽 폭을 돌려준다. 다시 부르면 전 폭으로 돌아온다. 숨겼다 다시 보인 도구 창은 다시 최대화된다.
 - `test/desktop-workbench.test.js`: 왼쪽 도구 창의 Resize 메뉴에서 Maximize Tool Window가 활성이다.
+
+## 설치본 결과
+
+설치본 0.196.0(확장 0.305.55, setup SHA-256 c7dd0bcae2fc37d95422a3f5b94898d7d5c23b955cc62421ebc0404e88978887)을 새 QA 상태(`s39-db`)에서 1400×850 창으로 열었다. DataGrip 모드에서 MySQL 8.4 QA 콘솔로 `SELECT 1 AS n`을 실행한 뒤, 각 도구 창의 트리를 실제 CDP 마우스로 누르고 Ctrl+Shift+'를 두 번 눌렀다.
+
+| 상태 | Database Explorer | 편집기 | Files | Database Output |
+| --- | --- | --- | --- | --- |
+| 보통 | 4,42 463×480 | 471,42 462×480 | 937,42 459×480 | 4,526 1392×292 |
+| Files 최대화 | 그대로 | 471,42 216×480 | 691,42 705×480 | 그대로 |
+| Database Explorer 최대화 | 4,42 709×480 | 717,42 216×480 | 그대로 | 그대로 |
+
+두 번째로 누르면 보통 상태로 돌아왔다. 편집기는 원본의 30px 대신 Code OSS 편집기의 가장 작은 폭(216px)까지 줄었다.
+
