@@ -25,3 +25,15 @@ DataGrip 2026.3(1400×992 창)의 기본 레이아웃에서 관찰 에이전트�
 ## 시험
 
 - `test/desktop-workbench.test.js`: 1366px 창의 DataGrip 기본 레이아웃에서 Database Explorer가 455px, Files가 342px이다. 기본 레이아웃으로 되돌려도 같고, 같은 폭으로 다시 시작하면 기본 레이아웃으로 남는다.
+
+## 설치본 결과
+
+빌드 48764863569(커밋 ce3c96c9)의 설치본을 새 상태로 띄워 DataGrip 모드로 바꿨다. setup SHA-256은 `ad78f3c7efb0fc11421f0d8a9e5ba36450e59a010923ff8dee555929ddb44308`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 처음 레이아웃 (창 1400px) | Database Explorer 4,42 463×776, 편집기 471,42 579×776, Files 1054,42 342×776. Files는 창의 24%다 |
+| Shift+F12 | 폭이 그대로다 |
+| Files 경계를 오른쪽으로 100px 끈 뒤 Shift+F12 | Files 242px, 편집기 679px이 되었다가 Files 342px, 편집기 579px로 돌아온다 |
+
+원본 DataGrip은 1400px 창에서 Database Explorer 456px, Files 346px이었다.
