@@ -32,3 +32,19 @@ Bookmarks를 연 적이 있는지는 Run, Debug, Find처럼 프로젝트마다 �
 - Agent Sessions 단추와 막대 구분선은 없다(0.174.0부터의 차이).
 - Commit 단추가 Bookmarks 아래에 있다. 원본에서 Git 프로젝트의 Commit 자리는 기록하지 않았다.
 - DataGrip 모드 막대에는 Bookmarks 단추를 두지 않았다.
+
+## 설치본 결과
+
+빌드 48893812755(커밋 b7b089e6)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `a023d6c29d28526557ba9a58fae085960d4580de80a4d6c4a455d80d5aeac993`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| IntelliJ IDEA 모드, `sort-probe.sql`을 열고 Alt+7 뒤 Project 단추 | Structure가 49,75 437×737로 혼자 남는다. 위 머리글은 `Structure`, View Options(420,46 28×26), Options for Structure(450,46)다. 왼쪽 영역에 `rb-structure-alone`이 붙고 Code OSS 단추는 보이지 않는다 |
+| 그 머리글의 View Options | 420,74 180×263에 SQL 목록(Sort: Alphabetically / Show: ✓DDL statements, ✓DML statements, ✓Other, ✓Select statements / Group: Group by type)이 열린다 |
+| Project 단추를 다시 누름 | Project 368, Structure 369로 다시 나뉜다. 위 머리글 단추는 Project view 고르기와 Options for Project뿐이다 |
+| 처음 막대 | Project 9,49, Structure 9,85. Bookmarks 단추는 없다 |
+| Alt+2 | Project 368, Bookmarks 369로 나뉘고 막대에 Bookmarks 단추가 9,121에 생겨 눌린 상태다 |
+| Bookmarks 단추 | Bookmarks만 닫혀 Project가 737이 되고 단추는 남는다. 다시 누르면 다시 나뉜다 |
+| Database 모드, Alt+7 뒤 Files 단추 | Structure가 1055,75 339×737로 혼자 남고, 위 머리글은 View Options(1165,46), Options for Structure(1195,46)다 |
+
+혼자 남은 Structure 머리글에는 원본의 Hide 단추가 없다. Project 같은 다른 도구 창 머리글도 아직 Hide가 없다.
