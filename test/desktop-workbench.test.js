@@ -1038,9 +1038,10 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
   assert.equal(switcher().children[0].textContent, 'Switcher');
   const [tools, files] = switcher().children[1].children;
   assert.deepEqual(labels(files), ['First.java', 'Second.java']);
+  // Ctrl+Tab opens the Switcher with Ctrl held: no tool window shortcuts and no Recent Locations row.
   assert.deepEqual(labels(tools), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Notifications', 'Recent Locations']);
-  assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project', 'Alt+1']);
+    'Notifications']);
+  assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project']);
   assert.equal(selected(), 'Second.java');
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
   await flush();

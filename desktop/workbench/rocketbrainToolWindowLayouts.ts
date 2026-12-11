@@ -472,7 +472,9 @@ export const switcherToolKeys: Readonly<Record<'java' | 'database', readonly (re
 export interface SwitcherRow { label: string; icon: string; key?: string; shortcut?: string; detail?: string; open(): unknown }
 // The Switcher: tool windows with their mnemonic keys on the left, recent files on the right and the selected entry's
 // location at the bottom. Arrows move, Left and Right change list, a mnemonic key opens its tool window, Enter opens the
-// selection, and with releaseOpens Ctrl+Tab steps through the list and releasing Ctrl opens the selection.
+// selection, and with releaseOpens Ctrl+Tab steps through the list and releasing Ctrl opens the selection. Opened with Ctrl
+// held (releaseOpens), the original leaves out the tool window shortcuts and the Recent Locations row; opened without it,
+// it shows both.
 export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: SwitcherRow[], selected: number,
 	releaseOpens: boolean, recentLocations?: () => unknown): () => void {
 	const document = root.ownerDocument, view = document.defaultView!;
@@ -485,6 +487,8 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 	const popup = create('div', 'rb-switcher');
 	popup.setAttribute('role', 'dialog');
 	popup.setAttribute('aria-label', 'Switcher');
+	popup.classList.toggle('rb-switcher-quick', releaseOpens);
+	if (releaseOpens) recentLocations = undefined;
 	const footer = create('div', 'rb-switcher-footer');
 	const lists = { tools: [] as HTMLElement[], files: [] as HTMLElement[] };
 	const rows = { tools, files };
@@ -494,7 +498,7 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 		side = list; index = (at + lists[list].length) % lists[list].length;
 		for (const name of ['tools', 'files'] as const) lists[name].forEach((row, position) =>
 			row.classList.toggle('rb-selected', name === side && position === index));
-		footer.textContent = rows[side][index]?.detail ?? '';
+		footer.textContent = side === 'tools' ? `Activate tool window: ${rows.tools[index].label}` : rows.files[index]?.detail ?? '';
 		lists[side][index].focus();
 	};
 	const close = () => {
@@ -532,8 +536,8 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 			item.setAttribute('role', 'option');
 			item.setAttribute('aria-label', row.label);
 			if (name === 'tools') item.append(create('span', 'rb-switcher-key', row.key ?? ''));
-			item.append(create('span', `rb-switcher-icon codicon codicon-${row.icon}`), create('span', 'rb-switcher-label', row.label),
-				create('span', 'rb-switcher-shortcut', row.shortcut ?? ''));
+			item.append(create('span', `rb-switcher-icon codicon codicon-${row.icon}`), create('span', 'rb-switcher-label', row.label));
+			if (!releaseOpens) item.append(create('span', 'rb-switcher-shortcut', row.shortcut ?? ''));
 			item.addEventListener('mouseenter', () => select(name, at));
 			item.addEventListener('click', () => open(row));
 			lists[name].push(item);

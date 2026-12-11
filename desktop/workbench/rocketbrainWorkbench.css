@@ -4805,7 +4805,9 @@
 	padding-bottom: 8px;
 }
 .monaco-workbench.rb-workbench .rb-switcher-tools {
-	width: 195px;
+	width: max-content;
+	min-width: 150px;
+	max-width: 240px;
 	flex: none;
 	border-right: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
 }

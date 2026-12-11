@@ -1931,9 +1931,11 @@ class RocketbrainWorkbench {
 		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
 		// IntelliJ IDEA keeps Notifications on the right tool window bar; DataGrip keeps it at the bottom.
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
+		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
+		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
 		this.javaSupplementaryActions = [
 			notificationsTool,
-			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
+			bookmarksTool,
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
@@ -1948,9 +1950,10 @@ class RocketbrainWorkbench {
 			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.PANEL_PART, 'container'),
 			infrastructure,
+			bookmarksTool,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
-			...this.databaseSupplementaryActions.filter(action => action !== infrastructure)];
+			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
 		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
@@ -2277,7 +2280,8 @@ class RocketbrainWorkbench {
 			(_accessor, clear: boolean = false) => this.projectRecentDiagnostics(clear)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.captureCurrentLayout', () => this.captureCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refreshGitHeader', () => this.refreshHeaderWidgets()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool',
+			(_accessor, options?: { pinned?: boolean }) => this.switchEditorOrTool(options?.pinned === true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectSpacePreview',
@@ -12588,7 +12592,8 @@ class RocketbrainWorkbench {
 
 	// Ctrl+Tab opens the Switcher of IntelliJ IDEA and DataGrip: the tool windows with their mnemonic keys and the recent
 	// files. The previous file is selected; Ctrl+Tab steps on and releasing Ctrl opens the selection.
-	private switchEditorOrTool(): void {
+	// Ctrl+Tab opens the Switcher with Ctrl held; pinned opens the variant that stays until Enter or Escape.
+	private switchEditorOrTool(pinned = false): void {
 		const mode = this.currentMode();
 		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => {
 			const resource = editor.resource;
@@ -12607,7 +12612,7 @@ class RocketbrainWorkbench {
 			const row = rows.get(label);
 			return row?.run && !hidden(label) ? [{ label, key, icon: row.icon, shortcut: row.shortcut, open: row.run }] : [];
 		});
-		showSwitcher(this.root, tools, files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, true,
+		showSwitcher(this.root, tools, files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
 			() => this.openHomeRecentLocations());
 	}
 

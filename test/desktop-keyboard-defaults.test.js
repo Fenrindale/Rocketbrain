@@ -326,6 +326,8 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
     assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 0, isWorkspaceTrusted: true }), undefined);
     assert.equal(resolves('ctrl+alt+e', { editorFocus: true, findInputFocussed: true }), 'toggleFindInSelection');
     assert.equal(resolves('ctrl+shift+f4', { terminalFocus: true }), 'workbench.action.terminal.kill');
+    assert.equal(resolves('ctrl+tab', { terminalFocus: true }), 'rocketbrain.desktop.switchEditorOrTool', 'Ctrl+Tab opens the Switcher from the terminal');
+    assert.notEqual(resolves('ctrl+e', { terminalFocus: true }), 'rocketbrain.desktop.homeRecentFiles', 'Ctrl+E goes to the shell');
     assert.equal(resolves('shift+alt+r', { ...editorState, editorTextFocus: false }), 'testing.reRunLastRun');
     assert.equal(resolves('ctrl+shift+p'), 'editor.action.showHover');
     // DataGrip keeps its own Ctrl+J and Ctrl+Shift+P, and has no Java tests to rerun.

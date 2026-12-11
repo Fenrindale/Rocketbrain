@@ -42,7 +42,7 @@ IntelliJ IDEA(`orig-idea/switcher-0205.png`):
 - 원본은 고른 파일 행 오른쪽 끝에 오른쪽 분할로 여는 아이콘이 있다. Rocketbrain에는 아직 없다.
 - 파일 행 아이콘은 파일 종류와 상관없이 같다.
 - IntelliJ IDEA 원본은 현재 편집기가 두 번째 행에 있고 첫 행이 선택되어 있었다. DataGrip 원본처럼 이전 파일을 고르는 쪽으로 맞췄다. 왜 다른지는 아직 모른다.
-- 원본에서 Ctrl을 누른 채 Tab을 누르는 동작은 관찰 도구로 재현하지 못했다. Ctrl+Tab과 Ctrl 떼기는 Rocketbrain 기존 동작을 이어받았다.
+- 원본에서 Ctrl을 누른 채 Tab을 누르는 동작은 관찰 도구로 재현하지 못했다. Ctrl+Tab과 Ctrl 떼기는 Rocketbrain 기존 동작을 이어받았다. 0.207.0에서 원본 Ctrl+Tab을 기록했다. Ctrl+Tab으로 연 원본 Switcher는 단축키와 Recent Locations 행이 없고, Ctrl을 떼면 고른 항목을 연다([desktop-02070-switcher-quick.md](desktop-02070-switcher-quick.md)).
 
 ## 설치본 결과
 

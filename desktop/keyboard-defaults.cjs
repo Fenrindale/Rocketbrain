@@ -213,6 +213,8 @@ const newBindings = [
   ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
     ' && rocketbrain.workspaceMode == datagrip && workspaceFolderCount > 0 && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
+  // The original terminal opens the Switcher too; the terminal hands the key over through commandsToSkipShell.
+  ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', 'terminalFocus && !inQuickOpen && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
