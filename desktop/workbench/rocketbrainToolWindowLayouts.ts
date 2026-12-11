@@ -142,11 +142,12 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
 };
-// Maximize Tool Window has an action for the bottom and right parts only; the bottom one is Rocketbrain's, because the
-// bottom part spans the window.
+// Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
+// only the editor's width, where Code OSS would hide the rest of the workbench.
 const maximizeCommands: Record<string, string> = {
 	'workbench.parts.panel': 'rocketbrain.desktop.toggleMaximizedPanel',
-	'workbench.parts.auxiliarybar': 'workbench.action.toggleMaximizedAuxiliaryBar',
+	'workbench.parts.auxiliarybar': 'rocketbrain.desktop.toggleMaximizedAuxiliaryBar',
+	'workbench.parts.sidebar': 'rocketbrain.desktop.toggleMaximizedSideBar',
 };
 // Shortcuts the header and Options menus show. The tool window bar button menu shows none.
 const toolWindowMenuKeys: Record<string, string> = {

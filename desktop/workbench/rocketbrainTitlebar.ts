@@ -1442,6 +1442,7 @@ class RocketbrainWorkbench {
 	private keepPopupsOpenForToggleItems = false;
 	private hideToolWindowsOnEditorTabDoubleClick = false;
 	private panelHeightBeforeMaximize: number | undefined;
+	private readonly sideWidthsBeforeMaximize = new Map<Parts, number>();
 	private activeViewMode: 'distraction' | 'presentation' | undefined;
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
 	private zenModeActive = false;
@@ -2250,6 +2251,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', () => this.hideViewToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedSideBar',
+			() => this.toggleMaximizedSidePart(Parts.SIDEBAR_PART)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedAuxiliaryBar',
+			() => this.toggleMaximizedSidePart(Parts.AUXILIARYBAR_PART)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resetToolWindowLayout', () => this.resetToolWindowLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveNewLayout', () => this.saveNewLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
@@ -2513,6 +2518,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
 			if (partId === Parts.PANEL_PART && visible) this.ensureInitialDatabasePanelHeight();
 			if (partId === Parts.PANEL_PART && !visible) this.panelHeightBeforeMaximize = undefined;
+			if (!visible) this.sideWidthsBeforeMaximize.delete(partId as Parts);
 			if (visible && toolWindowParts.some(part => part === partId)) {
 				this.hiddenToolWindows = undefined;
 			}
@@ -12263,6 +12269,27 @@ class RocketbrainWorkbench {
 
 	// DataGrip's first Database Output is a third of the window high (324 of 992 in the recorded window). A part the user
 	// already made higher keeps its height.
+	// Maximize Tool Window on a left or right tool window takes the editor's width; the tool window on the other side
+	// and the bottom one keep their size (DataGrip: Files goes from 346 to 890 wide and the editor to 30). Code OSS's
+	// own auxiliary bar maximize hides everything else instead.
+	private toggleMaximizedSidePart(part: Parts): void {
+		if (!this.layout.isVisible(part)) return;
+		const size = this.layout.getSize(part);
+		const restore = this.sideWidthsBeforeMaximize.get(part);
+		if (restore !== undefined) {
+			this.sideWidthsBeforeMaximize.delete(part);
+			this.layout.setSize(part, { width: restore, height: size.height });
+			return;
+		}
+		const other = part === Parts.SIDEBAR_PART ? Parts.AUXILIARYBAR_PART : Parts.SIDEBAR_PART;
+		const otherBefore = this.layout.isVisible(other) ? this.layout.getSize(other) : undefined;
+		const editor = this.layout.getSize(Parts.EDITOR_PART);
+		this.sideWidthsBeforeMaximize.set(part, size.width);
+		this.layout.setSize(part, { width: size.width + editor.width, height: size.height });
+		// The grid takes what the editor cannot give from the other side; that tool window gets its width back.
+		if (otherBefore && this.layout.getSize(other).width !== otherBefore.width) this.layout.setSize(other, otherBefore);
+	}
+
 	private ensureInitialDatabasePanelHeight(): void {
 		if (!this.initialDatabasePanelHeightPending || this.currentMode() !== 'database' ||
 			!this.layout.isVisible(Parts.PANEL_PART) ||

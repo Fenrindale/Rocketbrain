@@ -7317,8 +7317,8 @@ test('Project header menu follows the recorded IntelliJ IDEA rows', async () => 
     .map(text => entry(text).attributes.get('aria-keyshortcuts')), ['Alt+Right', 'Alt+Left', 'Alt+Down', 'Ctrl+F or any symbol', 'Shift+Escape']);
   const resize = menu().children.find(row => row.children[0]?.textContent === 'Resize').children[1].children;
   const maximize = resize.find(item => item.textContent === 'Maximize Tool Window');
-  assert.deepEqual([maximize.attributes.get('aria-keyshortcuts'), maximize.disabled], ['Ctrl+Shift+Quote', true],
-    'Code OSS has no maximize action for the left part');
+  assert.deepEqual([maximize.attributes.get('aria-keyshortcuts'), !!maximize.disabled], ['Ctrl+Shift+Quote', false],
+    'the left tool window takes the editor\'s width');
   // Select Next Tab, Select Previous Tab and Show List of Views switch the Project view.
   for (const [text, command] of [['Select Next Tab', 'rocketbrain.project.nextView'],
     ['Select Previous Tab', 'rocketbrain.project.previousView'], ['Show List of Views', 'rocketbrain.desktop.showProjectViewList']]) {
@@ -7984,8 +7984,8 @@ test('Project Resize changes its docked edge and Help opens the documented refer
   const resize = popup().children.find(row => row.children[0]?.textContent === 'Resize');
   assert.deepEqual(resize.children[1].children.map(item => item.textContent),
     ['Stretch to Left', 'Stretch to Right', 'Stretch to Top', 'Stretch to Bottom', 'Maximize Tool Window']);
-  assert.deepEqual(resize.children[1].children.map(item => !!item.disabled), [false, false, true, true, true],
-    'a side tool window cannot stretch up or down, and Maximize Tool Window has no action yet');
+  assert.deepEqual(resize.children[1].children.map(item => !!item.disabled), [false, false, true, true, false],
+    'a side tool window cannot stretch up or down');
   resize.children[0].click();
   assert.equal(resize.children[1].hidden, false);
   resize.children[1].children[1].click();

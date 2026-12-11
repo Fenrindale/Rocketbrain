@@ -130,3 +130,34 @@ test('a key pressed in the Database Output webview counts as focus in the bottom
   keydown({ key: "'", ctrlKey: true, shiftKey: true });
   assert.equal(workbench.contextValue('rocketbrain.panelWebviewFocus'), false);
 });
+
+test('Maximize Tool Window on a left or right tool window takes the editor\'s width and keeps the other side', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const sizes = workbench.partSizes, store = sizes.set.bind(sizes);
+  const sizeEvents = () => workbench.events.filter(event => event[0] === 'size').map(event => [event[1].split('.').at(-1), event[2]]);
+  for (const [command, part, other] of [['rocketbrain.desktop.toggleMaximizedAuxiliaryBar', 'auxiliarybar', 'sidebar'],
+    ['rocketbrain.desktop.toggleMaximizedSideBar', 'sidebar', 'auxiliarybar']]) {
+    const before = sizes.get('workbench.parts.' + part).width, otherBefore = sizes.get('workbench.parts.' + other).width;
+    // Like the grid, a part wider than the editor can give takes the rest from the other side tool window.
+    sizes.set = (key, value) => {
+      store(key, value);
+      if (key === 'workbench.parts.' + part && value.width > before) store('workbench.parts.' + other, { width: 170, height: 800 });
+      return sizes;
+    };
+    const start = sizeEvents().length;
+    await workbench.commands.executeCommand(command);
+    assert.deepEqual(sizeEvents().slice(start), [[part, before + 600], [other, otherBefore]], command);
+    await workbench.commands.executeCommand(command);
+    assert.deepEqual(sizeEvents().slice(start + 2), [[part, before]], 'the second press restores ' + part);
+  }
+  // Hiding a maximized tool window forgets its width, so the next press maximizes again.
+  sizes.set = store;
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleMaximizedSideBar');
+  const shown = workbench.visible.get(0);
+  workbench.hidePart('workbench.parts.sidebar');
+  workbench.visible.set(0, shown);
+  const start = sizeEvents().length;
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleMaximizedSideBar');
+  assert.ok(sizeEvents().slice(start)[0][1] > 600);
+});
