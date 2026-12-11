@@ -40,3 +40,18 @@ IntelliJ IDEA 2026.3 Settings › Editor › General › Editor Tabs의 구성 �
 - 원본 `Close button position` 콤보의 항목은 열어 보지 않았다. Left와 Right만 넣었다.
 - `Side tab width`는 원본에 없는 항목이다. 왼쪽·오른쪽 탭 목록 너비를 정하는 다른 방법이 생기면 뺀다.
 - 원본에 없는 `Settings for [This application]` 줄이 남아 있다.
+
+## 설치본 결과
+
+빌드 48841876584(커밋 22c1772f)의 설치본을 1400×850 새 상태로 띄워 IntelliJ IDEA 모드로 두었다. setup SHA-256은 `6ebb98c243900046b1a1a4256b8f36f0b88132c0d27b90357d94b9155f708c18`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Ctrl+Alt+S › Editor › General › Editor Tabs | 묶음 제목 Appearance, Tab Order, Opening Policy, Closing Policy가 x 448에 있고 항목은 24px 들여 472에 있다 |
+| Show tabs in | 이름 줄 아래 `One row, and if tabs don't fit:`(체크), 그 아래 더 들여 `Scroll the tabs panel`(체크), `Squeeze tabs`, 다시 `Multiple rows` |
+| Close button position, Open new tabs at the end | `Close button position: [Right]` 콤보, Tab Order 아래 `Open new tabs at the end` 체크박스(꺼짐) |
+| Enable preview tab | 체크박스 아래에 설명 줄이 보인다 |
+| Closing Policy | `Tab limit: [10]`, `When tabs exceed the limit:` 아래 `Close unchanged`(체크), `Close unused`(비활성), `When the current tab is closed, activate:` 아래 세 라디오(`Most recently opened tab` 체크) |
+| `Multiple rows` 누르기 | `Multiple rows`가 체크되고 `Scroll the tabs panel`, `Squeeze tabs`가 꺼지고 Apply가 켜진다. Cancel로 닫아 바꾸지 않았다 |
+
+화면은 `s51-java/shots/editor-tabs-0208.png`에 남겼다.
