@@ -968,7 +968,9 @@ const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 // IntelliJ draws its confirmation dialogs inside the IDE window, so confirmations use Code OSS's
 // in-window dialog rather than an operating system message box. A user setting still wins.
 Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string, unknown> }[]): void }>('base.contributions.configuration')
-	.registerDefaultConfigurations([{ overrides: { 'window.dialogStyle': 'custom' } }]);
+	.registerDefaultConfigurations([{ overrides: { 'window.dialogStyle': 'custom',
+		// IntelliJ IDEA and DataGrip select a tree row on a single click and expand or collapse it on a double-click.
+		'workbench.tree.expandMode': 'doubleClick' } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -2499,6 +2501,9 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('dblclick', handleWorkbenchDoubleClick, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', handleWorkbenchDoubleClick, true) });
+		const keepDatabaseTableCollapsed = (event: MouseEvent) => this.keepDatabaseTableCollapsedOnDoubleClick(event);
+		this.root.addEventListener('click', keepDatabaseTableCollapsed, true);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('click', keepDatabaseTableCollapsed, true) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(event => {
 			this.updateToolButtons();
 			this.updateDatabaseQuickStart();
@@ -13370,18 +13375,29 @@ class RocketbrainWorkbench {
 		container.classList.add('rb-database-quick-start-host');
 	}
 
-	private openDatabaseTableOnDoubleClick(event: MouseEvent): void {
+	private databaseTableRowOpenedByDoubleClick(event: MouseEvent): boolean {
 		if (event.button !== 0 || this.currentMode() !== 'database' ||
 			this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
 			this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
-			this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true) return;
+			this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true) return false;
 		const target = event.target as HTMLElement | null;
 		const row = target?.closest?.('.monaco-list-row');
-		if (!row || row.getAttribute('aria-selected') !== 'true' ||
-			!row.querySelector('.custom-view-tree-node-item-icon.codicon-table, .custom-view-tree-node-item-icon.codicon-eye') ||
-			target.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
+		return !!row && row.getAttribute('aria-selected') === 'true' &&
+			!!row.querySelector('.custom-view-tree-node-item-icon.codicon-table, .custom-view-tree-node-item-icon.codicon-eye') &&
+			!target!.closest('.monaco-tl-twistie, .actions, [role="button"]');
+	}
+
+	private openDatabaseTableOnDoubleClick(event: MouseEvent): void {
+		if (!this.databaseTableRowOpenedByDoubleClick(event)) return;
 		void this.commands.executeCommand('rocketbrain.openSelectedTable')
 			.catch(error => this.notifications.error(error));
+	}
+
+	// DataGrip opens a table or view on a double-click and leaves its row collapsed. With trees expanding on a
+	// double-click, the second click would also expand the row, so the list is told the click is already handled.
+	private keepDatabaseTableCollapsedOnDoubleClick(event: MouseEvent): void {
+		if (event.detail !== 2 || !this.databaseTableRowOpenedByDoubleClick(event)) return;
+		(event as MouseEvent & { isHandledByList?: boolean }).isHandledByList = true;
 	}
 
 	// A data source row has no click command, as in DataGrip; a double-click on one that is not connected (no twistie)
@@ -13579,6 +13595,9 @@ class RocketbrainWorkbench {
 				const doubleClick = (event: MouseEvent) => this.openDatabaseTableOnDoubleClick(event);
 				auxiliary.container.addEventListener('dblclick', doubleClick, true);
 				listeners.add({ dispose: () => auxiliaryWindow.container.removeEventListener('dblclick', doubleClick, true) });
+				const keepTableCollapsed = (event: MouseEvent) => this.keepDatabaseTableCollapsedOnDoubleClick(event);
+				auxiliary.container.addEventListener('click', keepTableCollapsed, true);
+				listeners.add({ dispose: () => auxiliaryWindow.container.removeEventListener('click', keepTableCollapsed, true) });
 				const auxiliaryStyle = this.element('style', 'rb-workbench-style');
 				auxiliaryStyle.textContent = shellStyles;
 				auxiliary.container.append(auxiliaryStyle);

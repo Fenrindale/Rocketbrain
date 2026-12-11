@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-11 **Desktop 0.200.0 트리 더블클릭 펼치기 개발 릴리즈.** 트리 행을 한 번 누르면 원본 IntelliJ IDEA와 DataGrip처럼 선택만 하고, 더블클릭하면 펼치거나 접는다. 전에는 Code OSS 기본값대로 한 번 누르면 펼쳐졌다. Database Explorer의 표와 뷰는 더블클릭하면 데이터를 열고 행은 펼치지 않는다. 파일이나 명령이 달린 행을 한 번 누르면 여는 동작은 아직 남아 있다. 자세한 내용은 [desktop-02000-tree-double-click.md](desktop-02000-tree-double-click.md).
+
 2026-12-11 **Desktop 0.199.0 편집기 최소 크기 개발 릴리즈.** 도구 창을 최대화하거나 경계를 끌 때 편집기가 원본 IntelliJ IDEA와 DataGrip처럼 가로세로 30px까지 줄어든다. 전에는 Code OSS 기본값 때문에 가로 216px, 세로 70px에서 멈췄다. 설치본에서 Files를 최대화하면 편집기가 26px 폭, Database Output을 최대화하면 위쪽 부분이 30px 높이가 되고, 다시 누르면 돌아오는 것을 확인했다. 자세한 내용은 [desktop-01990-editor-min-size.md](desktop-01990-editor-min-size.md).
 
 2026-12-11 **Desktop 0.198.0 데이터 소스 한 번 클릭 개발 릴리즈.** Database Explorer에서 연결되지 않은 데이터 소스를 한 번 누르면 원본 DataGrip처럼 선택만 한다. 전에는 바로 연결을 시작해 비밀번호 입력 창이 열렸다. 연결은 더블클릭이나 오른쪽 클릭 메뉴의 Connect로 한다. 원본에서는 연결을 끊은 데이터 소스도 전에 읽은 자식과 펼치기 단추를 보여 주지만, Rocketbrain은 아직 그렇지 않다. 설치본에서 한 번 누르면 선택만 되고, 더블클릭하면 비밀번호 입력 창이 한 번 열리는 것을 확인했다. 펼칠 수 있는 행은 아직 한 번 누르면 펼쳐진다. 원본 DataGrip과 IntelliJ IDEA는 더블클릭으로 펼친다. 자세한 내용은 [desktop-01980-source-single-click.md](desktop-01980-source-single-click.md).

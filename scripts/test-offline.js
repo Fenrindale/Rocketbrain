@@ -12,6 +12,9 @@ const files = fs.readdirSync(path.join(root, 'test'))
 // Project import lives alongside its implementation; keep the Enterprise
 // clone-to-Java model path in the public offline gate.
 files.push('src/java/project-import.test.js');
+// The source build runs this proof before compiling; run it here too so a patch that edits a new Code OSS file
+// without listing it in the source patch inventory fails before a build is started.
+files.push('test/verify-source-contributions.test.cjs');
 if (!files.length) throw Error('No offline source tests were selected.');
 console.log(`Running ${files.length} offline test files; real-server integration files are excluded.`);
 console.log('Tests requiring explicitly configured Java, browser or native extension runtimes may skip.');

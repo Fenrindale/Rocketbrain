@@ -17058,5 +17058,6 @@ test('the editor and right tool windows lay out up to the right tool window bar'
 test('confirmations use the in-window dialog by default, as IntelliJ draws its own dialogs', () => {
   const workbench = createWorkbench('database');
   // The registration runs in its own realm, so compare plain copies.
-  assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)), [{ overrides: { 'window.dialogStyle': 'custom' } }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
+    [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick' } }]);
 });
