@@ -6898,7 +6898,8 @@ test('a named Database project opens Files opposite Explorer and preserves custo
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 455);
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
   assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
-  assert.equal(partSizes.get('workbench.parts.auxiliarybar').width, 455);
+  // DataGrip gives Files a quarter of the window and Database Explorer a third.
+  assert.equal(partSizes.get('workbench.parts.auxiliarybar').width, 342);
   assert.equal(workbench.viewExpanded.get('rocketbrain.dbFiles'), true);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
   button('Files').listeners.get('click')();
@@ -6930,7 +6931,7 @@ test('a named Database project opens Files opposite Explorer and preserves custo
   await restored.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain-database');
   assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
-  assert.equal(restored.partSizes.get('workbench.parts.auxiliarybar').width, 455);
+  assert.equal(restored.partSizes.get('workbench.parts.auxiliarybar').width, 342);
   assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 455);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
 
@@ -6938,7 +6939,7 @@ test('a named Database project opens Files opposite Explorer and preserves custo
     [[0, 'workbench.view.extension.rocketbrain-database'],
       [2, 'workbench.view.extension.rocketbrain-database-files']],
     { profileStorage, workbenchWidth: 1366, initialSideBarWidth: 455,
-      initialAuxiliaryWidth: 455, initialFilesLocation: 2, initialDebugLocation: 1 });
+      initialAuxiliaryWidth: 342, initialFilesLocation: 2, initialDebugLocation: 1 });
   await flush();
   assert.equal(defaultAfterRestart.visible.get(0), 'workbench.view.extension.rocketbrain-database');
   assert.equal(defaultAfterRestart.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');

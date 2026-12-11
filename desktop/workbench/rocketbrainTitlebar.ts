@@ -1447,6 +1447,7 @@ class RocketbrainWorkbench {
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
 	private zenModeActive = false;
 	private readonly defaultSideBarWidths = new Map<WorkspaceMode, number>();
+	private defaultFilesWidth: number | undefined;
 	private legacyJavaDefaultWidth = false;
 	private toolWindowBarsHidden = false;
 	private temporaryToolWindowBarsVisible = false;
@@ -1638,6 +1639,8 @@ class RocketbrainWorkbench {
 					this.defaultSideBarWidths.set(mode, width);
 				}
 			}
+			const filesWidth = Number(layoutStorage.getItem('rocketbrain.workbench.defaultFilesWidth.database'));
+			if (Number.isFinite(filesWidth) && filesWidth >= 100 && filesWidth <= 10000) this.defaultFilesWidth = filesWidth;
 			this.toolWindowBarsHidden = this.effectiveSideToolWindowBarsHidden(this.currentMode());
 			try {
 				const pinned = JSON.parse(layoutStorage.getItem('rocketbrain.workbench.databasePinnedTools') || 'null');
@@ -12063,6 +12066,18 @@ class RocketbrainWorkbench {
 		if (this.layoutPreferences.get(mode) === 'custom') this.captureModeLayout(mode);
 	}
 
+	// DataGrip's Files tool window is a quarter of the window wide (346 of 1400) and Database Explorer a third (456).
+	// Like the side width, the first measured value stays the default.
+	private defaultDatabaseFilesWidth(): number {
+		if (this.defaultFilesWidth !== undefined) return this.defaultFilesWidth;
+		const width = Math.round(this.root.getBoundingClientRect().width / 4);
+		const result = Number.isFinite(width) && width >= 100 && width <= 10000 ? Math.max(240, Math.min(700, width)) : 350;
+		this.defaultFilesWidth = result;
+		try { this.layoutStorage?.setItem('rocketbrain.workbench.defaultFilesWidth.database', String(result)); }
+		catch { /* Use this window's measured default. */ }
+		return result;
+	}
+
 	private defaultSideBarWidth(mode: WorkspaceMode): number {
 		const stored = this.defaultSideBarWidths.get(mode);
 		if (stored !== undefined) return stored;
@@ -12102,8 +12117,8 @@ class RocketbrainWorkbench {
 			&& this.layout.getPanelPosition() === Position.BOTTOM
 			&& (database && showFiles
 				? this.layout.isVisible(Parts.AUXILIARYBAR_PART) && this.views.isViewContainerVisible(filesContainer)
-					&& (this.defaultSideBarWidths.get(mode) === undefined ||
-						Math.abs(this.layout.getSize(Parts.AUXILIARYBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
+					&& (this.defaultFilesWidth === undefined ||
+						Math.abs(this.layout.getSize(Parts.AUXILIARYBAR_PART).width - this.defaultFilesWidth) <= 2)
 				: !this.layout.isVisible(Parts.AUXILIARYBAR_PART))
 			&& !this.layout.isVisible(Parts.PANEL_PART);
 	}
@@ -12203,7 +12218,7 @@ class RocketbrainWorkbench {
 			if (this.defaultDatabaseFilesVisible()) {
 				await openDatabaseFiles(this.views, false);
 				const size = this.layout.getSize(Parts.AUXILIARYBAR_PART);
-				this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: this.defaultSideBarWidth(mode) });
+				this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: this.defaultDatabaseFilesWidth() });
 			} else {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
