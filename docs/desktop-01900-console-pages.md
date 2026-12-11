@@ -43,3 +43,25 @@ DataGrip 2026.3의 SQLite 콘솔에서 `WITH RECURSIVE c(x) AS (SELECT 1 UNION A
 
 - `test/mysql.test.js`: 콘솔 한도가 500행과 하루다. `skipRows: 500`은 501–1,000번째 행과 `startRow: 501`을, `skipRows: 1000`은 마지막 200행을 돌려준다. 쓰기 문장의 쪽 읽기와 음수 `skipRows`는 거부한다. `WITH` 읽기 문장은 쓰기가 아니고, `WITH … UPDATE`와 `WITH … DELETE`는 쓰기다.
 - `test/results.test.js`: 1,200행 결과에서 Next Page가 `fetchPage(500, 500)`을 부르고 `501-1,000 ▾`, 첫 행 번호 501, `of 1,001+`를 보인다. Output에는 `500 rows retrieved starting from 501 in 4 ms (execution: 1 ms, fetching: 3 ms)`가 쓰인다. Last Page는 `1,001-1,200 ▾`와 200행을 보이고, Previous Page와 First Page도 서버에서 읽는다. 받은 행 안의 100행 쪽은 서버를 다시 부르지 않는다.
+
+## 설치본 결과
+
+설치본 0.190.0(확장 0.305.49)을 새 QA 상태(`s33-db`)에서 MySQL 8.4 QA 콘솔로 열었다. 처음 쓴 `x<1200` 재귀 쿼리는 MySQL 기본 재귀 깊이 1,000을 넘어 `ER_CTE_MAX_RECURSION_DEPTH`로 실패했다. 그래서 600행 CTE를 두 번 이어 붙여 1,200행을 만드는 쿼리로 바꿔 실행했다. 페이지 막대 단추는 실제 CDP 마우스로 눌렀다.
+
+| 누른 것 | 막대 | 표 |
+| --- | --- | --- |
+| 실행 직후 | First Page(비활성), Previous Page(비활성), `1-500 ▾`, `of 501+`, Next Page, Last Page, More | 500행, 첫 행 1 |
+| Next Page | First Page, Previous Page, `501-1,000 ▾`, `of 1,001+`, Next Page, Last Page | 500행, 첫 행 501 |
+| Last Page | `1,001-1,200 ▾`, `of 1,200`, Next Page(비활성), Last Page(비활성) | 200행, 첫 행 1001 |
+| First Page | `1-500 ▾`, `of 501+`, First Page(비활성), Previous Page(비활성) | 500행, 첫 행 1 |
+
+```
+[2026-12-11 15:29:29:986] rocketbrain_fixture> WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<600) SELECT a.x + b.k * …
+[2026-12-11 15:29:29:995] 500 rows retrieved starting from 501 in 1 ms (execution: 1 ms, fetching: 0 ms)
+[2026-12-11 15:29:40:738] rocketbrain_fixture> WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<600) SELECT a.x + b.k * …
+[2026-12-11 15:29:40:747] 200 rows retrieved starting from 1001 in 1 ms (execution: 1 ms, fetching: 0 ms)
+[2026-12-11 15:29:48:407] rocketbrain_fixture> WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<600) SELECT a.x + b.k * …
+[2026-12-11 15:29:48:416] 500 rows retrieved starting from 1 in 1 ms (execution: 1 ms, fetching: 0 ms)
+```
+
+쪽을 읽을 때마다 Output에 문장 줄과 시작 행이 쓰였다. 다시 연결하라는 확인 창은 뜨지 않았다. First Page로 돌아오면 Count Rows를 누르기 전이라 `of 501+`로 돌아간다.
