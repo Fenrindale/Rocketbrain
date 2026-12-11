@@ -48,6 +48,24 @@ IntelliJ IDEA 모드는 Structure를 오른쪽 보조 막대에 혼자 열었다
 - 위 도구 창(Project, Files)이 닫혀 있을 때 Structure는 그 도구 창과 함께 열린다. 원본은 Structure 혼자 그 쪽을 다 쓴다.
 - 나뉜 동안 Project와 Files 단추 줄이 머리글 아래 줄에 있다.
 - DataGrip 모드 Structure 메뉴는 원본을 기록하지 않아 Rocketbrain 기본 메뉴다.
-- Structure 칸 머리글 제목은 Code OSS 보기 이름을 쓴다. 설치본에서 `Structure`로 보이는지 확인한다.
+- Structure 칸 머리글 제목이 Code OSS 보기 이름 `Outline`으로 보인다. 원본은 `Structure`다(설치본에서 확인).
 - 명령 팔레트에서 Code OSS의 Outline 보기 열기 명령(`outline.focus`)을 고르면 Structure가 나뉘지 않고 Explorer 묶음에 열린다.
 - 원본에서 Structure가 활성일 때 Alt+7은 Structure를 숨긴다. Rocketbrain Alt+7은 늘 연다.
+
+## 설치본 결과
+
+빌드 48871900146(커밋 23373241)의 설치본을 1400×850 새 상태로 띄우고 `md-probe.md`를 연 뒤 Alt+7을 눌렀다. setup SHA-256은 `704b42c4ccc2fcb93b7ae52a89e7e1c571614f130628090f6f2ece82e71db51c`이다.
+
+| 확인 | IntelliJ IDEA 모드 | DataGrip 모드 |
+| --- | --- | --- |
+| Alt+7 | 왼쪽이 Project 49,75 437×368과 Structure 49,443 437×369로 나뉜다. 위 머리글은 `Project` | 오른쪽이 Files 1055,75 339×368과 Structure 1055,443 339×369로 나뉜다. 위 머리글은 `Files` |
+| Structure 칸 머리글 | 제목 `Outline`, Collapse All, More Actions..., `Options for Structure`(430,448), Hide(454,447) | 같은 단추. Options 1338,448, Hide 1362,447 |
+| Options | 원본 Structure 행(Expand All ... Remove from Sidebar) | `Move to`, `Hide`(Rocketbrain 기본) |
+| 제목 누르기 | 칸이 접히지 않는다(368/369 그대로) | 같다 |
+| 머리글 우클릭 | Options 행 뒤에 `Hide` | `Move to`, `Hide` |
+| Hide | Structure만 닫히고 Project가 437×737 | Structure만 닫히고 Files가 339×737 |
+| 위 머리글 단추 | 해당 없음 | `Options for Files`, `Hide Files`만 보인다 |
+
+DataGrip 모드는 `database-mode` 뒤 첫 실행 화면이 다시 떠서 한 번 더 닫았다. 화면은 `s55-java/shots/structure-split-0212.png`, `structure-split-dg-0212.png`에 남겼다.
+
+설치본에서 찾은 차이: 칸 제목이 `Outline`이다. 위 도구 창을 숨기면 Structure도 함께 사라지는 차이(원본은 Structure가 그 쪽을 다 쓴다)는 0.213.0에서 고친다.

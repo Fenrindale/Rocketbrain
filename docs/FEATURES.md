@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-12 **Desktop 0.212.0 Structure 아래 칸 개발 릴리즈.** Structure가 원본처럼 다른 도구 창 아래 절반에 열린다. IntelliJ IDEA 모드는 Project 아래, DataGrip 모드는 오른쪽 Files 아래다. Structure 칸 머리글에 제목, 단추, Options, Hide가 있고, 두 번째 누르기와 Hide와 Shift+Esc는 Structure만 닫는다. 모드를 바꿔도 Project 아래에 연 Structure가 그대로 남는다. 자세한 내용은 [desktop-02120-structure-split.md](desktop-02120-structure-split.md).
+2026-12-12 **Desktop 0.212.0 Structure 아래 칸 개발 릴리즈.** Structure가 원본처럼 다른 도구 창 아래 절반에 열린다. IntelliJ IDEA 모드는 Project 아래, DataGrip 모드는 오른쪽 Files 아래다. Structure 칸 머리글에 제목, 단추, Options, Hide가 있고, 두 번째 누르기와 Hide와 Shift+Esc는 Structure만 닫는다. 모드를 바꿔도 Project 아래에 연 Structure가 그대로 남는다. 설치본에서 두 모드의 Alt+7 나눔, 칸 머리글 단추, Hide를 확인했다. 칸 제목은 아직 `Outline`이다. 자세한 내용은 [desktop-02120-structure-split.md](desktop-02120-structure-split.md).
 
 2026-12-12 **Desktop 0.211.0 Switcher 오른쪽 분할 단추 개발 릴리즈.** Switcher에서 고른 파일 행 오른쪽 끝에 원본처럼 `Open in Right Split` 단추가 생겼다. 누르면 그 파일을 오른쪽 분할에 열고 Switcher를 닫는다. 왼쪽 도구 창이 여러 칸으로 나뉠 때 머리글에 보이던 Code OSS의 `Views and More Actions...` 단추는 숨겼다. 설치본에서 고른 행에만 보이는 단추, 누르면 오른쪽 묶음에 열리는 것, 숨겨진 Code OSS 단추를 확인했다. 자세한 내용은 [desktop-02110-switcher-split.md](desktop-02110-switcher-split.md).
 
