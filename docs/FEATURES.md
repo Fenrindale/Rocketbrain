@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-12 **Desktop 0.214.0 Structure View Options 개발 릴리즈.** Structure 칸 머리글이 원본처럼 View Options, Options, Hide 단추를 가진다. View Options는 Java 파일이면 IntelliJ IDEA 목록, SQL 파일이면 DataGrip 목록을 열고, Alphabetically, By Kind, Fields는 Code OSS Outline 정렬과 설정을 바꾼다. DataGrip 모드 Structure 메뉴도 원본 행이고, 혼자 남은 Structure의 위 제목도 `Structure`다. 자세한 내용은 [desktop-02140-structure-view-options.md](desktop-02140-structure-view-options.md).
+2026-12-12 **Desktop 0.214.0 Structure View Options 개발 릴리즈.** Structure 칸 머리글이 원본처럼 View Options, Options, Hide 단추를 가진다. View Options는 Java 파일이면 IntelliJ IDEA 목록, SQL 파일이면 DataGrip 목록을 열고, Alphabetically, By Kind, Fields는 Code OSS Outline 정렬과 설정을 바꾼다. DataGrip 모드 Structure 메뉴도 원본 행이고, 혼자 남은 Structure의 위 제목도 `Structure`다. 설치본에서 두 모드의 머리글 단추, Java와 SQL 목록, SQL 개요의 이름순 정렬과 되돌리기, DataGrip 메뉴, 혼자 남은 제목을 확인했다. 자세한 내용은 [desktop-02140-structure-view-options.md](desktop-02140-structure-view-options.md).
 
 2026-12-12 **Desktop 0.213.0 위 도구 창을 숨겨도 아래 칸 유지 개발 릴리즈.** 나뉜 두 도구 창이 원본처럼 따로 열리고 닫힌다. Project, Database Explorer, Files를 숨기면 아래 Bookmarks나 Structure가 그 쪽을 혼자 다 쓰고, 위 도구 창을 다시 열면 다시 반씩 나뉜다. IntelliJ IDEA 모드에서 Bookmarks와 Structure는 같은 왼쪽 아래 자리라서 하나만 열린다. Structure 칸 제목은 `Structure`로 보인다. 설치본에서 두 모드의 숨기기와 다시 나누기, Alt+2와 Alt+1을 확인했다. 혼자 남은 Structure의 위 제목은 아직 `Outline`이다. 자세한 내용은 [desktop-02130-split-top-hide.md](desktop-02130-split-top-hide.md).
 

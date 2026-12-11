@@ -56,3 +56,30 @@ Code OSS와 같은 일을 하는 행이 없는 줄(By Visibility, Anonymous Clas
 - Code OSS Outline의 Follow Cursor, Filter on Type은 머리글에서 바꿀 수 없다.
 - 혼자 열린 Structure(위 도구 창을 숨긴 경우)의 머리글은 아직 Code OSS 단추를 쓴다.
 - View Options 단추 아이콘은 원본과 다르다.
+
+## 설치본 결과
+
+빌드 48885142211(커밋 53e55fa4)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `ccd5aef93034d8f2c50a0f179b1edfa5ac8889587d417a4cc35feed4805f62c8`이다. 단추와 목록 행은 마우스로 눌렀다.
+
+IntelliJ IDEA 모드, Alt+7로 Project 아래에 연 Structure:
+
+| 확인 | 결과 |
+| --- | --- |
+| 칸 머리글 단추 | View Options 406,448, Options for Structure 430,447, Hide 454,447(각 22×20). Code OSS 단추는 보이지 않는다 |
+| `App.java`에서 View Options | 406,82 180×388 목록(아래 자리가 모자라 단추 위로 열린다). [Sort] Alphabetically, By Kind, By Visibility(누를 수 없음), [Show] Anonymous Classes(없음), ✓Fields, Inherited(없음), Lambdas(없음), ✓Non-public(없음), [Group] Members by Defining Type(없음), Properties(없음) |
+| Alphabetically 누르기 | 다시 열면 ✓Alphabetically. 이 파일은 Code OSS 개요에 줄이 없어 순서 변화는 SQL 파일로 봤다 |
+| `observe.sql`에서 View Options | 406,470 180×263 목록. [Sort] Alphabetically, [Show] ✓DDL statements, ✓DML statements, ✓Other, ✓Select statements(모두 누를 수 없음), [Group] Group by type(없음) |
+| `sort-probe.sql`(zeta, mid, alpha 표)에서 Alphabetically | 개요가 zeta, mid, alpha에서 alpha, mid, zeta로 바뀐다. 다시 누르면 zeta, mid, alpha로 돌아온다 |
+| Project 단추로 Project 숨기기 | 혼자 남은 Structure 49,75 437×737, 위 제목 `Structure`. 다시 누르면 368/369로 나뉜다 |
+
+DataGrip 모드(`database-mode` 뒤 첫 실행 화면을 한 번 더 닫았다), Alt+7로 Files 아래에 연 Structure:
+
+| 확인 | 결과 |
+| --- | --- |
+| 칸 머리글 단추 | View Options 1314,448, Options for Structure 1338,447, Hide 1362,447 |
+| Options | Expand All, Collapse All, -, Navigate with Single Click, Always Select Opened Element, -, Speed Search, -, View Mode, Move to, Resize, -, Remove from Sidebar |
+| 머리글 우클릭 | 같은 행 뒤에 -, Hide |
+| `observe.sql`에서 View Options | 1160,470 180×263, 행은 IntelliJ IDEA 모드의 SQL 목록과 같다 |
+| Files 단추로 Files 숨기기 | 혼자 남은 Structure 1055,75 339×737, 위 제목 `Structure`. 다시 누르면 368/369로 나뉜다 |
+
+화면은 `s57-java/shots/view-options-java-0214.png`, `view-options-sql-0214.png`, `structure-dg-0214.png`에 남겼다.
