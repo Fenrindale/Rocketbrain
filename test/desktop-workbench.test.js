@@ -6387,14 +6387,7 @@ test('Quick Switch waits for a mode layout and keeps both picker stages open thr
 });
 
 test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles independently of side bars', async () => {
-  let pinFromMore = false;
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    onPick(items, options) {
-      if (pinFromMore && options.placeHolder === 'More tool windows') {
-        options.onDidTriggerItemButton({ item: items.find(item => item.label === 'Database Output') });
-      }
-    },
-  });
+  const workbench = createWorkbench('datagrip', false, 1, []);
   const { button, commands, events, header, profileStorage, root } = workbench;
   await flush();
   const topBar = header.children.find(group => group.className === 'rb-database-top-tools');
@@ -6417,10 +6410,13 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   assert.equal(topButton('Database Output'), undefined);
   assert.ok(JSON.parse(profileStorage.get('rocketbrain.workbench.databasePinnedTools'))
     .every(id => id !== 'workbench.view.extension.rocketbrain-query-panel'));
-  pinFromMore = true;
   button('More Database Tool Windows').listeners.get('click')();
   await flush();
+  const more = root.children.find(child => child.className.includes('rb-more-tool-windows-menu'));
+  const pin = more.children.find(row => row.attributes.get('aria-label') === 'Database Output').children.at(-1);
+  pin.listeners.get('click')({ preventDefault() {}, stopPropagation() {} });
   assert.ok(topButton('Database Output'));
+  assert.ok(root.children.includes(more));
 	const sideBarEvents = events.filter(event => event[0] === 'hidden' && event[2] === 'workbench.parts.activitybar').length;
   await commands.executeCommand('rocketbrain.desktop.toggleSingleToolWindowBar');
   assert.equal(topBar.hidden, true);

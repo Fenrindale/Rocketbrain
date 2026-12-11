@@ -34,7 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
@@ -12444,21 +12444,110 @@ class RocketbrainWorkbench {
 		names.focus();
 	}
 
-	private async openDatabaseTopMore(): Promise<void> {
+	// DataGrip's More Tool Windows button drops a list of its tool windows below itself: icon, name and shortcut, with a pin
+	// on the rows in the tool window bar and on the selected row. The pin keeps the list open; a row opens its tool window.
+	private openDatabaseTopMore(): void {
 		if (this.currentMode() !== 'database') return;
-		const ids = [databaseContainer, resultsContainer, filesContainer];
-		const items = this.databaseToolActions.map((action, index) => {
-			const id = ids[index];
-			const pinned = this.pinnedDatabaseTools.has(id);
-			return { label: action.label, id, action,
-				buttons: [{ iconClass: `codicon codicon-${pinned ? 'pinned' : 'pin'}`,
-					tooltip: `${pinned ? 'Unpin' : 'Pin'} ${action.label}`, alwaysVisible: true }] };
+		this.closeToolWindowMenu?.();
+		const opener = this.databaseTopTools.lastElementChild as HTMLElement | null;
+		if (!opener) return;
+		const document = opener.ownerDocument;
+		const viewport = document.defaultView!;
+		const pinnable = [databaseContainer, resultsContainer, filesContainer];
+		const tools = [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+		const icons: Record<string, string> = { Commit: 'git-commit', 'Agent Sessions': 'comment-discussion', Find: 'search',
+			Debug: 'debug-alt', Problems: 'warning', Structure: 'list-tree', 'Version Control': 'git-branch', Bookmarks: 'bookmark',
+			Coverage: 'shield', 'Database Changes': 'database', Hierarchy: 'type-hierarchy', Learn: 'mortar-board', Run: 'play',
+			Terminal: 'terminal' };
+		// The list is View > Tool Windows without the two rows DataGrip leaves out of it.
+		const spec = datagripMainMenuSpec.find(menu => menu.title === 'View')?.items
+			.find(row => row !== '-' && row.t === 'Tool Windows');
+		const rows = (spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
+			row.t === 'Backup and Sync History' || row.t === 'Big Data Tools' ? [] : [row]).map(row => {
+			const action = tools.find(tool => tool.label === row.t);
+			const index = this.databaseToolActions.indexOf(action!);
+			const command = row.c && desktopCommandAvailable(row.c) && CommandsRegistry.getCommand(row.c) ? row.c : undefined;
+			const run = action?.open ? action.open : command ? () => this.commands.executeCommand(command) : undefined;
+			return { label: row.t, shortcut: row.k, icon: action?.icon ?? icons[row.t] ?? 'window', id: index >= 0 ? pinnable[index] : undefined, run };
 		});
-		const selected = await this.quickInput.pick(items, {
-			placeHolder: 'More tool windows',
-			onDidTriggerItemButton: ({ item }) => this.setDatabaseToolPinned(item.id, !this.pinnedDatabaseTools.has(item.id)),
-		});
-		if (selected && !this.disposed && this.currentMode() === 'database') await selected.action.open?.();
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-more-tool-windows-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'More Tool Windows');
+		const buttons: HTMLButtonElement[] = [];
+		let selected = -1;
+		const select = (index: number) => {
+			selected = index;
+			buttons.forEach((button, at) => button.classList.toggle('rb-selected', at === index));
+			buttons[index]?.focus();
+		};
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('focusin', focusOutside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const focusOutside = (event: FocusEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const step = (delta: number) => {
+			for (let at = selected + delta; at >= 0 && at < buttons.length; at += delta) {
+				if (!buttons[at].disabled) { select(at); return; }
+			}
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (!menu.contains(document.activeElement)) return;
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); event.stopPropagation(); step(event.key === 'ArrowDown' ? 1 : -1);
+			} else if (event.key === 'Enter') {
+				event.preventDefault(); event.stopPropagation(); buttons[selected]?.click();
+			} else if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation(); close(); opener.focus();
+			} else if (event.key === 'Tab') close();
+		};
+		for (const [index, row] of rows.entries()) {
+			const button = this.contextItem('');
+			button.classList.add('rb-more-tool-window-row');
+			button.setAttribute('aria-label', row.label);
+			button.disabled = !row.run;
+			const icon = this.element('span', `rb-more-tool-window-icon codicon codicon-${row.icon}`);
+			const label = this.element('span', 'rb-more-tool-window-label');
+			label.textContent = row.label;
+			const shortcut = this.element('span', 'rb-more-tool-window-shortcut');
+			shortcut.textContent = row.shortcut ?? '';
+			const pin = this.element('span', 'rb-more-tool-window-pin codicon codicon-pinned');
+			const id = row.id;
+			const showPin = () => {
+				const pinned = !!id && this.pinnedDatabaseTools.has(id);
+				pin.classList.toggle('rb-pinned', pinned);
+				pin.classList.toggle('rb-unpinnable', !id);
+				pin.title = id ? `${pinned ? 'Unpin' : 'Pin'} ${row.label}` : '';
+			};
+			showPin();
+			if (id) pin.addEventListener('click', event => {
+				event.preventDefault(); event.stopPropagation();
+				this.setDatabaseToolPinned(id, !this.pinnedDatabaseTools.has(id));
+				showPin();
+				select(index);
+			});
+			button.append(icon, label, shortcut, pin);
+			button.addEventListener('mouseenter', () => { if (!button.disabled) select(index); });
+			button.addEventListener('click', () => {
+				if (!row.run) return;
+				close();
+				void Promise.resolve(row.run()).catch(error => this.notifications.error(error));
+			});
+			buttons.push(button);
+			menu.append(button);
+		}
+		const rect = opener.getBoundingClientRect();
+		menu.style.left = `${Math.max(8, Math.min(rect.left + 2, viewport.innerWidth - 238))}px`;
+		menu.style.top = `${rect.bottom}px`;
+		this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('focusin', focusOutside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeToolWindowMenu = close;
+		step(1);
 	}
 
 	private async openMoreJavaActions(): Promise<void> {

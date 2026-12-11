@@ -1421,6 +1421,49 @@
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-view-options-menu {
 	width: 190px;
 }
+/* DataGrip's More Tool Windows list: icon, name, shortcut and a pin column. Rows in the tool window bar keep their pin;
+   the selected row shows one too. */
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-more-tool-windows-menu {
+	width: 230px;
+	max-height: calc(100vh - 48px);
+	overflow-y: auto;
+}
+.monaco-workbench.rb-workbench .rb-tool-window-context-item.rb-more-tool-window-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+	padding: 2px 4px 2px 8px;
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-row.rb-selected {
+	background: var(--vscode-menu-selectionBackground);
+	color: var(--vscode-menu-selectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-shortcut {
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-pin {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	color: var(--vscode-textLink-foreground);
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-pin.rb-pinned {
+	background: rgba(128, 128, 128, .22);
+}
+.monaco-workbench.rb-workbench .rb-more-tool-window-row:not(.rb-selected) .rb-more-tool-window-pin:not(.rb-pinned),
+.monaco-workbench.rb-workbench .rb-more-tool-window-pin.rb-unpinnable {
+	visibility: hidden;
+}
 .monaco-workbench.rb-workbench .rb-database-view-options-menu .rb-tool-window-context-submenu {
 	width: 230px;
 	max-height: min(70vh, 400px);
