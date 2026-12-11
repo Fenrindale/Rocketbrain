@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.201.0 더블클릭으로 열기 개발 릴리즈.** Project 트리나 Files 트리에서 파일을 한 번 누르면 원본 IntelliJ IDEA와 DataGrip처럼 선택만 하고, 더블클릭하면 연다. 전에는 한 번 누르면 미리보기 탭으로 열렸다. 명령이 달린 다른 트리 행도 더블클릭으로 실행한다. 자세한 내용은 [desktop-02010-open-on-double-click.md](desktop-02010-open-on-double-click.md).
+2026-12-11 **Desktop 0.201.0 더블클릭으로 열기 개발 릴리즈.** Project 트리나 Files 트리에서 파일을 한 번 누르면 원본 IntelliJ IDEA와 DataGrip처럼 선택만 하고, 더블클릭하면 연다. 전에는 한 번 누르면 미리보기 탭으로 열렸다. 명령이 달린 다른 트리 행도 더블클릭으로 실행한다. 설치본에서 Files의 `observe.sql`과 Database Explorer의 표 `departments`가 한 번 누르면 선택만 되고 더블클릭하면 한 번 열리는 것을 확인했다. 자세한 내용은 [desktop-02010-open-on-double-click.md](desktop-02010-open-on-double-click.md).
 
 2026-12-11 **Desktop 0.200.0 트리 더블클릭 펼치기 개발 릴리즈.** 트리 행을 한 번 누르면 원본 IntelliJ IDEA와 DataGrip처럼 선택만 하고, 더블클릭하면 펼치거나 접는다. 전에는 Code OSS 기본값대로 한 번 누르면 펼쳐졌다. Database Explorer의 표와 뷰는 더블클릭하면 데이터를 열고 행은 펼치지 않는다. 파일이나 명령이 달린 행을 한 번 누르면 여는 동작은 아직 남아 있다. 설치본에서 데이터 소스와 스키마, 표 폴더, Files의 폴더가 더블클릭으로만 펼쳐지고, 표 `departments`를 더블클릭하면 데이터가 열리고 행은 접힌 채인 것을 확인했다. 자세한 내용은 [desktop-02000-tree-double-click.md](desktop-02000-tree-double-click.md).
 

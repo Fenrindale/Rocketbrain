@@ -32,3 +32,18 @@ Code OSS 기본값(`workbench.list.openMode`가 `singleClick`)대로 행을 한 
 ## 시험
 
 - `test/desktop-workbench.test.js`, `test/desktop-workbench-database-explorer-clicks.test.js`: 워크벤치가 등록하는 기본 설정에 `workbench.list.openMode: doubleClick`이 있다.
+
+## 설치본 결과
+
+빌드 48789562828(커밋 653cc174)의 설치본을 새 상태로 띄워 DataGrip 모드로 바꿨다. setup SHA-256은 `0cd5578049d8a58f1eba6d2c1486b597b539f26eb5e46ce98d6babedddfed435`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Files의 `observe.sql`을 한 번 누르기 | 선택만 되고 탭이 생기지 않는다 |
+| `observe.sql` 더블클릭 | `observe.sql`이 일반 탭으로 열린다. 미리보기 탭이 아니다 |
+| MySQL 데이터 소스를 추가하고 표 `departments`를 한 번 누르기 | 선택만 되고 탭이 생기지 않는다 |
+| `departments` 더블클릭 | `departments` 탭이 하나 열리고 행은 접힌 채다 |
+
+## 다음에 볼 것
+
+원본 IntelliJ IDEA Settings의 Editor › General › Editor Tabs에 `Enable preview tab`이 있고, 설명은 Project 도구 창에서 한 번 눌러 고른 파일을 미리보기 탭에 보여 준다고 한다. 격리한 원본 설정에는 이 값이 저장되어 있지 않고, 원본에서 파일을 한 번 눌러도 탭이 열리지 않았다(`orig-idea/settings-editor-tabs-0201.png`). Rocketbrain은 Code OSS 기본값대로 미리보기 탭이 켜져 있다.
