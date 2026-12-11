@@ -82,13 +82,16 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   let lineComment = false, blockComment = false, depth = 0, nestedQuery = false;
   // Parentheses that hold a query: the caret is "inside a nested query" only between one of them and its closing parenthesis.
   let parens = [], nestedRanges = [];
+  // Top-level UNION, INTERSECT and EXCEPT, and the ORDER BY or LIMIT that follows the last branch.
+  let operators = [], tail = [];
   const finish = end => {
     if (firstCode >= 0) {
       if (statements.length >= MAX_STATEMENTS) throw fail('Select at most 100 SQL statements.');
       statements.push({ start, end, firstCode, lastCode,
-        sql: text.slice(start, end).trim(), nestedQuery, nestedRanges });
+        sql: text.slice(start, end).trim(), nestedQuery, nestedRanges, operators, tail });
     }
     start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false; parens = []; nestedRanges = [];
+    operators = []; tail = [];
   };
   const mark = (at, width = 1) => {
     if (firstCode < 0) firstCode = at;
@@ -103,6 +106,8 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     if (parens.length && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) {
       parens[parens.length - 1].operators.push({ start: codeStart, end: codeStart + code.length });
     }
+    if (depth === 0 && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) { operators.push({ start: codeStart, end: codeStart + code.length }); tail = []; }
+    if (depth === 0 && operators.length && /^(?:ORDER|LIMIT)$/i.test(code)) tail.push(codeStart);
     code = '';
   };
   for (let i = 0; i < text.length; i++) {
@@ -148,8 +153,19 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   return statements;
 }
 
-// The queries DataGrip's Statements popup lists for a caret inside a subquery: the branch and the subquery
-// around the caret, from the innermost outwards, then the whole statement.
+// The branch of a UNION, INTERSECT or EXCEPT that holds the caret; the ORDER BY or LIMIT after the last branch belongs to none.
+function branchAt(text, operators, from, to, caret) {
+  for (const operator of [...operators, { start: to, end: to }]) {
+    if (caret >= from && caret <= operator.start) return { start: from, end: operator.start };
+    from = operator.end;
+    const rest = /^\s+(?:ALL|DISTINCT)\b/i.exec(text.slice(from, to));
+    if (rest) from += rest[0].length;
+  }
+  return null;
+}
+
+// The queries DataGrip's Statements popup lists: the branch and the subquery around the caret, from the innermost
+// outwards, then the top-level branch, then the whole statement.
 function statementCandidates(text, statement, caret) {
   const candidates = [];
   const add = (from, to) => {
@@ -162,18 +178,28 @@ function statementCandidates(text, statement, caret) {
   for (const range of ranges) {
     const inner = { start: range.start + 1, end: range.end - 1 };
     if (range.operators.length) {
-      let from = inner.start;
-      for (const operator of [...range.operators, { start: inner.end, end: inner.end }]) {
-        if (caret >= from && caret <= operator.start) { add(from, operator.start); break; }
-        from = operator.end;
-        const rest = /^\s+(?:ALL|DISTINCT)\b/i.exec(text.slice(from, inner.end));
-        if (rest) from += rest[0].length;
-      }
+      const branch = branchAt(text, range.operators, inner.start, inner.end, caret);
+      if (branch) add(branch.start, branch.end);
     }
     add(inner.start, inner.end);
   }
+  const branch = topBranch(text, statement, caret);
+  if (branch) add(branch.start, branch.end);
   candidates.push({ sql: statement.sql, start: statement.firstCode, end: statement.lastCode });
   return candidates;
+}
+
+// The end of a statement's code without its semicolon.
+function codeEnd(text, statement) {
+  let end = statement.lastCode;
+  if (text[end - 1] === ';') end--;
+  while (end > statement.firstCode && /\s/.test(text[end - 1])) end--;
+  return end;
+}
+function topBranch(text, statement, caret) {
+  if (!statement.operators?.length) return null;
+  const end = statement.tail?.length ? statement.tail[0] : codeEnd(text, statement);
+  return branchAt(text, statement.operators, statement.firstCode, end, caret);
 }
 
 function resolveQueryExecution(input, settingsInput = DEFAULTS) {
@@ -207,11 +233,14 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   if (!SUPPORTED.executeCaretInside.includes(settings.executeCaretInside)) {
     throw fail('This inside-statement execution policy is not implemented yet. Choose an enabled policy.');
   }
-  // Like DataGrip, ask only when the caret is inside a subquery; elsewhere the whole statement runs.
-  const insideSubquery = current.nestedRanges.some(range => caret > range.start && caret < range.end);
-  if (insideSubquery && settings.executeCaretInside === 'Ask what to execute') {
-    return { kind: 'reviewRequired', reason: 'nested-query-scope',
-      statement: current.sql, range: { start: current.start, end: current.end }, candidates: statementCandidates(text, current, caret) };
+  // Like DataGrip, ask when the caret is inside a subquery or a UNION, INTERSECT or EXCEPT branch; elsewhere the whole
+  // statement runs. A caret at the end of the statement counts from its start, so a UNION offers its first branch.
+  const at = caret >= codeEnd(text, current) ? current.firstCode : caret;
+  const insideSubquery = current.nestedRanges.some(range => at > range.start && at < range.end);
+  const insideBranch = Boolean(topBranch(text, current, at));
+  if ((insideSubquery || insideBranch) && settings.executeCaretInside === 'Ask what to execute') {
+    return { kind: 'reviewRequired', reason: insideSubquery ? 'nested-query-scope' : 'set-operation-branch',
+      statement: current.sql, range: { start: current.start, end: current.end }, candidates: statementCandidates(text, current, at) };
   }
   return { kind: 'execute', scope: 'statement', statements: [current.sql],
     ranges: [{ start: current.start, end: current.end }] };

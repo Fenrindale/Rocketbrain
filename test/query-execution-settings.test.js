@@ -78,6 +78,29 @@ test('caret outside a statement does nothing and nesting requires review', () =>
   assert.equal(resolveQueryExecution({ text: 'SELECT COUNT(*) FROM t', caretOffset: 13 }).kind, 'execute', 'a function call is not a subquery');
 });
 
+test('a top-level UNION asks for its branch like DataGrip, and a caret at the end counts from the start', () => {
+  const union = 'SELECT n FROM big WHERE n <= 300 UNION ALL SELECT n FROM big WHERE n > 600 ORDER BY n';
+  const ask = caretOffset => {
+    const decision = resolveQueryExecution({ text: union, caretOffset });
+    return [decision.kind, decision.reason, ...(decision.candidates || []).map(item => item.sql)];
+  };
+  // Observed in DataGrip 2026.3: each branch with the whole statement selected last; ORDER BY after the last branch runs at once.
+  assert.deepEqual(ask(union.indexOf('300')), ['reviewRequired', 'set-operation-branch', 'SELECT n FROM big WHERE n <= 300', union]);
+  assert.deepEqual(ask(union.indexOf('600')), ['reviewRequired', 'set-operation-branch', 'SELECT n FROM big WHERE n > 600', union]);
+  assert.deepEqual(ask(union.length), ['reviewRequired', 'set-operation-branch', 'SELECT n FROM big WHERE n <= 300', union]);
+  assert.deepEqual(ask(union.indexOf('ORDER') + 3), ['execute', undefined]);
+  const bare = 'SELECT 1 AS v INTERSECT SELECT 1;';
+  assert.deepEqual(resolveQueryExecution({ text: bare, caretOffset: bare.length - 1 }).candidates.map(item => item.sql), ['SELECT 1 AS v', bare]);
+  const candidate = resolveQueryExecution({ text: union, caretOffset: union.indexOf('600') }).candidates[0];
+  assert.equal(union.slice(candidate.start, candidate.end), candidate.sql);
+  // A subquery inside a branch lists the subquery, then the branch, then the statement.
+  const nested = 'SELECT n FROM big UNION SELECT m FROM (SELECT n AS m FROM big) d';
+  assert.deepEqual(resolveQueryExecution({ text: nested, caretOffset: nested.indexOf('n AS m') }).candidates.map(item => item.sql),
+    ['SELECT n AS m FROM big', 'SELECT m FROM (SELECT n AS m FROM big) d', nested]);
+  // Without a set operation, a caret at the end still runs the statement at once.
+  const cte = 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1200) SELECT x FROM c';
+  assert.equal(resolveQueryExecution({ text: cte, caretOffset: cte.length }).kind, 'execute');
+});
 test('unimplemented policies stop execution rather than silently falling back', () => {
   const text = 'SELECT 1;';
   assert.throws(() => resolveQueryExecution({ text, caretOffset: 2 },
