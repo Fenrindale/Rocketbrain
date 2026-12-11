@@ -35,3 +35,17 @@ DataGrip 2026.3의 SQLite 콘솔에 `SELECT n FROM big WHERE n <= 300 UNION ALL 
 ## 시험
 
 - `test/query-execution-settings.test.js`: 원본 기록의 네 캐럿 위치가 같은 후보와 결정을 낸다. 세미콜론이 붙은 INTERSECT 문장도 끝에서 첫 가지를 고른다. 후보 범위가 편집기 원문과 맞고, 가지 안의 하위 쿼리는 하위 쿼리, 가지, 문장 전체 순서다. 가지 없는 WITH 문장은 끝에서 바로 실행한다.
+
+## 설치본 결과
+
+설치본 0.192.0(확장 0.305.51)을 새 QA 상태(`s35-db`)에서 MySQL 8.4 QA 콘솔로 열었다. `SELECT 1 AS n FROM dual WHERE 1 = 1 UNION ALL SELECT 2 FROM dual WHERE 2 > 1 ORDER BY n`을 입력하고 캐럿을 옮겨 가며 실제 CDP 키로 Ctrl+Enter를 눌렀다.
+
+| 캐럿 | 설치본 |
+| --- | --- |
+| 첫 가지 안(`1 = 1` 앞) | `Statements` 팝업: `SELECT 1 AS n FROM dual WHERE 1 = 1`, 문장 전체(골라짐) |
+| 둘째 가지 안(`2 > 1` 앞) | `SELECT 2 FROM dual WHERE 2 > 1`, 문장 전체(골라짐) |
+| 문장 끝 | `SELECT 1 AS n FROM dual WHERE 1 = 1`, 문장 전체(골라짐) |
+| ORDER BY 안(`BY n` 앞) | 팝업 없이 문장 전체를 실행했다. Output에 `2 rows retrieved starting from 1` |
+| 둘째 가지에서 ArrowUp, Enter | 그 가지만 실행했다. Output에 `SELECT 2 FROM dual WHERE 2 > 1`, `1 row retrieved starting from 1` |
+
+네 캐럿 위치 모두 원본 기록과 같은 후보와 결정을 냈다.

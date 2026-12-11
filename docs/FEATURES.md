@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-11 **Desktop 0.192.0 UNION 가지 Statements 개발 릴리즈.** 최상위 UNION, INTERSECT, EXCEPT가 있는 문장에서 Ctrl+Enter를 누르면 원본 DataGrip처럼 캐럿이 든 가지와 문장 전체를 Statements 팝업에 보인다. 캐럿이 문장 끝에 있으면 문장 시작 위치로 보아 첫 가지를 보이고, 마지막 가지 뒤의 ORDER BY나 LIMIT 안에 있으면 묻지 않고 문장 전체를 실행한다. 가지 안의 하위 쿼리는 하위 쿼리, 가지, 문장 전체 순서로 보인다. 가지가 없는 문장은 끝에서 전처럼 바로 실행한다. 자세한 내용은 [desktop-01920-union-statements.md](desktop-01920-union-statements.md).
+2026-12-11 **Desktop 0.192.0 UNION 가지 Statements 개발 릴리즈.** 최상위 UNION, INTERSECT, EXCEPT가 있는 문장에서 Ctrl+Enter를 누르면 원본 DataGrip처럼 캐럿이 든 가지와 문장 전체를 Statements 팝업에 보인다. 캐럿이 문장 끝에 있으면 문장 시작 위치로 보아 첫 가지를 보이고, 마지막 가지 뒤의 ORDER BY나 LIMIT 안에 있으면 묻지 않고 문장 전체를 실행한다. 가지 안의 하위 쿼리는 하위 쿼리, 가지, 문장 전체 순서로 보인다. 가지가 없는 문장은 끝에서 전처럼 바로 실행한다. 설치본의 MySQL 콘솔에서 첫 가지, 둘째 가지, 문장 끝, ORDER BY 안의 캐럿이 원본 기록과 같은 팝업과 실행을 보였고, 팝업에서 고른 가지만 실행되는 것을 확인했다. 자세한 내용은 [desktop-01920-union-statements.md](desktop-01920-union-statements.md).
 
 2026-12-11 **Desktop 0.191.0 서버 Count Rows 개발 릴리즈.** MySQL·MariaDB 콘솔 결과의 Count Rows(`of 501+`)를 누르면 원본 DataGrip처럼 COUNT 문장을 같은 콘솔에서 실행하고 `of 1,200`을 보인다. Output에는 COUNT 문장과 `completed in N ms`가 쓰인다. 단순한 SELECT는 선택 목록을 `COUNT(*)`로 바꾸고 ORDER BY를 빼며, GROUP BY·DISTINCT·UNION 쿼리는 `SELECT COUNT(*) FROM (…) t`로 감싼다. 센 수는 다른 쪽으로 가도 유지되고 Last Page가 마지막 쪽을 안다. LIMIT 쿼리는 원본과 달리 결과에 나온 행 수를 센다. 설치본에서 1,200행 WITH 쿼리의 Count Rows가 `WITH … SELECT COUNT(*) FROM …`를 실행하고 `completed in 13 ms`, `of 1,200`을 보인 뒤 Next Page와 Last Page에서도 유지되는 것을 확인했다. 자세한 내용은 [desktop-01910-count-rows.md](desktop-01910-count-rows.md).
 
