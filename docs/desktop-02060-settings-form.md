@@ -42,7 +42,7 @@ IntelliJ IDEA 2026.3 Settings › Editor › General › Editor Tabs(`orig-idea/
 
 ## 남은 차이
 
-- 원본 Editor Tabs의 `Show tabs in`은 라디오 단추다. Rocketbrain은 콤보다.
+- 원본 Editor Tabs의 `Show tabs in`은 라디오 단추다. Rocketbrain은 콤보다. 0.208.0에서 라디오로 바꿨다([desktop-02080-editor-tabs-page.md](desktop-02080-editor-tabs-page.md)).
 - 원본에 없는 `Settings for [This application]` 줄이 페이지 위쪽에 남아 있다.
 - 원본에서 설명 줄이 있는 항목(`Enable preview tab` 등)도 Rocketbrain은 툴팁으로만 보인다.
 

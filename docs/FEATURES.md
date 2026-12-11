@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-12 **Desktop 0.208.0 Editor Tabs 설정 페이지 개발 릴리즈.** Settings › Editor › General › Editor Tabs가 원본 IntelliJ IDEA처럼 Appearance, Tab Order, Opening Policy, Closing Policy 네 묶음으로 나뉜다. `Show tabs in`은 라디오 단추로 바뀌어 첫 단추 아래에 `Scroll the tabs panel`과 `Squeeze tabs`가 들여 놓이고, Closing Policy의 두 선택도 라디오가 됐다. `Close button position`과 `Open new tabs at the end`가 생겼다. 자세한 내용은 [desktop-02080-editor-tabs-page.md](desktop-02080-editor-tabs-page.md).
+
 2026-12-12 **Desktop 0.207.0 Ctrl+Tab Switcher 모양과 DataGrip Bookmarks 개발 릴리즈.** Ctrl+Tab으로 연 Switcher가 원본처럼 도구 창 단축키와 Recent Locations 행 없이 열리고, 도구 창을 고르면 아래쪽에 `Activate tool window: 이름`이 나온다. 터미널에 초점이 있을 때도 Ctrl+Tab이 Switcher를 연다. DataGrip 모드의 Switcher와 More 목록에서 Bookmarks 도구 창을 연다. 설치본에서 Ctrl+Tab 모양, `Activate tool window` 글자, 바로가기 `b`, 터미널에서 Ctrl+Tab을 확인했다. 자세한 내용은 [desktop-02070-switcher-quick.md](desktop-02070-switcher-quick.md).
 
 2026-12-12 **Desktop 0.206.0 Settings 폼 배치와 터미널 Ctrl+Tab 개발 릴리즈.** Settings에서 목록으로 만든 페이지(Editor Tabs, General 등)가 원본 IntelliJ IDEA와 DataGrip의 폼처럼 놓인다. 체크박스는 이름 앞에, 다른 항목은 `이름: [값]`으로 한 줄에 오고, 항목마다 붙던 설명 줄은 툴팁으로 옮겼다. 설치본에서 Editor Tabs 페이지 배치와 체크박스 누르기를 확인했다. 터미널에서 Ctrl+Tab으로 Switcher를 여는 것은 건너뛰기 목록만 고쳐 설치본에서 아직 열리지 않았고, 0.207.0에서 키 바인딩을 더해 고친다. 자세한 내용은 [desktop-02060-settings-form.md](desktop-02060-settings-form.md).

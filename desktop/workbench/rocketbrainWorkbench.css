@@ -4907,3 +4907,40 @@
 .monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field[data-kind] {
 	margin-left: 24px;
 }
+/* A choice shown as radio buttons: its name on one line and the buttons under it; rows that belong to one button sit under
+   that button and have no name of their own. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"] {
+	flex-direction: column;
+	align-items: flex-start;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio-group {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-left: 20px;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio-input {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio-slot {
+	padding-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio-slot:empty {
+	display: none;
+}
+.monaco-workbench.rb-workbench .rb-settings-nested-field {
+	padding: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-nested-field > .rb-settings-field-name {
+	display: none;
+}
+.monaco-workbench.rb-workbench .rb-settings-nested-field > .rb-settings-radio-group {
+	padding-left: 0;
+}

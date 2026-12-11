@@ -58,6 +58,10 @@ export interface SettingField {
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
 	toggleValues?: { enabled: string; disabled: string };
+	// A select shown as radio buttons; a parent places the row under one choice of another radio row.
+	radio?: boolean; parent?: { key: string; value: string };
+	// The explanation stays under the row, as the original shows it.
+	showDescription?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -186,33 +190,40 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
 		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',
-			description: 'Place the tab strip above, below, left, or right of the editor, or hide it.',
+			section: 'Appearance', description: 'Place the tab strip above, below, left, or right of the editor, or hide it.',
 			options: [{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' },
 				{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'none', label: 'None' }] },
 		{ key: 'rocketbrain.workbench.editorSideTabWidth', label: 'Side tab width', kind: 'number', source: 'application',
-			description: 'Width of the left or right editor tab list in pixels.', min: 120, max: 480 },
-		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
-			description: 'Arrange editor tabs in one row or multiple rows.',
-			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
-		{ key: 'workbench.editor.tabSizing', label: 'When one row does not fit', kind: 'select',
+			section: 'Appearance', description: 'Width of the left or right editor tab list in pixels.', min: 120, max: 480 },
+		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean', radio: true,
+			section: 'Appearance', description: 'Arrange editor tabs in one row or multiple rows.',
+			options: [{ value: 'false', label: 'One row, and if tabs don\'t fit:' }, { value: 'true', label: 'Multiple rows' }] },
+		{ key: 'workbench.editor.tabSizing', label: 'When one row does not fit', kind: 'select', radio: true,
+			section: 'Appearance', parent: { key: 'workbench.editor.wrapTabs', value: 'false' },
 			description: 'Scroll the tab row or squeeze tabs to fit.',
-			options: [{ value: 'fit', label: 'Scroll tabs panel' }, { value: 'shrink', label: 'Squeeze tabs' }] },
+			options: [{ value: 'fit', label: 'Scroll the tabs panel' }, { value: 'shrink', label: 'Squeeze tabs' }] },
 		{ key: 'workbench.editor.pinnedTabsOnSeparateRow', label: 'Show pinned tabs in a separate row', kind: 'checkbox',
-			description: 'Keep pinned editor tabs above other tabs.' },
+			section: 'Appearance', description: 'Keep pinned editor tabs above other tabs.' },
 		{ key: 'workbench.editor.showIcons', label: 'Show file icon', kind: 'checkbox',
-			description: 'Display file type icons in editor tabs.' },
-		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox',
-			description: 'Reuse a preview tab while browsing files.' },
+			section: 'Appearance', description: 'Display file type icons in editor tabs.' },
+		{ key: 'workbench.editor.tabActionLocation', label: 'Close button position', kind: 'select',
+			section: 'Appearance', description: 'Show the close button on the left or right of each tab.',
+			options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }] },
+		{ key: 'workbench.editor.openPositioning', label: 'Open new tabs at the end', kind: 'checkbox',
+			section: 'Tab Order', toggleValues: { enabled: 'last', disabled: 'right' },
+			description: 'Open new tabs after all other tabs instead of next to the current tab.' },
+		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox', section: 'Opening Policy',
+			showDescription: true, description: 'Reuse a preview tab while browsing files.' },
 		{ key: 'workbench.editor.limit.value', label: 'Tab limit', kind: 'number',
 			section: 'Closing Policy', min: 1, max: 10000,
 			description: 'Maximum number of ordinary tabs in each editor group.' },
 		{ key: 'rocketbrain.workbench.editorTabLimitPolicy', label: 'When tabs exceed the limit',
-			kind: 'select', source: 'application', section: 'Closing Policy',
+			kind: 'select', source: 'application', section: 'Closing Policy', radio: true,
 			description: 'Choose which clean tab closes when a new tab exceeds the limit.',
 			options: [{ value: 'close-unchanged', label: 'Close unchanged' },
 				{ value: 'close-unused', label: 'Close unused', disabled: true }] },
 		{ key: 'rocketbrain.workbench.editorTabCloseSelection', label: 'When the current tab is closed, activate',
-			kind: 'select', source: 'application', section: 'Closing Policy',
+			kind: 'select', source: 'application', section: 'Closing Policy', radio: true,
 			description: 'Choose the adjacent or recently used editor in the same group after closing the active tab.',
 			options: [{ value: 'left', label: 'The tab on the left' },
 				{ value: 'right', label: 'The tab on the right' },

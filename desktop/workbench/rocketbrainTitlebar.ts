@@ -17847,6 +17847,10 @@ class RocketbrainWorkbench {
 			}
 			if (forNewProjects || fields.some(field => field.source !== 'layout' && field.source !== 'application')) content.append(scope);
 			let currentSection: string | undefined;
+			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
+			const radioSlots = new Map<string, HTMLElement>();
+			const radioValues = new Map<string, () => string>();
+			const radioRefresh = new Map<string, () => void>();
 			for (const field of fields) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
@@ -17861,7 +17865,7 @@ class RocketbrainWorkbench {
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
 				const draftKey = `${fieldTarget}:${field.key}`;
 				const current = drafts.get(draftKey)?.value ?? value;
-				const row = this.element('label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
+				const row = this.element(field.radio ? 'div' : 'label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
 					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name'); label.textContent = field.label;
 				let control: HTMLInputElement | HTMLSelectElement;
@@ -17914,6 +17918,43 @@ class RocketbrainWorkbench {
 					}
 				};
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
+				// The original shows some choices as radio buttons under their name; the select keeps the value.
+				let radios: HTMLElement | undefined;
+				if (field.radio && field.kind === 'select') {
+					const select = control as HTMLSelectElement;
+					select.hidden = true;
+					radios = this.element('div', 'rb-settings-radio-group');
+					radios.setAttribute('role', 'radiogroup');
+					radios.setAttribute('aria-label', field.label);
+					const inputs: HTMLInputElement[] = [];
+					const refresh = () => {
+						// Rows under a choice are usable only while that choice is selected.
+						const off = field.parent ? radioValues.get(field.parent.key)?.() !== field.parent.value : false;
+						for (const input of inputs) {
+							input.checked = input.value === select.value;
+							input.disabled = select.disabled || off || field.options?.find(item => item.value === input.value)?.disabled === true;
+						}
+					};
+					for (const option of field.options || []) {
+						const choice = this.element('label', 'rb-settings-radio');
+						const input = this.element('input', 'rb-settings-radio-input'); input.type = 'radio'; input.name = draftKey;
+						input.value = option.value; input.setAttribute('aria-label', option.label);
+						input.addEventListener('change', () => {
+							if (!input.checked) return;
+							select.value = option.value; saveDraft();
+							for (const update of radioRefresh.values()) update();
+						});
+						const text = this.element('span', ''); text.textContent = option.label;
+						choice.append(input, text);
+						const slot = this.element('div', 'rb-settings-radio-slot');
+						radioSlots.set(`${field.key}=${option.value}`, slot);
+						radios.append(choice, slot);
+						inputs.push(input);
+					}
+					radioValues.set(field.key, () => select.value);
+					radioRefresh.set(field.key, refresh);
+					refresh();
+				}
 				const description = this.element('small', 'rb-settings-field-description');
 				const workspaceOverride = fieldTarget === ConfigurationTarget.USER &&
 					(inspected?.workspaceValue !== undefined ||
@@ -17928,9 +17969,10 @@ class RocketbrainWorkbench {
 						? `${field.description || ''} Current project overrides this setting.` : field.description;
 				// The original pages lay options out as forms: a check box before its name, "Name: [value]" for the rest, and
 				// no explanation under most rows. The explanation stays as the row's tooltip unless it reports a state.
-				row.dataset.kind = field.kind;
+				row.dataset.kind = field.radio ? 'radio' : field.kind;
 				if (field.description) row.title = field.description;
-				description.hidden = inspected?.policyValue === undefined && !workspaceOverride;
+				description.hidden = inspected?.policyValue === undefined && !workspaceOverride && !field.showDescription;
+				if (field.parent) row.classList.add('rb-settings-nested-field');
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
@@ -17953,8 +17995,8 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
-				} else row.append(label, control, description);
-				content.append(row);
+				} else row.append(label, control, ...(radios ? [radios] : []), description);
+				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || content).append(row);
 			}
 			if (page.id === 'git') {
 				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
