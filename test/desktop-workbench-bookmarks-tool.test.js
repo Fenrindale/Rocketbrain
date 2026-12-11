@@ -1,29 +1,94 @@
 'use strict';
 
-// The Bookmarks tool window menus, recorded in IntelliJ IDEA and DataGrip 2026.3 (both show the same rows).
+// Bookmarks is a Left Bottom tool window in IntelliJ IDEA and DataGrip 2026.3: it opens in the lower half of the left side,
+// below Project or Database Explorer, with its own header. Both originals show the same Bookmarks menus.
 
 const assert = require('node:assert/strict');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
-for (const mode of ['datagrip', 'intellij']) test(`${mode} Bookmarks header and Options menus follow the original rows`, async () => {
-  const workbench = createWorkbench(mode, false, 1, [], { sidebarPaneTitles: ['Bookmarks'] });
+const bookmarks = 'rocketbrain.bookmarks.view';
+const tops = { datagrip: ['Database Explorer', 'workbench.view.extension.rocketbrain-database'],
+  intellij: ['Project', 'workbench.view.extension.rocketbrain'] };
+const optionsRows = ['Group Line Bookmarks by File', 'Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks',
+  '-', 'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-',
+  'Remove from Sidebar', '-', 'Help'];
+const headerRows = ['Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-', 'Speed Search', '-',
+  'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Hide', '-', 'Help'];
+const event = (target, extra = {}) => ({ target, clientX: 120, clientY: 300, preventDefault() {}, stopPropagation() {},
+  stopImmediatePropagation() {}, ...extra });
+
+async function openBookmarks(mode) {
+  const [topTitle, top] = tops[mode];
+  const workbench = createWorkbench(mode, false, 1, [], { sidebarPaneTitles: [topTitle, 'Bookmarks'] });
   await flush();
-  // B in the Switcher opens Bookmarks on the left.
+  if (workbench.visible.get(0) !== top) await workbench.commands.executeCommand(top);
+  assert.equal(workbench.visible.get(0), top, `${topTitle} is open on the left`);
+  // B in the Switcher opens Bookmarks.
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
   workbench.windowListeners.get('keydown')({ key: 'b', preventDefault() {}, stopImmediatePropagation() {} });
   await flush(); await flush();
-  assert.equal(workbench.visible.get(0), 'rocketbrain.bookmarks.view');
-  const title = workbench.toolHeader('sidebar');
-  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
-  title.children.find(child => child.className.includes('rb-tool-header-options')).listeners.get('click')({ stopPropagation() {} });
-  assert.deepEqual(rows(), ['Group Line Bookmarks by File', 'Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks',
-    '-', 'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-',
-    'Remove from Sidebar', '-', 'Help']);
-  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60, preventDefault() {}, stopImmediatePropagation() {} });
-  assert.deepEqual(rows(), ['Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-', 'Speed Search', '-',
-    'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Hide', '-', 'Help']);
+  return { workbench, top, topTitle };
+}
+
+for (const mode of ['datagrip', 'intellij']) {
+  test(`${mode} Bookmarks splits below ${tops[mode][0]} with its own header and menus`, async () => {
+    const { workbench, top, topTitle } = await openBookmarks(mode);
+    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, top, 'rocketbrain-left-bottom']]);
+    assert.equal(workbench.visible.get(0), top, `${topTitle} stays open above Bookmarks`);
+    assert.ok(workbench.events.some(([kind, id]) => kind === 'open-view' && id === bookmarks));
+    const sidebar = workbench.part('workbench.parts.sidebar');
+    const header = sidebar.querySelectorAll('.monaco-pane-view .pane-header').find(item => item.children[0].textContent === 'Bookmarks');
+    assert.ok(header.classList.contains('rb-left-bottom-header'));
+    const [options, hide] = header.children.slice(-2);
+    assert.deepEqual([options.getAttribute('aria-label'), hide.getAttribute('aria-label')], ['Options for Bookmarks', 'Hide']);
+    // The composite title stays the header of the tool window above.
+    assert.equal(workbench.toolHeader('sidebar').children.find(child => child.className.includes('rb-tool-header-options'))
+      .getAttribute('aria-label'), `Options for ${topTitle}`);
+    const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+    const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
+    let folded = false;
+    header.listeners.get('click')(event(options, { stopImmediatePropagation() { folded = true; } }));
+    assert.ok(folded, 'the Options click does not reach the pane header, so the pane does not fold');
+    assert.deepEqual(rows(), optionsRows);
+    workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    header.listeners.get('contextmenu')(event(header));
+    assert.deepEqual(rows(), headerRows);
+    workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    // Hide closes Bookmarks alone and gives it back to its own container.
+    header.listeners.get('click')(event(hide));
+    assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === bookmarks));
+    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, bookmarks, 'rocketbrain-left-bottom']);
+    assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === top), `${topTitle} stays open`);
+  });
+}
+
+test('Shift+Escape in a split Bookmarks hides Bookmarks alone', async () => {
+  const { workbench, top } = await openBookmarks('datagrip');
+  workbench.focus('workbench.parts.sidebar', bookmarks);
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === bookmarks));
+  assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === top));
+  assert.equal(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1)[2], bookmarks);
+});
+
+test('with the left side closed, Bookmarks opens alone on the left', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], { sidebarPaneTitles: ['Database Explorer', 'Bookmarks'] });
+  await flush();
+  workbench.hidePart('workbench.parts.sidebar');
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  workbench.windowListeners.get('keydown')({ key: 'b', preventDefault() {}, stopImmediatePropagation() {} });
+  await flush(); await flush();
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), []);
+  assert.equal(workbench.visible.get(0), bookmarks);
+});
+
+test('Alt+2 opens Bookmarks the way its tool window button does', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Bookmarks'] });
+  await flush();
+  if (workbench.visible.get(0) !== tops.intellij[1]) await workbench.commands.executeCommand(tops.intellij[1]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
+  await flush();
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, tops.intellij[1], 'rocketbrain-left-bottom']]);
 });

@@ -642,6 +642,9 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal'];
+// IntelliJ IDEA and DataGrip open these Left Bottom tool windows in the lower half of the left side, below Project or
+// Database Explorer, each with its own header.
+const leftBottomViews = ['rocketbrain.bookmarks.view'];
 const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
@@ -1310,6 +1313,7 @@ class RocketbrainWorkbench {
 	private readonly notificationFeedIds = new WeakMap<object, number>();
 	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
+	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private mainMenuPlacementCustomized = false;
@@ -2309,6 +2313,8 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusBookmarksToolWindow', () =>
+			this.toolActions.find(action => action.dragTarget?.id === 'rocketbrain.bookmarks.view')?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.reformatFileDialog', () => this.reformatFileDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
@@ -11681,9 +11687,10 @@ class RocketbrainWorkbench {
 		}
 		const part = this.focusedToolPart();
 		if (!part) return;
-		const target = this.activeToolWindowAt(part);
+		const focused = this.views.getFocusedView()?.id;
+		const target = focused && this.leftBottomSplit(focused) ? { id: focused, kind: 'view' as const } : this.activeToolWindowAt(part);
 		if (target?.kind === 'container') this.views.closeViewContainer(target.id);
-		else if (target?.kind === 'view') this.views.closeView(target.id);
+		else if (target?.kind === 'view') this.closeToolView(target.id);
 		else this.layout.setPartHidden(true, part);
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
@@ -13342,6 +13349,46 @@ class RocketbrainWorkbench {
 		await this.disposeProjectDetachedHost(true, false);
 		this.rememberLayout('custom', 'java');
 		this.captureModeLayout('java');
+	}
+
+	// The left tool window a Left Bottom view splits below: Project in IntelliJ IDEA, Database Explorer in DataGrip, when it
+	// is open on the left.
+	private leftTopContainer(): string | undefined {
+		const id = this.currentMode() === 'java' ? projectContainer : databaseContainer;
+		return this.layout.isVisible(Parts.SIDEBAR_PART) && this.views.isViewContainerVisible(id) ? id : undefined;
+	}
+
+	private leftBottomSplit(id: string): boolean {
+		const container = this.descriptors.getViewContainerByViewId(id)?.id;
+		return leftBottomViews.includes(id) && (container === projectContainer || container === databaseContainer);
+	}
+
+	// The view joins Project or Database Explorer as a second pane and takes the lower half; with neither open on the left it
+	// opens alone in its own container, as the original fills the left side with it.
+	private async openLeftBottomView(id: string): Promise<void> {
+		const descriptor = this.descriptors.getViewDescriptorById(id);
+		const top = this.leftTopContainer();
+		const target = top ? this.descriptors.getViewContainerById(top) : this.descriptors.getDefaultContainerById(id);
+		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id;
+		if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
+		await this.views.openView(id, true);
+		if (!moved || !top) return;
+		const panes = this.views.getActiveViewPaneContainerWithId?.(top) as unknown as
+			{ panes?: { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void } | null;
+		const pane = panes?.panes?.find(candidate => candidate.id === id);
+		if (!pane || !panes?.getPaneSize || !panes.resizePane) return;
+		const total = panes.panes!.reduce((sum, candidate) => sum + panes.getPaneSize!(candidate), 0);
+		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
+	}
+
+	// Hiding a split view gives it back to its own container, so Project or Database Explorer fills the left side again.
+	private closeToolView(id: string): void {
+		const split = this.leftBottomSplit(id);
+		this.views.closeView(id);
+		if (!split) return;
+		const descriptor = this.descriptors.getViewDescriptorById(id);
+		const own = this.descriptors.getDefaultContainerById(id);
+		if (descriptor && own) this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-left-bottom');
 	}
 
 	private async focusProjectToolWindow(): Promise<void> {
@@ -18884,6 +18931,9 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
 					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
 				if (name === 'Database Explorer') this.installDatabaseViewOptionsHeader(header);
+				// Project keeps its buttons in a row under its header while a Left Bottom tool window is split below it.
+				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java');
+				if (name === 'Bookmarks') this.installLeftBottomHeader(header, 'rocketbrain.bookmarks.view', name);
 			}
 			button.hidden = !target;
 			if (target) {
@@ -18895,6 +18945,51 @@ class RocketbrainWorkbench {
 			(!this.projectDetachedHost && ![...this.toolWindowHeaderButtons].some(([part]) =>
 				this.activeToolWindowAt(part)?.id === projectContainer))) this.closeProjectViewList?.();
 		this.updateDatabaseQuickStart();
+	}
+
+	// A split view's pane header is its tool window header: the title, its buttons, then Options and Hide, as in the original.
+	// The header does not fold the pane, as a tool window header never folds its tool window.
+	private installLeftBottomHeader(header: HTMLElement, id: string, label: string): void {
+		header.classList.add('rb-left-bottom-header');
+		if (this.leftBottomHeaders.has(header)) return;
+		this.leftBottomHeaders.add(header);
+		const options = this.element('button', 'rb-left-bottom-options codicon codicon-ellipsis');
+		options.type = 'button';
+		options.title = `Options for ${label}`;
+		options.setAttribute('aria-label', options.title);
+		options.setAttribute('aria-haspopup', 'menu');
+		const hide = this.element('button', 'rb-left-bottom-hide codicon codicon-remove');
+		hide.type = 'button';
+		hide.title = 'Hide';
+		hide.setAttribute('aria-label', 'Hide');
+		const inside = (target: EventTarget | null, element: HTMLElement) => target === element || element.contains(target as Node);
+		const click = (event: MouseEvent) => {
+			if ((event.target as HTMLElement | null)?.closest?.('.actions')) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (inside(event.target, options)) this.showToolWindowContextMenu(options, label, id, 'view', undefined, undefined, 'options');
+			else if (inside(event.target, hide)) {
+				this.closeToolView(id);
+				this.rememberLayout('custom');
+				this.captureModeLayout(this.currentMode());
+				this.updateToolButtons();
+			}
+		};
+		const context = (event: MouseEvent) => {
+			if ((event.target as HTMLElement | null)?.closest?.('.actions')) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.showToolWindowContextMenu(options, label, id, 'view', { x: event.clientX, y: event.clientY }, undefined, 'header');
+		};
+		header.addEventListener('click', click, true);
+		header.addEventListener('contextmenu', context, true);
+		header.append(options, hide);
+		this.disposables.add({ dispose: () => {
+			header.removeEventListener('click', click, true);
+			header.removeEventListener('contextmenu', context, true);
+			options.remove();
+			hide.remove();
+		} });
 	}
 
 	private installDatabaseViewOptionsHeader(header: HTMLElement): void {
@@ -19469,7 +19564,7 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (kind === 'container') this.views.closeViewContainer(id);
-			else this.views.closeView(id);
+			else this.closeToolView(id);
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
@@ -19685,6 +19780,8 @@ class RocketbrainWorkbench {
 				await openDatabaseFiles(this.views);
 			} else if (id === 'outline') {
 				await this.commands.executeCommand('outline.focus');
+			} else if (leftBottomViews.includes(id)) {
+				await this.openLeftBottomView(id);
 			} else {
 				await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
 			}
@@ -19709,7 +19806,8 @@ class RocketbrainWorkbench {
 						await this.hideRunDetachedHost();
 						return;
 					}
-					this.layout.setPartHidden(true, part());
+					if (this.leftBottomSplit(id)) this.closeToolView(id);
+					else this.layout.setPartHidden(true, part());
 					this.rememberLayout('custom');
 					this.captureModeLayout(this.currentMode());
 					this.updateToolButtons();

@@ -720,7 +720,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       getViewContainerByViewId: id => kinds.has(id) ? { id: viewContainers.get(id) ?? (id === 'rocketbrain.dbFiles'
         ? 'workbench.view.extension.rocketbrain-database-files'
         : id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id) } : null,
-      getDefaultContainerById: id => id === 'outline' ? { id: 'workbench.view.explorer' } : null,
+      getDefaultContainerById: id => id === 'outline' ? { id: 'workbench.view.explorer' }
+        : id === 'rocketbrain.bookmarks.view' ? { id } : null,
       getViewContainerLocation: ({ id }) => kinds.get(id),
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);

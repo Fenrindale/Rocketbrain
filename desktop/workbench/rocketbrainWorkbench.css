@@ -4944,3 +4944,63 @@
 .monaco-workbench.rb-workbench .rb-settings-nested-field > .rb-settings-radio-group {
 	padding-left: 0;
 }
+
+/* A Left Bottom tool window (Bookmarks) split below Project or Database Explorer: its pane header is its tool window header,
+   with the title, its buttons, then Options and Hide. It keeps the pane header height that the pane body is laid out for. */
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header {
+	cursor: default;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > .twisty-container {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > .title {
+	margin-left: 12px;
+	text-transform: none;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > .actions {
+	display: flex !important;
+	align-items: center;
+	margin-left: auto;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-options, .rb-left-bottom-hide) {
+	flex: 0 0 22px;
+	align-self: center;
+	width: 22px;
+	height: 20px;
+	margin: 0 1px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor: default;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-options, .rb-left-bottom-hide):hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > .rb-left-bottom-hide {
+	margin-right: 6px;
+}
+
+/* While a Left Bottom tool window is split below it, Project shows its buttons in a row under its header. */
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-top-header.expanded > :is(.twisty-container, .icon, .title, .description) {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-top-header.expanded > .actions {
+	display: flex !important;
+	align-items: center;
+	margin: 0 8px;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-top-header.expanded .actions-container {
+	justify-content: flex-start;
+}

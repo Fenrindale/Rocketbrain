@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-12 **Desktop 0.210.0 Bookmarks 왼쪽 아래 칸 개발 릴리즈.** 왼쪽에 Project(IntelliJ IDEA 모드)나 Database Explorer(DataGrip 모드)가 열려 있을 때 Bookmarks를 열면, 원본처럼 그 아래 두 번째 칸에 반씩 나뉘어 열린다. Bookmarks 칸 머리글에는 제목, 목록 단추, Options, Hide가 있고, Hide와 Shift+Esc는 Bookmarks만 닫는다. Alt+2도 같은 자리로 연다. 자세한 내용은 [desktop-02100-bookmarks-split.md](desktop-02100-bookmarks-split.md).
+
 2026-12-12 **Desktop 0.209.0 Bookmarks 머리글 개발 릴리즈.** Bookmarks 도구 창 머리글이 원본 IntelliJ IDEA와 DataGrip처럼 아이콘 단추 `Create Bookmark List…`, `Rename Bookmark List…`, `Expand All`, `Collapse All`을 갖는다. 이름 바꾸기는 고른 목록의 책갈피와 기본 목록을 함께 옮기고, 기본 목록은 목록 행 우클릭으로 정한다. 두 모드 모두 머리글 Options 메뉴와 우클릭 메뉴가 원본 행을 따른다. 설치본에서 단추 자리, 두 메뉴, 목록 만들기와 이름 바꾸기, 모두 접기와 펼치기를 확인했다. 자세한 내용은 [desktop-02090-bookmarks-header.md](desktop-02090-bookmarks-header.md).
 
 2026-12-12 **Desktop 0.208.0 Editor Tabs 설정 페이지 개발 릴리즈.** Settings › Editor › General › Editor Tabs가 원본 IntelliJ IDEA처럼 Appearance, Tab Order, Opening Policy, Closing Policy 네 묶음으로 나뉜다. `Show tabs in`은 라디오 단추로 바뀌어 첫 단추 아래에 `Scroll the tabs panel`과 `Squeeze tabs`가 들여 놓이고, Closing Policy의 두 선택도 라디오가 됐다. `Close button position`과 `Open new tabs at the end`가 생겼다. 설치본에서 네 묶음과 라디오 배치, `Multiple rows`를 누르면 중첩 라디오가 꺼지는 것을 확인했다. 자세한 내용은 [desktop-02080-editor-tabs-page.md](desktop-02080-editor-tabs-page.md).
