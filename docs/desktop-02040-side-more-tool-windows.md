@@ -36,3 +36,19 @@ Rocketbrain에 없는 도구 창(Coverage, Endpoints, Hierarchy, Learn, TODO 등
 - DataGrip 옆 막대의 More 목록은 원본을 기록하지 않았다. 상단 막대 목록에서 막대에 있는 행을 뺀 것으로 맞췄다.
 - 목록에서 글자를 쳐 행을 찾는 기능(speed search)은 아직 없다.
 - Ctrl+Tab 전환기는 뺀 Project를 여전히 숨긴다. 원본 전환기는 아직 기록하지 않았다.
+
+## 설치본 결과
+
+빌드 48810938047(커밋 7c079fed)의 설치본을 1400×850 새 상태로 띄워 IntelliJ IDEA 모드로 두었다. setup SHA-256은 `5552687eeba8dbbf558f64e2097e615c9302964faf099d42714d38565569b23a`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 왼쪽 막대 `⋯`(9,123 34×34) 누르기 | 44,123 300×250 목록이 단추 오른쪽에 열리고 위쪽이 단추와 같다 |
+| 행 | Commit Alt+0, Find Alt+3, Run Alt+4, Debug Alt+5, Bookmarks, Coverage, Endpoints, Hierarchy, Learn, TODO. 원본과 같다. Coverage 이하 다섯 행은 비활성, 핀은 없다 |
+| Project 머리글 Options › Remove from Sidebar | Project 단추가 왼쪽 막대에서 빠진다 |
+| 다시 `⋯` | 두 번째 행에 `Project Alt+1`이 생겨 11행이 된다 |
+| Project 행 누르기 | Project 단추가 막대 맨 위로 돌아오고 Project 창이 열린다 |
+
+화면은 `s47-java/shots/side-more-0204.png`, `project-restored-0204.png`에 남겼다.
+
+이 확인 중에 Project 머리글 Options 메뉴에 Hide가 없는 것을 봤다. 원본은 Remove from Sidebar 다음에 Hide, 그다음 Help가 있다. 따로 고친다.

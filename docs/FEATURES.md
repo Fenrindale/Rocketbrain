@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-2026-12-12 **Desktop 0.204.0 옆 막대 More 목록 개발 릴리즈.** IntelliJ IDEA 모드 왼쪽 도구 창 막대의 `⋯`를 누르면 원본처럼 단추 오른쪽에 막대에 없는 도구 창의 목록이 단축키와 함께 열린다. Remove from Sidebar로 뺀 Project도 이 목록에 `Project Alt+1`로 나온다. 전에는 화면 위쪽 빠른 선택 상자에 모든 도구 창이 나왔고, 뺀 Project는 목록에서도 숨었다. 자세한 내용은 [desktop-02040-side-more-tool-windows.md](desktop-02040-side-more-tool-windows.md).
+2026-12-12 **Desktop 0.204.0 옆 막대 More 목록 개발 릴리즈.** IntelliJ IDEA 모드 왼쪽 도구 창 막대의 `⋯`를 누르면 원본처럼 단추 오른쪽에 막대에 없는 도구 창의 목록이 단축키와 함께 열린다. Remove from Sidebar로 뺀 Project도 이 목록에 `Project Alt+1`로 나온다. 전에는 화면 위쪽 빠른 선택 상자에 모든 도구 창이 나왔고, 뺀 Project는 목록에서도 숨었다. 설치본에서 원본과 같은 10행, Project를 뺀 뒤 `Project Alt+1` 행, 그 행으로 Project 되돌리기를 확인했다. 자세한 내용은 [desktop-02040-side-more-tool-windows.md](desktop-02040-side-more-tool-windows.md).
 
 2026-12-11 **Desktop 0.203.0 More Tool Windows 목록 개발 릴리즈.** DataGrip 모드 상단 도구 창 막대의 `⋯`를 누르면 원본 DataGrip처럼 단추 바로 아래에 도구 창 20개의 목록이 열린다. 행마다 아이콘, 이름, 단축키가 있고, 막대에 있는 도구 창은 핀을 보인다. 핀을 누르면 막대에서 빼거나 넣고 목록은 열린 채다. 전에는 화면 위쪽 빠른 선택 상자에 세 개만 나왔다. 설치본에서 목록 위치와 행, Files 핀으로 막대에서 빼기, 화살표 이동, Services 행으로 도구 창 열기를 확인했다. 자세한 내용은 [desktop-02030-more-tool-windows.md](desktop-02030-more-tool-windows.md).
 
