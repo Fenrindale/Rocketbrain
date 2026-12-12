@@ -63,3 +63,20 @@ Editor › Code Editing 페이지가 없었다. Rocketbrain 편집기의 툴팁�
 - F2는 우선순위와 상관없이 파일의 모든 문제를 차례로 간다.
 - Tooltip delay는 문서 툴팁과 문제 툴팁에 함께 쓰인다.
 - Appearance의 Use custom font:와 System Settings의 Save files if the IDE is idle for 뒤 값도 원본에서는 체크 상자 바로 뒤에 있지만 아직 16px 떨어져 있다. Data Editor and Viewer의 Limit page size to: 칸은 원본에서 아래 줄 칸과 한 열에 선다.
+
+## 설치본 결과
+
+CI 49006302360이 만든 산출물 16631560673의 sha256(0f53fbfa…7903)이 GitHub digest와 같았다. 격리 폴더 설치와 확인 스크립트가 0으로 끝났고 설치 파일 SHA256은 58592722e464ecc869612ec521c697fcd661657cd56d9fb70abd2ca2982763be, 제품 버전은 0.247.0, 확장 버전은 0.305.106이다.
+
+설치본을 새 프로필로 띄워 Database 모드와 Java 모드에서 확인했다(`_local/qa-0165-claude/s96`).
+
+- Ctrl+Alt+S, Editor, Code Editing 순으로 열면 트리에서 General 다음 자리에 Code Editing이 있고 페이지 제목이 Editor › Code Editing이다. 다섯 부분 제목과 줄이 원본 순서로 있고 Tooltip delay 기본값은 500이다.
+- Matched brace, Usages of element at caret, Show quick documentation on hover를 끄고 Tooltip delay에 800을 넣은 뒤 Apply를 누르자 사용자 설정에 `editor.matchBrackets: "never"`, `editor.occurrencesHighlight: "off"`, `editor.hover.enabled: "off"`, `editor.hover.delay: 800`이 저장됐다.
+- Java 모드로 바꾸면 Suppress with @SuppressWarnings 줄이 더 있고 저장한 값이 그대로 보인다.
+- Editor › General에서 Scroll Offset 네 칸은 72px 폭으로 한 열에, Caret Movement 두 목록은 374px 폭으로 한 열에 선다. 패턴 상자는 402px, 복사 색 구성 목록은 185px, 끝 공백 목록은 128px 폭이고 패턴 상자와 끝 공백 목록은 체크 상자 이름 6px 뒤 같은 줄에 있다. 꺼진 라디오 단추 중 고른 것은 가운데 점이 보인다.
+- Font 목록에 초점을 두고 아래 화살표로 Courier New를 지나 DotumChe까지 간 뒤 Apply를 누르자 `editor.fontFamily`가 `DotumChe, 'Courier New', monospace`로 저장됐다. 미리보기 아래 스크롤 막대는 얇다.
+
+원본과 다른 점을 찾았다. 0.248.0에서 고친다.
+
+- Autoreparse delay와 Tooltip delay 칸의 숫자가 300이 아니라 30(처럼 잘린다. 50px 칸 안에 Chromium 숫자 칸의 위아래 단추 자리가 남기 때문이다. 원본 칸은 위아래 단추가 없는 글 칸이다.
+- 설정 창의 목록에 원본 콤보 상자 오른쪽의 아래 화살표가 없다.
