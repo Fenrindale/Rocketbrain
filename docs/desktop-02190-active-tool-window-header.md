@@ -39,3 +39,25 @@
 - `test/desktop-workbench-split-top.test.js`: Project 안에 초점이 가면 왼쪽 영역이 활성이다. 아래 Structure를 누르면 그 창이 활성이다. 메뉴에 초점이 가면 활성이 그대로다. 위 머리글을 누르면 위쪽 도구 창이 다시 활성이다. 오른쪽 Files에 초점이 가면 오른쪽 영역이 활성이다. 편집기를 누르면 활성이 없어진다.
 - `test/desktop-tool-header-ui.test.js`(브라우저): 아무것도 활성이 아니면 아래 Terminal의 Hide만 보인다. 활성 표시에 따라 Project나 Structure 머리글 단추가 보인다. 마우스를 Project, Structure, Files 머리글 위에 올리면 그 머리글 단추만 보인다.
 - `test/datagrip-files-header-workbench.test.js`: 활성 Files 머리글에서 확인하도록 고쳤다.
+
+## 설치본 결과
+
+빌드 48911814010(커밋 134dfc57)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `12b045a0c8a229b724d77588b8a3a3d917c4b8d9a21c5f974843962d3abf1883`이다. `menu-observe-db-import`를 열고 `sort-probe.sql`을 연 뒤 Alt+7로 Structure를 Project 아래에 열었다. 단추가 보이는지는 계산된 `visibility`로 읽었다.
+
+| 순서 | 활성 표시 | Project 머리글 | Structure 머리글 | 그 밖 |
+| --- | --- | --- | --- | --- |
+| Alt+7 | Structure 창 | `Project ⌄`만 | View Options, Options, Hide | |
+| 편집기 누르기 | 없음 | `Project ⌄`만 | 없음 | |
+| Alt+1 | 왼쪽 영역 | New File or Directory…, Select Opened File, Expand Selected, Collapse All, Options, Hide | 없음 | 마우스는 편집기 위 |
+| Structure 줄 누르기 | Structure 창 | `Project ⌄`만 | View Options, Options, Hide | |
+| Alt+F12 | 아래 영역 | `Project ⌄`만 | 없음 | Terminal 머리글 단추는 모두 보인다 |
+
+Database 모드에서는 다음과 같았다.
+
+| 순서 | 활성 표시 | Database Explorer 머리글 | Files 머리글 |
+| --- | --- | --- | --- |
+| 편집기 누르기 | 없음 | 없음(아래 도구 모음 줄은 보인다) | Hide Files만 보인다 |
+| Files 줄 누르기 | 오른쪽 영역 | 없음 | Attach Directory to Project, Select Opened File, Expand All, Collapse All, Options, Hide Files |
+| Database Explorer 빈 곳 누르기 | 왼쪽 영역 | Options, Hide | Hide Files만 보인다 |
+
+찾은 문제: DataGrip Files 머리글의 Hide Files는 Files가 활성이 아니어도 보인다(`s63/shots/db-explorer-0219.png`). 이 단추는 다른 Files 단추와 따로 머리글에 붙어 있어 숨기는 목록에서 빠졌다. 0.220.0에서 고친다.
