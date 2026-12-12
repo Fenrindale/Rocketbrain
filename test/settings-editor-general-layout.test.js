@@ -1,0 +1,161 @@
+'use strict';
+
+// Editor > General > Code Completion > Popup and Inline, and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
+// test workbench, written out as HTML and laid out in Chromium with the workbench styles. Installed 0.251.0 (s100) had captions
+// 3.5 px too tall, explanations in 17 px lines without the originals' 2 px and 10 px around them, and the Inline groups up to
+// 36 px off.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { browserRuntime } = require('./helpers/browser-runtime');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+const runtime = browserRuntime();
+const css = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+// The test DOM keeps classes added through classList apart from className; every class the styles name is looked up.
+const styled = [...new Set(css.match(/rb-[a-z0-9-]+/g))];
+const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const kebab = name => name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+const html = element => {
+  const classes = new Set(element.className.split(/\s+/).filter(Boolean));
+  for (const name of styled) if (element.classList.contains(name)) classes.add(name);
+  const attributes = [...element.attributes].map(([name, value]) => `${name}="${escape(value)}"`);
+  if (classes.size) attributes.push(`class="${[...classes].join(' ')}"`);
+  for (const [name, value] of Object.entries(element.dataset)) attributes.push(`data-${kebab(name)}="${escape(value)}"`);
+  const style = Object.entries(element.style).filter(([, value]) => typeof value === 'string' && value)
+    .map(([name, value]) => `${kebab(name)}: ${value}`).join('; ');
+  if (style) attributes.push(`style="${escape(style)}"`);
+  for (const name of ['hidden', 'checked', 'disabled']) if (element[name]) attributes.push(name);
+  if (element.type && element.tag !== 'button') attributes.push(`type="${escape(element.type)}"`);
+  if (element.tag === 'input' && element.value) attributes.push(`value="${escape(element.value)}"`);
+  if (!element.tag) return '';
+  const inner = element.children.length ? element.children.map(html).join('') : escape(element.textContent ?? '');
+  return `<${element.tag} ${attributes.join(' ')}>${inner}</${element.tag}>`;
+};
+
+const render = async (mode, page) => {
+  // The editor settings behind the rows that have Rocketbrain behavior, with their Code OSS defaults.
+  const defaults = new Map([['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
+    ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
+    ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
+    ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5]]);
+  const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
+    async updateValue() {} };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+  return html(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+};
+
+// Centers from the top of the page area: check boxes and radio buttons by their box, the rest by their text line.
+const measure = page => page.evaluate(() => {
+  const content = document.querySelector('.rb-settings-content');
+  const top = content.getBoundingClientRect().top;
+  const middle = element => { const box = element.getBoundingClientRect(); return Math.round((box.top + box.height / 2 - top) * 10) / 10; };
+  const text = element => { if (!element) return NaN; const range = document.createRange(); range.selectNodeContents(element); return middle(range); };
+  const rows = {};
+  rows.note = text(content.querySelector('.rb-settings-note'));
+  for (const element of content.querySelectorAll('.rb-settings-section-heading')) rows[`## ${element.textContent}`] = text(element);
+  for (const row of content.querySelectorAll('.rb-settings-field')) {
+    const name = row.querySelector(':scope > .rb-settings-field-name')?.textContent || row.querySelector(':scope > .rb-settings-link')?.textContent;
+    if (row.dataset.kind === 'checkbox') {
+      const box = row.querySelector(':scope > input');
+      rows[name] = middle(box);
+      rows[`x ${name}`] = Math.round((box.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    }
+    else if (row.dataset.kind === 'radio') row.querySelectorAll('.rb-settings-radio').forEach(radio => { rows[radio.textContent] = middle(radio.querySelector('input')); });
+    else if (name) rows[name] = text(row.querySelector(':scope > :is(.rb-settings-field-name, .rb-settings-link)'));
+  }
+  const line = content.querySelector('.rb-settings-separator');
+  if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
+  const table = content.querySelector('.rb-settings-list-box');
+  if (table) { const box = table.getBoundingClientRect(); rows['table top'] = Math.round((box.top - top) * 10) / 10; rows['table bottom'] = Math.round((box.bottom - top) * 10) / 10; }
+  return rows;
+});
+
+const check = async (t, mode, id, original) => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif; height: 860px">
+    <div class="rb-settings-backdrop">${await render(mode, id)}</div></div>`);
+  await page.addStyleTag({ content: css });
+  // Long pages scroll; the rows are measured on the whole page.
+  await page.addStyleTag({ content: '.rb-settings-dialog { height: auto !important; } .rb-settings-content { overflow: visible !important; }' });
+  const ours = await measure(page);
+  if (process.env.RB_LAYOUT_DUMP) console.log(JSON.stringify(ours));
+  for (const [name, at] of Object.entries(original)) if (typeof at === 'string') {
+    const [, base, plus] = at.match(/^(.*)\+(\d+)$/); original[name] = ours[base] + Number(plus);
+  }
+  const off = Object.fromEntries(Object.entries(original).map(([name, at]) =>
+    [name, Math.abs((ours[name] ?? NaN) - at) <= 1.5 ? 'ok' : `${ours[name]} for ${at}`]));
+  assert.deepEqual(off, Object.fromEntries(Object.keys(original).map(name => [name, 'ok'])));
+};
+
+test('Inline places its note, groups, radio buttons and explained rows where the original IntelliJ IDEA page does', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-code-completion-inline-0250.json, centers from the title band at 40.
+  await check(t, 'intellij', 'code-completion-inline', {
+    note: 53.5, 'Enable inline completion using language models:': 82.5, Local: 111.5, 'Cloud and local': 140.5, Cloud: 169.5,
+    'Configure a custom model in': 197.5, '## Next Edit Suggestions': 225.5, 'Enable next edit suggestions': 254.5,
+    'Preview instantly': 306.5, 'Chain suggestions': 358.5, '## Display Suggestions For': 430.5, Kotlin: 459.5, Java: 488.5,
+    'CSS-like': 517.5, HTML: 546.5, 'JavaScript / TypeScript': 575.5, '## Behavior': 624.5, 'Enable multi-line suggestions': 653.5,
+    'Synchronize inline and popup completion': 705.5, 'Download models:': 778.5,
+  });
+});
+
+test('Inline in DataGrip has the supported-languages comment in two lines where the original has its language boxes', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-code-completion-inline-0250.json.
+  await check(t, 'datagrip', 'code-completion-inline', {
+    note: 53.5, 'Enable inline completion using language models:': 82.5, Local: 111.5, Cloud: 169.5, 'Configure a custom model in': 197.5,
+    '## Next Edit Suggestions': 225.5, 'Chain suggestions': 358.5, '## Display Suggestions For': 430.5,
+    'Local inline completion covers only Python, JavaScript and TypeScript, and each of them needs a plugin that this edition does not include.': 466,
+    '## Behavior': 521.5, 'Enable multi-line suggestions': 550.5, 'Synchronize inline and popup completion': 602.5,
+  });
+});
+
+test('Popup places its captions, groups and explained rows where the original IntelliJ IDEA page does', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-code-completion-popup-0250.json.
+  await check(t, 'intellij', 'code-completion-popup', {
+    note: 53.5, 'Match case:': 90.5, 'Automatically insert single suggestions for:': 159.5 - 40, 'Basic Completion': 144.5,
+    'Type-Matching Completion': 173.5, 'Sort suggestions alphabetically': 202.5, 'Show suggestions as you type': 231.5,
+    'Insert selected suggestion by pressing space, dot, or other context-dependent keys': 260.5, 'Show the documentation popup in': 294.5,
+    'Insert parentheses automatically when applicable': 329.5, 'Configure classes excluded from completion': 358.5,
+    '## Command Completion': 407.5, 'Enable command completion': 436.5, '## HTML': 543.5, '## JavaScript': 621.5,
+    'Only type-based completion': 650.5, 'Suggest items with optional chaining for nullable types': 717.5,
+    'Expand method bodies in completion for overrides': 746.5, 'Suggest variable and parameter names': 800.5,
+    'Add type annotations for suggested parameter names': 858.5, '## Parameter Info': 907.5, 'Show the parameter info popup in': 970.5,
+    'Show full method signatures': 1005.5,
+  });
+});
+
+test('Popup places its machine-learning group, SQL lists and alias table where the original DataGrip page does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-code-completion-popup-0250.json down to Parameter Info. The SQL group from -567-0250.png and -1020-0250.png,
+  // scrolled 567 px and 1020 px: radio buttons and check boxes by their boxes, the line and the table by their edges.
+  await check(t, 'datagrip', 'code-completion-popup', {
+    note: 53.5, 'Match case:': 90.5, 'Insert parentheses automatically when applicable': 246.5, '## Sort Suggestions with ML': 275.5,
+    'Sort completion suggestions based on machine learning': 304.5, SQL: 333.5, 'Mark position changes in the completion popup': 370.5,
+    'Mark the most relevant item in the completion popup': 399.5, '## HTML': 448.5, '## Parameter Info': 526.5,
+    'Show full method signatures': 595.5, '## SQL': 645.5, 'The current search path only': 697.5, 'The current scope': 726.5,
+    'All available schemas': 755.5, 'Use aliases in completion for JOIN': 1252.5,
+    'Invert order of operands in auto-generated ON clause': 1281.5, 'Suggest non-strict foreign keys based on the name matching': 1311,
+    'Automatically add aliases when completing table names': 1365, 'Suggest alias names in completion after table names': 1394,
+    line: 1207, 'table top': 1415, 'table bottom': 1564, 'Additional characters to accept completion:': 1591,
+  });
+});
+
+test('Sticky Lines places its rows and language columns where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-sticky-lines-0251.json and orig-dg/settings-sticky-lines-0251.json: the language boxes 29 px apart under
+  // Languages:, filled column by column, each column 56 px after the widest box of the one before (122 px and 141 px apart in
+  // IntelliJ IDEA, 141 px in DataGrip), and Manage colors 37 px under the last row. DataGrip puts YAML only 39 px after XHTML;
+  // that column is not checked.
+  await check(t, 'intellij', 'editor-sticky-lines', {
+    'Show sticky lines while scrolling': 53.5, 'Maximum number of lines:': 87.5, 'Languages:': 122.5, CSS: 151.5, HTML: 209.5,
+    Java: 238.5, JavaScript: 151.5, Kotlin: 209.5, XML: 209.5, YAML: 238.5, 'Manage colors': 275.5,
+    'x JavaScript': 'x CSS+122', 'x XML': 'x CSS+263',
+  });
+  await check(t, 'datagrip', 'editor-sticky-lines', {
+    'Show sticky lines while scrolling': 53.5, 'Languages:': 122.5, HTML: 151.5, SQL: 151.5, XML: 209.5, YAML: 151.5,
+    'Manage colors': 246.5, 'x SQL': 'x HTML+141',
+  });
+});

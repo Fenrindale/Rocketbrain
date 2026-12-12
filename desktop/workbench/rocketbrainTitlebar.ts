@@ -983,6 +983,9 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'workbench.list.openMode': 'doubleClick',
 		// Their Editor Tabs settings leave Enable preview tab off, so an opened file gets an ordinary tab.
 		'workbench.editor.enablePreview': false,
+		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
+		// keys off: a dot or a space is typed, not used to accept the suggestion.
+		'editor.acceptSuggestionOnCommitCharacter': false,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
 		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
@@ -17733,6 +17736,7 @@ class RocketbrainWorkbench {
 			content.append(heading);
 			if (page.note) {
 				const note = this.element('p', 'rb-settings-note'); note.textContent = page.note;
+				if (page.noteGap !== undefined) note.style.marginBottom = `${page.noteGap}px`;
 				content.append(note);
 			}
 			const advanced = page.id === 'advanced-settings';
@@ -17789,15 +17793,25 @@ class RocketbrainWorkbench {
 			const paired = new Map<string, { box: HTMLInputElement; off: string; select?: HTMLSelectElement; field?: typeof fields[number] }>();
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
+			// Check boxes other rows depend on, and the rows to update when one changes (Show sticky lines while scrolling).
+			const requiredBoxes = new Map<string, HTMLInputElement>();
+			const dependents = new Map<string, (() => void)[]>();
+			const depend = (field: SettingField, sync: (off: boolean) => void) => {
+				if (!field.requires) return;
+				const update = () => sync(requiredBoxes.get(field.requires!)?.checked === false);
+				dependents.set(field.requires, [...dependents.get(field.requires) ?? [], update]); update();
+			};
 			// A group with a right column lays its rows out in two columns; a row followed by inline rows starts a line.
 			let columns: HTMLElement[] | undefined;
 			let currentGroup: string | undefined;
 			let line: HTMLElement | undefined;
 			let aligned: HTMLElement | undefined;
+			let cells: HTMLElement | undefined;
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
 					if (advanced) markMatches(section, field.section); else section.textContent = field.section;
+					if (field.sectionGap !== undefined) section.style.marginTop = `${field.sectionGap}px`;
 					content.append(section);
 					columns = undefined;
 					if (fields.some(item => item.section === field.section && item.column === 'right')) {
@@ -17818,11 +17832,23 @@ class RocketbrainWorkbench {
 					}
 				}
 				if (field.separator) content.append(this.element('div', 'rb-settings-separator'));
+				if (field.spaceBefore) {
+					const space = this.element('div', 'rb-settings-space'); space.style.height = `${field.spaceBefore}px`;
+					(columns?.[field.column === 'right' ? 1 : 0] ?? content).append(space);
+				}
 				const container = (): HTMLElement => {
 					if (field.inline && line) return line;
 					const parent = columns?.[field.column === 'right' ? 1 : 0] ?? content;
 					line = undefined;
 					// Rows that follow each other with align share one grid, so their values stand in one column.
+					// Rows that follow each other with cells share one grid, filled column by column (the language boxes).
+					if (field.cells) {
+						if (!cells || cells.parentElement !== parent || !fields[index - 1]?.cells) {
+							cells = this.element('div', 'rb-settings-cells'); cells.style.gridTemplateRows = `repeat(${field.cells}, auto)`;
+							parent.append(cells);
+						}
+						return cells;
+					}
 					if (field.align) {
 						if (!aligned || aligned.parentElement !== parent || !fields[index - 1]?.align || fields[index - 1]?.section !== field.section) {
 							aligned = this.element('div', 'rb-settings-aligned'); parent.append(aligned);
@@ -17840,6 +17866,8 @@ class RocketbrainWorkbench {
 					// A line of text that names the rows under it (Sync external changes:).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
 					if (field.indent) row.classList.add('rb-settings-indented-field');
+					if (field.comment) row.classList.add('rb-settings-comment');
+					depend(field, off => row.classList.toggle('rb-settings-field-off', off));
 					// A link alone keeps no name (Configure classes excluded from completion).
 					if (field.label) {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
@@ -17861,6 +17889,7 @@ class RocketbrainWorkbench {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label; row.append(text);
 					}
 					const box = this.element('div', 'rb-settings-list-box');
+					if (field.height) { box.style.boxSizing = 'border-box'; box.style.minHeight = `${field.height}px`; }
 					if (field.tools?.length) {
 						const tools = this.element('div', 'rb-settings-list-tools'); tools.setAttribute('role', 'toolbar');
 						for (const tool of field.tools) {
@@ -17906,14 +17935,17 @@ class RocketbrainWorkbench {
 					continue;
 				}
 				const inspected = field.source === 'layout' || field.fixed !== undefined ? undefined
-					: configuration.inspect<unknown>(field.key);
+					: configuration.inspect<unknown>(field.key, field.override ? { overrideIdentifier: field.override } : undefined);
 				const fieldTarget = field.source === 'layout' || field.source === 'application'
 					? ConfigurationTarget.USER : target;
+				// A language row shows the language's own value; without one the language follows the row it depends on.
 				const value = field.fixed !== undefined ? field.fixed : field.source === 'layout' ? layoutValue(field.key)
+					: field.override ? (fieldTarget === ConfigurationTarget.USER ? undefined : inspected?.workspace?.override) ??
+						inspected?.user?.override ?? inspected?.default?.override ?? true
 					: fieldTarget === ConfigurationTarget.USER
 					? inspected?.userValue ?? inspected?.defaultValue
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
-				const draftKey = `${fieldTarget}:${field.key}`;
+				const draftKey = `${fieldTarget}:${field.override ? `[${field.override}]` : ''}${field.key}`;
 				const current = drafts.get(draftKey)?.value ?? value;
 				const row = this.element(field.radio ? 'div' : 'label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
 					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
@@ -17975,11 +18007,16 @@ class RocketbrainWorkbench {
 				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
+				if (field.kind === 'checkbox' && !field.override) requiredBoxes.set(field.key, control as HTMLInputElement);
+				const usable = !control.disabled;
+				depend(field, off => { control.disabled = !usable || off; row.classList.toggle('rb-settings-field-off', off); });
 				const saveDraft = () => {
 					const linked = paired.get(draftKey);
 					const next = linked?.select ? linked.box.checked ? linked.select.value : linked.off
 						: field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
-					drafts.set(draftKey, { field: linked?.field ?? field, value: next, target: fieldTarget }); message = ''; updateFooter();
+					drafts.set(draftKey, { field: linked?.field ?? field, value: next, target: fieldTarget, override: field.override });
+					message = ''; updateFooter();
+					if (field.kind === 'checkbox' && !field.override) for (const sync of dependents.get(field.key) ?? []) sync();
 					if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 						gitTestRevision++;
 						if (gitTestResult) gitTestResult.textContent = '';

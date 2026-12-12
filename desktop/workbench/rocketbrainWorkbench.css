@@ -6186,3 +6186,78 @@
 	color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, inherit));
 }
 .monaco-workbench.rb-workbench .rb-encoding-option[aria-disabled="true"] { color: var(--vscode-disabledForeground); }
+/* Language boxes in columns, filled column by column, indented as one block under their caption, 29 px under it and 37 px over
+   the row after them (Sticky Lines: Languages, Manage colors; orig-idea/settings-sticky-lines-0251.json). Rows that depend on a cleared check box are dimmed as in the original
+   (orig-idea/settings-sticky-lines-off-0251.png). */
+.monaco-workbench.rb-workbench .rb-settings-cells {
+	display: grid;
+	grid-auto-flow: column;
+	justify-content: start;
+	column-gap: 56px;
+	margin: 3.5px 0 9px 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-cells > .rb-settings-field.rb-settings-indented-field { margin-left: 0; }
+.monaco-workbench.rb-workbench .rb-settings-field-off > :is(.rb-settings-field-name, .rb-settings-suffix) { opacity: .6; }
+/* Comments, captions and group headings as the originals space them (orig-idea/settings-code-completion-popup-0250.json,
+   -inline-0250.json, orig-dg/settings-code-completion-popup-0250.json, orig-idea/settings-editor-tabs-0229.json,
+   tree-settings-appearance-0222.json, tree-settings-system-0222.json; centers from the title band).
+   A note right under the page title starts 11 px under the band, like the originals' first comment line. */
+.monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-note { margin-top: 0; }
+/* Group headings are 17 px labels. */
+.monaco-workbench.rb-workbench .rb-settings-section-heading { line-height: 17px; }
+/* A caption has 8 px above its line and 4 px under it, so the row under it is 25 px further (Sync external changes:, then
+   Save files if the IDE is idle). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]):not([data-kind="radio"]) { padding-bottom: 1.4px; }
+/* After a group of radio buttons a caption keeps the same 8 px (The current scope, then Qualify object with:). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"]:not(.rb-settings-horizontal-radio) + .rb-settings-field[data-kind="caption"] {
+	margin-top: -7px;
+}
+/* A group of radio buttons without a name of its own follows the check box above it 29 px apart, like check boxes
+   (Enable inline completion using language models:, then Local). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"]:not(.rb-settings-horizontal-radio):has(> .rb-settings-bare-name) {
+	padding-top: 2px;
+}
+/* A group starts 32 px under a caption or a link (Configure classes excluded from completion, then Command Completion). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"] + .rb-settings-section-heading { margin-top: 30px; }
+/* A comment line is the originals' small dimmed text with 15 px lines, wrapped at 579 px (Configure a custom model in; Display
+   Suggestions For in DataGrip). */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-comment {
+	max-width: 579px; font-size: 12px; line-height: 15px; color: var(--vscode-descriptionForeground);
+}
+/* A check box's explanation starts 2 px under the box in 15 px lines at most 420 px wide, and the next row starts 10 px under
+   it: rows with a one-line explanation are 52 px apart, with two lines 67 px. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"]:has(> .rb-settings-field-description:not([hidden])) {
+	padding: 5.4px 0 8px;
+	row-gap: 5.4px;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] > .rb-settings-field-description:not([hidden]) {
+	box-sizing: border-box;
+	padding-right: max(0px, calc(100% - 444px));
+	line-height: 15px;
+}
+/* Lists in one column follow each other 40 px apart, as the originals' 34 px combo boxes do (Qualify object with: Database:,
+   Schema:; Caret Movement). */
+.monaco-workbench.rb-workbench .rb-settings-aligned > .rb-settings-field[data-kind="select"] {
+	box-sizing: border-box;
+	min-height: 40px;
+}
+/* A line after lists in one column stands 47 px under the last list's middle and 45.5 px over the next check box (Drag-n-Drop,
+   then JOIN clauses:; orig-dg/settings-code-completion-popup-1020-0250.png). */
+.monaco-workbench.rb-workbench .rb-settings-aligned + .rb-settings-separator {
+	margin: 28px 0 5.5px;
+}
+/* A table under a check box starts 8.5 px under the box and the row after it 11.5 px under the table (Suggest alias names in
+   completion after table names, the alias table, Additional characters to accept completion:). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] + .rb-settings-field[data-kind="list"]:not(:has(> .rb-settings-field-name)) {
+	padding: 6.5px 0;
+}
+/* The name of a group of radio buttons stands where a check box's name would, 29 px under the group heading (Specify
+   refactoring options:, Suggest objects from:). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"]:not(.rb-settings-horizontal-radio):not(:has(> .rb-settings-bare-name)) {
+	padding-top: 5.4px;
+}
+/* A check box first on the page stands where a group heading would, its box 11 px under the title band (Sticky Lines: Show
+   sticky lines while scrolling). */
+.monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-field[data-kind="checkbox"] {
+	margin-top: -6px;
+}

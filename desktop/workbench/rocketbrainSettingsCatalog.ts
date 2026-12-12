@@ -83,6 +83,8 @@ export interface SettingField {
 	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
 	// in one column after the longest name (Editor > General: Scroll Offset).
 	width?: number; align?: boolean;
+	// The outer height of a list box in the original form, in pixels (Custom aliases).
+	height?: number;
 	// The space between a row on the line of the row before and that row, in pixels, where the original puts it closer than the
 	// usual 16 px (Soft-wrap these files: [*.md; *.txt]).
 	gap?: number;
@@ -94,10 +96,25 @@ export interface SettingField {
 	// Checking the row removes the setting, so the default applies again (Show suggestions as you type: on in code, off in
 	// comments and strings); clearing it stores false.
 	unsetWhenChecked?: boolean;
+	// The language the value applies to: the row reads and writes the setting for that language only, and is on unless the
+	// language turns it off (Sticky Lines: Java).
+	override?: string;
+	// The check box on the page the row depends on: the row is usable only while that box is checked (Maximum number of lines).
+	requires?: string;
+	// Rows that follow each other with cells share one grid, filled column by column with this many rows (the language boxes).
+	cells?: number;
+	// A caption drawn as the originals' comment text, smaller and dimmed (Configure a custom model in).
+	comment?: boolean;
+	// Space in px above the group heading this row starts, where the original keeps a group closer or further than usual.
+	sectionGap?: number;
+	// Extra space in px above the row, where the original ends a nested group before it (Mark position changes).
+	spaceBefore?: number;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
 	newProjectOnly?: boolean; desktopOnly?: boolean;
+	// Space in px under the page note, where the original's note is a label row rather than a comment (Inline).
+	noteGap?: number;
 }
 // The Settings tree as recorded in IntelliJ IDEA 2026.3 (java) and DataGrip 2026.3 (database), every row expanded
 // (orig-idea/settings-tree-0226.json, orig-dg/settings-tree-0226.json). Pages are listed in this order.
@@ -695,13 +712,13 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed('commandCompletion', 'Enable command completion', true, { section: command, ...java }),
 			fixed('commandGroup', 'Show command completion as a separate group', true, { section: command, indent: true, ...java }),
 			fixed('commandReadOnly', 'Enable command completion for read-only files', true, { section: command, indent: true, ...java }),
-			fixed('mlSort', 'Sort completion suggestions based on machine learning', true, { section: ml, ...database }),
+			fixed('mlSort', 'Sort completion suggestions based on machine learning', true, { section: ml, sectionGap: 6, ...database }),
 			fixed('mlSql', 'SQL', true, { section: ml, indent: true, ...database }),
-			fixed('mlPositions', 'Mark position changes in the completion popup', false, { section: ml, ...database }),
+			fixed('mlPositions', 'Mark position changes in the completion popup', false, { section: ml, spaceBefore: 8, ...database }),
 			fixed('mlRelevant', 'Mark the most relevant item in the completion popup', false, { section: ml, ...database }),
 			fixed('htmlTags', 'Enable auto-popup of tag name code completion when typing in HTML text', true, { section: html }),
 			fixed('typeBased', 'Only type-based completion', false, { section: javascript, showDescription: true, ...java,
-				description: 'Fewer suggestions, chosen by their types; can be much faster.' }),
+				description: 'Shows fewer suggestions, picked by what the types allow. This can make completion a good deal faster.' }),
 			{ key: 'javascript.suggest.includeAutomaticOptionalChainCompletions', label: 'Suggest items with optional chaining for nullable types',
 				kind: 'checkbox', section: javascript, source: 'application', ...java, description: 'Suggest members through ?. on values that may be null.' },
 			{ key: 'javascript.suggest.classMemberSnippets.enabled', label: 'Expand method bodies in completion for overrides',
@@ -733,18 +750,19 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed('aliasCaption', 'Table aliases:', true, { kind: 'caption', section: sql, ...database }),
 			fixed('aliasAdd', 'Automatically add aliases when completing table names', false, { section: sql, indent: true, ...database }),
 			fixed('aliasSuggest', 'Suggest alias names in completion after table names', true, { section: sql, indent: true, ...database }),
-			fixed('aliasTable', 'Custom aliases', '', { kind: 'list', section: sql, indent: true, bare: true, ...database,
+			fixed('aliasTable', 'Custom aliases', '', { kind: 'list', section: sql, indent: true, bare: true, height: 150, ...database,
 				tools: [{ label: 'Add alias', icon: 'add' }, { label: 'Remove alias', icon: 'remove' }] }),
 			fixed('acceptCharacters', 'Additional characters to accept completion:', '', { kind: 'text', section: sql, width: 204, ...database }),
 		] },
 		{ id: 'code-completion-inline', path: ['Editor', 'General', 'Code Completion', 'Inline'],
-			note: 'Shows suggestions as gray text in the editor while you type', fields: [
+			note: 'Shows suggestions as gray text in the editor while you type', noteGap: 5, fields: [
 			fixed('inlineModels', 'Enable inline completion using language models:', true),
 			fixed('inlineSource', 'Language models', 'local', { kind: 'select', radio: true, bare: true, indent: true, options: [
 				{ value: 'local', label: 'Local' }, { value: 'both', label: 'Cloud and local', disabled: true },
 				{ value: 'cloud', label: 'Cloud', disabled: true }] }),
-			fixed('customModel', 'Configure a custom model in', true, { kind: 'caption', indent: true, suffix: 'AI Assistant | Providers & API Keys' }),
-			fixed('nextEdits', 'Enable next edit suggestions', false, { section: next, showDescription: true,
+			fixed('customModel', 'Configure a custom model in', true, { kind: 'caption', indent: true, comment: true,
+				suffix: 'AI Assistant | Providers & API Keys' }),
+			fixed('nextEdits', 'Enable next edit suggestions', false, { section: next, sectionGap: 11, showDescription: true,
 				description: 'Only with cloud completion.' }),
 			fixed('nextPreview', 'Preview instantly', false, { section: next, indent: true, showDescription: true,
 				description: 'Fewer confirmations before a suggestion is shown.' }),
@@ -753,11 +771,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed('languageKotlin', 'Kotlin', true, { section: languages, ...java }),
 			...['Java', 'CSS-like', 'HTML', 'JavaScript / TypeScript'].map(name =>
 				fixed(`language${name.replace(/[^A-Za-z]/g, '')}`, name, false, { section: languages, ...java })),
-			fixed('languagesNote', 'Inline completion here covers only some languages.', true, { kind: 'caption', section: languages, ...database }),
+			fixed('languagesNote', 'Local inline completion covers only Python, JavaScript and TypeScript, and each of them needs a plugin that this edition does not include.', true,
+				{ kind: 'caption', section: languages, comment: true, ...database }),
 			fixed('multiLine', 'Enable multi-line suggestions', true, { section: behavior, showDescription: true,
 				description: 'Otherwise suggestions stay on one line.' }),
 			fixed('syncPopup', 'Synchronize inline and popup completion', false, { section: behavior, showDescription: true,
-				description: 'Inline suggestions also appear in the popup, so their shortcuts do not clash.' }),
+				description: 'Inline suggestions are also listed in the completion popup, so the two kinds of suggestion do not fight over keys.' }),
 			fixed('downloadModels', 'Download models:', 'ask', { kind: 'select', section: behavior, width: 183, options: [
 				{ value: 'ask', label: 'Ask before downloading' }, { value: 'auto', label: 'Automatically' }, { value: 'manual', label: 'Manually' }] }),
 		] },
@@ -785,7 +804,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:appearance.fullPathInWindowHeader', label: 'Always show full path in window header', kind: 'checkbox',
 			fixed: false, section: 'UI Options' },
 		{ key: 'fixed:appearance.projectColors', label: 'Use project colors in main toolbar', kind: 'checkbox', fixed: true,
-			section: 'UI Options', description: 'Distinguish projects with different toolbar colors at a glance.', showDescription: true },
+			section: 'UI Options', description: 'Each project gets its own main toolbar color, so windows of different projects can be told apart at a glance.', showDescription: true },
 		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
 			kind: 'checkbox', source: 'layout', section: 'UI Options' },
 		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout', section: 'UI Options',
@@ -929,6 +948,27 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	// Smart Keys as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-smart-keys-0230.png with combo1-popup and
 	// combo2-popup, orig-idea/settings-smart-keys-0230.png and -2). IDEA adds a documentation stub row and the JavaDoc and Kotlin groups.
 	...codeCompletionPages(),
+	// Editor > General > Sticky Lines as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-sticky-lines-0251.json,
+	// orig-dg/settings-sticky-lines-0251.json). Clearing the first box disables the rows under it
+	// (orig-idea/settings-sticky-lines-off-0251.json). Each original lists its own languages in columns; there is no XHTML
+	// language here, so that box keeps the recorded mark and is disabled. Kotlin is the language Rocketbrain registers for .kt files.
+	{ id: 'editor-sticky-lines', path: ['Editor', 'General', 'Sticky Lines'], fields: [
+		{ key: 'editor.stickyScroll.enabled', label: 'Show sticky lines while scrolling', kind: 'checkbox', source: 'application',
+			description: 'Keep the first lines of the scopes around the top line at the top of the editor.' },
+		{ key: 'editor.stickyScroll.maxLineCount', label: 'Maximum number of lines:', kind: 'number', source: 'application', min: 1,
+			max: 20, width: 49, indent: true, requires: 'editor.stickyScroll.enabled', description: 'The most lines kept at the top.' },
+		{ key: 'fixed:stickyLines.languages', label: 'Languages:', kind: 'caption', description: '', fixed: true, indent: true,
+			requires: 'editor.stickyScroll.enabled' },
+		...([['java', 4, [['CSS', 'css'], ['Groovy', 'groovy'], ['HTML', 'html'], ['Java', 'java'], ['JavaScript', 'javascript'],
+			['JSON', 'json'], ['Kotlin', 'kotlin'], ['Markdown', 'markdown'], ['TypeScript', 'typescript'], ['XHTML'], ['XML', 'xml'], ['YAML', 'yaml']]],
+			['database', 3, [['HTML', 'html'], ['JSON', 'json'], ['Markdown', 'markdown'], ['SQL', 'sql'], ['XHTML'], ['XML', 'xml'],
+				['YAML', 'yaml']]]] as const).flatMap(([mode, cells, languages]) => languages.map(([label, language]): SettingField =>
+			language ? { key: 'editor.stickyScroll.enabled', override: language, label, kind: 'checkbox', source: 'application',
+				unsetWhenChecked: true, indent: true, cells, mode, requires: 'editor.stickyScroll.enabled', description: '' }
+			: { key: `fixed:stickyLines.${label.toLowerCase()}`, label, kind: 'checkbox', description: '', fixed: true, indent: true, cells,
+				mode, requires: 'editor.stickyScroll.enabled' })),
+		{ key: 'fixed:stickyLines.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors' },
+	] },
 	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], fields: [
 		{ key: 'fixed:smartKeys.homeFirstNonWhitespace', label: 'Home moves caret to first non-whitespace character', kind: 'checkbox', description: '', fixed: true },
 		{ key: 'fixed:smartKeys.endBlankLineIndent', label: 'End on blank line moves caret to indent position', kind: 'checkbox', description: '', fixed: true },
@@ -1006,7 +1046,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			section: 'Tab Order', toggleValues: { enabled: 'last', disabled: 'right' },
 			description: 'Open new tabs after all other tabs instead of next to the current tab.' },
 		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox', section: 'Opening Policy',
-			showDescription: true, description: 'Reuse a preview tab while browsing files.' },
+			showDescription: true, description: 'A file picked with a single click in the Project tool window opens in one preview tab, which the next picked file takes over.' },
 		{ key: 'workbench.editor.limit.value', label: 'Tab limit', kind: 'number',
 			section: 'Closing Policy', min: 1, max: 10000,
 			description: 'Maximum number of ordinary tabs in each editor group.' },

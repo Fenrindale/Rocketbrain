@@ -148,6 +148,6 @@ test('Inline has the rows of each original, all disabled because Rocketbrain has
   const database = await open('datagrip', 'code-completion-inline');
   assert.deepEqual(database.rows().map(database.name), ['Enable inline completion using language models:', 'Language models',
     'Configure a custom model in', 'Enable next edit suggestions', 'Preview instantly', 'Chain suggestions',
-    'Inline completion here covers only some languages.', 'Enable multi-line suggestions',
+    'Local inline completion covers only Python, JavaScript and TypeScript, and each of them needs a plugin that this edition does not include.', 'Enable multi-line suggestions',
     'Synchronize inline and popup completion', 'Download models:']);
 });
