@@ -18,6 +18,9 @@ test('DataGrip File Colors stages a local scope color and applies it to the acti
   });
   const document = workbench.root.ownerDocument;
   const activeTab = document.createElement('div'); activeTab.style.backgroundColor = 'initial';
+  // Code OSS modern tabs set the tab background with an important rule; the scope color must win over it.
+  const priorities = [];
+  activeTab.style.setProperty = (name, value, priority) => { priorities.push([name, value, priority]); };
   const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
   workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -52,6 +55,7 @@ test('DataGrip File Colors stages a local scope color and applies it to the acti
   assert.equal(stored().length, 1);
   assert.deepEqual(JSON.parse(stored()[0][1]).associations, [{ scopeId: 'files', color: '#3377aa' }]);
   assert.equal(activeTab.style.backgroundColor, '#3377aa');
+  assert.deepEqual(priorities.at(-1), ['background-color', '#3377aa', 'important']);
   field('Enable file colors').checked = false;
   field('Enable file colors').listeners.get('change')();
   button('Cancel').click();

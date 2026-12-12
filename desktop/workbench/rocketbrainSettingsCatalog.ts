@@ -69,6 +69,8 @@ export interface SettingField {
 	column?: 'right'; inline?: boolean; indent?: boolean; bare?: boolean; help?: string;
 	// Radio buttons on the line of their name, and a word after the value (seconds).
 	horizontal?: boolean; suffix?: string;
+	// A row that only one original shows (DataGrip names a row differently or leaves it out).
+	mode?: 'java' | 'database';
 	// Rows that share a group and sit under no heading are laid out in two columns (Notifications: the group list on the left,
 	// its options on the right). A list shows the buttons of its own toolbar.
 	group?: string; tools?: { label: string; icon: string }[];
@@ -222,6 +224,56 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
     hideToolWindowsOnEditorTabDoubleClickStorageKey } = keys;
+  // Editor > General > Appearance as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-editor-appearance-0229.png,
+  // orig-dg/settings-editor-appearance-0229.png and the -2 shots of the lower half). DataGrip names the separators row for
+  // statements and has no CSS color preview row.
+  const editorAppearanceFields = (): SettingField[] => {
+	const fixed = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}):
+		SettingField => ({ key: `fixed:editor.${key}`, label, kind: 'checkbox', description: '', section, fixed: value, ...more });
+	const caret = 'Caret', structure = 'Code Structure', presentation = 'Presentation', assistance = 'Code Assistance';
+	return [
+		{ key: 'editor.cursorBlinking', label: 'Caret blinking (ms):', kind: 'checkbox', section: caret,
+			description: 'Blink the caret.', toggleValues: { enabled: 'blink', disabled: 'solid' } },
+		// Code OSS blinks the caret every 500 ms.
+		fixed(caret, 'caretBlinkPeriod', 'Caret blinking period', '500', { kind: 'number', inline: true, bare: true }),
+		fixed(caret, 'smoothCaretBlinking', 'Use smooth caret blinking', false),
+		{ key: 'editor.cursorStyle', label: 'Use block caret', kind: 'checkbox', section: caret,
+			description: 'Show the caret as a block.', toggleValues: { enabled: 'block', disabled: 'line' } },
+		fixed(caret, 'fullLineHeightCaret', 'Use full line height caret', false),
+		{ key: 'editor.cursorSmoothCaretAnimation', label: 'Use smooth caret movement', kind: 'checkbox', section: caret,
+			description: 'Animate the caret when it moves.', toggleValues: { enabled: 'on', disabled: 'off' } },
+		fixed(caret, 'smoothCaretMovementStyle', 'Smooth caret movement style', 'snappy', { kind: 'select', inline: true, bare: true,
+			options: [{ value: 'snappy', label: 'Snappy' }, { value: 'gliding', label: 'Gliding' }] }),
+		fixed(structure, 'hardWrapGuides', 'Show hard wrap and visual guides (configured in Code Style options)', true),
+		// The check box turns the numbers on or off; the list beside it picks how they are numbered.
+		{ key: 'editor.lineNumbers', label: 'Show line numbers:', kind: 'checkbox', section: structure,
+			description: 'Show line numbers in the gutter.', toggleValues: { enabled: 'on', disabled: 'off' } },
+		{ key: 'editor.lineNumbers', label: 'Line numbering', kind: 'select', section: structure, inline: true, bare: true,
+			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
+			options: [{ value: 'on', label: 'Absolute' }, { value: 'relative', label: 'Relative' },
+				{ value: 'hybrid', label: 'Hybrid', disabled: true }] },
+		fixed(structure, 'methodSeparators', 'Show method separators', false, { mode: 'java' }),
+		fixed(structure, 'statementSeparators', 'Show lines between statements or functions', false, { mode: 'database' }),
+		{ key: 'editor.guides.indentation', label: 'Show indent guides', kind: 'checkbox', section: structure,
+			description: 'Display vertical indentation guides in the editor.' },
+		{ key: 'editor.selectionHighlight', label: 'Highlight occurrences of selected text', kind: 'checkbox', section: presentation,
+			description: 'Highlight other occurrences of the selected text in the active file.' },
+		{ key: 'editor.renderWhitespace', label: 'Show whitespaces', kind: 'checkbox', section: presentation,
+			description: 'Show whitespace characters.', toggleValues: { enabled: 'all', disabled: 'selection' } },
+		...['Leading', 'Inner', 'Trailing', 'Selection'].map(name =>
+			fixed(presentation, `whitespace${name}`, name, true, { indent: true })),
+		fixed(presentation, 'renderDocumentation', 'Render documentation comments', false, { suffix: 'Also in Reader mode' }),
+		fixed(presentation, 'inlayHintsEditorFont', 'Use editor font for inlay hints', false),
+		fixed(presentation, 'tagTreeHighlighting', 'Enable HTML/XML tag tree highlighting', true),
+		fixed(presentation, 'tagTreeLevels', 'Levels to highlight', '6', { kind: 'number', indent: true }),
+		fixed(presentation, 'tagTreeOpacity', 'Opacity', '0.1', { kind: 'number', indent: true }),
+		fixed(presentation, 'cssColorPreview', 'Show CSS color preview as background', false, { mode: 'java' }),
+		{ key: 'editor.lightbulb.enabled', label: 'Show intention bulb', kind: 'checkbox', section: assistance,
+			description: 'Show the bulb beside code that has quick fixes.', toggleValues: { enabled: 'onCode', disabled: 'off' } },
+		fixed(assistance, 'intentionPreview', 'Show preview for intention actions when available', true),
+		fixed(assistance, 'codeLensOnScrollbar', 'Show code lens on scrollbar hover', true),
+	];
+  };
   // System Settings as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-system-0222.png,
   // orig-dg/settings-system-0222.png); both originals show the same rows.
   const systemSettingsFields = (mode: 'java' | 'database'): SettingField[] => {
@@ -410,16 +462,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application',
 			description: 'Fold Java import sections when a file first opens.' },
 	] },
-	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
-		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
-			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
-			options: [{ value: 'on', label: 'Absolute' }, { value: 'relative', label: 'Relative' },
-				{ value: 'off', label: 'Off' }] },
-		{ key: 'editor.guides.indentation', label: 'Show indent guides', kind: 'checkbox',
-			description: 'Display vertical indentation guides in the editor.' },
-		{ key: 'editor.selectionHighlight', label: 'Highlight occurrences of selected text', kind: 'checkbox',
-			description: 'Highlight other occurrences of the selected text in the active file.' },
-	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
+	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
 		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',
 			section: 'Appearance', description: 'Place the tab strip above, below, left, or right of the editor, or hide it.',
@@ -438,9 +481,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			section: 'Appearance', description: 'Keep pinned editor tabs above other tabs.' },
 		{ key: 'workbench.editor.showIcons', label: 'Show file icon', kind: 'checkbox',
 			section: 'Appearance', description: 'Display file type icons in editor tabs.' },
+		// Code OSS tabs show the extension, the folder of files with the same name, and the path in the tab tooltip.
+		{ key: 'fixed:editorTabs.showExtension', label: 'Show file extension', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
+		{ key: 'fixed:editorTabs.directoryForNonUnique', label: 'Show directory for non-unique file names', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
+		{ key: 'fixed:editorTabs.markModified', label: 'Mark modified', kind: 'checkbox', description: '', section: 'Appearance', fixed: false },
+		{ key: 'fixed:editorTabs.fullPathOnHover', label: 'Show full path on mouse hover', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
 		{ key: 'workbench.editor.tabActionLocation', label: 'Close button position', kind: 'select',
 			section: 'Appearance', description: 'Show the close button on the left or right of each tab.',
 			options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }] },
+		{ key: 'fixed:editorTabs.sortAlphabetically', label: 'Sort tabs alphabetically', kind: 'checkbox', description: '', section: 'Tab Order', fixed: false },
 		{ key: 'workbench.editor.openPositioning', label: 'Open new tabs at the end', kind: 'checkbox',
 			section: 'Tab Order', toggleValues: { enabled: 'last', disabled: 'right' },
 			description: 'Open new tabs after all other tabs instead of next to the current tab.' },
@@ -460,7 +509,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			options: [{ value: 'left', label: 'The tab on the left' },
 				{ value: 'right', label: 'The tab on the right' },
 				{ value: 'recent', label: 'Most recently opened tab' }] },
-	], note: 'Close unused and database title options are not available yet.' },
+		// DataGrip only.
+		{ key: 'fixed:editorTabs.qualifiedNames', label: 'Always show qualified names for database objects in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: false, mode: 'database' },
+		{ key: 'fixed:editorTabs.shortenNames', label: 'Shorten datasource and object names in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: true, mode: 'database' },
+	] },
 	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
 			description: 'Number of spaces displayed for a tab.' },

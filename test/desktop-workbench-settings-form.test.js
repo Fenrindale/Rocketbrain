@@ -271,3 +271,109 @@ test('Notifications has the rows of the original page: two check boxes, the loca
   assert.deepEqual(writes.slice().sort(), [['rocketbrain.database.displayBalloonNotifications', false, 2],
     ['workbench.notifications.position', 'top-right', 2]]);
 });
+
+test('Editor > General > Appearance has the rows of the original page, and Show line numbers keeps its numbering in the list', async () => {
+  // orig-idea/settings-editor-appearance-0229.png and orig-dg/settings-editor-appearance-0229.png with their -2 shots; the
+  // list choices come from orig-idea/settings-editor-appearance-combo1-popup-0229.png and combo2-popup.
+  for (const mode of ['intellij', 'datagrip']) {
+    const page = 'editor-appearance';
+    const values = new Map(), writes = [];
+    const defaults = new Map([['editor.cursorBlinking', 'blink'], ['editor.cursorStyle', 'line'],
+      ['editor.cursorSmoothCaretAnimation', 'off'], ['editor.lineNumbers', 'on'], ['editor.guides.indentation', true],
+      ['editor.selectionHighlight', true], ['editor.renderWhitespace', 'selection'], ['editor.lightbulb.enabled', 'onCode']]);
+    const configurationService = {
+      keys: () => ({ default: [...defaults.keys()] }),
+      inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
+      async updateValue(key, value, target) { writes.push([key, value, target]); values.set(key, value); },
+    };
+    const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+    const control = label => all().find(element => element.attributes.get('aria-label') === label);
+    const press = async text => {
+      all().find(element => element.tag === 'button' && element.textContent === text).click();
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    const change = (label, value) => {
+      const target = control(label);
+      if (typeof value === 'boolean') target.checked = value; else target.value = value;
+      target.listeners.get('change')();
+    };
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+    assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+      ['Caret', 'Code Structure', 'Presentation', 'Code Assistance'], mode);
+    const rows = all().filter(element => element.className?.split(' ').includes('rb-settings-field'));
+    assert.deepEqual(rows.map(row => row.children.find(child => child.className?.split(' ').includes('rb-settings-field-name'))
+      ?.textContent), ['Caret blinking (ms):', 'Caret blinking period', 'Use smooth caret blinking', 'Use block caret',
+      'Use full line height caret', 'Use smooth caret movement', 'Smooth caret movement style',
+      'Show hard wrap and visual guides (configured in Code Style options)', 'Show line numbers:', 'Line numbering',
+      mode === 'intellij' ? 'Show method separators' : 'Show lines between statements or functions', 'Show indent guides',
+      'Highlight occurrences of selected text', 'Show whitespaces', 'Leading', 'Inner', 'Trailing', 'Selection',
+      'Render documentation comments', 'Use editor font for inlay hints', 'Enable HTML/XML tag tree highlighting',
+      'Levels to highlight', 'Opacity', ...mode === 'intellij' ? ['Show CSS color preview as background'] : [],
+      'Show intention bulb', 'Show preview for intention actions when available', 'Show code lens on scrollbar hover'], mode);
+    assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+    // Values as the originals open: the caret blinks every 500 ms, numbers are absolute, whitespaces are hidden.
+    assert.deepEqual(['Caret blinking (ms):', 'Use block caret', 'Use smooth caret movement', 'Show line numbers:',
+      'Show whitespaces', 'Show intention bulb'].map(label => control(label).checked), [true, false, false, true, false, true]);
+    assert.deepEqual([control('Caret blinking period').value, control('Caret blinking period').disabled], ['500', true]);
+    assert.deepEqual([control('Smooth caret movement style').value, control('Smooth caret movement style').disabled,
+      [...control('Smooth caret movement style').children].map(option => option.textContent)], ['snappy', true, ['Snappy', 'Gliding']]);
+    assert.deepEqual([...control('Line numbering').children].map(option => [option.textContent, option.disabled]),
+      [['Absolute', false], ['Relative', false], ['Hybrid', true]]);
+    assert.equal(control('Line numbering').value, 'on');
+    assert.deepEqual(['Leading', 'Selection', 'Enable HTML/XML tag tree highlighting'].map(label =>
+      [control(label).checked, control(label).disabled]), [[true, true], [true, true], [true, true]]);
+    assert.deepEqual([control('Levels to highlight').value, control('Opacity').value, control('Opacity').disabled], ['6', '0.1', true]);
+    const documentation = rows.find(row => row.children.some(child => child.textContent === 'Render documentation comments'));
+    assert.equal(documentation.children.find(child => child.className === 'rb-settings-suffix').textContent, 'Also in Reader mode');
+    // The check box and the list share editor.lineNumbers: off without the check box, the listed numbering with it.
+    change('Show line numbers:', false); change('Use block caret', true); change('Show whitespaces', true);
+    change('Show intention bulb', false); change('Caret blinking (ms):', false); change('Use smooth caret movement', true);
+    await press('OK');
+    assert.deepEqual(writes.slice().sort(), [['editor.cursorBlinking', 'solid', 2], ['editor.cursorSmoothCaretAnimation', 'on', 2],
+      ['editor.cursorStyle', 'block', 2], ['editor.lightbulb.enabled', 'off', 2], ['editor.lineNumbers', 'off', 2],
+      ['editor.renderWhitespace', 'all', 2]], mode);
+    writes.length = 0;
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+    assert.deepEqual([control('Show line numbers:').checked, control('Line numbering').value], [false, 'on']);
+    change('Line numbering', 'relative');
+    change('Show line numbers:', true);
+    await press('Apply');
+    assert.deepEqual(writes, [['editor.lineNumbers', 'relative', 2]], mode);
+    await press('Cancel');
+  }
+});
+
+test('Editor Tabs has every row of the original page, and the Database group only in DataGrip', async () => {
+  // orig-idea/settings-editor-tabs-0229.png and orig-dg/settings-editor-tabs-0229.png with the -2 shot of the lower half.
+  for (const mode of ['intellij', 'datagrip']) {
+    const defaults = new Map([['workbench.editor.showIcons', true], ['workbench.editor.wrapTabs', false],
+      ['workbench.editor.tabSizing', 'fit'], ['workbench.editor.pinnedTabsOnSeparateRow', false],
+      ['workbench.editor.tabActionLocation', 'right'], ['workbench.editor.openPositioning', 'right'],
+      ['workbench.editor.enablePreview', false], ['workbench.editor.limit.value', 10]]);
+    const configurationService = {
+      keys: () => ({ default: [...defaults.keys()] }),
+      inspect: key => ({ defaultValue: defaults.get(key) }),
+      async updateValue() {},
+    };
+    const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+    const control = label => all().find(element => element.attributes.get('aria-label') === label);
+    assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+      ['Appearance', 'Tab Order', 'Opening Policy', 'Closing Policy', ...mode === 'datagrip' ? ['Database'] : []], mode);
+    const names = all().filter(element => element.className?.split(' ').includes('rb-settings-field') && element.dataset.kind === 'checkbox')
+      .map(row => row.children.find(child => child.className === 'rb-settings-field-name').textContent);
+    assert.deepEqual(names, ['Show pinned tabs in a separate row', 'Show file icon', 'Show file extension',
+      'Show directory for non-unique file names', 'Mark modified', 'Show full path on mouse hover', 'Sort tabs alphabetically',
+      'Open new tabs at the end', 'Enable preview tab', ...mode === 'datagrip'
+        ? ['Always show qualified names for database objects in tab titles', 'Shorten datasource and object names in tab titles'] : []], mode);
+    assert.deepEqual(['Show file extension', 'Mark modified', 'Sort tabs alphabetically'].map(label =>
+      [control(label).checked, control(label).disabled]), [[true, true], [false, true], [false, true]]);
+    if (mode === 'datagrip') assert.deepEqual([control('Shorten datasource and object names in tab titles').checked,
+      control('Always show qualified names for database objects in tab titles').checked], [true, false]);
+    assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  }
+});

@@ -5410,6 +5410,12 @@
 .monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field.rb-settings-indented-field[data-kind] {
 	margin-left: 48px;
 }
+/* A note after a check box name (Render documentation comments  Also in Reader mode). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] > .rb-settings-suffix {
+	margin-left: 4px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
 .monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind="number"] > .rb-settings-input {
 	width: 50px;
 	min-width: 50px;

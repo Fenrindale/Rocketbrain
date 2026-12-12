@@ -2440,14 +2440,14 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.ok(find(element => element.attributes.get('aria-label') === 'Editor > General > Appearance'));
   assert.equal(button('Editor Tabs').attributes.get('aria-label'), 'Editor > General > Editor Tabs');
   assert.equal(button('Code Style').attributes.get('aria-label'), 'Editor > Code Style');
-  assert.equal(field('Show line numbers').value, 'on');
-  field('Show line numbers').value = 'relative'; field('Show line numbers').listeners.get('change')();
+  assert.equal(field('Line numbering').value, 'on');
+  field('Line numbering').value = 'relative'; field('Line numbering').listeners.get('change')();
   field('Show indent guides').checked = false; field('Show indent guides').listeners.get('change')();
   button('Cancel').click();
   assert.deepEqual(writes, []);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-appearance' });
-  field('Show line numbers').value = 'relative'; field('Show line numbers').listeners.get('change')();
+  field('Line numbering').value = 'relative'; field('Line numbering').listeners.get('change')();
   field('Highlight occurrences of selected text').checked = false;
   field('Highlight occurrences of selected text').listeners.get('change')();
   button('Apply').click(); await flush();

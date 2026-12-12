@@ -9994,8 +9994,11 @@ class RocketbrainWorkbench {
 		const activeGroup = tabs.filter(tab => tab.closest('.editor-group-container')?.classList.contains('active'));
 		const tab = activeGroup.length === 1 ? activeGroup[0] : tabs.length === 1 ? tabs[0] : undefined;
 		if (!tab) return;
-		this.fileColoredTab = { element: tab, before: tab.style.backgroundColor, applied: color };
-		tab.style.backgroundColor = color;
+		const before = tab.style.backgroundColor;
+		// Code OSS modern tabs clear the tab background with an important rule, so the scope color needs one too.
+		tab.style.backgroundColor = color; tab.style.setProperty('background-color', color, 'important');
+		// The browser reports the color it stored (rgb()), which is what a later refresh compares.
+		this.fileColoredTab = { element: tab, before, applied: tab.style.backgroundColor };
 	}
 
 	private configuredQueryResultsLocation(): string {
@@ -17902,7 +17905,7 @@ class RocketbrainWorkbench {
 				const note = this.element('p', 'rb-settings-note'); note.textContent = page.note;
 				content.append(note);
 			}
-			const fields = page.fields.filter(fieldAvailable);
+			const fields = page.fields.filter(field => fieldAvailable(field) && (!field.mode || field.mode === this.currentMode()));
 			if (!fields.length) return;
 			let gitTestRevision = 0;
 			let gitTestResult: HTMLElement | undefined;
@@ -17928,6 +17931,8 @@ class RocketbrainWorkbench {
 			let currentSection: string | undefined;
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();
+			// A check box and the list on its line that share a setting (Show line numbers: [Absolute]).
+			const paired = new Map<string, { box: HTMLInputElement; off: string; select?: HTMLSelectElement; field?: typeof fields[number] }>();
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
 			// A group with a right column lays its rows out in two columns; a row followed by inline rows starts a line.
@@ -18055,14 +18060,23 @@ class RocketbrainWorkbench {
 					}
 					control = input;
 				}
+				if (field.kind === 'checkbox' && field.toggleValues)
+					paired.set(draftKey, { box: control as HTMLInputElement, off: field.toggleValues.disabled });
+				const pair = field.kind === 'select' ? paired.get(draftKey) : undefined;
+				if (pair) {
+					pair.select = control as HTMLSelectElement; pair.field = field;
+					if (current === pair.off) control.value = field.options?.[0]?.value ?? '';
+				}
 				control.setAttribute('aria-label', field.label);
 				if (field.key === options.settingKey) initialSettingFocus = control;
 				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				const saveDraft = () => {
-					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
-					drafts.set(draftKey, { field, value: next, target: fieldTarget }); message = ''; updateFooter();
+					const linked = paired.get(draftKey);
+					const next = linked?.select ? linked.box.checked ? linked.select.value : linked.off
+						: field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
+					drafts.set(draftKey, { field: linked?.field ?? field, value: next, target: fieldTarget }); message = ''; updateFooter();
 					if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 						gitTestRevision++;
 						if (gitTestResult) gitTestResult.textContent = '';
