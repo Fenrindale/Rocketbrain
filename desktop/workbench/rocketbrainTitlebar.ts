@@ -9971,16 +9971,17 @@ class RocketbrainWorkbench {
 				existingScopeIds = new Set(snapshot.scopes.map(scope => scope.id).filter((id): id is string => typeof id === 'string'));
 			} catch { return; }
 		}
+		// The first matching scope in the list gives the color, as the original File Colors page says.
 		let color: string | undefined;
 		for (const item of state.associations) {
-			if (item.scopeId === 'files') { color = item.color; continue; }
+			if (item.scopeId === 'files') { color = item.color; break; }
 			if (!existingScopeIds?.has(item.scopeId)) continue;
 			let matches: boolean | undefined;
 			try { matches = await this.commands.executeCommand<boolean | undefined>('rocketbrain.db.fileScopeMatches',
 				{ scopeId: item.scopeId, relativePath, expectedRevision: revision }); }
 			catch { return; }
 			if (matches === undefined) return;
-			if (matches) color = item.color;
+			if (matches) { color = item.color; break; }
 		}
 		if (!color || this.disposed || generation !== this.fileColorGeneration ||
 			this.currentMode() !== 'database' || this.editors.activeEditor?.resource !== resource) return;
@@ -15607,7 +15608,7 @@ class RocketbrainWorkbench {
 			(!page.desktopOnly || this.context.getContextKeyValue('rocketbrain.desktopUpdaterAvailable') === true) &&
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
-			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' ||
+			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' || page.id === 'file-colors' ||
 			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
@@ -15663,6 +15664,8 @@ class RocketbrainWorkbench {
 		let quickListDraft: RocketbrainQuickList[] | undefined;
 		let todoDraft: TodoSettingsDraft | undefined;
 		let fileColorsDraft: FileColorsState | undefined;
+		let fileColorsSelected = -1;
+		let fileColorsAdding = false;
 		const fileColorsProjectKey = this.fileColorsStorageKey();
 		let fileColorScopes: { id: string; name: string }[] = [{ id: 'files', name: 'Files' }];
 		let fileColorScopeRequest = 0;
@@ -17751,91 +17754,123 @@ class RocketbrainWorkbench {
 				const next = copyFileColors(fileColorsDraft ?? this.savedFileColors());
 				change(next); fileColorsDraft = next; message = ''; updateFooter(); renderPage();
 			};
-			if (!available) {
-				const note = this.element('p', 'rb-settings-note');
-				note.textContent = 'Attach a project folder to save local file colors for this project.'; content.append(note);
-			}
-			for (const [key, label] of [['enabled', 'Enable file colors'],
-				['editorTabs', 'Use in editor tabs']] as const) {
-				const row = this.element('label', 'rb-settings-field');
+			// The original page (orig-idea/settings-file-colors-0227.png, orig-dg/settings-file-colors-0227.png): three check boxes on
+			// one line, a table with its own Add, Remove, Up and Down buttons, the order rule under it and a Manage scopes… link.
+			const line = this.element('div', 'rb-settings-line');
+			const checkbox = (label: string, checked: boolean, enabled: boolean): HTMLInputElement => {
+				const row = this.element('label', 'rb-settings-field'); row.dataset.kind = 'checkbox';
 				const name = this.element('span', 'rb-settings-field-name'); name.textContent = label;
 				const input = this.element('input', 'rb-settings-input'); input.type = 'checkbox';
-				input.setAttribute('aria-label', label); input.checked = state[key]; input.disabled = !available;
+				input.setAttribute('aria-label', label); input.checked = checked; input.disabled = !enabled;
+				row.append(name, input); line.append(row);
+				return input;
+			};
+			for (const [key, label] of [['enabled', 'Enable file colors'], ['editorTabs', 'Use in editor tabs']] as const) {
+				const input = checkbox(label, state[key], available);
 				input.addEventListener('change', () => stage(next => { next[key] = input.checked; }));
-				row.append(name, input); content.append(row);
 			}
-			const projectRow = this.element('label', 'rb-settings-field');
-			const projectName = this.element('span', 'rb-settings-field-name'); projectName.textContent = 'Use in project view';
-			const projectInput = this.element('input', 'rb-settings-input'); projectInput.type = 'checkbox';
-			projectInput.disabled = true; projectInput.setAttribute('aria-label', 'Use in project view');
-			const projectNote = this.element('small', 'rb-settings-field-description');
-			projectNote.textContent = 'Files tree and search-result backgrounds are not available yet.';
-			projectRow.append(projectName, projectInput, projectNote); content.append(projectRow);
-			const manage = this.element('button', 'rb-clone-button'); manage.type = 'button';
-			manage.textContent = 'Manage Scopes…';
-			manage.disabled = !pages.some(page => page.id === 'file-scopes');
-			manage.addEventListener('click', () => {
-				selectedPage = 'file-scopes'; renderNavigation(); renderPage();
+			// Rocketbrain does not color the Files tree; the row keeps the mark the original shows.
+			checkbox('Use in project view', true, false);
+			content.append(line);
+			const selected = fileColorsSelected < state.associations.length ? fileColorsSelected : -1;
+			const unused = fileColorScopes.filter(scope => !state.associations.some(item => item.scopeId === scope.id));
+			const table = this.element('div', 'rb-file-colors-table');
+			const toolbar = this.element('div', 'rb-file-colors-toolbar'); toolbar.setAttribute('role', 'toolbar');
+			const tool = (label: string, icon: string, enabled: boolean, run: () => void): HTMLButtonElement => {
+				const button = this.element('button', `rb-file-colors-tool codicon codicon-${icon}`); button.type = 'button';
+				button.title = label; button.setAttribute('aria-label', label); button.disabled = !enabled;
+				button.addEventListener('click', run); toolbar.append(button);
+				return button;
+			};
+			const add = tool('Add', 'add', available && unused.length > 0 && state.associations.length < 24, () => {
+				fileColorsAdding = !fileColorsAdding; renderPage();
 			});
-			content.append(manage);
-			const section = this.element('h4', 'rb-settings-heading'); section.textContent = 'Configure colors';
-			content.append(section);
-			const local = this.element('h5', 'rb-settings-heading'); local.textContent = 'Local'; content.append(local);
-			const columns = this.element('div', 'rb-file-color-columns');
-			for (const label of ['Scope', 'Color', 'Order', 'Share through VCS']) {
-				const cell = this.element('span', ''); cell.textContent = label; columns.append(cell);
+			add.setAttribute('aria-haspopup', 'menu');
+			tool('Remove', 'remove', available && selected >= 0, () => stage(next => {
+				next.associations.splice(selected, 1); fileColorsSelected = Math.min(selected, next.associations.length - 1);
+			}));
+			tool('Up', 'arrow-up', available && selected > 0, () => stage(next => {
+				[next.associations[selected - 1], next.associations[selected]] = [next.associations[selected], next.associations[selected - 1]];
+				fileColorsSelected = selected - 1;
+			}));
+			tool('Down', 'arrow-down', available && selected >= 0 && selected < state.associations.length - 1, () => stage(next => {
+				[next.associations[selected], next.associations[selected + 1]] = [next.associations[selected + 1], next.associations[selected]];
+				fileColorsSelected = selected + 1;
+			}));
+			table.append(toolbar);
+			let firstItem: HTMLButtonElement | undefined;
+			if (fileColorsAdding && !add.disabled) {
+				// Add opens the list of scopes that have no color yet; the added row is selected.
+				add.setAttribute('aria-expanded', 'true');
+				const menu = this.element('div', 'rb-file-colors-add-menu'); menu.setAttribute('role', 'menu');
+				menu.setAttribute('aria-label', 'Scopes');
+				for (const scope of unused) {
+					const item = this.element('button', 'rb-file-colors-add-item'); item.type = 'button';
+					item.setAttribute('role', 'menuitem'); item.textContent = scope.name; firstItem ??= item;
+					item.addEventListener('click', () => {
+						fileColorsAdding = false;
+						stage(next => {
+							next.associations.push({ scopeId: scope.id, color: '#b8cbe8' }); fileColorsSelected = next.associations.length - 1;
+						});
+					});
+					menu.append(item);
+				}
+				menu.addEventListener('keydown', event => {
+					if (event.key !== 'Escape') return;
+					event.stopPropagation(); fileColorsAdding = false; renderPage();
+				});
+				table.append(menu);
+			} else fileColorsAdding = false;
+			const grid = this.element('div', 'rb-file-colors-grid'); grid.setAttribute('role', 'grid');
+			grid.setAttribute('aria-label', 'File colors');
+			const header = this.element('div', 'rb-file-colors-header'); header.setAttribute('role', 'row');
+			for (const label of ['Scope', 'Color', 'Share through VCS']) {
+				const cell = this.element('span', ''); cell.setAttribute('role', 'columnheader'); cell.textContent = label;
+				if (label === 'Share through VCS') {
+					const help = this.element('span', 'rb-settings-help codicon codicon-question'); help.setAttribute('aria-hidden', 'true');
+					cell.append(help);
+				}
+				header.append(cell);
 			}
-			content.append(columns);
 			const list = this.element('div', 'rb-file-colors-list');
 			for (const [index, association] of state.associations.entries()) {
-				const row = this.element('div', 'rb-file-color-row');
-				const name = this.element('span', 'rb-settings-field-name');
-				name.textContent = fileColorScopes.find(scope => scope.id === association.scopeId)?.name ||
-					association.scopeId;
+				const row = this.element('div', 'rb-file-color-row'); row.setAttribute('role', 'row');
+				row.setAttribute('aria-selected', String(index === selected));
+				row.classList.toggle('rb-file-color-row-selected', index === selected);
+				const name = this.element('span', 'rb-settings-field-name'); name.setAttribute('role', 'gridcell');
+				name.textContent = fileColorScopes.find(scope => scope.id === association.scopeId)?.name || association.scopeId;
+				row.setAttribute('aria-label', name.textContent);
 				const color = this.element('input', 'rb-file-color-picker'); color.type = 'color';
 				color.setAttribute('aria-label', `Color for ${name.textContent}`);
 				color.value = association.color; color.disabled = !available;
 				color.addEventListener('change', () => stage(next => {
 					if (/^#[0-9a-fA-F]{6}$/.test(color.value)) next.associations[index].color = color.value.toLowerCase();
 				}));
-				const up = this.element('button', 'rb-clone-button'); up.type = 'button'; up.textContent = 'Up';
-				up.disabled = !available || index === 0;
-				up.addEventListener('click', () => stage(next => {
-					[next.associations[index - 1], next.associations[index]] =
-						[next.associations[index], next.associations[index - 1]];
-				}));
-				const down = this.element('button', 'rb-clone-button'); down.type = 'button'; down.textContent = 'Down';
-				down.disabled = !available || index === state.associations.length - 1;
-				down.addEventListener('click', () => stage(next => {
-					[next.associations[index], next.associations[index + 1]] =
-						[next.associations[index + 1], next.associations[index]];
-				}));
-				const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
-				remove.disabled = !available;
-				remove.addEventListener('click', () => stage(next => { next.associations.splice(index, 1); }));
 				const share = this.element('input', 'rb-settings-input'); share.type = 'checkbox'; share.disabled = true;
 				share.setAttribute('aria-label', `Share ${name.textContent} through VCS`);
-				row.append(name, color, up, down, remove, share); list.append(row);
+				const shareCell = this.element('span', ''); shareCell.append(share);
+				row.append(name, color, shareCell);
+				// A row is selected by its scope cell; the color picker keeps its own click.
+				name.addEventListener('click', () => {
+					if (fileColorsSelected === index) return;
+					fileColorsSelected = index; renderPage();
+				});
+				list.append(row);
 			}
-			content.append(list);
-			const addRow = this.element('div', 'rb-file-color-add');
-			const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Scope to color');
-			const unused = fileColorScopes.filter(scope => !state.associations.some(item => item.scopeId === scope.id));
-			for (const scope of unused) {
-				const option = this.element('option', ''); option.value = scope.id; option.textContent = scope.name;
-				select.append(option);
-			}
-			select.value = unused[0]?.id || '';
-			const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add';
-			add.disabled = !available || !unused.length || state.associations.length >= 24;
-			add.addEventListener('click', () => {
-				if (!unused.some(scope => scope.id === select.value)) return;
-				stage(next => { next.associations.push({ scopeId: select.value, color: '#b8cbe8' }); });
-			});
-			addRow.append(select, add); content.append(addRow);
-			const order = this.element('p', 'rb-settings-note');
-			order.textContent = 'The last matching association wins. Shared colors through VCS are not available yet.';
+			grid.append(header, list); table.append(grid); content.append(table);
+			// An open scope list takes the keyboard so Esc closes it.
+			firstItem?.focus();
+			const order = this.element('p', 'rb-file-colors-hint');
+			order.textContent = 'Files can belong to several scopes. If there are two colors for one scope, the color of the first ' +
+				'scope in the list is used.';
 			content.append(order);
+			const manage = this.element('button', 'rb-clone-link rb-file-colors-manage'); manage.type = 'button';
+			manage.textContent = 'Manage scopes…';
+			manage.disabled = !pages.some(page => page.id === 'file-scopes');
+			manage.addEventListener('click', () => {
+				selectedPage = 'file-scopes'; renderNavigation(); renderPage();
+			});
+			content.append(manage);
 		};
 		const renderPage = () => {
 			if (closed) return;

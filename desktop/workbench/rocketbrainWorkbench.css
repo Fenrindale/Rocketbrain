@@ -3942,12 +3942,80 @@
 .monaco-workbench.rb-workbench .rb-settings-plugin-name { margin: 0 0 8px; font-size: 15px; }
 .monaco-workbench.rb-workbench .rb-settings-plugin-description { line-height: 1.45; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-settings-footer { min-height: 49px; }
-.monaco-workbench.rb-workbench .rb-file-colors-list { display: grid; gap: 6px; margin: 8px 0; }
-.monaco-workbench.rb-workbench .rb-file-color-columns { display: flex; gap: 8px; color: var(--vscode-descriptionForeground); font-size: 12px; }
-.monaco-workbench.rb-workbench .rb-file-color-columns span:first-child { flex: 1 1 auto; }
-.monaco-workbench.rb-workbench .rb-file-color-row,
-.monaco-workbench.rb-workbench .rb-file-color-add { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.monaco-workbench.rb-workbench .rb-file-color-row .rb-settings-field-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Settings > File Colors (orig-idea/settings-file-colors-0227.png): a bordered table with its own button row, the Scope,
+   Color and Share through VCS columns, the order rule under it and a Manage scopes… link. */
+.monaco-workbench.rb-workbench .rb-file-colors-table {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 440px;
+	margin: 10px 0 8px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-file-colors-toolbar {
+	display: flex;
+	gap: 2px;
+	padding: 2px 4px;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-file-colors-tool {
+	width: 26px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+}
+.monaco-workbench.rb-workbench .rb-file-colors-tool:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-file-colors-tool:disabled { opacity: 0.4; }
+.monaco-workbench.rb-workbench .rb-file-colors-header,
+.monaco-workbench.rb-workbench .rb-file-color-row {
+	display: grid;
+	grid-template-columns: 34% 33% 33%;
+	align-items: center;
+	min-height: 28px;
+	padding: 0 4px;
+}
+.monaco-workbench.rb-workbench .rb-file-colors-header { border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-file-colors-header > span { display: flex; align-items: center; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-file-color-row .rb-settings-field-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.monaco-workbench.rb-workbench .rb-file-color-row-selected {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-file-colors-add-menu {
+	position: absolute;
+	top: 28px;
+	left: 4px;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	min-width: 180px;
+	padding: 4px 0;
+	border: 1px solid var(--vscode-menu-border, var(--rb-border));
+	background: var(--vscode-menu-background);
+	color: var(--vscode-menu-foreground);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+.monaco-workbench.rb-workbench .rb-file-colors-add-item {
+	padding: 3px 12px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+}
+.monaco-workbench.rb-workbench .rb-file-colors-add-item:is(:hover, :focus) {
+	background: var(--vscode-menu-selectionBackground);
+	color: var(--vscode-menu-selectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-file-colors-hint {
+	max-width: 420px;
+	margin: 0 0 14px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-file-colors-manage { padding-left: 0; }
 .monaco-workbench.rb-workbench .rb-file-color-picker { width: 42px; height: 28px; padding: 0; border: 0; background: transparent; }
 .monaco-workbench.rb-workbench .rb-settings-status { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-footer .rb-clone-actions { flex-wrap: wrap; }
