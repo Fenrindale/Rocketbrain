@@ -58,3 +58,15 @@ Appearance 페이지에는 Main menu, Compact mode, Show tool window bars, Keep 
 - Sync with OS 옆 톱니 단추, Editor color scheme 옆 톱니 단추, Tool Windows 미리보기 그림이 없다.
 - Theme 목록은 Code OSS 테마다(원본은 Islands Dark 등).
 - Keep popups open for toggle items의 기본값이 원본(켬)과 달리 꺼짐이다.
+
+## 설치본 결과
+
+빌드 48933040213(커밋 c8b8dcc3)의 설치 파일을 격리 폴더에 깔아 Java 모드로 확인했다. 설치 파일 SHA-256은 d7dbe067b9f3b84da15d866e070224f7f7daa2b1b9db1b166aea03149a8ea77a다.
+
+- Ctrl+Alt+S로 Settings를 열고 Appearance를 누르면 Theme와 Sync with OS가 한 줄, Editor color scheme가 들여 쓴 줄, Use custom font와 글꼴, Size가 한 줄로 나온다.
+- UI Options는 왼쪽에 Compact mode부터 Background Image… 단추까지, 오른쪽에 Drag-and-drop with Alt pressed only부터 Display icons in menu items까지 두 칸으로 나온다. Smooth scrolling 옆에 물음표 표시가 있다.
+- 아래로 내리면 Tree Views(Show indent guides, 오른쪽 Use smaller indents), Tool Windows 여섯 줄, Presentation Mode의 Zoom 175%, Antialiasing의 IDE와 Editor 두 칸이 원본 순서대로 있다.
+- 기록 값 줄(Different tool window background, Always show full path, Use project colors, 단축키 밑줄 줄 등)은 원본 체크 상태로 비활성이다. Show indent guides는 꺼진 채로, Smooth scrolling은 켜진 채로 열린다.
+- Show tool window names를 누르고 Apply하면 왼쪽과 오른쪽 막대에 Project, Structure, Terminal, Problems 같은 이름이 나온다.
+- Theme 목록에서 키보드로 Light 2026을 고르고 Apply하면 화면이 밝은 테마로 바뀌고 사용자 설정에 `"workbench.colorTheme": "Light 2026"`이 쓰인다. 대화상자에 "1 changes applied."가 나온다.
+- Database 모드의 같은 페이지는 이 빌드에서 확인하지 않았다. 0.225.0 설치본에서 확인한다.
