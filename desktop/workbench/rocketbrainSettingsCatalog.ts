@@ -97,8 +97,11 @@ export interface SettingField {
 	// comments and strings); clearing it stores false.
 	unsetWhenChecked?: boolean;
 	// The language the value applies to: the row reads and writes the setting for that language only, and is on unless the
-	// language turns it off (Sticky Lines: Java).
+	// language turns it off (Sticky Lines: Java), or off unless the language turns it on when the setting is off by default
+	// (Breadcrumbs: Java).
 	override?: string;
+	// Clearing the row removes the setting, so the default applies again (Breadcrumbs: a language box).
+	unsetWhenUnchecked?: boolean;
 	// The check box on the page the row depends on: the row is usable only while that box is checked (Maximum number of lines).
 	requires?: string;
 	// Rows that follow each other with cells share one grid, filled column by column with this many rows (the language boxes).
@@ -456,6 +459,19 @@ export function advancedSettingsMatch(query: string, field: Pick<SettingField, '
 	const name = field.label.toLowerCase(), section = (field.section ?? '').toLowerCase();
 	return Boolean(name) && stems.every(stem => name.includes(stem)) || stems.every(stem => section.includes(stem));
 }
+// The language boxes of Sticky Lines and Breadcrumbs: each original lists the same languages in the same columns
+// (orig-idea/settings-sticky-lines-0251.json, orig-idea/settings-breadcrumbs-0251.json, orig-dg/settings-sticky-lines-0251.json,
+// orig-dg/settings-breadcrumbs-b-0252.json). There is no XHTML language here, so that box keeps the recorded mark and is disabled.
+// Kotlin is the language Rocketbrain registers for .kt files.
+const editorLanguageBoxes = (key: string, fixedPrefix: string, fields: Partial<SettingField>, fixedChecked: boolean): SettingField[] =>
+	([['java', 4, [['CSS', 'css'], ['Groovy', 'groovy'], ['HTML', 'html'], ['Java', 'java'], ['JavaScript', 'javascript'],
+		['JSON', 'json'], ['Kotlin', 'kotlin'], ['Markdown', 'markdown'], ['TypeScript', 'typescript'], ['XHTML'], ['XML', 'xml'], ['YAML', 'yaml']]],
+		['database', 3, [['HTML', 'html'], ['JSON', 'json'], ['Markdown', 'markdown'], ['SQL', 'sql'], ['XHTML'], ['XML', 'xml'],
+			['YAML', 'yaml']]]] as const).flatMap(([mode, cells, languages]) => languages.map(([label, language]): SettingField =>
+		language ? { key, override: language, label, kind: 'checkbox', source: 'application', indent: true, cells, mode, description: '',
+			...fields }
+		: { key: `fixed:${fixedPrefix}.${label.toLowerCase()}`, label, kind: 'checkbox', description: '', fixed: fixedChecked, indent: true,
+			cells, mode, requires: fields.requires }));
 export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
@@ -948,10 +964,24 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	// Smart Keys as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-smart-keys-0230.png with combo1-popup and
 	// combo2-popup, orig-idea/settings-smart-keys-0230.png and -2). IDEA adds a documentation stub row and the JavaDoc and Kotlin groups.
 	...codeCompletionPages(),
+	// Editor > General > Breadcrumbs as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-breadcrumbs-0251.json,
+	// orig-dg/settings-breadcrumbs-b-0252.json): Show breadcrumbs is checked, Bottom is chosen and every language box is clear, so
+	// no editor shows breadcrumbs until its language is checked. The SQL console toolbar keeps its row above the editor.
+	{ id: 'editor-breadcrumbs', path: ['Editor', 'General', 'Breadcrumbs'], fields: [
+		{ key: 'breadcrumbs.enabled', label: 'Show breadcrumbs', kind: 'checkbox', source: 'application',
+			description: 'Show where the caret is in the code structure, in editors of the languages checked below.' },
+		{ key: 'rocketbrain.editor.breadcrumbsPlacement', label: 'Placement:', kind: 'select', source: 'application', radio: true,
+			horizontal: true, indent: true, requires: 'breadcrumbs.enabled', options: [{ value: 'top', label: 'Top' },
+				{ value: 'bottom', label: 'Bottom' }], description: 'Show breadcrumbs above or below the editor.' },
+		{ key: 'fixed:breadcrumbs.languages', label: 'Languages:', kind: 'caption', description: '', fixed: true, indent: true,
+			requires: 'breadcrumbs.enabled' },
+		...editorLanguageBoxes('rocketbrain.editor.breadcrumbs', 'breadcrumbs', { unsetWhenUnchecked: true,
+			requires: 'breadcrumbs.enabled' }, false),
+		{ key: 'fixed:breadcrumbs.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors' },
+	] },
 	// Editor > General > Sticky Lines as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-sticky-lines-0251.json,
 	// orig-dg/settings-sticky-lines-0251.json). Clearing the first box disables the rows under it
-	// (orig-idea/settings-sticky-lines-off-0251.json). Each original lists its own languages in columns; there is no XHTML
-	// language here, so that box keeps the recorded mark and is disabled. Kotlin is the language Rocketbrain registers for .kt files.
+	// (orig-idea/settings-sticky-lines-off-0251.json).
 	{ id: 'editor-sticky-lines', path: ['Editor', 'General', 'Sticky Lines'], fields: [
 		{ key: 'editor.stickyScroll.enabled', label: 'Show sticky lines while scrolling', kind: 'checkbox', source: 'application',
 			description: 'Keep the first lines of the scopes around the top line at the top of the editor.' },
@@ -959,14 +989,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			max: 20, width: 49, indent: true, requires: 'editor.stickyScroll.enabled', description: 'The most lines kept at the top.' },
 		{ key: 'fixed:stickyLines.languages', label: 'Languages:', kind: 'caption', description: '', fixed: true, indent: true,
 			requires: 'editor.stickyScroll.enabled' },
-		...([['java', 4, [['CSS', 'css'], ['Groovy', 'groovy'], ['HTML', 'html'], ['Java', 'java'], ['JavaScript', 'javascript'],
-			['JSON', 'json'], ['Kotlin', 'kotlin'], ['Markdown', 'markdown'], ['TypeScript', 'typescript'], ['XHTML'], ['XML', 'xml'], ['YAML', 'yaml']]],
-			['database', 3, [['HTML', 'html'], ['JSON', 'json'], ['Markdown', 'markdown'], ['SQL', 'sql'], ['XHTML'], ['XML', 'xml'],
-				['YAML', 'yaml']]]] as const).flatMap(([mode, cells, languages]) => languages.map(([label, language]): SettingField =>
-			language ? { key: 'editor.stickyScroll.enabled', override: language, label, kind: 'checkbox', source: 'application',
-				unsetWhenChecked: true, indent: true, cells, mode, requires: 'editor.stickyScroll.enabled', description: '' }
-			: { key: `fixed:stickyLines.${label.toLowerCase()}`, label, kind: 'checkbox', description: '', fixed: true, indent: true, cells,
-				mode, requires: 'editor.stickyScroll.enabled' })),
+		...editorLanguageBoxes('editor.stickyScroll.enabled', 'stickyLines', { unsetWhenChecked: true,
+			requires: 'editor.stickyScroll.enabled' }, true),
 		{ key: 'fixed:stickyLines.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors' },
 	] },
 	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], fields: [

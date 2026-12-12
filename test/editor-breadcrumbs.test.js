@@ -1,0 +1,189 @@
+'use strict';
+
+// The breadcrumbs row of Editor > General > Breadcrumbs: shown only for checked languages, under the editor while Bottom is
+// chosen, and kept above the editor for the SQL console and DDL toolbars. The patch is applied to a header control with the
+// pinned anchors, compiled, and run against small stand-ins for the editor group.
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { patchBody, patchSource } = require('../desktop/editor-breadcrumbs.cjs');
+
+const original = [
+  "import { BreadcrumbsControl, BreadcrumbsControlFactory } from './breadcrumbsControl.js';",
+  '',
+  'export class EditorHeaderControl extends Disposable {',
+  '\tprivate readonly breadcrumbsContainer: HTMLElement | undefined;',
+  '\tprivate readonly breadcrumbsControlFactory: { control?: { isHidden(): boolean } } | undefined;',
+  '\tprivate get breadcrumbsControl() { return this.breadcrumbsControlFactory?.control; }',
+  '\tprivate breadcrumbsVisible = false;',
+  '\tprivate visible = false;',
+  '',
+  '\tprivate isManagedDdl(): boolean {',
+  '\t\treturn this.groupView.ddl === true;',
+  '\t}',
+  '',
+  '\tget height(): number {',
+  '\t\tif (this.breadcrumbsContainer && this.isManagedDdl()) return 35;',
+  '\t\treturn this.breadcrumbsControl?.isHidden() === false ? BreadcrumbsControl.HEIGHT : 0;',
+  '\t}',
+  '',
+  '\tconstructor(parent: HTMLElement, private readonly groupView: any, private readonly instantiationService: any) {',
+  '\t\tsuper();',
+  '\t\tlet breadcrumbsParent = parent;',
+  '\t\tif (parent) {',
+  '\t\t\tthis.breadcrumbsContainer = append(breadcrumbsParent);',
+  '\t\t\tthis.breadcrumbsControlFactory = groupView.factory;',
+  '\t\t\tthis.updateBreadcrumbsVisibility(false);',
+  '\t\t}',
+  '\t}',
+  '',
+  '\thandleEditorsChange(changed: boolean): void {',
+  '\t\tthis.groupView.changes++;',
+  '\t}',
+  '',
+  '\tprivate updateBreadcrumbsVisibility(relayout: boolean): void {',
+  '\t\tthis.breadcrumbsVisible = this.breadcrumbsControl?.isHidden() === false;',
+  "\t\tthis.breadcrumbsContainer?.classList.toggle('hidden', !this.breadcrumbsVisible && !this.isManagedDdl());",
+  '\t\tthis.updateVisibility(relayout);',
+  '\t}',
+  '',
+  '\tprivate updateVisibility(relayout: boolean): void {',
+  '\t\tif (relayout) {',
+  '\t\t\tthis.groupView.relayout();',
+  '\t\t}',
+  '\t}',
+  '}',
+].join('\n');
+
+const emitter = () => {
+  const listeners = new Set();
+  const event = listener => { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; };
+  return { event, fire: () => [...listeners].forEach(listener => listener()) };
+};
+
+// Elements with the class list and parent the patch uses; class changes reach observers at once.
+const observers = [];
+const element = name => {
+  const classes = new Set();
+  const node = {
+    name, parentElement: undefined, children: [],
+    classList: {
+      contains: token => classes.has(token),
+      add: token => { if (!classes.has(token)) { classes.add(token); notify(node); } },
+      remove: token => { if (classes.delete(token)) notify(node); },
+      toggle: (token, force) => { if (force ? !classes.has(token) : classes.has(token)) { force ? classes.add(token) : classes.delete(token); notify(node); } },
+    },
+    appendChild: child => {
+      if (child.parentElement) child.parentElement.children.splice(child.parentElement.children.indexOf(child), 1);
+      node.children.push(child); child.parentElement = node; return child;
+    },
+  };
+  return node;
+};
+const notify = node => observers.filter(observer => observer.target === node).forEach(observer => observer.callback());
+class MutationObserver {
+  constructor(callback) { this.callback = callback; }
+  observe(target, options) { assert.deepEqual(options, { attributes: true, attributeFilter: ['class'] }); this.target = target; observers.push(this); }
+  disconnect() { observers.splice(observers.indexOf(this), 1); }
+}
+
+const load = () => {
+  const patched = patchBody(original).split('\n').filter(line => !line.startsWith('import ')).join('\n');
+  const { code } = esbuild.transformSync(patched, { loader: 'ts', format: 'cjs' });
+  class Disposable { _register(value) { return value; } }
+  class MutableDisposable { set value(next) { this.current?.dispose(); this.current = next; } clear() { this.value = undefined; } }
+  class DisposableStore { constructor() { this.items = []; } add(item) { this.items.push(item); return item; } dispose() { this.items.forEach(item => item.dispose()); } }
+  const module = { exports: {} };
+  Function('module', 'exports', 'Disposable', 'MutableDisposable', 'DisposableStore', 'toDisposable', 'isCodeEditor', 'IConfigurationService',
+    'BreadcrumbsControl', 'MutationObserver', 'append', code)(module, module.exports, Disposable, MutableDisposable, DisposableStore,
+    dispose => ({ dispose }), control => Boolean(control?.isCodeEditor), 'configuration', { HEIGHT: 22 }, MutationObserver,
+    parent => parent.appendChild(element('row')));
+  return module.exports.EditorHeaderControl;
+};
+
+const setup = ({ language = 'json', values = {}, ddl = false, control = { isHidden: () => false } } = {}) => {
+  const configChange = emitter(), activeChange = emitter(), modelChange = emitter(), languageChange = emitter();
+  const model = { language, getLanguageId: () => model.language, uri: 'file:///a' };
+  const editor = { isCodeEditor: true, getModel: () => model, onDidChangeModel: modelChange.event, onDidChangeModelLanguage: languageChange.event };
+  const configuration = {
+    values,
+    getValue: (key, overrides) => overrides?.overrideIdentifier !== undefined ? values[`[${overrides.overrideIdentifier}]${key}`] : values[key],
+    onDidChangeConfiguration: configChange.event,
+  };
+  const group = element('group'), title = element('title');
+  group.appendChild(title);
+  const groupView = { element: group, ddl, factory: { control }, changes: 0, relayouts: 0, relayout() { this.relayouts++; },
+    activeEditorPane: { getControl: () => editor }, onDidActiveEditorChange: activeChange.event };
+  const instantiationService = { invokeFunction: get => get({ get: id => { assert.equal(id, 'configuration'); return configuration; } }) };
+  const EditorHeaderControl = load();
+  const header = new EditorHeaderControl(title, groupView, instantiationService);
+  const row = [...title.children, ...group.children].find(child => child.name === 'row');
+  return { header, row, group, title, groupView, configuration, model, configChange, activeChange, modelChange, languageChange };
+};
+
+test('the breadcrumbs row shows only for a checked language, under the editor while Bottom is chosen', () => {
+  const view = setup();
+  assert.equal(view.header.height, 0, 'no language is checked by default');
+  assert.ok(view.row.classList.contains('hidden'));
+
+  view.configuration.values['[java]rocketbrain.editor.breadcrumbs'] = true;
+  view.configChange.fire();
+  assert.equal(view.header.height, 0, 'the JSON editor stays without breadcrumbs');
+  view.model.language = 'java';
+  view.languageChange.fire();
+  assert.equal(view.header.height, 22);
+  assert.equal(view.row.classList.contains('hidden'), false);
+  assert.equal(view.row.parentElement, view.group, 'Bottom is the default placement');
+  assert.equal(view.group.children.at(-1), view.row);
+  assert.ok(view.row.classList.contains('rb-breadcrumbs-bottom'));
+  assert.ok(view.groupView.relayouts > 0);
+
+  view.configuration.values['rocketbrain.editor.breadcrumbsPlacement'] = 'top';
+  view.configChange.fire();
+  assert.equal(view.row.parentElement, view.title);
+  assert.equal(view.row.classList.contains('rb-breadcrumbs-bottom'), false);
+  assert.equal(view.header.height, 22);
+
+  const relayouts = view.groupView.relayouts;
+  view.configChange.fire();
+  assert.equal(view.groupView.relayouts, relayouts, 'an unrelated change does not lay the group out again');
+
+  view.model.language = 'json';
+  view.modelChange.fire();
+  assert.equal(view.header.height, 0);
+  assert.ok(view.row.classList.contains('hidden'));
+});
+
+test('the SQL console toolbar keeps its row above the editor whatever the breadcrumbs settings are', () => {
+  const view = setup({ language: 'sql', control: undefined });
+  assert.equal(view.header.height, 0, 'Show breadcrumbs is off');
+  view.row.classList.add('rb-sql-console-host');
+  assert.equal(view.header.height, 22);
+  assert.equal(view.row.classList.contains('hidden'), false);
+  assert.equal(view.row.parentElement, view.title, 'the toolbar row stays above the editor while Bottom is chosen');
+  view.row.classList.remove('rb-sql-console-host');
+  assert.equal(view.header.height, 0);
+  assert.ok(view.row.classList.contains('hidden'));
+});
+
+test('the DDL toolbar row keeps its place and height', () => {
+  const view = setup({ language: 'sql', ddl: true, values: { '[sql]rocketbrain.editor.breadcrumbs': true } });
+  assert.equal(view.header.height, 35);
+  assert.equal(view.row.classList.contains('hidden'), false);
+  assert.equal(view.row.parentElement, view.title);
+});
+
+test('the breadcrumbs patch needs every pinned anchor and the pinned original', () => {
+  assert.throws(() => patchBody(original.replace('\thandleEditorsChange(changed: boolean): void {', '\thandleEditors(changed: boolean): void {')), /anchor/);
+  assert.throws(() => patchSource(original), /Unexpected original/);
+});
+
+test('with the tabs on the left the breadcrumbs row stays in the tab column', () => {
+  const view = setup({ language: 'java', values: { '[java]rocketbrain.editor.breadcrumbs': true } });
+  assert.equal(view.row.parentElement, view.group);
+  view.group.classList.add('tabs-left');
+  view.configChange.fire();
+  assert.equal(view.row.parentElement, view.title);
+  assert.equal(view.header.height, 22);
+});

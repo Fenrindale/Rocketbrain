@@ -986,6 +986,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
 		// keys off: a dot or a space is typed, not used to accept the suggestion.
 		'editor.acceptSuggestionOnCommitCharacter': false,
+		// Their breadcrumbs show where the caret is in the code structure (Editor > General > Breadcrumbs), not the file's folders.
+		'breadcrumbs.filePath': 'off',
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
 		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
@@ -15696,6 +15698,8 @@ class RocketbrainWorkbench {
 		type IdeaMappingDraft = { mappings: IdeaMapping[]; ignoredRoots: string[] };
 		type DatabaseMappingDraft = { revision: string; mappings: IdeaMapping[]; ignoredRoots: string[] };
 		const drafts = new Map<string, SettingDraft>();
+		// What a settings row showed before its first change; a row changed back to it drops its draft.
+		const draftBaselines = new Map<string, string | boolean>();
 		const pluginDrafts = new Map<string, PluginDraft>();
 		const keybindingDrafts = new Map<string, KeybindingDraft>();
 		let toolbarDraft: ToolbarState | undefined;
@@ -17807,6 +17811,8 @@ class RocketbrainWorkbench {
 			let line: HTMLElement | undefined;
 			let aligned: HTMLElement | undefined;
 			let cells: HTMLElement | undefined;
+			// Read after every row exists, because a check box reads the list paired with it.
+			const baselineReads: (() => void)[] = [];
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
@@ -17941,7 +17947,7 @@ class RocketbrainWorkbench {
 				// A language row shows the language's own value; without one the language follows the row it depends on.
 				const value = field.fixed !== undefined ? field.fixed : field.source === 'layout' ? layoutValue(field.key)
 					: field.override ? (fieldTarget === ConfigurationTarget.USER ? undefined : inspected?.workspace?.override) ??
-						inspected?.user?.override ?? inspected?.default?.override ?? true
+						inspected?.user?.override ?? inspected?.default?.override ?? inspected?.defaultValue ?? true
 					: fieldTarget === ConfigurationTarget.USER
 					? inspected?.userValue ?? inspected?.defaultValue
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
@@ -18009,12 +18015,20 @@ class RocketbrainWorkbench {
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				if (field.kind === 'checkbox' && !field.override) requiredBoxes.set(field.key, control as HTMLInputElement);
 				const usable = !control.disabled;
-				depend(field, off => { control.disabled = !usable || off; row.classList.toggle('rb-settings-field-off', off); });
-				const saveDraft = () => {
+				depend(field, off => {
+					control.disabled = !usable || off; row.classList.toggle('rb-settings-field-off', off);
+					radioRefresh.get(field.key)?.();
+				});
+				const readDraft = () => {
 					const linked = paired.get(draftKey);
-					const next = linked?.select ? linked.box.checked ? linked.select.value : linked.off
-						: field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
-					drafts.set(draftKey, { field: linked?.field ?? field, value: next, target: fieldTarget, override: field.override });
+					return { field: linked?.field ?? field, value: linked?.select ? linked.box.checked ? linked.select.value : linked.off
+						: field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value };
+				};
+				if (!drafts.has(draftKey)) baselineReads.push(() => draftBaselines.set(draftKey, readDraft().value));
+				const saveDraft = () => {
+					const { field: draftField, value: next } = readDraft();
+					if (draftBaselines.get(draftKey) === next) drafts.delete(draftKey);
+					else drafts.set(draftKey, { field: draftField, value: next, target: fieldTarget, override: field.override });
 					message = ''; updateFooter();
 					if (field.kind === 'checkbox' && !field.override) for (const sync of dependents.get(field.key) ?? []) sync();
 					if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
@@ -18122,6 +18136,7 @@ class RocketbrainWorkbench {
 				}
 				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
 			}
+			for (const read of baselineReads) read();
 			if (page.id === 'git') {
 				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
 				const result = this.element('p', 'rb-settings-note'); result.setAttribute('role', 'status');
@@ -18267,7 +18282,8 @@ class RocketbrainWorkbench {
 			}
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.unsetWhenChecked && draft.value === true ? undefined : draft.field.toggleValues
+					const value = draft.field.unsetWhenChecked && draft.value === true ||
+						draft.field.unsetWhenUnchecked && draft.value === false ? undefined : draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
 						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true'

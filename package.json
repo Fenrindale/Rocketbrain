@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.111",
+  "version": "0.305.112",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3584,6 +3584,19 @@
           "maximum": 480,
           "scope": "application",
           "description": "Editor | General | Editor Tabs: width in pixels of the left or right tab list."
+        },
+        "rocketbrain.editor.breadcrumbs": {
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "Editor | General | Breadcrumbs: show breadcrumbs in editors of this language. Set it for a language, as in [java]."
+        },
+        "rocketbrain.editor.breadcrumbsPlacement": {
+          "type": "string",
+          "enum": ["top", "bottom"],
+          "default": "bottom",
+          "scope": "application",
+          "description": "Editor | General | Breadcrumbs: show breadcrumbs above or below the editor."
         },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",

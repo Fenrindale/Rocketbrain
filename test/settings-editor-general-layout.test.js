@@ -1,6 +1,6 @@
 'use strict';
 
-// Editor > General > Code Completion > Popup and Inline, and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
+// Editor > General > Code Completion > Popup and Inline, Breadcrumbs and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
 // test workbench, written out as HTML and laid out in Chromium with the workbench styles. Installed 0.251.0 (s100) had captions
 // 3.5 px too tall, explanations in 17 px lines without the originals' 2 px and 10 px around them, and the Inline groups up to
 // 36 px off.
@@ -40,7 +40,8 @@ const render = async (mode, page) => {
   const defaults = new Map([['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
     ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
-    ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5]]);
+    ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5], ['breadcrumbs.enabled', true],
+    ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -157,5 +158,19 @@ test('Sticky Lines places its rows and language columns where the originals do',
   await check(t, 'datagrip', 'editor-sticky-lines', {
     'Show sticky lines while scrolling': 53.5, 'Languages:': 122.5, HTML: 151.5, SQL: 151.5, XML: 209.5, YAML: 151.5,
     'Manage colors': 246.5, 'x SQL': 'x HTML+141',
+  });
+});
+
+test('Breadcrumbs places its placement choice, language columns and link where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-breadcrumbs-0251.json and orig-dg/settings-breadcrumbs-b-0252.json: Placement: and its radio buttons on one
+  // line 29 px under the first box, Languages: 29 px lower, the language boxes in the Sticky Lines columns from 29 px under it,
+  // and Manage colors 37 px under the last row.
+  await check(t, 'intellij', 'editor-breadcrumbs', {
+    'Show breadcrumbs': 53.5, Top: 82.5, Bottom: 82.5, 'Languages:': 111.5, CSS: 140.5, HTML: 198.5, Java: 227.5, JavaScript: 140.5,
+    YAML: 227.5, 'Manage colors': 264.5, 'x JavaScript': 'x CSS+122', 'x XML': 'x CSS+263',
+  });
+  await check(t, 'datagrip', 'editor-breadcrumbs', {
+    'Show breadcrumbs': 53.5, Top: 82.5, 'Languages:': 111.5, HTML: 140.5, SQL: 140.5, XML: 198.5, YAML: 140.5,
+    'Manage colors': 235.5, 'x SQL': 'x HTML+141',
   });
 });

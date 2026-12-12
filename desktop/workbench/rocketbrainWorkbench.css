@@ -6261,3 +6261,32 @@
 .monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-field[data-kind="checkbox"] {
 	margin-top: -6px;
 }
+/* Editor > General > Breadcrumbs > Placement: Bottom puts the breadcrumbs row under the editor, outside the title area whose
+   rules size it there. */
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom {
+	height: 22px; overflow: hidden; background-color: var(--vscode-editor-background);
+	border-top: 1px solid var(--vscode-editorGroupHeader-tabsBorder, transparent); box-sizing: border-box;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control {
+	flex: 1 100%; height: 21px; cursor: default;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-icon-label,
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-icon-label::before,
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .outline-element-icon {
+	height: 21px; line-height: 21px;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .outline-element-icon {
+	padding-right: 3px;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-breadcrumb-item {
+	max-width: 80%;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-breadcrumb-item::before {
+	width: 16px; height: 21px; display: flex; align-items: center; justify-content: center;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-breadcrumb-item:last-child {
+	padding-right: 8px;
+}
+.monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-breadcrumb-item:last-child .codicon:last-child {
+	display: none;
+}

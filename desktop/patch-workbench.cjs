@@ -26,6 +26,7 @@ const { sourcePath: ddlTabLabelPath, sourceSha256: ddlTabLabelSha256,
   patchSource: patchDdlTabLabelSource } = require('./db-ddl-tab-label.cjs');
 const { sourcePath: ddlToolbarRowPath, sourceSha256: ddlToolbarRowSha256,
   patchSource: patchDdlToolbarRowSource } = require('./db-ddl-toolbar-row.cjs');
+const { patchBody: patchEditorBreadcrumbs } = require('./editor-breadcrumbs.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
@@ -468,7 +469,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(sideTitleFile, sideTitlePatched);
   fs.writeFileSync(editorTabLimitFile, editorTabLimitPatched);
   fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
-  fs.writeFileSync(ddlToolbarRowFile, patchDdlToolbarRowSource(ddlToolbarRow));
+  fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(

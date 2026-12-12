@@ -18,7 +18,10 @@ const open = async (mode, overrides = {}) => {
       return { defaultValue: defaults.get(key), userValue: override ?? values.get(key),
         default: { value: defaults.get(key) }, user: { value: values.get(key), override } };
     },
-    async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); if (rest.length === 1) values.set(key, value); },
+    async updateValue(key, value, ...rest) {
+      writes.push([key, value, ...rest]);
+      if (rest.length === 1) values.set(key, value); else overrides[rest[0].overrideIdentifier] = value;
+    },
   };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-sticky-lines' });
@@ -86,4 +89,21 @@ test('a language box writes the setting for that language only, and checking it 
     ['editor.stickyScroll.enabled', false, { overrideIdentifier: 'css' }, 2],
     ['editor.stickyScroll.enabled', null, { overrideIdentifier: 'java' }, 2],
     ['editor.stickyScroll.maxLineCount', 7, 2]]);
+});
+
+test('a row changed back to what it showed leaves nothing to apply, as in the original', async () => {
+  const { all, change, press, writes } = await open('intellij');
+  const apply = () => all().find(element => element.tag === 'button' && element.textContent === 'Apply');
+  assert.equal(apply().disabled, true);
+  change('Java', false);
+  assert.equal(apply().disabled, false);
+  change('Java', true); change('Show sticky lines while scrolling', false); change('Show sticky lines while scrolling', true);
+  change('Maximum number of lines:', '7'); change('Maximum number of lines:', '5');
+  assert.equal(apply().disabled, true, 'every row is back to what it showed');
+  change('CSS', false);
+  await press('Apply');
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [['editor.stickyScroll.enabled', false, { overrideIdentifier: 'css' }, 2]]);
+  // After Apply the stored value is what the row is measured against.
+  change('CSS', true); change('CSS', false);
+  assert.equal(apply().disabled, true);
 });
