@@ -21,3 +21,11 @@ Code OSS Problems 보기는 보일 때만 편집기 바뀜을 듣는다. 다시 
 
 - `test/desktop-problems-header.test.js`: 머리글을 붙일 때 열린 파일을 다시 읽고 다시 그린다. 숨었다 다시 보이면 한 번 더 그렇게 한다. 머리글이 떨어지면 듣기를 그만둔다.
 - Project Structure와 Build Artifacts는 기존 workbench 시험(`test/desktop-workbench.test.js`)이 옮긴 뒤에도 그대로 통과한다.
+
+## 설치본 결과
+
+빌드 48935123767(커밋 97c97be1)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 2faec1905e1b38ac94b74a96813faa08b09b8f0617dd3696e6c879ecaa9d3cfb다. 옮긴 대화상자 코드는 CI 빌드의 형 검사를 통과했다.
+
+- Java 모드에서 Ctrl+Alt+Shift+S를 누르면 Project Structure가 Project, Modules, Libraries, Facets, Artifacts 목록으로 열린다. Artifacts를 누르고 Cancel로 닫았다. 이 폴더는 Java 프로젝트가 아니어서 Java Setup 안내가 나오는 것은 0.224.0과 같다.
+- Database 모드로 바꾸고 good.json을 연 뒤 Alt+6, Shift+Esc로 Problems를 숨겼다. 숨은 상태에서 bad.json을 열고 Alt+6을 누르면 File 3 탭 아래에 bad.json과 오류 세 줄(Property expected, Expected comma, Value expected)이 바로 보인다. 빈 목록 안내는 나오지 않는다.
+- 같은 창의 Settings > Appearance는 0.224.0과 같은 줄이고, Database 모드에서는 원본 DataGrip처럼 Show tool window bars가 꺼져 있다.
