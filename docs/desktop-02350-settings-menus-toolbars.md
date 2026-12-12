@@ -44,3 +44,20 @@ Menus and Toolbars는 Main Menu, Main Toolbar 단추로 편집할 대상을 고�
 - Main Toolbar의 Right는 Rocketbrain 머리줄의 동작을 낱개로 보인다. 원본은 Run Widget 같은 위젯 묶음과 ExecutionTargetsToolbarGroup 등을 보인다.
 - Main Menu 아래 메뉴 이름은 Rocketbrain 메뉴 막대를 따른다. DataGrip 원본의 DatabaseView.DGVcsGroup처럼 내부 이름이 보이는 줄은 따라 하지 않았다.
 - Editor Popup Menu 등 나머지 묶음은 편집할 수 없다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48959228553(커밋 54504c0c)의 설치본 0.235.0(확장 0.305.94)을 새 프로필로 열어 확인했다. 설치 파일 SHA-256은 7814f6413cc45cbb4030522ab84f3e441a6b8dacda04679e6ea1eb64f3305f43이다.
+
+- Database 모드에서 Settings > Menus and Toolbars를 열면 트리 위에 Add…, 연필, 위, 아래, 구분선, 휴지통, 되돌리기 단추와 거르기 칸이 있고 그 아래 한 트리가 있다. 처음에는 Main Menu가 골라져 있고 맨 위 묶음 21개가 DataGrip 원본 순서다. Main Menu, Main Toolbar, Quick Actions Popup Toolbar 외에는 흐리게 비활성이다.
+- Java 모드로 바꾸면 맨 위 묶음이 IntelliJ IDEA 원본 21개(Floating Code Toolbar Web, VCS Local Changes Toolbar 포함)로 바뀐다.
+- Main Menu를 고르고 오른쪽 화살표로 펴고, View를 고르고 다시 오른쪽 화살표로 펴면 View 아래 동작이 나온다. Recent Changes를 고르고 Remove, Apply를 누르자 "1 changes applied."가 나오고 트리에서 빠졌다. 실제 Main Menu 단추로 연 View 메뉴에도 Recent Changes가 없었고, 그 뒤 창이 한 번 다시 열린 뒤에도 빠진 상태였다.
+- Main Toolbar > Right를 펴면 Run SQL, Search Everywhere, Settings, Check for Updates가 있다. Right를 고르고 Add…에서 Query History를 누른 뒤 OK를 누르자 머리줄 Run SQL 다음에 Query History 단추가 생겼다.
+- Quick Actions Popup Toolbar를 펴면 Load Full Cell(비활성), Related Rows, Open URL, Open File URI가 있다. 설정 트리에 따로 된 Quick Actions Popup Toolbar 페이지는 없다.
+- Query Execution의 Execute 설정은 이름 끝 쌍점이 하나씩이고, 세 선택 상자가 같은 x 위치(868px)에 213px 너비로 맞는다.
+
+설치본에서 찾은 문제(0.236.0에서 고침):
+
+- Add…, Edit Icon…, Restore Actions…가 여는 작은 창이 500px 트리 아래에 붙어 페이지를 내려야 보였다.
+- Query Execution의 선택 상자 너비 규칙이 Open results in new tab 체크 상자에도 걸려 체크 상자가 넓은 흰 상자로 보였다.
+- 새 프로필에서 처음 몇 분 사이에 창이 한 번 다시 열리며 Import Settings 화면이 다시 나왔다(0.234.0 확인 때도 한 번 있었다). Menus and Toolbars 변경과는 관계없고 따로 조사한다.
