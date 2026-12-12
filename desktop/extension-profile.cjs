@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const { desktopProfileVersion, isDesktopExcludedContribution } = require('../src/desktop-extension-profile');
+const { terminalIdeCommands } = require('./keyboard-defaults.cjs');
 
 function desktopMenuEntry(entry) {
   if (isDesktopExcludedContribution(entry.command)) return [];
@@ -133,6 +134,8 @@ function applyDesktopExtensionProfile(manifest) {
       'rocketbrain.desktop.toggleToolWindows',
       // Ctrl+Tab opens the Switcher from the original terminal too. Ctrl+E and Ctrl+Shift+E go to the shell there.
       'rocketbrain.desktop.switchEditorOrTool',
+      // The other keys the original terminals leave to the IDE (keyboard-defaults.cjs, terminalIdeKeys).
+      ...terminalIdeCommands,
     ])],
   };
   delete contributions.themes;

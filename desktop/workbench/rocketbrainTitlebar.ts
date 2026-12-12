@@ -37,7 +37,7 @@ import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePref
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
-import { openDatabaseFiles, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
@@ -19188,7 +19188,8 @@ class RocketbrainWorkbench {
 				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems' && this.currentMode() === 'java'
-				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined);
+				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
+				{ run: id => this.commands.executeCommand(id) });
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);
@@ -19938,10 +19939,12 @@ class RocketbrainWorkbench {
 			menu.append(item);
 		}
 		if (id !== projectContainer || recorded) menu.append(hide);
-		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first.
+		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first. Problems has its own.
 		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
-			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label,
+			.then(() => command === 'list.find' && label === 'Problems' && openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
+				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) ? undefined : this.commands.executeCommand(command))
+			.catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
 				: key === structureSingleClickKey ? this.structureSingleClick() : this.context.getContextKeyValue(key));

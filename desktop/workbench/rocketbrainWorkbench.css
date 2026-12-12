@@ -5183,3 +5183,74 @@
 	margin-left: 6px;
 	color: var(--vscode-descriptionForeground);
 }
+
+/* The Problems toolbar runs down the left of the tree, as in IntelliJ IDEA (38 px wide, buttons 24x26 from 7,5). */
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host {
+	display: flex;
+}
+
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host > .markers-panel-container {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-problems-toolbar {
+	box-sizing: border-box;
+	flex: 0 0 38px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	padding: 5px 0 0 7px;
+}
+
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button {
+	box-sizing: border-box;
+	width: 24px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor: default;
+}
+
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button:not(:disabled):hover,
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button:disabled {
+	opacity: .5;
+}
+
+/* Problems Speed Search: a search box over the top left of the tree, the matches marked in the rows. */
+.monaco-workbench.rb-workbench .rb-problems-speed-search {
+	position: fixed;
+	z-index: 30;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 88px;
+	height: 30px;
+	padding: 0 8px;
+	border: 1px solid var(--vscode-focusBorder);
+	border-radius: 4px;
+	background: var(--vscode-input-background, var(--vscode-editorWidget-background));
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+}
+
+.monaco-workbench.rb-workbench .rb-problems-speed-search.rb-no-match .rb-problems-speed-search-text {
+	color: var(--vscode-errorForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-problems-speed-search-text {
+	white-space: pre;
+}
+
+::highlight(rb-problems-speed-search) {
+	background-color: var(--vscode-list-filterMatchBackground, rgba(234, 92, 0, .33));
+}

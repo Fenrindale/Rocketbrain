@@ -1,5 +1,7 @@
 import type { ITreeItem, ITreeView } from '../common/views.js';
 import type { IViewsService } from '../services/views/common/viewsService.js';
+import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 interface FilesHeaderActions {
 	tree: () => ITreeView | undefined;
@@ -218,19 +220,34 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 	tabs.replaceChildren(...items, add, sessions);
 }
 // IntelliJ IDEA draws the Problems header as the title, then the File tab with the number of problems in the open file and
-// Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file with every severity,
-// Project Errors every file with errors only.
+// Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file, Project Errors every
+// file with errors only. A vertical toolbar left of the tree holds View Options, Show Quick-Fixes and Open Editor Preview.
+type ProblemsFilters = { activeFile: boolean; showErrors: boolean; showWarnings: boolean; showInfos: boolean; onDidChange: TerminalListener };
 export interface ProblemsViewLike {
-	readonly filters?: { activeFile: boolean; showErrors: boolean; showWarnings: boolean; showInfos: boolean;
-		onDidChange: TerminalListener };
+	readonly filters?: ProblemsFilters;
 	readonly markerService?: { read(filter?: { resource?: unknown }): readonly unknown[]; onMarkerChanged: TerminalListener };
 	readonly editorService?: { readonly activeEditor?: { readonly resource?: unknown }; onDidActiveEditorChange: TerminalListener };
+	readonly configurationService?: { getValue(key: string): unknown; updateValue(key: string, value: unknown): unknown };
+	readonly element?: HTMLElement;
+	readonly widget?: ProblemsTreeLike;
 }
-interface ProblemsHeaderState { view: ProblemsViewLike; tabs: HTMLElement; dispose(): void }
+interface ProblemsTreeNode { readonly element: unknown; readonly visible?: boolean; readonly collapsed?: boolean; readonly children: readonly ProblemsTreeNode[] }
+interface ProblemsTreeLike {
+	getHTMLElement(): HTMLElement;
+	getNode(): ProblemsTreeNode;
+	getFocus(): readonly unknown[];
+	setFocus(elements: unknown[]): void;
+	setSelection(elements: unknown[]): void;
+	reveal(element: unknown): void;
+	onDidScroll?: TerminalListener;
+}
+interface ProblemsHeaderState { view: ProblemsViewLike; tabs: HTMLElement; toolbar: HTMLElement; search?: { dispose(): void }; dispose(): void }
 const problemsHeaderState = new WeakMap<HTMLButtonElement, ProblemsHeaderState>();
-const problemsViewsShown = new WeakSet<object>();
+// The File tab's Warning and Weak Warning marks, kept while Project Errors shows errors alone.
+const problemsFileSeverities = new WeakMap<object, { warnings: boolean; infos: boolean }>();
 
-export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsViewLike | undefined): void {
+export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsViewLike | undefined,
+	actions?: { run(id: string): unknown }): void {
 	const title = options.parentElement;
 	const filters = view?.filters;
 	let state = problemsHeaderState.get(options);
@@ -242,39 +259,51 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 	title?.parentElement?.classList.toggle('rb-problems-header', !!filters && !!title);
 	if (!view || !filters || !title) return;
 	// The original opens Problems on the File tab.
-	if (!problemsViewsShown.has(view)) {
-		problemsViewsShown.add(view);
-		if (problemsTab(filters) === undefined) showProblems(filters, 'file');
+	if (!problemsFileSeverities.has(view)) {
+		problemsFileSeverities.set(view, { warnings: filters.activeFile ? filters.showWarnings : true,
+			infos: filters.activeFile ? filters.showInfos : true });
+		if (!filters.activeFile) showProblems(view, 'file');
 	}
 	if (!state) {
-		const tabs = options.ownerDocument.createElement('div');
+		const document = options.ownerDocument;
+		const tabs = document.createElement('div');
 		tabs.className = 'rb-problems-tabs';
 		tabs.setAttribute('role', 'tablist');
 		tabs.setAttribute('aria-label', 'Problems');
+		const toolbar = problemsToolbar(view, options, actions);
 		const render = () => renderProblemsTabs(options);
 		const listeners = [filters.onDidChange(render)];
 		if (view.markerService) listeners.push(view.markerService.onMarkerChanged(render));
 		if (view.editorService) listeners.push(view.editorService.onDidActiveEditorChange(render));
-		state = { view, tabs, dispose: () => { for (const listener of listeners) listener.dispose(); tabs.remove(); } };
+		state = { view, tabs, toolbar, dispose: () => {
+			for (const listener of listeners) listener.dispose();
+			state?.search?.dispose();
+			tabs.remove();
+			toolbar.parentElement?.classList.remove('rb-problems-toolbar-host');
+			toolbar.remove();
+		} };
 		problemsHeaderState.set(options, state);
 	}
 	const label = title.querySelector(':scope > .title-label');
 	if (state.tabs.parentElement !== title) title.insertBefore(state.tabs, label?.nextSibling ?? title.firstChild);
+	const body = view.element?.querySelector<HTMLElement>('.markers-panel');
+	if (body && state.toolbar.parentElement !== body) {
+		body.classList.add('rb-problems-toolbar-host');
+		body.insertBefore(state.toolbar, body.firstChild);
+		state.search?.dispose();
+		state.search = installProblemsSpeedSearch(view, body);
+	}
 	renderProblemsTabs(options);
 }
 
 type ProblemsTab = 'file' | 'errors';
-function problemsTab(filters: NonNullable<ProblemsViewLike['filters']>): ProblemsTab | undefined {
-	if (filters.activeFile && filters.showErrors && filters.showWarnings && filters.showInfos) return 'file';
-	if (!filters.activeFile && filters.showErrors && !filters.showWarnings && !filters.showInfos) return 'errors';
-	return undefined;
-}
-
-function showProblems(filters: NonNullable<ProblemsViewLike['filters']>, tab: ProblemsTab): void {
+function showProblems(view: ProblemsViewLike, tab: ProblemsTab): void {
+	const filters = view.filters!, saved = problemsFileSeverities.get(view)!;
+	if (tab === 'errors' && filters.activeFile) { saved.warnings = filters.showWarnings; saved.infos = filters.showInfos; }
 	filters.activeFile = tab === 'file';
 	filters.showErrors = true;
-	filters.showWarnings = tab === 'file';
-	filters.showInfos = tab === 'file';
+	filters.showWarnings = tab === 'file' && saved.warnings;
+	filters.showInfos = tab === 'file' && saved.infos;
 }
 
 function renderProblemsTabs(options: HTMLButtonElement): void {
@@ -284,7 +313,7 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 	const { tabs, view } = state;
 	const resource = view.editorService?.activeEditor?.resource;
 	const count = resource ? view.markerService?.read({ resource }).length ?? 0 : 0;
-	const selected = problemsTab(filters);
+	const selected: ProblemsTab = filters.activeFile ? 'file' : 'errors';
 	tabs.replaceChildren(...([['file', 'File'], ['errors', 'Project Errors']] as const).map(([tab, text]) => {
 		const element = tabs.ownerDocument.createElement('div');
 		element.className = selected === tab ? 'rb-problems-tab rb-selected' : 'rb-problems-tab';
@@ -299,8 +328,179 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 			element.append(number);
 		}
 		element.setAttribute('aria-label', tab === 'file' && count ? `${text} ${count}` : text);
-		element.addEventListener('click', () => { if (problemsTab(filters) !== tab) showProblems(filters, tab); renderProblemsTabs(options); });
+		element.addEventListener('click', () => { if (selected !== tab) showProblems(view, tab); renderProblemsTabs(options); });
 		return element;
 	}));
+}
+
+// View Options as recorded in IntelliJ IDEA 2026.3 (orig-idea/problems-options-0221.png). Warning and Weak Warning show
+// or hide the Code OSS warnings and infos of the File tab, and Severity sorts by severity instead of position. Rocketbrain
+// has no debugger suggestions, server problems or inspections, so those rows keep their recorded mark and are disabled.
+export function problemsViewOptions(view: ProblemsViewLike): RecordedMenuEntry[] {
+	const filters = view.filters!, saved = problemsFileSeverities.get(view)!;
+	const severity = (key: 'warnings' | 'infos', filter: 'showWarnings' | 'showInfos') => {
+		const checked = filters.activeFile ? filters[filter] : saved[key];
+		return { checked, run: () => { saved[key] = !checked; if (filters.activeFile) filters[filter] = !checked; } };
+	};
+	const fixed = (title: string, checked = false) => ({ title, checked });
+	const sort = view.configurationService?.getValue('problems.sortOrder') !== 'position';
+	return [{ caption: 'Show' }, { title: 'Warning', ...severity('warnings', 'showWarnings') }, fixed('Debugger Suggestion', true),
+		{ title: 'Weak Warning', ...severity('infos', 'showInfos') }, fixed('Server Problem', true), fixed('Show Other Problems', true), '-',
+		{ caption: 'Sort By' }, { title: 'Severity', checked: sort,
+			run: () => { void view.configurationService?.updateValue('problems.sortOrder', sort ? 'position' : 'severity'); } },
+		fixed('Name'), '-', fixed('Group by Inspection')];
+}
+
+function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, actions?: { run(id: string): unknown }): HTMLElement {
+	const document = options.ownerDocument;
+	const toolbar = document.createElement('div');
+	toolbar.className = 'rb-problems-toolbar';
+	toolbar.setAttribute('role', 'toolbar');
+	toolbar.setAttribute('aria-orientation', 'vertical');
+	toolbar.setAttribute('aria-label', 'Problems Toolbar');
+	const button = (label: string, icon: string) => {
+		const element = document.createElement('button');
+		element.type = 'button';
+		element.className = `rb-problems-toolbar-button codicon codicon-${icon}`;
+		element.setAttribute('aria-label', label);
+		element.title = label;
+		toolbar.append(element);
+		return element;
+	};
+	const viewOptions = button('View Options', 'eye');
+	viewOptions.setAttribute('aria-haspopup', 'menu');
+	viewOptions.addEventListener('click', () => {
+		let root: HTMLElement | null = options;
+		while (root && !root.classList.contains('monaco-workbench')) root = root.parentElement;
+		const box = viewOptions.getBoundingClientRect();
+		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view));
+	});
+	button('Show Quick-Fixes', 'lightbulb').addEventListener('click', () => { void actions?.run('problems.action.showQuickFixes'); });
+	// The original shows the selected problem's file beside the tree. Rocketbrain has no such preview, so it is disabled.
+	button('Open Editor Preview', 'open-preview').disabled = true;
+	return toolbar;
+}
+// Speed Search in the Problems tree, as in IntelliJ IDEA 2026.3 (orig-idea/problems-speed-0221.png): a letter or Ctrl+F opens a
+// search box over the top left of the tree while the tree keeps focus. The selection moves to the first row from the current
+// one whose file name or message contains the text, Down and Up go to the next and previous match, and the matches are marked.
+// Escape, Enter or leaving the tree closes it. The Code OSS Problems tree has no find of its own.
+const problemsSpeedSearches = new WeakMap<object, { open(): void }>();
+export function openProblemsSpeedSearch(view: ProblemsViewLike | undefined): boolean {
+	const search = view && problemsSpeedSearches.get(view);
+	search?.open();
+	return !!search;
+}
+
+function problemsRowText(element: unknown): string {
+	const row = element as { name?: string; marker?: { message?: string }; raw?: { message?: string } };
+	return row.marker?.message ?? row.raw?.message ?? row.name ?? '';
+}
+
+function installProblemsSpeedSearch(view: ProblemsViewLike, body: HTMLElement): { dispose(): void } {
+	const document = body.ownerDocument, window = document.defaultView!;
+	let box: HTMLElement | undefined, input: HTMLElement | undefined, text = '';
+	const rows = () => {
+		const out: unknown[] = [];
+		const walk = (node: ProblemsTreeNode) => {
+			for (const child of node.children) {
+				if (child.visible === false) continue;
+				out.push(child.element);
+				if (!child.collapsed) walk(child);
+			}
+		};
+		if (view.widget) walk(view.widget.getNode());
+		return out;
+	};
+	const matches = (element: unknown) => !!text && problemsRowText(element).toLowerCase().includes(text.toLowerCase());
+	const go = (step: 0 | 1 | -1) => {
+		const tree = view.widget;
+		if (!tree) return;
+		const list = rows();
+		const current = Math.max(0, list.indexOf(tree.getFocus()[0]));
+		for (let offset = step === 0 ? 0 : 1; offset <= list.length; offset++) {
+			const element = list[(current + (step === -1 ? -offset : offset) + list.length * 2) % list.length];
+			if (!matches(element)) continue;
+			tree.setFocus([element]); tree.setSelection([element]); tree.reveal(element);
+			break;
+		}
+		mark();
+	};
+	const highlights = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+	const Highlight = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+	const mark = () => {
+		box?.classList.toggle('rb-no-match', !!text && !rows().some(matches));
+		if (!highlights || !Highlight) return;
+		const ranges: Range[] = [];
+		const lower = text.toLowerCase();
+		for (const row of text ? view.widget?.getHTMLElement().querySelectorAll('.monaco-list-row') ?? [] : []) {
+			const walker = document.createTreeWalker(row, 4);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const index = node.textContent!.toLowerCase().indexOf(lower);
+				if (index < 0) continue;
+				const range = document.createRange();
+				range.setStart(node, index); range.setEnd(node, index + text.length);
+				ranges.push(range);
+				break;
+			}
+		}
+		if (ranges.length) highlights.set('rb-problems-speed-search', new Highlight(...ranges));
+		else highlights.delete('rb-problems-speed-search');
+	};
+	const close = () => {
+		box?.remove(); box = input = undefined; text = '';
+		highlights?.delete('rb-problems-speed-search');
+	};
+	const open = (initial = '') => {
+		const tree = view.widget?.getHTMLElement();
+		if (!tree) return;
+		if (!box) {
+			box = document.createElement('div');
+			box.className = 'rb-problems-speed-search';
+			box.setAttribute('role', 'search');
+			const icon = document.createElement('span');
+			icon.className = 'codicon codicon-search';
+			input = document.createElement('span');
+			input.className = 'rb-problems-speed-search-text';
+			input.setAttribute('role', 'textbox');
+			input.setAttribute('aria-label', 'Search for');
+			box.append(icon, input);
+			body.append(box);
+			const rect = tree.getBoundingClientRect();
+			box.style.left = `${rect.left}px`;
+			box.style.top = `${rect.top - 30}px`;
+		}
+		text += initial;
+		input!.textContent = text;
+		go(0);
+	};
+	const keydown = (event: KeyboardEvent) => {
+		const tree = view.widget?.getHTMLElement();
+		if (!tree || !tree.contains(event.target as Node) || event.isComposing) return;
+		const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
+		if (event.key.toLowerCase() === 'f' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) open();
+		else if (plain && event.key.length === 1 && (box || event.key !== ' ')) open(event.key);
+		else if (!box) return;
+		else if (event.key === 'Backspace') { text = text.slice(0, -1); input!.textContent = text; mark(); }
+		else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') go(event.key === 'ArrowDown' ? 1 : -1);
+		else if (event.key === 'Escape') close();
+		else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) close(); return; }
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	const focusout = (event: FocusEvent) => {
+		const tree = view.widget?.getHTMLElement();
+		if (box && tree && !tree.contains(event.relatedTarget as Node)) close();
+	};
+	body.addEventListener('keydown', keydown, true);
+	body.addEventListener('focusout', focusout);
+	const scroll = view.widget?.onDidScroll?.(() => { if (box) mark(); });
+	problemsSpeedSearches.set(view, { open: () => { view.widget?.getHTMLElement().focus(); open(); } });
+	return { dispose: () => {
+		close();
+		body.removeEventListener('keydown', keydown, true);
+		body.removeEventListener('focusout', focusout);
+		scroll?.dispose();
+		problemsSpeedSearches.delete(view);
+	} };
 }
 // END ROCKETBRAIN FILES HEADER

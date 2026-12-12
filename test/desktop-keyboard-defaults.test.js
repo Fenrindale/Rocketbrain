@@ -420,10 +420,13 @@ test('Alt+Home focuses the IDEA Navigation Bar in source and compiled Windows pr
   }
 });
 
+// The twins the terminal gets for keys the original terminals leave to the IDE (keyboard-defaults.cjs, terminalIdeKeys).
+const inTerminal = row => (row[2] ?? '').startsWith('!inQuickOpen && terminalFocus');
+
 test('File and Symbol shortcuts preserve their action tabs in source and compiled profiles', () => {
   for (const compiled of [false, true]) {
     const routes = evaluateProfile(compiled).filter(row =>
-      row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+      row[1] === 'rocketbrain.desktop.searchEverywhereDialog' && !inTerminal(row));
     // DataGrip's Ctrl+N opens Search Everywhere on Database; both originals open Text from Ctrl+Shift+Alt+E.
     assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
       [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
@@ -534,9 +537,9 @@ test('Find and Replace in Files keys open the owned dialog in both workspace mod
       ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', 'workbench.action.findInFiles'],
       ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', 'workbench.action.replaceInFiles'],
     ]) {
-      const idea = bindings.filter(row => row[0] === key && row[1] === dialogCommand &&
+      const idea = bindings.filter(row => row[0] === key && row[1] === dialogCommand && !inTerminal(row) &&
         row[2].includes('rocketbrain.workspaceMode == intellij'));
-      const dataGrip = bindings.filter(row => row[0] === key && row[1] === dialogCommand &&
+      const dataGrip = bindings.filter(row => row[0] === key && row[1] === dialogCommand && !inTerminal(row) &&
         row[2].includes('rocketbrain.workspaceMode == datagrip'));
       assert.equal(idea.length, 1);
       assert.equal(dataGrip.length, 1);
@@ -705,7 +708,7 @@ test('word navigation overrides the pinned native binding only in its product ed
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));
-  const keys = command => source.filter(row => row[1] === command).map(row => row[0]);
+  const keys = command => source.filter(row => row[1] === command && !inTerminal(row)).map(row => row[0]);
   assert.deepEqual(keys('rocketbrain.desktop.settingsDialog'), ['ctrl+alt+s']);
   assert.deepEqual(keys('editor.action.clipboardCopyAction'), ['ctrl+c']);
   assert.deepEqual(keys('cursorWordRight'), ['ctrl+right']);
@@ -840,7 +843,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
     'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);
-  const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+  const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog' && !inTerminal(row));
   assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
     [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
   assert.match(searchTabs[1][2], /rocketbrain.workspaceMode == intellij/);
@@ -1107,4 +1110,28 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);
   assert.match(pick('ctrl+shift+7', 'rocketbrain.bookmarks.toggle7')[2], /editorTextFocus/);
   assert.match(pick('ctrl+shift+k', 'rocketbrain.editor.pushChanges')[2], /isWorkspaceTrusted.*gitOpenRepositoryCount/);
+});
+
+test('a focused terminal hands the IDE the keys the original terminals hand it, per mode, and keeps the rest for the shell', () => {
+  const { terminalIdeCommands } = require('../desktop/keyboard-defaults.cjs');
+  for (const compiled of [false, true]) {
+    const terminal = evaluateProfile(compiled).filter(inTerminal);
+    const keys = mode => [...new Set(terminal.filter(row => !row[2].includes('rocketbrain.workspaceMode == ') ||
+      row[2].includes('rocketbrain.workspaceMode == ' + mode)).map(row => row[0]))].sort();
+    // IntelliJ IDEA and DataGrip 2026.3 on 2026-12-12: Escape, Ctrl+E, Ctrl+Shift+E and Alt+2 go to the shell in both, and in
+    // DataGrip so do Alt+1, Alt+8 and Ctrl+N.
+    assert.deepEqual(keys('intellij'), ['alt+0', 'alt+1', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9',
+      'ctrl+alt+s', 'ctrl+n', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift+escape']);
+    assert.deepEqual(keys('datagrip'), ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9',
+      'ctrl+alt+s', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift+escape']);
+    const command = (key, mode) => terminal.find(row => row[0] === key && (!row[2].includes('rocketbrain.workspaceMode == ') ||
+      row[2].includes('rocketbrain.workspaceMode == ' + mode)))?.[1];
+    assert.equal(command('alt+6', 'intellij'), 'workbench.actions.view.problems');
+    assert.equal(command('alt+1', 'intellij'), 'rocketbrain.desktop.focusProjectToolWindow');
+    assert.equal(command('alt+4', 'datagrip'), 'rocketbrain.desktop.focusFilesTool');
+    assert.equal(command('shift+escape', 'intellij'), 'workbench.action.closePanel');
+    assert.ok(terminal.every(row => terminalIdeCommands.includes(row[1]) || ['rocketbrain.desktop.switchEditorOrTool',
+      'workbench.action.terminal.kill', 'rocketbrain.desktop.quickSwitchScheme'].includes(row[1])),
+      'every twin command is in terminal.integrated.commandsToSkipShell, so xterm lets the workbench have the key');
+  }
 });

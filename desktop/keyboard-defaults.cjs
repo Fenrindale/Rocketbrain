@@ -567,6 +567,33 @@ const newBindings = [
   ['alt+shift+0', 'workbench.action.zoomReset', '']
 ];
 
+// The keys the original terminals leave to the IDE, recorded in IntelliJ IDEA and DataGrip 2026.3 on 2026-12-12
+// (docs/desktop-02220-problems-toolbar-and-terminal-keys.md). Escape, Ctrl+E, Ctrl+Shift+E and Alt+2 go to the shell in
+// both; in DataGrip so do Alt+1 (Database Explorer), Alt+8 and Ctrl+N. Alt+F12, Ctrl+Tab and Ctrl+Shift+F12 already reach the
+// IDE from the terminal.
+const terminalIdeKeys = {
+  intellij: ['alt+0', 'alt+1', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9',
+    'ctrl+shift+a', 'ctrl+n', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s'],
+  datagrip: ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9', 'ctrl+shift+a', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s'],
+};
+// Each workspace binding of those keys gets a twin for a focused terminal, in the modes whose terminal hands the key over.
+const terminalIdeBindings = [];
+for (const binding of [...newBindings]) {
+  const [key, command, when, ...rest] = binding;
+  if (!when.includes(workspace)) continue;
+  const modes = ['intellij', 'datagrip'].filter(mode => !/rocketbrain\.workspaceMode == (intellij|datagrip)/.test(when) ||
+    when.includes('rocketbrain.workspaceMode == ' + mode)).filter(mode => terminalIdeKeys[mode].includes(key));
+  if (!modes.length) continue;
+  const terminal = when.replace(workspace, '!inQuickOpen && terminalFocus') +
+    (modes.length === 1 && !when.includes('rocketbrain.workspaceMode == ') ? ' && rocketbrain.workspaceMode == ' + modes[0] : '');
+  terminalIdeBindings.push([key, command, terminal, ...rest]);
+}
+// Shift+Escape hides the terminal as it hides other bottom tool windows.
+terminalIdeBindings.push(['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && terminalFocus']);
+newBindings.push(...terminalIdeBindings);
+// The terminal hands a key to the workbench only when its command is listed in terminal.integrated.commandsToSkipShell.
+const terminalIdeCommands = [...new Set(terminalIdeBindings.map(([, command]) => command))];
+
 function expression(registry, parser, conditions) {
   return `(() => {
     const nativeCommands = new Set(${JSON.stringify(sharedNativeCommands)});
@@ -646,4 +673,5 @@ function patchKeyboardDefaults(source, { compiled = false } = {}) {
   return source.slice(0, index) + replacement + source.slice(index + anchor.length);
 }
 
-module.exports = { sourcePath, sourceSha256, patchKeyboardDefaults, newBindings, sharedNativeCommands, sharedInputCommandPatterns, nativeKeyExclusions };
+module.exports = { sourcePath, sourceSha256, patchKeyboardDefaults, newBindings, sharedNativeCommands, sharedInputCommandPatterns, nativeKeyExclusions,
+  terminalIdeCommands };
