@@ -35,3 +35,12 @@ Rocketbrain은 페이지를 만든 순서대로 보였다. Java 모드에서 Qui
 
 - Rocketbrain 트리는 묶음 제목 아래 페이지를 늘어놓는 목록이다. 원본처럼 묶음을 접고 펼치는 트리가 아니고, 원본의 많은 줄(Accessibility, Font, Inspections 등)이 없다.
 - Java 모드의 Database 페이지(Query Execution, Data Editor and Viewer, SQL Formatting)는 기록한 IntelliJ IDEA 트리에 없어 맨 끝에 있다.
+
+## 설치본 결과
+
+빌드 48939523173(커밋 d48eef9f)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 ce22dd1341029e175efe327f8a081e741ceadc47e07044f26e79e3a7743140a0다.
+
+- Java 모드 Settings 트리: Appearance & Behavior(Appearance, Menus and Toolbars, System Settings, Updates, Quick Lists), Keymap, Editor(General, Appearance, Editor Tabs, Code Style, File Types), Plugins, Version Control(Directory Mappings, Git, GitHub), Build, Execution, Deployment(Maven, Importing, Runner, Gradle), Languages & Frameworks(Java), Advanced Settings, Database(Query Execution, Data Editor and Viewer, SQL Formatting) 순서다.
+- Database 모드 Settings 트리: Database(Query Execution, Output and Results, Execute 세 쪽, Data Editor and Viewer, SQL Formatting), Appearance & Behavior(Appearance, Menus and Toolbars, Quick Actions Popup Toolbar, System Settings, Updates, File Colors, Scopes, Notifications, Quick Lists), Keymap, Editor(General, Appearance, Code Folding, Editor Tabs, Smart Keys, Code Style, Inlay Hints, TODO), Plugins, Version Control(Directory Mappings, Git), Advanced Settings 순서다. Java와 Build Tools 페이지는 없다.
+- System Settings: "When closing a tool window with a running process:"와 "Sync external changes:"의 콜론이 하나이고 "Open project in"에는 콜론이 없다. Sync external changes 아래 두 줄의 체크 상자가 한 단계 들여 써졌다.
+- Confirm before exiting the IDE는 여전히 꺼져 있다. 로그에 "Cannot register configuration defaults for 'window.confirmBeforeClose'. Only defaults for machine-overridable, window, resource and language overridable scoped settings are supported."가 남았다. 확장은 application 범위 설정의 기본값을 바꿀 수 없다. 0.229.0에서 workbench가 기본값을 정하도록 고친다.
