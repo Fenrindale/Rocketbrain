@@ -116,6 +116,18 @@ test('Problems opens on the File tab with its count and switches to Project Erro
     assert.deepEqual(await page.evaluate(() => window.ran), ['problems.action.showQuickFixes']);
     await page.evaluate(() => window.rb.updateProblemsHeader(window.options, undefined));
     assert.equal(await page.locator('.rb-problems-toolbar').count(), 0, 'the toolbar leaves with the header');
+    // Code OSS reads the open file again when Problems shows after the editor changed while it was hidden.
+    assert.deepEqual(await page.evaluate(() => {
+      const calls = [];
+      const visibility = new Set();
+      const view = { ...window.view, onDidChangeVisibility: listener => { visibility.add(listener); return { dispose: () => visibility.delete(listener) }; },
+        setCurrentActiveEditor: () => calls.push('editor'), refreshPanel: () => calls.push('refresh') };
+      window.rb.updateProblemsHeader(window.options, view, { run() {} });
+      visibility.forEach(listener => listener(false));
+      visibility.forEach(listener => listener(true));
+      window.rb.updateProblemsHeader(window.options, undefined);
+      return [calls, visibility.size];
+    }), [['editor', 'refresh', 'editor', 'refresh'], 0]);
     // DataGrip draws the same header and toolbar; its View Options has no Debugger Suggestion (orig-dg/problems-options-0221.png).
     await page.evaluate(() => window.rb.updateProblemsHeader(window.options, window.view, { run() {}, mode: 'database' }));
     assert.deepEqual((await header()).slice(0, 3), ['Problems', '*File 10', 'Project Errors']);

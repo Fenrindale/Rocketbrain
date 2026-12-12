@@ -230,6 +230,9 @@ export interface ProblemsViewLike {
 	readonly configurationService?: { getValue(key: string): unknown; updateValue(key: string, value: unknown): unknown };
 	readonly element?: HTMLElement;
 	readonly widget?: ProblemsTreeLike;
+	onDidChangeVisibility?(listener: (visible: boolean) => void): { dispose(): void };
+	setCurrentActiveEditor?(): void;
+	refreshPanel?(): void;
 }
 interface ProblemsTreeNode { readonly element: unknown; readonly visible?: boolean; readonly collapsed?: boolean; readonly children: readonly ProblemsTreeNode[] }
 interface ProblemsTreeLike {
@@ -277,6 +280,11 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 		const listeners = [filters.onDidChange(render)];
 		if (view.markerService) listeners.push(view.markerService.onMarkerChanged(render));
 		if (view.editorService) listeners.push(view.editorService.onDidActiveEditorChange(render));
+		// Code OSS follows the open file only while Problems is visible. A file opened while it was hidden is read again when it
+		// shows, so the File tab lists the open file's problems as the originals do.
+		const followEditor = () => { view.setCurrentActiveEditor?.(); if (filters.activeFile) view.refreshPanel?.(); };
+		if (view.onDidChangeVisibility) listeners.push(view.onDidChangeVisibility(visible => { if (visible) followEditor(); }));
+		followEditor();
 		state = { view, tabs, toolbar, dispose: () => {
 			for (const listener of listeners) listener.dispose();
 			state?.search?.dispose();
