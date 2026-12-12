@@ -60,3 +60,13 @@ Rocketbrain에는 Show line numbers 목록(Absolute, Relative, Off), Show indent
 - Use smooth caret blinking, Use full line height caret, 구분선, 문서 주석 렌더링, 태그 트리 강조 등 Rocketbrain 동작이 없는 줄은 비활성이다.
 - Editor Tabs의 Side tab width 줄은 원본에 없는 Rocketbrain 줄이다. 왼쪽과 오른쪽 탭 배치에 쓰여 이번에는 남겼다.
 - Editor Tabs의 When tabs exceed the limit는 원본 기본값이 Close unused지만 Rocketbrain에는 Close unchanged만 있다. Tab limit 원본 값은 30이다.
+
+## 설치본 결과
+
+빌드 48945162692(커밋 4179772b)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 3e0d3fb7ee246510c78435914f5a6c649883915b91f7553d71b1ddd2ab150ec0다.
+
+- Java 모드 Editor > General > Appearance: Caret, Code Structure, Presentation, Code Assistance 묶음과 27줄이 원본 순서다. 아래쪽의 Leading부터 Selection, Also in Reader mode, Levels to highlight와 Opacity 들여쓰기도 원본과 같다.
+- Use block caret을 켜고 Show line numbers를 꺼서 Apply하자 settings.json에 `"editor.cursorStyle": "block"`, `"editor.lineNumbers": "off"`가 들어갔다. 다시 열면 Show line numbers는 꺼져 있고 옆 목록은 Absolute다. 그 자리를 눌러 Show line numbers를 켜고 Use block caret을 끈 뒤 OK를 누르자 `"on"`과 `"line"`이 되었다.
+- Database 모드 Editor Tabs: Appearance, Tab Order, Opening Policy, Closing Policy, Database 묶음이고, 새 줄들이 원본 자리에 원본 값으로 비활성이다.
+- File Colors에서 Files 범위를 넣고 OK를 누른 뒤 bad.json을 열자 탭의 계산된 배경이 rgb(184, 203, 232)가 되었지만 화면에는 보이지 않았다. Code OSS modern 탭은 안쪽 `.tab-fill` 요소가 탭을 칠한다. 0.232.0에서 색을 그 요소에 넣도록 고친다.
+- 발견한 차이: Caret blinking (ms) 옆 칸이 50px라 500이 잘렸다(0.232.0에서 원본 너비 61px). 두 페이지 맨 위에 원본에 없는 "Settings for" 줄이 있다.
