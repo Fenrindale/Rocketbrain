@@ -36,3 +36,11 @@
 - Editor › General의 Keep trailing spaces on caret line 다음 줄은 원본에서 37px 뒤지만 29px 뒤에 있다.
 - Advanced Settings는 검색 줄 다음 첫 묶음까지 원본보다 11px 넓고, 설명이 있는 줄의 간격은 따로 맞추지 않았다.
 - 설정 창 트리의 스크롤 막대는 원본보다 두껍다.
+
+## 설치본 결과
+
+CI 49014953150에서 만든 0.249.0(설치 파일 SHA-256 3b728f96afe6d2512530bd76b6c6000c5d24e4a7d06ae57b446b3d0a4b554a12)을 설치해 확인했다.
+
+- Java 모드 Editor › Code Editing: 제목 줄이 34px 높이이고 제목과 Back, Forward, Pin Window 단추의 가운데가 17px이다. 묶음은 45, 182, 261, 458, 656에, 체크 상자는 84, 113, 142, 221, 388, 417, 616에, 라디오 단추는 322, 351에, 값 칸은 502, 542, 582, 701에 있다. 원본과 3px 안이다.
+- Database 모드 Data Editor and Viewer: Limitations 45, Limit page size to 89, 값 칸 128, 169, 209, Show first 249, Controls Customization 295, Enable paging 334, 그리드 위치 목록 368, Show the quick actions 402, Enable customization 431, Data Presentation 471, Use custom font 510, 글꼴 줄 545다. 원본과 2.5px 안이다.
+- Enable paging in in-editor results를 눌러 켜자 Revert changes가 나타났고, 다시 눌러 처음 값으로 돌렸다. 설정 창은 Escape로 닫았다.
