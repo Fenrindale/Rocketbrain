@@ -37,6 +37,7 @@ import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
+import { createFontPage } from './rocketbrainFontPage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -16458,6 +16459,7 @@ class RocketbrainWorkbench {
 		});
 		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
 		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
+		const fontPage = createFontPage(this, { content, value: stagedValue, stage: stageValue });
 		const actionsOnSavePage = createActionsOnSavePage(this, {
 			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
 			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
@@ -17677,6 +17679,12 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
+			if (page.id === 'editor-font') {
+				if (options.settingKey && !initialSettingFocus) fontPage.reveal(options.settingKey);
+				fontPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = fontPage.controls.get(options.settingKey);
+				return;
+			}
 			if (page.id === 'actions-on-save-datagrip' || page.id === 'actions-on-save-java') {
 				actionsOnSavePage.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = actionsOnSavePage.controls.get(options.settingKey);

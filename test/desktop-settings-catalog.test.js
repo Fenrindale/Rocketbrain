@@ -57,7 +57,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
   assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'updates', 'quick-lists', 'keymap',
-    'editor-general', 'editor-appearance', 'editor-tabs', 'editor-smart-keys', 'editor-code-style', 'code-style-other', 'file-types', 'plugins', 'version-control', 'git',
+    'editor-general', 'editor-appearance', 'editor-tabs', 'editor-smart-keys', 'editor-font', 'editor-code-style', 'code-style-other', 'file-types', 'plugins', 'version-control', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
     'actions-on-save-java', 'advanced-settings', 'database-query-execute', 'data-editor-viewer']);
   // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
@@ -66,7 +66,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     'data-editor-viewer', 'appearance', 'menus-toolbars',
     'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-appearance', 'editor-code-folding', 'editor-tabs', 'editor-smart-keys',
-    'editor-code-style', 'sql-code-style', 'code-style-other', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',
+    'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',
     'actions-on-save-datagrip', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.
   assert.deepEqual(Array.from(catalog.orderSettingsPages([{ path: ['Editor', 'Extra'] }, { path: ['Keymap'] },

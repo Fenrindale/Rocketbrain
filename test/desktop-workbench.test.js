@@ -1200,11 +1200,13 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   const find = predicate => descendants(dialog()).find(predicate);
   const action = label => find(element => element.tag === 'button' && element.textContent === label);
   const field = label => find(element => element.attributes.get('aria-label') === label);
+  // Editor > Font names its fields with labels, as the original form does.
+  const size = () => { const label = find(element => element.tag === 'label' && element.textContent === 'Size:'); return find(element => element.id && element.id === label?.htmlFor); };
   assert.ok(workbench.menus.some(row => row.id === 'file' && row.item.command?.id === 'rocketbrain.desktop.settingsDialog'));
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-font' });
   assert.equal(dialog().attributes.get('aria-modal'), 'true');
-  assert.equal(field('Font size').value, '14');
-  field('Font size').value = '18'; field('Font size').listeners.get('input')();
+  assert.equal(size().value, '14.0');
+  size().value = '18'; size().listeners.get('input')();
   assert.equal(action('Apply').disabled, false);
   action('Cancel').click();
   assert.equal(dialog(), undefined);
@@ -1219,24 +1221,25 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   gearMenu.children[0].click();
   await flush();
   assert.ok(dialog());
-  action('General').click();
-  field('Font size').value = '16'; field('Font size').listeners.get('input')();
+  action('Font').click();
+  size().value = '16'; size().listeners.get('input')();
   action('Apply').click(); await flush();
   assert.deepEqual(writes, [['editor.fontSize', 16, 2]]);
   assert.ok(dialog(), 'Apply keeps the dialog open');
   assert.equal(field('Settings scope'), undefined, 'the original Settings dialog has no Settings for row');
+  action('General').click();
   field('Soft wrap').value = 'on'; field('Soft wrap').listeners.get('change')();
   action('OK').click(); await flush();
   assert.deepEqual(writes.at(-1), ['editor.wordWrap', 'on', 2]);
   assert.equal(dialog(), undefined, 'OK closes after a successful write');
   await workbench.commands.executeCommand('workbench.action.openSettings');
   assert.ok(dialog(), 'native Settings command opens the same dialog');
-  const search = field('Search settings'); search.value = 'font size'; search.listeners.get('input')();
-  assert.ok(action('General'));
+  const search = field('Search settings'); search.value = 'ligatures'; search.listeners.get('input')();
+  assert.ok(action('Font'));
   assert.equal(action('Appearance'), undefined);
   action('Cancel').click();
   await workbench.commands.executeCommand('workbench.action.openSettings', '@id:editor.fontSize');
-  assert.equal(workbench.activeElement, field('Font size'));
+  assert.equal(workbench.activeElement, size());
   action('Cancel').click();
 });
 

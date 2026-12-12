@@ -5921,3 +5921,57 @@
 .monaco-workbench.rb-workbench .rb-aos-autosave { align-self: flex-start; margin: 5px 0 0 1px; padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-aos-autosave:hover,
 .monaco-workbench.rb-workbench .rb-aos-link:not(:disabled):hover { text-decoration: underline; }
+/* Editor > Font (orig-dg/settings-editor-font-0245.png, settings-editor-font-typography-0245.png). The form is at the left with
+   the font list 33px after the labels, Size and Line height on one row, the ligatures box, the Reader mode note and Typography
+   Settings with its line; the preview in the chosen font fills the right side from under the title to the buttons. Offsets
+   count from the Font label: list 33, Line height label 93 and its box 162; rows 39, 43 and 36 apart, Typography 76 lower. */
+.monaco-workbench.rb-workbench .rb-settings-content:has(> .rb-font) { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-font {
+	flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 364px minmax(0, 1fr); margin: 0 -22px;
+}
+.monaco-workbench.rb-workbench .rb-font-form { min-width: 0; overflow: auto; padding: 8px 0 12px 22px; }
+.monaco-workbench.rb-workbench .rb-font-row { display: flex; align-items: center; min-height: 30px; }
+.monaco-workbench.rb-workbench .rb-font-row + .rb-font-row { margin-top: 10px; }
+.monaco-workbench.rb-workbench .rb-font-label { flex: 0 0 33px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-font-label.rb-font-height { flex-basis: 69px; margin-left: 16px; }
+.monaco-workbench.rb-workbench .rb-font .rb-font-family { box-sizing: border-box; width: 280px; height: 30px; }
+.monaco-workbench.rb-workbench .rb-font .rb-font-number { box-sizing: border-box; flex: none; width: 44px; height: 30px; }
+.monaco-workbench.rb-workbench .rb-font .rb-font-number.rb-font-invalid { outline: 1px solid var(--vscode-inputValidation-errorBorder); }
+.monaco-workbench.rb-workbench .rb-font-ligatures { margin: 15px 0 0 -4px; min-height: 25px; }
+.monaco-workbench.rb-workbench .rb-font-help { margin-left: -2px; font-size: 14px; opacity: .7; cursor: help; }
+.monaco-workbench.rb-workbench .rb-font-hint {
+	margin-top: 16px; font-size: 12px; line-height: 15px; color: var(--vscode-descriptionForeground); white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-font-hint .rb-settings-link { margin: 0; padding: 0; border: 0; background: transparent; font: inherit; }
+.monaco-workbench.rb-workbench .rb-font-hint .rb-settings-link:disabled { opacity: 1; cursor: default; }
+.monaco-workbench.rb-workbench .rb-font-typography {
+	display: flex; align-items: center; gap: 4px; width: 319px; margin: 54px 0 0 -3px; padding: 0; border: 0; background: transparent;
+	color: inherit; font: inherit; font-size: 14px; line-height: 29px; cursor: pointer; text-align: left;
+}
+.monaco-workbench.rb-workbench .rb-font-typography-line {
+	flex: 1 1 auto; height: 1px; margin-left: 4px; background: var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-font-typography-body { padding: 6px 0 0 24px; }
+.monaco-workbench.rb-workbench .rb-font-typography-body .rb-font-label { flex-basis: 78px; }
+.monaco-workbench.rb-workbench .rb-font-typography-body .rb-font-family,
+.monaco-workbench.rb-workbench .rb-font-typography-body .rb-font-weight { box-sizing: border-box; width: 280px; height: 30px; }
+.monaco-workbench.rb-workbench .rb-font-typography-hint {
+	margin: 5px 0 0 78px; font-size: 12px; line-height: 15px; color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-font-typography-hint + .rb-font-row { margin-top: 19px; }
+.monaco-workbench.rb-workbench .rb-font-variants-caption { margin-top: 12px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-font-fallback-hint { max-width: 170px; }
+.monaco-workbench.rb-workbench .rb-font-variant { display: flex; margin: 4px 0 0 20px; min-height: 25px; }
+.monaco-workbench.rb-workbench .rb-font-preview {
+	display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--vscode-editor-background);
+	color: var(--vscode-editor-foreground);
+}
+.monaco-workbench.rb-workbench .rb-font-sample {
+	flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; white-space: pre; outline: none;
+	scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent;
+}
+.monaco-workbench.rb-workbench .rb-font-sample-line { min-height: 1lh; }
+.monaco-workbench.rb-workbench .rb-font-space { opacity: .35; }
+.monaco-workbench.rb-workbench .rb-font-preview-note {
+	flex: none; height: 35px; padding-left: 15px; font-size: 12px; line-height: 35px; color: var(--vscode-descriptionForeground);
+}

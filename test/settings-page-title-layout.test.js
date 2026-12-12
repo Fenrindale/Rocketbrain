@@ -179,3 +179,45 @@ test('Tools > Actions on Save draws its table like the original', { skip: runtim
   });
   assert.deepEqual(box, { header: 25, row: 30, check: 9, name: 37, links: 7, activated: 0, autosave: 5, autosaveLeft: 1, column: 156 });
 });
+
+test('Editor > Font places its rows like the original', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  // orig-dg/settings-editor-font-typography-0245.png from the Font label at 253: list at 286, Line height label at 346 and its
+  // box at 415; row centres 40 (Size), 82.5 (ligatures), 118.5 (note), 194.5 (Typography Settings), 230 (Main weight),
+  // 270 (Bold weight), 297.5 (its note), 339 (Fallback font), 374 (its note), 409.5 (Character variants), 434.5 and 463.5.
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif">
+    <div class="rb-settings-content" style="width: 794px; height: 640px"><h3 class="rb-settings-heading">Editor › Font</h3>
+    <div class="rb-font"><div class="rb-font-form">
+      <div class="rb-font-row rb-font-first"><label class="rb-font-label" data-m="font">Font:</label><select class="rb-clone-select rb-font-family" data-m="list"></select></div>
+      <div class="rb-font-row"><label class="rb-font-label">Size:</label><input class="rb-settings-input rb-font-number" data-m="size">
+        <label class="rb-font-label rb-font-height" data-m="heightLabel">Line height:</label><input class="rb-settings-input rb-font-number" data-m="height"></div>
+      <label class="rb-code-style-check rb-font-ligatures" data-m="ligatures"><input type="checkbox"><span>Enable ligatures</span></label>
+      <div class="rb-font-hint" data-m="note"><span>See line height and ligatures also in </span><button class="rb-settings-link">Reader mode</button></div>
+      <button class="rb-font-typography" data-m="typography"><span class="codicon"></span><span>Typography Settings</span><span class="rb-font-typography-line"></span></button>
+      <div class="rb-font-typography-body">
+        <div class="rb-font-row"><label class="rb-font-label" data-m="mainLabel">Main weight:</label><select class="rb-clone-select rb-font-weight" data-m="main"></select></div>
+        <div class="rb-font-row"><label class="rb-font-label">Bold weight:</label><select class="rb-clone-select rb-font-weight" data-m="bold"></select></div>
+        <div class="rb-font-typography-hint" data-m="boldNote">Used for the bold settings in color scheme</div>
+        <div class="rb-font-row"><label class="rb-font-label">Fallback font:</label><select class="rb-clone-select rb-font-family" data-m="fallback"></select></div>
+        <div class="rb-font-typography-hint rb-font-fallback-hint" data-m="fallbackNote">Used for symbols not supported by the main font</div>
+        <div class="rb-font-variants"><div class="rb-font-variants-caption" data-m="variants">Character variants:</div>
+          <label class="rb-code-style-check rb-font-variant" data-m="first"><input type="checkbox"><span>Stylistic Set 1</span></label>
+          <label class="rb-code-style-check rb-font-variant" data-m="second"><input type="checkbox"><span>Stylistic Set 2</span></label></div>
+      </div></div>
+      <div class="rb-font-preview" data-m="preview"><div class="rb-font-sample"></div><div class="rb-font-preview-note">Enter any text to preview</div></div></div></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const box = await page.evaluate(() => {
+    const at = name => document.querySelector(`[data-m="${name}"]`).getBoundingClientRect();
+    const base = at('font'), list = at('list'), centre = name => { const b = at(name); return b.top + b.height / 2 - list.top - list.height / 2; };
+    const left = name => Math.round(at(name).left - base.left);
+    return { list: left('list'), heightLabel: left('heightLabel'), height: left('height'), ligatures: left('ligatures'),
+      typography: left('typography'), mainLabel: left('mainLabel'), main: left('main'), boldNote: left('boldNote'),
+      first: left('first'), rows: ['size', 'ligatures', 'note', 'typography', 'main', 'bold', 'boldNote', 'fallback', 'fallbackNote',
+        'variants', 'first', 'second'].map(name => Math.round(centre(name))),
+      previewTop: Math.round(at('preview').top - list.top), previewLeft: Math.round(at('preview').left - list.right) };
+  });
+  assert.deepEqual(box, { list: 33, heightLabel: 93, height: 162, ligatures: -4, typography: -3, mainLabel: 24, main: 102,
+    boldNote: 102, first: 44, rows: [40, 83, 119, 195, 230, 270, 298, 339, 374, 410, 435, 464], previewTop: -8, previewLeft: 29 });
+});

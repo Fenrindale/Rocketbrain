@@ -104,7 +104,8 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['window.confirmBeforeClose'], undefined);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.excludeDirty'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.codeLens'], false);
-  assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], 22);
+  // Editor > Font sets one line height for every editor, as in the originals.
+  assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], undefined);
   assert.ok(contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.toggleToolWindows'));
   assert.ok(contributions.configurationDefaults['terminal.integrated.commandsToSkipShell'].includes('rocketbrain.desktop.switchEditorOrTool'),
     'Ctrl+Tab opens the Switcher while the terminal has focus');

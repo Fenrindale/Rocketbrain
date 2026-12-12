@@ -683,11 +683,17 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
-		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
-			description: 'Editor text size in pixels.' },
 		{ key: 'editor.wordWrap', label: 'Soft wrap', kind: 'select', description: 'Wrap long lines in the editor.',
 			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
 				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
+	] },
+	// Editor > Font (rocketbrainFontPage.ts draws it). The font and its fallback are the first two families of editor.fontFamily.
+	{ id: 'editor-font', path: ['Editor', 'Font'], fields: [
+		{ key: 'editor.fontFamily', label: 'Font', kind: 'text', description: '' },
+		{ key: 'editor.fontSize', label: 'Size', kind: 'number', description: '' },
+		{ key: 'editor.lineHeight', label: 'Line height', kind: 'number', description: '' },
+		{ key: 'editor.fontLigatures', label: 'Enable ligatures', kind: 'checkbox', description: '' },
+		{ key: 'editor.fontWeight', label: 'Main weight', kind: 'select', description: '' },
 	] },
 	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.todoMultiline',
