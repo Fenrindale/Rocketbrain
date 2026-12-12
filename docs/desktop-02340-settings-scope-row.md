@@ -27,3 +27,11 @@ DataGrip 원본의 Data Editor and Viewer에서 Enable local filter by default�
 ## 남은 차이
 
 - 원본의 일부 페이지는 프로젝트 설정을 따로 갖는다(Code Style의 Scheme: Project 등). 그런 페이지는 아직 원본처럼 만들지 않았다.
+
+## 설치본 결과
+
+빌드 48953642127(커밋 a917533e)의 설치 파일을 격리 폴더에 깔아 Database 모드에서 확인했다. 설치 파일 SHA-256은 2c29ab8aae51a519a7d0645f634eda64a017d03fb3253d4e22eb3e45aaa45011이다.
+
+- Query Execution, Data Editor and Viewer, Editor Tabs, General 페이지에 Settings for 줄과 그 글자가 없다.
+- 새 프로필의 Data Editor and Viewer에서 Enable local filter by default가 켜져 있다.
+- Demo SQLite를 만들고 콘솔에서 Ctrl+Enter로 actor 표를 조회하자 결과 표의 Table Result Local Filter 단추가 눌린 상태(aria-pressed true)로 열렸고 "3 of 3 loaded rows shown locally" 줄이 보였다.
