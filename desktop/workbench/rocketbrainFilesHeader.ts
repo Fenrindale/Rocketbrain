@@ -219,7 +219,7 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 	]));
 	tabs.replaceChildren(...items, add, sessions);
 }
-// IntelliJ IDEA draws the Problems header as the title, then the File tab with the number of problems in the open file and
+// IntelliJ IDEA and DataGrip draw the Problems header as the title, then the File tab with the number of problems in the open file and
 // Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file, Project Errors every
 // file with errors only. A vertical toolbar left of the tree holds View Options, Show Quick-Fixes and Open Editor Preview.
 type ProblemsFilters = { activeFile: boolean; showErrors: boolean; showWarnings: boolean; showInfos: boolean; onDidChange: TerminalListener };
@@ -240,14 +240,16 @@ interface ProblemsTreeLike {
 	setSelection(elements: unknown[]): void;
 	reveal(element: unknown): void;
 	onDidScroll?: TerminalListener;
+	onDidChangeFocus?: TerminalListener;
 }
+type ProblemsActions = { run(id: string): unknown; mode?: 'java' | 'database' };
 interface ProblemsHeaderState { view: ProblemsViewLike; tabs: HTMLElement; toolbar: HTMLElement; search?: { dispose(): void }; dispose(): void }
 const problemsHeaderState = new WeakMap<HTMLButtonElement, ProblemsHeaderState>();
 // The File tab's Warning and Weak Warning marks, kept while Project Errors shows errors alone.
 const problemsFileSeverities = new WeakMap<object, { warnings: boolean; infos: boolean }>();
 
 export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsViewLike | undefined,
-	actions?: { run(id: string): unknown }): void {
+	actions?: ProblemsActions): void {
 	const title = options.parentElement;
 	const filters = view?.filters;
 	let state = problemsHeaderState.get(options);
@@ -291,7 +293,13 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 		body.classList.add('rb-problems-toolbar-host');
 		body.insertBefore(state.toolbar, body.firstChild);
 		state.search?.dispose();
-		state.search = installProblemsSpeedSearch(view, body);
+		const search = installProblemsSpeedSearch(view, body);
+		// Show Quick-Fixes works on the selected problem, so it is disabled while no problem is selected, as in the originals.
+		const quickFixes = state.toolbar.querySelector<HTMLButtonElement>('[aria-label="Show Quick-Fixes"]')!;
+		const selected = () => { quickFixes.disabled = !(view.widget?.getFocus()[0] as { marker?: unknown } | undefined)?.marker; };
+		const focus = view.widget?.onDidChangeFocus?.(selected);
+		selected();
+		state.search = { dispose: () => { search.dispose(); focus?.dispose(); } };
 	}
 	renderProblemsTabs(options);
 }
@@ -333,10 +341,10 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 	}));
 }
 
-// View Options as recorded in IntelliJ IDEA 2026.3 (orig-idea/problems-options-0221.png). Warning and Weak Warning show
+// View Options as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/problems-options-0221.png). Warning and Weak Warning show
 // or hide the Code OSS warnings and infos of the File tab, and Severity sorts by severity instead of position. Rocketbrain
 // has no debugger suggestions, server problems or inspections, so those rows keep their recorded mark and are disabled.
-export function problemsViewOptions(view: ProblemsViewLike): RecordedMenuEntry[] {
+export function problemsViewOptions(view: ProblemsViewLike, mode: 'java' | 'database' = 'java'): RecordedMenuEntry[] {
 	const filters = view.filters!, saved = problemsFileSeverities.get(view)!;
 	const severity = (key: 'warnings' | 'infos', filter: 'showWarnings' | 'showInfos') => {
 		const checked = filters.activeFile ? filters[filter] : saved[key];
@@ -344,14 +352,16 @@ export function problemsViewOptions(view: ProblemsViewLike): RecordedMenuEntry[]
 	};
 	const fixed = (title: string, checked = false) => ({ title, checked });
 	const sort = view.configurationService?.getValue('problems.sortOrder') !== 'position';
-	return [{ caption: 'Show' }, { title: 'Warning', ...severity('warnings', 'showWarnings') }, fixed('Debugger Suggestion', true),
+	// DataGrip 2026.3 has no Debugger Suggestion row (orig-dg/problems-options-0221.png).
+	return [{ caption: 'Show' }, { title: 'Warning', ...severity('warnings', 'showWarnings') },
+		...(mode === 'java' ? [fixed('Debugger Suggestion', true)] : []),
 		{ title: 'Weak Warning', ...severity('infos', 'showInfos') }, fixed('Server Problem', true), fixed('Show Other Problems', true), '-',
 		{ caption: 'Sort By' }, { title: 'Severity', checked: sort,
 			run: () => { void view.configurationService?.updateValue('problems.sortOrder', sort ? 'position' : 'severity'); } },
 		fixed('Name'), '-', fixed('Group by Inspection')];
 }
 
-function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, actions?: { run(id: string): unknown }): HTMLElement {
+function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, actions?: ProblemsActions): HTMLElement {
 	const document = options.ownerDocument;
 	const toolbar = document.createElement('div');
 	toolbar.className = 'rb-problems-toolbar';
@@ -373,7 +383,7 @@ function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, act
 		let root: HTMLElement | null = options;
 		while (root && !root.classList.contains('monaco-workbench')) root = root.parentElement;
 		const box = viewOptions.getBoundingClientRect();
-		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view));
+		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view, actions?.mode));
 	});
 	button('Show Quick-Fixes', 'lightbulb').addEventListener('click', () => { void actions?.run('problems.action.showQuickFixes'); });
 	// The original shows the selected problem's file beside the tree. Rocketbrain has no such preview, so it is disabled.

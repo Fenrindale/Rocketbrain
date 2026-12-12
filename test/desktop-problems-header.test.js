@@ -24,7 +24,7 @@ test('Problems opens on the File tab with its count and switches to Project Erro
           <div class="title-actions"><input aria-label="Filter"><button>View as Table</button></div>
           <button class="rb-tool-header-options" aria-label="Options"></button><button class="rb-tool-header-hide" aria-label="Hide"></button>
         </header><div class="pane"><div class="pane-body markers-panel" style="height: 277px">
-          <div class="markers-panel-container"><div class="tree" style="height: 100%">App.java</div></div></div></div>
+          <div class="markers-panel-container"><div class="message-box-container" style="display: none; height: 277px"><span>No problems have been detected in the current file.</span></div><div class="tree" style="height: 100%">App.java</div></div></div></div>
       </section></main>`);
     await page.addStyleTag({ content: fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8') });
     const bundle = esbuild.buildSync({ entryPoints: [path.join(workbench, 'rocketbrainFilesHeader.ts')],
@@ -41,7 +41,10 @@ test('Problems opens on the File tab with its count and switches to Project Erro
       window.markers = { 'App.java': 10, 'pom.xml': 0 };
       window.editor = { activeEditor: { resource: 'App.java' }, onDidActiveEditorChange: emitter() };
       window.config = { 'problems.sortOrder': 'severity' };
-      window.view = { filters, editorService: window.editor, element: document.querySelector('.pane'),
+      window.focus = [];
+      window.widget = { getHTMLElement: () => document.querySelector('.tree'), getNode: () => ({ children: [] }),
+        getFocus: () => window.focus, setFocus() {}, setSelection() {}, reveal() {}, onDidChangeFocus: emitter() };
+      window.view = { filters, editorService: window.editor, element: document.querySelector('.pane'), widget: window.widget,
         configurationService: { getValue: key => window.config[key], updateValue: (key, value) => { window.config[key] = value; } },
         markerService: { read: ({ resource }) => Array(window.markers[resource] ?? 0).fill({}), onMarkerChanged: emitter() } };
       window.options = document.querySelector('.rb-tool-header-options');
@@ -68,12 +71,25 @@ test('Problems opens on the File tab with its count and switches to Project Erro
     await page.getByRole('tab', { name: 'File' }).click();
     assert.equal(await filters(), 'activeFile showErrors showWarnings showInfos');
     await page.evaluate(() => { window.editor.activeEditor = { resource: 'App.java' }; window.editor.onDidActiveEditorChange.fire(); });
+    // With no problems the message sits across the middle and a third of the way down: the originals' text top is at
+    // (height - text) / 3, 761 in IntelliJ IDEA's 277 px tree from 674 and 715 in DataGrip's 346 px tree from 605.
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.querySelector('.message-box-container');
+      box.style.display = 'block';
+      const text = box.querySelector('span').getBoundingClientRect(), area = box.getBoundingClientRect();
+      const out = [Math.round(text.left + text.width / 2 - (area.left + area.width / 2)), Math.round(text.top - area.top - (area.height - text.height) / 3)];
+      box.style.display = 'none';
+      return out.map(value => value + 0);
+    }), [0, 0]);
     // The toolbar left of the tree: View Options, Show Quick-Fixes and Open Editor Preview (orig-idea/tree-problems-0220.json).
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rb-problems-toolbar > button')].map(button => {
       const box = button.getBoundingClientRect();
       return `${button.getAttribute('aria-label')}${button.disabled ? '(off)' : ''}@${Math.round(box.x)},${Math.round(box.y)} ${box.width}x${box.height}`;
     }).concat(Math.round(document.querySelector('.markers-panel-container').getBoundingClientRect().x))),
-      ['View Options@56,679 24x26', 'Show Quick-Fixes@56,705 24x26', 'Open Editor Preview(off)@56,731 24x26', 87]);
+      ['View Options@56,679 24x26', 'Show Quick-Fixes(off)@56,705 24x26', 'Open Editor Preview(off)@56,731 24x26', 87],
+      'Show Quick-Fixes waits for a selected problem, as in DataGrip with nothing selected');
+    await page.evaluate(() => { window.focus = [{ marker: { message: 'Cannot resolve symbol' } }]; window.widget.onDidChangeFocus.fire(); });
+    assert.equal(await page.getByRole('button', { name: 'Show Quick-Fixes' }).isDisabled(), false, 'a selected problem enables it');
     const menu = () => page.evaluate(() => [...document.querySelector('[role=menu][aria-label="View Options"]').children]
       .map(row => row.getAttribute('role') === 'separator' ? '-' : row.getAttribute('role') === 'presentation' ? `[${row.textContent}]`
         : `${row.getAttribute('aria-checked') === 'true' ? '✓' : ''}${row.textContent}${row.disabled ? '(off)' : ''}`));
@@ -100,6 +116,14 @@ test('Problems opens on the File tab with its count and switches to Project Erro
     assert.deepEqual(await page.evaluate(() => window.ran), ['problems.action.showQuickFixes']);
     await page.evaluate(() => window.rb.updateProblemsHeader(window.options, undefined));
     assert.equal(await page.locator('.rb-problems-toolbar').count(), 0, 'the toolbar leaves with the header');
+    // DataGrip draws the same header and toolbar; its View Options has no Debugger Suggestion (orig-dg/problems-options-0221.png).
+    await page.evaluate(() => window.rb.updateProblemsHeader(window.options, window.view, { run() {}, mode: 'database' }));
+    assert.deepEqual((await header()).slice(0, 3), ['Problems', '*File 10', 'Project Errors']);
+    await page.getByRole('button', { name: 'View Options' }).click();
+    assert.deepEqual((await menu()).slice(0, 6), ['[Show]', 'Warning', '✓Weak Warning', '✓Server Problem(off)',
+      '✓Show Other Problems(off)', '-']);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.rb.updateProblemsHeader(window.options, undefined));
     assert.deepEqual(await header(), ['Problems', 'View as Table', 'Options', 'Hide'], 'another tool window keeps its own buttons');
   });
 

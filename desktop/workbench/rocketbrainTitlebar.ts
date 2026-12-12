@@ -19187,9 +19187,9 @@ class RocketbrainWorkbench {
 				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
 				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
-			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems' && this.currentMode() === 'java'
+			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
 				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
-				{ run: id => this.commands.executeCommand(id) });
+				{ run: id => this.commands.executeCommand(id), mode: this.currentMode() });
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);

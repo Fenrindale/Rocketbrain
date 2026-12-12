@@ -5254,3 +5254,31 @@
 ::highlight(rb-problems-speed-search) {
 	background-color: var(--vscode-list-filterMatchBackground, rgba(234, 92, 0, .33));
 }
+
+/* An empty Problems view puts its message across the middle and a third of the way down, as the originals' empty text
+   (orig-idea/problems-empty-0221.png, orig-dg/problems-0221.png). Code OSS shows the box with an inline display: block. */
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container[style*="display: block"] {
+	display: grid !important;
+	grid-template-rows: 1fr auto 2fr;
+	grid-template-columns: repeat(4, auto);
+	justify-content: center;
+	padding-left: 0;
+}
+
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container::before,
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container::after {
+	content: '';
+	grid-column: 1 / -1;
+}
+
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container::before {
+	grid-row: 1;
+}
+
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container::after {
+	grid-row: 3;
+}
+
+.monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container > * {
+	grid-row: 2;
+}
