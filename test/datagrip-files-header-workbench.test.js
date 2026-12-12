@@ -17,7 +17,7 @@ test('right Files header follows the reference order and routes pointer and keyb
     .part { position: absolute; left: 935px; right: 9px; top: 42px; }
     .part > .title { display: flex; height: 35px; padding-inline: 8px; box-sizing: border-box; }
   </style>
-  <main class="monaco-workbench rb-workbench"><section class="part auxiliarybar pane-composite-part">
+  <main class="monaco-workbench rb-workbench"><section class="part auxiliarybar pane-composite-part rb-tool-window-active">
     <header class="composite title"><div class="title-label">Files</div>
       <div class="title-actions"><button>New Scratch</button></div>
       <div class="global-actions"><button>Maximize</button></div>

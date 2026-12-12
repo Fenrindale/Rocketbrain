@@ -234,3 +234,39 @@ test('DataGrip Database Explorer alone keeps its buttons in a toolbar row under 
   await settle();
   assert.ok(!workbench.part('workbench.parts.sidebar').classList.contains('rb-database-explorer-row'));
 });
+
+test('the last left or right tool window clicked or focused is the active one until the editor takes over', async () => {
+  const workbench = createWorkbench('java', false, 1, []);
+  await settle();
+  const doc = workbench.root.ownerDocument;
+  const sidebar = workbench.part('workbench.parts.sidebar');
+  const auxiliary = workbench.part('workbench.parts.auxiliarybar');
+  const editor = workbench.part('workbench.parts.editor');
+  const div = (...classes) => { const element = doc.createElement('div'); element.className = classes.join(' ');
+    for (const name of classes) element.classList.add(name); return element; };
+  // Project with Structure split below it.
+  const split = div('split-view-container');
+  const views = [div('split-view-view'), div('split-view-view')];
+  const panes = [div('pane'), div('pane')];
+  const rows = [div('row'), div('row')];
+  views.forEach((view, index) => { panes[index].append(rows[index]); view.append(panes[index]); split.append(view); });
+  sidebar.append(split);
+  const files = div('row'); auxiliary.append(files);
+  const line = div('view-line'); editor.append(line);
+  const menu = div('rb-tool-window-context-menu'); workbench.root.append(menu);
+  const active = () => [sidebar, auxiliary, ...panes].filter(element => element.classList.contains('rb-tool-window-active'));
+  const focus = target => workbench.root.listeners.get('focusin')({ target });
+  const press = target => workbench.root.listeners.get('mousedown')({ target });
+  focus(rows[0]);
+  assert.deepEqual(active(), [sidebar], 'Project on top owns the part header');
+  press(rows[1]);
+  assert.deepEqual(active(), [panes[1]], 'Structure below has its own header');
+  focus(menu);
+  assert.deepEqual(active(), [panes[1]], 'a menu leaves the active tool window as it is');
+  press(sidebar.children[0]);
+  assert.deepEqual(active(), [sidebar], 'pressing the part header makes the top tool window active');
+  focus(files);
+  assert.deepEqual(active(), [auxiliary]);
+  press(line);
+  assert.deepEqual(active(), [], 'the editor takes the activity away');
+});

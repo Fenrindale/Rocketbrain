@@ -1449,6 +1449,7 @@ class RocketbrainWorkbench {
 	private readonly databaseNavigation: HTMLElement;
 	private readonly lastTools = new Map<WorkspaceMode, string>();
 	private readonly layoutStorage: Storage | undefined;
+	private activeToolWindowElement: HTMLElement | undefined;
 	private fileColorGeneration = 0;
 	private fileColoredTab: { element: HTMLElement; before: string; applied: string } | undefined;
 	private readonly layoutPreferences = new Map<WorkspaceMode, LayoutPreference>();
@@ -2344,6 +2345,7 @@ class RocketbrainWorkbench {
 		// Click, on at first). The Code OSS outline takes the workbench's double click setting; its tree, made again for each
 		// editor, is set as the click starts.
 		const structureClick = (event: MouseEvent) => {
+			this.markActiveToolWindow(event.target);
 			const outline = this.views.getActiveViewWithId?.('outline') as unknown as { element?: HTMLElement;
 				_tree?: { internals?: { navigator?: { openOnSingleClick?: boolean } } } } | null;
 			const navigator = outline?._tree?.internals?.navigator;
@@ -2496,6 +2498,7 @@ class RocketbrainWorkbench {
 			this.openFindFilesDialog(true)));
 		const recordToolFocus = (event?: FocusEvent) => {
 			this.recordToolFocus();
+			if (event) this.markActiveToolWindow(event.target);
 			this.scheduleProjectUnpinnedVisibility();
 			this.scheduleAdditionalUnpinnedVisibility();
 			const detached = this.projectDetachedHost;
@@ -13477,6 +13480,33 @@ class RocketbrainWorkbench {
 		const view = this.structureHeaderButtons.get(part);
 		const before = view?.parentElement === options.parentElement ? view : options;
 		if (actions.nextElementSibling !== before) options.parentElement.insertBefore(actions, before);
+	}
+
+	// IntelliJ IDEA and DataGrip show the header buttons of a left or right tool window only while it is the active one, the
+	// last one clicked or focused, or while the mouse is over it (rocketbrainWorkbench.css). The editor takes the activity
+	// away; menus, popups and the bars around the window leave it where it is. Bottom tool windows always show their buttons.
+	private markActiveToolWindow(target: EventTarget | null): void {
+		const window = this.root.ownerDocument.defaultView!;
+		const editor = this.layout.getContainer(window, Parts.EDITOR_PART);
+		const parts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART].map(part => this.layout.getContainer(window, part));
+		let pane: HTMLElement | undefined;
+		for (let element = target as HTMLElement | null; element; element = element.parentElement) {
+			if (element === editor) { this.setActiveToolWindow(undefined); return; }
+			if (parts.includes(element)) {
+				// A tool window split below another has its own header; the part header belongs to the top one.
+				const view = pane?.parentElement;
+				this.setActiveToolWindow(view && view.parentElement?.firstElementChild !== view ? pane : element);
+				return;
+			}
+			if (!pane && element.classList?.contains('pane') && element.parentElement?.classList?.contains('split-view-view')) pane = element;
+		}
+	}
+
+	private setActiveToolWindow(element: HTMLElement | undefined): void {
+		if (this.activeToolWindowElement === element) return;
+		this.activeToolWindowElement?.classList.remove('rb-tool-window-active');
+		element?.classList.add('rb-tool-window-active');
+		this.activeToolWindowElement = element;
 	}
 
 	private structureSingleClick(): boolean {
