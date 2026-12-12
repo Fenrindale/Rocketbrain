@@ -1011,14 +1011,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:dataEditor.fileLinks', label: 'Local file links', kind: 'checkbox', description: '', section: 'URL Click Settings', fixed: false, indent: true },
 		{ key: 'fixed:dataEditor.assumeHttp', label: 'If no protocol is specified, assume HTTP for URLs', kind: 'checkbox', description: '', section: 'URL Click Settings', fixed: false },
 	] },
-	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
-		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
-			description: 'Choose expanded or compact SQL layout.',
-			options: [{ value: 'expanded', label: 'Expanded' }, { value: 'compact', label: 'Compact' }] },
-		{ key: 'rocketbrain.sql.formatting.keywordCase', label: 'Keyword case', kind: 'select',
-			description: 'Case used for SQL keywords when formatting.',
-			options: [{ value: 'preserve', label: 'Preserve' }, { value: 'upper', label: 'Uppercase' },
-				{ value: 'lower', label: 'Lowercase' }] },
+	// Editor > Code Style > SQL > General (rocketbrainSqlCodeStylePage.ts draws the page); Keywords is its one live row.
+	{ id: 'sql-code-style', path: ['Editor', 'Code Style', 'SQL', 'General'], mode: 'database', fields: [
+		{ key: 'rocketbrain.sql.formatting.keywordCase', label: 'Keywords', kind: 'select', description: '',
+			options: [{ value: 'preserve', label: 'Do not change' }, { value: 'lower', label: 'To lower' },
+				{ value: 'upper', label: 'To upper' }] },
 	] },
 	{ id: 'keymap', path: ['Keymap'], fields: [] },
 	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: advancedSettingsFields(hideToolWindowsOnEditorTabDoubleClickStorageKey) },

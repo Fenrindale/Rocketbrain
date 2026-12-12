@@ -34,6 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
+import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -16412,6 +16413,30 @@ class RocketbrainWorkbench {
 			commands: () => [...CommandsRegistry.getCommands().keys()], actionLabel: keymapActionLabel, category: keymapCategory,
 			categories: keymapCategories, number: quickListActionNumber, prefix: quickListCommandPrefix,
 		});
+		const sqlKeywordCaseKey = 'rocketbrain.sql.formatting.keywordCase';
+		const sqlKeywordCase = (): string => {
+			const inspected = configuration.inspect<string>(sqlKeywordCaseKey);
+			return String(drafts.get(`${ConfigurationTarget.USER}:${sqlKeywordCaseKey}`)?.value ??
+				inspected?.userValue ?? inspected?.defaultValue ?? 'preserve');
+		};
+		const sqlDetectIndentation = () => configuration.getValue?.<boolean>('editor.detectIndentation', { overrideIdentifier: 'sql' }) !== false;
+		const sqlCodeStylePage = createSqlCodeStylePage(this, {
+			content, storage: () => this.layoutStorage,
+			keywordCase: sqlKeywordCase,
+			stageKeywordCase: value => {
+				const field = settingsPages.find(page => page.id === 'sql-code-style')!.fields[0];
+				const inspected = configuration.inspect<string>(sqlKeywordCaseKey);
+				const draftKey = `${ConfigurationTarget.USER}:${sqlKeywordCaseKey}`;
+				if (value === String(inspected?.userValue ?? inspected?.defaultValue)) drafts.delete(draftKey);
+				else drafts.set(draftKey, { field, value, target: ConfigurationTarget.USER });
+				message = ''; updateFooter();
+			},
+			detectIndentation: sqlDetectIndentation,
+			// The original's Disable link turns off "Detect and use existing file indents for editing" at once, without Apply.
+			disableDetection: () => void configuration.updateValue('editor.detectIndentation', false, ConfigurationTarget.USER)
+				.then(() => { if (!closed && selectedPage === 'sql-code-style') renderPage(); }),
+			schemeModified: () => sqlKeywordCase() !== 'preserve' || !sqlDetectIndentation(),
+		});
 
 		const keymapConflicts = (draft: KeybindingDraft): string[] => {
 			const label = draft.key?.trim().toLocaleLowerCase();
@@ -17622,6 +17647,12 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
+			if (page.id === 'sql-code-style') {
+				sqlCodeStylePage.reveal = options.settingKey === sqlKeywordCaseKey && !initialSettingFocus;
+				sqlCodeStylePage.render();
+				if (sqlCodeStylePage.keywords && options.settingKey === sqlKeywordCaseKey && !initialSettingFocus) initialSettingFocus = sqlCodeStylePage.keywords;
+				return;
+			}
 			if (page.id === 'todo') { renderTodoPage(); return; }
 			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }

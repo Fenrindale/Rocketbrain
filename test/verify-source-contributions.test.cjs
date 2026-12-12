@@ -17,7 +17,7 @@ const modules = [
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
   'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainMenusToolbars.ts',
-  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts',
+  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainSqlCodeStylePage.ts',
 ];
 
 test('source patch inventory covers every copied workbench module', () => {

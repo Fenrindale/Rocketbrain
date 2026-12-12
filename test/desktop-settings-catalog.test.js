@@ -59,14 +59,14 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'updates', 'quick-lists', 'keymap',
     'editor-general', 'editor-appearance', 'editor-tabs', 'editor-smart-keys', 'editor-code-style', 'file-types', 'plugins', 'version-control', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
-    'advanced-settings', 'database-query-execute', 'data-editor-viewer', 'sql-format']);
+    'advanced-settings', 'database-query-execute', 'data-editor-viewer']);
   // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
   // Advanced Settings. DataGrip has no Java or Build Tools pages.
   assert.deepEqual(ordered('database'), ['database-query-execute', 'database-output-results', 'database-user-parameters',
-    'data-editor-viewer', 'sql-format', 'appearance', 'menus-toolbars',
+    'data-editor-viewer', 'appearance', 'menus-toolbars',
     'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-appearance', 'editor-code-folding', 'editor-tabs', 'editor-smart-keys',
-    'editor-code-style', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git', 'advanced-settings']);
+    'editor-code-style', 'sql-code-style', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.
   assert.deepEqual(Array.from(catalog.orderSettingsPages([{ path: ['Editor', 'Extra'] }, { path: ['Keymap'] },
     { path: ['Editor', 'General'] }, { path: ['Elsewhere'] }], 'java'), page => page.path.join(' > ')),

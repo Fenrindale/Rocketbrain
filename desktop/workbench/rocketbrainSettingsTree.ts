@@ -39,6 +39,7 @@ const groupDescriptions: Record<string, string> = {
 	'Appearance & Behavior': 'Change how the IDE looks and behaves.',
 	'Editor': 'Set how the code editor looks and works.',
 	'Editor › General': 'General settings of the code editor.',
+	'Editor › Code Style › SQL': 'Code styles for SQL: the general style, and the dialects that can change it.',
 	'Version Control': 'Set the folders under version control and the accounts for remote repositories.',
 	'Build, Execution, Deployment': 'Set how projects are imported, built and run.',
 	'Build, Execution, Deployment › Build Tools': 'Set how Maven and Gradle projects are imported and run.',
