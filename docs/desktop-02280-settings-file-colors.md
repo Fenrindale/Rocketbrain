@@ -34,3 +34,13 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 Settings에서 File Colors를 열어 
 - 기본 줄(Non-Project Files, Tests)이 없다. Rocketbrain에는 Non-Project Files 범위가 없다.
 - Share through VCS 옆 물음표의 설명 글은 원본에서 기록하지 않아 넣지 않았다.
 - Java 모드에는 File Colors 페이지가 없다.
+
+## 설치본 결과
+
+빌드 48941699177(커밋 7a11b2b4)의 설치 파일을 격리 폴더에 깔아 Database 모드에서 확인했다. 설치 파일 SHA-256은 7c02b6a436949c2ebeaf60d235768b381b055d69498d2c797ee238cc5a2df919다.
+
+- File Colors 페이지는 원본처럼 체크 상자 세 개가 한 줄이고, 그 아래 +, −, ↑, ↓ 도구 줄과 Scope | Color | Share through VCS 머리글의 표, 안내문, Manage scopes… 링크 순서다.
+- +를 누르면 아직 쓰지 않은 범위 목록(Files)이 열리고 첫 항목에 초점이 간다. Enter로 Files 줄이 생기고 선택되며 색은 #b8cbe8이다. 범위를 모두 쓰면 +가 비활성이다.
+- 줄을 고르고 −를 누르면 줄이 사라진다. 줄이 하나라 ↑, ↓는 비활성이었다.
+- Manage scopes…를 누르면 Appearance & Behavior > Scopes 페이지로 간다.
+- Apply 뒤 bad.json 탭에 색이 인라인으로 들어갔지만 화면에는 보이지 않았다. Code OSS 1.143의 `.modern-ui-tabs .part.editor .tabs-container > .tab` 규칙이 탭 배경을 `transparent !important`로 덮는다. 0.230.0에서 색을 important로 넣도록 고친다.
