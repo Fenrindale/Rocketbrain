@@ -46,3 +46,12 @@ Caret blinking (ms) 옆처럼 줄 옆에 붙는 숫자 칸이 50px라 500이 잘
 - Number patterns, Date patterns 문서 링크와 날짜 형식 미리 보기는 넣지 않았다.
 - 원본은 Limitations 값 칸을 오른쪽 한 열에 맞추지만 Rocketbrain은 이름 바로 뒤에 둔다.
 - Show boolean values as, Automatically transpose tables 목록의 다른 선택지는 기록하지 않아 현재 값 하나만 있다.
+
+## 설치본 결과
+
+빌드 48949447628(커밋 042efdef)의 설치 파일을 격리 폴더에 깔아 Database 모드에서 확인했다. 설치 파일 SHA-256은 80f400c3fea0b2a0fc28b6106bca8b109462ef976eba67b0fc24a3bf1c474bda다.
+
+- Data Editor and Viewer: 여덟 묶음이 원본 순서로 나왔고, Limit page size to: 옆 500, Show first [10] data rows in preview, 들여쓴 빠른 작업 줄, 고정 줄 값이 원본과 같다.
+- Enable paging in in-editor results by default를 켜고 Filter history size를 15로 바꿔 Apply하자 settings.json에 `"rocketbrain.database.dataEditor.inEditorPagingByDefault": true`, `"rocketbrain.database.dataEditor.filterHistorySize": 15`가 들어갔다.
+- File Colors에 Files를 넣고 OK를 누른 뒤 bad.json을 열자 탭 채움 요소의 계산된 배경이 rgb(184, 203, 232)이고 화면에도 탭이 그 색으로 보였다.
+- 발견한 차이: 원본은 Enable local filter by default가 켜진 상태가 기본값이다(원본 설정 폴더에 저장된 값이 없다). Rocketbrain 기본값은 꺼짐이라 다음 버전에서 맞춘다. 어두운 테마에서 #b8cbe8 탭 위 빨간 파일 이름은 읽기 어렵다.
