@@ -46,8 +46,8 @@ test('Back returns through the pages in the order they were shown, and Forward s
   const { named, page, selected } = await open();
   assert.equal(selected(), 'Advanced Settings');
   page('Keymap').listeners.get('click')();
-  page('Quick Lists').listeners.get('click')();
-  assert.equal(selected(), 'Quick Lists');
+  page('Plugins').listeners.get('click')();
+  assert.equal(selected(), 'Plugins');
   assert.equal(named('Back').disabled, false);
   named('Back').listeners.get('click')();
   assert.equal(selected(), 'Keymap', 'the page shown before, not the row above');

@@ -3835,7 +3835,20 @@
 	color: var(--vscode-foreground); text-align: left; font: inherit; cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-settings-page:hover { background: var(--vscode-list-hoverBackground); }
-.monaco-workbench.rb-workbench .rb-settings-page-nested { padding-left: 28px; }
+/* The tree rows of the originals: 25px rows across the whole tree, bold top rows, an arrow before rows that fold. */
+.monaco-workbench.rb-workbench .rb-settings-tree:has(> .rb-settings-page) { padding: 4px 0 12px; }
+.monaco-workbench.rb-workbench .rb-settings-tree > .rb-settings-page {
+	display: flex; align-items: center; min-height: 25px; margin: 0; padding-top: 2px; padding-bottom: 2px; padding-right: 8px;
+	border-radius: 0; white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-settings-page.rb-settings-page-top { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-settings-twisty { flex: 0 0 16px; width: 16px; margin-right: 6px; text-align: center; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-settings-group-intro { margin: 0 0 12px; line-height: 18px; }
+.monaco-workbench.rb-workbench .rb-settings-group-links { display: flex; flex-direction: column; align-items: flex-start; padding-left: 25px; }
+.monaco-workbench.rb-workbench .rb-settings-group-link {
+	padding: 2px 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; line-height: 17px; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-settings-group-link:hover { text-decoration: underline; }
 .monaco-workbench.rb-workbench .rb-settings-page-selected {
 	background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
 }

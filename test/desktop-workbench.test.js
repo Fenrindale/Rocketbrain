@@ -3166,7 +3166,8 @@ test('DataGrip Smart Keys stages host editor behavior and applies only selected 
   assert.deepEqual(writes.at(-1), ['editor.autoClosingBrackets', 'languageDefined', 2]);
 
   const java = createWorkbench('intellij', false, 1, [], { configurationService });
-  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  // The tree opens with only the path to the selected row unfolded (orig-dg/settings-tree-reopen-todo-0241.png).
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
   // IntelliJ IDEA has the page as well (orig-idea/settings-smart-keys-0230.png).
   assert.equal(button(java, 'Smart Keys')?.attributes.get('aria-label'), 'Editor > General > Smart Keys');
 });
@@ -3189,7 +3190,7 @@ test('DataGrip Code Folding stages arrow visibility and Java import folding unti
   const field = (host, label) => find(host, element => element.attributes.get('aria-label') === label);
   const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
 
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
   assert.equal(button(workbench, 'Code Folding').attributes.get('aria-label'),
     'Editor > General > Code Folding');
   button(workbench, 'Code Folding').click();
@@ -3315,6 +3316,8 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Keymap: Windows')));
   assert.ok(find(element => element.attributes.get('aria-label') === 'Search actions and shortcuts'));
   assert.equal(button('Apply').disabled, true);
+  // The group row opens a page with a link to each of its rows (orig-dg/settings-tree-group-appearance-0241.png).
+  button('Appearance & Behavior').click();
   button('Menus and Toolbars').click();
   const tree = actionTree(dialog);
   assert.deepEqual(tree.level(1).slice(0, 3), ['Main Menu', 'Main Toolbar', 'Editor Popup Menu']);
@@ -13059,6 +13062,9 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
   await flush();
   assert.deepEqual(writes.at(-1), [gradleUserHome, 'C:\\Gradle\\cache', 2]);
+  // Maven folds its own rows; its arrow unfolds them.
+  all().find(item => item.attributes.get('aria-label') === 'Build, Execution, Deployment > Build Tools > Maven').children[0]
+    .listeners.get('click')({ stopPropagation() {}, preventDefault() {} });
   all().find(item => item.attributes.get('aria-label') ===
     'Build, Execution, Deployment > Build Tools > Maven > Runner').click();
   const jre = all().find(item => item.attributes.get('aria-label') === 'JRE');
@@ -16912,8 +16918,9 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
   opener.focus();
   await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal(workbench.root.ownerDocument.activeElement,
-    descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Search settings'),
+  // The originals open Settings with the focus on the selected tree row.
+  assert.ok(workbench.root.ownerDocument.activeElement === descendants(dialog()).find(child =>
+    child.attributes.get('role') === 'treeitem' && child.attributes.get('aria-selected') === 'true'),
     'focus restored to Settings after the opener tries to reclaim it');
   descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Cancel').click();
   assert.equal(prevented, 4);

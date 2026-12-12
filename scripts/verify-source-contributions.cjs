@@ -26,6 +26,7 @@ const names = [
   'rocketbrainHomeRecentGroups.ts',
   'rocketbrainHomeRecentIcons.ts',
   'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainMenusToolbars.ts',
+  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts',
 ];
 
 try {
