@@ -1188,10 +1188,10 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   action('Apply').click(); await flush();
   assert.deepEqual(writes, [['editor.fontSize', 16, 2]]);
   assert.ok(dialog(), 'Apply keeps the dialog open');
-  const scope = field('Settings scope'); scope.value = '5'; scope.listeners.get('change')();
+  assert.equal(field('Settings scope'), undefined, 'the original Settings dialog has no Settings for row');
   field('Soft wrap').value = 'on'; field('Soft wrap').listeners.get('change')();
   action('OK').click(); await flush();
-  assert.deepEqual(writes.at(-1), ['editor.wordWrap', 'on', 5]);
+  assert.deepEqual(writes.at(-1), ['editor.wordWrap', 'on', 2]);
   assert.equal(dialog(), undefined, 'OK closes after a successful write');
   await workbench.commands.executeCommand('workbench.action.openSettings');
   assert.ok(dialog(), 'native Settings command opens the same dialog');
@@ -3037,7 +3037,7 @@ test('failed tab limit write restores the earlier core settings without enforcin
   assert.ok(dialog());
 });
 
-test('Editor Tabs limit edits the current project override at workspace scope', async () => {
+test('Editor Tabs limit writes the application setting and reports a current project override', async () => {
   const defaults = new Map([
     ['workbench.editor.limit.value', 10], ['workbench.editor.limit.enabled', true],
     ['workbench.editor.limit.perEditorGroup', true], ['workbench.editor.limit.excludeDirty', false],
@@ -3061,13 +3061,16 @@ test('Editor Tabs limit edits the current project override at workspace scope', 
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   await host.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
   assert.equal(field('Tab limit').value, '10');
-  const scope = field('Settings scope'); scope.value = '5'; scope.listeners.get('change')();
-  assert.equal(field('Tab limit').value, '2');
+  assert.equal(field('Settings scope'), undefined);
+  const tabLimit = descendants(dialog()).find(element => element.className?.split(' ').includes('rb-settings-field') &&
+    element.children.includes(field('Tab limit')));
+  assert.match(tabLimit.children.find(child => child.className === 'rb-settings-field-description').textContent,
+    /Current project overrides this setting./);
   field('Tab limit').value = '3'; field('Tab limit').listeners.get('input')();
   button('Apply').click(); await flush();
-  assert.equal(workspace.get('workbench.editor.limit.value'), 3);
-  assert.equal(user.has('workbench.editor.limit.value'), false);
-  assert.ok(writes.every(([, , target]) => target === 5));
+  assert.equal(user.get('workbench.editor.limit.value'), 3);
+  assert.equal(workspace.get('workbench.editor.limit.value'), 2, 'the project file is left as it is');
+  assert.ok(writes.every(([, , target]) => target === 2));
 });
 
 test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {
@@ -13040,7 +13043,7 @@ test('Settings for New Projects keeps a separate application scope and initializ
   const button = label => all().find(item => item.tag === 'button' && item.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
   assert.equal(dialog().attributes.get('aria-label'), 'Settings for New Projects');
-  assert.ok(all().some(item => item.textContent === 'New projects'));
+  assert.equal(all().some(item => item.textContent === 'New projects'), false, 'the dialog title names new projects');
   assert.equal(field('Settings scope'), undefined, 'new-project defaults cannot target the opened project');
   assert.equal(field('Show settings dialog for new Maven projects'), undefined,
     'the new-project route no longer opens the Maven page');

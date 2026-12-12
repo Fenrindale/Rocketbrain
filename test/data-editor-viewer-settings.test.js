@@ -52,7 +52,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.pageSize', 123);
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { pageSize: 500, filterHistorySize: 10, localFilterByDefault: false, sortViaOrderBy: false,
+    { pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
@@ -226,10 +226,11 @@ test('table pagination moves between all four Data Editor positions and keeps pa
     await page.locator('#result-find-input').fill('one');
     assert.match(await page.locator('#result-find-status').textContent(), /1 of 1 matches/);
     await page.locator('#result-find-close').click();
-    await page.locator('#table-toolbar-local-filter').click();
+    // DataGrip turns the local filter on by default.
     await page.waitForFunction(() => document.getElementById('table-toolbar-local-filter').getAttribute('aria-pressed') === 'true');
     assert.equal(await page.locator('#grid .result-local-filter-icon').count(), 2);
     await page.locator('#table-toolbar-local-filter').click();
+    await page.waitForFunction(() => document.getElementById('table-toolbar-local-filter').getAttribute('aria-pressed') === 'false');
     await page.locator('#grid tbody tr td[data-result-column="1"]').click();
     await page.locator('#table-toolbar-record').click();
     assert.equal(await page.locator('#result-view').inputValue(), 'grid');

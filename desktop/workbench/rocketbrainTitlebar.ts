@@ -15702,6 +15702,7 @@ class RocketbrainWorkbench {
 		let selectedPage = pages.some(page => page.id === options.page) ? options.page!
 			: settingPage?.id || pages[0]?.id || 'plugins';
 		let initialSettingFocus: HTMLElement | undefined;
+		// The originals keep these settings for the application; a project override is reported under its row.
 		let target: Target = ConfigurationTarget.USER;
 		// The chosen entry of a list whose entries have their own rows (Query Execution), by page.
 		const entries = new Map<string, number>(); let entryList: HTMLElement | undefined;
@@ -17913,25 +17914,6 @@ class RocketbrainWorkbench {
 			if (!fields.length) return;
 			let gitTestRevision = 0;
 			let gitTestResult: HTMLElement | undefined;
-			const scope = this.element('label', 'rb-settings-scope');
-			const caption = this.element('span', ''); caption.textContent = 'Settings for';
-			if (forNewProjects) {
-				const label = this.element('span', ''); label.textContent = 'New projects';
-				scope.append(caption, label);
-			} else {
-				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Settings scope');
-				for (const [value, label] of [[ConfigurationTarget.USER, 'This application'],
-					[ConfigurationTarget.WORKSPACE, 'Current project']] as const) {
-					if (value === ConfigurationTarget.WORKSPACE && Number(this.context.getContextKeyValue('workspaceFolderCount')) === 0) continue;
-					const option = this.element('option', ''); option.value = String(value); option.textContent = label;
-					select.append(option);
-				}
-				select.value = String(target);
-				select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
-				scope.append(caption, select);
-			}
-			if (forNewProjects || fields.some(field => field.fixed === undefined && field.source !== 'layout' &&
-				field.source !== 'application')) content.append(scope);
 			let currentSection: string | undefined;
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();

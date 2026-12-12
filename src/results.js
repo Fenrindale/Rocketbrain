@@ -156,7 +156,7 @@ class ResultsView {
       pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
         ? requestedHistory : 10,
-      localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', false) === true,
+      localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', true) !== false,
       sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false,
       submitChangesImmediately: config?.get?.('dataEditor.submitChangesImmediately', false) === true,
       inEditorPagingByDefault: config?.get?.('dataEditor.inEditorPagingByDefault', false) === true,

@@ -171,8 +171,10 @@ test('central table uses one action row and one filter row while keeping every t
     assert.equal(await page.locator('#result-find').isVisible(), true);
     await page.locator('#result-find-close').click();
     await page.getByRole('button', { name: 'More table actions' }).click();
-    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-local-filter"]').click();
+    // The local filter starts on, as in DataGrip, so the overflow action turns it off.
     assert.equal(await page.locator('#table-toolbar-local-filter').getAttribute('aria-pressed'), 'true');
+    await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-local-filter"]').click();
+    assert.equal(await page.locator('#table-toolbar-local-filter').getAttribute('aria-pressed'), 'false');
     await page.getByRole('button', { name: 'More table actions' }).click();
     await page.locator('#table-more-view-actions [data-overflow-action="table-toolbar-record"]').click();
     assert.equal(await page.locator('#result-view').inputValue(), 'grid');

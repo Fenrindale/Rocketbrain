@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.92",
+  "version": "0.305.93",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3789,7 +3789,7 @@
         },
         "rocketbrain.database.dataEditor.localFilterByDefault": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "window",
           "description": "Database | Data Editor and Viewer: enable the local filter for each newly opened result grid. Existing grids keep their chosen state."
         },
