@@ -137,7 +137,8 @@ export function createFileTypesSettingsController(host: any, content: HTMLElemen
 		saved = clone(result.entries); draft = clone(result.entries); problem = ''; onChange();
 		return true;
 	};
-	return { get dirty() { return dirty(); }, render, apply,
+	const revert = () => { if (saved) draft = clone(saved); selected = -1; problem = ''; };
+	return { get dirty() { return dirty(); }, render, apply, revert,
 		dispose() { disposed = true; generation++; saved = undefined; draft = undefined; } };
 }
 // END ROCKETBRAIN FILE TYPES UI

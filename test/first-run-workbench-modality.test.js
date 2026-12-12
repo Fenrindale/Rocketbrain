@@ -100,3 +100,33 @@ test('project trust opened over first-run import takes pointer and keyboard inpu
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip Import');
   assert.equal(await page.locator('#project').evaluate(el => el.inert), true);
 });
+
+test('IDE shortcuts do not run under the first-run Import screen', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<main class="monaco-workbench rb-workbench"><button id="project">Project</button></main>');
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const bundle = esbuild.buildSync({ entryPoints: [path.resolve(__dirname, '../desktop/workbench/rocketbrainFirstRunFocus.ts')],
+    bundle: true, format: 'iife', globalName: 'rb', write: false }).outputFiles[0].text;
+  await page.addScriptTag({ content: bundle });
+  await page.evaluate(() => {
+    const root = document.querySelector('main');
+    // Code OSS dispatches keybindings from a window keydown listener.
+    window.dispatched = [];
+    window.addEventListener('keydown', event => window.dispatched.push(event.key));
+    const skip = document.createElement('button'); skip.textContent = 'Skip Import';
+    const other = document.createElement('button'); other.textContent = 'Other Options';
+    const element = (tag, classes) => { const el = document.createElement(tag); el.className = classes; return el; };
+    const guard = window.rb.mountFirstRun(root, element, () => [skip, other], () => skip.focus());
+    guard.panel.append(skip, other); skip.focus();
+  });
+  await page.keyboard.press('Control+Alt+S');
+  await page.keyboard.press('F4');
+  await page.keyboard.press('Alt+1');
+  assert.deepEqual(await page.evaluate(() => window.dispatched), [], 'Settings, Edit Source and tool windows stay closed');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Other Options');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.dispatched), ['Enter'], 'plain keys still reach the focused button');
+});

@@ -11613,16 +11613,18 @@ class RocketbrainWorkbench {
 	}
 
 	private onEditorTabDoubleClick(event: MouseEvent): void {
-		if (!this.hideToolWindowsOnEditorTabDoubleClick || event.button !== 0 || this.closeDialog) return;
+		if (event.button !== 0 || this.closeDialog) return;
 		const hasClass = (element: HTMLElement, name: string) =>
 			typeof element.className === 'string' && element.className.split(/\s+/).includes(name);
 		let tab: HTMLElement | undefined;
 		for (let node = event.target as HTMLElement | null; node && node !== this.root; node = node.parentElement) {
 			if (node.tagName === 'BUTTON' || hasClass(node, 'tab-actions') || hasClass(node, 'action-label')) return;
-			if (hasClass(node, 'tab')) { tab = node; break; }
+			if (hasClass(node, 'tab') || hasClass(node, 'tabs-container')) { tab = node; break; }
 		}
 		if (!tab) return;
-		let tabs = false, editorGroup = false, editorPart = false;
+		const emptyTabRow = hasClass(tab, 'tabs-container');
+		if (!emptyTabRow && !this.hideToolWindowsOnEditorTabDoubleClick) return;
+		let tabs = emptyTabRow, editorGroup = false, editorPart = false;
 		for (let node = tab.parentElement; node && node !== this.root; node = node.parentElement) {
 			if (hasClass(node, 'tabs-container')) tabs = true;
 			if (hasClass(node, 'editor-group-container')) editorGroup = true;
@@ -11631,7 +11633,7 @@ class RocketbrainWorkbench {
 		if (!tabs || !editorGroup || !editorPart) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
-		void this.toggleToolWindows();
+		if (this.hideToolWindowsOnEditorTabDoubleClick) void this.toggleToolWindows();
 	}
 
 	private restoreToolWindows(restoreMaximized: boolean): void {
@@ -15779,7 +15781,10 @@ class RocketbrainWorkbench {
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		let pendingQueryChooserEscape: HTMLElement | undefined;
 		dialog.addEventListener('pointerdown', () => { pendingQueryChooserEscape = undefined; }, true);
+		// Set once the page parts exist; keeps Revert changes and changed pages in step with the drafts.
+		let syncPageChanges = () => {};
 		const updateFooter = () => {
+			syncPageChanges();
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
 				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0) + (todoDraft ? 1 : 0) +
@@ -15825,6 +15830,7 @@ class RocketbrainWorkbench {
 			if (!focused || focused.ownerDocument !== document ||
 				(focused !== document.body && !this.root.contains(focused))) return false;
 			event.preventDefault(); event.stopImmediatePropagation();
+			if (advancedSearchEscape?.(focused)) return true;
 			// DataGrip's nested query policy list keeps both surfaces on the first
 			// Escape. The second closes the list; the third closes Settings.
 			if (pendingQueryChooserEscape) {
@@ -15900,7 +15906,9 @@ class RocketbrainWorkbench {
 			renderNavigation(); renderPage();
 			if (selectedPage === 'file-colors') void loadFileColorScopes();
 		};
+		const treeItems = new Map<string, HTMLElement>();
 		const renderNavigation = () => {
+			treeItems.clear();
 			const term = search.value.trim().toLocaleLowerCase();
 			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) ||
 				page.fields.some(field => `${field.section || ''} ${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
@@ -15919,6 +15927,7 @@ class RocketbrainWorkbench {
 				item.classList.toggle('rb-settings-page-nested', page.path.length > 2);
 				item.setAttribute('aria-selected', String(page.id === selectedPage));
 				item.classList.toggle('rb-settings-page-selected', page.id === selectedPage);
+				treeItems.set(page.id, item);
 				item.addEventListener('click', () => {
 					selectedPage = page.id; renderNavigation(); renderPage();
 					if (page.id === 'file-colors') void loadFileColorScopes();
@@ -17764,6 +17773,70 @@ class RocketbrainWorkbench {
 		};
 		// Advanced Settings: the search above the rows and Show modified only stay while the dialog is open.
 		let advancedQuery = '', advancedModifiedOnly = false, advancedRefocus = false;
+		let advancedSearchEscape: ((focused: HTMLElement) => boolean) | undefined;
+		// Rows of Advanced Settings that can show Reset Setting, kept up to date as their values change.
+		const advancedResets: { field: SettingField; row: HTMLElement; before: HTMLElement; make: () => HTMLElement; button?: HTMLElement }[] = [];
+		// A page has changes when one of its rows or its own list differs from what was last saved.
+		const pageChanged = (page: (typeof pages)[number]): boolean => {
+			const keys = new Set(page.fields.map(field => field.key));
+			if (Array.from(drafts.values()).some(draft => keys.has(draft.field.key))) return true;
+			switch (page.id) {
+				case 'plugins': return pluginDrafts.size > 0;
+				case 'keymap': return keybindingDrafts.size > 0;
+				case 'menus-toolbars': return Boolean(toolbarDraft || mainMenuDraft);
+				case 'version-control': return Boolean(ideaMappingDraft || databaseMappingDraft);
+				case 'quick-lists': return Boolean(quickListDraft);
+				case 'todo': return Boolean(todoDraft);
+				case 'file-colors': return Boolean(fileColorsDraft);
+				case 'file-scopes': return fileScopeDraft?.dirty === true;
+				case 'file-types': return fileTypesController.dirty;
+				default: return false;
+			}
+		};
+		const revertPage = (page: (typeof pages)[number]) => {
+			if (busy || closed) return;
+			const keys = new Set(page.fields.map(field => field.key));
+			for (const [id, draft] of Array.from(drafts)) if (keys.has(draft.field.key)) drafts.delete(id);
+			switch (page.id) {
+				case 'plugins': pluginDrafts.clear(); break;
+				case 'keymap': keybindingDrafts.clear(); break;
+				case 'menus-toolbars': toolbarDraft = undefined; mainMenuDraft = undefined; break;
+				case 'version-control':
+					ideaMappingDraft = undefined; databaseMappingDraft = undefined; ideaMappingSelection = -1; databaseMappingSelection = -1;
+					break;
+				case 'quick-lists': quickListDraft = undefined; quickListSelectedItem = -1; break;
+				case 'todo': todoDraft = undefined; todoSelectedPattern = -1; todoSelectedFilter = -1; break;
+				case 'file-colors': fileColorsDraft = undefined; fileColorsSelected = -1; fileColorsAdding = false; break;
+				case 'file-scopes': fileScopeDraft = undefined; break;
+				case 'file-types': fileTypesController.revert(); break;
+			}
+			message = ''; renderNavigation(); renderPage(); updateFooter();
+		};
+		const revertLink = this.element('button', 'rb-settings-revert-link'); revertLink.type = 'button';
+		revertLink.textContent = 'Revert changes'; revertLink.title = 'Revert all changes on this page to the previously saved state';
+		revertLink.addEventListener('click', () => {
+			const page = pages.find(item => item.id === selectedPage); if (page) revertPage(page);
+		});
+		// The link sits after the page title, as in the originals, and the tree shows the pages that have changes.
+		syncPageChanges = () => {
+			if (closed) return;
+			for (const entry of advancedResets) {
+				const shown = Boolean(entry.button && entry.button.parentElement === entry.row);
+				const wanted = advancedModified(entry.field);
+				if (wanted && !shown) { entry.button = entry.make(); entry.row.insertBefore(entry.button, entry.before); }
+				else if (!wanted && shown) entry.button!.remove();
+			}
+			const page = pages.find(item => item.id === selectedPage);
+			const heading = content.firstElementChild as HTMLElement | null;
+			const titled = Boolean(heading && typeof heading.className === 'string' &&
+				heading.className.split(' ').includes('rb-settings-heading'));
+			if (page && titled && pageChanged(page)) { if (revertLink.parentElement !== heading) heading!.append(revertLink); }
+			else revertLink.remove();
+			for (const [id, item] of treeItems) {
+				const listed = pages.find(candidate => candidate.id === id);
+				item.classList.toggle('rb-settings-page-modified', Boolean(listed && pageChanged(listed)));
+			}
+		};
 		const advancedModified = (field: SettingField): boolean => {
 			if (field.fixed !== undefined) return false;
 			const draft = drafts.get(`${ConfigurationTarget.USER}:${field.key}`);
@@ -17773,6 +17846,20 @@ class RocketbrainWorkbench {
 			return String(draft ? draft.value : inspected?.userValue ?? inspected?.defaultValue) !== String(inspected?.defaultValue);
 		};
 		// Marks the parts of a name the search found, as the original does.
+		const resetSetting = (field: SettingField, draftKey: string, fieldTarget: Target) => {
+			const reset = this.element('button', 'rb-settings-reset-setting codicon codicon-discard'); reset.type = 'button';
+			reset.title = 'Reset Setting'; reset.setAttribute('aria-label', 'Reset Setting');
+			reset.addEventListener('click', event => {
+				event.preventDefault();
+				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
+				const defaultValue = field.source === 'layout' ? true : inspected?.defaultValue;
+				const saved = field.source === 'layout' ? layoutValue(field.key) : inspected?.userValue ?? defaultValue;
+				if (String(saved) === String(defaultValue)) drafts.delete(draftKey);
+				else drafts.set(draftKey, { field, value: defaultValue, target: fieldTarget });
+				message = ''; renderPage(); updateFooter();
+			});
+			return reset;
+		};
 		const markMatches = (element: HTMLElement, text: string) => {
 			element.textContent = text;
 			const stems = advancedSettingsQueryStems(advancedQuery);
@@ -17791,10 +17878,13 @@ class RocketbrainWorkbench {
 				const part = this.element('span', marked[start] ? 'rb-settings-match' : ''); part.textContent = text.slice(start, end);
 				parts.push(part); start = end;
 			}
-			element.replaceChildren(...parts);
+			const run = this.element('span', 'rb-settings-match-text'); run.append(...parts);
+			element.replaceChildren(run);
 		};
-		const renderPage = () => {
+		const renderPage = () => { renderPageContent(); syncPageChanges(); };
+		const renderPageContent = () => {
 			if (closed) return;
+			advancedSearchEscape = undefined; advancedResets.length = 0;
 			if (pageHistory[pageHistory.length - 1] !== selectedPage) pageHistory.push(selectedPage);
 			backButton.disabled = pageHistory.length < 2;
 			content.replaceChildren();
@@ -17836,6 +17926,10 @@ class RocketbrainWorkbench {
 					if (event.key !== 'Escape' || !search.value) return;
 					event.preventDefault(); event.stopPropagation(); update('');
 				});
+				advancedSearchEscape = focused => {
+					if (focused !== search || !search.value) return false;
+					update(''); return true;
+				};
 				box.append(icon, search);
 				if (advancedQuery) {
 					const clear = this.element('button', 'rb-advanced-settings-clear codicon codicon-close'); clear.type = 'button';
@@ -18145,6 +18239,9 @@ class RocketbrainWorkbench {
 					row.append(label, control, browse, description);
 				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []),
 					...(radios ? [description, radios] : [description]));
+				if (advanced && field.fixed === undefined) {
+					advancedResets.push({ field, row, before: description, make: () => resetSetting(field, draftKey, fieldTarget) });
+				}
 				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
 			}
 			if (page.id === 'git') {

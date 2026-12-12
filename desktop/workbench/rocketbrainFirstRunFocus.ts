@@ -52,7 +52,11 @@ export function mountFirstRun(root: HTMLElement, element: FirstRunElement,
 		if (wasHidden) buttons()[0]?.focus();
 	};
 	const keydown = (event: KeyboardEvent) => {
-		if (overlay.hidden || (event.key !== 'Tab' && event.key !== 'Escape')) return;
+		if (overlay.hidden) return;
+		if (event.key !== 'Tab' && event.key !== 'Escape') {
+			if (event.ctrlKey || event.altKey || event.metaKey || /^F\d{1,2}$/u.test(event.key)) event.stopPropagation();
+			return;
+		}
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		if (event.key === 'Escape') { escape(); return; }
