@@ -348,3 +348,66 @@ test('number fields show three digits in 50 px like the original text fields, an
   assert.deepEqual(layout.fits, [true, true, false]);
   assert.deepEqual(layout.arrow, [true, '28px', 'calc(100% - 8px)']);
 });
+
+test('check box rows and radio buttons follow each other 29 px apart like the original rows', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-code-editing-0247.json: Matched brace, Current scope and Usages of element at caret 29 px apart, and the two
+  // refactoring choices 29 px apart; the 0.247.0 rows were 37 px and 22 px apart.
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  const box = name => `<label class="rb-settings-field" data-kind="checkbox"><span class="rb-settings-field-name">${name}</span><input class="rb-settings-input" type="checkbox"><small class="rb-settings-field-description" hidden></small></label>`;
+  const radio = name => `<label class="rb-settings-radio"><input class="rb-settings-radio-input" type="radio" name="r"><span>${name}</span></label><div class="rb-settings-radio-slot"></div>`;
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif"><div class="rb-settings-dialog"><div class="rb-settings-content">
+    <h4 class="rb-settings-section-heading">Highlight on Caret Movement</h4>${box('Matched brace')}${box('Current scope')}${box('Usages of element at caret')}
+    <h4 class="rb-settings-section-heading">Refactorings</h4>
+    <label class="rb-settings-field" data-kind="radio"><span class="rb-settings-field-name">Specify refactoring options:</span><select class="rb-settings-input" hidden></select>
+      <div class="rb-settings-radio-group" role="radiogroup">${radio('In the editor')}${radio('In modal dialogs')}</div></label></div></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const layout = await page.evaluate(() => {
+    const tops = selector => [...document.querySelectorAll(selector)].map(element => element.getBoundingClientRect().top);
+    const apart = values => values.slice(1).map((value, index) => Math.round(value - values[index]));
+    return { boxes: apart(tops('.rb-settings-field[data-kind="checkbox"]')), radios: apart(tops('.rb-settings-radio')) };
+  });
+  assert.deepEqual(layout, { boxes: [29, 29], radios: [29] });
+});
+
+test('a Settings page puts its title, groups and rows where the original Editor > Code Editing page does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-code-editing-0247.json, measured from the top of the page area (y 40 there): the title and the buttons in
+  // a 34 px band, the first group 11 px under it, check boxes and radio buttons 29 px apart, value rows 40 px apart, 28 px before
+  // each next group, and 12 px after the radio buttons. Centers for rows, tops for groups.
+  const original = { title: 17, tools: 18, groups: [45, 181, 259, 457], boxes: [82.5, 111.5, 140.5, 218.5, 387.5, 416.5],
+    radios: [321.5, 350.5], fields: [500, 540, 580] };
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  const box = name => `<label class="rb-settings-field" data-kind="checkbox"><span class="rb-settings-field-name">${name}</span><input class="rb-settings-input" type="checkbox"><small class="rb-settings-field-description" hidden></small></label>`;
+  const field = (name, kind, control) => `<label class="rb-settings-field" data-kind="${kind}"><span class="rb-settings-field-name">${name}</span>${control}<small class="rb-settings-field-description" hidden></small></label>`;
+  const number = value => `<input class="rb-settings-input" type="number" value="${value}" style="width: 50px; min-width: 0">`;
+  const radio = name => `<label class="rb-settings-radio"><input class="rb-settings-radio-input" type="radio" name="r"><span>${name}</span></label><div class="rb-settings-radio-slot"></div>`;
+  const group = name => `<h4 class="rb-settings-section-heading">${name}</h4>`;
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif; display: flex; height: 860px">
+    <div class="rb-settings-content-pane"><div class="rb-settings-content"><h3 class="rb-settings-heading">Editor › Code Editing</h3>
+      ${group('Highlight on Caret Movement')}${box('Matched brace')}${box('Current scope')}${box('Usages of element at caret')}
+      ${group('Quick Documentation')}${box('Show quick documentation on hover')}
+      ${group('Refactorings')}<label class="rb-settings-field" data-kind="radio"><span class="rb-settings-field-name">Specify refactoring options:</span>
+        <select class="rb-settings-input" hidden></select><div class="rb-settings-radio-group" role="radiogroup">${radio('In the editor')}${radio('In modal dialogs')}</div>
+        <small class="rb-settings-field-description" hidden></small></label>
+      ${box('Preselect current symbol name for Rename refactoring')}${box('Show inline dialog for local variables')}
+      ${group('Error Highlighting')}${field('Error stripe mark min height:', 'number', number(2))}${field('Autoreparse delay:', 'number', number(300))}
+      ${field("The 'Next Error' action goes through:", 'select', '<select class="rb-clone-select" style="width: 258px; min-width: 0"><option>All problems</option></select>')}
+    </div><div class="rb-settings-page-tools"><button class="rb-settings-page-tool codicon codicon-arrow-left" style="width: 26px; height: 24px"></button></div></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const ours = await page.evaluate(() => {
+    const top = document.querySelector('.rb-settings-content-pane').getBoundingClientRect().top;
+    const middle = element => { const box = element.getBoundingClientRect(); return box.top + box.height / 2 - top; };
+    const range = document.createRange(); range.selectNodeContents(document.querySelector('.rb-settings-heading'));
+    const all = selector => [...document.querySelectorAll(selector)];
+    return { title: middle(range), tools: middle(document.querySelector('.rb-settings-page-tools')),
+      groups: all('.rb-settings-section-heading').map(element => element.getBoundingClientRect().top - top),
+      boxes: all('.rb-settings-field[data-kind="checkbox"] > input').map(middle), radios: all('.rb-settings-radio-input').map(middle),
+      fields: all('.rb-settings-field:is([data-kind="number"], [data-kind="select"]) > :is(.rb-settings-input, .rb-clone-select):not([hidden])').map(middle) };
+  });
+  const off = Object.fromEntries(Object.entries(original).map(([key, value]) => [key, [value].flat().map((at, index) =>
+    Math.abs([ours[key]].flat()[index] - at) <= 2.5 ? 'ok' : `${[ours[key]].flat()[index]?.toFixed(1)} for ${at}`)]));
+  assert.deepEqual(off, Object.fromEntries(Object.entries(original).map(([key, value]) => [key, [value].flat().map(() => 'ok')])));
+});

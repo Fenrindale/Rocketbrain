@@ -3857,13 +3857,15 @@
 /* Back, Forward and Pin Window at the top right of the page, as in the originals. */
 .monaco-workbench.rb-workbench .rb-settings-content-pane { position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
 /* The page title row stays at the top while the page scrolls, with room for the buttons. Sticky offsets count from inside
-   the scrolling area's padding, so the row sticks at minus that padding to stay at the very top. */
+   the scrolling area's padding, so the row sticks at minus that padding to stay at the very top. The row is 34 px high and
+   the page starts 11 px under it, as the originals' title band (orig-dg/settings-code-editing-0247.json: the band 34 px, the
+   first group 11 px under it; settings-frame-keymap-0238.json and settings-advanced-0237.json: the first row 11 px under it). */
 .monaco-workbench.rb-workbench .rb-settings-content-pane > .rb-settings-content > .rb-settings-heading:first-child {
-	position: sticky; top: -18px; z-index: 3; margin: -18px -22px 0; padding: 18px 104px 18px 22px; line-height: 20px;
+	position: sticky; top: -18px; z-index: 3; margin: -18px -22px 11px; padding: 7px 104px 7px 22px; line-height: 20px;
 	background: var(--vscode-editor-background);
 }
-.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 38px; }
-.monaco-workbench.rb-workbench .rb-settings-page-tools { position: absolute; top: 16px; right: 18px; display: flex; gap: 0; z-index: 4; }
+.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 16px; }
+.monaco-workbench.rb-workbench .rb-settings-page-tools { position: absolute; top: 5px; right: 18px; display: flex; gap: 0; z-index: 4; }
 .monaco-workbench.rb-workbench .rb-settings-page-tool {
 	box-sizing: border-box; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px;
 	background: transparent; color: var(--vscode-icon-foreground); cursor: pointer;
@@ -3888,9 +3890,9 @@
 	border-radius: 50%; background: transparent; color: var(--vscode-foreground); opacity: .6;
 }
 @media (max-width: 720px) {
-	.monaco-workbench.rb-workbench .rb-settings-content-pane > .rb-settings-content > .rb-settings-heading:first-child { top: -14px; margin: -14px -14px 0; padding: 14px 96px 14px 14px; }
-	.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 34px; }
-	.monaco-workbench.rb-workbench .rb-settings-page-tools { top: 12px; right: 12px; }
+	.monaco-workbench.rb-workbench .rb-settings-content-pane > .rb-settings-content > .rb-settings-heading:first-child { top: -14px; margin: -14px -14px 11px; padding: 7px 96px 7px 14px; }
+	.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 20px; }
+	.monaco-workbench.rb-workbench .rb-settings-page-tools { top: 5px; right: 12px; }
 }
 .monaco-workbench.rb-workbench .rb-settings-section-heading {
 	margin: 20px 0 6px; font-size: 13px; font-weight: 600;
@@ -5982,6 +5984,8 @@
 	grid-template-columns: max-content;
 	justify-items: start;
 	row-gap: 2px;
+	/* The box is level with the check box, and the next row starts 10 px under the note (orig-idea/settings-editor-general-0245.json). */
+	padding: 0 0 10px;
 }
 .monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind]:has(> .rb-settings-bare-name) > .rb-settings-field-description {
 	padding-left: 3px;
@@ -6073,4 +6077,38 @@
 	background-repeat: no-repeat;
 	background-position: right 8px center;
 	background-size: 16px 16px;
+}
+/* Check box rows and radio buttons follow each other 29 px apart, as in the originals (orig-dg/settings-code-editing-0247.json,
+   settings-editor-general-0245.json, settings-editor-appearance-0229.json: JBCheckBox and JBRadioButton rows 25 px high, 29 px
+   apart). The check box itself is 16 px high; the 29 px of other inputs made each row 37 px. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind] > .rb-settings-input[type="checkbox"] {
+	min-height: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] {
+	min-height: 25px;
+	padding: 2px 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio {
+	min-height: 25px;
+}
+/* Rows with a value box or list follow each other 40 px apart (the same records: JBTextField and ComboBox rows 34 px high,
+   40 px apart). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind]:not([data-kind="checkbox"]):not([data-kind="radio"]) {
+	padding: 5px 0;
+}
+/* A group of radio buttons under its name keeps 12 px before the next row (orig-dg/settings-code-editing-0247.json: In modal
+   dialogs, then Preselect current symbol name 37 px further). Before a group heading the heading's own space counts. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"]:not(.rb-settings-horizontal-radio) {
+	margin-bottom: 6px;
+}
+/* Radio buttons side by side make a line like a check box row (Active editor, All editors). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="radio"].rb-settings-horizontal-radio {
+	padding: 2px 0;
+}
+/* A group starts 28 px after the row above it; the first group starts right under the title row's space. */
+.monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-section-heading {
+	margin-top: 26px;
+}
+.monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-section-heading {
+	margin-top: 0;
 }
