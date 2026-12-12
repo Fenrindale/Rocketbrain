@@ -48,3 +48,15 @@ DataGrip 2026.3과 IntelliJ IDEA 2026.3을 숨은 데스크톱에서 관찰 에�
 - 원본은 Configure scope… 뒤 포커스가 Scheme 콤보에 가지만 Rocketbrain은 Formatter 탭에 간다.
 - Configure autosave options… 뒤 System Settings 페이지를 Files 부분으로 내려 보이지 않는다.
 - 표 줄을 키보드로 고르는 동작은 원본에서 보지 못해 넣지 않았다. 체크 상자는 Tab으로 간다.
+
+## 설치본 결과
+
+CI 실행 48992567419의 산출물(SHA-256 1cbb21f3…e5a9)을 받아 격리 폴더에 설치했다. 설치 파일 SHA-256은 f79dd743dd6b836ba3907c2ac25da452f41d4de6c6da406ef08104e557ba99e8이다. 설치본을 숨은 데스크톱에서 CDP로 조작했다.
+
+- Database 모드에서 Tools 묶음 페이지의 Actions on Save 링크로 페이지가 열리고 트리 줄이 골라졌다. 표는 머리글 25px, 줄 30px, 체크 상자 13px, 이름 37px, 링크와 둘째 열 사이 7px, 둘째 열 156px, 표 아래 Configure autosave options… 5px로 브라우저 시험과 같았다.
+- Configure scope… 링크는 마우스가 줄 위에 있을 때만 보였고, All file types 목록 표시는 늘 보이고 꺼져 있었다.
+- Reformat code를 켜자 트리에 변경 표시와 Revert가 나왔고 Apply로 `editor.formatOnSave: true`가 저장됐다. 그 뒤 한 줄 SQL 파일을 고쳐 저장하자 디스크의 파일이 `select a,b` / `from t` / `where x=1` 세 줄로 바뀌었다.
+- Configure scope…는 Editor › Code Style의 Formatter 탭으로 가서 탭에 포커스를 두었고, 뒤로 가기로 Actions on Save에 돌아왔다. Configure autosave options…는 Appearance & Behavior › System Settings로 가서 트리 줄에 포커스를 두었다.
+- Java 모드에서 아홉 줄이 원본 순서와 표시대로 보였고 줄 높이는 54px였다. Optimize imports를 켜고 Apply하자 `editor.codeActionsOnSave`에 `source.organizeImports: always`가 저장됐다.
+- Maven 프로젝트 복사본에서 Java 엔진이 쓰지 않는 `import java.util.Map;`에 표시를 한 뒤, 파일을 고쳐 저장하자 디스크의 파일에서 그 줄만 지워지고 `import java.util.List;`는 남았다.
+- Editor › Code Style General 탭의 Line separator:, Hard wrap at:, Visual guides: 라벨이 모두 18px 한 줄로 보였다.
