@@ -44,3 +44,14 @@ DataGrip 2026.3을 숨은 데스크톱에서 관찰 에이전트로 보았다. �
 - 원본 묶음 페이지의 설명 글은 원본과 다르다.
 - 원본이 마지막 페이지를 프로젝트마다 기억하는지 앱 전체로 기억하는지는 확인하지 않았다. Rocketbrain은 앱 전체로 기억한다.
 - 마우스로 화살표를 누르거나 줄을 두 번 눌렀을 때의 원본 동작은 관찰 도구로 누를 수 없어 기록하지 않았다. Rocketbrain에서는 화살표가 접고 펴고, 줄을 누르면 고르기만 한다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48981715052(커밋 208f4c93)의 설치본 0.241.0(확장 0.305.100)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 b46fa1625455aeea17f9dd5d0a9bc61e414d8af8f44571d1fde0213c3f5d5e33이다.
+
+- problems-probe-0221 폴더를 연 채 Ctrl+Alt+S를 누르자 창 제목이 "Settings – problems-probe-0221"이고, Database 묶음만 펼쳐져 Query Execution이 선택되어 있었으며 포커스가 그 줄에 있었다.
+- 맨 위 줄(Database, Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Advanced Settings)은 굵게, 하위 줄은 보통 굵기로 보였다. 줄 높이는 25px이고, 트리 왼쪽에서 화살표 가운데가 20px과 36px, 이름 시작이 34px과 50px로 원본 값과 같았다.
+- Query Execution에서 오른쪽 화살표는 묶음을 펼쳤고(Output and Results, User Parameters가 보임), 다시 누르자 Output and Results로 갔다. 왼쪽 화살표는 Query Execution으로 돌아갔고, 다시 누르자 묶음을 접었다. 줄을 옮길 때마다 오른쪽 페이지 제목이 바뀌었다.
+- 위 화살표로 Database 줄에 가자 제목 "Database", 설명 글, Query Execution, Data Editor and Viewer, SQL Formatting 링크가 나왔다. Data Editor and Viewer 링크를 누르자 그 줄이 선택되고 포커스가 트리의 그 줄로 갔다.
+- Cancel로 닫고 다시 Ctrl+Alt+S를 누르자 Data Editor and Viewer가 선택되어 열렸고 포커스도 그 줄에 있었다.
+- Rocketbrain의 SQL 콘솔과 SQL 편집 창은 SQL 문서로 열려 VS Code의 빈 문서 안내 글이 나오지 않는다(안내 글은 일반 텍스트 빈 문서에만 나온다).
