@@ -37,3 +37,11 @@ Rocketbrain의 Notifications에는 Display balloon notifications와 Notification
 - 알림 묶음 목록이 비어 있다. Rocketbrain 알림은 묶음으로 나뉘지 않는다.
 - Notification location 목록에 원본의 회색 "default" 표시가 없다. Bottom Right 외 원본 목록의 이름은 기록하지 않았다.
 - Java 모드에는 Notifications 페이지가 없다.
+
+## 설치본 결과
+
+빌드 48943403995(커밋 e2dc4689)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 07401a89eba7f7a1e04305bd8a8305536d2bbcd65b7355c5ec05300f351f6f2f다.
+
+- Java 모드 System Settings의 Confirm before exiting the IDE가 켜진 채 열린다. 확장 기본값 경고("Cannot register configuration defaults for 'window.confirmBeforeClose'")는 로그에 없다.
+- Database 모드 Notifications는 Display balloon notifications, Enable system notifications(켬, 비활성), Notification location: Bottom Right, 왼쪽 빈 묶음 목록과 오른쪽 Popup type: Balloon, Show in tool window(켬), Play sound(끔), Don't ask again notifications 목록 순서다.
+- Display balloon notifications를 끄고 Notification location을 키보드로 Top Right로 바꿔 Apply하자 settings.json에 `"rocketbrain.database.displayBalloonNotifications": false`, `"workbench.notifications.position": "top-right"`가 들어갔다.
