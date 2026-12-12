@@ -38,3 +38,15 @@ Rocketbrain의 System Settings에는 Project 묶음의 Reopen projects on startu
 - 자동 저장은 다른 앱으로 옮길 때 일어나고, 같은 창의 Terminal로 옮길 때는 일어나지 않는다.
 - Default project directory 입력란 안의 폴더 단추 대신 Browse… 단추가 입력란 옆에 있다(Java 모드).
 - 페이지 맨 아래 "Autosave cannot be disabled completely. How it works" 안내와 링크가 없다.
+
+## 설치본 결과
+
+빌드 48937337231(커밋 a4550a4d)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 fb75c17d1d84ab8b08f9bd300324d78757375faae4aa04a00006c9e8838e6db4다.
+
+- Java 모드에서 Settings > System Settings를 열면 맨 위 두 줄, Project 묶음, Files 묶음이 원본 순서로 나온다. Open project in의 New window, Current window, Ask와 tool window 줄의 세 단추가 이름과 같은 줄에 있다. Save files if the IDE is idle for와 15, seconds가 한 줄이다.
+- Move files to the bin instead of deleting permanently를 끄고 Apply하면 사용자 설정에 `"files.enableTrash": false`가 쓰이고 "1 changes applied."가 나온다.
+- Database 모드의 같은 페이지는 Project, Files 묶음이고 Default project directory가 빈 값으로 비활성이다. 앞에서 끈 Move files to the bin이 꺼진 채로 보인다.
+- 원본과 다른 점 세 가지를 찾았다. 0.227.0에서 고친다.
+  - Confirm before exiting the IDE가 꺼져 있다. Code OSS 데스크톱의 `window.confirmBeforeClose` 기본값이 `never`이기 때문이다(시험은 `keyboardOnly`를 기본값으로 가정했다).
+  - "When closing a tool window with a running process::", "Sync external changes::", "Open project in:"처럼 이름 뒤 콜론이 원본과 다르다. 콜론을 지우는 CSS 규칙이 더 구체적인 기존 규칙에 밀렸다.
+  - Sync external changes 아래 두 줄이 들여 써지지 않는다(체크 상자 x 472로 다른 줄과 같다). 묶음 아래 줄에 주는 왼쪽 여백 규칙이 들여쓰기 규칙을 덮었다.
