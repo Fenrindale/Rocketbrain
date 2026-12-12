@@ -34,5 +34,21 @@ Code OSS는 한 묶음에 칸이 둘 이상이면 칸마다 머리글을 보인�
 
 ## 남은 차이
 
-- Navigate with Single Click은 아직 누를 수 없고 체크도 없다. 원본은 켜져 있다. Code OSS Outline은 한 번 눌러 이동하므로 동작은 켜진 쪽과 같다.
+- Navigate with Single Click은 아직 누를 수 없고 체크도 없다. 원본은 켜져 있어 Structure 줄을 한 번 누르면 편집기가 그 자리로 간다. Rocketbrain은 나무를 두 번 눌러 여는 설정(0.201.0)을 Structure도 따르므로 두 번 눌러야 이동한다.
 - Code OSS Outline의 Filter on Type은 원본 목록에 없는 기능이라 넣지 않았다.
+
+## 설치본 결과
+
+빌드 48899912962(커밋 c68105ca)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `530ac5bf039a3fd8bba58f88e0fa03b46605569af9be82ad1aa90c8885303738`이다. `sort-probe.sql`을 열었다.
+
+| 확인 | 결과 |
+| --- | --- |
+| IntelliJ IDEA 모드 Alt+7 | Project 49,75 437×368, Structure 49,443 437×369. Project 칸 머리글은 숨고 Project 나무가 75에서 바로 시작한다. 위 머리글(49,43 438×32)에 Project view 고르기, Choose Project View(358,48), Project View Options(380,48), Refresh(402,48), More Actions(424,48), Options for Project(450,46)가 한 줄로 있다 |
+| Project 단추로 숨긴 뒤 다시 누름 | Structure만 737로 남았다가 다시 나뉘고, 다시 나뉜 뒤에도 Project 칸 머리글은 숨어 있다 |
+| Alt+2 | 아무 일도 일어나지 않는다 |
+| Structure 단추로 닫음 | Project가 737로 혼자 남고 단추는 Code OSS가 위 머리글에 보인다. 다시 열면 한 줄 머리글이다 |
+| Database 모드 Alt+7 | Files 1055,75 339×368, Structure 1055,443 339×369. Files 칸 머리글은 숨고 위 머리글에 Attach Directory to Project, Select Opened File, Expand All, Collapse All, Options for Files, Hide Files만 있다. 0.215.0의 둘째 줄(새 파일, 터미널, 폴더 단추)은 없다 |
+| Structure Options(1348,457) | 1212,467 261×289 목록. Always Select Opened Element는 체크 줄이고 처음엔 꺼져 있다 |
+| 그 줄을 누른 뒤 3행을 누름 | Structure에서 alpha 아래 id가 골라진다. Options를 다시 열면 체크가 있다 |
+| 다시 눌러 끈 뒤 1행을 누름 | Structure 선택은 alpha 아래 id에 그대로 있다 |
+| Structure의 mid 줄을 한 번 누름 | 줄만 골라지고 편집기는 1행에 있다. alpha 줄을 두 번 누르면 3행으로 간다 |
