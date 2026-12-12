@@ -5071,3 +5071,13 @@
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:has(+ .rb-tool-header-hide:not([hidden])) {
 	margin-right: 0;
 }
+
+/* Database Explorer alone: its buttons are the row under the header, so the part header leaves them out. */
+.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row > .composite.title > .title-actions {
+	display: none !important;
+}
+
+/* A tool window header ends with its Hide; Code OSS's own close and maximize buttons give way to it. */
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title:has(> .rb-tool-header-hide:not([hidden])) > .global-actions {
+	display: none !important;
+}

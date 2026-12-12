@@ -43,7 +43,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, structureFollowsCursorKey, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -646,6 +646,7 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 // Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
 // below Files in DataGrip (Right Bottom).
 const structureSortStorageKey = 'rocketbrain.workbench.structureSort';
+const structureSingleClickStorageKey = 'rocketbrain.workbench.structureSingleClick';
 // Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure.
 const renameOutline = (title: HTMLElement | null | undefined) => {
 	if (title?.textContent?.trim() === 'Outline') title.textContent = 'Structure';
@@ -2339,6 +2340,21 @@ class RocketbrainWorkbench {
 			this.toolActions.find(action => action.dragTarget?.id === 'rocketbrain.bookmarks.view')?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusStructureToolWindow', () =>
 			this.toolActions.find(action => action.dragTarget?.id === 'outline')?.open?.()));
+		// IntelliJ IDEA and DataGrip go to a Structure element on a single click (Structure Options > Navigate with Single
+		// Click, on at first). The Code OSS outline takes the workbench's double click setting; its tree, made again for each
+		// editor, is set as the click starts.
+		const structureClick = (event: MouseEvent) => {
+			const outline = this.views.getActiveViewWithId?.('outline') as unknown as { element?: HTMLElement;
+				_tree?: { internals?: { navigator?: { openOnSingleClick?: boolean } } } } | null;
+			const navigator = outline?._tree?.internals?.navigator;
+			if (navigator && outline?.element?.contains(event.target as Node)) navigator.openOnSingleClick = this.structureSingleClick();
+		};
+		this.root.addEventListener('mousedown', structureClick, true);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('mousedown', structureClick, true) });
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStructureSingleClick', () => {
+			try { this.layoutStorage?.setItem(structureSingleClickStorageKey, String(!this.structureSingleClick())); }
+			catch { /* Keep the current window choice. */ }
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.reformatFileDialog', () => this.reformatFileDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
@@ -13451,19 +13467,7 @@ class RocketbrainWorkbench {
 		}
 		if (!top || !header || !options.parentElement) return;
 		top.headerVisible = false;
-		if (!this.watchedLeftTopHeaders.has(header)) {
-			// Code OSS shows the header again whenever a view joins or leaves the container.
-			this.watchedLeftTopHeaders.add(header);
-			const MutationObserverCtor = this.root.ownerDocument.defaultView?.MutationObserver;
-			if (MutationObserverCtor) {
-				const observer = new MutationObserverCtor(() => {
-					if (!header.isConnected) { observer.disconnect(); return; }
-					if (!header.classList.contains('hidden') && header.classList.contains('rb-left-top-header')) this.updateToolWindowHeaders();
-				});
-				observer.observe(header, { attributes: true, attributeFilter: ['class'] });
-				this.disposables.add({ dispose: () => observer.disconnect() });
-			}
-		}
+		this.watchPaneHeader(header);
 		// Files draws its own header buttons, so only its view header gives way.
 		if (options.parentElement.querySelector(':scope > .rb-files-header-actions')) return;
 		const actions = this.leftTopActions.get(part)?.actions ?? header.querySelector<HTMLElement>(':scope > .actions');
@@ -13473,6 +13477,42 @@ class RocketbrainWorkbench {
 		const view = this.structureHeaderButtons.get(part);
 		const before = view?.parentElement === options.parentElement ? view : options;
 		if (actions.nextElementSibling !== before) options.parentElement.insertBefore(actions, before);
+	}
+
+	private structureSingleClick(): boolean {
+		try { return this.layoutStorage?.getItem(structureSingleClickStorageKey) !== 'false'; } catch { return true; }
+	}
+
+	// DataGrip draws Database Explorer's buttons in a toolbar row under its header. Code OSS puts the buttons of a view alone
+	// in its container in the part header, so the view's own header comes back as that row (see installDatabaseViewOptionsHeader).
+	private updateDatabaseExplorerRow(host: HTMLElement | undefined, containerId: string | undefined): void {
+		const container = this.currentMode() === 'database' && containerId === databaseContainer
+			? this.views.getActiveViewPaneContainerWithId?.(databaseContainer) as unknown as
+				{ panes?: readonly { element?: HTMLElement; headerVisible?: boolean }[] } | null : null;
+		const panes = container?.panes ?? [];
+		const pane = panes.length === 1 ? panes[0] : undefined;
+		const header = pane?.element?.querySelector<HTMLElement>(':scope > .pane-header') ?? undefined;
+		host?.classList.toggle('rb-database-explorer-row', !!header);
+		if (!pane || !header) return;
+		pane.headerVisible = true;
+		this.watchPaneHeader(header);
+	}
+
+	// Code OSS shows or hides a view's header again whenever a view joins or leaves its container.
+	private watchPaneHeader(header: HTMLElement): void {
+		if (this.watchedLeftTopHeaders.has(header)) return;
+		this.watchedLeftTopHeaders.add(header);
+		const MutationObserverCtor = this.root.ownerDocument.defaultView?.MutationObserver;
+		if (!MutationObserverCtor) return;
+		let hidden = header.classList.contains('hidden');
+		const observer = new MutationObserverCtor(() => {
+			if (!header.isConnected) { observer.disconnect(); return; }
+			if (header.classList.contains('hidden') === hidden) return;
+			hidden = header.classList.contains('hidden');
+			this.updateToolWindowHeaders();
+		});
+		observer.observe(header, { attributes: true, attributeFilter: ['class'] });
+		this.disposables.add({ dispose: () => observer.disconnect() });
 	}
 
 	// Structure open alone has the part header as its header: View Options goes before Options there, and the Code OSS
@@ -19139,6 +19179,7 @@ class RocketbrainWorkbench {
 				if (name === 'Structure') this.installLeftBottomHeader(header, 'outline', 'Structure');
 			}
 			this.updateLeftTopHeader(part, button, target?.id);
+			this.updateDatabaseExplorerRow(host, target?.id);
 			button.hidden = !target;
 			const hide = this.toolWindowHideButtons.get(part);
 			// Files draws its own Hide.
@@ -19214,6 +19255,12 @@ class RocketbrainWorkbench {
 		this.databaseViewOptionHeaders.add(header);
 		const click = (event: MouseEvent) => {
 			if (!header.classList.contains('rb-database-explorer-header')) return;
+			// The row is DataGrip's toolbar: a click between its buttons does not fold Database Explorer.
+			let inActions = false;
+			for (let node = event.target as HTMLElement | null; node && node !== header; node = node.parentElement) {
+				if (node.classList?.contains('actions')) { inActions = true; break; }
+			}
+			if (!inActions) { event.preventDefault(); return; }
 			let action = event.target as HTMLElement | null;
 			while (action && action !== header) {
 				const label = action.getAttribute?.('aria-label') ?? action.getAttribute?.('title') ?? '';
@@ -19853,7 +19900,7 @@ class RocketbrainWorkbench {
 			.then(() => this.commands.executeCommand(command)).catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
-				: this.context.getContextKeyValue(key));
+				: key === structureSingleClickKey ? this.structureSingleClick() : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

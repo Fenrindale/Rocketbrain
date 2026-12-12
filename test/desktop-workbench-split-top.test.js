@@ -199,3 +199,38 @@ test('every tool window header ends with Hide, which hides that tool window and 
   await settle();
   assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === 'outline'), 'then Structure hides');
 });
+
+test('DataGrip Database Explorer alone keeps its buttons in a toolbar row under its header', async () => {
+  const database = 'workbench.view.extension.rocketbrain-database';
+  const panes = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { sidebarPaneTitles: ['Database Explorer'],
+    paneContainer: id => id === database ? { panes } : null });
+  const [header] = workbench.part('workbench.parts.sidebar').children
+    .filter(child => child.className.split(/\s+/).includes('pane-header'));
+  const actions = workbench.root.ownerDocument.createElement('div');
+  actions.className = 'actions'; actions.classList.add('actions');
+  const button = workbench.root.ownerDocument.createElement('a');
+  actions.append(button); header.append(actions);
+  const pane = { element: { querySelector: selector => selector.endsWith('.pane-header') ? header : null }, visible: false,
+    get headerVisible() { return this.visible; },
+    set headerVisible(visible) { this.visible = visible; header.classList.toggle('hidden', !visible); } };
+  panes.push(pane);
+  await settle();
+  if (workbench.visible.get(0) !== database) await workbench.commands.executeCommand(database);
+  await settle();
+  assert.equal(pane.headerVisible, true, 'the view header comes back as the toolbar row');
+  assert.ok(workbench.part('workbench.parts.sidebar').classList.contains('rb-database-explorer-row'),
+    'the part header leaves the buttons out');
+  // A click between the buttons does not fold Database Explorer; a button still works.
+  const click = header.listeners.get('click');
+  let prevented = 0;
+  click({ target: header, preventDefault() { prevented++; }, stopImmediatePropagation() {} });
+  assert.equal(prevented, 1);
+  click({ target: button, preventDefault() { prevented++; }, stopImmediatePropagation() {} });
+  assert.equal(prevented, 1);
+  // With another view in the container Code OSS draws the headers itself.
+  panes.push({ element: { querySelector: () => null } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  await settle();
+  assert.ok(!workbench.part('workbench.parts.sidebar').classList.contains('rb-database-explorer-row'));
+});

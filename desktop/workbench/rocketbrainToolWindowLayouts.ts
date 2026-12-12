@@ -144,16 +144,19 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
 	// Always Select Opened Element keeps the element at the caret selected, as the Code OSS outline's Follow Cursor does.
-	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse', 'Always Select Opened Element': 'outline.followCursor' },
+	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse', 'Always Select Opened Element': 'outline.followCursor',
+		'Navigate with Single Click': 'rocketbrain.desktop.toggleStructureSingleClick' },
 	Terminal: terminalCommands('workbench.action.terminal.'),
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
 export const structureFollowsCursorKey = 'rocketbrain.structureFollowsCursor';
+// Navigate with Single Click is the workbench's own, for the Structure tool window.
+export const structureSingleClickKey = 'rocketbrain.structureNavigatesOnSingleClick';
 // Recorded rows with a check mark, and the context key that holds the state, by tool window.
 const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
-	Structure: { 'Always Select Opened Element': structureFollowsCursorKey },
+	Structure: { 'Always Select Opened Element': structureFollowsCursorKey, 'Navigate with Single Click': structureSingleClickKey },
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
 // only the editor's width, where Code OSS would hide the rest of the workbench.

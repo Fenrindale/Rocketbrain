@@ -127,3 +127,29 @@ test('Structure Options turns Always Select Opened Element on and off through th
   openOptions();
   assert.equal(row().attributes.get('aria-checked'), 'true');
 });
+
+test('Structure goes to an element on a single click until Navigate with Single Click is turned off', async () => {
+  const navigator = { openOnSingleClick: false };
+  const row = {};
+  const outline = { element: { contains: node => node === row }, _tree: { internals: { navigator } }, outlineViewState: {} };
+  const { workbench, header } = await structureHeader('java', { settings: { activeView: id => id === 'outline' ? outline : null } });
+  const options = () => header.children.find(child => child.className.includes('rb-left-bottom-options'));
+  const openOptions = () => header.listeners.get('click')({ target: options(), preventDefault() {}, stopImmediatePropagation() {} });
+  const menuRow = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu').children
+    .map(item => item.children[0] ?? item).find(item => item.textContent === 'Navigate with Single Click');
+  // The workbench opens other trees on a double click; Structure takes a single click, as the original's default.
+  workbench.root.listeners.get('mousedown')({ target: row });
+  assert.equal(navigator.openOnSingleClick, true);
+  openOptions();
+  assert.equal(menuRow().attributes.get('aria-checked'), 'true');
+  menuRow().listeners.get('click')();
+  await settle();
+  workbench.root.listeners.get('mousedown')({ target: row });
+  assert.equal(navigator.openOnSingleClick, false, 'off: a double click goes there');
+  openOptions();
+  assert.equal(menuRow().attributes.get('aria-checked'), 'false');
+  // A click outside Structure leaves the tree alone.
+  navigator.openOnSingleClick = 'untouched';
+  workbench.root.listeners.get('mousedown')({ target: {} });
+  assert.equal(navigator.openOnSingleClick, 'untouched');
+});
