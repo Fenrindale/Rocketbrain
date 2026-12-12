@@ -224,6 +224,205 @@ export function orderSettingsPages<T extends { path: string[] }>(pages: readonly
 	return pages.map((page, index) => ({ page, index, rank: rank(page.path) }))
 		.sort((a, b) => a.rank - b.rank || a.index - b.index).map(item => item.page);
 }
+// Advanced Settings as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-advanced-rows-0237.txt with
+// orig-dg/advanced-0237/*.png; orig-idea/settings-advanced-rows-0237.txt with orig-idea/advanced-0237/*.png). Rows are in the
+// recorded order; a row only one original lists names its product. Two rows have Rocketbrain behavior; the others keep the
+// recorded value and are disabled. A section the original lists without rows (Container Environments) is a heading only.
+type AdvancedRow = [section: string, label: string, value: boolean | string, extra?: {
+	kind?: 'number' | 'text' | 'select'; note?: string; suffix?: string; mode?: 'java' | 'database'; key?: string }];
+const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
+	const java = { mode: 'java' as const }, database = { mode: 'database' as const };
+	const num = (extra: AdvancedRow[3] = {}) => ({ kind: 'number' as const, ...extra });
+	const text = (extra: AdvancedRow[3] = {}) => ({ kind: 'text' as const, ...extra });
+	const pick = (extra: AdvancedRow[3] = {}) => ({ kind: 'select' as const, ...extra });
+	return [
+		['Appearance', 'Enable Islands UI for custom themes', false, { note: 'Requires restart' }],
+		['Bookmarks', 'Show only line bookmarks in popup', true],
+		['Bookmarks', 'Restore bookmark context on branch switching', true],
+		['Build Tools. Gradle', 'Run using Gradle', true, { ...java, note: 'By default, the IDE uses Gradle to build the project and run tasks. If disabled, application configurations will run using the IDE.' }],
+		['Build Tools. Gradle', 'Download sources', true, { ...java, note: 'Download sources for project dependencies during the project import. A project sync is required to download the sources after selecting this option.' }],
+		['Build Tools. Gradle', 'Attach scripts dependencies sources', false, { ...java, note: 'Attach sources for build scripts dependencies during the project import. A project sync is required to attach the sources after selecting this option.' }],
+		['Code Completion', 'Enable code completion indicator for cloud models', true, { note: 'The caret will be highlighted during code completion' }],
+		['Code Completion', 'Enable automatic completion on typing', true, { note: 'If disabled, completion suggestions can still be invoked via shortcut' }],
+		['Code Completion', 'Suggest formatting-only edits', false, { note: 'Include edits that only adjust indentation, spacing, or blank lines' }],
+		['Code Review Tools', 'All-in-one Diff for Code Reviews', false, { note: 'If enabled, all changed files in code reviews are shown in a single scrollable Diff view' }],
+		['Code Review Tools', 'Keep increased margins for Diff threads', true],
+		['Compiler', 'Allow auto-make to start even if developed application is currently running', false, { ...java, note: 'Automatically started make may eventually delete some classes that are required by the application' }],
+		['Compiler', 'Run compilation with lower priority', true, { ...java, note: 'Run external JPS process with IDLE priority on Windows and nice level 10 on Linux/macOS' }],
+		['Compiler', 'Enable unified Java/Kotlin incremental compilation implementation', true, { ...java, note: 'External JPS process will use new incremental compilation implementation that can handle both Java- and Kotlin-produced bytecode' }],
+		['Compiler', 'Collect a detailed debug log report in case of build failures', false, { ...java, note: 'Saves detailed logs of failed builds to assist in debugging and troubleshooting. Logs are stored alongside other build logs' }],
+		['Container Environments: WSL, Docker', '', ''],
+		['Database', 'Show Database tab in Search Everywhere', false, database],
+		['Database', 'Reset details of objects above the schema introspection level', true, { ...database, note: 'When on, the introspector drops details of all objects whose level is above their schema\'s introspection level down to it' }],
+		['Database', 'Show Classes tab in Search Everywhere', false, { ...database, note: 'Shows Classes tab like in other IDEs' }],
+		['Database', 'Open file as table if detected by scripted loader', 'All', pick({ ...database, note: 'Automatically add "Data" tab with table representation if there is a scripted loader for that file' })],
+		['Database', 'Open file as table if detected by scripted loader', 'Table-first formats', pick({ ...java, note: 'Automatically add "Data" tab with table representation if there is a scripted loader for that file' })],
+		['Database', 'Related Rows action behavior', 'Navigate and filter all', pick(database)],
+		['Debugger', 'Maximum number of recent expressions', '50', num()],
+		['Debugger', 'Show inlay Run to Cursor popup', true, { note: 'Note, inlay Run to Cursor is implemented for the new UI only. In the classic UI, the click on line number will execute Run to Cursor.' }],
+		['Debugger', 'Highlight the current element in browser on caret change', true, { ...java, note: 'Hold Shift and hover an element to highlight it at any time' }],
+		['Dev Containers', 'Open devcontainer projects natively', false, java],
+		['Docker', 'Connect to Docker automatically at restart', true, java],
+		['Docker', 'Image registry entities loading limit', '100', num(java)],
+		['Docker', 'The log tab should be the first tab for the docker container.', true, java],
+		['Docker', 'The delay between periodic Docker status checks for automatic reconnection', '3000', num({ ...java, suffix: 'milliseconds', note: 'Set the value to 0 if you want to disable periodic checking of Docker status.' })],
+		['Docker', 'Apply :z mount option to almost any bind volume for SELinux systems.', false, { ...java, note: 'This could be dangerous, you should understand what you\'re doing and read this one first: https://github.com/moby/moby/issues/30934' }],
+		['Documentation Components', 'Basic syntax highlighting of inline code', 'As plain code', pick()],
+		['Documentation Components', 'Basic syntax highlighting of multiline code blocks', true],
+		['Documentation Components', 'Syntax highlighting of links on code elements', false],
+		['Documentation Components', 'Add background to inline and multiline code blocks', true],
+		['Documentation Components', 'Show QuickDoc automatically during code completion in modal dialogs', false],
+		['Editor', 'Use undo transparent caret movement', false],
+		['Editor', 'Don\'t copy/cut the current line when invoking the Copy or Cut action with no selection', false],
+		['Editor', 'Don\'t select the copied line after invoking the Copy action with no selection', false],
+		['Editor', 'When pasting a line copied with no selection', 'Paste above the caret line', pick()],
+		['Editor', 'Render special characters, such as control codes, using their Unicode name abbreviations', true],
+		['Editor', 'Show zoom indicator', true],
+		['Editor', 'Tab character rendering', 'Horizontal line', pick()],
+		['Editor', 'Left margin in distraction free mode', '-1', num({ suffix: 'pixels', note: 'Specify -1 to use automatically calculated margin (centering the editor)' })],
+		['Editor', 'Line number\'s font delta', '-1', num({ suffix: 'points', note: 'This value determines the increase or decrease in the editor line number font size compared to the editor\'s font size' })],
+		['Editor', 'Force soft wrap in documents with lines longer than', '100000', num({ suffix: 'characters', note: 'Increasing this limit will negatively affect editor performance' })],
+		['Editor', 'Select whitespace characters with \'Extend Selection\'', true],
+		['Editor', 'Move caret down after Comment with Line Comment action', true],
+		['Editor', 'Hide floating toolbar for code editing', false],
+		['Editor Tabs', 'When navigating to a file, prefer selecting existing tab in inactive split pane', true],
+		['Editor Tabs', 'Open declaration source in the same tab', false, { note: 'When navigating to a method/class/variable declaration, the source file that contains the declaration will replace the current tab if there are no changes' }],
+		['Editor Tabs', 'Open declaration source called from a detached window in the main IDE window', false, { note: 'When navigating to a method/class/variable declaration from a tab in the detached window, new tabs will be opened in the main IDE window. Overrides \'Open declaration source in the same tab\'.' }],
+		['Editor Tabs', 'Perform \'Hide All Tool Windows\' / \'Restore Windows\' with double-click on editor tab', true, { key: hideToolWindowsKey }],
+		['Editor Tabs', 'Perform \'Maximize Editor\' / \'Normalize Splits\' with double-click on editor tab', false],
+		['Editor Tabs', 'Equalize proportions in nested splits', false, { note: 'Adjust splitters to keep space equally distributed after split/unsplit.' }],
+		['Editor Tabs', 'Keep pinned tabs on the left', true],
+		['Find/Replace', 'Enable similar usages clustering in Find Usages view', true],
+		['Find/Replace', 'Maximum number of results to show in Find in Files/Show Usages preview', '100', num({ key: 'rocketbrain.workbench.findPreviewMaxResults', note: 'Increasing this limit can significantly increase IDE memory usage' })],
+		['Find/Replace', 'Limit at which the "Too many results found" warning is shown', '1000', num()],
+		['Frameworks. Ktor', 'Run using Gradle', false, { ...java, note: 'By default, IDE uses Gradle to build the project and run the tasks. If disabled, run Ktor configurations using IDE.' }],
+		['GitHub', 'GitHub host aliases', 'github.com', text({ ...java, note: 'Comma-separated list of host aliases. An "alias=server" entry maps the alias to a GitHub server URL or host. An "alias" entry maps the alias to github.com. Example: work=github.example.com, legacy=https://git.example.com:8443/github, old-alias' })],
+		['GitLab', 'GitLab host aliases', 'gitlab.com', text({ ...java, note: 'Comma-separated list of host aliases. An "alias=server" entry maps the alias to a GitLab server URL or host. An "alias" entry maps the alias to gitlab.com. Example: work=gitlab.example.com, legacy=http://git.example.com:8080/gitlab, old-alias' })],
+		['IDE', 'Maximum number of recent projects', '50', num()],
+		['IDE', 'Maximum number of recent files', '50', num()],
+		['IDE', 'Maximum number of recent locations', '25', num()],
+		['IDE', 'Duration of storing changes in Local History', '5', num({ suffix: 'days', note: 'Do not use Local History as the primary version control system since it may become corrupted if the IDE hangs' })],
+		['IDE', 'Show Home window when the last project is closed', true, { note: 'If disabled, shows the Welcome screen' }],
+		['JVM languages', 'Process terminal output to find class names and highlight them', true, java],
+		['Java', 'Suggest creating Java sources in irrelevant source roots', false, java],
+		['Java', 'Code Vision: Minimum usages required to show inlay hints', '0', num(java)],
+		['Java', 'Enable completion for static methods, which uses qualifier as a first argument', true, java],
+		['Java', 'Configure JDK with external tool files on project opening (\'.sdkmanrc\', \'.tool-versions\', …)', true, java],
+		['Java', 'Show irrelevant New File templates in Java source roots', false, java],
+		['Java Bytecode Decompiler', 'Max count of direct nodes', '20000', num(java)],
+		['Java Bytecode Decompiler', 'Max count of variable nodes', '30000', num(java)],
+		['JavaScript and TypeScript', 'Semantic highlighting accuracy', 'Normal', pick({ ...java, note: 'Semantic highlighting assigns the code elements different colors to distinguish locals from globals, functions from objects etc. Higher accuracy analyzes the code deeper possibly consuming more CPU.' })],
+		['JavaScript and TypeScript', 'Advanced JavaScript annotator', true, { ...java, note: 'JavaScript annotator checks basic semantic JS errors in JS / JSX. Advanced annotator can find more errors possibly consuming more CPU.' }],
+		['JavaScript and TypeScript', 'Highlight JSX client components', true, { ...java, note: 'Uses different colors for JSX server / client components. May consume additional CPU' }],
+		['JavaScript and TypeScript', 'Advanced JSX annotator', true, { ...java, note: 'JSX annotator validates JSX tags in JSX and TSX. Advanced annotator can find more errors possibly consuming more CPU. Consider disabling the option if you use TypeScript language service.' }],
+		['JavaScript and TypeScript', 'Search in library files when "Directory" is selected in Find in Files', false, java],
+		['JavaScript and TypeScript', 'Fallback to IDE type evaluator for files outside the current import graph when using types from server.', true, { ...java, note: 'The IDE can try to evaluate types from files, which are not within an import graph of the current TypeScript project (tsconfig.json). In such cases, server can load and parse a lot of new files to provide types. Falling back to the IDE evaluator significantly improves performance on large projects.' }],
+		['JavaScript and TypeScript', 'TypeScript language service startup timeout', '20', num({ ...java, suffix: 'seconds', note: 'The time to wait for the TypeScript language service to start. This also applies to the framework services that use it, for example the Angular service. Increase the value if the service is slow to start, for example because of antivirus software or a large project. The default is 20 seconds.' })],
+		['Kotlin', 'Enable Kotlin autoconfiguration', true, java],
+		['Kotlin', 'Compiler reference index', true, { ...java, note: 'Enables find usages using references from compiler indices' }],
+		['Markdown', 'Hide floating toolbar', false],
+		['Markdown', 'Squash multiple dashes in header anchors', false],
+		['Maven', 'Delegated build lifecycle phase', 'process-test-classes', pick({ ...java, note: 'Experimental. Maven lifecycle phase executed when the IDE build is delegated to Maven.' })],
+		['Mermaid', 'Additional code fence info string regex pattern', '', text()],
+		['Other', 'Maximum amount of requests in HTTP Client requests log', '50', num(java)],
+		['Project View', 'Increase font size in Project view', false, { note: 'Requires IDE restart' }],
+		['Project View', 'Move focus to editor when Enter is pressed', true],
+		['Project View', 'When collapsing a node, also collapse all expanded nodes under it', true],
+		['Project View', 'When navigating to a library class, do not select it in the project tree', false, java],
+		['Project View', 'Enable Scratches and Consoles in the Project view', true],
+		['Run/Debug', 'Temporary configurations limit', '5', num()],
+		['Run/Debug', 'Confirm rerun with process termination', true],
+		['Run/Debug', 'Make configurations pinned by default', false],
+		['Run/Debug', 'Maximum number of recent run configurations', '5', num()],
+		['SSH', 'Configuration files parser', 'OpenSSH', pick({ note: 'If you select Legacy, ~/.ssh/config is parsed the same way as in 2021.3 and previous releases. If you select OpenSSH, the config file is parsed using the \'ssh -G\' command. In this case, OpenSSH must be installed in your system.' })],
+		['SSH', 'Custom path to an OpenSSH tool', 'ssh', text()],
+		['SSH', 'Preferred SSH session backend', 'Legacy', pick({ note: 'If you select Legacy, legacy SSHJ backend will be used. If you select OpenSSH, new OpenSSH library backend will be used. For Remote Development, the OpenSSH library backend is always used, regardless of whether SSHJ or OpenSSH is selected.' })],
+		['Search Everywhere', 'Wait for all contributors to finish before showing results', true, { note: 'Enabling this option will stop the search items to change their position in the displayed search results. This process might cause a delay.' }],
+		['Search Everywhere', 'Show notifications above search results', true],
+		['Search Everywhere', 'Contributors waiting timeout (ms)', '2000', num()],
+		['Search Everywhere', 'Show recent files at the top of results list', true, { note: 'When enabled, recent files are always displayed at the top of the results list. Therefore, even if these files match the search pattern less precisely than other results, they will remain at the top.' }],
+		['Search Everywhere', 'Show text search results in Search Everywhere', true, { note: 'Show text search results in the "All" tab and display the "Text" tab in Search Everywhere' }],
+		['Search Everywhere', 'Sort results in the Actions tab based on machine learning', true],
+		['Search Everywhere', 'Sort results in the Files tab based on machine learning', true],
+		['Search Everywhere', 'Sort results in the Classes tab based on machine learning', true],
+		['Search Everywhere', 'Enable typo-tolerant search in the Search Everywhere Action tab', true],
+		['Search Scopes in Find, Replace, Rename', 'Keep last selected search scope', false],
+		['Startup', 'Open README.md file if there are no open files on the first project startup', true],
+		['Suggested refactoring', 'Show a hint for suggested refactoring in the editor', false],
+		['Terminal', 'Terminal scrollback buffer size', '5000', num({ suffix: 'lines' })],
+		['Terminal', 'Typeahead', true],
+		['Terminal', 'Typeahead latency threshold', '100', num({ suffix: 'ms' })],
+		['Terminal', 'Use 1.0 line spacing for alternative screen buffer (mc, vim, nano, etc.)', true],
+		['Terminal', 'Fill character background including line spacing', false],
+		['Terminal', 'Terminal character encoding', 'UTF-8', text()],
+		['Terminal', 'New terminal output capacity', '1024', num({ suffix: 'KB' })],
+		['Terminal', 'Send Esc+CR on Shift+Enter', true, { note: 'Enables sending Esc+Carriage Return on Shift+Enter, allowing CLI applications to distinguish Shift+Enter from Enter. Applies to the JediTerm emulator. The Ghostty emulator sends the xterm sequence for Shift+Enter instead.' }],
+		['Tool Windows', 'Always show tool window header icons', false, { note: 'If this option is disabled, tool window header icons are shown only on mouse hover or when the tool window is focused' }],
+		['Tool Windows', 'Allow dragging tool windows by header to move to another location', true],
+		['User Interface', 'Use native file chooser dialog on Windows/macOS', true, { note: 'When enabled, the IDE will use an OS-specific file chooser dialog instead of the custom one for opening files/directories.' }],
+		['User Interface', 'Merge main menu with window title', true, { note: 'Requires restart' }],
+		['User Interface', 'Show file type icon in IDE frame header', false, { note: 'On macOS, the icon can be used to drag a file to a different application' }],
+		['User Interface', 'Use words instead of symbols for macOS keyboard shortcuts', false, { note: 'Change shortcut symbols ⎋, ⌫, ⌥, and others to Esc, Backspace, Option, etc' }],
+		['User Interface', 'Activate menu items on right mouse button release', true, { note: 'For macOS and Linux only' }],
+		['User Interface', 'Cyclic scrolling in lists and trees', true, { note: 'Select the last element when pressing Up on the first element, and vice versa' }],
+		['User Interface', 'Position mouse cursor on default button in dialogs', false],
+		['User Interface', 'Disable double modifier key shortcuts', false, { note: 'Shift-Shift for Search Everywhere, Ctrl-Ctrl for Run Anything' }],
+		['User Interface', 'Show settings in a non-modal dialog', true, { note: 'Settings dialog stays open alongside the editor without blocking other IDE actions.' }],
+		['User Interface', 'Use simplified splash screen', false, java],
+		['Version Control', 'Open Diff as Editor Tab', true, { note: 'If enabled, Diff is shown in an editor tab instead of a separate window' }],
+		['Version Control', 'All-in-One Diff', false, { note: 'If enabled, all changed files are shown in a single scrollable Diff view' }],
+		['Version Control', 'Load file annotations from VCS when file is opened in editor', false, { note: 'This allows showing them faster on demand' }],
+		['Version Control', 'Highlight ignored files', true, { note: 'Request the list of the ignored files from the VCS and show their status in the IDE' }],
+		['Version Control', 'Enable Commit tool window', true, { note: 'Show the Local Changes and Shelf tabs in the separate Commit tool window' }],
+		['Version Control', 'Toggle commit controls', false, { note: 'Hide commit panel and checkboxes after commit is performed and allow toggling commit UI in Local Changes' }],
+		['Version Control', 'Automatically close the Commit tool window in Window/Float mode after committing', true],
+		['Version Control', 'Select all repositories with new commits for push', false, { note: 'Preselect all repositories with commits to be pushed by default' }],
+		['Version Control', 'Do not show a warning when force pushing', false, { note: 'When force pushing to unprotected branches, no confirmation will be asked' }],
+		['Version Control', 'Use modal commit interface for Git and Mercurial', false],
+		['Version Control. Git', 'Recursively clone submodules in the project', true, { note: 'When enabled, Checkout from Git calls \'git clone --recurse-submodules\', i.e. clones the main repository with all submodules if there are any' }],
+		['Version Control. Git', 'Apply content transformation when reading from Git', 'Filters', pick({ note: 'Use \'--filters\' or \'--textconv\' flags for \'git cat-file\' command when reading file content from Git' })],
+		['Version Control. Git', 'Use Safe Force Push', true, { note: 'Use \'--force-with-lease\' when calling force push from IDE instead of just \'--force\'' }],
+		['Version Control. Git', 'Check for incoming and outgoing commits', true, { note: 'Show incoming and outgoing commits for branches' }],
+		['Version Control. Git', 'Automatically open the \'Update Info\' tab after updating the project', true],
+		['Version Control. Git', 'Do not run Git commit hooks', false, { note: 'When enabled, commit always runs with \'--no-verify\' option' }],
+		['Version Control. Git', 'Use Windows certificate store', false, { note: 'Force Git to use Windows certificate store to verify SSL connections. Works for Git 2.14 and above.' }],
+		['Version Control. Git', 'Branch name cleanup symbol', '-', text({ note: 'Symbol that will be used instead prohibited symbols in Git branch names' })],
+		['Version Control. Git', 'Show branch names in the list of recent projects', 'All projects', pick({ note: 'Branch names will be shown on the Welcome screen and in the list of recent projects in the main menu' })],
+		['Version Control. Git', 'Show Git tab in Search Everywhere', false],
+		['Welcome Screen', 'Show the Quick Tour banner on the non-modal Welcome screen', true, { ...database, note: 'If the checkbox is cleared, the non-modal Welcome screen will not show the Quick Tour banner' }],
+	];
+};
+const advancedSettingsFields = (hideToolWindowsKey: string): SettingField[] =>
+	advancedSettingsRows(hideToolWindowsKey).map(([section, label, value, extra = {}]): SettingField => {
+		const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+		const common = { label, section, description: extra.note ?? '', showDescription: Boolean(extra.note),
+			...(extra.suffix ? { suffix: extra.suffix } : {}), ...(extra.mode ? { mode: extra.mode } : {}) };
+		// A section without rows of its own: only its heading.
+		if (!label) return { ...common, key: `fixed:advanced.${slug(section)}`, kind: 'caption', fixed: true };
+		const kind = extra.kind ?? 'checkbox';
+		if (extra.key === hideToolWindowsKey) return { ...common, key: hideToolWindowsKey, kind, source: 'layout' };
+		if (extra.key) return { ...common, key: extra.key, kind, source: 'application', min: 1, max: 10000 };
+		return { ...common, key: `fixed:advanced.${slug(section)}.${slug(label)}${extra.mode ? `.${extra.mode}` : ''}`, kind,
+			fixed: value, ...(kind === 'select' ? { options: [] } : {}) };
+	});
+const advancedStopWords = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'if', 'in', 'is', 'it', 'of', 'on', 'or', 'the',
+	'to', 'with']);
+// Advanced Settings search as observed in the originals: every word of the query, cut to its stem (terminal finds
+// termination, windows finds window), is part of the row's name, or every word is part of its section's name, which
+// shows the whole section.
+export function advancedSettingsQueryStems(query: string): string[] {
+	const suffixes = ['ations', 'ation', 'ments', 'ment', 'ings', 'ing', 'ers', 'er', 'als', 'al', 'ies', 'es', 's', 'ed', 'e'];
+	return query.toLowerCase().split(/[^a-z0-9]+/).filter(word => word && !advancedStopWords.has(word)).map(word => {
+		const suffix = suffixes.find(end => word.endsWith(end) && word.length - end.length >= 3);
+		return suffix ? word.slice(0, -suffix.length) : word;
+	});
+}
+export function advancedSettingsMatch(query: string, field: Pick<SettingField, 'label' | 'section'>): boolean {
+	const stems = advancedSettingsQueryStems(query);
+	if (!stems.length) return true;
+	const name = field.label.toLowerCase(), section = (field.section ?? '').toLowerCase();
+	return Boolean(name) && stems.every(stem => name.includes(stem)) || stems.every(stem => section.includes(stem));
+}
 export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
@@ -822,16 +1021,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'lower', label: 'Lowercase' }] },
 	] },
 	{ id: 'keymap', path: ['Keymap'], fields: [] },
-	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [
-		{ key: hideToolWindowsOnEditorTabDoubleClickStorageKey,
-			label: "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
-			kind: 'checkbox', source: 'layout', section: 'Editor Tabs',
-			description: 'Editor Tabs: double-click a file tab to hide or restore the visible tool windows.' },
-		{ key: 'rocketbrain.workbench.findPreviewMaxResults',
-			label: 'Maximum number of results to show in Find in Files/Show Usages preview',
-			kind: 'number', source: 'application', section: 'Find / Replace', min: 1, max: 10000,
-			description: 'Limit the results shown in search preview dialogs. Open the full results window to inspect more matches.' },
-	], note: 'Other advanced options are not available yet.' },
+	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: advancedSettingsFields(hideToolWindowsOnEditorTabDoubleClickStorageKey) },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];
 }

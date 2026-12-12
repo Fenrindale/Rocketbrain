@@ -55,7 +55,7 @@ import { createEditorBanner, editorBannerHeight, javaSdkBannerApplies, javaSdkBa
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbrainArtifacts.js';
 import type { ProjectStructureHost } from './rocketbrainArtifacts.js';
-import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
+import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
@@ -1461,7 +1461,7 @@ class RocketbrainWorkbench {
 	private statusBarHidden: boolean | undefined;
 	private compactMode = false;
 	private keepPopupsOpenForToggleItems = false;
-	private hideToolWindowsOnEditorTabDoubleClick = false;
+	private hideToolWindowsOnEditorTabDoubleClick = true;
 	private panelHeightBeforeMaximize: number | undefined;
 	private readonly sideWidthsBeforeMaximize = new Map<Parts, number>();
 	private activeViewMode: 'distraction' | 'presentation' | undefined;
@@ -1637,8 +1637,9 @@ class RocketbrainWorkbench {
 			this.navigationBarShowMembers = layoutStorage.getItem(navigationBarShowMembersStorageKey) !== 'false';
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
 			this.keepPopupsOpenForToggleItems = layoutStorage.getItem(keepPopupsOpenForToggleItemsStorageKey) === 'true';
+			// On by default, as in the originals' Advanced Settings.
 			this.hideToolWindowsOnEditorTabDoubleClick =
-				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) === 'true';
+				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) !== 'false';
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
 			this.singleToolWindowBar = layoutStorage.getItem('rocketbrain.workbench.singleToolWindowBar') !== 'false';
@@ -17735,6 +17736,37 @@ class RocketbrainWorkbench {
 			});
 			content.append(manage);
 		};
+		// Advanced Settings: the search above the rows and Show modified only stay while the dialog is open.
+		let advancedQuery = '', advancedModifiedOnly = false, advancedRefocus = false;
+		const advancedModified = (field: SettingField): boolean => {
+			if (field.fixed !== undefined) return false;
+			const draft = drafts.get(`${ConfigurationTarget.USER}:${field.key}`);
+			// The editor tab double-click row is the one layout row of the page; it is on by default, as in the originals.
+			if (field.source === 'layout') return (draft ? draft.value : layoutValue(field.key)) !== true;
+			const inspected = configuration.inspect<unknown>(field.key);
+			return String(draft ? draft.value : inspected?.userValue ?? inspected?.defaultValue) !== String(inspected?.defaultValue);
+		};
+		// Marks the parts of a name the search found, as the original does.
+		const markMatches = (element: HTMLElement, text: string) => {
+			element.textContent = text;
+			const stems = advancedSettingsQueryStems(advancedQuery);
+			if (!stems.length) return;
+			const lower = text.toLowerCase(), marked = new Array<boolean>(text.length).fill(false);
+			for (const stem of stems) {
+				for (let at = lower.indexOf(stem); at >= 0; at = lower.indexOf(stem, at + stem.length)) {
+					marked.fill(true, at, at + stem.length);
+				}
+			}
+			if (!marked.includes(true)) return;
+			const parts: HTMLElement[] = [];
+			for (let start = 0; start < text.length;) {
+				let end = start;
+				while (end < text.length && marked[end] === marked[start]) end++;
+				const part = this.element('span', marked[start] ? 'rb-settings-match' : ''); part.textContent = text.slice(start, end);
+				parts.push(part); start = end;
+			}
+			element.replaceChildren(...parts);
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -17761,8 +17793,46 @@ class RocketbrainWorkbench {
 				const note = this.element('p', 'rb-settings-note'); note.textContent = page.note;
 				content.append(note);
 			}
+			const advanced = page.id === 'advanced-settings';
+			if (advanced) {
+				const bar = this.element('div', 'rb-advanced-settings-bar');
+				const box = this.element('div', 'rb-advanced-settings-search');
+				const icon = this.element('span', 'codicon codicon-search'); icon.setAttribute('aria-hidden', 'true');
+				const search = this.element('input', 'rb-settings-input'); search.type = 'text';
+				search.placeholder = 'Search advanced settings'; search.setAttribute('aria-label', 'Search advanced settings');
+				search.value = advancedQuery;
+				const update = (value: string) => { advancedQuery = value; advancedRefocus = true; renderPage(); };
+				search.addEventListener('input', () => update(search.value));
+				// The first Escape clears the search; the next one closes the dialog.
+				search.addEventListener('keydown', event => {
+					if (event.key !== 'Escape' || !search.value) return;
+					event.preventDefault(); event.stopPropagation(); update('');
+				});
+				box.append(icon, search);
+				if (advancedQuery) {
+					const clear = this.element('button', 'rb-advanced-settings-clear codicon codicon-close'); clear.type = 'button';
+					clear.title = 'Clear'; clear.setAttribute('aria-label', 'Clear search');
+					clear.addEventListener('click', () => update(''));
+					box.append(clear);
+				}
+				const modified = this.element('label', 'rb-advanced-settings-modified');
+				const check = this.element('input', ''); check.type = 'checkbox'; check.checked = advancedModifiedOnly;
+				check.setAttribute('aria-label', 'Show modified only');
+				check.addEventListener('change', () => { advancedModifiedOnly = check.checked; renderPage(); });
+				const name = this.element('span', ''); name.textContent = 'Show modified only';
+				modified.append(check, name); bar.append(box, modified); content.append(bar);
+				if (advancedRefocus) {
+					advancedRefocus = false; search.focus(); search.setSelectionRange(search.value.length, search.value.length);
+				}
+			}
 			const fields = page.fields.filter(field => fieldAvailable(field) && (!field.mode || field.mode === this.currentMode()) &&
-				(field.entry === undefined || field.entry === (entries.get(page.id) ?? 0)));
+				(field.entry === undefined || field.entry === (entries.get(page.id) ?? 0)) &&
+				(!advanced || advancedSettingsMatch(advancedQuery, field) &&
+					(!advancedModifiedOnly || field.kind !== 'caption' && advancedModified(field))));
+			if (advanced && !fields.length) {
+				const empty = this.element('p', 'rb-advanced-settings-empty'); empty.textContent = 'Nothing found';
+				content.append(empty);
+			}
 			if (!fields.length) return;
 			let gitTestRevision = 0;
 			let gitTestResult: HTMLElement | undefined;
@@ -17780,7 +17850,8 @@ class RocketbrainWorkbench {
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
-					section.textContent = field.section; content.append(section);
+					if (advanced) markMatches(section, field.section); else section.textContent = field.section;
+					content.append(section);
 					columns = undefined;
 					if (fields.some(item => item.section === field.section && item.column === 'right')) {
 						const body = this.element('div', 'rb-settings-columns');
@@ -17809,6 +17880,8 @@ class RocketbrainWorkbench {
 					}
 					return parent;
 				};
+				// A section the original lists without rows of its own (Advanced Settings > Container Environments).
+				if (field.kind === 'caption' && !field.label) continue;
 				if (field.kind === 'caption') {
 					// A line of text that names the rows under it (Sync external changes:).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
@@ -17885,7 +17958,8 @@ class RocketbrainWorkbench {
 				const current = drafts.get(draftKey)?.value ?? value;
 				const row = this.element(field.radio ? 'div' : 'label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
 					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
-				const label = this.element('span', 'rb-settings-field-name'); label.textContent = field.label;
+				const label = this.element('span', 'rb-settings-field-name');
+				if (advanced) markMatches(label, field.label); else label.textContent = field.label;
 				let control: HTMLInputElement | HTMLSelectElement;
 				if (field.kind === 'select') {
 					const input = this.element('select', 'rb-clone-select');

@@ -2528,7 +2528,19 @@
 	background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
 	color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground));
 }
-.monaco-workbench.rb-workbench .rb-scopes-name-dialog { width: 420px; }
+/* Add New Scope is a small window, as in the original (419 x 162). */
+.monaco-workbench.rb-workbench .rb-scopes-name-dialog {
+	box-sizing: border-box;
+	width: 420px;
+	max-width: 420px;
+	height: auto;
+	min-height: 0;
+	gap: 10px;
+	padding: 12px 14px;
+}
+.monaco-workbench.rb-workbench .rb-scopes-name-dialog > .rb-settings-heading { margin: 0; }
+.monaco-workbench.rb-workbench .rb-scopes-name-dialog > .rb-settings-status:empty { display: none; }
+.monaco-workbench.rb-workbench .rb-scopes-name-dialog > .rb-clone-actions { margin: 0; padding: 0; }
 .monaco-workbench.rb-workbench .rb-scopes-name-body { display: flex; gap: 12px; align-items: flex-start; }
 .monaco-workbench.rb-workbench .rb-scopes-name-body .rb-scopes-field { flex: 1; }
 .monaco-workbench.rb-workbench .rb-scopes-name-icon { font-size: 24px; color: var(--vscode-notificationsInfoIcon-foreground); }
@@ -4558,6 +4570,65 @@
 	padding: 12px 14px;
 }
 .monaco-workbench.rb-workbench .rb-quick-list-action-dialog > .rb-settings-heading { margin: 0; }
+/* Advanced Settings: the search field and Show modified only stay above the rows, as in the originals. */
+.monaco-workbench.rb-workbench .rb-advanced-settings-bar {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin: 0 0 6px;
+	padding: 4px 0 8px;
+	background: var(--vscode-editor-background);
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-search {
+	position: relative;
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-search > .codicon-search {
+	position: absolute;
+	left: 8px;
+	opacity: .75;
+	pointer-events: none;
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-search > .rb-settings-input {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	padding-left: 28px;
+	padding-right: 26px;
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-clear {
+	position: absolute;
+	right: 4px;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	color: var(--vscode-descriptionForeground);
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-modified {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-advanced-settings-empty {
+	margin: 10px 0;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-match {
+	color: var(--vscode-editor-foreground);
+	background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 178, 60, .55));
+	border-radius: 2px;
+}
 .monaco-workbench.rb-workbench .rb-quick-list-backdrop {
 	position: fixed;
 	inset: 0;

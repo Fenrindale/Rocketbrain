@@ -118,8 +118,10 @@ test('Advanced Settings Find / Replace limit stages changes and caps the Find in
   const setting = () => descendants(settingsDialog()).find(element => element.attributes.get('aria-label') === label);
   const button = text => descendants(settingsDialog()).find(element => element.tag === 'button' && element.textContent === text);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', {page: 'advanced-settings'});
-  assert.deepEqual(descendants(settingsDialog()).filter(element => element.className === 'rb-settings-section-heading')
-    .map(element => element.textContent), ['Editor Tabs', 'Find / Replace']);
+  const headings = descendants(settingsDialog()).filter(element => element.className === 'rb-settings-section-heading')
+    .map(element => element.textContent);
+  assert.equal(headings.length, 40, 'the IntelliJ IDEA sections of Advanced Settings');
+  assert.ok(headings.includes('Find/Replace'));
   setting().value = '15'; setting().listeners.get('input')();
   button('Cancel').click();
   assert.equal(user.has(key), false);
@@ -3321,7 +3323,8 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   assert.ok(tree.open('Main Menu', 'View'));
   assert.ok(tree.open('Main Toolbar', 'Right', 'Run Java'));
   button('Advanced Settings').click();
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Other advanced options are not available')));
+  assert.ok(find(element => element.attributes.get('aria-label') === 'Search advanced settings'));
+  assert.equal(descendants(dialog()).some(element => element.className === 'rb-settings-note'), false);
   assert.ok(find(element => element.attributes.get('aria-label') ===
     "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab"));
   assert.equal(button('Apply').disabled, true);
@@ -3330,7 +3333,25 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
 test('Advanced Settings editor tab double click stages, applies, restores, and avoids tab actions', async () => {
   const key = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
   const label = "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab";
-  const profileStorage = new Map();
+  // On by default, as in the originals; this window starts with the row turned off.
+  const fresh = createWorkbench('intellij', false, 1, [[0, 'workbench.view.extension.rocketbrain']]);
+  await flush();
+  const freshTab = (() => {
+    const document = fresh.root.ownerDocument;
+    const part = document.createElement('div'); part.className = 'part editor';
+    const group = document.createElement('div'); group.className = 'editor-group-container';
+    const title = document.createElement('div'); title.className = 'title';
+    const tabs = document.createElement('div'); tabs.className = 'tabs-container';
+    const tab = document.createElement('div'); tab.className = 'tab active';
+    const text = document.createElement('span'); text.className = 'tab-label';
+    tab.append(text); tabs.append(tab); title.append(tabs); group.append(title); part.append(group); fresh.root.append(part);
+    return text;
+  })();
+  let freshPrevented = false;
+  fresh.root.listeners.get('dblclick')({ button: 0, target: freshTab, preventDefault() { freshPrevented = true; },
+    stopImmediatePropagation() {} });
+  assert.equal(freshPrevented, true, 'a new profile hides the tool windows on double-click');
+  const profileStorage = new Map([[key, 'false']]);
   const workbench = createWorkbench('intellij', false, 1,
     [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -3369,7 +3390,7 @@ test('Advanced Settings editor tab double click stages, applies, restores, and a
   field().checked = true; field().listeners.get('change')();
   assert.equal(button('Apply').disabled, false);
   button('Cancel').click();
-  assert.equal(profileStorage.has(key), false);
+  assert.equal(profileStorage.get(key), 'false');
   assert.deepEqual(fire(workbench, tab.text), { prevented: false, stopped: false });
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'advanced-settings' });
@@ -12070,6 +12091,9 @@ test('DataGrip Scopes Settings stages local names and patterns until Apply', asy
   assert.deepEqual(popup.children.map(element => element.textContent), ['Add Scope', 'Local']);
   button(dialog(), 'Local').click();
   assert.equal(child().attributes.get('aria-label'), 'Add New Scope');
+  const scopeCss = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(scopeCss, /\.rb-scopes-name-dialog \{[^}]*width: 420px;[^}]*height: auto;[^}]*min-height: 0;[^}]*padding: 12px 14px;/,
+    'Add New Scope is a small window like the original');
   assert.equal(field(child(), 'Scope name').value, 'Unnamed');
   assert.deepEqual(descendants(child()).filter(element => element.tag === 'button').map(element => element.textContent), ['OK', 'Cancel']);
   field(child(), 'Scope name').value = 'SQL Review';
