@@ -974,7 +974,11 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// Their Editor Tabs settings leave Enable preview tab off, so an opened file gets an ordinary tab.
 		'workbench.editor.enablePreview': false,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
-		'terminal.integrated.tabs.enabled': false } }]);
+		'terminal.integrated.tabs.enabled': false,
+		// Settings > System Settings: the originals ask before the IDE exits. Code OSS desktop defaults to never, and an
+		// extension cannot set an application setting's default. keyboardOnly asks when the window is closed with the keyboard
+		// and leaves Close All Projects and update restarts alone.
+		'window.confirmBeforeClose': 'keyboardOnly' } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -17928,6 +17932,7 @@ class RocketbrainWorkbench {
 			const radioRefresh = new Map<string, () => void>();
 			// A group with a right column lays its rows out in two columns; a row followed by inline rows starts a line.
 			let columns: HTMLElement[] | undefined;
+			let currentGroup: string | undefined;
 			let line: HTMLElement | undefined;
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
@@ -17941,6 +17946,15 @@ class RocketbrainWorkbench {
 					}
 				}
 				currentSection = field.section;
+				if (field.group !== currentGroup) {
+					currentGroup = field.group;
+					columns = undefined;
+					if (field.group) {
+						const body = this.element('div', 'rb-settings-columns rb-settings-group-columns');
+						columns = [this.element('div', 'rb-settings-column'), this.element('div', 'rb-settings-column')];
+						body.append(...columns); content.append(body);
+					}
+				}
 				const container = (): HTMLElement => {
 					if (field.inline && line) return line;
 					const parent = columns?.[field.column === 'right' ? 1 : 0] ?? content;
@@ -17955,6 +17969,27 @@ class RocketbrainWorkbench {
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
 					const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
 					row.append(text); container().append(row);
+					continue;
+				}
+				if (field.kind === 'list') {
+					// A list of the original form without Rocketbrain entries, with the buttons of its own toolbar disabled.
+					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'list';
+					if (!field.bare) {
+						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label; row.append(text);
+					}
+					const box = this.element('div', 'rb-settings-list-box');
+					if (field.tools?.length) {
+						const tools = this.element('div', 'rb-settings-list-tools'); tools.setAttribute('role', 'toolbar');
+						for (const tool of field.tools) {
+							const button = this.element('button', `rb-file-colors-tool codicon codicon-${tool.icon}`); button.type = 'button';
+							button.title = tool.label; button.setAttribute('aria-label', tool.label); button.disabled = true;
+							tools.append(button);
+						}
+						box.append(tools);
+					}
+					const items = this.element('div', 'rb-settings-list-items'); items.setAttribute('role', 'listbox');
+					items.setAttribute('aria-label', field.label); items.setAttribute('aria-disabled', 'true');
+					box.append(items); row.append(box); container().append(row);
 					continue;
 				}
 				if (field.kind === 'button') {

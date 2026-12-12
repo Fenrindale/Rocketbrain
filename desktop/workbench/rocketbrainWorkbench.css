@@ -5414,3 +5414,28 @@
 	width: 50px;
 	min-width: 50px;
 }
+
+/* Settings > Notifications (orig-dg/settings-notifications-0228.png): a list with the options for its group beside it, and a
+   list with its own toolbar under its name. */
+.monaco-workbench.rb-workbench .rb-settings-columns.rb-settings-group-columns {
+	margin-left: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="list"] {
+	flex-direction: column;
+	align-items: stretch;
+}
+.monaco-workbench.rb-workbench .rb-settings-list-box {
+	display: flex;
+	flex-direction: column;
+	min-height: 200px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-list-tools {
+	display: flex;
+	gap: 2px;
+	padding: 2px 4px;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-list-items {
+	flex: 1;
+}

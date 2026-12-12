@@ -100,7 +100,8 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['workbench.tree.renderIndentGuides'], 'none');
   assert.equal(contributions.configurationDefaults['workbench.list.smoothScrolling'], true);
   assert.equal(contributions.configurationDefaults['files.autoSave'], 'onWindowChange');
-  assert.equal(contributions.configurationDefaults['window.confirmBeforeClose'], 'keyboardOnly');
+  // An extension cannot set an application setting's default; the workbench sets the exit confirmation.
+  assert.equal(contributions.configurationDefaults['window.confirmBeforeClose'], undefined);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.excludeDirty'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.codeLens'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], 22);

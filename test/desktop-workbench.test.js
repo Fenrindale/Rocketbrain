@@ -16889,5 +16889,5 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
       'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false,
-      'terminal.integrated.tabs.enabled': false } }]);
+      'terminal.integrated.tabs.enabled': false, 'window.confirmBeforeClose': 'keyboardOnly' } }]);
 });

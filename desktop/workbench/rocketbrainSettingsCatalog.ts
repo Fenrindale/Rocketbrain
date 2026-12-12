@@ -53,7 +53,7 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 	return lists;
 }
 export interface SettingField {
-	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button' | 'caption';
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button' | 'caption' | 'list';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
@@ -69,6 +69,9 @@ export interface SettingField {
 	column?: 'right'; inline?: boolean; indent?: boolean; bare?: boolean; help?: string;
 	// Radio buttons on the line of their name, and a word after the value (seconds).
 	horizontal?: boolean; suffix?: string;
+	// Rows that share a group and sit under no heading are laid out in two columns (Notifications: the group list on the left,
+	// its options on the right). A list shows the buttons of its own toolbar.
+	group?: string; tools?: { label: string; icon: string }[];
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 }
@@ -334,13 +337,26 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	], note: 'These actions appear beside a selected grid cell when Show quick actions popup toolbar is enabled.' },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
 		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
+	// Notifications as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-dg/settings-notifications-0228.png,
+	// orig-idea/settings-notifications-0228.png); both originals show the same page.
 	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.displayBalloonNotifications', label: 'Display balloon notifications',
 			kind: 'checkbox', source: 'application',
 			description: 'Notifications remain in the Notifications tool window when balloons are hidden.' },
+		{ key: 'fixed:notifications.system', label: 'Enable system notifications', kind: 'checkbox', fixed: true },
 		{ key: 'workbench.notifications.position', label: 'Notification location', kind: 'select', source: 'application',
-			options: [{ value: 'bottom-right', label: 'Bottom right' },
-				{ value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }] },
+			options: [{ value: 'bottom-right', label: 'Bottom Right' },
+				{ value: 'bottom-left', label: 'Bottom Left' }, { value: 'top-right', label: 'Top Right' }] },
+		// Rocketbrain has no notification groups; the list and the options for a group keep the recorded values.
+		{ key: 'fixed:notifications.groups', label: 'Notifications', kind: 'list', fixed: true, bare: true, group: 'groups' },
+		{ key: 'fixed:notifications.popupType', label: 'Popup type', kind: 'select', fixed: 'Balloon', group: 'groups',
+			column: 'right', options: [{ value: 'Balloon', label: 'Balloon' }] },
+		{ key: 'fixed:notifications.showInToolWindow', label: 'Show in tool window', kind: 'checkbox', fixed: true,
+			group: 'groups', column: 'right' },
+		{ key: 'fixed:notifications.playSound', label: 'Play sound', kind: 'checkbox', fixed: false, group: 'groups',
+			column: 'right' },
+		{ key: 'fixed:notifications.dontAskAgain', label: "Don't ask again notifications", kind: 'list', fixed: true,
+			tools: [{ label: 'Remove', icon: 'remove' }] },
 	] },
 	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], mode: 'database', fields: [],
 		note: 'Local named file scopes use supported file: patterns. Shared VCS scopes and scope references are not available yet.' },

@@ -229,3 +229,45 @@ test('System Settings names keep their own colon and the Sync external changes r
   assert.ok(css.includes('.rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]) > .rb-settings-field-name::after'));
   assert.match(css, /\.rb-settings-section-heading ~ \.rb-settings-field\.rb-settings-indented-field\[data-kind\] \{\s*margin-left: 48px;/);
 });
+
+test('Notifications has the rows of the original page: two check boxes, the location, the group list with its options, and Don\'t ask again', async () => {
+  // orig-dg/settings-notifications-0228.png and orig-idea/settings-notifications-0228.png show the same page.
+  const values = new Map(), writes = [];
+  const defaults = new Map([['rocketbrain.database.displayBalloonNotifications', true],
+    ['workbench.notifications.position', 'bottom-right']]);
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); values.set(key, value); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'notifications' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const rows = all().filter(element => element.className?.split(' ').includes('rb-settings-field'));
+  assert.deepEqual(rows.map(row => [row.dataset.kind, row.children.find(child => child.className === 'rb-settings-field-name')
+    ?.textContent ?? row.children[0].children.at(-1)?.attributes.get('aria-label')]),
+  [['checkbox', 'Display balloon notifications'], ['checkbox', 'Enable system notifications'],
+    ['select', 'Notification location'], ['list', 'Notifications'], ['select', 'Popup type'],
+    ['checkbox', 'Show in tool window'], ['checkbox', 'Play sound'], ['list', "Don't ask again notifications"]]);
+  assert.equal(control('Settings scope'), undefined);
+  assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  // The group list sits in the left column and its options in the right one.
+  const block = all().find(element => element.className === 'rb-settings-columns rb-settings-group-columns');
+  assert.deepEqual(block.children.map(column => column.children.length), [1, 3]);
+  assert.deepEqual([control('Enable system notifications').checked, control('Enable system notifications').disabled], [true, true]);
+  assert.deepEqual([control('Popup type').value, control('Popup type').disabled], ['Balloon', true]);
+  assert.deepEqual([control('Show in tool window').checked, control('Play sound').checked], [true, false]);
+  assert.deepEqual([...control('Notification location').children].map(option => option.textContent),
+    ['Bottom Right', 'Bottom Left', 'Top Right']);
+  assert.equal(control('Remove').disabled, true);
+  assert.equal(control("Don't ask again notifications").attributes.get('role'), 'listbox');
+  control('Display balloon notifications').checked = false;
+  control('Display balloon notifications').listeners.get('change')();
+  control('Notification location').value = 'top-right'; control('Notification location').listeners.get('change')();
+  all().find(element => element.tag === 'button' && element.textContent === 'Apply').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes.slice().sort(), [['rocketbrain.database.displayBalloonNotifications', false, 2],
+    ['workbench.notifications.position', 'top-right', 2]]);
+});
