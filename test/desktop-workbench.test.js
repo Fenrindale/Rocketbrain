@@ -11,6 +11,40 @@ const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-
 const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 
+// Menus and Toolbars is one action tree, as in the original: open the groups on a path and select its last row.
+const actionTree = dialog => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const rows = () => descendants(dialog()).filter(element => element.className === 'rb-actions-tree-row');
+  const locate = labels => {
+    const all = rows(); let from = 0, row;
+    for (const [depth, label] of labels.entries()) {
+      row = undefined;
+      for (let index = from; index < all.length; index++) {
+        const level = Number(all[index].attributes.get('aria-level'));
+        if (level <= depth) break;
+        if (level === depth + 1 && all[index].textContent === label) { row = all[index]; from = index + 1; break; }
+      }
+      if (!row) return undefined;
+    }
+    return row;
+  };
+  const open = (...labels) => {
+    for (let count = 1; count < labels.length; count++) {
+      const row = locate(labels.slice(0, count));
+      if (row?.attributes.get('aria-expanded') === 'false') row.listeners.get('dblclick')();
+    }
+    return locate(labels);
+  };
+  const pick = (...labels) => { const row = open(...labels); assert.ok(row, labels.join(' > ')); row.click(); return row; };
+  const selected = () => rows().find(row => row.attributes.get('aria-selected') === 'true')?.textContent;
+  const level = depth => rows().filter(row => row.attributes.get('aria-level') === String(depth)).map(row => row.textContent);
+  const choose = label => {
+    const panel = descendants(dialog()).filter(element => element.className === 'rb-settings-toolbar-popup').at(-1);
+    return panel && descendants(panel).find(element => element.tag === 'button' && element.textContent === label);
+  };
+  return { rows, locate, open, pick, selected, level, choose };
+};
+
 test('IntelliJ Find in Files previews bounded workspace matches and carries masks into Find', async () => {
   const searches = [], opened = [];
   const resource = { scheme: 'file', path: '/project/src/Worker.java', toString: () => 'file:///project/src/Worker.java' };
@@ -2332,10 +2366,9 @@ test('Home File entries use their own Main Menu customization without changing t
     .map(item => item.command?.id);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click();
-  assert.ok(button('Home › File'), 'the observed Home list is editable in the View menu settings');
-  button('Home › File').click();
-  button('Plugins…').click(); button('Remove').click();
+  assert.ok(actionTree(dialog).open('Main Menu', 'File', 'Plugins…'),
+    'a window without a project lists its Home File menu as File under Main Menu');
+  actionTree(dialog).pick('Main Menu', 'File', 'Plugins…'); button('Remove').click();
   assert.ok(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), 'Cancel/Apply owns the draft');
   button('Apply').click(); await flush();
   assert.equal(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), false);
@@ -2349,8 +2382,7 @@ test('Home File entries use their own Main Menu customization without changing t
   assert.equal(visibleIds().includes('rocketbrain.desktop.pluginsDialog'), false,
     'the Home-specific customization persists in a new window');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('Home › File').click();
-  button('Exit').click(); button('Move Up').click(); button('Apply').click(); await flush();
+  actionTree(dialog).pick('Main Menu', 'File', 'Exit'); button('Move Up').click(); button('Apply').click(); await flush();
   const labels = workbench.menuRegistry.getMenuItems('file')
     .filter(item => !item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))
     .map(item => item.submenu ? item.title : item.command?.title);
@@ -3282,12 +3314,12 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   assert.ok(find(element => element.attributes.get('aria-label') === 'Search actions and shortcuts'));
   assert.equal(button('Apply').disabled, true);
   button('Menus and Toolbars').click();
-  assert.ok(button('Java Main Toolbar'));
+  const tree = actionTree(dialog);
+  assert.deepEqual(tree.level(1).slice(0, 3), ['Main Menu', 'Main Toolbar', 'Editor Popup Menu']);
+  assert.equal(tree.selected(), 'Main Menu', 'the page opens with Main Menu selected as in the original');
   assert.ok(button('Add…'));
-  assert.ok(button('Main Menu'));
-  button('Main Menu').click();
-  assert.ok(button('View'));
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Registered Main Menu actions')));
+  assert.ok(tree.open('Main Menu', 'View'));
+  assert.ok(tree.open('Main Toolbar', 'Right', 'Run Java'));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Other advanced options are not available')));
   assert.ok(find(element => element.attributes.get('aria-label') ===
@@ -3377,14 +3409,14 @@ test('Menus and Toolbars edits change the real header only after Apply and survi
   const labels = () => javaToolbar().children.map(element => element.attributes.get('aria-label') || element.textContent);
   const original = labels();
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Run Java').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Toolbar', 'Right', 'Run Java'); button('Remove').click();
   assert.deepEqual(labels(), original, 'a draft must not modify the header');
   button('Cancel').click();
   assert.deepEqual(labels(), original);
   assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Run Java').click(); button('Add…').click();
+  actionTree(dialog).pick('Main Toolbar', 'Right', 'Run Java'); button('Add…').click();
   assert.ok(field('Add Action'));
   button('Build').click();
   button('Move Up').click();
@@ -3408,7 +3440,7 @@ test('Menus and Toolbars edits change the real header only after Apply and survi
   assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
   assert.match(javaToolbar().children[0].children[0].className, /codicon-beaker/);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Restore Actions…').click(); button('Restore Selected Toolbar').click();
+  actionTree(dialog).pick('Main Toolbar'); button('Restore Actions…').click(); button('Restore Selected Toolbar').click();
   assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
   button('Apply').click(); await flush();
   assert.deepEqual(labels(), original);
@@ -3424,7 +3456,9 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   const toolbar = (index) => workbench.header.children.filter(element => element.className === 'rb-workbench-actions')[index];
   const labels = index => toolbar(index).children.map(element => element.attributes.get('aria-label') || element.textContent);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Add…').click();
+  let tree = actionTree(dialog);
+  assert.equal(button('Add…').disabled, true, 'Main Menu itself takes no action');
+  tree.pick('Main Toolbar', 'Right'); button('Add…').click();
   assert.ok(button('Extract Method'), 'Java editor actions appear beyond the original six');
   assert.equal(button('Open Command Palette'), undefined, 'Code OSS-only commands stay out of the catalog');
   const search = field('Search toolbar actions');
@@ -3436,21 +3470,26 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   button('Rebuild Project').click(); button('Edit Icon…').click();
   field('Action icon').value = 'history'; button('Use Icon').click();
   assert.equal(labels(0).includes('Rebuild Project'), false, 'draft does not change the header');
-  button('Database Main Toolbar').click(); button('Add…').click();
-  assert.ok(button('Query History'));
-  button('Query History').click();
-  button('Common Main Toolbar').click(); button('Add…').click();
-  button('Show Bookmarks').click();
-  button('Apply').click(); await flush();
-  assert.ok(labels(0).includes('Rebuild Project'));
+  tree.pick('Main Toolbar', 'Right', 'Search Everywhere'); button('Add…').click();
+  tree.choose('Show Bookmarks').click();
+  button('OK').click(); await flush();
   assert.deepEqual(labels(0).slice(0, 4), ['Run Java', 'Debug Java', 'Rebuild Project', 'Stop']);
   assert.match(toolbar(0).children[2].children[0].className, /codicon-history/);
-  assert.ok(labels(1).includes('Query History'));
   const common = workbench.header.children.find(element => element.className === 'rb-workbench-utilities');
   assert.ok(common.children.some(element => element.attributes.get('aria-label') === 'Show Bookmarks'));
   toolbar(0).children.find(element => element.attributes.get('aria-label') === 'Rebuild Project').click();
   await flush();
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.workbench.rebuildProject'));
+  workbench.button('Database Mode').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  tree = actionTree(dialog);
+  assert.ok(tree.open('Main Toolbar', 'Right', 'Run SQL'), 'DataGrip mode lists its own toolbar actions');
+  assert.equal(tree.locate(['Main Toolbar', 'Right', 'Run Java']), undefined);
+  tree.pick('Main Toolbar', 'Right', 'Run SQL'); button('Add…').click();
+  assert.ok(tree.choose('Query History'));
+  tree.choose('Query History').click();
+  button('Apply').click(); await flush();
+  assert.ok(labels(1).includes('Query History'));
   const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainToolbar.v1'));
   assert.ok(saved.java.includes('Rebuild Project'));
   assert.equal(saved.icons['java:Rebuild Project'], 'history');
@@ -3462,7 +3501,7 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   assert.ok(labels(1).includes('Query History'));
   assert.equal(labels(0).includes('Open Command Palette'), false);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Database Main Toolbar').click(); button('Restore Actions…').click();
+  actionTree(dialog).pick('Main Toolbar', 'Right', 'Query History'); button('Restore Actions…').click();
   button('Restore Selected Toolbar').click(); button('Apply').click(); await flush();
   assert.equal(labels(1).includes('Query History'), false);
   assert.ok(labels(0).includes('Rebuild Project'), 'restoring Database preserves the Java layout');
@@ -3481,20 +3520,18 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
   assert.ok(ids('appearance').includes(toolbarAction));
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('View › Appearance').click();
-  button('Toolbar').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar'); button('Remove').click();
   assert.ok(ids('appearance').includes(toolbarAction), 'a draft must not change View > Appearance');
   button('Cancel').click();
   assert.equal(profileStorage.has('rocketbrain.workbench.mainMenu.v1'), false);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('View › Appearance').click();
-  button('Toolbar').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar'); button('Remove').click();
   button('Apply').click(); await flush();
   assert.ok(dialog(), 'Apply leaves Settings open');
   assert.equal(ids('appearance').includes(toolbarAction), false);
-  button('View').click(); button('Add…').click();
-  button('Toolbar').click(); button('Move Up').click();
+  actionTree(dialog).pick('Main Menu', 'View'); button('Add…').click();
+  actionTree(dialog).choose('Toolbar').click(); button('Move Up').click();
   assert.equal(ids('view').includes(toolbarAction), false, 'the second draft waits for Apply');
   button('OK').click(); await flush();
   assert.equal(dialog(), undefined);
@@ -3514,19 +3551,20 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
   assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), true,
     'the action added under View must trigger the real toolbar toggle');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('Restore Actions…').click(); button('Restore All Menus').click();
+  button('Restore Actions…').click(); button('Restore All Menus').click();
   assert.ok(ids('view').includes(toolbarAction), 'Restore is a draft until Apply');
   button('Apply').click(); await flush();
   assert.equal(ids('view').includes(toolbarAction), false);
   assert.ok(ids('appearance').includes(toolbarAction));
-  button('View › Appearance').click(); button('Toolbar').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar'); button('Remove').click();
   button('Apply').click(); await flush();
   assert.equal(ids('appearance').includes(toolbarAction), false);
   button('Restore Actions…').click(); button('Restore Selected Menu').click();
   assert.equal(ids('appearance').includes(toolbarAction), false, 'selected restore is staged');
   button('Apply').click(); await flush();
   assert.ok(ids('appearance').includes(toolbarAction));
-  button('Toolbar').click(); button('Add…').click(); button('Separator').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar'); button('Add…').click();
+  actionTree(dialog).choose('Separator').click();
   button('Apply').click(); await flush();
   const appearance = workbench.menuRegistry.getMenuItems('appearance');
   const toolbarIndex = appearance.findIndex(item => item.command?.id === toolbarAction);
@@ -3540,7 +3578,7 @@ test('Main Menu Add Action browses registered categories and searches across the
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const button = (root, label) => descendants(root).find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button(dialog(), 'Main Menu').click(); button(dialog(), 'File').click(); button(dialog(), 'Add…').click();
+  actionTree(dialog).pick('Main Menu', 'File'); button(dialog(), 'Add…').click();
   const popup = descendants(dialog()).find(element => element.classList.contains('rb-settings-menu-add-popup'));
   const categories = descendants(popup).find(element => element.className === 'rb-settings-menu-add-tree');
   const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
@@ -3570,12 +3608,12 @@ test('Main Menu Add preserves the selected registered action title across restar
   const title = () => workbench.menuRegistry.getMenuItems('view')
     .find(item => item.command?.id === 'rocketbrain.desktop.newProjectDialog')?.command?.title;
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button(dialog(), 'Main Menu').click(); button(dialog(), 'View').click(); button(dialog(), 'Add…').click();
+  actionTree(dialog).pick('Main Menu', 'View'); button(dialog(), 'Add…').click();
   const popup = descendants(dialog()).find(element => element.classList.contains('rb-settings-menu-add-popup'));
   const categories = descendants(popup).find(element => element.className === 'rb-settings-menu-add-tree');
   const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
   button(categories, 'File › New').click(); button(actions, 'Project…').click();
-  assert.equal(button(dialog(), 'Project…')?.attributes.get('role'), 'option');
+  assert.equal(actionTree(dialog).selected(), 'Project…', 'the added action is selected in the tree');
   assert.equal(descendants(actions).some(element => element.tag === 'button' && element.textContent === 'Module…'), false,
     'rows without a Rocketbrain action are not offered');
   button(dialog(), 'Apply').click(); await flush();
@@ -3598,7 +3636,7 @@ test('Main Menu Edit Icon stages, applies, persists and restores a real menu act
   const icon = () => workbench.menuRegistry.getMenuItems('appearance')
     .find(item => item.command?.id === 'rocketbrain.desktop.toggleToolbar')?.command?.icon?.id;
   const choose = value => {
-    button('Main Menu').click(); button('View › Appearance').click(); button('Toolbar').click();
+    actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar');
     button('Edit Icon…').click();
     const select = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Menu action icon');
     select.value = value; button('Use Icon').click();
@@ -3617,7 +3655,7 @@ test('Main Menu Edit Icon stages, applies, persists and restores a real menu act
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   assert.equal(icon(), 'history', 'icon survives a new window');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('View › Appearance').click(); button('Toolbar').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar');
   button('Edit Icon…').click(); button('Use Default Icon').click();
   assert.equal(icon(), 'history');
   button('Apply').click(); await flush();
@@ -3642,8 +3680,7 @@ test('failed Main Menu persistence retains the draft and leaves View unchanged',
   const appearanceIds = () => workbench.menuRegistry.getMenuItems('appearance')
     .filter(item => item.command).map(item => item.command.id);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('View › Appearance').click();
-  button('Toolbar').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'View', 'Appearance', 'Toolbar'); button('Remove').click();
   button('Apply').click(); await flush();
   assert.ok(appearanceIds().includes('rocketbrain.desktop.toggleToolbar'));
   assert.equal(button('Apply').disabled, false);
@@ -3660,18 +3697,17 @@ test('Main Menu offers registered top-level and nested menus with staged cross-m
   const toolbarAction = 'rocketbrain.desktop.toggleToolbar';
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click();
-  for (const label of ['File', 'Edit', 'View', 'Navigate', 'Code', 'Refactor', 'Build', 'Run', 'Tools',
-    'VCS', 'Window', 'Help', 'File › New', 'Edit › Find', 'View › Tool Windows',
-    'Refactor › Extract/Introduce', 'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
-  assert.equal(button('Selection'), undefined);
-  assert.equal(button('Terminal'), undefined);
-  assert.equal(button('Git'), undefined, 'Git replaces VCS only when a repository is open');
+  const tree = actionTree(dialog);
+  tree.open('Main Menu', 'File');
+  assert.deepEqual(tree.level(2), ['File', 'Edit', 'View', 'Navigate', 'Code', 'Refactor', 'Build', 'Run', 'Tools',
+    'VCS', 'Window', 'Help'], 'Main Menu lists the menu bar as in IntelliJ IDEA');
+  for (const path of [['File', 'New'], ['Edit', 'Find'], ['View', 'Tool Windows'], ['Refactor', 'Extract/Introduce'],
+    ['Window', 'Active Tool Window']]) assert.ok(tree.open('Main Menu', ...path), `${path.join(' > ')} is in the menu tree`);
   workbench.updateContext('gitOpenRepositoryCount', '1');
-  button('Main Toolbar').click(); button('Main Menu').click();
-  assert.ok(button('Git'), 'the active Git root appears after repository context changes');
-  assert.equal(button('VCS'), undefined);
-  button('File').click(); button('Add…').click(); button('Toolbar').click();
+  tree.pick('Main Toolbar');
+  assert.ok(tree.level(2).includes('Git'), 'the active Git root appears after repository context changes');
+  assert.equal(tree.level(2).includes('VCS'), false);
+  tree.pick('Main Menu', 'File'); button('Add…').click(); tree.choose('Toolbar').click();
   assert.equal(ids('file').includes(toolbarAction), false, 'Add waits for Apply');
   button('Apply').click(); await flush();
   assert.ok(ids('file').includes(toolbarAction));
@@ -3683,10 +3719,9 @@ test('Main Menu offers registered top-level and nested menus with staged cross-m
   await workbench.commands.executeCommand(fileToolbar.command.id);
   assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), true, 'added action runs');
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('File › New').click();
   const newMenu = workbench.menuRegistry.getMenuItems('file').find(item => item.title === 'New').submenu;
   assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'));
-  button('Project…').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'File', 'New', 'Project…'); button('Remove').click();
   assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'), 'nested Remove waits for Apply');
   button('Apply').click(); await flush();
   assert.equal(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'), false);
@@ -3705,14 +3740,14 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
     (!item.when || item.when.evaluate({ getValue: key => workbench.contextValue(key) }))).map(item => item.command.id);
   assert.ok(ids('file').includes('rocketbrain.desktop.projectStructureDialog'));
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('File').click(); button('Project Structure…').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Menu', 'File', 'Project Structure…'); button('Remove').click();
   button('Apply').click(); await flush();
   assert.equal(ids('file').includes('rocketbrain.desktop.projectStructureDialog'), false);
   button('Cancel').click();
 
   workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Main Menu').click(); button('Edit').click(); button('Add…').click(); button('Toolbar').click();
+  actionTree(dialog).pick('Main Menu', 'Edit'); button('Add…').click(); actionTree(dialog).choose('Toolbar').click();
   button('Apply').click(); await flush();
   assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
   button('Cancel').click();
@@ -3993,7 +4028,7 @@ test('failed Main Toolbar persistence keeps the Settings draft and the current h
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   const toolbar = () => workbench.header.children.filter(element => element.className === 'rb-workbench-actions')[1];
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
-  button('Run SQL').click(); button('Remove').click();
+  actionTree(dialog).pick('Main Toolbar', 'Right', 'Run SQL'); button('Remove').click();
   fail = true; button('OK').click(); await flush();
   assert.ok(dialog(), 'failed OK keeps the dialog open');
   assert.equal(button('Apply').disabled, false);
@@ -4018,7 +4053,99 @@ test('right-clicking the header opens Customize Toolbar at its actual location',
   const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   assert.ok(dialog);
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  assert.ok(descendants(dialog).some(element => element.className === 'rb-settings-toolbar-list'));
+  const rows = descendants(dialog).filter(element => element.className === 'rb-actions-tree-row');
+  assert.equal(rows.find(row => row.attributes.get('aria-selected') === 'true')?.textContent, 'Main Toolbar');
+  assert.ok(rows.some(row => row.textContent === 'Run Java'), 'the editable part of Main Toolbar is open');
+});
+
+test('Menus and Toolbars is one action tree with the groups, toolbar and keys of each original', async () => {
+  // orig-idea/settings-menus-toolbars-groups-0233.txt, orig-dg/settings-menus-toolbars-groups-0233.txt
+  const groups = {
+    intellij: ['Main Menu', 'Main Toolbar', 'Editor Popup Menu', 'Editor Gutter Popup Menu', 'Editor Tab Popup Menu',
+      'Project View Popup Menu', 'Scope View Popup Menu', 'Navigation Bar Popup Menu', 'Navigation Bar Toolbar',
+      'Debug Header More Popup', 'Debug Header Toolbar', 'Debug Watches Toolbar', 'File History Toolbar',
+      'Floating Code Toolbar', 'Floating Code Toolbar Web', 'Manage Columns Popup', 'Markdown Editor Floating Toolbar',
+      'Quick Actions Popup Toolbar', 'Run Tool Window Header More Popup', 'Run Tool Window Header Toolbar',
+      'VCS Local Changes Toolbar'],
+    datagrip: ['Main Menu', 'Main Toolbar', 'Editor Popup Menu', 'Editor Gutter Popup Menu', 'Editor Tab Popup Menu',
+      'Project View Popup Menu', 'Scope View Popup Menu', 'Navigation Bar Popup Menu', 'Navigation Bar Toolbar',
+      'Debug Header More Popup', 'Debug Header Toolbar', 'Debug Watches Toolbar', 'Explain Plan', 'File History Toolbar',
+      'Floating Code Toolbar', 'Manage Columns Popup', 'Markdown Editor Floating Toolbar', 'Quick Actions Popup Toolbar',
+      'Run Tool Window Header More Popup', 'Run Tool Window Header Toolbar', 'SQL Floating Toolbar'],
+  };
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1);
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+    const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+    const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+    const tree = actionTree(dialog);
+    assert.deepEqual(tree.level(1), groups[mode]);
+    assert.equal(tree.selected(), 'Main Menu');
+    const tools = descendants(dialog()).find(element => element.className === 'rb-actions-toolbar-buttons').children
+      .filter(element => element.tag === 'button').map(element => element.textContent);
+    assert.deepEqual(tools, ['Add…', 'Edit Icon…', 'Move Up', 'Move Down', 'Remove', 'Restore Actions…']);
+    assert.equal(['Edit Icon…', 'Move Up', 'Move Down', 'Remove'].some(label => !button(label).disabled), false,
+      'a group row offers no item actions');
+    const editorPopup = tree.rows().find(row => row.textContent === 'Editor Popup Menu');
+    assert.equal(editorPopup.attributes.get('aria-disabled'), 'true', 'a group without Rocketbrain actions is disabled');
+    assert.equal(editorPopup.attributes.has('aria-expanded'), false);
+
+    tree.open('Main Toolbar', 'Left');
+    assert.deepEqual(tree.level(2), ['Left', 'Center', 'Right']);
+    tree.open('Main Toolbar', 'Center', 'x');
+    assert.deepEqual(tree.level(3), mode === 'datagrip'
+      ? ['Single Tool Window Bar', 'File Name Widget (when editor tabs are hidden or “Always show full path” is enabled)']
+      : ['File Name Widget (when editor tabs are hidden or “Always show full path” is enabled)']);
+    assert.ok(tree.rows().filter(row => row.attributes.get('aria-level') === '3')
+      .every(row => row.attributes.get('aria-disabled') === 'true'), 'recorded Center widgets are disabled');
+    tree.pick('Main Toolbar', 'Right', mode === 'datagrip' ? 'Run SQL' : 'Run Java');
+    assert.equal(button('Remove').disabled, false);
+    assert.equal(button('Move Up').disabled, true, 'the first action cannot move up');
+
+    // Keys move through the visible rows and open or close a group, as in the original tree.
+    tree.pick('Main Menu');
+    const key = name => tree.rows().find(row => row.attributes.get('aria-selected') === 'true')
+      .listeners.get('keydown')({ key: name, preventDefault() {} });
+    key('ArrowDown'); assert.equal(tree.selected(), 'Main Toolbar');
+    key('ArrowLeft'); assert.equal(tree.locate(['Main Toolbar']).attributes.get('aria-expanded'), 'false');
+    key('ArrowRight'); assert.equal(tree.locate(['Main Toolbar']).attributes.get('aria-expanded'), 'true');
+    key('ArrowRight'); assert.equal(tree.selected(), 'Left');
+    key('ArrowLeft'); assert.equal(tree.selected(), 'Main Toolbar');
+    key('Home'); assert.equal(tree.selected(), 'Main Menu');
+    assert.equal(workbench.root.ownerDocument.activeElement, tree.rows().find(row => row.attributes.get('aria-selected') === 'true'),
+      'the selected row keeps the keyboard');
+
+    const filter = field('Filter actions');
+    filter.value = 'project widget'; filter.listeners.get('input')();
+    assert.deepEqual(tree.rows().map(row => row.textContent), ['Main Toolbar', 'Left', 'Project Widget'],
+      'the filter keeps matching rows with the groups above them');
+    filter.value = ''; filter.listeners.get('input')();
+    assert.deepEqual(tree.level(1), groups[mode]);
+    button('Cancel').click();
+  }
+});
+
+test('Settings rows whose recorded name ends with a colon do not get a second one', async () => {
+  const keys = ['rocketbrain.database.executeCaretInside', 'rocketbrain.database.executeCaretOutside',
+    'rocketbrain.database.executeSelection', 'rocketbrain.database.openResultsInNewTab'];
+  const configurationService = { keys: () => ({ default: keys }), inspect: () => ({}), async updateValue() {} };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
+  // Caption rows (Shortcut:) already show the recorded name as it is.
+  const rows = descendants(dialog()).filter(element => element.dataset?.kind &&
+    !['checkbox', 'caption'].includes(element.dataset.kind));
+  const named = rows.map(row => [row, row.children.find(child => child.className.split(/\s+/).includes('rb-settings-field-name'))])
+    .filter(([, name]) => name);
+  assert.ok(named.some(([, name]) => name.textContent === 'When caret inside statement execute:'));
+  for (const [row, name] of named) {
+    assert.equal(row.classList.contains('rb-settings-punctuated'), name.textContent.endsWith(':'), name.textContent);
+  }
+  const css = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.rb-settings-field\.rb-settings-punctuated\[data-kind\]:not\(\[data-kind="checkbox"\]\) > \.rb-settings-field-name::after \{\n\tcontent: '';/);
 });
 
 test('header Add Action submenu installs an available action and restores it in each mode', async () => {
@@ -4573,19 +4700,25 @@ test('DataGrip quick actions Settings stages visibility and toolbar customizatio
   button('Apply').click(); await flush();
   assert.deepEqual(writes, [[keys[1], false, 2]]);
   button('OK').click(); await flush();
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-actions-popup-toolbar' });
-  assert.ok(descendants(dialog()).some(element => element.attributes.get('aria-label') ===
-    'Appearance & Behavior > Menus and Toolbars > Quick Actions Popup Toolbar'));
-  field('Open File URI').checked = false;
-  field('Open File URI').listeners.get('change')();
+  const quick = { page: 'menus-toolbars', actionGroup: 'Quick Actions Popup Toolbar' };
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', quick);
+  let tree = actionTree(dialog);
+  assert.equal(tree.selected(), 'Quick Actions Popup Toolbar');
+  assert.deepEqual(tree.level(2), ['Load Full Cell', 'Related Rows', 'Open URL', 'Open File URI']);
+  tree.pick('Quick Actions Popup Toolbar', 'Open File URI'); button('Remove').click();
+  assert.equal(tree.locate(['Quick Actions Popup Toolbar', 'Open File URI']), undefined);
   button('Cancel').click();
   assert.deepEqual(writes, [[keys[1], false, 2]]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-actions-popup-toolbar' });
-  assert.equal(field('Open File URI').checked, true);
-  field('Open File URI').checked = false;
-  field('Open File URI').listeners.get('change')();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', quick);
+  tree = actionTree(dialog);
+  assert.ok(tree.locate(['Quick Actions Popup Toolbar', 'Open File URI']), 'Cancel leaves the action in place');
+  tree.pick('Quick Actions Popup Toolbar', 'Open File URI'); button('Remove').click();
   button('Apply').click(); await flush();
   assert.deepEqual(writes, [[keys[1], false, 2], [keys[4], false, 2]]);
+  tree.pick('Quick Actions Popup Toolbar'); button('Add…').click(); tree.choose('Open File URI').click();
+  assert.ok(tree.locate(['Quick Actions Popup Toolbar', 'Open File URI']));
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes.at(-1), [keys[4], true, 2]);
 });
 
 test('DataGrip Output and Results stages output timestamps at the nested Settings route', async () => {

@@ -436,16 +436,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:appearance.editorAntialiasing', label: 'Editor', kind: 'select', fixed: 'Subpixel', section: 'Antialiasing',
 			column: 'right' },
 	] },
-	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
-			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
-	{ id: 'quick-actions-popup-toolbar', path: ['Appearance & Behavior', 'Menus and Toolbars', 'Quick Actions Popup Toolbar'], mode: 'database', fields: [
+	// The action tree renders these as the Quick Actions Popup Toolbar rows.
+	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.quickActionRelatedRows', label: 'Related Rows', kind: 'checkbox',
 			description: 'Show the Related Rows action for a supported selected row.' },
 		{ key: 'rocketbrain.database.dataEditor.quickActionOpenUrl', label: 'Open URL', kind: 'checkbox',
 			description: 'Show Open URL for an HTTP or HTTPS value in the selected cell.' },
 		{ key: 'rocketbrain.database.dataEditor.quickActionOpenFile', label: 'Open File URI', kind: 'checkbox',
 			description: 'Show Open File URI for a local file URI in the selected cell.' },
-	], note: 'These actions appear beside a selected grid cell when Show quick actions popup toolbar is enabled.' },
+	] },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
 		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
 	// Notifications as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-dg/settings-notifications-0228.png,

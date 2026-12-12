@@ -31,6 +31,7 @@ import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
+import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -2446,7 +2447,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
 			this.openGitConflicts(accessor.get(ISCMService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects' }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
@@ -7590,7 +7591,7 @@ class RocketbrainWorkbench {
 			}
 		});
 		customize.addEventListener('click', () => {
-			close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+			close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars', actionGroup: 'Main Toolbar' });
 		});
 		menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
 		menu.append(addAction, choices, customize); this.root.append(menu);
@@ -15575,7 +15576,7 @@ class RocketbrainWorkbench {
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects' } = {}): Promise<void> {
+		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -15618,6 +15619,7 @@ class RocketbrainWorkbench {
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' || page.id === 'file-colors' ||
+			page.id === 'menus-toolbars' ||
 			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
@@ -15667,8 +15669,6 @@ class RocketbrainWorkbench {
 		let githubAccountsRenderGeneration = 0;
 		let githubAccountSelection: string | undefined;
 		let closeGithubAccountDialog: (() => void) | undefined;
-		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
-		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
 		let quickListDraft: RocketbrainQuickList[] | undefined;
 		let todoDraft: TodoSettingsDraft | undefined;
@@ -15687,9 +15687,6 @@ class RocketbrainWorkbench {
 		let quickListSelectedId: string | undefined;
 		let quickListSelectedItem = -1;
 		let closeQuickListActionPicker: (() => void) | undefined;
-		let mainMenuSection: MainMenuSection = 'view';
-		let mainMenuIndex = -1;
-		let customizationKind: 'toolbar' | 'menu' = 'toolbar';
 		let keymapSearch = '';
 		let expandedKeymapRow: string | undefined;
 		const collapsedKeymapCategories = new Set<string>();
@@ -15721,6 +15718,39 @@ class RocketbrainWorkbench {
 		const subscriptions = new DisposableStore();
 		const fileTypesController = createFileTypesSettingsController(this, content, this.commands,
 			() => updateFooter(), () => renderPage());
+		// Quick Actions Popup Toolbar rows are the data editor's quick action settings.
+		const quickActionFields = (settingsPages.find(page => page.id === 'menus-toolbars')?.fields ?? []).filter(fieldAvailable);
+		const quickActionValue = (key: string) => {
+			const inspected = configuration.inspect<boolean>(key); const draft = drafts.get(`${ConfigurationTarget.USER}:${key}`);
+			return Boolean(draft ? draft.value : inspected?.userValue ?? inspected?.defaultValue);
+		};
+		const stageQuickAction = (key: string, value: boolean) => {
+			const field = quickActionFields.find(item => item.key === key); if (!field) return;
+			const inspected = configuration.inspect<boolean>(key); const draftKey = `${ConfigurationTarget.USER}:${key}`;
+			if (value === Boolean(inspected?.userValue ?? inspected?.defaultValue)) drafts.delete(draftKey);
+			else drafts.set(draftKey, { field, value, target: ConfigurationTarget.USER });
+		};
+		const stagedQuickActions = () => { message = ''; renderPage(); updateFooter(); };
+		const menusToolbarsController = createMenusToolbarsController(this, {
+			initialGroup: options.actionGroup, mode: () => this.currentMode(), busy: () => busy, rerender: () => renderPage(),
+			home: () => this.context.getContextKeyValue(homeFileMenuKey) === true,
+			menus: { sections: mainMenuSections, rows: mainMenuRows, catalog: mainMenuCatalog, title: menuItemTitle, key: menuItemKey,
+				items: defaultDesktopMenuItems, titles: () => cachedMainMenuTitles, menuId: mainMenuId,
+				separator: menuSeparatorPrefix, unavailable: mainMenuSpecUnavailablePrefix },
+			menuState: () => mainMenuDraft ?? this.mainMenuState,
+			stageMenu: (next: MainMenuState) => {
+				mainMenuDraft = this.normalizeMainMenuState(next); message = ''; renderPage(); updateFooter();
+			},
+			toolbarState: () => toolbarDraft ?? this.toolbarState,
+			stageToolbar: (next: ToolbarState) => {
+				toolbarDraft = this.normalizeToolbarState(next); message = ''; renderPage(); updateFooter();
+			},
+			toolbarActions: (section: ToolbarSection) => this.toolbarActions(section), toolbarDefaults: toolbarDefaultLabels,
+			defaultToolbarState, toolbarSeparator, iconChoices: toolbarIconChoices,
+			quick: { fields: () => quickActionFields, value: quickActionValue,
+				stage: (key: string, value: boolean) => { stageQuickAction(key, value); stagedQuickActions(); },
+				restore: () => { for (const field of quickActionFields) stageQuickAction(field.key, true); stagedQuickActions(); } },
+		});
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListDraft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
@@ -16882,322 +16912,6 @@ class RocketbrainWorkbench {
 			filter.addEventListener('input', () => { keymapSearch = filter.value; collapsedKeymapCategories.clear(); renderRows(); });
 			renderRows();
 		};
-		const renderMainMenuPage = () => {
-			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Registered Main Menu actions can be added, moved, removed, or given an icon.';
-			content.append(note);
-			const tree = this.element('div', 'rb-settings-menu-tree'); tree.setAttribute('role', 'tree');
-			for (const section of mainMenuSections()) {
-				const button = this.element('button', 'rb-clone-button'); button.type = 'button';
-				button.textContent = section.label;
-				button.setAttribute('role', 'treeitem'); button.setAttribute('aria-selected', String(mainMenuSection === section.key));
-				button.addEventListener('click', () => { mainMenuSection = section.key; mainMenuIndex = -1; renderPage(); });
-				tree.append(button);
-			}
-			content.append(tree);
-			const state = mainMenuDraft ?? this.mainMenuState;
-			const rows = mainMenuRows(mainMenuSection, state);
-			const catalog = mainMenuCatalog();
-			const list = this.element('div', 'rb-settings-toolbar-list'); list.setAttribute('role', 'listbox');
-			list.setAttribute('aria-label', `${mainMenuSection} menu actions`);
-			for (const [index, key] of rows.entries()) {
-				const row = this.element('button', 'rb-settings-toolbar-row'); row.type = 'button';
-				const savedTitle = state[mainMenuSection]?.titles?.[key];
-				row.textContent = key.startsWith(menuSeparatorPrefix) ? '──────── Separator'
-					: savedTitle && cachedMainMenuTitles?.get(key)?.has(savedTitle) ? savedTitle : menuItemTitle(catalog.get(key)!);
-				const icon = state[mainMenuSection]?.icons?.[key];
-				if (icon && (key.startsWith('command:') || key.startsWith('home:command:'))) {
-					const preview = this.element('span', `codicon codicon-${icon}`); preview.setAttribute('aria-hidden', 'true');
-					row.prepend(preview);
-				}
-				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(mainMenuIndex === index));
-				row.addEventListener('click', () => { mainMenuIndex = index; renderPage(); }); list.append(row);
-			}
-			content.append(list);
-			const clone = (): MainMenuState => {
-				const next: MainMenuState = {};
-				for (const [key, value] of Object.entries(state)) if (value) next[key] = {
-					order: [...value.order], hidden: [...value.hidden], icons: { ...value.icons }, titles: { ...value.titles },
-				};
-				const previous = next[mainMenuSection];
-				next[mainMenuSection] = { order: [...rows,
-					...(previous?.order ?? []).filter(key => !rows.includes(key))],
-					hidden: previous?.hidden ?? [], icons: previous?.icons ?? {}, titles: previous?.titles ?? {} };
-				return next;
-			};
-			const stage = (next: MainMenuState) => {
-				mainMenuDraft = this.normalizeMainMenuState(next); message = ''; renderPage(); updateFooter();
-			};
-			const controls = this.element('div', 'rb-settings-toolbar-controls');
-			const control = (label: string, enabled: boolean, onClick: () => void) => {
-				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
-				button.disabled = !enabled || busy; button.addEventListener('click', onClick); controls.append(button);
-			};
-			const popup = (title: string) => {
-				const panel = this.element('div', 'rb-settings-toolbar-popup'); panel.setAttribute('role', 'dialog');
-				panel.setAttribute('aria-label', title);
-				const caption = this.element('h4', ''); caption.textContent = title; panel.append(caption);
-				content.append(panel); return panel;
-			};
-			control('Add…', true, () => {
-				const panel = popup('Add Action');
-				panel.classList.add('rb-settings-menu-add-popup');
-				const search = this.element('input', 'rb-settings-input'); search.type = 'search';
-				search.setAttribute('aria-label', 'Search menu actions'); search.placeholder = 'Search actions'; panel.append(search);
-				const chooser = this.element('div', 'rb-settings-menu-add-grid'); panel.append(chooser);
-				const categories = this.element('div', 'rb-settings-menu-add-tree'); categories.setAttribute('role', 'tree');
-				categories.setAttribute('aria-label', 'Action categories'); chooser.append(categories);
-				const actionList = this.element('div', 'rb-settings-menu-add-actions'); actionList.setAttribute('role', 'listbox');
-				actionList.setAttribute('aria-label', 'Available menu actions'); chooser.append(actionList);
-				const sources = mainMenuSections().flatMap(section => defaultDesktopMenuItems(section.menu)
-					.filter((item): item is Extract<DesktopMenuItem, { command: { id: string } }> => 'command' in item &&
-						!item.command.id.startsWith(mainMenuSpecUnavailablePrefix))
-					.map(item => ({ key: menuItemKey(item), item, section }))
-					.filter(source => !rows.includes(source.key)));
-				let selectedCategory = '';
-				const renderChoices = () => {
-					const query = search.value.trim().toLocaleLowerCase();
-					const visible = sources.filter(source => !selectedCategory || query || source.section.key === selectedCategory)
-						.filter(source => !query || `${menuItemTitle(source.item)} ${source.section.label} ${source.item.command.id}`
-							.toLocaleLowerCase().includes(query));
-					const categoryRows: HTMLElement[] = [];
-					for (const category of [{ key: '', label: 'All Actions' }, ...mainMenuSections()
-						.filter(section => sources.some(source => source.section.key === section.key))]) {
-						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
-						button.textContent = category.label; button.setAttribute('role', 'treeitem');
-						button.setAttribute('aria-selected', String(selectedCategory === category.key));
-						button.addEventListener('click', () => { selectedCategory = category.key; search.value = ''; renderChoices(); });
-						categoryRows.push(button);
-					}
-					categories.replaceChildren(...categoryRows);
-					const seen = new Set<string>();
-					const choiceRows: HTMLElement[] = [];
-					for (const source of visible.sort((a, b) => menuItemTitle(a.item).localeCompare(menuItemTitle(b.item)) ||
-						a.section.label.localeCompare(b.section.label))) {
-						if (seen.has(source.key)) continue;
-						seen.add(source.key);
-						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
-						button.textContent = menuItemTitle(source.item); button.setAttribute('role', 'option');
-						button.setAttribute('title', source.section.label);
-						button.addEventListener('click', () => {
-							const next = clone(); const override = next[mainMenuSection]!;
-							const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
-							override.order.splice(at, 0, source.key);
-							override.hidden = override.hidden.filter(hidden => hidden !== source.key);
-							override.titles[source.key] = menuItemTitle(source.item);
-							mainMenuIndex = at; stage(next);
-						}); choiceRows.push(button);
-					}
-					if (!choiceRows.length) {
-						const empty = this.element('div', 'rb-settings-toolbar-catalog-empty');
-						empty.textContent = 'No matching actions'; choiceRows.push(empty);
-					}
-					actionList.replaceChildren(...choiceRows);
-				};
-				search.addEventListener('input', renderChoices); renderChoices();
-				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
-				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
-					const next = clone(); const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
-					let sequence = 1; while (rows.includes(`${menuSeparatorPrefix}${sequence}`)) sequence++;
-					next[mainMenuSection]!.order.splice(at, 0, `${menuSeparatorPrefix}${sequence}`);
-					mainMenuIndex = at; stage(next);
-				}); panel.append(separator);
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(dismiss);
-			});
-			control('Remove', mainMenuIndex >= 0 && mainMenuIndex < rows.length, () => {
-				const next = clone(); const override = next[mainMenuSection]!;
-				const [removed] = override.order.splice(mainMenuIndex, 1);
-				if (!removed.startsWith(menuSeparatorPrefix)) {
-					override.hidden.push(removed); delete override.icons[removed]; delete override.titles[removed];
-				}
-				mainMenuIndex = Math.min(mainMenuIndex, override.order.length - 1); stage(next);
-			});
-			control('Move Up', mainMenuIndex > 0, () => {
-				const next = clone(); const order = next[mainMenuSection]!.order;
-				[order[mainMenuIndex - 1], order[mainMenuIndex]] = [order[mainMenuIndex], order[mainMenuIndex - 1]];
-				mainMenuIndex--; stage(next);
-			});
-			control('Move Down', mainMenuIndex >= 0 && mainMenuIndex < rows.length - 1, () => {
-				const next = clone(); const order = next[mainMenuSection]!.order;
-				[order[mainMenuIndex + 1], order[mainMenuIndex]] = [order[mainMenuIndex], order[mainMenuIndex + 1]];
-				mainMenuIndex++; stage(next);
-			});
-			control('Edit Icon…', mainMenuIndex >= 0 && mainMenuIndex < rows.length &&
-				(rows[mainMenuIndex].startsWith('command:') || rows[mainMenuIndex].startsWith('home:command:')) &&
-				catalog.has(rows[mainMenuIndex]), () => {
-				const panel = popup('Choose Action Icon');
-				const key = rows[mainMenuIndex];
-				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Menu action icon');
-				for (const icon of toolbarIconChoices) {
-					const option = this.element('option', ''); option.value = icon; option.textContent = icon; select.append(option);
-				}
-				const original = catalog.get(key);
-				const sourceIcon = original && 'command' in original && original.command.icon &&
-					'id' in original.command.icon ? original.command.icon.id : undefined;
-				select.value = state[mainMenuSection]?.icons?.[key] ||
-					(sourceIcon && toolbarIconChoices.includes(sourceIcon) ? sourceIcon : 'tools'); panel.append(select);
-				const use = this.element('button', 'rb-clone-button'); use.type = 'button'; use.textContent = 'Use Icon';
-				use.addEventListener('click', () => { const next = clone(); next[mainMenuSection]!.icons[key] = select.value; stage(next); });
-				const reset = this.element('button', 'rb-clone-button'); reset.type = 'button'; reset.textContent = 'Use Default Icon';
-				reset.addEventListener('click', () => { const next = clone(); delete next[mainMenuSection]!.icons[key]; stage(next); });
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
-				panel.append(use, reset, dismiss);
-			});
-			control('Restore Actions…', true, () => {
-				const panel = popup('Restore Actions');
-				const selected = this.element('button', 'rb-settings-toolbar-choice'); selected.type = 'button';
-				selected.textContent = 'Restore Selected Menu'; selected.addEventListener('click', () => {
-					const next = clone(); delete next[mainMenuSection]; mainMenuIndex = -1; stage(next);
-				});
-				const all = this.element('button', 'rb-settings-toolbar-choice'); all.type = 'button';
-				all.textContent = 'Restore All Menus'; all.addEventListener('click', () => {
-					mainMenuIndex = -1; stage({});
-				});
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
-				panel.append(selected, all, dismiss);
-			});
-			content.append(controls);
-		};
-		const renderToolbarPage = () => {
-			const heading = this.element('h3', 'rb-settings-heading');
-			heading.textContent = 'Appearance & Behavior › Menus and Toolbars'; content.append(heading);
-			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Select Main Menu or Main Toolbar to edit its actions.'; content.append(note);
-			const categoryBar = this.element('div', 'rb-settings-toolbar-sections');
-			for (const [kind, label] of [['menu', 'Main Menu'], ['toolbar', 'Main Toolbar']] as const) {
-				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
-				button.setAttribute('aria-pressed', String(customizationKind === kind));
-				button.addEventListener('click', () => { customizationKind = kind; renderPage(); }); categoryBar.append(button);
-			}
-			content.append(categoryBar);
-			if (customizationKind === 'menu') { renderMainMenuPage(); return; }
-			const sectionBar = this.element('div', 'rb-settings-toolbar-sections');
-			for (const [id, label] of [['java', 'Java Main Toolbar'], ['database', 'Database Main Toolbar'],
-				['common', 'Common Main Toolbar']] as const) {
-				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
-				button.setAttribute('aria-pressed', String(toolbarSection === id));
-				button.addEventListener('click', () => { toolbarSection = id; toolbarIndex = -1; renderPage(); });
-				sectionBar.append(button);
-			}
-			content.append(sectionBar);
-			const state = toolbarDraft ?? this.toolbarState;
-			const items = state[toolbarSection];
-			const list = this.element('div', 'rb-settings-toolbar-list');
-			list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', `${toolbarSection} toolbar actions`);
-			for (const [index, label] of items.entries()) {
-				const row = this.element('button', 'rb-settings-toolbar-row'); row.type = 'button';
-				row.textContent = label === toolbarSeparator ? '──────── Separator' : label;
-				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(toolbarIndex === index));
-				row.addEventListener('click', () => { toolbarIndex = index; renderPage(); });
-				list.append(row);
-			}
-			content.append(list);
-			const stage = (next: ToolbarState) => {
-				toolbarDraft = this.normalizeToolbarState(next); message = ''; renderPage(); updateFooter();
-			};
-			const clone = (): ToolbarState => ({ java: [...state.java], database: [...state.database],
-				common: [...state.common], icons: { ...state.icons } });
-			const controls = this.element('div', 'rb-settings-toolbar-controls');
-			const control = (label: string, enabled: boolean, onClick: () => void) => {
-				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
-				button.disabled = !enabled || busy; button.addEventListener('click', onClick); controls.append(button);
-			};
-			const popup = (title: string) => {
-				const panel = this.element('div', 'rb-settings-toolbar-popup'); panel.setAttribute('role', 'dialog');
-				panel.setAttribute('aria-label', title);
-				const caption = this.element('h4', ''); caption.textContent = title; panel.append(caption);
-				content.append(panel); return panel;
-			};
-			control('Add…', true, () => {
-				const panel = popup('Add Action');
-				const search = this.element('input', 'rb-settings-input'); search.type = 'search';
-				search.setAttribute('aria-label', 'Search toolbar actions');
-				search.placeholder = 'Search actions'; panel.append(search);
-				const catalog = this.element('div', 'rb-settings-toolbar-catalog'); panel.append(catalog);
-				const choices = this.toolbarActions(toolbarSection).filter(action => !items.includes(action.label));
-				const renderCatalog = () => {
-					const query = search.value.trim().toLocaleLowerCase();
-					const rows: HTMLElement[] = [];
-					let category = '';
-					for (const action of choices.filter(action => !query ||
-						`${action.label} ${action.category ?? ''}`.toLocaleLowerCase().includes(query))
-						.sort((a, b) => (a.category ?? 'Main').localeCompare(b.category ?? 'Main') || a.label.localeCompare(b.label))) {
-						const group = action.category ?? (toolbarSection === 'common' ? 'Common' : 'Main');
-						if (category !== group) {
-							category = group; const heading = this.element('div', 'rb-settings-toolbar-catalog-heading');
-							heading.textContent = group; rows.push(heading);
-						}
-						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
-						button.textContent = action.label;
-						button.addEventListener('click', () => {
-							const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
-							next[toolbarSection].splice(at, 0, action.label); toolbarIndex = at; stage(next);
-						}); rows.push(button);
-					}
-					if (!rows.length) {
-						const empty = this.element('div', 'rb-settings-toolbar-catalog-empty');
-						empty.textContent = 'No matching actions'; rows.push(empty);
-					}
-					catalog.replaceChildren(...rows);
-				};
-				search.addEventListener('input', renderCatalog); renderCatalog();
-				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
-				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
-					const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
-					next[toolbarSection].splice(at, 0, toolbarSeparator); toolbarIndex = at; stage(next);
-				}); panel.append(separator);
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(dismiss);
-			});
-			control('Remove', toolbarIndex >= 0 && toolbarIndex < items.length, () => {
-				const next = clone(); const [removed] = next[toolbarSection].splice(toolbarIndex, 1);
-				if (removed !== toolbarSeparator) delete next.icons[`${toolbarSection}:${removed}`];
-				toolbarIndex = Math.min(toolbarIndex, next[toolbarSection].length - 1); stage(next);
-			});
-			control('Edit Icon…', toolbarIndex >= 0 && toolbarIndex < items.length && items[toolbarIndex] !== toolbarSeparator, () => {
-				const panel = popup('Choose Action Icon');
-				const label = items[toolbarIndex]; const action = this.toolbarActions(toolbarSection).find(item => item.label === label)!;
-				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Action icon');
-				for (const icon of toolbarIconChoices) {
-					const option = this.element('option', ''); option.value = icon; option.textContent = icon; select.append(option);
-				}
-				select.value = state.icons[`${toolbarSection}:${label}`] || action.icon; panel.append(select);
-				const save = this.element('button', 'rb-clone-button'); save.type = 'button'; save.textContent = 'Use Icon';
-				save.addEventListener('click', () => { const next = clone(); next.icons[`${toolbarSection}:${label}`] = select.value; stage(next); });
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(save, dismiss);
-			});
-			control('Move Up', toolbarIndex > 0, () => {
-				const next = clone(); const rows = next[toolbarSection];
-				[rows[toolbarIndex - 1], rows[toolbarIndex]] = [rows[toolbarIndex], rows[toolbarIndex - 1]];
-				toolbarIndex--; stage(next);
-			});
-			control('Move Down', toolbarIndex >= 0 && toolbarIndex < items.length - 1, () => {
-				const next = clone(); const rows = next[toolbarSection];
-				[rows[toolbarIndex + 1], rows[toolbarIndex]] = [rows[toolbarIndex], rows[toolbarIndex + 1]];
-				toolbarIndex++; stage(next);
-			});
-			control('Restore Actions…', true, () => {
-				const panel = popup('Restore Actions');
-				const section = this.element('button', 'rb-settings-toolbar-choice'); section.type = 'button';
-				section.textContent = 'Restore Selected Toolbar'; section.addEventListener('click', () => {
-					const next = clone(); next[toolbarSection] = [...toolbarDefaultLabels[toolbarSection]];
-					for (const key of Object.keys(next.icons)) if (key.startsWith(`${toolbarSection}:`)) delete next.icons[key];
-					toolbarIndex = -1; stage(next);
-				});
-				const all = this.element('button', 'rb-settings-toolbar-choice'); all.type = 'button';
-				all.textContent = 'Restore All Toolbars'; all.addEventListener('click', () => {
-					toolbarIndex = -1; stage(defaultToolbarState());
-				});
-				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
-				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
-				panel.append(section, all, dismiss);
-			});
-			content.append(controls);
-		};
 		const renderIdeaDirectoryMappingsPage = async () => {
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Version Control › Directory Mappings';
@@ -17896,7 +17610,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
 			if (page.id === 'file-types') { fileTypesController.render(); return; }
 			if (page.id === 'file-colors') { renderFileColorsPage(); return; }
-			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
+			if (page.id === 'menus-toolbars') { menusToolbarsController.render(content); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
 				if (this.currentMode() === 'java') void renderIdeaDirectoryMappingsPage();
@@ -18160,6 +17874,8 @@ class RocketbrainWorkbench {
 				if (field.parent) row.classList.add('rb-settings-nested-field');
 				if (field.indent) row.classList.add('rb-settings-indented-field');
 				if (field.horizontal) row.classList.add('rb-settings-horizontal-radio');
+				// A name that already ends with the original's colon does not get a second one.
+				if (field.label.endsWith(':')) row.classList.add('rb-settings-punctuated');
 				const suffix = field.suffix ? this.element('span', 'rb-settings-suffix') : undefined;
 				if (suffix) suffix.textContent = field.suffix!;
 				if (field.bare) label.classList.add('rb-settings-bare-name');

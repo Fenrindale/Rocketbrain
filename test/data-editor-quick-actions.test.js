@@ -202,7 +202,7 @@ test('popup Customize and Disable messages use the active result and stored Data
   const id = host.begin('SELECT 1', 'Fixture');
   host.finish(id, { columns: ['value'], rows: [[1]], rowCount: 1 });
   await panel.receive({ type: 'openCellQuickActionsSettings', id });
-  assert.deepEqual(commands, [['rocketbrain.desktop.settingsDialog', { page: 'quick-actions-popup-toolbar' }]]);
+  assert.deepEqual(commands, [['rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars', actionGroup: 'Quick Actions Popup Toolbar' }]]);
   values.set('dataEditor.customizeQuickActionsPopupToolbar', false);
   await panel.receive({ type: 'openCellQuickActionsSettings', id });
   assert.equal(commands.length, 1);

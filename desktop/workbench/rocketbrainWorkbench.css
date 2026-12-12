@@ -3823,28 +3823,37 @@
 .monaco-workbench.rb-workbench .rb-settings-keymap-editor { padding: 7px 12px 10px; border-left: 2px solid var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-settings-keymap-editor .rb-settings-input { width: min(340px, 100%); }
 .monaco-workbench.rb-workbench .rb-settings-keymap-review { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-sections,
 .monaco-workbench.rb-workbench .rb-settings-toolbar-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-sections [aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
-.monaco-workbench.rb-workbench .rb-settings-menu-tree {
-	display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 8px 0 10px;
-	padding-left: 10px; border-left: 1px solid var(--vscode-panel-border, var(--rb-border));
+/* Menus and Toolbars: the toolbar above one action tree, as in the original. */
+.monaco-workbench.rb-workbench .rb-actions-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 8px; }
+.monaco-workbench.rb-workbench .rb-actions-toolbar-buttons { display: flex; align-items: center; gap: 2px; }
+.monaco-workbench.rb-workbench .rb-actions-tool {
+	height: 26px; margin-right: 10px; padding: 0 14px; border-radius: 4px; color: var(--vscode-foreground); font: inherit;
+	border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, var(--rb-border))); background: transparent;
 }
-.monaco-workbench.rb-workbench .rb-settings-menu-tree [aria-selected="true"] { border-color: var(--vscode-focusBorder); }
-.monaco-workbench.rb-workbench .rb-settings-menu-tree [role="treeitem"]:last-child { margin-left: 16px; }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-list {
-	min-height: 165px; max-height: 290px; overflow: auto; border: 1px solid var(--vscode-panel-border, var(--rb-border));
+.monaco-workbench.rb-workbench .rb-actions-tool-icon { width: 24px; margin-right: 0; padding: 0; border-color: transparent; font-size: 0; }
+.monaco-workbench.rb-workbench .rb-actions-tool-icon .codicon { font-size: 16px; }
+.monaco-workbench.rb-workbench .rb-actions-tool:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-actions-tool:disabled { opacity: .45; }
+.monaco-workbench.rb-workbench .rb-actions-toolbar-separator { width: 1px; height: 18px; margin: 0 5px; background: var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-actions-filter { width: 294px; }
+.monaco-workbench.rb-workbench .rb-actions-tree { height: 500px; overflow: auto; padding: 4px 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-actions-tree-row {
+	display: flex; align-items: center; gap: 4px; width: 100%; height: 24px; border: 0; background: transparent;
+	color: var(--vscode-foreground); text-align: left; font: inherit; white-space: nowrap;
 }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-row,
+.monaco-workbench.rb-workbench .rb-actions-tree-row:hover { background: var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-actions-tree-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-actions-tree-row[aria-selected="true"]:focus {
+	outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-actions-tree-row[aria-disabled="true"] { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-actions-tree-twisty { flex: 0 0 16px; width: 16px; font-size: 14px; }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-choice {
 	display: block; width: 100%; padding: 7px 10px; border: 0; background: transparent;
 	color: var(--vscode-foreground); text-align: left; font: inherit; cursor: pointer;
 }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-row:hover,
 .monaco-workbench.rb-workbench .rb-settings-toolbar-choice:hover { background: var(--vscode-list-hoverBackground); }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-row[aria-selected="true"] {
-	background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
-}
 .monaco-workbench.rb-workbench .rb-settings-toolbar-popup {
 	position: absolute; z-index: 2; box-sizing: border-box; width: min(340px, calc(100% - 44px));
 	max-height: 350px; overflow: auto; padding: 8px; border: 1px solid var(--vscode-panel-border, var(--rb-border));
@@ -3865,7 +3874,6 @@
 .monaco-workbench.rb-workbench .rb-settings-menu-add-tree [aria-selected="true"] {
 	background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
 }
-.monaco-workbench.rb-workbench .rb-settings-toolbar-row .codicon { margin-right: 7px; }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-catalog-heading {
 	padding: 9px 10px 3px; color: var(--vscode-descriptionForeground); font-weight: 600;
 }
@@ -5402,7 +5410,8 @@
 }
 /* The name keeps the punctuation the original shows, so the colon the other rows get is left out here. */
 .monaco-workbench.rb-workbench .rb-settings-field.rb-settings-horizontal-radio[data-kind]:not([data-kind="checkbox"]) > .rb-settings-field-name::after,
-.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]) > .rb-settings-field-name::after {
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]) > .rb-settings-field-name::after,
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-punctuated[data-kind]:not([data-kind="checkbox"]) > .rb-settings-field-name::after {
 	content: '';
 }
 /* Rows under a caption (Sync external changes:) are indented inside their group as well. */
@@ -5458,6 +5467,16 @@
 }
 .monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) .rb-settings-list-box {
 	min-height: 184px;
+}
+/* The options of the chosen entry keep their names in one column and every value 213 px wide in the next. */
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-field:not([data-kind="checkbox"]) > .rb-settings-field-name {
+	flex: 0 0 236px;
+}
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-field > :is(.rb-settings-input, .rb-clone-select) {
+	width: 213px;
+}
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-link {
+	margin-left: 0;
 }
 .monaco-workbench.rb-workbench .rb-settings-list-item {
 	display: flex;

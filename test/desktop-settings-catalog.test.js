@@ -64,7 +64,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // Advanced Settings. DataGrip has no Java or Build Tools pages.
   assert.deepEqual(ordered('database'), ['database-query-execute', 'database-output-results', 'database-user-parameters',
     'data-editor-viewer', 'sql-format', 'appearance', 'menus-toolbars',
-    'quick-actions-popup-toolbar', 'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
+    'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-appearance', 'editor-code-folding', 'editor-tabs', 'editor-smart-keys',
     'editor-code-style', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.

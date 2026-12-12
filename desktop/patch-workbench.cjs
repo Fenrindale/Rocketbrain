@@ -75,6 +75,8 @@ const fileActionsModule = 'browser/rocketbrainFileActions.ts';
 const fileActionsSource = path.join(__dirname, 'workbench', 'rocketbrainFileActions.ts');
 const editorBannerModule = 'browser/rocketbrainEditorBanner.ts';
 const editorBannerSource = path.join(__dirname, 'workbench', 'rocketbrainEditorBanner.ts');
+const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
+const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
@@ -426,6 +428,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), cloneRepositoryModule), fs.readFileSync(cloneRepositorySource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileActionsModule), fs.readFileSync(fileActionsSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), editorBannerModule), fs.readFileSync(editorBannerSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), menusToolbarsModule), fs.readFileSync(menusToolbarsSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -537,6 +540,11 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   if (!editorBannerBody) throw new Error('The editor banner module body was not found.');
   const editorBannerRegistration = transformSync(editorBannerBody.replaceAll('\r\n', '\n')
     .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  const menusToolbarsBody = /^\/\/ BEGIN ROCKETBRAIN MENUS AND TOOLBARS UI\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN MENUS AND TOOLBARS UI\r?$/m.exec(
+    fs.readFileSync(menusToolbarsSource, 'utf8'))?.[1];
+  if (!menusToolbarsBody) throw new Error('The Menus and Toolbars Settings module body was not found.');
+  const menusToolbarsRegistration = transformSync(menusToolbarsBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
@@ -544,7 +552,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   }).code;
   // These names identify the contribution services in the exact digest verified below.
   // D is ContextKeyExpr in that pinned bundle; the injected module needs it during startup.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${menusToolbarsRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {

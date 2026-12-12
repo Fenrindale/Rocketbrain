@@ -834,7 +834,7 @@ class ResultsView {
         if (!liveSurface() || activeRecord() !== record ||
             !this.dataEditorPreferences().customizeQuickActionsPopupToolbar) return;
         await v.commands.executeCommand('rocketbrain.desktop.settingsDialog',
-          { page: 'quick-actions-popup-toolbar' });
+          { page: 'menus-toolbars', actionGroup: 'Quick Actions Popup Toolbar' });
       } else if (msg.type === 'disableCellQuickActions') {
         if (!liveSurface() || activeRecord() !== record || !this.dataEditorPreferences().showQuickActionsPopupToolbar) return;
         await v.workspace.getConfiguration('rocketbrain.database')
