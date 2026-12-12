@@ -33,3 +33,19 @@
 
 - Cloud and local 옆 Go to activation 링크와 언어별 Download (100 MB) 링크는 넣지 않았다.
 - DataGrip 별칭 표의 Table name, Custom alias 머리글과 빈 표 안내 글은 넣지 않았다.
+
+## 설치본 결과
+
+CI 실행 49024336373(커밋 240841e4)의 설치 파일(SHA-256 f76b753c…8c1e)을 격리 폴더에 설치하고, 폴더를 연 창에서 두 모드를 확인했다.
+
+- File Encodings의 More 목록이 열린 채 Escape를 누르면 More만 닫히고 첫 목록에 초점이 간다. 다시 Escape를 누르면 첫 목록이 닫히고 Project Encoding 단추에 초점이 간다. 그다음 Escape가 설정 창을 닫는다. 0.250.0의 결함이 고쳐졌다.
+- 두 모드 트리에서 Code Completion이 Editor › General › Appearance 다음에 있고, 그 아래 Popup과 Inline이 있다.
+- Popup의 Show suggestions as you type을 끄고 Apply를 누르면 사용자 설정에 `"editor.quickSuggestions": false`가 쓰인다. 다시 켜고 Apply를 누르면 그 줄이 지워진다.
+- 줄 자리는 페이지 위쪽 기준 줄 가운데로 원본과 비교했다.
+  - 안내 글은 56으로 원본(53.5)보다 2.5px 아래다.
+  - Java 모드 Popup은 Match case부터 Configure classes excluded from completion까지 2–5.5px 아래고, Command Completion부터 Only type-based completion까지는 원본과 2px 안이다. 그 아래 JavaScript 줄과 Parameter Info는 18.5–24px 위에 있다. 원본은 Only type-based completion의 설명이 두 줄이고, 설명 줄은 체크 상자 2px 아래에서 15px 줄로 시작해 다음 줄과 10px 떨어진다. Rocketbrain 설명은 17px 줄이고 위아래 틈이 없어 설명 있는 줄 간격이 41px(원본 52px)이다.
+  - Java 모드 Inline은 첫 체크 상자가 10px, Next Edit Suggestions 제목이 36px 아래다. 그 아래 줄은 설명 줄 간격 때문에 −8.5px에서 +33px까지 어긋나고, Download models 목록은 31.5px 위에 있다.
+  - Database 모드 Popup은 Insert parentheses automatically when applicable까지 원본과 2.5px 안이다. Sort Suggestions with ML 제목은 17px, HTML 제목은 10px, Parameter Info 제목은 11.5px 아래다.
+- 줄 사이의 이름 줄(Qualify object with: 같은)은 위아래가 5px씩이라 원본(위 8px, 아래 4px)과 다르다.
+- Insert selected suggestion by pressing space, dot, or other context-dependent keys는 편집기 기본값을 따라 켜져 있다. 원본에서는 꺼져 있다.
+- 이 간격과 기본값은 0.252.0에서 고친다.
