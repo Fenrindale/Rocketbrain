@@ -5095,11 +5095,16 @@
 
 /* Terminal: the title, a tab for each session, New Tab and New Predefined Session, then Options and Hide. The Code OSS
    terminal buttons give way to them. */
-.monaco-workbench.rb-workbench .part.rb-terminal-header > .composite.title > .title-actions {
+.monaco-workbench.rb-workbench .part:is(.rb-terminal-header, .rb-problems-header) > .composite.title > .title-actions {
 	display: none !important;
 }
 
-.monaco-workbench.rb-workbench .rb-terminal-tabs {
+/* Options and Hide stay at the right end, as the hidden Code OSS buttons kept them. */
+.monaco-workbench.rb-workbench .part:is(.rb-terminal-header, .rb-problems-header) > .composite.title > .rb-tool-header-options {
+	margin-left: auto;
+}
+
+.monaco-workbench.rb-workbench :is(.rb-terminal-tabs, .rb-problems-tabs) {
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
@@ -5110,7 +5115,7 @@
 	gap: 2px;
 }
 
-.monaco-workbench.rb-workbench .rb-terminal-tab {
+.monaco-workbench.rb-workbench :is(.rb-terminal-tab, .rb-problems-tab) {
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
@@ -5123,11 +5128,11 @@
 	white-space: nowrap;
 }
 
-.monaco-workbench.rb-workbench .rb-terminal-tab:hover {
+.monaco-workbench.rb-workbench :is(.rb-terminal-tab, .rb-problems-tab):hover {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 }
 
-.monaco-workbench.rb-workbench .rb-terminal-tab.rb-selected {
+.monaco-workbench.rb-workbench :is(.rb-terminal-tab, .rb-problems-tab).rb-selected {
 	border-color: var(--vscode-focusBorder, var(--vscode-contrastBorder, transparent));
 	background: var(--vscode-tab-activeBackground, transparent);
 }
@@ -5168,4 +5173,13 @@
 
 .monaco-workbench.rb-workbench :is(.rb-terminal-tab-close, .rb-terminal-new, .rb-terminal-sessions):hover {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+}
+
+.monaco-workbench.rb-workbench .rb-problems-tab {
+	padding-right: 8px;
+}
+
+.monaco-workbench.rb-workbench .rb-problems-tab-count {
+	margin-left: 6px;
+	color: var(--vscode-descriptionForeground);
 }

@@ -62,6 +62,10 @@ test('Terminal sessions are header tabs with New Tab and New Predefined Session 
         : [element.getAttribute('aria-label') ?? element.textContent]));
     assert.deepEqual(await header(), ['Terminal', '*Local', 'Build', 'Local (2)', 'New Tab', 'New Predefined Session', 'Options', 'Hide'],
       'a renamed session keeps its name; the Code OSS terminal buttons give way');
+    // The tabs follow the title; Options and Hide stay at the right end (1291 and 1317 in the original's 1302 px header).
+    assert.deepEqual(await page.evaluate(() => ['.rb-terminal-tabs', '.rb-tool-header-options', '.rb-tool-header-hide']
+      .map(selector => Math.round(document.querySelector(selector).getBoundingClientRect().right))).then(([tabs, options, hide]) =>
+      [tabs < 600, options > 1300, hide > 1330]), [true, true, true]);
     const tab = name => page.getByRole('tab', { name, exact: true });
     const closeShown = name => tab(name).locator('.rb-terminal-tab-close').evaluate(element => getComputedStyle(element).visibility);
     assert.equal(await closeShown('Local'), 'visible', 'the selected tab shows its close button');

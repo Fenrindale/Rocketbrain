@@ -217,4 +217,90 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 	]));
 	tabs.replaceChildren(...items, add, sessions);
 }
+// IntelliJ IDEA draws the Problems header as the title, then the File tab with the number of problems in the open file and
+// Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file with every severity,
+// Project Errors every file with errors only.
+export interface ProblemsViewLike {
+	readonly filters?: { activeFile: boolean; showErrors: boolean; showWarnings: boolean; showInfos: boolean;
+		onDidChange: TerminalListener };
+	readonly markerService?: { read(filter?: { resource?: unknown }): readonly unknown[]; onMarkerChanged: TerminalListener };
+	readonly editorService?: { readonly activeEditor?: { readonly resource?: unknown }; onDidActiveEditorChange: TerminalListener };
+}
+interface ProblemsHeaderState { view: ProblemsViewLike; tabs: HTMLElement; dispose(): void }
+const problemsHeaderState = new WeakMap<HTMLButtonElement, ProblemsHeaderState>();
+const problemsViewsShown = new WeakSet<object>();
+
+export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsViewLike | undefined): void {
+	const title = options.parentElement;
+	const filters = view?.filters;
+	let state = problemsHeaderState.get(options);
+	if (state && (state.view !== view || !filters || !title)) {
+		state.dispose();
+		problemsHeaderState.delete(options);
+		state = undefined;
+	}
+	title?.parentElement?.classList.toggle('rb-problems-header', !!filters && !!title);
+	if (!view || !filters || !title) return;
+	// The original opens Problems on the File tab.
+	if (!problemsViewsShown.has(view)) {
+		problemsViewsShown.add(view);
+		if (problemsTab(filters) === undefined) showProblems(filters, 'file');
+	}
+	if (!state) {
+		const tabs = options.ownerDocument.createElement('div');
+		tabs.className = 'rb-problems-tabs';
+		tabs.setAttribute('role', 'tablist');
+		tabs.setAttribute('aria-label', 'Problems');
+		const render = () => renderProblemsTabs(options);
+		const listeners = [filters.onDidChange(render)];
+		if (view.markerService) listeners.push(view.markerService.onMarkerChanged(render));
+		if (view.editorService) listeners.push(view.editorService.onDidActiveEditorChange(render));
+		state = { view, tabs, dispose: () => { for (const listener of listeners) listener.dispose(); tabs.remove(); } };
+		problemsHeaderState.set(options, state);
+	}
+	const label = title.querySelector(':scope > .title-label');
+	if (state.tabs.parentElement !== title) title.insertBefore(state.tabs, label?.nextSibling ?? title.firstChild);
+	renderProblemsTabs(options);
+}
+
+type ProblemsTab = 'file' | 'errors';
+function problemsTab(filters: NonNullable<ProblemsViewLike['filters']>): ProblemsTab | undefined {
+	if (filters.activeFile && filters.showErrors && filters.showWarnings && filters.showInfos) return 'file';
+	if (!filters.activeFile && filters.showErrors && !filters.showWarnings && !filters.showInfos) return 'errors';
+	return undefined;
+}
+
+function showProblems(filters: NonNullable<ProblemsViewLike['filters']>, tab: ProblemsTab): void {
+	filters.activeFile = tab === 'file';
+	filters.showErrors = true;
+	filters.showWarnings = tab === 'file';
+	filters.showInfos = tab === 'file';
+}
+
+function renderProblemsTabs(options: HTMLButtonElement): void {
+	const state = problemsHeaderState.get(options);
+	const filters = state?.view.filters;
+	if (!state || !filters) return;
+	const { tabs, view } = state;
+	const resource = view.editorService?.activeEditor?.resource;
+	const count = resource ? view.markerService?.read({ resource }).length ?? 0 : 0;
+	const selected = problemsTab(filters);
+	tabs.replaceChildren(...([['file', 'File'], ['errors', 'Project Errors']] as const).map(([tab, text]) => {
+		const element = tabs.ownerDocument.createElement('div');
+		element.className = selected === tab ? 'rb-problems-tab rb-selected' : 'rb-problems-tab';
+		element.setAttribute('role', 'tab');
+		element.setAttribute('aria-selected', String(selected === tab));
+		const name = tabs.ownerDocument.createElement('span');
+		name.className = 'rb-problems-tab-label'; name.textContent = text;
+		element.append(name);
+		if (tab === 'file' && count) {
+			const number = tabs.ownerDocument.createElement('span');
+			number.className = 'rb-problems-tab-count'; number.textContent = String(count);
+			element.append(number);
+		}
+		element.setAttribute('aria-label', tab === 'file' && count ? `${text} ${count}` : text);
+		element.addEventListener('click', () => { if (problemsTab(filters) !== tab) showProblems(filters, tab); renderProblemsTabs(options); });
+		return element;
+	}));
+}
 // END ROCKETBRAIN FILES HEADER

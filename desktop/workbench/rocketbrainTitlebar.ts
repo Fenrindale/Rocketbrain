@@ -37,8 +37,8 @@ import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePref
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
-import { openDatabaseFiles, removeFilesHeader, updateFilesHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
-import type { TerminalViewLike } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
+import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -19187,6 +19187,8 @@ class RocketbrainWorkbench {
 				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
 				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
+			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems' && this.currentMode() === 'java'
+				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);
