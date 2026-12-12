@@ -66,3 +66,15 @@ Problems 트리가 내용 왼쪽 끝부터 시작했고 세로 단추 줄이 없
 - Security, Qodana 탭은 없다.
 - Speed Search는 글자가 들어 있는지만 본다. 원본처럼 단어 머리글자나 낙타 표기로 맞추지는 않는다.
 - DataGrip의 Terminal에서 Ctrl+Shift+F12는 보지 않았다. Rocketbrain은 전처럼 IDE로 보낸다.
+
+## 설치본 결과
+
+2026-12-12 CI 48926618891에서 만든 설치 파일(SHA-256 `b2892eb0726a52cf4c7b32423ceeb432a37fbcb4db3a16128acc7c8268335575`)을 격리 폴더에 설치하고, JSON 오류 3개가 든 `bad.json`과 오류 없는 `good.json`이 있는 폴더를 열어 확인했다.
+
+- IntelliJ IDEA 모드에서 `bad.json`을 열고 Alt+6을 누르면 머리글이 Problems, `File 3`, Project Errors, 오른쪽 끝 Options(1286,530), Hide(1316,530)다. 트리 왼쪽에 View Options(60,564), Show Quick-Fixes(60,590), Open Editor Preview(60,616, 비활성)가 24×26으로 세로로 서고 트리는 x 91부터다.
+- View Options를 누르면 단추 아래(60,265에서 위로 펼침, 180×327)에 Show, ✓Warning, ✓Debugger Suggestion(비활성), ✓Weak Warning, ✓Server Problem(비활성), ✓Show Other Problems(비활성), 구분선, Sort By, ✓Severity, Name(비활성), 구분선, Group by Inspection(비활성)이 나온다. Severity를 누르면 설정 `problems.sortOrder`가 `position`이 되고, 다시 열면 Severity 표시가 없다.
+- 첫 문제 줄을 누르고 `va`를 치면 트리 왼쪽 위(91,529 88×30)에 `va` 상자가 뜨고 선택이 Value expected 줄로 간다. 일치 글자 `Va`가 표시되고 초점은 트리에 남는다. 일치 줄이 하나라 Down은 그 줄에 머문다. Escape로 닫힌다. Ctrl+F는 빈 상자를 열고, `ex`를 치면 지금 줄(Property expected)이 맞아 그대로 있다.
+- 문제 줄을 고른 상태에서 Show Quick-Fixes는 활성이다. 눌러도 JSON 오류에는 고칠 거리가 없어 목록이 뜨지 않았다. 고칠 거리가 있는 경우는 설치본에서 아직 보지 않았다.
+- Terminal에 초점을 두고 IntelliJ IDEA 모드에서 키를 눌렀다. Alt+6은 Problems, Alt+1은 Project, Shift+Escape는 Terminal 숨기기, Ctrl+Shift+A는 Search Everywhere의 Actions 탭, Ctrl+N은 Search Everywhere, Ctrl+Shift+F는 Find in Files로 갔다. Ctrl+E, Ctrl+Shift+E, Alt+2는 셸에 남았다.
+- Database 모드에서는 Alt+1, Alt+8, Ctrl+N이 셸에 남고, Alt+4는 Files, Alt+6은 Problems, Shift+Escape는 Terminal 숨기기로 갔다.
+- 이번 확인에서 Database 모드 Problems는 아직 Code OSS 머리글이었다. 이는 다음 판에서 다룬다.
