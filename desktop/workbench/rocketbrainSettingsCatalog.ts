@@ -1023,6 +1023,14 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'upper', label: 'To upper' }] },
 	] },
 	{ id: 'keymap', path: ['Keymap'], fields: [] },
+	// Tools > Actions on Save (rocketbrainActionsOnSavePage.ts draws it); IntelliJ IDEA adds Optimize imports among its rows.
+	{ id: 'actions-on-save-datagrip', path: ['Tools', 'Actions on Save'], mode: 'database', fields: [
+		{ key: 'editor.formatOnSave', label: 'Reformat code', kind: 'checkbox', description: '' },
+	] },
+	{ id: 'actions-on-save-java', path: ['Tools', 'Actions on Save'], mode: 'java', fields: [
+		{ key: 'editor.formatOnSave', label: 'Reformat code', kind: 'checkbox', description: '' },
+		{ key: 'editor.codeActionsOnSave', label: 'Optimize imports', kind: 'text', description: '' },
+	] },
 	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: advancedSettingsFields(hideToolWindowsOnEditorTabDoubleClickStorageKey) },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];

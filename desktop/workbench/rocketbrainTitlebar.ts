@@ -36,6 +36,7 @@ import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
+import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -16457,6 +16458,15 @@ class RocketbrainWorkbench {
 		});
 		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
 		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
+		const actionsOnSavePage = createActionsOnSavePage(this, {
+			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
+			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
+			configureAutosave: () => {
+				const target = pages.find(page => page.path.join(' > ') === 'Appearance & Behavior > System Settings');
+				if (!target) return;
+				selectedPage = target.id; renderNavigation(); settingsTree.focusSelected();
+			},
+		});
 
 		const keymapConflicts = (draft: KeybindingDraft): string[] => {
 			const label = draft.key?.trim().toLocaleLowerCase();
@@ -17667,6 +17677,11 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
+			if (page.id === 'actions-on-save-datagrip' || page.id === 'actions-on-save-java') {
+				actionsOnSavePage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = actionsOnSavePage.controls.get(options.settingKey);
+				return;
+			}
 			if (page.id === 'editor-code-style' || page.id === 'code-style-other') {
 				const shown = page.id === 'editor-code-style' ? codeStylePage : otherFileTypesPage;
 				shown.render();

@@ -72,7 +72,9 @@ export function createCodeStylePage(host: any, ctx: CodeStyleContext) {
 	let focusTab = false;
 	let refreshScheme: (() => void) | undefined;
 	// The control of each setting, for opening Settings at that setting.
-	const page = { render: () => render(), controls: new Map<string, HTMLElement>(), get tab() { return tab; } };
+	const page = { render: () => render(), controls: new Map<string, HTMLElement>(), get tab() { return tab; },
+		// Tools > Actions on Save > Configure scope… opens the page on this tab with focus on it.
+		formatter() { tab = 'Formatter'; focusTab = true; } };
 	// Staged changes repaint the scheme name, as the Disable link does.
 	const stage = (key: string, value: unknown) => { ctx.stage(key, value); refreshScheme?.(); };
 	const row = (className = 'rb-code-style-row') => element('div', className);

@@ -138,10 +138,44 @@ test('Editor > Code Style and Other File Types place their rows where the origin
       <label class="rb-code-style-check rb-code-style-section" data-m="detect"><input type="checkbox"><span>Detect</span></label></div>`);
   assert.deepEqual(general, { separator: [88, 134], hint: [88, 161], wrap: [88, 195], columns: [292, 195], guides: [88, 235],
     detect: [0, 298] });
+  // Installed 0.243.0: "Line separator:" is 84.4px wide in Segoe UI and wrapped in its 84px column. The originals keep it on one line.
+  const separatorLines = await page.evaluate(() => {
+    const range = document.createRange(); range.selectNodeContents(document.querySelector('.rb-code-style-label'));
+    return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+  });
+  assert.equal(separatorLines, 1);
   const other = await measure(`<div class="rb-code-style-other"><div class="rb-code-style-caption" data-m="caption">Text files and unsupported file types:</div>
     <label class="rb-code-style-check" data-m="tabs"><input type="checkbox"><span>Use tab character</span></label>
     <label class="rb-code-style-check rb-code-style-indent" data-m="smart"><input type="checkbox"><span>Smart tabs</span></label>
     <div class="rb-code-style-row"><label class="rb-code-style-label rb-code-style-short">Tab size:</label><input class="rb-settings-input rb-code-style-small" data-m="size"></div>
     <div class="rb-code-style-row"><label class="rb-code-style-label rb-code-style-short">Indent:</label><input class="rb-settings-input rb-code-style-small" data-m="indent"></div></div>`);
   assert.deepEqual(other, { caption: [14, 78], tabs: [14, 105], smart: [34, 134], size: [80, 167], indent: [80, 205] });
+});
+
+test('Tools > Actions on Save draws its table like the original', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  // orig-dg/settings-actions-on-save-hover-0244.png: table border at 258, header 88-111, row 113-142, check box at 267,
+  // name at 295, links end at 713, the column line at 720 and Activated On at 728; the autosave link 5px under the table.
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif; --vscode-widget-border: #26282c">
+    <div class="rb-settings-content" style="display: flex; flex-direction: column; width: 661px; height: 560px">
+      <h3 class="rb-settings-heading">Tools › Actions on Save</h3><div class="rb-actions-on-save"><div class="rb-aos-table">
+        <div class="rb-aos-header"><span class="rb-aos-column">Action</span><span class="rb-aos-column" data-m="column">Activated On</span></div>
+        <div class="rb-aos-row" data-m="row"><div class="rb-aos-action"><div class="rb-aos-line">
+          <label class="rb-aos-check" data-m="check"><input type="checkbox"><span class="rb-aos-name" data-m="name">Reformat code</span></label>
+          <span class="rb-aos-links" data-m="links"><button class="rb-settings-link rb-aos-link rb-aos-list">All file types</button></span></div></div>
+          <div class="rb-aos-activated" data-m="activated">Any save</div></div></div>
+      <button class="rb-settings-link rb-aos-autosave" data-m="autosave">Configure autosave options…</button></div></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const box = await page.evaluate(() => {
+    const table = document.querySelector('.rb-aos-table').getBoundingClientRect();
+    const at = name => document.querySelector(`[data-m="${name}"]`).getBoundingClientRect();
+    const header = document.querySelector('.rb-aos-header').getBoundingClientRect();
+    return { header: Math.round(header.height), row: Math.round(at('row').height), check: Math.round(at('check').left - table.left),
+      name: Math.round(at('name').left - table.left), links: Math.round(at('column').left - at('links').right),
+      activated: Math.round(at('activated').left - at('column').left), autosave: Math.round(at('autosave').top - table.bottom),
+      autosaveLeft: Math.round(at('autosave').left - table.left), column: Math.round(table.right - at('column').left) };
+  });
+  assert.deepEqual(box, { header: 25, row: 30, check: 9, name: 37, links: 7, activated: 0, autosave: 5, autosaveLeft: 1, column: 156 });
 });

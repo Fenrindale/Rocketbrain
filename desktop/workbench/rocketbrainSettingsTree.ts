@@ -43,6 +43,7 @@ const groupDescriptions: Record<string, string> = {
 	'Version Control': 'Set the folders under version control and the accounts for remote repositories.',
 	'Build, Execution, Deployment': 'Set how projects are imported, built and run.',
 	'Build, Execution, Deployment › Build Tools': 'Set how Maven and Gradle projects are imported and run.',
+	'Tools': 'Set what runs when files are saved.',
 };
 
 export function createSettingsTree(host: any, ctx: {

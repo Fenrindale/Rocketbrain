@@ -5842,7 +5842,8 @@
 .monaco-workbench.rb-workbench .rb-code-style-row { display: flex; align-items: center; align-self: stretch; min-height: 34px; margin-left: 4px; }
 .monaco-workbench.rb-workbench .rb-code-style-row + .rb-code-style-row { margin-top: 6px; }
 .monaco-workbench.rb-workbench .rb-code-style-hint + .rb-code-style-row { margin-top: 10px; }
-.monaco-workbench.rb-workbench .rb-code-style-label { flex: 0 0 84px; }
+/* The label keeps to one line as in the originals; "Line separator:" is a fraction wider than its 84px column in Segoe UI. */
+.monaco-workbench.rb-workbench .rb-code-style-label { flex: 0 0 84px; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-label { flex-basis: 87px; }
 .monaco-workbench.rb-workbench .rb-code-style-row.rb-code-style-indent { margin: 6px 0 0 28px; }
 .monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-row.rb-code-style-indent .rb-code-style-label { flex-basis: 26px; }
@@ -5878,3 +5879,45 @@
 .monaco-workbench.rb-workbench .rb-code-style-label.rb-code-style-short { flex-basis: 66px; }
 /* The original preview has thin dark scroll bars; the default ones are light in Electron. */
 .monaco-workbench.rb-workbench .rb-sql-preview { scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }
+/* Tools > Actions on Save (orig-dg/settings-actions-on-save-0244.png and -hover-0244.png; orig-idea/settings-actions-on-save-0244.png).
+   The table fills the page: a 24px header with a line before Activated On, 30px rows (54px when a row has a note), the check box
+   at 9px and its name at 37px from the table edge, the links 7px before the Activated On column, and the autosave link under it. */
+.monaco-workbench.rb-workbench .rb-settings-content:has(> .rb-actions-on-save) { display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-actions-on-save { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-aos-table {
+	flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-aos-header,
+.monaco-workbench.rb-workbench .rb-aos-row { display: grid; grid-template-columns: minmax(0, 1fr) 155px; }
+.monaco-workbench.rb-workbench .rb-aos-header {
+	box-sizing: border-box; height: 25px; align-items: center; border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-aos-column { padding-left: 9px; line-height: 24px; }
+.monaco-workbench.rb-workbench .rb-aos-column + .rb-aos-column {
+	padding-left: 7px; border-left: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-aos-row { align-items: start; min-height: 30px; }
+.monaco-workbench.rb-workbench .rb-aos-tall .rb-aos-row { min-height: 54px; }
+.monaco-workbench.rb-workbench .rb-aos-row:hover { background: var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-aos-action { min-width: 0; padding: 5px 7px 0 8px; }
+.monaco-workbench.rb-workbench .rb-aos-line { display: flex; align-items: center; gap: 12px; min-height: 25px; }
+.monaco-workbench.rb-workbench .rb-aos-check { display: inline-flex; align-items: center; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-aos-check > input { flex: none; width: 16px; height: 16px; margin: 0 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-aos-check:has(> input:disabled) > .rb-aos-name { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-aos-name-plain { padding-left: 28px; }
+.monaco-workbench.rb-workbench .rb-aos-links { display: flex; align-items: center; gap: 12px; margin-left: auto; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-aos-link {
+	display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-aos-link:disabled { opacity: .6; cursor: default; }
+.monaco-workbench.rb-workbench .rb-aos-link > .codicon { font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-aos-row:not(:hover):not(:focus-within) .rb-aos-hover { visibility: hidden; }
+.monaco-workbench.rb-workbench .rb-aos-hint {
+	padding-left: 28px; font-size: 12px; line-height: 17px; color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-aos-activated {
+	padding: 9px 8px 0; line-height: 17px; white-space: pre-line; color: var(--vscode-disabledForeground);
+}
+.monaco-workbench.rb-workbench .rb-aos-autosave { align-self: flex-start; margin: 5px 0 0 1px; padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-aos-autosave:hover,
+.monaco-workbench.rb-workbench .rb-aos-link:not(:disabled):hover { text-decoration: underline; }
