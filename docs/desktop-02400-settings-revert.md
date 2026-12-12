@@ -49,3 +49,14 @@ DataGrip 2026.3 설정 창을 숨은 데스크톱에서 관찰 에이전트로 �
 - 원본은 설정을 닫았다 열면 마지막으로 본 페이지가 열린다. Rocketbrain은 첫 페이지(Query Execution)로 열린다.
 - 원본 Reset Setting 풍선 도움말은 기록하지 않았다.
 - 링크 색 말고 원본 목록 표시의 다른 모양(굵기 등)은 비교하지 않았다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48976938449(커밋 743e44ee)의 설치본 0.240.0(확장 0.305.99)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 2a88672ff586829ba4dc2aa45ce2d29be3179775dece03f335ab57b039ea03f0이다.
+
+- Database 모드의 첫 실행 Import Settings 화면에서 Ctrl+Alt+S를 눌러도 설정이 열리지 않고 Import Settings 화면이 그대로 있었다.
+- 설정을 열자 페이지 제목 줄이 페이지 영역 맨 위(스크롤 영역 위쪽과 같은 높이)에 있고, Query Execution의 Execute 목록이 가려지지 않았다.
+- Advanced Settings 검색 칸에 "Terminal"을 넣자 섹션 제목 "Terminal"이 틈 없이 한 단어로 보였다. Escape를 누르자 검색 칸만 비고 설정 창은 열려 있었다.
+- "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab"을 끄자 제목 뒤에 Revert changes 링크, 그 행 뒤에 Reset Setting 단추가 생겼고, 왼쪽 목록의 Advanced Settings가 링크 색이 됐으며 "1 pending changes"가 보였다. Reset Setting을 누르자 행이 켜지고 링크와 단추가 사라졌으며 Apply가 꺼졌다. 다시 끄고 Revert changes를 누르자 같은 상태로 돌아갔다.
+- 다시 끈 채 Keymap으로 가자 Keymap 제목 뒤에는 링크가 없고, 목록의 Advanced Settings는 링크 색이며 Apply는 켜져 있었다. Cancel로 닫았다.
+- good.json을 연 뒤 탭 줄의 빈 곳을 두 번 누르자 왼쪽과 오른쪽 도구 창이 숨었고, 다시 두 번 누르자 돌아왔다. 새 파일은 생기지 않았다.
