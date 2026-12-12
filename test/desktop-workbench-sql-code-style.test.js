@@ -178,6 +178,25 @@ test('the option table moves with the arrows, and Left and Right fold and unfold
   assert.equal(view.key('a').defaultPrevented, false);
 });
 
+test('a click on the Keywords list keeps the list open and marks its row', async () => {
+  // Installed 0.242.0: the click selected the row and drew the table again, which closed the list it had opened.
+  const view = await open();
+  const keywords = view.label('Keywords');
+  const row = keywords.parentElement;
+  row.listeners.get('click')({ target: keywords });
+  assert.ok(view.label('Keywords') === keywords, 'the table is not drawn again');
+  assert.equal(row.attributes.get('aria-selected'), 'true');
+  assert.equal(row.classList.contains('rb-sql-option-selected'), true);
+  assert.equal(row.tabIndex, 0);
+  const group = view.byClass('rb-sql-option-row')[0];
+  assert.equal(group.attributes.get('aria-selected'), 'false');
+  assert.equal(group.tabIndex, -1);
+  const identifiers = view.byClass('rb-sql-option-row')[2];
+  identifiers.listeners.get('click')({ target: identifiers.children[0] });
+  assert.equal(view.rows()[2], '  Identifiers = Do not change <', 'a click on another part of a row still selects it');
+  assert.ok(view.active() === view.byClass('rb-sql-option-row')[2]);
+});
+
 test('opening Settings at the keyword case setting shows the Case tab and focuses Keywords', async () => {
   const storage = new Map([['rocketbrain.workbench.settings.sqlCodeStyleTab.v1', 'DDL']]);
   const view = await open({ storage, options: { settingKey: keywordKey } });

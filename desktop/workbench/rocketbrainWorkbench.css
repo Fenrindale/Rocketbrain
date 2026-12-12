@@ -5829,3 +5829,52 @@
 .monaco-workbench.rb-workbench .rb-sql-form-wide .rb-sql-form-input { width: 349px; }
 .monaco-workbench.rb-workbench .rb-sql-form-check { display: inline-flex; align-items: center; gap: 8px; min-height: 25px; }
 .monaco-workbench.rb-workbench .rb-sql-form-check.rb-sql-form-indent { margin-left: 20px; opacity: .6; }
+
+/* Editor > Code Style and Other File Types (orig-dg/settings-code-style-general-0243.png, -formatter-0243.png,
+   settings-code-style-other-0243.png; orig-idea/ has the same pages). Offsets are from the Scheme label: rows at 4px, their
+   controls at 88px (Formatter 91px), check boxes at 0 with the box at 4px and the text at 28px. */
+.monaco-workbench.rb-workbench .rb-code-style { display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-code-style > .rb-sql-indents-warning { margin-top: 18px; }
+.monaco-workbench.rb-workbench .rb-code-style-tabs {
+	display: flex; gap: 2px; margin: 17px -22px 0; padding: 0 0 5px 16px; border-bottom: 1px solid var(--vscode-widget-border, transparent);
+}
+.monaco-workbench.rb-workbench .rb-code-style-body { display: flex; flex-direction: column; align-items: flex-start; padding-top: 15px; }
+.monaco-workbench.rb-workbench .rb-code-style-row { display: flex; align-items: center; align-self: stretch; min-height: 34px; margin-left: 4px; }
+.monaco-workbench.rb-workbench .rb-code-style-row + .rb-code-style-row { margin-top: 6px; }
+.monaco-workbench.rb-workbench .rb-code-style-hint + .rb-code-style-row { margin-top: 10px; }
+.monaco-workbench.rb-workbench .rb-code-style-label { flex: 0 0 84px; }
+.monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-label { flex-basis: 87px; }
+.monaco-workbench.rb-workbench .rb-code-style-row.rb-code-style-indent { margin: 6px 0 0 28px; }
+.monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-row.rb-code-style-indent .rb-code-style-label { flex-basis: 26px; }
+.monaco-workbench.rb-workbench .rb-code-style .rb-code-style-select { flex: none; width: 165px; height: 30px; }
+.monaco-workbench.rb-workbench .rb-code-style .rb-code-style-number,
+.monaco-workbench.rb-workbench .rb-code-style .rb-code-style-marker { flex: none; width: 198px; height: 30px; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-code-style .rb-code-style-wide { flex: 1 1 auto; width: auto; min-width: 0; height: 30px; box-sizing: border-box; padding-right: 30px; }
+.monaco-workbench.rb-workbench .rb-code-style .rb-code-style-small { flex: none; width: 52px; height: 30px; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-code-style-expand {
+	flex: none; width: 24px; height: 24px; margin-left: -28px; padding: 0; border: 0; background: transparent; color: inherit;
+}
+.monaco-workbench.rb-workbench .rb-code-style-expand:disabled { opacity: .5; }
+.monaco-workbench.rb-workbench .rb-code-style-unit { margin-left: 6px; }
+.monaco-workbench.rb-workbench .rb-code-style-row > .rb-code-style-check { margin-left: 12px; }
+.monaco-workbench.rb-workbench .rb-code-style-hint {
+	margin: 2px 0 0 88px; font-size: 12px; line-height: 15px; color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-hint { margin-left: 91px; }
+.monaco-workbench.rb-workbench .rb-code-style-check + .rb-code-style-hint { margin: 2px 0 0 28px; }
+.monaco-workbench.rb-workbench .rb-code-style-check { display: inline-flex; align-items: center; gap: 8px; min-height: 25px; }
+.monaco-workbench.rb-workbench .rb-code-style-check > input { flex: none; width: 16px; height: 16px; margin: 0 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-code-style-check:has(> input:disabled) { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-code-style-check.rb-code-style-section { margin-top: 16px; }
+.monaco-workbench.rb-workbench .rb-code-style-formatter .rb-code-style-check.rb-code-style-section { margin-top: 18px; }
+.monaco-workbench.rb-workbench .rb-code-style-check + .rb-code-style-check,
+.monaco-workbench.rb-workbench .rb-code-style-row + .rb-code-style-check { margin-top: 4px; }
+.monaco-workbench.rb-workbench .rb-code-style-check.rb-code-style-indent { margin-left: 24px; }
+.monaco-workbench.rb-workbench .rb-code-style-invalid { outline: 1px solid var(--vscode-inputValidation-errorBorder); }
+.monaco-workbench.rb-workbench .rb-code-style-other { display: flex; flex-direction: column; align-items: flex-start; padding: 19px 0 0 14px; }
+.monaco-workbench.rb-workbench .rb-code-style-caption { margin-bottom: 6px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-code-style-other .rb-code-style-check.rb-code-style-indent { margin-left: 20px; }
+.monaco-workbench.rb-workbench .rb-code-style-other .rb-code-style-row { margin: 4px 0 0; }
+.monaco-workbench.rb-workbench .rb-code-style-label.rb-code-style-short { flex-basis: 66px; }
+/* The original preview has thin dark scroll bars; the default ones are light in Electron. */
+.monaco-workbench.rb-workbench .rb-sql-preview { scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }

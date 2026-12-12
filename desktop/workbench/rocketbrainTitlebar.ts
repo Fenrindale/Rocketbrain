@@ -35,6 +35,7 @@ import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
+import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -981,6 +982,9 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'workbench.editor.enablePreview': false,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
+		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
+		// (Editor > General > Appearance > Show hard wrap and visual guides is on).
+		'editor.wordWrapColumn': 120, 'editor.rulers': [120],
 		// Settings > System Settings: the originals ask before the IDE exits. Code OSS desktop defaults to never, and an
 		// extension cannot set an application setting's default. keyboardOnly asks when the window is closed with the keyboard
 		// and leaves Close All Projects and update restarts alone.
@@ -16413,30 +16417,46 @@ class RocketbrainWorkbench {
 			commands: () => [...CommandsRegistry.getCommands().keys()], actionLabel: keymapActionLabel, category: keymapCategory,
 			categories: keymapCategories, number: quickListActionNumber, prefix: quickListCommandPrefix,
 		});
-		const sqlKeywordCaseKey = 'rocketbrain.sql.formatting.keywordCase';
-		const sqlKeywordCase = (): string => {
-			const inspected = configuration.inspect<string>(sqlKeywordCaseKey);
-			return String(drafts.get(`${ConfigurationTarget.USER}:${sqlKeywordCaseKey}`)?.value ??
-				inspected?.userValue ?? inspected?.defaultValue ?? 'preserve');
+		// The Code Style pages read and stage editor settings directly; a value equal to the saved one drops its draft.
+		const stagedValue = (key: string): unknown => {
+			const draft = drafts.get(`${ConfigurationTarget.USER}:${key}`);
+			if (draft) return draft.value;
+			const inspected = configuration.inspect<unknown>(key);
+			return inspected?.userValue ?? inspected?.defaultValue;
 		};
-		const sqlDetectIndentation = () => configuration.getValue?.<boolean>('editor.detectIndentation', { overrideIdentifier: 'sql' }) !== false;
-		const sqlCodeStylePage = createSqlCodeStylePage(this, {
-			content, storage: () => this.layoutStorage,
-			keywordCase: sqlKeywordCase,
-			stageKeywordCase: value => {
-				const field = settingsPages.find(page => page.id === 'sql-code-style')!.fields[0];
-				const inspected = configuration.inspect<string>(sqlKeywordCaseKey);
-				const draftKey = `${ConfigurationTarget.USER}:${sqlKeywordCaseKey}`;
-				if (value === String(inspected?.userValue ?? inspected?.defaultValue)) drafts.delete(draftKey);
-				else drafts.set(draftKey, { field, value, target: ConfigurationTarget.USER });
-				message = ''; updateFooter();
-			},
-			detectIndentation: sqlDetectIndentation,
+		const stageValue = (key: string, value: unknown): void => {
+			const field = settingsPages.flatMap(page => page.fields).find(item => item.key === key)!;
+			const inspected = configuration.inspect<unknown>(key);
+			const draftKey = `${ConfigurationTarget.USER}:${key}`;
+			if (JSON.stringify(value) === JSON.stringify(inspected?.userValue ?? inspected?.defaultValue)) drafts.delete(draftKey);
+			// Numbers and the ruler list go to Apply as they are: number fields are converted there and the rest are written unchanged;
+			// these pages draw their own rows, so no generic row reads them as text.
+			else drafts.set(draftKey, { field, value: value as string | boolean, target: ConfigurationTarget.USER });
+			message = ''; updateFooter();
+		};
+		const sqlKeywordCaseKey = 'rocketbrain.sql.formatting.keywordCase';
+		const codeStyleKeys = [sqlKeywordCaseKey, 'editor.detectIndentation', 'files.eol', 'editor.wordWrapColumn', 'editor.rulers',
+			'editor.insertSpaces', 'editor.tabSize', 'editor.indentSize'];
+		const codeStyle = {
+			content, value: stagedValue, stage: stageValue,
+			detectIndentation: () => configuration.getValue?.<boolean>('editor.detectIndentation') !== false,
 			// The original's Disable link turns off "Detect and use existing file indents for editing" at once, without Apply.
-			disableDetection: () => void configuration.updateValue('editor.detectIndentation', false, ConfigurationTarget.USER)
-				.then(() => { if (!closed && selectedPage === 'sql-code-style') renderPage(); }),
-			schemeModified: () => sqlKeywordCase() !== 'preserve' || !sqlDetectIndentation(),
+			disableDetection: () => {
+				drafts.delete(`${ConfigurationTarget.USER}:editor.detectIndentation`);
+				void configuration.updateValue('editor.detectIndentation', false, ConfigurationTarget.USER)
+					.then(() => { if (!closed) { renderPage(); updateFooter(); } });
+			},
+			// The scheme name turns link-colored when a setting of the scheme differs from its default.
+			schemeModified: () => codeStyleKeys.some(key => available.has(key) &&
+				JSON.stringify(stagedValue(key)) !== JSON.stringify(configuration.inspect<unknown>(key)?.defaultValue)),
+		};
+		const sqlCodeStylePage = createSqlCodeStylePage(this, {
+			...codeStyle, storage: () => this.layoutStorage,
+			keywordCase: () => String(stagedValue(sqlKeywordCaseKey) ?? 'preserve'),
+			stageKeywordCase: value => stageValue(sqlKeywordCaseKey, value),
 		});
+		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
+		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
 
 		const keymapConflicts = (draft: KeybindingDraft): string[] => {
 			const label = draft.key?.trim().toLocaleLowerCase();
@@ -17647,6 +17667,12 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
+			if (page.id === 'editor-code-style' || page.id === 'code-style-other') {
+				const shown = page.id === 'editor-code-style' ? codeStylePage : otherFileTypesPage;
+				shown.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = shown.controls.get(options.settingKey);
+				return;
+			}
 			if (page.id === 'sql-code-style') {
 				sqlCodeStylePage.reveal = options.settingKey === sqlKeywordCaseKey && !initialSettingFocus;
 				sqlCodeStylePage.render();

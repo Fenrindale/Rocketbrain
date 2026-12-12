@@ -104,3 +104,44 @@ test('Code Style > SQL > General lays out its table and preview like the origina
   assert.equal(Math.round(box.name), 41);
   assert.equal(Math.round(box.value), 161);
 });
+
+test('Editor > Code Style and Other File Types place their rows where the original pages do', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const css = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  const header = `<div class="rb-sql-scheme-row"><span class="rb-sql-scheme-label">Scheme:</span><button class="rb-sql-scheme">Default</button></div>
+    <div class="rb-sql-indents-warning"><span class="codicon codicon-warning"></span><span>Settings may be overridden by Indents Detection</span></div>`;
+  // Offsets from the Scheme label and from the middle of the Scheme row, in orig-idea/settings-code-style-general-0243.json and
+  // orig-dg/settings-code-style-other-0243.json.
+  const measure = async body => {
+    await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif"><div class="rb-settings-content">
+      <h3 class="rb-settings-heading">Editor › Code Style</h3><div class="rb-code-style">${header}${body}</div></div></div>`);
+    await page.addStyleTag({ content: css });
+    return page.evaluate(() => {
+      const base = document.querySelector('.rb-sql-scheme-label').getBoundingClientRect();
+      const scheme = document.querySelector('.rb-sql-scheme').getBoundingClientRect();
+      return Object.fromEntries([...document.querySelectorAll('[data-m]')].map(element => {
+        const box = element.getBoundingClientRect();
+        return [element.dataset.m, [Math.round(box.left - base.left), Math.round(box.top + box.height / 2 - scheme.top - scheme.height / 2)]];
+      }));
+    });
+  };
+  const general = await measure(`<div class="rb-code-style-tabs"><button class="rb-sql-tab rb-sql-tab-selected">General</button></div>
+    <div class="rb-code-style-body rb-code-style-general">
+      <div class="rb-code-style-row"><label class="rb-code-style-label">Line separator:</label><select class="rb-code-style-select" data-m="separator"></select></div>
+      <div class="rb-code-style-hint" data-m="hint">Applied to new files</div>
+      <div class="rb-code-style-row"><label class="rb-code-style-label">Hard wrap at:</label><input class="rb-settings-input rb-code-style-number" data-m="wrap">
+        <span class="rb-code-style-unit" data-m="columns">columns</span></div>
+      <div class="rb-code-style-row"><label class="rb-code-style-label">Visual guides:</label><input class="rb-settings-input rb-code-style-number" data-m="guides"></div>
+      <div class="rb-code-style-hint">Specify one guide (80) or several (80, 120)</div>
+      <label class="rb-code-style-check rb-code-style-section" data-m="detect"><input type="checkbox"><span>Detect</span></label></div>`);
+  assert.deepEqual(general, { separator: [88, 134], hint: [88, 161], wrap: [88, 195], columns: [292, 195], guides: [88, 235],
+    detect: [0, 298] });
+  const other = await measure(`<div class="rb-code-style-other"><div class="rb-code-style-caption" data-m="caption">Text files and unsupported file types:</div>
+    <label class="rb-code-style-check" data-m="tabs"><input type="checkbox"><span>Use tab character</span></label>
+    <label class="rb-code-style-check rb-code-style-indent" data-m="smart"><input type="checkbox"><span>Smart tabs</span></label>
+    <div class="rb-code-style-row"><label class="rb-code-style-label rb-code-style-short">Tab size:</label><input class="rb-settings-input rb-code-style-small" data-m="size"></div>
+    <div class="rb-code-style-row"><label class="rb-code-style-label rb-code-style-short">Indent:</label><input class="rb-settings-input rb-code-style-small" data-m="indent"></div></div>`);
+  assert.deepEqual(other, { caption: [14, 78], tabs: [14, 105], smart: [34, 134], size: [80, 167], indent: [80, 205] });
+});

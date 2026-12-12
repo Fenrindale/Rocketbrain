@@ -792,13 +792,18 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:editorTabs.qualifiedNames', label: 'Always show qualified names for database objects in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: false, mode: 'database' },
 		{ key: 'fixed:editorTabs.shortenNames', label: 'Shorten datasource and object names in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: true, mode: 'database' },
 	] },
+	// Editor > Code Style and its Other File Types page (rocketbrainCodeStylePage.ts draws both) with the editor settings
+	// that do what their rows do.
 	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
-		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
-			description: 'Number of spaces displayed for a tab.' },
-		{ key: 'editor.insertSpaces', label: 'Use spaces instead of tabs', kind: 'checkbox',
-			description: 'Insert spaces when pressing Tab.' },
-		{ key: 'editor.formatOnSave', label: 'Format on save', kind: 'checkbox',
-			description: 'Format supported files when saving.' },
+		{ key: 'files.eol', label: 'Line separator', kind: 'select', description: '' },
+		{ key: 'editor.wordWrapColumn', label: 'Hard wrap at', kind: 'number', description: '' },
+		{ key: 'editor.rulers', label: 'Visual guides', kind: 'text', description: '' },
+		{ key: 'editor.detectIndentation', label: 'Detect and use existing file indents for editing', kind: 'checkbox', description: '' },
+	] },
+	{ id: 'code-style-other', path: ['Editor', 'Code Style', 'Other File Types'], fields: [
+		{ key: 'editor.insertSpaces', label: 'Use tab character', kind: 'checkbox', description: '' },
+		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', description: '' },
+		{ key: 'editor.indentSize', label: 'Indent', kind: 'number', description: '' },
 	] },
 	{ id: 'java', path: ['Languages & Frameworks', 'Java'], mode: 'java', fields: [
 		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',

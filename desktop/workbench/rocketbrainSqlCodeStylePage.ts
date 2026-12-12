@@ -1,3 +1,5 @@
+import { codeStyleHeader } from './rocketbrainCodeStylePage.js';
+
 // BEGIN ROCKETBRAIN SQL CODE STYLE PAGE
 // Editor > Code Style > SQL > General as recorded in DataGrip 2026.3 (orig-dg/settings-sql-general-*-0242.png, the option
 // tables in orig-dg/sql-general-*-0242-table.json with their choices in -choices.json, summed up in
@@ -198,7 +200,7 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 	let focusRow = false, focusTab = false;
 	let closeHiddenTabs: (() => void) | undefined;
 	let pendingFocus: HTMLElement | undefined;
-	let schemeName: HTMLElement | undefined;
+	let refreshScheme: (() => void) | undefined;
 	// Set before render to show the Keywords row and focus it (Settings opened at that setting).
 	const page = { reveal: false, keywords: undefined as HTMLSelectElement | undefined, render: () => render(), get tab() { return tab; } };
 
@@ -235,7 +237,7 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 		const groups = sqlCodeStyleTables[tab];
 		const table = element('div', 'rb-sql-options'); table.setAttribute('role', 'treegrid');
 		table.setAttribute('aria-label', `${tab} options`);
-		type Entry = { id: string; group: string; row?: SqlOptionRow; element: HTMLElement };
+		type Entry = { id: string; group: string; row?: SqlOptionRow; element: HTMLElement; control?: HTMLElement };
 		const entries: Entry[] = [];
 		for (const [group, rows] of groups) {
 			const groupId = `${tab}/${group}`;
@@ -257,6 +259,7 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 				const [label, value, choices] = option;
 				const id = `${groupId}/${index}`;
 				const live = tab === 'Case' && group === 'Word Case' && label === 'Keywords';
+				let liveControl: HTMLElement | undefined;
 				const row = element('div', `rb-sql-option-row${selectedRow === id ? ' rb-sql-option-selected' : ''}${live ? '' : ' rb-sql-option-fixed'}`);
 				row.setAttribute('role', 'row'); row.setAttribute('aria-level', '2'); row.setAttribute('aria-selected', String(selectedRow === id));
 				const cell = element('span', 'rb-sql-option-name'); cell.textContent = label;
@@ -271,12 +274,12 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 					select.addEventListener('change', () => {
 						if (!select.value) return;
 						ctx.stageKeywordCase(select.value); fillPreview(preview);
-						if (schemeName) schemeName.className = `rb-sql-scheme-name${ctx.schemeModified() ? ' rb-sql-scheme-modified' : ''}`;
+						refreshScheme?.();
 					});
 					select.addEventListener('keydown', event => event.stopPropagation());
 					page.keywords = select;
 					if (page.reveal) { page.reveal = false; pendingFocus = select; }
-					row.append(select);
+					row.append(select); liveControl = select;
 				} else if (value === on || value === off) {
 					const box = element('input', 'rb-sql-option-check'); box.type = 'checkbox'; box.checked = value === on;
 					box.disabled = true; box.setAttribute('aria-label', label); row.append(box);
@@ -286,13 +289,24 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 					if (choices) text.title = choices.join(', ');
 					row.append(text);
 				}
-				table.append(row); entries.push({ id, group: groupId, row: option, element: row });
+				table.append(row); entries.push({ id, group: groupId, row: option, element: row, control: liveControl });
 			});
 		}
 		const select = (id: string) => { selectedRow = id; focusRow = true; render(); };
+		// A click on a row's own control only marks the row: drawing the table again would close the list the click opened.
+		const mark = (id: string) => {
+			selectedRow = id;
+			for (const entry of entries) {
+				const on = entry.id === id;
+				entry.element.classList.toggle('rb-sql-option-selected', on); entry.element.setAttribute('aria-selected', String(on));
+				entry.element.tabIndex = on ? 0 : -1;
+			}
+		};
 		for (const entry of entries) {
 			entry.element.tabIndex = entry.id === selectedRow || (!selectedRow && entry === entries[0]) ? 0 : -1;
-			entry.element.addEventListener('click', () => select(entry.id));
+			entry.element.addEventListener('click', event => {
+				if (event?.target && entry.control?.contains(event.target as Node)) mark(entry.id); else select(entry.id);
+			});
 		}
 		table.addEventListener('keydown', event => {
 			if (event.ctrlKey || event.altKey || event.metaKey) return;
@@ -346,31 +360,12 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 		content.append(heading);
 		const root = element('div', 'rb-sql-code-style');
 
-		const schemeRow = element('div', 'rb-sql-scheme-row');
-		const schemeLabel = element('span', 'rb-sql-scheme-label'); schemeLabel.textContent = 'Scheme:';
-		const scheme = element('button', 'rb-sql-scheme rb-clone-select'); scheme.type = 'button'; scheme.disabled = true;
-		scheme.setAttribute('aria-label', 'Scheme:');
-		schemeName = element('span', `rb-sql-scheme-name${ctx.schemeModified() ? ' rb-sql-scheme-modified' : ''}`);
-		schemeName.textContent = 'Default';
-		const schemeKind = element('span', 'rb-sql-scheme-kind'); schemeKind.textContent = 'IDE';
-		const chevron = element('span', 'codicon codicon-chevron-down');
-		scheme.append(schemeName, schemeKind, chevron);
-		const actions = element('button', 'rb-sql-scheme-actions codicon codicon-gear'); actions.type = 'button'; actions.disabled = true;
-		actions.title = 'Show Scheme Actions'; actions.setAttribute('aria-label', 'Show Scheme Actions');
-		schemeRow.append(schemeLabel, scheme, actions);
+		const header = codeStyleHeader(host, ctx);
+		refreshScheme = header.refresh;
 		const setFrom = element('button', 'rb-sql-set-from rb-settings-link'); setFrom.type = 'button'; setFrom.disabled = true;
 		setFrom.textContent = 'Set from…';
-		root.append(schemeRow, setFrom);
-
-		if (ctx.detectIndentation()) {
-			const warning = element('div', 'rb-sql-indents-warning');
-			const icon = element('span', 'codicon codicon-warning');
-			const text = element('span', ''); text.textContent = 'Settings may be overridden by Indents Detection';
-			const disable = element('button', 'rb-settings-link'); disable.type = 'button'; disable.textContent = 'Disable';
-			// As in the original, the link turns detection off at once, without Apply.
-			disable.addEventListener('click', () => ctx.disableDetection());
-			warning.append(icon, text, disable); root.append(warning);
-		}
+		root.append(header.schemeRow, setFrom);
+		if (header.warning) root.append(header.warning);
 
 		const formatRow = element('div', 'rb-sql-format-row');
 		const disableFormatting = element('label', 'rb-sql-disable-formatting');
