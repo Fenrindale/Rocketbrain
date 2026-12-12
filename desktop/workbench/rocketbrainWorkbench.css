@@ -3841,6 +3841,31 @@
 }
 .monaco-workbench.rb-workbench .rb-settings-content { box-sizing: border-box; position: relative; flex: 1 1 auto; min-width: 0; padding: 18px 22px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-settings-heading { margin: 0 0 18px; font-size: 16px; }
+/* Back, Forward and Pin Window at the top right of the page, as in the originals. */
+.monaco-workbench.rb-workbench .rb-settings-content-pane { position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+/* The page title row stays at the top while the page scrolls, with room for the buttons. */
+.monaco-workbench.rb-workbench .rb-settings-content-pane > .rb-settings-content > .rb-settings-heading:first-child {
+	position: sticky; top: 0; z-index: 3; margin: -18px -22px 0; padding: 18px 104px 18px 22px; line-height: 20px;
+	background: var(--vscode-editor-background);
+}
+.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 56px; }
+.monaco-workbench.rb-workbench .rb-settings-page-tools { position: absolute; top: 16px; right: 18px; display: flex; gap: 0; z-index: 4; }
+.monaco-workbench.rb-workbench .rb-settings-page-tool {
+	box-sizing: border-box; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+	background: transparent; color: var(--vscode-icon-foreground); cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-settings-page-tool:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-settings-page-tool:disabled { opacity: .45; cursor: default; }
+.monaco-workbench.rb-workbench .rb-settings-page-tool.rb-settings-page-tool-pressed { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); opacity: 1; }
+.monaco-workbench.rb-workbench .rb-settings-footer-help {
+	box-sizing: border-box; flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border: 1px solid var(--vscode-button-border, var(--vscode-widget-border));
+	border-radius: 50%; background: transparent; color: var(--vscode-foreground); opacity: .6;
+}
+@media (max-width: 720px) {
+	.monaco-workbench.rb-workbench .rb-settings-content-pane > .rb-settings-content > .rb-settings-heading:first-child { margin: -14px -14px 0; padding: 14px 96px 14px 14px; }
+	.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-advanced-settings-bar { top: 48px; }
+	.monaco-workbench.rb-workbench .rb-settings-page-tools { top: 12px; right: 12px; }
+}
 .monaco-workbench.rb-workbench .rb-settings-section-heading {
 	margin: 20px 0 6px; font-size: 13px; font-weight: 600;
 }

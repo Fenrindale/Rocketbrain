@@ -15602,15 +15602,33 @@ class RocketbrainWorkbench {
 		search.placeholder = 'Search settings'; search.setAttribute('aria-label', 'Search settings');
 		const tree = this.element('div', 'rb-settings-tree'); tree.setAttribute('role', 'tree');
 		sidebar.append(search, tree);
-		const content = this.element('div', 'rb-settings-content'); body.append(sidebar, content);
+		const content = this.element('div', 'rb-settings-content');
+		// Back, Forward and Pin Window sit at the top right of the page, outside the scrolling area.
+		const contentPane = this.element('div', 'rb-settings-content-pane');
+		const pageTools = this.element('div', 'rb-settings-page-tools'); pageTools.setAttribute('role', 'toolbar');
+		pageTools.setAttribute('aria-label', 'Settings navigation');
+		const pageTool = (label: string, icon: string) => {
+			const button = this.element('button', `rb-settings-page-tool codicon codicon-${icon}`); button.type = 'button';
+			button.setAttribute('aria-label', label); button.title = label; return button;
+		};
+		const backButton = pageTool('Back', 'arrow-left');
+		// Forward stayed disabled after Back in every recorded state of the originals.
+		const forwardButton = pageTool('Forward', 'arrow-right'); forwardButton.disabled = true;
+		// Pinned keeps the original's Settings window above the IDE window; Settings here is always inside the window.
+		const pinButton = pageTool('Pin Window', 'pinned'); pinButton.disabled = true;
+		pinButton.setAttribute('aria-pressed', 'true'); pinButton.classList.add('rb-settings-page-tool-pressed');
+		pageTools.append(backButton, forwardButton, pinButton);
+		contentPane.append(content, pageTools); body.append(sidebar, contentPane);
 		const footer = this.element('div', 'rb-clone-footer rb-settings-footer');
+		const help = this.element('button', 'rb-settings-footer-help codicon codicon-question'); help.type = 'button';
+		help.setAttribute('aria-label', 'Help'); help.title = 'Help'; help.disabled = true;
 		const status = this.element('span', 'rb-settings-status'); status.setAttribute('role', 'status');
 		const actions = this.element('div', 'rb-clone-actions');
 		const restart = this.element('button', 'rb-clone-button'); restart.type = 'button';
 		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
 		const apply = this.element('button', 'rb-clone-button'); apply.type = 'button'; apply.textContent = 'Apply';
 		const ok = this.element('button', 'rb-clone-button rb-clone-primary'); ok.type = 'button'; ok.textContent = 'OK';
-		actions.append(restart, cancel, apply, ok); footer.append(status, actions);
+		actions.append(restart, ok, cancel, apply); footer.append(help, status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || field.fixed !== undefined || available.has(field.key);
@@ -15873,6 +15891,14 @@ class RocketbrainWorkbench {
 				fileColorScopes = [{ id: 'files', name: 'Files' }];
 			}
 			if (selectedPage === 'file-colors') renderPage();
+		};
+		// Pages in the order they were shown; Back returns to the previous one and drops the current one.
+		const pageHistory: string[] = [];
+		const goBack = () => {
+			if (closed || pageHistory.length < 2) return;
+			pageHistory.pop(); selectedPage = pageHistory[pageHistory.length - 1];
+			renderNavigation(); renderPage();
+			if (selectedPage === 'file-colors') void loadFileColorScopes();
 		};
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
@@ -17769,6 +17795,8 @@ class RocketbrainWorkbench {
 		};
 		const renderPage = () => {
 			if (closed) return;
+			if (pageHistory[pageHistory.length - 1] !== selectedPage) pageHistory.push(selectedPage);
+			backButton.disabled = pageHistory.length < 2;
 			content.replaceChildren();
 			const page = pages.find(item => item.id === selectedPage);
 			if (!page) return;
@@ -18460,12 +18488,18 @@ class RocketbrainWorkbench {
 			if (action === 'reloadWindow') void this.commands.executeCommand('workbench.action.reloadWindow');
 			else if (action === 'restartExtensions') void extensions.updateRunningExtensions();
 		});
+		backButton.addEventListener('click', () => goBack());
 		dialog.addEventListener('keydown', event => {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
+			if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey &&
+				(event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+				event.preventDefault(); event.stopPropagation();
+				if (event.key === 'ArrowLeft') goBack();
+			}
 			if (event.key === 'Tab') {
 				const focusable = [search, ...Array.from(tree.querySelectorAll<HTMLElement>('button')),
 					...Array.from(content.querySelectorAll<HTMLElement>('button, input, select')),
-					restart, cancel, apply, ok, closeButton].filter(element =>
+					backButton, restart, ok, cancel, apply, closeButton].filter(element =>
 					!(element as HTMLButtonElement).disabled && !element.hidden);
 				const first = focusable[0], last = focusable[focusable.length - 1];
 				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
