@@ -35,3 +35,15 @@ Rocketbrain 설정 창 트리와 페이지 제목에는 프로젝트 표시가 �
 
 - 표시 그림은 Code OSS의 창 아이콘이라 원본 그림과 다르다. 목록 화살표는 테마와 상관없이 회색이다.
 - 원본에서 트리 줄의 표시에 마우스를 올렸을 때의 동작은 기록하지 않았다.
+
+## 설치본 결과
+
+CI 49010389274가 만든 산출물 16632362978의 sha256(5915c5d5…05f8e)이 GitHub digest와 같았다. 격리 폴더 설치와 확인 스크립트가 0으로 끝났고 설치 파일 SHA256은 9fd827b2bf181b8d9a674594ecf00db2e54bebed7a7b1673e28870dc75c36f39, 제품 버전은 0.248.0, 확장 버전은 0.305.107이다.
+
+설치본을 새 프로필로 띄워 Database 모드와 Java 모드에서 확인했다(`_local/qa-0165-claude/s97`).
+
+- Database 모드에서 Ctrl+Alt+S로 설정 창을 열고 묶음을 펼치면 System Settings, File Colors, Scopes, Inlay Hints, Version Control, Directory Mappings, Git, Actions on Save 줄 오른쪽 끝에 표시가 있다. 다른 줄에는 없다.
+- Version Control을 고르면 제목 14px 뒤에 표시가 있고 원본 툴팁 글이 붙어 있다.
+- Inlay Hints를 고르면 제목 뒤 표시가 없고 트리의 Inlay Hints 표시도 사라진다. 다른 일곱 줄의 표시는 그대로다.
+- Java 모드에서는 System Settings, Version Control, Directory Mappings, Git, GitHub, Build Tools, Maven, Importing, Runner, Gradle, Actions on Save 줄에 표시가 있다.
+- Editor › Code Editing의 Autoreparse delay 300과 Tooltip delay 500이 50px 칸에 다 보이고, The 'Next Error' action goes through: 목록 오른쪽 끝에 화살표가 있다. Font 목록에도 화살표가 있다.
