@@ -34,3 +34,18 @@
 
 - 경로 옆 Revert changes 링크는 아직 없다(모든 설정 페이지 공통).
 - 범주 트리의 하위 묶음(Editor Actions 아래 묶음 등)은 원본처럼 나누지 않았다. 범주 아래에 동작이 바로 있다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48963958554(커밋 ccf33dd1)의 설치본 0.236.0(확장 0.305.95)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 400d522385958c6458dc21eeb2e6187d1addb00a4444d9b25fa0f25c5c808696이다.
+
+- Quick Lists 빈 페이지는 목록 위 +, −(비활성), 목록 가운데 "No quick lists", 오른쪽 설명 글이고 안내 글이 없다.
+- +를 누르자 이름 빈 줄이 골라지고 Display name 칸에 포커스가 갔다. 오른쪽에 Display name:, Description:, 위에 +, 구분선, −, 위, 아래 단추가 있는 동작 목록과 "No actions"가 보였다.
+- 이름을 "QA Tools"로 쓰고 동작 +를 누르면 440px 너비의 Add Actions to Quick List 창이 열렸다. 위에 Expand All, Collapse All, 검색 칸(포커스), Find Actions by Shortcut(비활성), 그 아래 Editor Actions부터 Other까지 범주 트리, 아래에 OK, Cancel이 있다. "Search Everywhere"를 검색해 동작을 누르고 Enter를 누르자 창이 닫히고 동작 목록에 들어갔다. Apply 뒤 사용자 설정 파일의 `rocketbrain.workbench.quickLists`에 이름 "QA Tools"와 `rocketbrain.searchEverywhere`가 저장됐다.
+- Menus and Toolbars에서 Main Toolbar > Right를 고르고 Add…를 누르자 작은 창이 도구 단추 바로 아래, 트리 위(y 193px)에 열렸다.
+- Query Execution의 Open results in new tab 체크 상자는 16px 크기로 이름 바로 앞에 보였다.
+
+설치본에서 찾은 문제(다음 판에서 고침):
+
+- Display name에 글을 쓴 직후 동작 +를 처음 누르면 아무 일도 없고 두 번째에 열렸다. 이름 칸이 포커스를 잃을 때 페이지를 다시 그려 첫 클릭이 사라진다.
+- Add Actions to Quick List 창 안쪽 여백이 없어 제목과 도구줄이 창 가장자리에 붙는다.
