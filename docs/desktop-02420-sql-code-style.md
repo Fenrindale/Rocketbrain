@@ -52,3 +52,16 @@ Database 아래에 Rocketbrain만 있는 SQL Formatting 페이지가 있었고, 
 - 미리보기는 키워드 대소문자만 따른다. 원본 미리보기가 값마다 어떻게 바뀌는지는 기록하지 못했다.
 - Scheme 이름이 키워드 대소문자를 바꿨을 때 링크 색이 되는지는 원본에서 보지 못했다. 들여쓰기 감지를 끈 경우만 보았다.
 - 원본 표의 묶음 화살표를 마우스로 눌렀을 때와 Show Hidden Tabs 목록에서 키보드로 고를 때의 동작은 관찰 도구로 확인하지 못했다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48986045452(커밋 fd541b47)의 설치본 0.242.0(확장 0.305.101)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 50d9a0a9dcf707ea61f4193ef4d67da7471fd24230087e27a6707d287996fe8f이다.
+
+- 트리의 Database 아래에 SQL Formatting이 없고, Editor › Code Style › SQL › General을 클릭과 오른쪽 화살표로 열 수 있었다.
+- 표와 미리보기는 페이지 양쪽 끝과 아래까지 닿았다. 표는 폭의 47%, 줄 높이는 24px, 이름은 41px, 값은 161px에서 시작했다. 탭은 원본 순서의 여덟 개였고 Preview dialect는 SQL2016이었다.
+- Keywords 값 칸을 마우스로 누르면 목록이 열리지 않고 줄이 다시 그려졌다. 그 다음 아래 화살표는 표의 줄을 옮겼다. 다음 판에서 고친다.
+- Keywords 줄을 고르고 Tab으로 목록에 간 뒤 아래 화살표로 To upper를 고르자 미리보기 키워드가 대문자가 됐고, Scheme 이름과 트리의 General 줄에 변경 표시가 생기고 Apply가 켜졌다. Revert changes를 누르자 Do not change로 돌아갔다. To lower를 고르고 Apply를 누르자 사용자 설정에 `"rocketbrain.sql.formatting.keywordCase": "lower"`가 저장됐다.
+- Indents Detection의 Disable을 누르자 사용자 설정에 `"editor.detectIndentation": false`가 바로 저장되고 경고 줄이 사라졌다. Apply는 꺼진 채였다.
+- DDL 탭을 누르자 34줄이 나오고 포커스가 탭에 있었다. Cancel로 닫고 다시 열자 SQL General의 DDL 탭으로 열렸다.
+- Case 탭 표에서 아래 화살표, 왼쪽 화살표 두 번(묶음으로 간 뒤 접기), 오른쪽 화살표 두 번(펴기, 첫 줄로 가기)이 원본처럼 동작했다.
+- 미리보기의 가로 스크롤 막대가 밝은 기본 막대로 보였다. 원본은 얇고 어두운 막대다. 다음 판에서 고친다.
