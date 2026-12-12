@@ -5719,6 +5719,10 @@
 	margin-left: 8px;
 	color: var(--vscode-textLink-foreground);
 }
+/* A link alone on its line starts where the names do (Configure classes excluded from completion). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"] > .rb-settings-link:first-child {
+	margin-left: 0;
+}
 /* The explanation of each choice sits under it (Show results in:). */
 .monaco-workbench.rb-workbench .rb-settings-radio-slot > .rb-settings-field-description {
 	display: block;

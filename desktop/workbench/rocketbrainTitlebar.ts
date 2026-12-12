@@ -16464,7 +16464,7 @@ class RocketbrainWorkbench {
 		// File Encodings stages files.encoding for the user, the workspace, and the workspace's properties files.
 		const encodingDraft = (scope: EncodingScope) => scope === 'global' ? `${ConfigurationTarget.USER}:files.encoding`
 			: `${ConfigurationTarget.WORKSPACE}:${scope === 'properties' ? '[properties]' : ''}files.encoding`;
-		const fileEncodingsPage = createFileEncodingsPage(this, { content, configuration, windows: isWindows,
+		const fileEncodingsPage = createFileEncodingsPage(this, { content, configuration, windows: isWindows, layer: () => backdrop,
 			project: () => this.workspace.getWorkspace().folders.length > 0,
 			staged: scope => drafts.get(encodingDraft(scope))?.value as string | undefined,
 			stage: (scope, value, saved) => {
@@ -17835,12 +17835,16 @@ class RocketbrainWorkbench {
 					return parent;
 				};
 				// A section the original lists without rows of its own (Advanced Settings > Container Environments).
-				if (field.kind === 'caption' && !field.label) continue;
+				if (field.kind === 'caption' && !field.label && !field.suffix) continue;
 				if (field.kind === 'caption') {
 					// A line of text that names the rows under it (Sync external changes:).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
-					const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
-					row.append(text);
+					if (field.indent) row.classList.add('rb-settings-indented-field');
+					// A link alone keeps no name (Configure classes excluded from completion).
+					if (field.label) {
+						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
+						row.append(text);
+					}
 					// A link after the name without Rocketbrain behavior (Shortcut: Ctrl+Enter).
 					if (field.suffix) {
 						const link = this.element('span', 'rb-settings-link'); link.textContent = field.suffix;
@@ -17852,6 +17856,7 @@ class RocketbrainWorkbench {
 				if (field.kind === 'list') {
 					// A list of the original form without Rocketbrain entries, with the buttons of its own toolbar disabled.
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'list';
+					if (field.indent) row.classList.add('rb-settings-indented-field');
 					if (!field.bare) {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label; row.append(text);
 					}
@@ -18225,7 +18230,7 @@ class RocketbrainWorkbench {
 			}
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.toggleValues
+					const value = draft.field.unsetWhenChecked && draft.value === true ? undefined : draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
 						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true'

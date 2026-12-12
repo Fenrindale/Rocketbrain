@@ -91,6 +91,9 @@ export interface SettingField {
 	spinner?: boolean;
 	// An empty value removes the setting, so the value it inherits applies (File Encodings: <Default>).
 	unsetWhenEmpty?: boolean;
+	// Checking the row removes the setting, so the default applies again (Show suggestions as you type: on in code, off in
+	// comments and strings); clearing it stores false.
+	unsetWhenChecked?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -112,7 +115,8 @@ export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> =
 		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Trusted Locations',
 		'Appearance & Behavior > Path Variables', 'Appearance & Behavior > Presentation Assistant', 'Keymap', 'Editor',
 		'Editor > General', 'Editor > General > Auto Import', 'Editor > General > Appearance',
-		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Folding',
+		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Completion > Popup',
+		'Editor > General > Code Completion > Inline', 'Editor > General > Code Folding',
 		'Editor > General > Console', 'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons',
 		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
 		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
@@ -185,7 +189,8 @@ export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> =
 		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Trusted Locations',
 		'Appearance & Behavior > Path Variables', 'Appearance & Behavior > Presentation Assistant', 'Keymap', 'Editor',
 		'Editor > General', 'Editor > General > Auto Import', 'Editor > General > Appearance',
-		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Folding',
+		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Completion > Popup',
+		'Editor > General > Code Completion > Inline', 'Editor > General > Code Folding',
 		'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons', 'Editor > General > Output Console',
 		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
 		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
@@ -651,6 +656,113 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'files.insertFinalNewline', label: 'Ensure every saved file ends with a line break', kind: 'checkbox', section: 'On Save',
 			source: 'application' },
   ];
+  // Editor > General > Code Completion with its Popup and Inline pages as recorded in IntelliJ IDEA and DataGrip 2026.3
+  // (orig-idea/settings-code-completion-0250.png, -popup-0250.json and -popup-b-0250.png, -inline-0250.json;
+  // orig-dg/settings-code-completion-popup-0250.json with the -567 and -1020 shots and -popup-combos-0250.json,
+  // -inline-0250.json with -inline-b-0250.png). IntelliJ IDEA adds the single suggestion rows, Command Completion and
+  // JavaScript; DataGrip adds Sort Suggestions with ML and SQL. Rows without Rocketbrain behavior keep the recorded value and are
+  // disabled; Rocketbrain has no language model for inline completion.
+  const codeCompletionPages = (): SettingsPage[] => {
+	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:completion.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
+	const java = { mode: 'java' as const }, database = { mode: 'database' as const };
+	const qualify = ['Always', 'On collisions', 'Never'].map(label => ({ value: label, label }));
+	const qualified = (key: string, label: string, value: string, more: Partial<SettingField> = {}) =>
+		fixed(key, label, value, { kind: 'select', section: 'SQL', indent: true, align: true, width: 121, options: qualify, ...database, ...more });
+	const command = 'Command Completion', html = 'HTML', javascript = 'JavaScript', parameters = 'Parameter Info';
+	const ml = 'Sort Suggestions with ML', sql = 'SQL', next = 'Next Edit Suggestions', languages = 'Display Suggestions For';
+	const behavior = 'Behavior';
+	return [
+		{ id: 'code-completion', path: ['Editor', 'General', 'Code Completion'], fields: [],
+			note: 'Suggests code while you type, in a popup or inline in the editor' },
+		{ id: 'code-completion-popup', path: ['Editor', 'General', 'Code Completion', 'Popup'],
+			note: 'Shows suggestions in a popup while you type, from what the code contains', fields: [
+			fixed('matchCase', 'Match case:', true),
+			fixed('matchCaseLetters', 'Match case letters', 'first', { kind: 'select', radio: true, horizontal: true, inline: true,
+				bare: true, options: [{ value: 'first', label: 'First letter only' }, { value: 'all', label: 'All letters' }] }),
+			fixed('singleCaption', 'Automatically insert single suggestions for:', true, { kind: 'caption', ...java }),
+			fixed('singleBasic', 'Basic Completion', true, { indent: true, suffix: 'Ctrl+Space', ...java }),
+			fixed('singleSmart', 'Type-Matching Completion', true, { indent: true, suffix: 'Ctrl+Shift+Space', ...java }),
+			fixed('sortAlphabetically', 'Sort suggestions alphabetically', false),
+			{ key: 'editor.quickSuggestions', label: 'Show suggestions as you type', kind: 'checkbox', source: 'application', unsetWhenChecked: true,
+				description: 'Show suggestions while typing.' },
+			{ key: 'editor.acceptSuggestionOnCommitCharacter', label: 'Insert selected suggestion by pressing space, dot, or other context-dependent keys',
+				kind: 'checkbox', source: 'application', indent: true, description: 'Accept a suggestion with its commit characters.' },
+			fixed('documentationPopup', 'Show the documentation popup in', false),
+			fixed('documentationDelay', 'Documentation popup delay', '500', { kind: 'number', inline: true, bare: true, suffix: 'ms', width: 50 }),
+			fixed('insertParentheses', 'Insert parentheses automatically when applicable', true),
+			fixed('excludedClasses', '', true, { kind: 'caption', suffix: 'Configure classes excluded from completion', ...java }),
+			fixed('commandCompletion', 'Enable command completion', true, { section: command, ...java }),
+			fixed('commandGroup', 'Show command completion as a separate group', true, { section: command, indent: true, ...java }),
+			fixed('commandReadOnly', 'Enable command completion for read-only files', true, { section: command, indent: true, ...java }),
+			fixed('mlSort', 'Sort completion suggestions based on machine learning', true, { section: ml, ...database }),
+			fixed('mlSql', 'SQL', true, { section: ml, indent: true, ...database }),
+			fixed('mlPositions', 'Mark position changes in the completion popup', false, { section: ml, ...database }),
+			fixed('mlRelevant', 'Mark the most relevant item in the completion popup', false, { section: ml, ...database }),
+			fixed('htmlTags', 'Enable auto-popup of tag name code completion when typing in HTML text', true, { section: html }),
+			fixed('typeBased', 'Only type-based completion', false, { section: javascript, showDescription: true, ...java,
+				description: 'Fewer suggestions, chosen by their types; can be much faster.' }),
+			{ key: 'javascript.suggest.includeAutomaticOptionalChainCompletions', label: 'Suggest items with optional chaining for nullable types',
+				kind: 'checkbox', section: javascript, source: 'application', ...java, description: 'Suggest members through ?. on values that may be null.' },
+			{ key: 'javascript.suggest.classMemberSnippets.enabled', label: 'Expand method bodies in completion for overrides',
+				kind: 'checkbox', section: javascript, source: 'application', ...java, description: 'Complete overridden methods with their bodies.' },
+			fixed('namesCaption', 'Completion of names', true, { kind: 'caption', section: javascript, ...java }),
+			fixed('variableNames', 'Suggest variable and parameter names', false, { section: javascript, ...java }),
+			fixed('fieldNames', 'Suggest names for class fields', false, { section: javascript, ...java }),
+			fixed('parameterTypes', 'Add type annotations for suggested parameter names', false, { section: javascript, ...java }),
+			fixed('parameterNameHints', 'Show parameter name hints on completion', false, { section: parameters, ...java }),
+			{ key: 'editor.parameterHints.enabled', label: 'Show the parameter info popup in', kind: 'checkbox', section: parameters,
+				source: 'application', description: 'Show the parameters of a call while typing it.' },
+			fixed('parameterDelay', 'Parameter info popup delay', '1000', { kind: 'number', section: parameters, inline: true, bare: true,
+				suffix: 'ms', width: 50 }),
+			fixed('fullSignatures', 'Show full method signatures', false, { section: parameters }),
+			fixed('objectsFrom', 'Suggest objects from:', 'scope', { kind: 'select', radio: true, section: sql, ...database, options: [
+				{ value: 'path', label: 'The current search path only' }, { value: 'scope', label: 'The current scope' },
+				{ value: 'all', label: 'All available schemas' }] }),
+			fixed('qualifyWith', 'Qualify object with:', true, { kind: 'caption', section: sql, ...database }),
+			qualified('qualifyDatabase', 'Database:', 'Always'), qualified('qualifySchema', 'Schema:', 'Always'),
+			qualified('qualifyTable', 'Table/View:', 'Always'), qualified('qualifyAlias', 'Table/view alias:', 'Always'),
+			fixed('qualifyIn', 'Qualify object in:', true, { kind: 'caption', section: sql, ...database }),
+			qualified('qualifyBasic', 'Basic completion', 'On collisions'), qualified('qualifyJoin', 'JOIN completion', 'Always'),
+			qualified('qualifyRefactoring', 'Refactoring', 'On collisions'), qualified('qualifyTemplates', 'Live templates', 'On collisions'),
+			qualified('qualifyDrop', 'Drag-n-Drop', 'On collisions'),
+			fixed('joinCaption', 'JOIN clauses:', true, { kind: 'caption', section: sql, separator: true, ...database }),
+			fixed('joinAliases', 'Use aliases in completion for JOIN', true, { section: sql, indent: true, ...database }),
+			fixed('joinInvert', 'Invert order of operands in auto-generated ON clause', false, { section: sql, indent: true, ...database }),
+			fixed('joinForeignKeys', 'Suggest non-strict foreign keys based on the name matching', true, { section: sql, indent: true, ...database }),
+			fixed('aliasCaption', 'Table aliases:', true, { kind: 'caption', section: sql, ...database }),
+			fixed('aliasAdd', 'Automatically add aliases when completing table names', false, { section: sql, indent: true, ...database }),
+			fixed('aliasSuggest', 'Suggest alias names in completion after table names', true, { section: sql, indent: true, ...database }),
+			fixed('aliasTable', 'Custom aliases', '', { kind: 'list', section: sql, indent: true, bare: true, ...database,
+				tools: [{ label: 'Add alias', icon: 'add' }, { label: 'Remove alias', icon: 'remove' }] }),
+			fixed('acceptCharacters', 'Additional characters to accept completion:', '', { kind: 'text', section: sql, width: 204, ...database }),
+		] },
+		{ id: 'code-completion-inline', path: ['Editor', 'General', 'Code Completion', 'Inline'],
+			note: 'Shows suggestions as gray text in the editor while you type', fields: [
+			fixed('inlineModels', 'Enable inline completion using language models:', true),
+			fixed('inlineSource', 'Language models', 'local', { kind: 'select', radio: true, bare: true, indent: true, options: [
+				{ value: 'local', label: 'Local' }, { value: 'both', label: 'Cloud and local', disabled: true },
+				{ value: 'cloud', label: 'Cloud', disabled: true }] }),
+			fixed('customModel', 'Configure a custom model in', true, { kind: 'caption', indent: true, suffix: 'AI Assistant | Providers & API Keys' }),
+			fixed('nextEdits', 'Enable next edit suggestions', false, { section: next, showDescription: true,
+				description: 'Only with cloud completion.' }),
+			fixed('nextPreview', 'Preview instantly', false, { section: next, indent: true, showDescription: true,
+				description: 'Fewer confirmations before a suggestion is shown.' }),
+			fixed('nextChain', 'Chain suggestions', false, { section: next, indent: true, showDescription: true,
+				description: 'Ask for the next suggestion after one is accepted.' }),
+			fixed('languageKotlin', 'Kotlin', true, { section: languages, ...java }),
+			...['Java', 'CSS-like', 'HTML', 'JavaScript / TypeScript'].map(name =>
+				fixed(`language${name.replace(/[^A-Za-z]/g, '')}`, name, false, { section: languages, ...java })),
+			fixed('languagesNote', 'Inline completion here covers only some languages.', true, { kind: 'caption', section: languages, ...database }),
+			fixed('multiLine', 'Enable multi-line suggestions', true, { section: behavior, showDescription: true,
+				description: 'Otherwise suggestions stay on one line.' }),
+			fixed('syncPopup', 'Synchronize inline and popup completion', false, { section: behavior, showDescription: true,
+				description: 'Inline suggestions also appear in the popup, so their shortcuts do not clash.' }),
+			fixed('downloadModels', 'Download models:', 'ask', { kind: 'select', section: behavior, width: 183, options: [
+				{ value: 'ask', label: 'Ask before downloading' }, { value: 'auto', label: 'Automatically' }, { value: 'manual', label: 'Manually' }] }),
+		] },
+	];
+  };
   return [
 	// Appearance as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-appearance-0222.png,
 	// orig-dg/settings-appearance-0222.png). Rows without Rocketbrain behavior keep the recorded value and are disabled.
@@ -816,6 +928,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	// Smart Keys as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-smart-keys-0230.png with combo1-popup and
 	// combo2-popup, orig-idea/settings-smart-keys-0230.png and -2). IDEA adds a documentation stub row and the JavaDoc and Kotlin groups.
+	...codeCompletionPages(),
 	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], fields: [
 		{ key: 'fixed:smartKeys.homeFirstNonWhitespace', label: 'Home moves caret to first non-whitespace character', kind: 'checkbox', description: '', fixed: true },
 		{ key: 'fixed:smartKeys.endBlankLineIndent', label: 'End on blank line moves caret to indent position', kind: 'checkbox', description: '', fixed: true },

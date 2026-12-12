@@ -35,11 +35,13 @@ const open = async ({ user = {}, workspace = {}, folders = 1, vscodeGlobal = kor
   const one = name => byClass(name)[0];
   const encoding = label => all().find(element => element.tag === 'button' && element.attributes.get('aria-label') === label);
   const button = text => all().find(element => element.tag === 'button' && element.textContent === text);
-  const lists = () => byClass('rb-encoding-list');
+  // The lists open after the dialog, on the Settings backdrop.
+  const backdrop = () => workbench.root.querySelector('.rb-settings-backdrop');
+  const lists = () => backdrop() ? descendants(backdrop()).filter(element => classes(element).includes('rb-encoding-list')) : [];
   const rows = list => list.children.map(row => row.textContent);
   const key = (element, name) => element.listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });
   const flush = () => new Promise(resolve => setImmediate(resolve));
-  return { workbench, writes, all, byClass, one, encoding, button, lists, rows, key, flush };
+  return { workbench, writes, all, byClass, one, encoding, button, lists, rows, key, flush, dialog, backdrop };
 };
 const text = element => (element.textContent ?? '') + descendants(element).map(child => child.textContent).join('');
 
@@ -88,9 +90,20 @@ test('each encoding button opens the recorded list with the first row chosen and
   assert.equal(more.children[recorded.indexOf('CESU-8')].attributes.get('aria-disabled'), 'true');
   view.key(more, 'ArrowLeft');
   assert.equal(view.lists().length, 1);
+  // The Settings dialog closes on Escape before the workbench sees it, but not while a list is open after it: the list closes
+  // first (installed 0.250.0 closed the whole dialog on the first Escape).
+  assert.equal(view.backdrop().lastElementChild, list);
+  let stopped = 0;
+  const escape = target => view.workbench.windowListeners.get('keydown')({ key: 'Escape', target, preventDefault() {},
+    stopImmediatePropagation() { stopped++; } });
+  escape(list);
+  assert.ok(view.dialog(), 'the open list owns the first Escape');
+  assert.equal(stopped, 0);
   view.key(list, 'Escape');
   assert.equal(view.lists().length, 0);
   assert.equal(view.encoding('Project Encoding').attributes.get('aria-expanded'), 'false');
+  escape(view.encoding('Project Encoding'));
+  assert.equal(view.dialog(), undefined, 'the next Escape closes Settings');
 });
 
 test('the system charset is the one of the system language, and a Western system lists windows-1252', async () => {

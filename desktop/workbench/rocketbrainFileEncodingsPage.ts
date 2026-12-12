@@ -76,6 +76,8 @@ export function favoriteCharsets(native: string | undefined): string[] {
 interface FileEncodingsContext {
 	content: HTMLElement; configuration: any; windows: boolean;
 	project(): boolean;
+	// Where the lists open: after the Settings dialog, so that the dialog leaves Escape to an open list.
+	layer?(): HTMLElement;
 	// The system language; the window's language settings hold it when no other is given.
 	locale?(): string | undefined;
 	// The value staged for a scope ('' removes the setting), and staging one; a value equal to the saved one drops the draft.
@@ -126,7 +128,7 @@ export function createFileEncodingsPage(host: any, ctx: FileEncodingsContext) {
 		if (!lists.length) { stopOutside?.(); stopOutside = undefined; }
 		for (const button of page.controls.values()) button.setAttribute('aria-expanded', 'false');
 	};
-	const layer = () => (ctx.content.closest?.('.rb-settings-dialog') as HTMLElement | null) ?? ctx.content;
+	const layer = () => ctx.layer?.() ?? ctx.content;
 	const openList = (scope: EncodingScope, items: EncodingItem[], left: number, top: number, level: number) => {
 		closeLists(level);
 		const list = element('div', `rb-encoding-list${level ? ' rb-encoding-more-list' : ''}`);
