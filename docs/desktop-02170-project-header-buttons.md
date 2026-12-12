@@ -46,3 +46,21 @@ Choose Project View는 머리글 제목 `Project ⌄`의 목록이 같은 일을
 - 원본은 초점을 가진 도구 창의 머리글에만 단추를 보인다. Rocketbrain은 늘 보인다.
 - Expand Selected는 세 단계까지만 펼친다(Code OSS 나무 보기의 한도).
 - New File or Directory… 다음의 구분선은 없다.
+
+## 설치본 결과
+
+빌드 48903764216(커밋 4fb25089)의 설치본을 1400×850 새 상태로 띄워 `menu-observe-java`를 열고 `App.java`를 열었다. setup SHA-256은 `2e11a8bb1cf63c4e05ddc57edbcb9cad39b0e511e8fd88f9ff8b551533ed07f4`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Project 머리글 | `Project ⌄` 다음 오른쪽에 New File or Directory…(318,48), Select Opened File(344,48), Expand Selected(370,48), Collapse All(396,48), Options for Project(420,46), Hide(450,46) 순서다 |
+| Select Opened File | src, main, java, demo가 펼쳐지고 `App.java`가 골라진다. 목록은 뜨지 않는다 |
+| Collapse All | `menu-observe-java`와 Scratches and Consoles만 남는다 |
+| 루트를 고르고 Expand Selected | 루트, .settings, src, main이 펼쳐지고 java는 접힌 채다(세 단계) |
+| 루트를 고른 채 New File or Directory… | 제목 `New`, 입력 안내 `menu-observe-java`, 줄 File, Directory, Module |
+| Project 머리글 Hide | 왼쪽 영역이 닫힌다 |
+| Alt+F12로 연 Terminal 머리글의 Hide | 아래 영역이 닫힌다 |
+| Database 모드 Database Explorer 머리글 | 끝이 Options for Database Explorer(399,46), Hide(429,46)다 |
+| Database 모드 Files 머리글 | 원래 있던 Hide Files(1359,50)만 있고 새 Hide는 없다 |
+
+찾은 문제: Terminal 머리글에 Code OSS의 Hide Panel(X, 1262,532)이 새 Hide(1316,530)와 함께 보인다. 원본 Terminal 머리글에는 X가 없다. 0.218.0에서 고친다.
