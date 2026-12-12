@@ -1185,7 +1185,7 @@ test('IDEA header gear opens a two-row popup and restores focus on Escape', asyn
 test('File, header, native Settings command and Windows shortcut share a staged settings dialog', async () => {
   const writes = [];
   const user = new Map(), workspace = new Map();
-  const defaults = new Map([['window.zoomLevel', 0], ['editor.fontSize', 14], ['editor.wordWrap', 'off']]);
+  const defaults = new Map([['window.zoomLevel', 0], ['editor.fontSize', 14], ['files.insertFinalNewline', false]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key), workspaceValue: workspace.get(key) }),
@@ -1228,9 +1228,10 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   assert.ok(dialog(), 'Apply keeps the dialog open');
   assert.equal(field('Settings scope'), undefined, 'the original Settings dialog has no Settings for row');
   action('General').click();
-  field('Soft wrap').value = 'on'; field('Soft wrap').listeners.get('change')();
+  const finalNewline = field('Ensure every saved file ends with a line break');
+  finalNewline.checked = true; finalNewline.listeners.get('change')();
   action('OK').click(); await flush();
-  assert.deepEqual(writes.at(-1), ['editor.wordWrap', 'on', 2]);
+  assert.deepEqual(writes.at(-1), ['files.insertFinalNewline', true, 2]);
   assert.equal(dialog(), undefined, 'OK closes after a successful write');
   await workbench.commands.executeCommand('workbench.action.openSettings');
   assert.ok(dialog(), 'native Settings command opens the same dialog');

@@ -1,0 +1,129 @@
+'use strict';
+
+// Editor > General as recorded in DataGrip and IntelliJ IDEA 2026.3: orig-dg/settings-editor-general-0245.json with the scrolled
+// shots settings-editor-general-0/-420/-840-0245.png, and the same files in orig-idea.
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+const defaults = () => new Map([['editor.mouseWheelZoom', false], ['editor.dragAndDrop', true], ['editor.wrappingIndent', 'same'],
+  ['editor.scrollBeyondLastLine', false], ['editor.cursorSurroundingLines', 1], ['editor.smoothScrolling', true],
+  ['editor.copyWithSyntaxHighlighting', true], ['files.trimTrailingWhitespace', false], ['files.trimFinalNewlines', false],
+  ['files.insertFinalNewline', false], ['editor.fontSize', 14], ['editor.wordWrap', 'off']]);
+const open = async ({ mode = 'datagrip', options = { page: 'editor-general' } } = {}) => {
+  const writes = [], values = new Map(), known = defaults();
+  const configurationService = {
+    keys: () => ({ default: [...known.keys()] }),
+    inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key) }),
+    async updateValue(key, value, target) { writes.push(JSON.parse(JSON.stringify([key, value, target]))); values.set(key, value); },
+  };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', options);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const all = () => descendants(dialog());
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const button = label => all().find(element => element.tag === 'button' && element.textContent === label);
+  const name = element => element.children.find(child => child.className?.startsWith('rb-settings-field-name'))?.textContent;
+  const rows = () => all().filter(element => element.className?.split(' ').includes('rb-settings-field'));
+  const row = label => rows().find(element => name(element) === label);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  return { workbench, writes, all, control, button, name, rows, row, flush };
+};
+const check = (control, checked) => { control.checked = checked; control.listeners.get('change')(); };
+
+test('Editor > General has the groups and rows of the original form', async () => {
+  const { all, rows, name } = await open();
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+    ['Mouse Control', 'Soft Wraps', 'Virtual Space', 'Scroll Offset', 'Caret Movement', 'Scrolling', 'Rich-Text Copy', 'On Save']);
+  assert.deepEqual(rows().map(name), ['Change font size with Ctrl+Mouse Wheel in:', 'Change the font size in',
+    'Move code fragments with drag-and-drop', 'Soft-wrap these files:', 'Soft-wrap file patterns',
+    "Use the original line's indent for wrapped fragments", 'Add additional indent:',
+    'Only show soft-wrap indicators for the current line', 'Allow caret placement:', 'After the end of line', 'Inside tabs',
+    'Show virtual space at the bottom of the file', 'Vertical scroll offset:', 'Vertical scroll jump:', 'Horizontal scroll offset:',
+    'Horizontal scroll jump:', 'When moving by words:', 'Upon line break:', 'Enable smooth scrolling', 'Caret behavior:',
+    'Copy (Ctrl+C) as rich text', 'Color scheme for copied fragment:', 'Remove trailing spaces on:',
+    'Lines to remove trailing spaces on', 'Keep trailing spaces on caret line',
+    'Remove trailing blank lines at the end of saved files', 'Ensure every saved file ends with a line break']);
+  // The Rocketbrain-only Soft wrap row and the font size, now in Editor > Font, are gone.
+  assert.equal(rows().some(element => ['Soft wrap', 'Font size'].includes(name(element))), false);
+  // Rows on one line in the original: the patterns after their check box, the two caret places after their caption, and the
+  // lines choice after Remove trailing spaces on.
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-line').map(line => line.children.map(name)),
+    [['Soft-wrap these files:', 'Soft-wrap file patterns'], ['Allow caret placement:', 'After the end of line', 'Inside tabs'],
+      ['Remove trailing spaces on:', 'Lines to remove trailing spaces on']]);
+});
+
+test('the rows show the editor settings and keep the recorded value where Rocketbrain has no behavior', async () => {
+  const { control, row } = await open();
+  const state = label => [control(label).checked, control(label).disabled];
+  assert.deepEqual(state('Change font size with Ctrl+Mouse Wheel in:'), [false, false]);
+  // Code OSS changes the size in every editor, so All editors is the one choice.
+  assert.deepEqual([state('Active editor'), state('All editors')], [[false, true], [true, true]]);
+  assert.ok(row('Change the font size in').classList.contains('rb-settings-indented-field'));
+  assert.deepEqual(state('Move code fragments with drag-and-drop'), [true, false]);
+  assert.equal(row('Move code fragments with drag-and-drop').children.find(child => child.className === 'rb-settings-suffix')
+    .textContent, 'To copy, hold Ctrl while dragging');
+  assert.deepEqual(state('Soft-wrap these files:'), [true, true]);
+  assert.deepEqual([control('Soft-wrap file patterns').value, control('Soft-wrap file patterns').disabled],
+    ['*.md; *.txt; *.rst; *.adoc', true]);
+  const hint = row('Soft-wrap file patterns').children.find(child => child.className === 'rb-settings-field-description');
+  assert.deepEqual([hint.textContent, hint.hidden], ['Use * and ? as wildcards and ; to separate patterns', false]);
+  assert.deepEqual(state("Use the original line's indent for wrapped fragments"), [true, false]);
+  assert.deepEqual([control('Add additional indent:').value, control('Add additional indent:').disabled], ['0', true]);
+  assert.ok(row('Add additional indent:').classList.contains('rb-settings-indented-field'));
+  assert.deepEqual(state('Only show soft-wrap indicators for the current line'), [true, true]);
+  assert.deepEqual([state('After the end of line'), state('Inside tabs')], [[false, true], [false, true]]);
+  assert.deepEqual(state('Show virtual space at the bottom of the file'), [false, false]);
+  assert.deepEqual(['Vertical scroll offset:', 'Vertical scroll jump:', 'Horizontal scroll offset:', 'Horizontal scroll jump:']
+    .map(label => [control(label).value, control(label).disabled]), [['1', false], ['0', true], ['3', true], ['0', true]]);
+  assert.deepEqual(['When moving by words:', 'Upon line break:'].map(label => {
+    const select = control(label); return [select.children.find(option => option.value === select.value)?.textContent, select.disabled];
+  }), [['Jump to the current word boundaries (DataGrip default)', true],
+    ['Jump to the next/previous line boundaries (DataGrip default)', true]]);
+  assert.deepEqual(state('Enable smooth scrolling'), [true, false]);
+  assert.deepEqual([state('Keep the caret in place, scroll editor canvas'), state('Move caret, minimize editor scrolling')],
+    [[true, true], [false, true]]);
+  assert.deepEqual(state('Copy (Ctrl+C) as rich text'), [true, false]);
+  assert.equal(control('Color scheme for copied fragment:').disabled, true);
+  assert.deepEqual(state('Remove trailing spaces on:'), [false, false]);
+  // Code OSS removes trailing spaces on every line.
+  assert.deepEqual([control('Lines to remove trailing spaces on').value, control('Lines to remove trailing spaces on').disabled],
+    ['all', true]);
+  assert.deepEqual(state('Keep trailing spaces on caret line'), [true, true]);
+  assert.deepEqual(state('Remove trailing blank lines at the end of saved files'), [false, false]);
+  assert.deepEqual(state('Ensure every saved file ends with a line break'), [false, false]);
+});
+
+test('IntelliJ IDEA names the IDE in the Caret Movement values', async () => {
+  const { control } = await open({ mode: 'intellij' });
+  assert.deepEqual(['When moving by words:', 'Upon line break:'].map(label => {
+    const select = control(label); return select.children.find(option => option.value === select.value)?.textContent;
+  }), ['Jump to the current word boundaries (IDE default)', 'Jump to the next/previous line boundaries (IDE default)']);
+});
+
+test('the editor rows stage their changes and Apply writes them', async () => {
+  const { control, button, writes, flush } = await open();
+  check(control('Change font size with Ctrl+Mouse Wheel in:'), true);
+  check(control('Move code fragments with drag-and-drop'), false);
+  check(control("Use the original line's indent for wrapped fragments"), false);
+  check(control('Show virtual space at the bottom of the file'), true);
+  const offset = control('Vertical scroll offset:'); offset.value = '3'; offset.listeners.get('input')();
+  check(control('Enable smooth scrolling'), false);
+  check(control('Copy (Ctrl+C) as rich text'), false);
+  check(control('Remove trailing spaces on:'), true);
+  check(control('Remove trailing blank lines at the end of saved files'), true);
+  check(control('Ensure every saved file ends with a line break'), true);
+  assert.deepEqual(writes, []);
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes.sort(), [['editor.copyWithSyntaxHighlighting', false, 2], ['editor.cursorSurroundingLines', 3, 2],
+    ['editor.dragAndDrop', false, 2], ['editor.mouseWheelZoom', true, 2], ['editor.scrollBeyondLastLine', true, 2],
+    ['editor.smoothScrolling', false, 2], ['editor.wrappingIndent', 'none', 2], ['files.insertFinalNewline', true, 2],
+    ['files.trimFinalNewlines', true, 2], ['files.trimTrailingWhitespace', true, 2]]);
+});
+
+test('opening Settings at an Editor > General setting focuses its row', async () => {
+  const { workbench, control } = await open({ options: { page: 'editor-general', settingKey: 'editor.cursorSurroundingLines' } });
+  assert.equal(workbench.root.ownerDocument.activeElement, control('Vertical scroll offset:'));
+});

@@ -131,6 +131,11 @@ function applyDesktopExtensionProfile(manifest) {
     // Settings > Appearance defaults of the originals: no indent guides in trees, smooth scrolling on.
     'workbench.tree.renderIndentGuides': 'none',
     'workbench.list.smoothScrolling': true,
+    // Settings > Editor > General defaults of the originals: no virtual space after the last line, one line kept above and below
+    // the caret, smooth scrolling on.
+    'editor.scrollBeyondLastLine': false,
+    'editor.cursorSurroundingLines': 1,
+    'editor.smoothScrolling': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
     'terminal.integrated.commandsToSkipShell': [...new Set([

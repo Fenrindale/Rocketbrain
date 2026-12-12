@@ -570,6 +570,70 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			kind: 'checkbox', section: 'Files', fixed: true, indent: true },
 	];
   };
+  // Editor > General as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-editor-general-0245.json with the
+  // scrolled shots settings-editor-general-0/-420/-840-0245.png, and the same in orig-idea). The two forms differ only in the
+  // product named in the Caret Movement values. Rows without Rocketbrain behavior keep the recorded value and are disabled.
+  const editorGeneralFields: SettingField[] = [
+		{ key: 'editor.mouseWheelZoom', label: 'Change font size with Ctrl+Mouse Wheel in:', kind: 'checkbox', section: 'Mouse Control',
+			source: 'application' },
+		// Code OSS changes the font size of every editor at once.
+		{ key: 'fixed:editorGeneral.wheelZoomEditors', label: 'Change the font size in', kind: 'select', section: 'Mouse Control',
+			radio: true, horizontal: true, bare: true, indent: true, fixed: 'all',
+			options: [{ value: 'active', label: 'Active editor' }, { value: 'all', label: 'All editors' }] },
+		{ key: 'editor.dragAndDrop', label: 'Move code fragments with drag-and-drop', kind: 'checkbox', section: 'Mouse Control',
+			source: 'application', suffix: 'To copy, hold Ctrl while dragging' },
+		{ key: 'fixed:editorGeneral.softWrapFiles', label: 'Soft-wrap these files:', kind: 'checkbox', section: 'Soft Wraps', fixed: true },
+		{ key: 'fixed:editorGeneral.softWrapPatterns', label: 'Soft-wrap file patterns', kind: 'text', section: 'Soft Wraps',
+			fixed: '*.md; *.txt; *.rst; *.adoc', inline: true, bare: true, showDescription: true,
+			description: 'Use * and ? as wildcards and ; to separate patterns' },
+		{ key: 'editor.wrappingIndent', label: "Use the original line's indent for wrapped fragments", kind: 'checkbox',
+			section: 'Soft Wraps', source: 'application', toggleValues: { enabled: 'same', disabled: 'none' } },
+		{ key: 'fixed:editorGeneral.additionalIndent', label: 'Add additional indent:', kind: 'number', section: 'Soft Wraps',
+			fixed: '0', indent: true, suffix: 'symbols' },
+		{ key: 'fixed:editorGeneral.currentLineWrapSigns', label: 'Only show soft-wrap indicators for the current line',
+			kind: 'checkbox', section: 'Soft Wraps', fixed: true },
+		{ key: 'fixed:editorGeneral.caretPlacement', label: 'Allow caret placement:', kind: 'caption', section: 'Virtual Space', fixed: true },
+		{ key: 'fixed:editorGeneral.caretAfterLineEnd', label: 'After the end of line', kind: 'checkbox', section: 'Virtual Space',
+			fixed: false, inline: true },
+		{ key: 'fixed:editorGeneral.caretInsideTabs', label: 'Inside tabs', kind: 'checkbox', section: 'Virtual Space', fixed: false,
+			inline: true },
+		{ key: 'editor.scrollBeyondLastLine', label: 'Show virtual space at the bottom of the file', kind: 'checkbox',
+			section: 'Virtual Space', source: 'application' },
+		{ key: 'editor.cursorSurroundingLines', label: 'Vertical scroll offset:', kind: 'number', section: 'Scroll Offset',
+			source: 'application', min: 0, max: 100 },
+		{ key: 'fixed:editorGeneral.verticalScrollJump', label: 'Vertical scroll jump:', kind: 'number', section: 'Scroll Offset', fixed: '0' },
+		{ key: 'fixed:editorGeneral.horizontalScrollOffset', label: 'Horizontal scroll offset:', kind: 'number', section: 'Scroll Offset',
+			fixed: '3' },
+		{ key: 'fixed:editorGeneral.horizontalScrollJump', label: 'Horizontal scroll jump:', kind: 'number', section: 'Scroll Offset',
+			fixed: '0' },
+		{ key: 'fixed:editorGeneral.wordMovement', label: 'When moving by words:', kind: 'select', section: 'Caret Movement', mode: 'database',
+			fixed: 'current', options: [{ value: 'current', label: 'Jump to the current word boundaries (DataGrip default)' }] },
+		{ key: 'fixed:editorGeneral.lineBreakMovement', label: 'Upon line break:', kind: 'select', section: 'Caret Movement', mode: 'database',
+			fixed: 'boundaries', options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (DataGrip default)' }] },
+		{ key: 'fixed:editorGeneral.wordMovement', label: 'When moving by words:', kind: 'select', section: 'Caret Movement', mode: 'java',
+			fixed: 'current', options: [{ value: 'current', label: 'Jump to the current word boundaries (IDE default)' }] },
+		{ key: 'fixed:editorGeneral.lineBreakMovement', label: 'Upon line break:', kind: 'select', section: 'Caret Movement', mode: 'java',
+			fixed: 'boundaries', options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (IDE default)' }] },
+		{ key: 'editor.smoothScrolling', label: 'Enable smooth scrolling', kind: 'checkbox', section: 'Scrolling', source: 'application' },
+		{ key: 'fixed:editorGeneral.caretBehavior', label: 'Caret behavior:', kind: 'select', section: 'Scrolling', radio: true,
+			fixed: 'keep', options: [{ value: 'keep', label: 'Keep the caret in place, scroll editor canvas' },
+				{ value: 'move', label: 'Move caret, minimize editor scrolling' }] },
+		{ key: 'editor.copyWithSyntaxHighlighting', label: 'Copy (Ctrl+C) as rich text', kind: 'checkbox', section: 'Rich-Text Copy',
+			source: 'application', suffix: 'All formatting will be copied, including font, colors and so on' },
+		{ key: 'fixed:editorGeneral.copyScheme', label: 'Color scheme for copied fragment:', kind: 'select', section: 'Rich-Text Copy',
+			fixed: 'active', options: [{ value: 'active', label: 'Active scheme' }] },
+		{ key: 'files.trimTrailingWhitespace', label: 'Remove trailing spaces on:', kind: 'checkbox', section: 'On Save',
+			source: 'application' },
+		// Code OSS removes them on every line.
+		{ key: 'fixed:editorGeneral.trimLines', label: 'Lines to remove trailing spaces on', kind: 'select', section: 'On Save',
+			fixed: 'all', inline: true, bare: true, options: [{ value: 'changed', label: 'Modified lines' }, { value: 'all', label: 'All lines' }] },
+		{ key: 'fixed:editorGeneral.keepCaretLineSpaces', label: 'Keep trailing spaces on caret line', kind: 'checkbox', section: 'On Save',
+			fixed: true, indent: true },
+		{ key: 'files.trimFinalNewlines', label: 'Remove trailing blank lines at the end of saved files', kind: 'checkbox',
+			section: 'On Save', source: 'application' },
+		{ key: 'files.insertFinalNewline', label: 'Ensure every saved file ends with a line break', kind: 'checkbox', section: 'On Save',
+			source: 'application' },
+  ];
   return [
 	// Appearance as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-appearance-0222.png,
 	// orig-dg/settings-appearance-0222.png). Rows without Rocketbrain behavior keep the recorded value and are disabled.
@@ -682,11 +746,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'development', label: 'Development Releases' }] },
 	] },
 	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
-	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
-		{ key: 'editor.wordWrap', label: 'Soft wrap', kind: 'select', description: 'Wrap long lines in the editor.',
-			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
-				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
-	] },
+	{ id: 'editor-general', path: ['Editor', 'General'], fields: editorGeneralFields },
 	// Editor > Font (rocketbrainFontPage.ts draws it). The font and its fallback are the first two families of editor.fontFamily.
 	{ id: 'editor-font', path: ['Editor', 'Font'], fields: [
 		{ key: 'editor.fontFamily', label: 'Font', kind: 'text', description: '' },

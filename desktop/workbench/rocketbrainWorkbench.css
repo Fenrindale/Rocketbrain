@@ -5975,3 +5975,11 @@
 .monaco-workbench.rb-workbench .rb-font-preview-note {
 	flex: none; height: 35px; padding-left: 15px; font-size: 12px; line-height: 35px; color: var(--vscode-descriptionForeground);
 }
+/* Editor > General (orig-dg/settings-editor-general-0245.json): the soft-wrap file patterns box is 402 px wide after its check
+   box, with its note under the box. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="text"] > .rb-settings-input[aria-label="Soft-wrap file patterns"] {
+	width: 402px;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="text"]:has(> .rb-settings-input[aria-label="Soft-wrap file patterns"]) > .rb-settings-field-description {
+	padding-left: 3px;
+}
