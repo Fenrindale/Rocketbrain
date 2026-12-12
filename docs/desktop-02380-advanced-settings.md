@@ -35,3 +35,21 @@
 - 검색 칸 왼쪽 돋보기의 검색 기록 목록은 넣지 않았다.
 - 비활성 목록은 기록한 값 하나만 가진다. 원본 목록의 다른 값은 기록하지 않았다.
 - Docker 섹션 설명 안의 주소는 원본에서 링크지만 Rocketbrain에서는 글이다(IDEA 모드).
+
+## 설치본 결과
+
+GitHub Actions 빌드 48971586201(커밋 7e8ca48e)의 설치본 0.238.0(확장 0.305.97)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 fc011cc2e5ce50a36f9797ec51bf5610fa9a393e34afa695e5b9232557b8c28a이다.
+
+- 설정 왼쪽 목록에서 Advanced Settings를 누르자 위에 검색 칸과 Show modified only, 그 아래 Appearance, Bookmarks, Code Completion, Code Review Tools 순서로 원본과 같은 행과 값이 보였다. 두 동작 행 말고는 비활성이다.
+- 검색 칸에 "Terminal"을 쓰자 Run/Debug와 Terminal 섹션만 남고 찾은 글자(termin)가 표시됐다. 오른쪽에 지우기 단추가 생겼고 포커스는 검색 칸에 남았다. "zzqqxx"는 "Nothing found"였다.
+- Show modified only를 켜자 바꾼 행이 없어 원본처럼 "Nothing found"였다. 원본 DataGrip에서도 같은 화면을 다시 확인했다.
+- "preview"로 찾아 Find/Replace 미리보기 결과 수를 150으로 바꾸자 아래에 "1 pending changes"가 보이고 Apply가 켜졌다. Show modified only를 켜자 Find/Replace 섹션만 남았다. 지우기 단추를 누르자 검색이 비고 포커스가 검색 칸에 남았다. Cancel로 닫아 저장하지 않았다(사용자 설정 파일에 값이 없다).
+- good.json을 열고 편집기 탭을 두 번 누르자 기본값대로 도구 창이 모두 숨었다. 탭을 다시 두 번 누르자 돌아왔다.
+- Scopes의 Add New Scope 창 크기 수정은 이 판에 들어 있다.
+
+설치본에서 찾은 문제(다음 판에서 고침):
+
+- 검색 칸에 글이 있을 때 Escape를 누르면 글만 지워져야 하는데 설정 창이 닫혔다. 설정 창 전체의 Escape 처리가 검색 칸보다 먼저 받는다.
+- 섹션 제목에서 찾은 글자 뒤에 틈이 생겼다("Termin al"). 제목 줄이 글 조각을 따로 배치한다.
+- 도구 창이 숨어 탭이 왼쪽으로 옮겨진 뒤 빈 탭 줄을 두 번 누르자 Code OSS처럼 Untitled-1 새 파일이 생겼다. 원본 DataGrip에서 빈 탭 줄을 두 번 누르면 탭을 두 번 누른 것처럼 도구 창이 숨고 다시 누르면 돌아온다.
+- Database 모드의 첫 실행 Import Settings 화면이 떠 있는 동안 Ctrl+Alt+S로 설정이 열렸고, 설정을 닫자 Import Settings 화면이 다시 보였다. 원본은 IDE 창보다 먼저 Import Settings를 보여 그 동안 IDE 단축키가 듣지 않는다. 그동안 원인을 몰랐던 "첫 실행 화면이 다시 나오는" 현상이 이것이다.
