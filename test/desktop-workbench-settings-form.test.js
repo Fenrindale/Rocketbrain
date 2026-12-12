@@ -377,3 +377,63 @@ test('Editor Tabs has every row of the original page, and the Database group onl
     assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
   }
 });
+
+test('Smart Keys has the rows of the original DataGrip page, and the rows after the Enter group return to the left edge', async () => {
+  // orig-dg/settings-smart-keys-0230.png; the list choices come from settings-smart-keys-combo1-popup-0230.png and combo2-popup.
+  const defaults = new Map([['editor.autoClosingBrackets', 'languageDefined'], ['editor.autoClosingQuotes', 'languageDefined'],
+    ['editor.autoSurround', 'languageDefined']]);
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key) }),
+    async updateValue() {},
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const content = all().find(element => element.className === 'rb-settings-content');
+  const order = content.children.map(child => child.className === 'rb-settings-section-heading' ? `# ${child.textContent}`
+    : child.className === 'rb-settings-section-end' ? '#end'
+    : child.children.find(item => item.className === 'rb-settings-field-name')?.textContent).filter(Boolean);
+  assert.deepEqual(order, ['Home moves caret to first non-whitespace character', 'End on blank line moves caret to indent position',
+    'Insert paired brackets (), [], {}, <>', 'Insert pair quote', "Reformat block on typing '}'", 'Use "CamelHumps" words',
+    'Honor "CamelHumps" words settings when selecting on double click', 'Surround selection on typing quote or brace',
+    'Add multiple carets on double Ctrl with arrow keys', 'Jump outside closing bracket/quote with Tab when typing', '# Enter',
+    'Smart indent', "Insert pair '}'", 'Close block comment', '#end', 'Unindent on Backspace', 'Reformat on paste',
+    'Reformat again to remove custom line breaks']);
+  assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  assert.deepEqual([control('Use "CamelHumps" words').checked, control('Use "CamelHumps" words').disabled], [false, true]);
+  assert.deepEqual([control('Smart indent').checked, control('Insert paired brackets (), [], {}, <>').disabled], [true, false]);
+  assert.deepEqual([...control('Unindent on Backspace').children].map(option => option.textContent),
+    ['Disabled', 'To proper indent position', 'To nearest indent position']);
+  assert.equal(control('Unindent on Backspace').value, 'proper');
+  assert.deepEqual([...control('Reformat on paste').children].map(option => option.textContent),
+    ['None', 'Indent block', 'Indent each line', 'Reformat block']);
+  assert.deepEqual([control('Reformat on paste').value, control('Reformat on paste').disabled], ['indentEachLine', true]);
+});
+
+test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under Enter and the JavaDoc and Kotlin groups', async () => {
+  // orig-idea/settings-smart-keys-0230.png and settings-smart-keys-2-0230.png.
+  const configurationService = {
+    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround'] }),
+    inspect: () => ({ defaultValue: 'languageDefined' }),
+    async updateValue() {},
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const content = all().find(element => element.className === 'rb-settings-content');
+  const order = content.children.map(child => child.className === 'rb-settings-section-heading' ? `# ${child.textContent}`
+    : child.className === 'rb-settings-section-end' ? '#end'
+    : child.children.find(item => item.className === 'rb-settings-field-name')?.textContent).filter(Boolean);
+  assert.deepEqual(order.slice(10), ['# Enter', 'Smart indent', "Insert pair '}'", 'Close block comment',
+    'Insert documentation comment stub', '#end', 'Unindent on Backspace', 'Reformat on paste',
+    'Reformat again to remove custom line breaks', '# JavaDoc', 'Automatically insert closing tag in JavaDoc', '# Kotlin',
+    'Convert pasted Java code to Kotlin', "Don't show Java to Kotlin conversion dialog on paste",
+    "Auto add 'val' keyword to data/value class constructor parameters"]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  assert.deepEqual(["Don't show Java to Kotlin conversion dialog on paste", 'Convert pasted Java code to Kotlin']
+    .map(label => control(label).checked), [false, true]);
+});

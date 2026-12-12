@@ -17950,6 +17950,7 @@ class RocketbrainWorkbench {
 						body.append(...columns); content.append(body);
 					}
 				}
+				if (!field.section && currentSection) { content.append(this.element('div', 'rb-settings-section-end')); columns = undefined; }
 				currentSection = field.section;
 				if (field.group !== currentGroup) {
 					currentGroup = field.group;

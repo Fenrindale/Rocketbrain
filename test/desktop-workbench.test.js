@@ -3094,19 +3094,19 @@ test('DataGrip Smart Keys stages host editor behavior and applies only selected 
   assert.ok(find(workbench, element => element.attributes.get('aria-label') === 'Editor > General > Smart Keys'));
   assert.ok(find(workbench, element => element.textContent === 'Editor › General › Smart Keys'));
   assert.equal(field(workbench, 'Settings scope'), undefined, 'Smart Keys are application settings');
-  assert.equal(field(workbench, 'Insert pair brackets (), [], {}').checked, true);
+  assert.equal(field(workbench, 'Insert paired brackets (), [], {}, <>').checked, true);
   assert.equal(field(workbench, 'Insert pair quote').checked, true,
     'an existing always mode is preserved as an enabled option');
   assert.equal(field(workbench, 'Surround selection on typing quote or brace').checked, true);
-  field(workbench, 'Insert pair brackets (), [], {}').checked = false;
-  field(workbench, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  field(workbench, 'Insert paired brackets (), [], {}, <>').checked = false;
+  field(workbench, 'Insert paired brackets (), [], {}, <>').listeners.get('change')();
   button(workbench, 'Cancel').click();
   assert.deepEqual(writes, []);
   assert.equal(user.has('editor.autoClosingBrackets'), false);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
-  field(workbench, 'Insert pair brackets (), [], {}').checked = false;
-  field(workbench, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  field(workbench, 'Insert paired brackets (), [], {}, <>').checked = false;
+  field(workbench, 'Insert paired brackets (), [], {}, <>').listeners.get('change')();
   field(workbench, 'Surround selection on typing quote or brace').checked = false;
   field(workbench, 'Surround selection on typing quote or brace').listeners.get('change')();
   button(workbench, 'Apply').click(); await flush();
@@ -3116,21 +3116,22 @@ test('DataGrip Smart Keys stages host editor behavior and applies only selected 
   ]);
   assert.equal(user.get('editor.autoClosingQuotes'), 'always',
     'applying another Smart Key must not reset a pre-existing editor strategy');
-  assert.equal(field(workbench, 'Insert pair brackets (), [], {}').checked, false);
+  assert.equal(field(workbench, 'Insert paired brackets (), [], {}, <>').checked, false);
   button(workbench, 'OK').click(); await flush();
 
   const reopened = createWorkbench('datagrip', false, 1, [], { configurationService });
   await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
-  assert.equal(field(reopened, 'Insert pair brackets (), [], {}').checked, false);
+  assert.equal(field(reopened, 'Insert paired brackets (), [], {}, <>').checked, false);
   assert.equal(field(reopened, 'Surround selection on typing quote or brace').checked, false);
-  field(reopened, 'Insert pair brackets (), [], {}').checked = true;
-  field(reopened, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  field(reopened, 'Insert paired brackets (), [], {}, <>').checked = true;
+  field(reopened, 'Insert paired brackets (), [], {}, <>').listeners.get('change')();
   button(reopened, 'OK').click(); await flush();
   assert.deepEqual(writes.at(-1), ['editor.autoClosingBrackets', 'languageDefined', 2]);
 
   const java = createWorkbench('intellij', false, 1, [], { configurationService });
   await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
-  assert.equal(button(java, 'Smart Keys'), undefined, 'the DataGrip page is not shown in Java mode');
+  // IntelliJ IDEA has the page as well (orig-idea/settings-smart-keys-0230.png).
+  assert.equal(button(java, 'Smart Keys')?.attributes.get('aria-label'), 'Editor > General > Smart Keys');
 });
 
 test('DataGrip Code Folding stages arrow visibility and Java import folding until Apply', async () => {

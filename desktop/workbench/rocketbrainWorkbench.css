@@ -5410,6 +5410,11 @@
 .monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field.rb-settings-indented-field[data-kind] {
 	margin-left: 48px;
 }
+/* Rows after a titled group that the original shows at the left edge again (Smart Keys: Unindent on Backspace), until the
+   next titled group. */
+.monaco-workbench.rb-workbench .rb-settings-section-end ~ :is(.rb-settings-field[data-kind], .rb-settings-line):not(.rb-settings-section-end ~ .rb-settings-section-heading ~ *) {
+	margin-left: 0;
+}
 /* A note after a check box name (Render documentation comments  Also in Reader mode). */
 .monaco-workbench.rb-workbench .rb-settings-field[data-kind="checkbox"] > .rb-settings-suffix {
 	margin-left: 4px;
