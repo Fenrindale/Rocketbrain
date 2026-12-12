@@ -59,3 +59,17 @@ Editor › Code Style 페이지는 Rocketbrain이 만든 페이지였고 Tab siz
 - Format on save는 원본처럼 Tools › Actions on Save로 옮겨야 하는데 그 페이지가 아직 없다. 저장된 값은 그대로 쓴다.
 - Formatter 탭의 "glob pattern ↗"는 링크가 아닌 글자다.
 - Scheme 콤보와 톱니 메뉴, Wrap on typing, Do not format, 포매터 표식은 동작이 없다.
+
+## 설치본 결과
+
+GitHub Actions 빌드 48989169482(커밋 a20af11d)의 설치본 0.243.0(확장 0.305.102)을 새 프로필로 열어 Database 모드와 Java 모드에서 확인했다. 설치 파일 SHA-256은 adca25b30836f692c3bd7fa5d89e52b8ac902c5d8d8132f017465a02367be94e이다. 첫 번째 빌드는 의존 도구 내려받기가 GitHub API 403으로 실패해 같은 커밋으로 다시 돌렸다.
+
+- Editor › Code Style이 Scheme, Indents Detection 경고, General과 Formatter 탭으로 열렸다. Scheme 라벨 기준 위치는 Line separator 88,135, 안내 글 88,163, Hard wrap at 88,197, columns 292,197, Visual guides 88,237, Detect 0,300으로 브라우저 시험과 1~2px 안에서 같았다.
+- "Line separator:" 라벨이 설치본 글꼴에서 84.4px로 칸 폭 84px를 넘어 두 줄로 꺾였다. 원본은 한 줄이다. 다음 판에서 고친다.
+- Line separator를 마우스로 열고 아래 화살표와 Enter로 Unix and macOS를 고르자 Scheme 이름과 트리 줄에 변경 표시가 생기고 Apply가 켜졌다. Hard wrap at에 110, Visual guides에 "80, 140"을 넣고 Detect를 끈 뒤 Apply를 누르자 사용자 설정에 `"files.eol": "\n"`, `"editor.wordWrapColumn": 110`, `"editor.rulers": [110, 80, 140]`, `"editor.detectIndentation": false`가 저장되고 경고 줄이 사라졌다.
+- 그 뒤 good.json을 열자 편집기 눈금선이 80, 110, 140열에 그려졌다.
+- Formatter 탭에는 Do not format 칸과 펼치기 단추, 안내 글, 표식 줄 세 개가 꺼진 채 있었다.
+- Other File Types에서 Use tab character를 켜고 Tab size를 2로 바꾸자 Revert changes가 나왔고, 누르자 둘 다 돌아갔다. 다시 바꾸고 Apply를 누르자 `"editor.insertSpaces": false`, `"editor.tabSize": 2`가 저장됐다.
+- SQL › General의 Keywords 값 칸을 마우스로 누르자 목록이 다시 그려지지 않고 그 줄이 골라졌다. 아래 화살표와 Enter로 To lower를 고르자 미리보기 키워드가 소문자가 되고 Apply가 켜졌다. 0.242.0의 문제가 풀렸다.
+- SQL 미리보기의 가로 스크롤 막대가 얇고 어두운 막대로 그려졌다.
+- Java 모드 Code Style의 General 탭 끝에 켜진 채 꺼진 Enable EditorConfig support와 안내 글이 있었다. Detect를 켜고 Apply한 뒤 경고 줄의 Disable을 누르자 `"editor.detectIndentation": false`가 바로 저장되고 경고 줄이 사라졌다.
