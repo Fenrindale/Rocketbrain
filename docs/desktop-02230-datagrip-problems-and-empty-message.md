@@ -38,3 +38,13 @@ DataGrip 모드 Problems는 Code OSS 머리글(필터 입력란, 단추) 그대�
 
 - 안내문 글은 Code OSS 글(`No problems have been detected in the current file.`)이다.
 - Open Editor Preview는 여전히 비활성이다.
+
+## 설치본 결과
+
+2026-12-12 CI 48931125293에서 만든 설치 파일(SHA-256 `44e8810f2ec2cb704beb6b8c11223ff0feede7491f16fcea88da703a13a35762`)을 격리 폴더에 설치하고, `bad.json`(JSON 오류 3개)과 `good.json`이 있는 폴더를 열어 확인했다.
+
+- IntelliJ IDEA 모드에서 `good.json`을 열고 Alt+6을 누르면 File 탭이 수 없이 `File`이고, 안내문 `No problems have been detected in the current file.`이 트리 자리(91,559 1262×253)의 가로 가운데, 위에서 (높이 − 글자 높이)/3 자리(글자 위쪽 636)에 있다. 고른 문제가 없어 Show Quick-Fixes는 비활성이다.
+- Database 모드로 바꾸고 `bad.json`을 열어 Problems를 보면 머리글이 Problems(15,527), `File 3`, Project Errors, 오른쪽 끝 Options(1328,530), Hide(1358,530)다. 트리 왼쪽에 View Options(12,564), Show Quick-Fixes(12,590, 비활성), Open Editor Preview(12,616, 비활성)가 있다.
+- View Options 목록은 Show, ✓Warning, ✓Weak Warning, ✓Server Problem(비활성), ✓Show Other Problems(비활성), 구분선, Sort By, ✓Severity, Name(비활성), 구분선, Group by Inspection(비활성)이다. Debugger Suggestion이 없다.
+- 문제 줄을 누르면 Show Quick-Fixes가 활성이 된다. `va`를 치면 트리 왼쪽 위(43,529 88×30)에 상자가 뜨고 Value expected 줄로 간다. Ctrl+F는 빈 상자를 연다. Escape로 닫힌다.
+- 찾은 것: Problems가 숨어 있는 동안 연 `bad.json`이, Problems를 연 뒤에도 File 탭 수(3)와 달리 목록에 나오지 않고 `No problems have been detected in the current file.`이 보였다. 다른 편집기 탭을 눌렀다 돌아오면 목록이 맞게 나온다. Code OSS Problems 보기가 숨어 있는 동안 열린 파일을 따라가지 않기 때문이다. 다음 판에서 고친다.
