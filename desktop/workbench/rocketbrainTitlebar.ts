@@ -38,6 +38,7 @@ import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
 import { createFontPage } from './rocketbrainFontPage.js';
+import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEncodingsPage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
@@ -15680,7 +15681,7 @@ class RocketbrainWorkbench {
 			} else throw new Error(`Unknown layout setting: ${key}`);
 		};
 		type Target = ConfigurationTarget.USER | ConfigurationTarget.WORKSPACE;
-		type SettingDraft = { field: SettingField; value: string | boolean; target: Target };
+		type SettingDraft = { field: SettingField; value: string | boolean; target: Target; override?: string };
 		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
 		type KeybindingDraft = { kind: 'add' | 'edit' | 'remove' | 'reset'; item: ResolvedKeybindingItem;
 			key?: string; when?: string; conflictReviewed?: boolean };
@@ -16460,6 +16461,19 @@ class RocketbrainWorkbench {
 		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
 		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
 		const fontPage = createFontPage(this, { content, value: stagedValue, stage: stageValue });
+		// File Encodings stages files.encoding for the user, the workspace, and the workspace's properties files.
+		const encodingDraft = (scope: EncodingScope) => scope === 'global' ? `${ConfigurationTarget.USER}:files.encoding`
+			: `${ConfigurationTarget.WORKSPACE}:${scope === 'properties' ? '[properties]' : ''}files.encoding`;
+		const fileEncodingsPage = createFileEncodingsPage(this, { content, configuration, windows: isWindows,
+			project: () => this.workspace.getWorkspace().folders.length > 0,
+			staged: scope => drafts.get(encodingDraft(scope))?.value as string | undefined,
+			stage: (scope, value, saved) => {
+				if (value === saved) drafts.delete(encodingDraft(scope));
+				else drafts.set(encodingDraft(scope), { field: settingsPages.find(page => page.id === 'file-encodings')!.fields[0], value,
+					target: scope === 'global' ? ConfigurationTarget.USER : ConfigurationTarget.WORKSPACE,
+					override: scope === 'properties' ? 'properties' : undefined });
+				message = ''; renderNavigation(); renderPage(); updateFooter();
+			} });
 		const actionsOnSavePage = createActionsOnSavePage(this, {
 			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
 			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
@@ -17703,6 +17717,7 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'todo') { renderTodoPage(); return; }
+			if (page.id === 'file-encodings') { fileEncodingsPage.render(); return; }
 			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
 			if (page.id === 'file-types') { fileTypesController.render(); return; }
@@ -18213,7 +18228,8 @@ class RocketbrainWorkbench {
 					const value = draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
 						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
-						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
+						: draft.field.valueType === 'boolean' ? draft.value === 'true'
+						: draft.field.unsetWhenEmpty && draft.value === '' ? undefined : draft.value;
 					if (draft.field.key === 'rocketbrain.database.showResultsIn') {
 						let allowed: boolean | undefined;
 						try { allowed = await this.commands.executeCommand<boolean>('rocketbrain.results.canChangeLocation', value); }
@@ -18278,7 +18294,8 @@ class RocketbrainWorkbench {
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}
 					else {
-						await configuration.updateValue(draft.field.key, value, draft.target);
+						if (draft.override) await configuration.updateValue(draft.field.key, value, { overrideIdentifier: draft.override }, draft.target);
+						else await configuration.updateValue(draft.field.key, value, draft.target);
 						if (draft.field.key === 'rocketbrain.database.showResultsIn') this.placeQueryResults(value);
 					}
 					drafts.delete(id); applied++;

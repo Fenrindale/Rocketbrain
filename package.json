@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.108",
+  "version": "0.305.109",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -165,6 +165,11 @@
     "virtualWorkspaces": false
   },
   "contributes": {
+    "configurationDefaults": {
+      "[properties]": {
+        "files.encoding": "utf8"
+      }
+    },
     "notebooks": [
       { "type": "rocketbrain-sql-notebook", "displayName": "Rocketbrain SQL Notebook", "selector": [{ "filenamePattern": "*.rbsql" }] },
       { "type": "rocketbrain-jupyter", "displayName": "Rocketbrain Jupyter Notebook", "selector": [{ "filenamePattern": "*.ipynb" }] }

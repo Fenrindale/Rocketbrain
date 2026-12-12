@@ -561,6 +561,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       return nativeHostIdentifier;
     },
     URL,
+    // The sandboxed window globals, where a test gives them (the system language for File Encodings).
+    vscode: settings.vscodeGlobal,
   };
   vm.runInNewContext(compiledRegistration(), registrationGlobal);
   // Code OSS registers this built-in after the workbench contribution loads.

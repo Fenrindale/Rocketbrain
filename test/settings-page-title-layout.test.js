@@ -222,7 +222,7 @@ test('Editor > Font places its rows like the original', { skip: runtime.skip }, 
     boldNote: 102, first: 44, rows: [40, 83, 119, 195, 230, 270, 298, 339, 374, 410, 435, 464], previewTop: -8, previewLeft: 29 });
 });
 
-test('the Font form and preview and the SQL preview have thin scroll bars without arrows', { skip: runtime.skip }, async t => {
+test('the Font form and preview, the SQL preview and the Settings tree and page have thin scroll bars without arrows', { skip: runtime.skip }, async t => {
   // Installed 0.245.0 showed a thick light bar beside the Font form and arrows on the preview bar; the originals draw thin dim
   // bars (orig-dg/settings-editor-font-typography-0245.png).
   // Playwright hides scroll bars in headless mode unless asked not to.
@@ -234,15 +234,18 @@ test('the Font form and preview and the SQL preview have thin scroll bars withou
   await page.setContent(`<div class="monaco-workbench rb-workbench" style="--vscode-scrollbarSlider-background: rgba(121, 121, 121, .4)">
     <div class="rb-font-form" data-m="form" style="width: 200px; height: 200px">${tall}</div>
     <div class="rb-font-sample" data-m="sample" style="width: 200px; height: 200px">${tall}</div>
-    <pre class="rb-sql-preview" data-m="sql" style="width: 200px; height: 200px; overflow: auto">${tall}</pre></div>`);
+    <pre class="rb-sql-preview" data-m="sql" style="width: 200px; height: 200px; overflow: auto">${tall}</pre>
+    <div class="rb-settings-dialog"><div class="rb-settings-tree" data-m="tree" style="width: 200px; height: 200px; overflow: scroll">${tall}</div>
+      <div class="rb-settings-content" data-m="page" style="width: 200px; height: 200px; overflow: scroll">${tall}</div></div></div>`);
   await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
-  const bars = await page.evaluate(() => ['form', 'sample', 'sql'].map(name => {
+  const bars = await page.evaluate(() => ['form', 'sample', 'sql', 'tree', 'page'].map(name => {
     const element = document.querySelector(`[data-m="${name}"]`);
     return [element.offsetWidth - element.clientWidth - parseFloat(getComputedStyle(element).borderLeftWidth) -
       parseFloat(getComputedStyle(element).borderRightWidth), element.offsetHeight - element.clientHeight -
       parseFloat(getComputedStyle(element).borderTopWidth) - parseFloat(getComputedStyle(element).borderBottomWidth)];
   }));
-  assert.deepEqual(bars, [[8, 8], [8, 8], [8, 8]]);
+  // Installed 0.248.0: the Settings tree and page bars were the thick light Chromium bars with arrows.
+  assert.deepEqual(bars, [[8, 8], [8, 8], [8, 8], [8, 8], [8, 8]]);
 });
 
 test('Editor > General lines up its values and shows the chosen disabled radio button like the original', { skip: runtime.skip }, async t => {

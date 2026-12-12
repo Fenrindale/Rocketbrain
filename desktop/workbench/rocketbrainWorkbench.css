@@ -6022,26 +6022,26 @@
 .monaco-workbench.rb-workbench .rb-settings-radio-input:disabled:checked {
 	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
 }
-/* The scroll bars of the Font form and preview and of the SQL Code Style preview are thin and dim without arrows, as in the
-   originals (orig-dg/settings-editor-font-typography-0245.png). Chromium draws arrows with the standard scrollbar-width, so the
+/* The scroll bars of the Font form and preview, of the SQL Code Style preview, and of the Settings tree, pages and lists are thin
+   and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
    bars are drawn with the scroll bar pseudo-elements. */
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar {
 	width: 8px;
 	height: 8px;
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-thumb {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-thumb {
 	border: 1px solid transparent;
 	border-radius: 4px;
 	background: var(--vscode-scrollbarSlider-background) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-thumb:hover {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-thumb:hover {
 	background: var(--vscode-scrollbarSlider-hoverBackground) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-corner {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-corner {
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-button {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-button {
 	display: none;
 }
 /* The project mark at the right end of a Settings tree row and after a page title, as in the originals
@@ -6112,3 +6112,73 @@
 .monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-section-heading {
 	margin-top: 0;
 }
+/* Editor > File Encodings as in the originals (orig-dg/settings-file-encodings-0250.json, from the title band at 40): the Global
+   and Project Encoding buttons 24 px high at 83 and 112 in one column 9 px after the longer name, the path table from 145 across
+   the page, 273 px high with a 25 px tool row and a 25 px header, the note 6 px under it, the properties button 18 px under the
+   note, the check box indented 20 px 5 px under that, and Create UTF-8 files 34 px high 13 px further with its note under the
+   list. */
+.monaco-workbench.rb-workbench .rb-encodings { display: flex; flex-direction: column; align-items: flex-start; margin-top: -2px; }
+.monaco-workbench.rb-workbench .rb-encodings-top {
+	display: grid; grid-template-columns: max-content auto; column-gap: 9px; row-gap: 5px; align-items: center; justify-items: start;
+}
+.monaco-workbench.rb-workbench .rb-encodings-top > .rb-encodings-line { display: contents; }
+.monaco-workbench.rb-workbench .rb-encodings-line { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-encoding-button {
+	display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 24px; padding: 0 6px 0 8px;
+	border: 1px solid var(--vscode-dropdown-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-dropdown-background);
+	color: var(--vscode-dropdown-foreground, inherit); font: inherit; white-space: nowrap; cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-encoding-button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.monaco-workbench.rb-workbench .rb-encoding-button:disabled { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-encoding-arrow { font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-encodings-table {
+	display: flex; flex-direction: column; align-self: stretch; box-sizing: border-box; height: 273px; margin-top: 9px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-encodings-tools { display: flex; align-items: center; height: 25px; flex: none; }
+.monaco-workbench.rb-workbench .rb-encodings-tool {
+	width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit;
+}
+.monaco-workbench.rb-workbench .rb-encodings-tool:disabled { opacity: .45; }
+.monaco-workbench.rb-workbench .rb-encodings-header {
+	display: grid; grid-template-columns: 47% 1fr; align-items: center; height: 25px; flex: none;
+	border-block: 1px solid var(--vscode-panel-border, var(--rb-border)); box-sizing: border-box;
+}
+.monaco-workbench.rb-workbench .rb-encodings-column { padding-left: 8px; }
+.monaco-workbench.rb-workbench .rb-encodings-column + .rb-encodings-column {
+	border-left: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-encodings-body { flex: 1; display: grid; place-items: center; }
+.monaco-workbench.rb-workbench .rb-encodings-empty { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench :is(.rb-encodings-note, .rb-encodings-bom-note) {
+	margin: 0; font-size: 12px; line-height: 15px; color: var(--vscode-descriptionForeground); white-space: normal;
+}
+.monaco-workbench.rb-workbench .rb-encodings-note { box-sizing: border-box; width: 420px; max-width: 100%; min-height: 60px; margin-top: 6px; }
+.monaco-workbench.rb-workbench .rb-encodings-properties { margin-top: 18px; }
+.monaco-workbench.rb-workbench .rb-encodings-check { display: flex; align-items: center; gap: 8px; height: 25px; margin: 5px 0 0 20px; }
+.monaco-workbench.rb-workbench .rb-encodings-check > .rb-settings-input[type="checkbox"] { min-height: 0; margin: 0; }
+.monaco-workbench.rb-workbench .rb-encodings-bom-line {
+	display: grid; grid-template-columns: max-content auto; grid-template-rows: 34px auto; align-items: center; column-gap: 6px;
+	row-gap: 3px; margin-top: 13px;
+}
+.monaco-workbench.rb-workbench .rb-encodings-bom { width: 325px; }
+.monaco-workbench.rb-workbench .rb-encodings-bom-note { grid-column: 2; }
+/* The encoding list opens under its button, 6 px further left, with the first row chosen; More opens the charsets to its right
+   (settings-file-encodings-global-popup-0250.png: 116 px wide, rows 24 px high in 8 px of space; -project-more-0250.png: the
+   charsets 162 px wide, as high as the screen allows). */
+.monaco-workbench.rb-workbench .rb-encoding-list {
+	position: fixed; z-index: 20; box-sizing: border-box; min-width: 116px; padding: 8px; overflow-y: auto; outline: none;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, var(--rb-border))); border-radius: 6px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, inherit);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+}
+.monaco-workbench.rb-workbench .rb-encoding-more-list { min-width: 162px; max-height: min(748px, calc(100vh - 16px)); }
+.monaco-workbench.rb-workbench .rb-encoding-option {
+	display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-encoding-option > .codicon { margin-left: auto; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-encoding-option.rb-active {
+	background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
+	color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, inherit));
+}
+.monaco-workbench.rb-workbench .rb-encoding-option[aria-disabled="true"] { color: var(--vscode-disabledForeground); }

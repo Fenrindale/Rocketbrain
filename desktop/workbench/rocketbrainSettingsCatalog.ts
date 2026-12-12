@@ -89,6 +89,8 @@ export interface SettingField {
 	// The original number field is a spinner with up and down buttons; the other number fields of the originals are plain text
 	// fields (orig-dg/settings-editor-appearance-0229.json: Levels to highlight and Opacity).
 	spinner?: boolean;
+	// An empty value removes the setting, so the value it inherits applies (File Encodings: <Default>).
+	unsetWhenEmpty?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -801,6 +803,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.lineHeight', label: 'Line height', kind: 'number', description: '' },
 		{ key: 'editor.fontLigatures', label: 'Enable ligatures', kind: 'checkbox', description: '' },
 		{ key: 'editor.fontWeight', label: 'Main weight', kind: 'select', description: '' },
+	] },
+	// Editor > File Encodings (rocketbrainFileEncodingsPage.ts draws it): files.encoding for the user (Global Encoding), for the
+	// workspace (Project Encoding) and for the workspace's properties files.
+	{ id: 'file-encodings', path: ['Editor', 'File Encodings'], fields: [
+		{ key: 'files.encoding', label: 'File Encodings', kind: 'select', description: '', unsetWhenEmpty: true },
 	] },
 	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.todoMultiline',
