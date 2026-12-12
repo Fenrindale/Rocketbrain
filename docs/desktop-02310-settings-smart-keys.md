@@ -27,3 +27,11 @@ DataGrip 2026.3과 IntelliJ IDEA 2026.3의 Settings에서 Smart Keys를 열어 �
 
 - 꺾쇠 괄호는 SQL과 Java 언어 설정에 짝이 없어 자동으로 닫히지 않는다.
 - Home, End, CamelHumps, 두 번 Ctrl 다중 캐럿, Tab으로 괄호 밖 이동, Enter 묶음, 붙여 넣기 재정렬, JavaDoc, Kotlin 줄은 Rocketbrain 동작과 이어지지 않아 비활성이다.
+
+## 설치본 결과
+
+빌드 48947566298(커밋 f01e3bf2)의 설치 파일을 격리 폴더에 깔아 확인했다. 설치 파일 SHA-256은 06c6435d6314b535e739d27f7cd491377b9ec98a8694d2bfd605db77e0d47313이다.
+
+- Java 모드 Editor > General > Smart Keys: 위 열 줄, Enter 묶음 네 줄, Unindent on Backspace, Reformat on paste, Reformat again, JavaDoc, Kotlin 묶음이 IntelliJ IDEA 원본 순서다. Enter 묶음 뒤 세 줄은 원본처럼 왼쪽 끝에서 시작한다.
+- Insert paired brackets (), [], {}, <>를 끄고 Apply하자 settings.json에 `"editor.autoClosingBrackets": "never"`가 들어갔다. 다시 켜고 OK를 누르자 `"languageDefined"`가 되었다.
+- Database 모드: Enter 묶음은 Smart indent, Insert pair '}', Close block comment 세 줄이고 JavaDoc, Kotlin 묶음이 없다. DataGrip 원본과 같다.
