@@ -4931,7 +4931,8 @@
 	top: 0;
 }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host { position: relative; min-width: 0; }
-.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .monaco-breadcrumbs { display: none !important; }
+/* The console toolbar takes the whole row; the breadcrumbs control under it would add a second line the header height does not count. */
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .breadcrumbs-control { display: none !important; }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-ddl-source-host { display: flex !important; min-width: 0; width: 100%; }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-ddl-source-host .breadcrumbs-control { display: none !important; }
 .rb-ddl-source-toolbar { height: 35px; width: 100%; box-sizing: border-box; display: flex; align-items: center; padding: 0 5px; border-bottom: 1px solid var(--vscode-panel-border); background: var(--vscode-editor-background); color: var(--vscode-foreground); }
@@ -6260,6 +6261,11 @@
    sticky lines while scrolling). */
 .monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-field[data-kind="checkbox"] {
 	margin-top: -6px;
+}
+/* Editor > General > Breadcrumbs: a language whose box is clear gets no breadcrumbs row. The control under the row stays live, so
+   the row itself is hidden, as the header height already leaves it out. */
+.monaco-workbench .part.editor > .content .editor-group-container .breadcrumbs-below-tabs.hidden:not(.rb-ddl-source-host):not(.rb-sql-console-host) {
+	display: none;
 }
 /* Editor > General > Breadcrumbs > Placement: Bottom puts the breadcrumbs row under the editor, outside the title area whose
    rules size it there. */

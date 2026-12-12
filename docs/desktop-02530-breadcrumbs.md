@@ -31,6 +31,9 @@
   - SQL 콘솔 도구 막대와 DDL 도구 막대가 쓰는 줄은 언어 설정이나 Show breadcrumbs와 관계없이 편집기 위에 남는다.
   - 편집기 언어가 바뀌거나 다른 파일이 열리거나 설정이 바뀌면 줄을 다시 정한다.
 - breadcrumbs는 파일 경로 없이 코드 구조만 보인다(`breadcrumbs.filePath` 기본값 off).
+- 첫 설치본(실행 49037410756, 커밋 5faf4ec7)에서 찾은 두 결함을 CSS로 고쳤다.
+  - 언어가 꺼진 편집기에서 줄은 숨김 표시만 받고 22px를 그대로 차지했다. 편집기 높이는 줄 없이 계산되므로 편집기가 22px 아래로 밀려 끝이 잘렸다. Code OSS는 줄 안의 control만 숨기는데, 이 줄은 control이 살아 있기 때문이다. 이제 숨긴 줄은 자리를 차지하지 않는다.
+  - SQL 콘솔 줄에서 도구 막대 아래에 빈 breadcrumbs 줄이 하나 더 붙어 편집기를 22px 밀었다. 이제 콘솔 줄에는 도구 막대만 있다.
 - 설정 창에서 체크 상자, 값 칸, 라디오 단추를 처음 보인 값으로 되돌리면 그 변경이 사라진다. 그래서 Apply와 Revert changes가 꺼진다. Apply 뒤에는 저장된 값이 새 기준이 된다.
 
 ## 시험
@@ -42,6 +45,7 @@
   - 탭이 왼쪽에 있으면 줄이 탭 열에 남는다.
   - SQL 콘솔 줄과 DDL 줄은 높이와 자리를 지킨다.
   - 관계없는 설정 변경은 그룹을 다시 배치하지 않는다.
+  - 숨긴 줄과 콘솔 줄의 CSS 규칙을 확인한다.
 - `test/settings-editor-general-layout.test.js`: Breadcrumbs(두 모드)의 줄 가운데가 원본과 1.5px 안이고, 언어 열이 원본 간격으로 선다.
 - `test/desktop-workbench-sticky-lines.test.js`: 상자와 값 칸을 처음 값으로 되돌리면 Apply가 꺼지고 아무것도 쓰지 않는다. Apply 뒤에는 저장된 값이 기준이 된다.
 - `test/desktop-workbench.test.js`: 작업대 기본값에 `breadcrumbs.filePath: off`가 있다.

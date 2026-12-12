@@ -187,3 +187,16 @@ test('with the tabs on the left the breadcrumbs row stays in the tab column', ()
   assert.equal(view.row.parentElement, view.title);
   assert.equal(view.header.height, 22);
 });
+
+test('a hidden row takes no room, and the console row holds only its toolbar', () => {
+  // The installed 0.253.0 build left a 22 px row over the editor of an unchecked language, and a breadcrumbs line under the
+  // console toolbar, because Code OSS only hides the control inside the row and these rows keep the control live.
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  const rule = selector => {
+    const start = css.indexOf(selector + ' {');
+    assert.notEqual(start, -1, selector);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  assert.match(rule('.monaco-workbench .part.editor > .content .editor-group-container .breadcrumbs-below-tabs.hidden:not(.rb-ddl-source-host):not(.rb-sql-console-host)'), /display: none;/);
+  assert.match(rule('.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .breadcrumbs-control'), /display: none !important;/);
+});
