@@ -5085,10 +5085,87 @@
 /* A left or right tool window shows its header buttons only while it is the active one (rocketbrain.desktop marks it
    rb-tool-window-active) or under the mouse, as in IntelliJ IDEA and DataGrip. A tool window split below another has its own
    header; the part header belongs to the top one. Bottom tool windows always show theirs. */
-.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-left-top-actions, .rb-files-header-actions) {
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-left-top-actions, .rb-files-header-actions, .rb-files-action) {
 	visibility: hidden;
 }
 
 .monaco-workbench.rb-workbench .monaco-pane-view .pane:not(.rb-tool-window-active):not(:hover) > .pane-header.rb-left-bottom-header > :is(.actions, .rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide) {
 	visibility: hidden;
+}
+
+/* Terminal: the title, a tab for each session, New Tab and New Predefined Session, then Options and Hide. The Code OSS
+   terminal buttons give way to them. */
+.monaco-workbench.rb-workbench .part.rb-terminal-header > .composite.title > .title-actions {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tabs {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+	height: 100%;
+	margin-left: 6px;
+	overflow: hidden;
+	gap: 2px;
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+	height: 24px;
+	padding: 0 2px 0 8px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	cursor: default;
+	white-space: nowrap;
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab:hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab.rb-selected {
+	border-color: var(--vscode-focusBorder, var(--vscode-contrastBorder, transparent));
+	background: var(--vscode-tab-activeBackground, transparent);
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.monaco-workbench.rb-workbench :is(.rb-terminal-tab-close, .rb-terminal-new, .rb-terminal-sessions) {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor: default;
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab-close {
+	width: 16px;
+	height: 16px;
+	margin-left: 4px;
+	font-size: 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-terminal-tab:not(.rb-selected):not(:hover) > .rb-terminal-tab-close {
+	visibility: hidden;
+}
+
+.monaco-workbench.rb-workbench :is(.rb-terminal-new, .rb-terminal-sessions) {
+	width: 26px;
+	height: 24px;
+}
+
+.monaco-workbench.rb-workbench :is(.rb-terminal-tab-close, .rb-terminal-new, .rb-terminal-sessions):hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 }

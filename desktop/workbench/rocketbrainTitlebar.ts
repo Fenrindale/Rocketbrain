@@ -37,7 +37,8 @@ import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePref
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
-import { openDatabaseFiles, removeFilesHeader, updateFilesHeader } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, removeFilesHeader, updateFilesHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
+import type { TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -987,7 +988,9 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// They also open a file from the Project or Files tree only on a double-click; a single click selects it.
 		'workbench.list.openMode': 'doubleClick',
 		// Their Editor Tabs settings leave Enable preview tab off, so an opened file gets an ordinary tab.
-		'workbench.editor.enablePreview': false } }]);
+		'workbench.editor.enablePreview': false,
+		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
+		'terminal.integrated.tabs.enabled': false } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -8323,6 +8326,10 @@ class RocketbrainWorkbench {
 			}
 		};
 		for (const item of items) {
+			if (item.label === '-') {
+				const separator = this.element('div', 'rb-tool-window-context-separator');
+				separator.setAttribute('role', 'separator'); menu.append(separator); continue;
+			}
 			const button = this.element('button', 'rb-tool-window-context-item');
 			button.type = 'button'; button.setAttribute('role', 'menuitem');
 			button.textContent = item.label;
@@ -19130,7 +19137,8 @@ class RocketbrainWorkbench {
 			const click = (event: MouseEvent) => { event?.stopPropagation?.(); open(); };
 			const context = (event: MouseEvent) => {
 				const target = event.target as HTMLElement | null;
-				if (target !== title && target !== button &&
+				// A Terminal session tab opens the original's tab menu (Rename Session, Close Tab and the rest).
+				if (target !== title && target !== button && !target?.closest?.('.rb-terminal-tab') &&
 					!title.querySelector('.title-label')?.contains(target)) return;
 				if (!this.activeToolWindowAt(part)) return;
 				event.preventDefault();
@@ -19175,6 +19183,10 @@ class RocketbrainWorkbench {
 				this.context.getContextKeyValue('isWorkspaceTrusted') === true, this.context.getContextKeyValue('rocketbrain.dbFiles.canSelectOpenedFile') === true,
 				{ tree: () => (this.descriptors.getViewDescriptorById(databaseFilesView) as ITreeViewDescriptor | null)?.treeView,
 					run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e) });
+			updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
+				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
+				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
+				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);

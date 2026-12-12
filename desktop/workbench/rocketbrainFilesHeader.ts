@@ -99,4 +99,122 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 	filesHeaderState.set(options, header);
 	header.setEnabled(trusted, selectable);
 }
+// IntelliJ IDEA and DataGrip draw the Terminal header as the title, a tab for each session, New Tab and New Predefined
+// Session, then Options and Hide. A Code OSS terminal group is a session: a split stays in its tab. The services are the
+// Terminal view's own.
+interface TerminalListener { (listener: () => void): { dispose(): void } }
+interface TerminalInstanceLike { readonly title: string; readonly titleSource?: number; readonly shellLaunchConfig?: { name?: string } }
+interface TerminalGroupLike { readonly terminalInstances: readonly TerminalInstanceLike[] }
+export interface TerminalViewLike {
+	readonly _terminalGroupService?: {
+		readonly groups: readonly TerminalGroupLike[]; readonly activeGroupIndex: number; readonly activeInstance?: TerminalInstanceLike;
+		setActiveGroupByIndex(index: number): void;
+		onDidChangeGroups: TerminalListener; onDidChangeActiveGroup: TerminalListener; onDidChangeInstances: TerminalListener;
+	};
+	readonly _terminalService?: { safeDisposeTerminal(instance: TerminalInstanceLike): Promise<void>; onAnyInstanceTitleChange: TerminalListener };
+	readonly _terminalProfileService?: { readonly availableProfiles: readonly { profileName: string }[] };
+}
+interface TerminalHeaderActions {
+	run: (command: string, ...args: unknown[]) => Promise<unknown>;
+	menu: (anchor: HTMLElement, items: { label: string; run: () => unknown }[]) => void;
+	error: (reason: unknown) => void;
+}
+interface TerminalHeaderState { view: TerminalViewLike; tabs: HTMLElement; actions: TerminalHeaderActions; dispose(): void }
+const terminalSessionNames = new WeakMap<object, string>();
+const terminalHeaderState = new WeakMap<HTMLButtonElement, TerminalHeaderState>();
+
+// The originals name a session Local, or after the shell it was started from, and number repeats: Local, Local (2).
+// A renamed session keeps its name.
+export function terminalSessionLabels(groups: readonly TerminalGroupLike[]): string[] {
+	const seen = new Map<string, number>();
+	return groups.map(group => {
+		const first = group.terminalInstances[0];
+		const base = first && (first.titleSource === 0 || first.shellLaunchConfig?.name) ? first.title
+			: (first && terminalSessionNames.get(first)) || 'Local';
+		const count = (seen.get(base) ?? 0) + 1;
+		seen.set(base, count);
+		return count === 1 ? base : `${base} (${count})`;
+	});
+}
+
+export function updateTerminalHeader(options: HTMLButtonElement, view: TerminalViewLike | undefined, actions: TerminalHeaderActions): void {
+	const title = options.parentElement;
+	const groups = view?._terminalGroupService;
+	let state = terminalHeaderState.get(options);
+	if (state && (state.view !== view || !groups || !title)) {
+		state.dispose();
+		terminalHeaderState.delete(options);
+		state = undefined;
+	}
+	title?.parentElement?.classList.toggle('rb-terminal-header', !!groups && !!title);
+	if (!view || !groups || !title) return;
+	if (!state) {
+		const tabs = options.ownerDocument.createElement('div');
+		tabs.className = 'rb-terminal-tabs';
+		tabs.setAttribute('role', 'tablist');
+		tabs.setAttribute('aria-label', 'Terminal sessions');
+		const render = () => renderTerminalTabs(options);
+		const listeners = [groups.onDidChangeGroups(render), groups.onDidChangeActiveGroup(render), groups.onDidChangeInstances(render)];
+		if (view._terminalService) listeners.push(view._terminalService.onAnyInstanceTitleChange(render));
+		state = { view, tabs, actions, dispose: () => { for (const listener of listeners) listener.dispose(); tabs.remove(); } };
+		terminalHeaderState.set(options, state);
+	}
+	state.actions = actions;
+	const label = title.querySelector(':scope > .title-label');
+	if (state.tabs.parentElement !== title) title.insertBefore(state.tabs, label?.nextSibling ?? title.firstChild);
+	renderTerminalTabs(options);
+}
+
+function renderTerminalTabs(options: HTMLButtonElement): void {
+	const state = terminalHeaderState.get(options);
+	const groups = state?.view._terminalGroupService;
+	if (!state || !groups) return;
+	const { tabs, actions, view } = state;
+	const document = tabs.ownerDocument;
+	const button = (className: string, label: string) => {
+		const element = document.createElement('button');
+		element.type = 'button'; element.className = className;
+		element.setAttribute('aria-label', label); element.title = label;
+		return element;
+	};
+	const closeSession = (index: number) => {
+		for (const instance of [...(groups.groups[index]?.terminalInstances ?? [])])
+			void Promise.resolve(view._terminalService?.safeDisposeTerminal(instance)).catch(actions.error);
+	};
+	const items = terminalSessionLabels(groups.groups).map((text, index) => {
+		const selected = index === groups.activeGroupIndex;
+		const tab = document.createElement('div');
+		tab.className = selected ? 'rb-terminal-tab rb-selected' : 'rb-terminal-tab';
+		tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(selected)); tab.setAttribute('aria-label', text); tab.title = text;
+		const name = document.createElement('span');
+		name.className = 'rb-terminal-tab-label'; name.textContent = text;
+		const close = button('rb-terminal-tab-close codicon codicon-close', 'Close Tab');
+		const select = () => { if (groups.activeGroupIndex !== index) groups.setActiveGroupByIndex(index); };
+		// A right click acts on the session under it (the header menu: Rename Session, Close Tab and the rest).
+		// The tabs are drawn again when the session changes, so a left click selects on click, not as the button goes down.
+		tab.addEventListener('mousedown', event => { if (event.button === 2) select(); });
+		tab.addEventListener('click', event => {
+			if (event.target === close) return;
+			select();
+			void actions.run('workbench.action.terminal.focus').catch(actions.error);
+		});
+		close.addEventListener('click', event => { event.stopPropagation(); closeSession(index); });
+		tab.append(name, close);
+		return tab;
+	});
+	const add = button('rb-terminal-new codicon codicon-add', 'New Tab');
+	add.addEventListener('click', () => void actions.run('workbench.action.terminal.new').catch(actions.error));
+	const sessions = button('rb-terminal-sessions codicon codicon-chevron-down', 'New Predefined Session');
+	sessions.addEventListener('click', () => actions.menu(sessions, [
+		...(view._terminalProfileService?.availableProfiles ?? []).map(profile => ({ label: profile.profileName, run: async () => {
+			await actions.run('workbench.action.terminal.newWithProfile', { profileName: profile.profileName, location: 'view' });
+			const created = groups.activeInstance;
+			if (created) terminalSessionNames.set(created, profile.profileName);
+			renderTerminalTabs(options);
+		} })),
+		{ label: '-', run: () => undefined },
+		{ label: 'Settings', run: () => actions.run('rocketbrain.desktop.settingsDialog') },
+	]));
+	tabs.replaceChildren(...items, add, sessions);
+}
 // END ROCKETBRAIN FILES HEADER

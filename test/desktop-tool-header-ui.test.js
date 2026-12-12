@@ -67,7 +67,9 @@ test('a left or right tool window shows its header buttons while active or under
               Structure tree</div></div>
           </div></div>
         </section>
-        <section class="part auxiliarybar" id="right" style="left:700px;top:0;width:300px;height:400px">${header('Files')}
+        <section class="part auxiliarybar" id="right" style="left:700px;top:0;width:300px;height:400px">${header('Files')
+          .replace('</div>\n      <div class="title-actions">', '</div><div class="rb-files-header-actions"><button>Attach</button></div>\n      <div class="title-actions">')
+          .replace(/<\/div>$/, '<button class="rb-files-action" id="hide-files">—</button></div>')}
           <div class="monaco-pane-view"><div class="split-view-container">
             <div class="split-view-view"><div class="pane">Files tree</div></div></div></div>
         </section>
@@ -78,7 +80,9 @@ test('a left or right tool window shows its header buttons while active or under
     await page.addStyleTag({ content: css() });
     const shown = selector => page.locator(selector).evaluate(element => getComputedStyle(element).visibility === 'visible');
     const state = async () => ({ project: await shown('#left > .composite.title > .rb-tool-header-hide'),
-      structure: await shown('#structure .rb-left-bottom-hide'), files: await shown('#right .rb-tool-header-hide'),
+      structure: await shown('#structure .rb-left-bottom-hide'),
+      files: (await Promise.all(['#right .rb-tool-header-hide', '#right .rb-files-header-actions', '#hide-files'].map(shown)))
+        .reduce((all, one) => (all === one ? one : 'mixed')),
       terminal: await shown('#bottom .rb-tool-header-hide') });
     await page.mouse.move(500, 200);
     assert.deepEqual(await state(), { project: false, structure: false, files: false, terminal: true });
