@@ -41,3 +41,20 @@ Problems 머리글은 제목 다음에 Code OSS의 필터 입력란, More Filter
 - 내용 왼쪽의 세로 단추 줄(보기, Show Quick-Fixes, Open Editor Preview)은 없다. Code OSS 트리가 그대로 보인다.
 - Project Errors 탭의 내용은 언어 서버가 알려 준 오류다. 원본처럼 프로젝트 전체를 따로 분석하지 않는다.
 - DataGrip 모드 Problems 머리글은 바꾸지 않았다. 원본 DataGrip의 Problems는 아직 관찰하지 않았다.
+
+## 설치본 결과
+
+빌드 48920875418(커밋 87d84e6b)의 설치본을 1400×850 새 상태로 띄웠다. setup SHA-256은 `f3dc617e55a9c6e73b85c335ce216d4aecad0b2c5fe89597f30dcadb85b48914`이다. 오류 셋이 있는 `bad.json`과 오류 없는 `good.json`만 든 폴더를 열었다.
+
+| 확인 | 결과 |
+| --- | --- |
+| `bad.json`을 열고 Alt+6 | 머리글이 Problems(63,527), 고른 탭 File 3(120,530), Project Errors(173,530), Options(1286,530), Hide(1316,530). Code OSS 필터 입력란과 단추는 없다. 내용은 `bad.json`의 오류 셋 |
+| Project Errors 누르기 | Project Errors가 골라지고 모든 파일의 오류(`bad.json` 3개)가 나온다 |
+| `good.json`을 열고 File 누르기 | 탭 이름이 수 없이 File. 내용은 `No problems have been detected in the current file.` |
+| 다시 `bad.json` | File 3으로 바뀐다 |
+| Alt+F12로 Terminal | Options(1286,530)와 Hide(1316,530)가 오른쪽 끝에 있다. 0.220.0의 문제가 고쳐졌다 |
+
+찾은 문제:
+
+- Problems 트리에서 글자를 치거나 Ctrl+F를 눌러도 Speed Search가 열리지 않는다. Code OSS Problems 트리는 글자 찾기를 켜지 않고, 글자를 치면 숨긴 필터 입력란으로 초점을 보내려 한다. 원본은 글자를 치면 Speed Search가 열린다.
+- Terminal에 초점이 있을 때 Alt+6을 누르면 Problems가 열리지 않고 PowerShell이 그 키를 받는다(`digit-argument: 6`). 원본에서 같은 키가 어떻게 되는지는 아직 관찰하지 않았다.
