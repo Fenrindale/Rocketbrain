@@ -45,3 +45,22 @@ Editor › General에 Rocketbrain이 만든 Soft wrap 목록(`editor.wordWrap`) 
 - 원본은 바뀐 줄의 끝 공백만 지우지만 Rocketbrain은 모든 줄의 끝 공백을 지운다. 그래서 원본처럼 기본값으로 켜 두지 않았다. Code OSS는 자동 저장 때만 캐럿 줄의 끝 공백을 남긴다.
 - 복사한 글은 지금 테마 색으로 복사된다.
 - Caret Movement 목록 값의 "DataGrip default"와 "IDE default"는 원본처럼 흐린 글자가 아니라 괄호 안에 있다.
+
+## 설치본 결과
+
+CI 49000240229가 만든 산출물 16628033953의 sha256(d3b59a00…0dc5)이 GitHub digest와 같았다. 격리 폴더 설치와 확인 스크립트가 0으로 끝났고 설치 파일 SHA256은 d7058ebd04f57ba681afc187d7938cda64201d36c14d016206dede2969f28dfe다.
+
+설치본을 새 프로필로 띄워 Database 모드에서 확인했다(`_local/qa-0165-claude/s94`).
+
+- Ctrl+Alt+S, Editor, General 순으로 열면 페이지 제목이 Editor › General이고 여덟 부분 제목과 스물일곱 개 컨트롤이 원본 순서로 있다. 파일 패턴 상자는 402px 폭이고 아래에 안내 글이 있다. 원본 값으로 꺼진 줄은 모두 꺼져 있다(`shots/s94-general.png`, `-420.png`, `-840.png`).
+- Remove trailing spaces on:과 Ensure every saved file ends with a line break를 켜고 Apply를 누르자 사용자 settings.json에 `files.trimTrailingWhitespace: true`와 `files.insertFinalNewline: true`가 저장됐다. 끝 공백이 있고 마지막 줄바꿈이 없는 글 파일을 고쳐 Ctrl+S로 저장하자 파일이 `xalpha\nbeta\n`이 됐다.
+- 편집기 설정은 `editor.scrollBeyondLastLine: false`, `editor.cursorSurroundingLines: 1`, `editor.smoothScrolling: true`로 읽혔다. 101줄 파일에서 Ctrl+End를 누르면 101번째 줄 아래가 편집기 아래 끝(720px)과 맞고 그 뒤 빈 공간이 없다. 세로 스크롤 막대는 한 번에 뛰지 않고 약 120ms 동안 여러 단계로 내려갔다.
+- Java 모드로 바꾸면 Caret Movement 두 목록 값 끝이 (IDE default)다.
+- 시험 도구는 명령마다 화면을 1400x850으로 맞추고 명령이 끝나면 원래 창 크기로 돌아간다. 그 사이 편집기가 커지면 스크롤 위치가 줄어 Ctrl+End 뒤 마지막 세 줄이 가려진 것처럼 보였다. 키 입력과 측정을 한 연결 안에서 하면 마지막 줄까지 보인다.
+
+원본과 다른 점을 찾았다. 0.247.0에서 고친다.
+
+- 원본은 Soft-wrap these files: 체크 상자 바로 뒤에 파일 패턴 상자가 있지만 Rocketbrain은 다음 줄에 있다.
+- 원본은 Scroll Offset 네 칸이 72px 폭으로 한 열에 서고, Caret Movement 두 목록도 374px 폭으로 한 열에 선다. Rocketbrain은 칸과 목록이 이름 길이에 따라 들쭉날쭉하고 폭도 90px, 165px, 336px, 365px로 다르다. Add additional indent: 칸(원본 49px)과 Color scheme for copied fragment: 목록(원본 185px)의 폭도 다르다.
+- 원본은 Remove trailing spaces on: 뒤 3px에 목록이 있지만 Rocketbrain은 약 16px 떨어져 있다.
+- 꺼진 라디오 단추에서 고른 것이 보이지 않는다. Change the font size in과 Caret behavior:의 두 단추가 같은 회색 원으로 보인다.
