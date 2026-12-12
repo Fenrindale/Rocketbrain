@@ -5451,3 +5451,47 @@
 .monaco-workbench.rb-workbench .rb-settings-list-items {
 	flex: 1;
 }
+/* Database > Query Execution (orig-dg/settings-query-execution-0232.png): the Execute list is 160 px wide beside the options of
+   the chosen entry, and a line divides them from the options for every entry. */
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) {
+	grid-template-columns: 160px minmax(0, 1fr);
+	column-gap: 16px;
+}
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) .rb-settings-list-box {
+	min-height: 184px;
+}
+.monaco-workbench.rb-workbench .rb-settings-list-item {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 3px 8px;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-settings-list-item[aria-selected="true"] {
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-settings-list-items:focus .rb-settings-list-item[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-list-hint {
+	color: var(--vscode-descriptionForeground);
+	white-space: pre;
+}
+/* Recorded entries of a list without Rocketbrain behavior keep their columns after the name (Parameter patterns). */
+.monaco-workbench.rb-workbench .rb-settings-list-items[aria-disabled="true"] .rb-settings-list-item {
+	justify-content: flex-start;
+}
+.monaco-workbench.rb-workbench .rb-settings-separator {
+	margin: 16px 0 12px;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-link {
+	margin-left: 8px;
+	color: var(--vscode-textLink-foreground);
+}
+/* The explanation of each choice sits under it (Show results in:). */
+.monaco-workbench.rb-workbench .rb-settings-radio-slot > .rb-settings-field-description {
+	display: block;
+	margin: 0 0 4px 24px;
+}

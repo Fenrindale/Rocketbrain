@@ -4630,7 +4630,7 @@ test('DataGrip Output and Results stages internal Services session visibility', 
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const find = predicate => descendants(dialog()).find(predicate);
   const field = () => find(element => element.attributes.get('aria-label') ===
-    'Show internal sessions in Services tool window');
+    'Show internal sessions in the Services tool window');
   const button = label => find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
   assert.ok(find(element => element.attributes.get('aria-label') ===
@@ -4661,7 +4661,7 @@ test('DataGrip Output auto-open choice applies and reopens while Cancel keeps th
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const find = predicate => descendants(dialog()).find(predicate);
-  const field = () => find(element => element.attributes.get('aria-label') === 'Open tool window after query execution');
+  const field = () => find(element => element.attributes.get('aria-label') === 'Open tool window after query execution:');
   const button = label => find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
   assert.deepEqual(field().children.map(option => option.textContent), [
@@ -4737,7 +4737,7 @@ test('DataGrip Show results in moves the live result view between Services and D
     const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
     const elements = descendants(dialog);
     return {
-      field: elements.find(element => element.attributes.get('aria-label') === 'Show results in'),
+      field: elements.find(element => element.attributes.get('aria-label') === 'Show results in:'),
       button: label => elements.find(element => element.tag === 'button' && element.textContent === label),
     };
   };
@@ -16811,7 +16811,7 @@ test('SQL execution Settings Escape is captured before workbench shortcuts and d
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
   const select = descendants(dialog()).find(child => child.attributes.get('aria-label') ===
-    'When the caret is inside a statement, execute');
+    'When caret inside statement execute:');
   const search = descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Search settings');
   select.value = 'Smallest statement'; select.listeners.get('change')();
   let prevented = 0, stopped = 0;

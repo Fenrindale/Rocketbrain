@@ -15703,6 +15703,8 @@ class RocketbrainWorkbench {
 			: settingPage?.id || pages[0]?.id || 'plugins';
 		let initialSettingFocus: HTMLElement | undefined;
 		let target: Target = ConfigurationTarget.USER;
+		// The chosen entry of a list whose entries have their own rows (Query Execution), by page.
+		const entries = new Map<string, number>(); let entryList: HTMLElement | undefined;
 		let pluginTab: 'installed' | 'bundled' | 'marketplace' = 'installed';
 		let pluginSearch = '';
 		let selectedPlugin: string | undefined;
@@ -15779,8 +15781,7 @@ class RocketbrainWorkbench {
 				return true;
 			}
 			if (focused.tagName === 'SELECT' || (focused as HTMLElement & { tag?: string }).tag === 'select') {
-				if (queryExecutionSettings && focused.getAttribute('aria-label') ===
-					'When the caret is inside a statement, execute') {
+				if (queryExecutionSettings && focused.getAttribute('aria-label') === 'When caret inside statement execute:') {
 					pendingQueryChooserEscape = focused;
 					return true;
 				}
@@ -17907,7 +17908,8 @@ class RocketbrainWorkbench {
 				const note = this.element('p', 'rb-settings-note'); note.textContent = page.note;
 				content.append(note);
 			}
-			const fields = page.fields.filter(field => fieldAvailable(field) && (!field.mode || field.mode === this.currentMode()));
+			const fields = page.fields.filter(field => fieldAvailable(field) && (!field.mode || field.mode === this.currentMode()) &&
+				(field.entry === undefined || field.entry === (entries.get(page.id) ?? 0)));
 			if (!fields.length) return;
 			let gitTestRevision = 0;
 			let gitTestResult: HTMLElement | undefined;
@@ -17963,6 +17965,7 @@ class RocketbrainWorkbench {
 						body.append(...columns); content.append(body);
 					}
 				}
+				if (field.separator) content.append(this.element('div', 'rb-settings-separator'));
 				const container = (): HTMLElement => {
 					if (field.inline && line) return line;
 					const parent = columns?.[field.column === 'right' ? 1 : 0] ?? content;
@@ -17976,7 +17979,13 @@ class RocketbrainWorkbench {
 					// A line of text that names the rows under it (Sync external changes:).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
 					const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
-					row.append(text); container().append(row);
+					row.append(text);
+					// A link after the name without Rocketbrain behavior (Shortcut: Ctrl+Enter).
+					if (field.suffix) {
+						const link = this.element('span', 'rb-settings-link'); link.textContent = field.suffix;
+						link.setAttribute('aria-disabled', 'true'); row.append(link);
+					}
+					container().append(row);
 					continue;
 				}
 				if (field.kind === 'list') {
@@ -17996,7 +18005,29 @@ class RocketbrainWorkbench {
 						box.append(tools);
 					}
 					const items = this.element('div', 'rb-settings-list-items'); items.setAttribute('role', 'listbox');
-					items.setAttribute('aria-label', field.label); items.setAttribute('aria-disabled', 'true');
+					items.setAttribute('aria-label', field.label);
+					// Entries with their own rows beside the list (Execute, Execute (2), Execute (3)): choosing one shows its rows. A list
+					// without such rows shows its recorded entries disabled (Parameter patterns).
+					const chosen = entries.get(page.id) ?? 0, selectable = fields.some(item => item.entry !== undefined);
+					const choose = (index: number) => { entries.set(page.id, index); renderPage(); entryList?.focus(); };
+					for (const [index, entry] of (field.items ?? []).entries()) {
+						const option = this.element('div', 'rb-settings-list-item'); option.setAttribute('role', 'option');
+						if (selectable) option.setAttribute('aria-selected', String(index === chosen));
+						option.textContent = entry.label;
+						if (entry.hint) {
+							const hint = this.element('span', 'rb-settings-list-hint'); hint.textContent = entry.hint; option.append(hint);
+						}
+						if (selectable) option.addEventListener('click', () => choose(index));
+						items.append(option);
+					}
+					if (selectable) {
+						items.tabIndex = 0; entryList = items;
+						items.addEventListener('keydown', event => {
+							const next = chosen + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0);
+							if (next === chosen || !field.items![next]) return;
+							event.preventDefault(); choose(next);
+						});
+					} else items.setAttribute('aria-disabled', 'true');
 					box.append(items); row.append(box); container().append(row);
 					continue;
 				}
@@ -18115,6 +18146,10 @@ class RocketbrainWorkbench {
 						const text = this.element('span', ''); text.textContent = option.label;
 						choice.append(input, text);
 						const slot = this.element('div', 'rb-settings-radio-slot');
+						if (option.description) {
+							const note = this.element('small', 'rb-settings-field-description'); note.textContent = option.description;
+							slot.append(note);
+						}
 						radioSlots.set(`${field.key}=${option.value}`, slot);
 						radios.append(choice, slot);
 						inputs.push(input);
@@ -18170,8 +18205,8 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
-				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []), ...(radios ? [radios] : []),
-					description);
+				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []),
+					...(radios ? [description, radios] : [description]));
 				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
 			}
 			if (page.id === 'git') {

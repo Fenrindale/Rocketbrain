@@ -54,7 +54,8 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 }
 export interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button' | 'caption' | 'list';
-	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
+	description: string; options?: { value: string; label: string; disabled?: boolean; description?: string }[];
+	min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
 	toggleValues?: { enabled: string; disabled: string };
@@ -74,6 +75,9 @@ export interface SettingField {
 	// Rows that share a group and sit under no heading are laid out in two columns (Notifications: the group list on the left,
 	// its options on the right). A list shows the buttons of its own toolbar.
 	group?: string; tools?: { label: string; icon: string }[];
+	// A list whose entries each have their own rows beside it (Query Execution: Execute, Execute (2), Execute (3)); entry
+	// names the entry a row belongs to. A line goes before a row with a separator.
+	items?: { label: string; hint?: string }[]; entry?: number; separator?: boolean;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 }
@@ -272,6 +276,61 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Show the bulb beside code that has quick fixes.', toggleValues: { enabled: 'onCode', disabled: 'off' } },
 		fixed(assistance, 'intentionPreview', 'Show preview for intention actions when available', true),
 		fixed(assistance, 'codeLensOnScrollbar', 'Show code lens on scrollbar hover', true),
+	];
+  };
+  // Database > Query Execution as recorded in DataGrip 2026.3 (orig-dg/settings-query-execution-0232.png, -e2-0232.png and
+  // -e3-0232.png): the three Execute actions in a list, the options of the chosen one beside it, and under a line the options
+  // for every action. Rocketbrain runs only the first action; the other two keep the values the original shows.
+  const queryExecutionFields = (): SettingField[] => {
+	const inside = ['Ask what to execute', 'Smallest subquery or statement', 'Smallest statement', 'Largest statement',
+		'Largest statement or batch', 'Whole script', 'Everything from caret'];
+	const outside = ['Nothing', 'Whole script', 'Everything below caret'];
+	const selection = ['Exactly as a single statement', 'Exactly as separate statements', 'Smart expand to script'];
+	const options = (values: string[], supported: string[] = values) =>
+		values.map(value => ({ value, label: value, ...(supported.includes(value) ? {} : { disabled: true }) }));
+	const execute = (entry: number): SettingField[] => {
+		const row = { group: 'execute', column: 'right' as const, entry };
+		const fixed = (key: string, label: string, value: string, values: string[]): SettingField =>
+			({ key: `fixed:database.execute${entry + 1}.${key}`, label, kind: 'select', description: '', fixed: value,
+				options: options(values), ...row });
+		const shortcut: SettingField = { key: `fixed:database.execute${entry + 1}.shortcut`, label: 'Shortcut:', kind: 'caption',
+			description: '', fixed: '', suffix: entry ? 'Assign' : 'Ctrl+Enter', ...row };
+		if (entry) return [shortcut,
+			fixed('inside', 'When caret inside statement execute:', inside[0], inside),
+			fixed('outside', 'When caret outside statement execute:', outside[0], outside),
+			fixed('selection', 'For selection execute:', selection[1], selection),
+			{ key: `fixed:database.execute${entry + 1}.newTab`, label: 'Open results in new tab', kind: 'checkbox', description: '',
+				fixed: false, ...row }];
+		return [shortcut,
+			{ key: 'rocketbrain.database.executeCaretInside', label: 'When caret inside statement execute:', kind: 'select',
+				source: 'application', description: 'Ctrl+Enter runs the selected scope.',
+				options: options(inside, ['Ask what to execute', 'Smallest statement']), ...row },
+			{ key: 'rocketbrain.database.executeCaretOutside', label: 'When caret outside statement execute:', kind: 'select',
+				source: 'application', description: 'Choose whether Ctrl+Enter does nothing or runs a larger scope.',
+				options: options(outside, ['Nothing']), ...row },
+			{ key: 'rocketbrain.database.executeSelection', label: 'For selection execute:', kind: 'select', source: 'application',
+				description: 'Choose how selected SQL statements are grouped.',
+				options: options(selection, selection.slice(0, 2)), ...row },
+			{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in new tab', kind: 'checkbox',
+				source: 'application', description: 'Keep each query result in a separate tab.', ...row }];
+	};
+	const split = 'Split a script for execution in Generic and ANSI SQL dialects';
+	return [
+		{ key: 'fixed:database.executeActions', label: 'Execute actions', kind: 'list', description: '', fixed: '', bare: true,
+			group: 'execute', items: [{ label: 'Execute', hint: 'Ctrl+Enter' }, { label: 'Execute (2)' }, { label: 'Execute (3)' }] },
+		...execute(0), ...execute(1), ...execute(2),
+		{ key: 'fixed:database.splitCaption', label: `${split}:`, kind: 'caption', description: '', fixed: '', separator: true },
+		{ key: 'rocketbrain.database.splitGenericAnsi', label: split, kind: 'select', disabled: true, bare: true,
+			source: 'application', description: 'Choose how a script is divided in these dialects.', options: options([
+				'Into valid ANSI SQL statements or by separator', 'Into ANSI SQL statements', 'By statement separator']) },
+		{ key: 'rocketbrain.database.reviewParameters', label: 'Review parameters before execution', kind: 'checkbox',
+			disabled: true, source: 'application',
+			description: 'Review values of named SQL parameters before running a statement.' },
+		{ key: 'rocketbrain.database.showExecutionTime', label: 'Show query execution time in the editor after query completion',
+			kind: 'checkbox', disabled: true, source: 'application', description: 'Display the elapsed time near the executed statement.' },
+		{ key: 'rocketbrain.database.warnUnsafeQueries', label: 'Show warning before running potentially unsafe queries',
+			kind: 'checkbox', disabled: true, source: 'application',
+			description: 'Warn about potentially unsafe SQL. Unbounded writes always require explicit confirmation.' },
 	];
   };
   // System Settings as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-system-0222.png,
@@ -609,79 +668,60 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.java.gradleUserHome', label: 'Gradle user home', kind: 'text',
 				description: 'Existing absolute directory for Gradle import caches and configuration. Leave blank for GRADLE_USER_HOME or the Gradle default.' },
 	], note: 'Wrapper task distribution and automatic external project reload are not available in this import flow.' },
-	{ id: 'database', path: ['Database', 'Query Execution'], fields: [
-		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
-			description: 'Keep each query result in a separate tab.' },
-	] },
-	{ id: 'database-query-execute', path: ['Database', 'Query Execution', 'Execute'], mode: 'database', fields: [
-		{ key: 'rocketbrain.database.executeCaretInside', label: 'When the caret is inside a statement, execute', kind: 'select',
-			description: 'Ctrl+Enter runs the selected scope.', options: [
-				{ value: 'Ask what to execute', label: 'Ask what to execute' },
-				{ value: 'Smallest subquery or statement', label: 'Smallest subquery or statement', disabled: true },
-				{ value: 'Smallest statement', label: 'Smallest statement' },
-				{ value: 'Largest statement', label: 'Largest statement', disabled: true },
-				{ value: 'Largest statement or batch', label: 'Largest statement or batch', disabled: true },
-				{ value: 'Whole script', label: 'Whole script', disabled: true },
-				{ value: 'Everything from caret', label: 'Everything from caret', disabled: true },
-			] },
-		{ key: 'rocketbrain.database.executeCaretOutside', label: 'When the caret is outside a statement, execute', kind: 'select',
-			description: 'Choose whether Ctrl+Enter does nothing or runs a larger scope.', options: [
-				{ value: 'Nothing', label: 'Nothing' },
-				{ value: 'Whole script', label: 'Whole script', disabled: true },
-				{ value: 'Everything below caret', label: 'Everything below caret', disabled: true },
-			] },
-		{ key: 'rocketbrain.database.executeSelection', label: 'For a selection, execute', kind: 'select',
-			description: 'Choose how selected SQL statements are grouped.', options: [
-				{ value: 'Exactly as a single statement', label: 'Exactly as a single statement' },
-				{ value: 'Exactly as separate statements', label: 'Exactly as separate statements' },
-				{ value: 'Smart expand to script', label: 'Smart expand to script', disabled: true },
-			] },
-		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
-			description: 'Keep each query result in a separate tab.' },
-		{ key: 'rocketbrain.database.splitGenericAnsi', label: 'Split a script for execution in Generic and ANSI SQL dialects', kind: 'select', disabled: true,
-			description: 'Choose how a script is divided in these dialects.', options: [
-				{ value: 'Into valid ANSI SQL statements or by separator', label: 'Into valid ANSI SQL statements or by separator' },
-				{ value: 'Into ANSI SQL statements', label: 'Into ANSI SQL statements' },
-				{ value: 'By statement separator', label: 'By statement separator' },
-			] },
-		{ key: 'rocketbrain.database.reviewParameters', label: 'Review parameters before execution', kind: 'checkbox', disabled: true,
-			description: 'Review values of named SQL parameters before running a statement.' },
-		{ key: 'rocketbrain.database.showExecutionTime', label: 'Show query execution time in the editor after query completion', kind: 'checkbox', disabled: true,
-			description: 'Display the elapsed time near the executed statement.' },
-		{ key: 'rocketbrain.database.warnUnsafeQueries', label: 'Show warning before running potentially unsafe queries', kind: 'checkbox', disabled: true,
-			description: 'Warn about potentially unsafe SQL. Unbounded writes always require explicit confirmation.' },
-	], note: 'Execute shortcut: Ctrl+Enter.' },
-	{ id: 'database-query-execute2', path: ['Database', 'Query Execution', 'Execute (2)'], mode: 'database', fields: [],
-		note: 'Shortcut: Assign. Selection: Exactly as separate statements.' },
-	{ id: 'database-query-execute3', path: ['Database', 'Query Execution', 'Execute (3)'], mode: 'database', fields: [],
-		note: 'Shortcut: Assign. Selection: Exactly as separate statements.' },
+	{ id: 'database-query-execute', path: ['Database', 'Query Execution'], fields: queryExecutionFields() },
+	// Output and Results as recorded in DataGrip 2026.3 (orig-dg/settings-output-results-0232.png and -2-0232.png). The New mark
+	// beside Database Output tool window is left out.
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
-		{ key: 'rocketbrain.database.showInternalSessionsInServices',
-			label: 'Show internal sessions in Services tool window', kind: 'checkbox',
-			description: 'Include the introspection connection in Services when it has its own session.' },
-		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
-			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor stacks each statement result below its SQL.',
-			options: [
-				{ value: 'editor', label: 'Editor' },
-				{ value: 'services', label: 'Services tool window' },
-				{ value: 'databaseOutput', label: 'Database Output tool window' },
+		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output', kind: 'checkbox',
+			source: 'application', section: 'Output', description: 'Show the local date and time in the Database Output log.' },
+		{ key: 'fixed:database.enableDbmsOutput', label: 'Enable DBMS_OUTPUT', kind: 'checkbox', description: '', fixed: false,
+			section: 'Output', suffix: 'Applicable for Oracle and IBM Db2 LUW only' },
+		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in:', kind: 'select', radio: true, showDescription: true,
+			source: 'application', section: 'Results', description: 'Default location for query results', options: [
+				{ value: 'editor', label: 'Editor', description: 'Show results inline below each query' },
+				{ value: 'services', label: 'Services tool window', description: 'Show results alongside sessions and query consoles' },
+				{ value: 'databaseOutput', label: 'Database Output tool window', description: 'Show results in a dedicated tool window' },
 			] },
-		{ key: 'rocketbrain.database.moveFocusToToolWindowInWindowMode', label: 'Move focus to the tool window in window mode',
-			kind: 'checkbox', description: 'After running a statement, focus the result tool window only when its View Mode is Window.' },
-		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
-			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
-		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution',
-			kind: 'select', description: 'Choose which SQL executions automatically reveal the selected results tool window.',
-			options: [
+		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution:',
+			kind: 'select', source: 'application', section: 'Results', showDescription: true,
+			description: 'Choose when the tool window opens automatically after you run a query', options: [
 				{ value: 'allOutput', label: 'All output' },
 				{ value: 'queryOutputErrorsAndResultSets', label: 'Query output, errors, and result sets' },
 				{ value: 'errorsAndResultSets', label: 'Errors and result sets' },
 				{ value: 'resultSets', label: 'Result sets' },
 				{ value: 'never', label: 'Never' },
 			] },
+		{ key: 'rocketbrain.database.moveFocusToToolWindowInWindowMode', label: 'Move focus to the tool window in window mode',
+			kind: 'checkbox', source: 'application', section: 'Results',
+			description: 'After running a statement, focus the result tool window only when its View Mode is Window.' },
 		{ key: 'rocketbrain.database.activateOutputOnlyForSelectedFile', label: 'Activate the output pane only for the selected file',
-			kind: 'checkbox', description: 'Keep the selected SQL console in Database Output while another query finishes.' },
-	], note: 'Results in Editor use the active SQL file. Database Output logs remain in the tool window.' },
+			kind: 'checkbox', source: 'application', section: 'Results',
+			description: 'Keep the selected SQL console in Database Output while another query finishes.' },
+		{ key: 'fixed:database.resultTitleMarker', label: 'Result title marker in comments:', kind: 'text', fixed: '',
+			section: 'Results', showDescription: true,
+			description: 'Text after this prefix in a comment above the query becomes the result tab title' },
+		{ key: 'fixed:database.newServicesTabPerSession', label: 'Open a new Services tab for each session', kind: 'checkbox',
+			description: '', fixed: false, section: 'Sessions' },
+		{ key: 'rocketbrain.database.showInternalSessionsInServices', label: 'Show internal sessions in the Services tool window',
+			kind: 'checkbox', source: 'application', section: 'Sessions',
+			description: 'Include the introspection connection in Services when it has its own session.' },
+	] },
+	// User Parameters as recorded in DataGrip 2026.3 (orig-dg/settings-user-parameters-0232.png). Rocketbrain does not substitute
+	// parameters, so the page keeps the recorded values.
+	{ id: 'database-user-parameters', path: ['Database', 'Query Execution', 'User Parameters'], mode: 'database', fields: [
+		{ key: 'fixed:database.parametersInConsoles', label: 'Enable in query consoles and SQL files', kind: 'checkbox',
+			description: '', fixed: true },
+		{ key: 'fixed:database.parametersInLiterals', label: 'Enable in string literals with SQL injection', kind: 'checkbox',
+			description: '', fixed: true },
+		{ key: 'fixed:database.parametersInStrings', label: 'Substitute inside SQL strings', kind: 'checkbox', description: '',
+			fixed: false },
+		{ key: 'fixed:database.parameterPatterns', label: 'Parameter patterns:', kind: 'list', description: '', fixed: '',
+			tools: [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }, { label: 'Up', icon: 'arrow-up' },
+				{ label: 'Down', icon: 'arrow-down' }],
+			items: ([['"#name#"', 'XML'], ['"$a.b.c$?"', 'All excl. SQL'], ['"#a.b.c#?"', 'All excl. SQL'], ['"%(name)s"', 'Python'],
+				['"%name"', 'JAVA, PHP, Pyth'], ['":\'name\'"', 'PostgreSQL'], ['"${name}"', ''], ['"$(name)"', '']] as const)
+				.map(([label, languages]) => ({ label, hint: languages ? 'everywhere   ' + languages : 'everywhere' })) },
+	] },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'git', path: ['Version Control', 'Git'], fields: [

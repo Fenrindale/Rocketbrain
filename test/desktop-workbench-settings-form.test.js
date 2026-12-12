@@ -484,3 +484,131 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
   assert.equal(control('Add columns to sorting with').value, 'altClick');
   assert.equal(control('Enable customization of the quick actions popup toolbar').disabled, false);
 });
+
+test('Query Execution is one page with the Execute list and the options of the chosen entry', async () => {
+  // orig-dg/settings-query-execution-0232.png, -e2-0232.png and -e3-0232.png.
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const defaults = new Map([['rocketbrain.database.executeCaretInside', 'Ask what to execute'],
+    ['rocketbrain.database.executeCaretOutside', 'Nothing'],
+    ['rocketbrain.database.executeSelection', 'Exactly as separate statements'],
+    ['rocketbrain.database.openResultsInNewTab', false],
+    ['rocketbrain.database.splitGenericAnsi', 'Into valid ANSI SQL statements or by separator'],
+    ['rocketbrain.database.reviewParameters', true], ['rocketbrain.database.showExecutionTime', true],
+    ['rocketbrain.database.warnUnsafeQueries', true]]);
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const tree = all().filter(element => element.attributes.get('role') === 'treeitem')
+    .map(element => element.attributes.get('aria-label'));
+  assert.ok(tree.includes('Database > Query Execution'));
+  assert.equal(tree.some(label => /Execute/.test(label)), false, 'the Execute actions are not rows of the tree');
+  const list = control('Execute actions');
+  assert.equal(list.attributes.get('role'), 'listbox');
+  assert.deepEqual(list.children.map(option => [option.textContent, option.attributes.get('aria-selected')]),
+    [['Execute', 'true'], ['Execute (2)', 'false'], ['Execute (3)', 'false']]);
+  assert.equal(list.children[0].children[0].textContent, 'Ctrl+Enter');
+  const link = () => all().find(element => element.className === 'rb-settings-link');
+  assert.equal(link().textContent, 'Ctrl+Enter');
+  const inside = 'When caret inside statement execute:';
+  assert.deepEqual([inside, 'When caret outside statement execute:', 'For selection execute:']
+    .map(label => [control(label).value, control(label).disabled]),
+  [['Ask what to execute', false], ['Nothing', false], ['Exactly as separate statements', false]]);
+  assert.equal(control('Open results in new tab').checked, false);
+  assert.equal(control('Settings scope'), undefined, 'the original page has no Settings for row');
+  control(inside).value = 'Smallest statement'; control(inside).listeners.get('change')();
+  let prevented = 0;
+  list.listeners.get('keydown')({ key: 'ArrowDown', preventDefault() { prevented++; } });
+  assert.equal(prevented, 1);
+  assert.deepEqual(control('Execute actions').children.map(option => option.attributes.get('aria-selected')),
+    ['false', 'true', 'false']);
+  assert.equal(link().textContent, 'Assign');
+  assert.deepEqual([control(inside).value, control(inside).disabled, control('For selection execute:').value,
+    control('Open results in new tab').disabled], ['Ask what to execute', true, 'Exactly as separate statements', true]);
+  control('Execute actions').children[2].listeners.get('click')();
+  assert.equal(control('Execute actions').children[2].attributes.get('aria-selected'), 'true');
+  control('Execute actions').listeners.get('keydown')({ key: 'ArrowDown', preventDefault() { prevented++; } });
+  assert.equal(prevented, 1, 'the last entry stays chosen');
+  control('Execute actions').children[0].listeners.get('click')();
+  assert.equal(control(inside).value, 'Smallest statement', 'the staged value stays when the entry changes');
+  assert.ok(all().some(element => element.className === 'rb-settings-separator'));
+  const split = 'Split a script for execution in Generic and ANSI SQL dialects';
+  assert.deepEqual([control(split).value, control(split).disabled], ['Into valid ANSI SQL statements or by separator', true]);
+  assert.deepEqual(['Review parameters before execution', 'Show query execution time in the editor after query completion',
+    'Show warning before running potentially unsafe queries'].map(label => control(label).checked), [true, true, true]);
+  all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush();
+  assert.deepEqual(writes, [['rocketbrain.database.executeCaretInside', 'Smallest statement', 2]]);
+});
+
+test('Output and Results has the Output, Results and Sessions groups of the original DataGrip page', async () => {
+  // orig-dg/settings-output-results-0232.png and -2-0232.png.
+  const defaults = new Map([['rocketbrain.database.showTimestampForQueryOutput', false],
+    ['rocketbrain.database.showResultsIn', 'databaseOutput'], ['rocketbrain.database.openToolWindowAfterQueryExecution', 'allOutput'],
+    ['rocketbrain.database.moveFocusToToolWindowInWindowMode', false],
+    ['rocketbrain.database.activateOutputOnlyForSelectedFile', false],
+    ['rocketbrain.database.showInternalSessionsInServices', false]]);
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key) }),
+    async updateValue() {},
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+    ['Output', 'Results', 'Sessions']);
+  const names = all().filter(element => element.className?.split(' ').includes('rb-settings-field'))
+    .map(row => row.children.find(child => child.className?.split(' ').includes('rb-settings-field-name'))?.textContent);
+  assert.deepEqual(names, ['Show timestamp for query output', 'Enable DBMS_OUTPUT', 'Show results in:',
+    'Open tool window after query execution:', 'Move focus to the tool window in window mode',
+    'Activate the output pane only for the selected file', 'Result title marker in comments:',
+    'Open a new Services tab for each session', 'Show internal sessions in the Services tool window']);
+  assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  assert.equal(control('Settings scope'), undefined);
+  assert.deepEqual([control('Enable DBMS_OUTPUT').checked, control('Enable DBMS_OUTPUT').disabled], [false, true]);
+  const results = all().find(element => element.dataset?.kind === 'radio');
+  const parts = results.children.map(child => child.className);
+  assert.ok(parts.indexOf('rb-settings-field-description') < parts.indexOf('rb-settings-radio-group'),
+    'the explanation is between the name and the choices');
+  const description = results.children.find(child => child.className === 'rb-settings-field-description');
+  assert.deepEqual([description.textContent, description.hidden], ['Default location for query results', false]);
+  const radios = results.children.find(child => child.className === 'rb-settings-radio-group');
+  assert.deepEqual(radios.children.filter(child => child.className === 'rb-settings-radio-slot')
+    .map(slot => slot.children[0]?.textContent), ['Show results inline below each query',
+    'Show results alongside sessions and query consoles', 'Show results in a dedicated tool window']);
+  assert.equal(control('Database Output tool window').checked, true);
+  assert.deepEqual([control('Result title marker in comments:').value, control('Result title marker in comments:').disabled],
+    ['', true]);
+});
+
+test('User Parameters keeps the rows and parameter patterns of the original DataGrip page', async () => {
+  // orig-dg/settings-user-parameters-0232.png.
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService: {
+    keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {} } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-user-parameters' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  assert.deepEqual(['Enable in query consoles and SQL files', 'Enable in string literals with SQL injection',
+    'Substitute inside SQL strings'].map(label => [control(label).checked, control(label).disabled]),
+  [[true, true], [true, true], [false, true]]);
+  const list = control('Parameter patterns:');
+  assert.equal(list.attributes.get('aria-disabled'), 'true');
+  assert.deepEqual(list.children.map(item => [item.textContent, item.children[0].textContent, item.attributes.get('aria-selected')]), [
+    ['"#name#"', 'everywhere   XML', undefined], ['"$a.b.c$?"', 'everywhere   All excl. SQL', undefined],
+    ['"#a.b.c#?"', 'everywhere   All excl. SQL', undefined], ['"%(name)s"', 'everywhere   Python', undefined],
+    ['"%name"', 'everywhere   JAVA, PHP, Pyth', undefined], ['":\'name\'"', 'everywhere   PostgreSQL', undefined],
+    ['"${name}"', 'everywhere', undefined], ['"$(name)"', 'everywhere', undefined]]);
+  assert.deepEqual(all().filter(element => element.tag === 'button' && element.className.includes('rb-file-colors-tool'))
+    .map(button => [button.attributes.get('aria-label'), button.disabled]),
+  [['Add', true], ['Remove', true], ['Up', true], ['Down', true]]);
+});
