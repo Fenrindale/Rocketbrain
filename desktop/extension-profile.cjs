@@ -136,6 +136,8 @@ function applyDesktopExtensionProfile(manifest) {
     'editor.scrollBeyondLastLine': false,
     'editor.cursorSurroundingLines': 1,
     'editor.smoothScrolling': true,
+    // Settings > Editor > Code Editing: tooltips show after 500 ms in the originals.
+    'editor.hover.delay': 500,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
     'terminal.integrated.commandsToSkipShell': [...new Set([

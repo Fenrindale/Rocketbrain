@@ -70,6 +70,15 @@ test('Editor > Font shows the font, size, line height, ligatures, the Reader mod
   assert.equal(optionTexts(view.labelled('Font:')).includes('Consolas'), true);
 });
 
+test('picking fonts with the keyboard keeps the fallback fonts, also after passing one of them', async () => {
+  // Installed 0.245.0: going down the list through Courier New dropped it from the fallback fonts.
+  const view = await open();
+  view.change(view.labelled('Font:'), 'Courier New');
+  view.change(view.labelled('Font:'), 'Cascadia Mono');
+  view.button('Apply').click(); await view.flush();
+  assert.deepEqual(view.writes, [['editor.fontFamily', "'Cascadia Mono', 'Courier New', monospace", 2]]);
+});
+
 test('the font, size, line height and ligatures stage editor settings and Apply writes them', async () => {
   const view = await open();
   view.change(view.labelled('Font:'), 'Cascadia Mono');

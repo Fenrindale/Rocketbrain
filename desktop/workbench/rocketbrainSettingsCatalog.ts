@@ -80,6 +80,12 @@ export interface SettingField {
 	items?: { label: string; hint?: string }[]; entry?: number; separator?: boolean;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
+	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
+	// in one column after the longest name (Editor > General: Scroll Offset).
+	width?: number; align?: boolean;
+	// The space between a row on the line of the row before and that row, in pixels, where the original puts it closer than the
+	// usual 16 px (Soft-wrap these files: [*.md; *.txt]).
+	gap?: number;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -584,12 +590,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			source: 'application', suffix: 'To copy, hold Ctrl while dragging' },
 		{ key: 'fixed:editorGeneral.softWrapFiles', label: 'Soft-wrap these files:', kind: 'checkbox', section: 'Soft Wraps', fixed: true },
 		{ key: 'fixed:editorGeneral.softWrapPatterns', label: 'Soft-wrap file patterns', kind: 'text', section: 'Soft Wraps',
-			fixed: '*.md; *.txt; *.rst; *.adoc', inline: true, bare: true, showDescription: true,
+			fixed: '*.md; *.txt; *.rst; *.adoc', inline: true, bare: true, showDescription: true, width: 402, gap: 6,
 			description: 'Use * and ? as wildcards and ; to separate patterns' },
 		{ key: 'editor.wrappingIndent', label: "Use the original line's indent for wrapped fragments", kind: 'checkbox',
 			section: 'Soft Wraps', source: 'application', toggleValues: { enabled: 'same', disabled: 'none' } },
 		{ key: 'fixed:editorGeneral.additionalIndent', label: 'Add additional indent:', kind: 'number', section: 'Soft Wraps',
-			fixed: '0', indent: true, suffix: 'symbols' },
+			fixed: '0', indent: true, suffix: 'symbols', width: 49 },
 		{ key: 'fixed:editorGeneral.currentLineWrapSigns', label: 'Only show soft-wrap indicators for the current line',
 			kind: 'checkbox', section: 'Soft Wraps', fixed: true },
 		{ key: 'fixed:editorGeneral.caretPlacement', label: 'Allow caret placement:', kind: 'caption', section: 'Virtual Space', fixed: true },
@@ -600,20 +606,25 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.scrollBeyondLastLine', label: 'Show virtual space at the bottom of the file', kind: 'checkbox',
 			section: 'Virtual Space', source: 'application' },
 		{ key: 'editor.cursorSurroundingLines', label: 'Vertical scroll offset:', kind: 'number', section: 'Scroll Offset',
-			source: 'application', min: 0, max: 100 },
-		{ key: 'fixed:editorGeneral.verticalScrollJump', label: 'Vertical scroll jump:', kind: 'number', section: 'Scroll Offset', fixed: '0' },
+			source: 'application', min: 0, max: 100, align: true, width: 72 },
+		{ key: 'fixed:editorGeneral.verticalScrollJump', label: 'Vertical scroll jump:', kind: 'number', section: 'Scroll Offset', fixed: '0',
+			align: true, width: 72 },
 		{ key: 'fixed:editorGeneral.horizontalScrollOffset', label: 'Horizontal scroll offset:', kind: 'number', section: 'Scroll Offset',
-			fixed: '3' },
+			fixed: '3', align: true, width: 72 },
 		{ key: 'fixed:editorGeneral.horizontalScrollJump', label: 'Horizontal scroll jump:', kind: 'number', section: 'Scroll Offset',
-			fixed: '0' },
+			fixed: '0', align: true, width: 72 },
 		{ key: 'fixed:editorGeneral.wordMovement', label: 'When moving by words:', kind: 'select', section: 'Caret Movement', mode: 'database',
-			fixed: 'current', options: [{ value: 'current', label: 'Jump to the current word boundaries (DataGrip default)' }] },
+			fixed: 'current', align: true, width: 374,
+			options: [{ value: 'current', label: 'Jump to the current word boundaries (DataGrip default)' }] },
 		{ key: 'fixed:editorGeneral.lineBreakMovement', label: 'Upon line break:', kind: 'select', section: 'Caret Movement', mode: 'database',
-			fixed: 'boundaries', options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (DataGrip default)' }] },
+			fixed: 'boundaries', align: true, width: 374,
+			options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (DataGrip default)' }] },
 		{ key: 'fixed:editorGeneral.wordMovement', label: 'When moving by words:', kind: 'select', section: 'Caret Movement', mode: 'java',
-			fixed: 'current', options: [{ value: 'current', label: 'Jump to the current word boundaries (IDE default)' }] },
+			fixed: 'current', align: true, width: 374,
+			options: [{ value: 'current', label: 'Jump to the current word boundaries (IDE default)' }] },
 		{ key: 'fixed:editorGeneral.lineBreakMovement', label: 'Upon line break:', kind: 'select', section: 'Caret Movement', mode: 'java',
-			fixed: 'boundaries', options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (IDE default)' }] },
+			fixed: 'boundaries', align: true, width: 374,
+			options: [{ value: 'boundaries', label: 'Jump to the next/previous line boundaries (IDE default)' }] },
 		{ key: 'editor.smoothScrolling', label: 'Enable smooth scrolling', kind: 'checkbox', section: 'Scrolling', source: 'application' },
 		{ key: 'fixed:editorGeneral.caretBehavior', label: 'Caret behavior:', kind: 'select', section: 'Scrolling', radio: true,
 			fixed: 'keep', options: [{ value: 'keep', label: 'Keep the caret in place, scroll editor canvas' },
@@ -621,12 +632,13 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.copyWithSyntaxHighlighting', label: 'Copy (Ctrl+C) as rich text', kind: 'checkbox', section: 'Rich-Text Copy',
 			source: 'application', suffix: 'All formatting will be copied, including font, colors and so on' },
 		{ key: 'fixed:editorGeneral.copyScheme', label: 'Color scheme for copied fragment:', kind: 'select', section: 'Rich-Text Copy',
-			fixed: 'active', options: [{ value: 'active', label: 'Active scheme' }] },
+			fixed: 'active', width: 185, options: [{ value: 'active', label: 'Active scheme' }] },
 		{ key: 'files.trimTrailingWhitespace', label: 'Remove trailing spaces on:', kind: 'checkbox', section: 'On Save',
 			source: 'application' },
 		// Code OSS removes them on every line.
 		{ key: 'fixed:editorGeneral.trimLines', label: 'Lines to remove trailing spaces on', kind: 'select', section: 'On Save',
-			fixed: 'all', inline: true, bare: true, options: [{ value: 'changed', label: 'Modified lines' }, { value: 'all', label: 'All lines' }] },
+			fixed: 'all', inline: true, bare: true, width: 128, gap: 6,
+			options: [{ value: 'changed', label: 'Modified lines' }, { value: 'all', label: 'All lines' }] },
 		{ key: 'fixed:editorGeneral.keepCaretLineSpaces', label: 'Keep trailing spaces on caret line', kind: 'checkbox', section: 'On Save',
 			fixed: true, indent: true },
 		{ key: 'files.trimFinalNewlines', label: 'Remove trailing blank lines at the end of saved files', kind: 'checkbox',
@@ -747,6 +759,38 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: editorGeneralFields },
+	// Editor > Code Editing as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-code-editing-0247.png with the
+	// scrolled shot -200-0247.png, the same in orig-idea, and the Next Error list in settings-code-editing-next-error-0247.json).
+	// IntelliJ IDEA adds Suppress with @SuppressWarnings. Rows without Rocketbrain behavior keep the recorded value and are disabled.
+	{ id: 'editor-code-editing', path: ['Editor', 'Code Editing'], fields: [
+		{ key: 'editor.matchBrackets', label: 'Matched brace', kind: 'checkbox', section: 'Highlight on Caret Movement',
+			source: 'application', toggleValues: { enabled: 'always', disabled: 'never' } },
+		{ key: 'fixed:codeEditing.currentScope', label: 'Current scope', kind: 'checkbox', section: 'Highlight on Caret Movement',
+			fixed: false },
+		{ key: 'editor.occurrencesHighlight', label: 'Usages of element at caret', kind: 'checkbox', section: 'Highlight on Caret Movement',
+			source: 'application', toggleValues: { enabled: 'singleFile', disabled: 'off' } },
+		{ key: 'editor.hover.enabled', label: 'Show quick documentation on hover', kind: 'checkbox', section: 'Quick Documentation',
+			source: 'application', toggleValues: { enabled: 'on', disabled: 'off' } },
+		// Rename asks for the new name in the editor, with the old name selected.
+		{ key: 'fixed:codeEditing.refactoringOptions', label: 'Specify refactoring options:', kind: 'select', section: 'Refactorings',
+			radio: true, fixed: 'editor', options: [{ value: 'editor', label: 'In the editor' }, { value: 'dialog', label: 'In modal dialogs' }] },
+		{ key: 'fixed:codeEditing.preselectRename', label: 'Preselect current symbol name for Rename refactoring', kind: 'checkbox',
+			section: 'Refactorings', fixed: true },
+		{ key: 'fixed:codeEditing.inlineLocalRename', label: 'Show inline dialog for local variables', kind: 'checkbox',
+			section: 'Refactorings', fixed: true },
+		{ key: 'fixed:codeEditing.errorStripeHeight', label: 'Error stripe mark min height:', kind: 'number', section: 'Error Highlighting',
+			fixed: '2', suffix: 'pixels', width: 50 },
+		{ key: 'fixed:codeEditing.autoreparseDelay', label: 'Autoreparse delay:', kind: 'number', section: 'Error Highlighting',
+			fixed: '300', suffix: 'milliseconds', width: 50 },
+		// Next Error (F2) goes through every problem of the file.
+		{ key: 'fixed:codeEditing.nextError', label: "The 'Next Error' action goes through:", kind: 'select', section: 'Error Highlighting',
+			fixed: 'all', width: 258,
+			options: [{ value: 'priority', label: 'The problems with the highest priority' }, { value: 'all', label: 'All problems' }] },
+		{ key: 'fixed:codeEditing.suppressWarnings', label: 'Suppress with @SuppressWarnings', kind: 'checkbox', section: 'Error Highlighting',
+			mode: 'java', fixed: true },
+		{ key: 'editor.hover.delay', label: 'Tooltip delay:', kind: 'number', section: 'Editor Tooltips', source: 'application',
+			min: 0, max: 10000, suffix: 'milliseconds', width: 50 },
+	] },
 	// Editor > Font (rocketbrainFontPage.ts draws it). The font and its fallback are the first two families of editor.fontFamily.
 	{ id: 'editor-font', path: ['Editor', 'Font'], fields: [
 		{ key: 'editor.fontFamily', label: 'Font', kind: 'text', description: '' },

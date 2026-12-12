@@ -22,9 +22,10 @@ export function fontFamilyValue(families: readonly string[]): string {
 	return families.map(name => genericFamilies.has(name) || /^[\w-]+$/.test(name) ? name : `'${name.replace(/'/g, '')}'`).join(', ');
 }
 // The font is the first family; the fallback is the second unless that is a generic family such as monospace.
+// Picking a font replaces only the first family; the fallback fonts after it stay as they are, also when the list is gone
+// through with the keyboard and passes one of them.
 export function withFont(value: unknown, font: string): string {
-	const families = fontFamilies(value).filter((name, index) => index > 0 && name !== font);
-	return fontFamilyValue([font, ...families]);
+	return fontFamilyValue([font, ...fontFamilies(value).slice(1)]);
 }
 export function fallbackFont(value: unknown): string | undefined {
 	const second = fontFamilies(value)[1];

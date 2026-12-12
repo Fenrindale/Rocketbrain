@@ -221,3 +221,85 @@ test('Editor > Font places its rows like the original', { skip: runtime.skip }, 
   assert.deepEqual(box, { list: 33, heightLabel: 93, height: 162, ligatures: -4, typography: -3, mainLabel: 24, main: 102,
     boldNote: 102, first: 44, rows: [40, 83, 119, 195, 230, 270, 298, 339, 374, 410, 435, 464], previewTop: -8, previewLeft: 29 });
 });
+
+test('the Font form and preview and the SQL preview have thin scroll bars without arrows', { skip: runtime.skip }, async t => {
+  // Installed 0.245.0 showed a thick light bar beside the Font form and arrows on the preview bar; the originals draw thin dim
+  // bars (orig-dg/settings-editor-font-typography-0245.png).
+  // Playwright hides scroll bars in headless mode unless asked not to.
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true,
+    ignoreDefaultArgs: ['--hide-scrollbars'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  const tall = '<div style="width: 900px; height: 900px"></div>';
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="--vscode-scrollbarSlider-background: rgba(121, 121, 121, .4)">
+    <div class="rb-font-form" data-m="form" style="width: 200px; height: 200px">${tall}</div>
+    <div class="rb-font-sample" data-m="sample" style="width: 200px; height: 200px">${tall}</div>
+    <pre class="rb-sql-preview" data-m="sql" style="width: 200px; height: 200px; overflow: auto">${tall}</pre></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const bars = await page.evaluate(() => ['form', 'sample', 'sql'].map(name => {
+    const element = document.querySelector(`[data-m="${name}"]`);
+    return [element.offsetWidth - element.clientWidth - parseFloat(getComputedStyle(element).borderLeftWidth) -
+      parseFloat(getComputedStyle(element).borderRightWidth), element.offsetHeight - element.clientHeight -
+      parseFloat(getComputedStyle(element).borderTopWidth) - parseFloat(getComputedStyle(element).borderBottomWidth)];
+  }));
+  assert.deepEqual(bars, [[8, 8], [8, 8], [8, 8]]);
+});
+
+test('Editor > General lines up its values and shows the chosen disabled radio button like the original', { skip: runtime.skip }, async t => {
+  // Installed 0.246.0 (s94): the pattern box sat on the line under its check box, the Scroll Offset boxes and Caret Movement lists
+  // stood after their own names, and both disabled radio buttons were the same grey circle. Original: orig-dg/settings-editor-general-0245.json.
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  const hidden = '<small class="rb-settings-field-description" hidden></small>';
+  const number = (label, value) => `<label class="rb-settings-field rb-settings-punctuated" data-kind="number"><span class="rb-settings-field-name">${label}</span>` +
+    `<input class="rb-settings-input" type="number" value="${value}" aria-label="${label}" style="width: 72px; min-width: 0" disabled>${hidden}</label>`;
+  const select = (label, text) => `<label class="rb-settings-field rb-settings-punctuated" data-kind="select"><span class="rb-settings-field-name">${label}</span>` +
+    `<select class="rb-clone-select" aria-label="${label}" style="width: 374px; min-width: 0" disabled><option>${text}</option></select>${hidden}</label>`;
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif; --vscode-disabledForeground: #8b8b8b">
+    <div class="rb-settings-content" style="width: 735px">
+      <h4 class="rb-settings-section-heading">Mouse Control</h4>
+      <div class="rb-settings-field rb-settings-nested-field rb-settings-indented-field rb-settings-horizontal-radio" data-kind="radio">
+        <span class="rb-settings-field-name rb-settings-bare-name">Change the font size in</span><select hidden disabled></select>${hidden}
+        <div class="rb-settings-radio-group" role="radiogroup">
+          <label class="rb-settings-radio"><input class="rb-settings-radio-input" type="radio" name="zoom" aria-label="Active editor" disabled><span>Active editor</span></label>
+          <label class="rb-settings-radio"><input class="rb-settings-radio-input" type="radio" name="zoom" aria-label="All editors" checked disabled><span>All editors</span></label>
+        </div></div>
+      <h4 class="rb-settings-section-heading">Soft Wraps</h4>
+      <div class="rb-settings-line">
+        <label class="rb-settings-field rb-settings-punctuated" data-kind="checkbox"><span class="rb-settings-field-name">Soft-wrap these files:</span>
+          <input class="rb-settings-input" type="checkbox" aria-label="Soft-wrap these files:" checked disabled>${hidden}</label>
+        <label class="rb-settings-field" data-kind="text" style="margin-left: -10px"><span class="rb-settings-field-name rb-settings-bare-name">Soft-wrap file patterns</span>
+          <input class="rb-settings-input" type="text" value="*.md; *.txt; *.rst; *.adoc" aria-label="Soft-wrap file patterns" style="width: 402px; min-width: 0" disabled>
+          <small class="rb-settings-field-description" data-m="note">Use * and ? as wildcards and ; to separate patterns</small></label></div>
+      <h4 class="rb-settings-section-heading">Scroll Offset</h4>
+      <div class="rb-settings-aligned">${number('Vertical scroll offset:', 1)}${number('Vertical scroll jump:', 0)}${number('Horizontal scroll offset:', 3)}${number('Horizontal scroll jump:', 0)}</div>
+      <h4 class="rb-settings-section-heading">Caret Movement</h4>
+      <div class="rb-settings-aligned">${select('When moving by words:', 'Jump to the current word boundaries (DataGrip default)')}${select('Upon line break:', 'Jump to the next/previous line boundaries (DataGrip default)')}</div>
+    </div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const layout = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const control = label => box(`[aria-label="${label}"]`);
+    const wrap = document.querySelector('[aria-label="Soft-wrap these files:"]').closest('.rb-settings-field');
+    const name = wrap.querySelector('.rb-settings-field-name').getBoundingClientRect(), patterns = control('Soft-wrap file patterns');
+    const range = document.createRange(); range.selectNodeContents(document.querySelector('[data-m="note"]'));
+    const note = range.getClientRects()[0];
+    const column = labels => labels.map(label => [Math.round(control(label).left), Math.round(control(label).width)]);
+    const radio = label => getComputedStyle(document.querySelector(`[aria-label="${label}"]`)).backgroundImage.startsWith('radial-gradient');
+    return {
+      // The box starts 6 px after the check box name, on its line, and the name sits at the height of the text in the box.
+      patterns: [Math.round(patterns.left - name.right), Math.round(patterns.width), Math.abs(name.top + name.height / 2 - (patterns.top + patterns.height / 2)) <= 4],
+      note: [Math.round(note.left - patterns.left), note.top >= patterns.bottom],
+      scroll: new Set(column(['Vertical scroll offset:', 'Vertical scroll jump:', 'Horizontal scroll offset:', 'Horizontal scroll jump:']).map(String)).size,
+      scrollWidth: Math.round(control('Horizontal scroll jump:').width),
+      scrollGap: Math.round(control('Horizontal scroll offset:').left - [...document.querySelectorAll('.rb-settings-aligned .rb-settings-field-name')]
+        .find(element => element.textContent === 'Horizontal scroll offset:').getBoundingClientRect().right),
+      caret: new Set(column(['When moving by words:', 'Upon line break:']).map(String)).size,
+      caretWidth: Math.round(control('Upon line break:').width),
+      radios: [radio('Active editor'), radio('All editors')],
+    };
+  });
+  assert.deepEqual(layout, { patterns: [6, 402, true], note: [3, true], scroll: 1, scrollWidth: 72, scrollGap: 6, caret: 1, caretWidth: 374,
+    radios: [false, true] });
+});

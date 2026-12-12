@@ -127,3 +127,27 @@ test('opening Settings at an Editor > General setting focuses its row', async ()
   const { workbench, control } = await open({ options: { page: 'editor-general', settingKey: 'editor.cursorSurroundingLines' } });
   assert.equal(workbench.root.ownerDocument.activeElement, control('Vertical scroll offset:'));
 });
+
+test('the value boxes and lists have the widths of the original form, and the Scroll Offset and Caret Movement values share a column', async () => {
+  // Installed 0.246.0 (s94): the boxes and lists took the widths of their text and stood after their own names.
+  for (const mode of ['datagrip', 'intellij']) {
+    const { control } = await open({ mode });
+    const width = label => control(label).style.width;
+    assert.deepEqual(['Soft-wrap file patterns', 'Add additional indent:', 'Vertical scroll offset:', 'Vertical scroll jump:',
+      'Horizontal scroll offset:', 'Horizontal scroll jump:', 'When moving by words:', 'Upon line break:',
+      'Color scheme for copied fragment:', 'Lines to remove trailing spaces on'].map(width),
+    ['402px', '49px', '72px', '72px', '72px', '72px', '374px', '374px', '185px', '128px']);
+    const holder = label => control(label).parentElement.parentElement;
+    const scroll = ['Vertical scroll offset:', 'Vertical scroll jump:', 'Horizontal scroll offset:', 'Horizontal scroll jump:'].map(holder);
+    const caret = ['When moving by words:', 'Upon line break:'].map(holder);
+    assert.deepEqual([...scroll, ...caret].map(element => element.className), Array(6).fill('rb-settings-aligned'));
+    assert.ok(scroll.every(element => element === scroll[0]) && caret.every(element => element === caret[0]) && scroll[0] !== caret[0]);
+    assert.equal(scroll[0].children.length, 4);
+    assert.equal(caret[0].children.length, 2);
+    // The pattern box and the trailing spaces list stand 6 px after the check box name, closer than the line's usual 16 px.
+    assert.deepEqual(['Soft-wrap file patterns', 'Lines to remove trailing spaces on'].map(label => control(label).parentElement.style.marginLeft),
+      ['-10px', '-10px']);
+    // The rows without align stay outside the column groups.
+    assert.notEqual(holder('Add additional indent:').className, 'rb-settings-aligned');
+  }
+});

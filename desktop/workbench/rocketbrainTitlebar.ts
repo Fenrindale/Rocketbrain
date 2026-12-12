@@ -17778,6 +17778,7 @@ class RocketbrainWorkbench {
 			let columns: HTMLElement[] | undefined;
 			let currentGroup: string | undefined;
 			let line: HTMLElement | undefined;
+			let aligned: HTMLElement | undefined;
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
@@ -17806,6 +17807,13 @@ class RocketbrainWorkbench {
 					if (field.inline && line) return line;
 					const parent = columns?.[field.column === 'right' ? 1 : 0] ?? content;
 					line = undefined;
+					// Rows that follow each other with align share one grid, so their values stand in one column.
+					if (field.align) {
+						if (!aligned || aligned.parentElement !== parent || !fields[index - 1]?.align || fields[index - 1]?.section !== field.section) {
+							aligned = this.element('div', 'rb-settings-aligned'); parent.append(aligned);
+						}
+						return aligned;
+					}
 					if (fields[index + 1]?.inline) {
 						line = this.element('div', 'rb-settings-line'); parent.append(line); return line;
 					}
@@ -17941,6 +17949,7 @@ class RocketbrainWorkbench {
 					if (current === pair.off) control.value = field.options?.[0]?.value ?? '';
 				}
 				control.setAttribute('aria-label', field.label);
+				if (field.width !== undefined) { control.style.width = `${field.width}px`; control.style.minWidth = '0'; }
 				if (field.key === options.settingKey) initialSettingFocus = control;
 				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
@@ -18016,6 +18025,8 @@ class RocketbrainWorkbench {
 				description.hidden = inspected?.policyValue === undefined && !workspaceOverride && !field.showDescription;
 				if (field.parent) row.classList.add('rb-settings-nested-field');
 				if (field.indent) row.classList.add('rb-settings-indented-field');
+				// The line keeps 16 px between its rows; a row the original puts closer moves back by the difference.
+				if (field.inline && field.gap !== undefined) row.style.marginLeft = `${field.gap - 16}px`;
 				if (field.horizontal) row.classList.add('rb-settings-horizontal-radio');
 				// A name that already ends with the original's colon does not get a second one.
 				if (field.label.endsWith(':')) row.classList.add('rb-settings-punctuated');

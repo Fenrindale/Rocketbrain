@@ -5878,7 +5878,6 @@
 .monaco-workbench.rb-workbench .rb-code-style-other .rb-code-style-row { margin: 4px 0 0; }
 .monaco-workbench.rb-workbench .rb-code-style-label.rb-code-style-short { flex-basis: 66px; }
 /* The original preview has thin dark scroll bars; the default ones are light in Electron. */
-.monaco-workbench.rb-workbench .rb-sql-preview { scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }
 /* Tools > Actions on Save (orig-dg/settings-actions-on-save-0244.png and -hover-0244.png; orig-idea/settings-actions-on-save-0244.png).
    The table fills the page: a 24px header with a line before Activated On, 30px rows (54px when a row has a note), the check box
    at 9px and its name at 37px from the table edge, the links 7px before the Activated On column, and the autosave link under it. */
@@ -5968,18 +5967,76 @@
 }
 .monaco-workbench.rb-workbench .rb-font-sample {
 	flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; white-space: pre; outline: none;
-	scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent;
 }
 .monaco-workbench.rb-workbench .rb-font-sample-line { min-height: 1lh; }
 .monaco-workbench.rb-workbench .rb-font-space { opacity: .35; }
 .monaco-workbench.rb-workbench .rb-font-preview-note {
 	flex: none; height: 35px; padding-left: 15px; font-size: 12px; line-height: 35px; color: var(--vscode-descriptionForeground);
 }
-/* Editor > General (orig-dg/settings-editor-general-0245.json): the soft-wrap file patterns box is 402 px wide after its check
-   box, with its note under the box. */
-.monaco-workbench.rb-workbench .rb-settings-field[data-kind="text"] > .rb-settings-input[aria-label="Soft-wrap file patterns"] {
-	width: 402px;
+/* Editor > General (orig-dg/settings-editor-general-0245.json): a value box on the line of a check box with its note under the box; the line keeps its rows at the top, so the check box name is level with the box. */
+.monaco-workbench.rb-workbench .rb-settings-line:has(> .rb-settings-field[data-kind] > .rb-settings-bare-name ~ .rb-settings-field-description:not([hidden])) {
+	align-items: flex-start;
 }
-.monaco-workbench.rb-workbench .rb-settings-field[data-kind="text"]:has(> .rb-settings-input[aria-label="Soft-wrap file patterns"]) > .rb-settings-field-description {
+.monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind]:has(> .rb-settings-bare-name):has(> .rb-settings-field-description:not([hidden])) {
+	display: grid;
+	grid-template-columns: max-content;
+	justify-items: start;
+	row-gap: 2px;
+}
+.monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind]:has(> .rb-settings-bare-name) > .rb-settings-field-description {
 	padding-left: 3px;
+}
+/* Rows with align have their names in one column and their values in the next, 6 px after the longest name (Scroll Offset). */
+.monaco-workbench.rb-workbench .rb-settings-aligned {
+	display: grid;
+	grid-template-columns: max-content max-content 1fr;
+	column-gap: 6px;
+}
+.monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-aligned {
+	margin-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-aligned > .rb-settings-field[data-kind] {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	column-gap: 6px;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .rb-settings-aligned > .rb-settings-field[data-kind] > :is(.rb-settings-input, .rb-clone-select) {
+	justify-self: start;
+}
+/* A disabled radio button still shows which choice is selected, as the original's grey dot does; Chromium draws both disabled
+   buttons as the same grey circle in a dark theme. */
+.monaco-workbench.rb-workbench .rb-settings-radio-input:disabled {
+	appearance: none;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-checkbox-border, var(--vscode-disabledForeground));
+	border-radius: 50%;
+	background: transparent;
+	opacity: .6;
+}
+.monaco-workbench.rb-workbench .rb-settings-radio-input:disabled:checked {
+	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
+}
+/* The scroll bars of the Font form and preview and of the SQL Code Style preview are thin and dim without arrows, as in the
+   originals (orig-dg/settings-editor-font-typography-0245.png). Chromium draws arrows with the standard scrollbar-width, so the
+   bars are drawn with the scroll bar pseudo-elements. */
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+	background: transparent;
+}
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-thumb {
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: var(--vscode-scrollbarSlider-background) padding-box;
+}
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-thumb:hover {
+	background: var(--vscode-scrollbarSlider-hoverBackground) padding-box;
+}
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-corner {
+	background: transparent;
+}
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-button {
+	display: none;
 }
