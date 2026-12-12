@@ -53,7 +53,7 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 	return lists;
 }
 export interface SettingField {
-	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button';
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button' | 'caption';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
@@ -67,6 +67,8 @@ export interface SettingField {
 	// Layout as in the original form: the right column of a two-column group, on the line of the row before, indented under the
 	// row before, the name kept for screen readers only, and a help mark with the original tooltip.
 	column?: 'right'; inline?: boolean; indent?: boolean; bare?: boolean; help?: string;
+	// Radio buttons on the line of their name, and a word after the value (seconds).
+	horizontal?: boolean; suffix?: string;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 }
@@ -78,6 +80,44 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
     hideToolWindowsOnEditorTabDoubleClickStorageKey } = keys;
+  // System Settings as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-system-0222.png,
+  // orig-dg/settings-system-0222.png); both originals show the same rows.
+  const systemSettingsFields = (mode: 'java' | 'database'): SettingField[] => {
+	const directory = 'This directory is preselected in "Open..." and "New | Project..." dialogs.';
+	return [
+		{ key: 'window.confirmBeforeClose', label: 'Confirm before exiting the IDE', kind: 'checkbox', source: 'application',
+			toggleValues: { enabled: 'keyboardOnly', disabled: 'never' } },
+		{ key: 'fixed:system.closeRunningToolWindow', label: 'When closing a tool window with a running process:', kind: 'select',
+			radio: true, horizontal: true, fixed: 'ask', options: [{ value: 'terminate', label: 'Terminate process' },
+				{ value: 'disconnect', label: 'Disconnect' }, { value: 'ask', label: 'Ask' }] },
+		{ key: 'window.restoreWindows', label: 'Reopen projects on startup', kind: 'checkbox',
+			section: 'Project', source: 'application', toggleValues: { enabled: 'all', disabled: 'none' } },
+		{ key: mode === 'java' ? 'rocketbrain.java.openProjectIn' : 'rocketbrain.datagrip.openProjectIn', label: 'Open project in',
+			kind: 'select', section: 'Project', source: 'application', radio: true, horizontal: true,
+			options: [{ value: 'newWindow', label: 'New window' }, { value: 'thisWindow', label: 'Current window' },
+				{ value: 'ask', label: 'Ask' }] },
+		mode === 'java'
+			? { key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
+				section: 'Project', source: 'application', description: directory, showDescription: true }
+			// DataGrip projects are not created in a default directory by Rocketbrain.
+			: { key: 'fixed:system.defaultProjectDirectory', label: 'Default project directory', kind: 'text', section: 'Project',
+				fixed: '', description: directory, showDescription: true },
+		{ key: 'files.enableTrash', label: 'Move files to the bin instead of deleting permanently', kind: 'checkbox',
+			section: 'Files', source: 'application' },
+		{ key: 'fixed:system.saveWhenIdle', label: 'Save files if the IDE is idle for', kind: 'checkbox', section: 'Files',
+			fixed: false },
+		{ key: 'fixed:system.idleSeconds', label: 'Idle time in seconds', kind: 'number', section: 'Files', fixed: '15',
+			inline: true, bare: true, suffix: 'seconds' },
+		{ key: 'files.autoSave', label: 'Save files when switching to a different application or a built-in terminal',
+			kind: 'checkbox', section: 'Files', source: 'application', toggleValues: { enabled: 'onWindowChange', disabled: 'off' } },
+		{ key: 'fixed:system.backup', label: 'Back up files before saving', kind: 'checkbox', section: 'Files', fixed: true },
+		{ key: 'fixed:system.syncCaption', label: 'Sync external changes:', kind: 'caption', section: 'Files', fixed: true },
+		{ key: 'fixed:system.syncOnActivation', label: 'When switching to the IDE window or opening an editor tab',
+			kind: 'checkbox', section: 'Files', fixed: true, indent: true },
+		{ key: 'fixed:system.syncPeriodically', label: 'Periodically when the IDE is inactive (experimental)',
+			kind: 'checkbox', section: 'Files', fixed: true, indent: true },
+	];
+  };
   return [
 	// Appearance as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-appearance-0222.png,
 	// orig-dg/settings-appearance-0222.png). Rows without Rocketbrain behavior keep the recorded value and are disabled.
@@ -167,27 +207,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		note: 'Local named file scopes use supported file: patterns. Shared VCS scopes and scope references are not available yet.' },
 	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], mode: 'database', fields: [],
 		note: 'Assign local colors to attached project file scopes. Editor tabs are supported; project view colors and shared associations are not available yet.' },
-	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database', fields: [
-		{ key: 'window.restoreWindows', label: 'Reopen projects on startup', kind: 'checkbox',
-			section: 'Project', source: 'application', toggleValues: { enabled: 'all', disabled: 'none' },
-			description: 'Reopen all Rocketbrain project windows, including Java and DataGrip, when the application starts without an explicit project.' },
-		{ key: 'rocketbrain.datagrip.openProjectIn', label: 'Open project in', kind: 'select', section: 'Project',
-			description: 'Choose how to open a second or subsequent DataGrip project.',
-			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
-				{ value: 'thisWindow', label: 'Current window' }] },
-	], note: 'Startup restore is shared by Java and DataGrip. Java project directory defaults do not affect DataGrip projects.' },
-	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java', fields: [
-		{ key: 'window.restoreWindows', label: 'Reopen projects on startup', kind: 'checkbox',
-			section: 'Project', source: 'application', toggleValues: { enabled: 'all', disabled: 'none' },
-			description: 'Reopen all Rocketbrain project windows, including Java and DataGrip, when the application starts without an explicit project.' },
-		{ key: 'rocketbrain.java.openProjectIn', label: 'Open project in', kind: 'select', section: 'Project',
-			description: 'Choose how to open a second or subsequent Java project.',
-			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
-				{ value: 'thisWindow', label: 'Current window' }] },
-		{ key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
-			section: 'Project', source: 'application',
-			description: 'Initial directory for File > Open, Java Clone, and new Java projects. Leave blank to use IdeaProjects or your home directory.' },
-	], note: 'Startup restore is shared by Java and DataGrip. The default project directory applies to Java projects.' },
+	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database',
+		fields: systemSettingsFields('database') },
+	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java',
+		fields: systemSettingsFields('java') },
 	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
 		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',
 			source: 'application', description: 'Notify when a newer Rocketbrain Desktop release is available.' },

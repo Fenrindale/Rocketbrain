@@ -157,3 +157,47 @@ test('Appearance lists a theme from elsewhere and Show tool window names follows
   assert.equal(descendants(dialog).find(element => element.attributes.get('aria-label') === 'Show tool window names').checked, true);
   assert.ok(descendants(workbench.root).some(element => element.classList?.contains('rb-show-tool-window-names')));
 });
+
+test('System Settings has the rows and groups of the original page in both modes', async () => {
+  // orig-idea/settings-system-0222.png and orig-dg/settings-system-0222.png show the same page.
+  const defaults = new Map([['window.confirmBeforeClose', 'keyboardOnly'], ['window.restoreWindows', 'all'],
+    ['rocketbrain.java.openProjectIn', 'ask'], ['rocketbrain.java.newProject.defaultParent', ''], ['files.enableTrash', true],
+    ['files.autoSave', 'onWindowChange']]);
+  const { all, control, button, writes, row } = await open('system-settings-java', new Map(), new Map(), defaults);
+  const name = element => element.children.find(child => child.className?.startsWith('rb-settings-field-name'))?.textContent;
+  const rows = all().filter(element => element.className?.split(' ').includes('rb-settings-field')).map(name);
+  assert.deepEqual(rows, ['Confirm before exiting the IDE', 'When closing a tool window with a running process:',
+    'Reopen projects on startup', 'Open project in', 'Default project directory',
+    'Move files to the bin instead of deleting permanently', 'Save files if the IDE is idle for', 'Idle time in seconds',
+    'Save files when switching to a different application or a built-in terminal', 'Back up files before saving',
+    'Sync external changes:', 'When switching to the IDE window or opening an editor tab',
+    'Periodically when the IDE is inactive (experimental)']);
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+    ['Project', 'Files']);
+  assert.equal(control('Settings scope'), undefined, 'application settings only');
+  assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  // Radio buttons sit on the line of their name; the running-process choice keeps the recorded Ask.
+  const closing = row('When closing a tool window with a running process:');
+  assert.ok(closing.classList.contains('rb-settings-horizontal-radio'));
+  assert.deepEqual(['Terminate process', 'Disconnect', 'Ask'].map(label => [control(label).checked, control(label).disabled]),
+    [[false, true], [false, true], [true, true]]);
+  assert.equal(control('New window').disabled, false);
+  assert.equal(control('Ask').checked, true);
+  assert.equal(control('Confirm before exiting the IDE').checked, true);
+  assert.equal(control('Save files when switching to a different application or a built-in terminal').checked, true);
+  assert.deepEqual([control('Idle time in seconds').value, control('Idle time in seconds').disabled], ['15', true]);
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-line').map(line => line.children.map(name)),
+    [['Save files if the IDE is idle for', 'Idle time in seconds']]);
+  assert.equal(description(row('Default project directory')).textContent,
+    'This directory is preselected in "Open..." and "New | Project..." dialogs.');
+  assert.ok(row('When switching to the IDE window or opening an editor tab').classList.contains('rb-settings-indented-field'));
+  control('Save files when switching to a different application or a built-in terminal').checked = false;
+  control('Save files when switching to a different application or a built-in terminal').listeners.get('change')();
+  control('Confirm before exiting the IDE').checked = false; control('Confirm before exiting the IDE').listeners.get('change')();
+  control('Move files to the bin instead of deleting permanently').checked = false;
+  control('Move files to the bin instead of deleting permanently').listeners.get('change')();
+  button('Apply').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes.slice(-3).sort(), [['files.autoSave', 'off', 2], ['files.enableTrash', false, 2],
+    ['window.confirmBeforeClose', 'never', 2]]);
+});

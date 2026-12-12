@@ -17915,6 +17915,13 @@ class RocketbrainWorkbench {
 					}
 					return parent;
 				};
+				if (field.kind === 'caption') {
+					// A line of text that names the rows under it (Sync external changes:).
+					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
+					const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
+					row.append(text); container().append(row);
+					continue;
+				}
 				if (field.kind === 'button') {
 					// A button of the original form without Rocketbrain behavior (Background Image…).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'button';
@@ -18048,6 +18055,9 @@ class RocketbrainWorkbench {
 				description.hidden = inspected?.policyValue === undefined && !workspaceOverride && !field.showDescription;
 				if (field.parent) row.classList.add('rb-settings-nested-field');
 				if (field.indent) row.classList.add('rb-settings-indented-field');
+				if (field.horizontal) row.classList.add('rb-settings-horizontal-radio');
+				const suffix = field.suffix ? this.element('span', 'rb-settings-suffix') : undefined;
+				if (suffix) suffix.textContent = field.suffix!;
 				if (field.bare) label.classList.add('rb-settings-bare-name');
 				const help = field.help ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
 				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
@@ -18073,7 +18083,8 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
-				} else row.append(label, ...(help ? [help] : []), control, ...(radios ? [radios] : []), description);
+				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []), ...(radios ? [radios] : []),
+					description);
 				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
 			}
 			if (page.id === 'git') {

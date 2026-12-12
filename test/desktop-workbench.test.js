@@ -1376,7 +1376,7 @@ test('Java System Settings project directory stages Browse, validates, saves, an
   const button = label => all().find(item => item.tag === 'button' && item.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
   assert.deepEqual(all().filter(item => item.className === 'rb-settings-section-heading').map(item => item.textContent),
-    ['Project']);
+    ['Project', 'Files']);
   assert.equal(field().value, '');
   button('Browse…').click(); await flush();
   assert.deepEqual(JSON.parse(JSON.stringify(picks)), [{ title: 'Default project directory',
@@ -1398,9 +1398,9 @@ test('Java System Settings project directory stages Browse, validates, saves, an
   button('Cancel').click();
   const database = createWorkbench('datagrip', false, 1, [], { configurationService });
   await database.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-datagrip' });
-  assert.equal(descendants(database.root.querySelector('.rb-settings-backdrop')?.children[0])
-    .some(item => item.attributes.get('aria-label') === 'Default project directory'), false,
-  'the Java default must not silently change DataGrip project creation');
+  const dir = descendants(database.root.querySelector('.rb-settings-backdrop')?.children[0])
+    .find(item => item.attributes.get('aria-label') === 'Default project directory');
+  assert.deepEqual([dir.value, dir.disabled], ['', true], 'the Java default stays out of DataGrip');
 });
 
 test('System Settings stages one app-wide startup restore setting across Java and DataGrip', async () => {
@@ -1420,7 +1420,7 @@ test('System Settings stages one app-wide startup restore setting across Java an
     .find(item => item.tag === 'button' && item.textContent === label);
   const java = createWorkbench('intellij', false, 1, [], { configurationService });
   await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-java' });
-  assert.deepEqual(projectSection(java), ['Project']);
+  assert.deepEqual(projectSection(java), ['Project', 'Files']);
   assert.equal(field(java).checked, true);
   assert.equal(field(java).disabled, false);
   field(java).checked = false; field(java).listeners.get('change')();
@@ -1433,7 +1433,7 @@ test('System Settings stages one app-wide startup restore setting across Java an
   assert.deepEqual(writes.filter(([selected]) => selected === key), [[key, 'none', 2]]);
   const database = createWorkbench('datagrip', false, 1, [], { configurationService });
   await database.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-datagrip' });
-  assert.deepEqual(projectSection(database), ['Project']);
+  assert.deepEqual(projectSection(database), ['Project', 'Files']);
   assert.equal(field(database).checked, false);
   field(database).checked = true; field(database).listeners.get('change')();
   action(database, 'Apply').click(); await flush();

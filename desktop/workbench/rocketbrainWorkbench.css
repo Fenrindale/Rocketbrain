@@ -5321,3 +5321,25 @@
 	opacity: .75;
 	cursor: help;
 }
+
+/* Settings > System Settings (orig-idea/settings-system-0222.png): radio buttons on the line of their name, a word after a
+   value, and a line of text naming the rows under it. */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-horizontal-radio {
+	flex-direction: row;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .rb-settings-horizontal-radio > .rb-settings-radio-group {
+	flex-direction: row;
+	gap: 16px;
+	padding-left: 4px;
+}
+.monaco-workbench.rb-workbench .rb-settings-horizontal-radio > .rb-settings-field-name::after {
+	content: '';
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"] > .rb-settings-field-name::after {
+	content: '';
+}
+.monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind="number"] > .rb-settings-input {
+	width: 50px;
+	min-width: 50px;
+}
