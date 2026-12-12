@@ -134,6 +134,9 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.list.smoothScrolling': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
+    // The originals ask before the IDE exits. Code OSS desktop defaults to never; keyboardOnly asks when the window is closed
+    // with the keyboard and leaves Close All Projects and update restarts alone.
+    'window.confirmBeforeClose': 'keyboardOnly',
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
       'rocketbrain.desktop.toggleToolWindows',

@@ -201,3 +201,31 @@ test('System Settings has the rows and groups of the original page in both modes
   assert.deepEqual(writes.slice(-3).sort(), [['files.autoSave', 'off', 2], ['files.enableTrash', false, 2],
     ['window.confirmBeforeClose', 'never', 2]]);
 });
+
+test('the Settings tree lists its groups in the order of the original IDE for each mode', async () => {
+  const tree = async mode => {
+    const workbench = createWorkbench(mode, false, 1, []);
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', {});
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    return descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0])
+      .filter(element => element.className === 'rb-settings-group' ||
+        element.tag === 'button' && element.className?.split(' ').includes('rb-settings-page') && element.attributes.get('aria-label')
+          .split(' > ').length === 1)
+      .map(element => element.textContent);
+  };
+  assert.deepEqual(await tree('intellij'), ['Appearance & Behavior', 'Keymap', 'Editor', 'Plugins', 'Version Control',
+    'Build, Execution, Deployment', 'Advanced Settings', 'Database']);
+  assert.deepEqual(await tree('datagrip'), ['Database', 'Appearance & Behavior', 'Keymap', 'Editor', 'Plugins',
+    'Version Control', 'Advanced Settings']);
+});
+
+test('System Settings names keep their own colon and the Sync external changes rows are indented inside the group', () => {
+  // The 0.226.0 installed build showed "process::" and rows under "Sync external changes:" at the group indent; the
+  // general rules for names and grouped rows were more specific than the System Settings ones.
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'),
+    'utf8');
+  assert.ok(css.includes('.rb-settings-field.rb-settings-horizontal-radio[data-kind]:not([data-kind="checkbox"]) > ' +
+    '.rb-settings-field-name::after'));
+  assert.ok(css.includes('.rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]) > .rb-settings-field-name::after'));
+  assert.match(css, /\.rb-settings-section-heading ~ \.rb-settings-field\.rb-settings-indented-field\[data-kind\] \{\s*margin-left: 48px;/);
+});

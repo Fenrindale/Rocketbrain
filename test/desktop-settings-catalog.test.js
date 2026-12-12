@@ -48,3 +48,27 @@ test('Quick Lists and File Colors keep normalization and reject ambiguous stored
   stored.associations.push({ scopeId: 'scope:api', color: '#112233' });
   assert.equal(catalog.readFileColors(JSON.stringify(stored)).associations.length, 0);
 });
+
+test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order', () => {
+  const pages = catalog.createSettingsPages({ mainMenuPlacementStorageKey: 'a', keepPopupsOpenForToggleItemsStorageKey: 'b',
+    hideToolWindowsOnEditorTabDoubleClickStorageKey: 'c' });
+  const ordered = mode => Array.from(catalog.orderSettingsPages(pages.filter(page => (!page.mode || page.mode === mode) &&
+    !page.newProjectOnly), mode), page => page.id);
+  // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
+  // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
+  assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'updates', 'quick-lists', 'keymap',
+    'editor-general', 'editor-appearance', 'editor-tabs', 'editor-code-style', 'file-types', 'plugins', 'version-control', 'git',
+    'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
+    'advanced-settings', 'database', 'data-editor-viewer', 'sql-format']);
+  // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
+  // Advanced Settings. DataGrip has no Java or Build Tools pages.
+  assert.deepEqual(ordered('database'), ['database', 'database-output-results', 'database-query-execute',
+    'database-query-execute2', 'database-query-execute3', 'data-editor-viewer', 'sql-format', 'appearance', 'menus-toolbars',
+    'quick-actions-popup-toolbar', 'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
+    'quick-lists', 'keymap', 'editor-general', 'editor-appearance', 'editor-code-folding', 'editor-tabs', 'editor-smart-keys',
+    'editor-code-style', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git', 'advanced-settings']);
+  // A page the original does not have goes after the rows of its nearest recorded group.
+  assert.deepEqual(Array.from(catalog.orderSettingsPages([{ path: ['Editor', 'Extra'] }, { path: ['Keymap'] },
+    { path: ['Editor', 'General'] }, { path: ['Elsewhere'] }], 'java'), page => page.path.join(' > ')),
+  ['Keymap', 'Editor > General', 'Editor > Extra', 'Elsewhere']);
+});

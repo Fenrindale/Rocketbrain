@@ -5333,11 +5333,14 @@
 	gap: 16px;
 	padding-left: 4px;
 }
-.monaco-workbench.rb-workbench .rb-settings-horizontal-radio > .rb-settings-field-name::after {
+/* The name keeps the punctuation the original shows, so the colon the other rows get is left out here. */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-horizontal-radio[data-kind]:not([data-kind="checkbox"]) > .rb-settings-field-name::after,
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"]:not([data-kind="checkbox"]) > .rb-settings-field-name::after {
 	content: '';
 }
-.monaco-workbench.rb-workbench .rb-settings-field[data-kind="caption"] > .rb-settings-field-name::after {
-	content: '';
+/* Rows under a caption (Sync external changes:) are indented inside their group as well. */
+.monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field.rb-settings-indented-field[data-kind] {
+	margin-left: 48px;
 }
 .monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind="number"] > .rb-settings-input {
 	width: 50px;

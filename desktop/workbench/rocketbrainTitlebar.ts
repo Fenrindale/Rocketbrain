@@ -55,7 +55,7 @@ import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbra
 import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbrainArtifacts.js';
 import type { ProjectStructureHost } from './rocketbrainArtifacts.js';
 import { createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
-  quickListCommandPrefix, quickListActionNumber, readQuickLists } from './rocketbrainSettingsCatalog.js';
+  quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
@@ -15602,13 +15602,13 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || field.fixed !== undefined || available.has(field.key);
-		const pages = settingsPages.filter(page =>
+		const pages = orderSettingsPages(settingsPages.filter(page =>
 			(!page.mode || this.currentMode() === page.mode) &&
 			(!page.desktopOnly || this.context.getContextKeyValue('rocketbrain.desktopUpdaterAvailable') === true) &&
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' ||
-			page.note || page.fields.some(fieldAvailable)));
+			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;

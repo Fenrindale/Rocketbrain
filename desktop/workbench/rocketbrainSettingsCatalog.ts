@@ -76,6 +76,145 @@ export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
 	newProjectOnly?: boolean; desktopOnly?: boolean;
 }
+// The Settings tree as recorded in IntelliJ IDEA 2026.3 (java) and DataGrip 2026.3 (database), every row expanded
+// (orig-idea/settings-tree-0226.json, orig-dg/settings-tree-0226.json). Pages are listed in this order.
+export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> = {
+	java: [
+		'Appearance & Behavior', 'Appearance & Behavior > Appearance', 'Appearance & Behavior > Accessibility',
+		'Appearance & Behavior > Menus and Toolbars', 'Appearance & Behavior > System Settings',
+		'Appearance & Behavior > System Settings > Data Sharing', 'Appearance & Behavior > System Settings > Date Formats',
+		'Appearance & Behavior > System Settings > HTTP Proxy',
+		'Appearance & Behavior > System Settings > Language and Region',
+		'Appearance & Behavior > System Settings > Passwords', 'Appearance & Behavior > System Settings > Process Elevation',
+		'Appearance & Behavior > System Settings > Server Certificates', 'Appearance & Behavior > System Settings > Updates',
+		'Appearance & Behavior > File Colors', 'Appearance & Behavior > Scopes', 'Appearance & Behavior > Notifications',
+		'Appearance & Behavior > Data Editor and Viewer', 'Appearance & Behavior > Quick Lists',
+		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Trusted Locations',
+		'Appearance & Behavior > Path Variables', 'Appearance & Behavior > Presentation Assistant', 'Keymap', 'Editor',
+		'Editor > General', 'Editor > General > Auto Import', 'Editor > General > Appearance',
+		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Folding',
+		'Editor > General > Console', 'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons',
+		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
+		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
+		'Editor > Code Style > Java', 'Editor > Code Style > Kotlin', 'Editor > Code Style > EditorConfig',
+		'Editor > Code Style > Gradle Declarative Configuration', 'Editor > Code Style > Groovy',
+		'Editor > Code Style > HTML', 'Editor > Code Style > HTTP Request', 'Editor > Code Style > JavaScript',
+		'Editor > Code Style > JSON', 'Editor > Code Style > Markdown', 'Editor > Code Style > Mermaid',
+		'Editor > Code Style > Properties', 'Editor > Code Style > Shell Script', 'Editor > Code Style > Style Sheets',
+		'Editor > Code Style > TOML', 'Editor > Code Style > TypeScript', 'Editor > Code Style > XML',
+		'Editor > Code Style > YAML', 'Editor > Code Style > Other File Types', 'Editor > Inspections',
+		'Editor > File and Code Templates', 'Editor > File Encodings', 'Editor > Live Templates', 'Editor > File Types',
+		'Editor > Copyright', 'Editor > Copyright > Copyright Profiles', 'Editor > Copyright > Formatting',
+		'Editor > Inlay Hints', 'Editor > Emmet', 'Editor > Intentions', 'Editor > Language Injections',
+		'Editor > Natural Languages', 'Editor > Natural Languages > Grammar and Style',
+		'Editor > Natural Languages > Spelling', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Editor > TODO',
+		'Plugins', 'Version Control', 'Version Control > Changelists', 'Version Control > Commit',
+		'Version Control > Confirmation', 'Version Control > Directory Mappings', 'Version Control > File Status Colors',
+		'Version Control > Issue Navigation', 'Version Control > Shelf', 'Version Control > Git', 'Version Control > GitHub',
+		'Version Control > GitLab', 'Build, Execution, Deployment', 'Build, Execution, Deployment > Build Tools',
+		'Build, Execution, Deployment > Build Tools > Maven',
+		'Build, Execution, Deployment > Build Tools > Maven > Archetype Catalogs',
+		'Build, Execution, Deployment > Build Tools > Maven > Ignored Files',
+		'Build, Execution, Deployment > Build Tools > Maven > Importing',
+		'Build, Execution, Deployment > Build Tools > Maven > Repositories',
+		'Build, Execution, Deployment > Build Tools > Maven > Runner',
+		'Build, Execution, Deployment > Build Tools > Maven > Running Tests',
+		'Build, Execution, Deployment > Build Tools > Gradle', 'Build, Execution, Deployment > Build Tools > Gant',
+		'Build, Execution, Deployment > Compiler', 'Build, Execution, Deployment > Compiler > Annotation Processors',
+		'Build, Execution, Deployment > Compiler > Excludes', 'Build, Execution, Deployment > Compiler > Groovy Compiler',
+		'Build, Execution, Deployment > Compiler > Java Compiler',
+		'Build, Execution, Deployment > Compiler > Kotlin Compiler',
+		'Build, Execution, Deployment > Compiler > RMI Compiler', 'Build, Execution, Deployment > Compiler > Validation',
+		'Build, Execution, Deployment > Coverage', 'Build, Execution, Deployment > Debugger',
+		'Build, Execution, Deployment > Debugger > Async Stack Traces',
+		'Build, Execution, Deployment > Debugger > Data Views', 'Build, Execution, Deployment > Debugger > HotSwap',
+		'Build, Execution, Deployment > Debugger > Stepping', 'Build, Execution, Deployment > Docker',
+		'Build, Execution, Deployment > Docker > Console', 'Build, Execution, Deployment > Docker > Docker Compose',
+		'Build, Execution, Deployment > Docker > Docker Registry', 'Build, Execution, Deployment > Remote Jar Repositories',
+		'Languages & Frameworks', 'Languages & Frameworks > JavaFX', 'Languages & Frameworks > JavaScript',
+		'Languages & Frameworks > JavaScript Runtime', 'Languages & Frameworks > JVM Logging',
+		'Languages & Frameworks > Kotlin', 'Languages & Frameworks > Kotlin > Kotlin Scripting',
+		'Languages & Frameworks > Ktor', 'Languages & Frameworks > Language Servers', 'Languages & Frameworks > Lombok',
+		'Languages & Frameworks > Markdown', 'Languages & Frameworks > Mermaid',
+		'Languages & Frameworks > OpenAPI Specifications', 'Languages & Frameworks > Schemas and DTDs',
+		'Languages & Frameworks > Style Sheets', 'Languages & Frameworks > Style Sheets > Stylelint',
+		'Languages & Frameworks > Template Data Languages', 'Languages & Frameworks > TypeScript',
+		'Languages & Frameworks > TypeScript > TSLint', 'Languages & Frameworks > XSLT',
+		'Languages & Frameworks > XSLT File Associations', 'AI', 'Tools', 'Tools > Actions on Save',
+		'Tools > Compose Resources', 'Tools > CSV Formats', 'Tools > Diagrams', 'Tools > Diff & Merge',
+		'Tools > Diff & Merge > External Diff Tools', 'Tools > External Tools', 'Tools > Features Suggester',
+		'Tools > Features Trainer', 'Tools > HTTP Client', 'Tools > Qodana', 'Tools > Shared Indexes',
+		'Tools > Startup Tasks', 'Tools > Terminal', 'Tools > Web Browsers and Preview', 'Tools > XPath Viewer',
+		'Backup and Sync', 'Advanced Settings',
+	],
+	database: [
+		'Database', 'Database > Query Execution', 'Database > Query Execution > Output and Results',
+		'Database > Query Execution > User Parameters', 'Database > Data Editor and Viewer', 'Database > Database Explorer',
+		'Database > CSV Formats', 'Database > AI Tools', 'Database > Query Files and Consoles', 'Database > SQL Dialects',
+		'Database > SQL Resolution Scopes', 'Database > Other', 'Appearance & Behavior',
+		'Appearance & Behavior > Appearance', 'Appearance & Behavior > Accessibility',
+		'Appearance & Behavior > Menus and Toolbars', 'Appearance & Behavior > System Settings',
+		'Appearance & Behavior > System Settings > Data Sharing', 'Appearance & Behavior > System Settings > Date Formats',
+		'Appearance & Behavior > System Settings > HTTP Proxy',
+		'Appearance & Behavior > System Settings > Kerberos Authentication',
+		'Appearance & Behavior > System Settings > Language and Region',
+		'Appearance & Behavior > System Settings > Passwords',
+		'Appearance & Behavior > System Settings > Server Certificates', 'Appearance & Behavior > System Settings > Updates',
+		'Appearance & Behavior > File Colors', 'Appearance & Behavior > Scopes', 'Appearance & Behavior > Notifications',
+		'Appearance & Behavior > Data Editor and Viewer', 'Appearance & Behavior > Quick Lists',
+		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Trusted Locations',
+		'Appearance & Behavior > Path Variables', 'Appearance & Behavior > Presentation Assistant', 'Keymap', 'Editor',
+		'Editor > General', 'Editor > General > Auto Import', 'Editor > General > Appearance',
+		'Editor > General > Breadcrumbs', 'Editor > General > Code Completion', 'Editor > General > Code Folding',
+		'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons', 'Editor > General > Output Console',
+		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
+		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
+		'Editor > Code Style > SQL', 'Editor > Code Style > SQL > General', 'Editor > Code Style > SQL > SQL:2016, Generic',
+		'Editor > Code Style > SQL > Apache Derby', 'Editor > Code Style > SQL > Db2', 'Editor > Code Style > SQL > H2',
+		'Editor > Code Style > SQL > HSQLDB', 'Editor > Code Style > SQL > MS SQL Server, MS Azure',
+		'Editor > Code Style > SQL > MySQL, MariaDB', 'Editor > Code Style > SQL > Oracle',
+		'Editor > Code Style > SQL > PostgreSQL, Greenplum, Redshift', 'Editor > Code Style > SQL > SQLite',
+		'Editor > Code Style > SQL > Sybase ASE', 'Editor > Code Style > HTML', 'Editor > Code Style > JSON',
+		'Editor > Code Style > Markdown', 'Editor > Code Style > Mermaid', 'Editor > Code Style > XML',
+		'Editor > Code Style > YAML', 'Editor > Code Style > Other File Types', 'Editor > Inspections',
+		'Editor > File and Code Templates', 'Editor > File Encodings', 'Editor > Live Templates', 'Editor > File Types',
+		'Editor > Inlay Hints', 'Editor > Duplicates', 'Editor > Intentions', 'Editor > Language Injections',
+		'Editor > Natural Languages', 'Editor > Natural Languages > Grammar and Style',
+		'Editor > Natural Languages > Spelling', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Editor > TODO',
+		'Plugins', 'Version Control', 'Version Control > Changelists', 'Version Control > Commit',
+		'Version Control > Confirmation', 'Version Control > Directory Mappings', 'Version Control > File Status Colors',
+		'Version Control > Issue Navigation', 'Version Control > Shelf', 'Version Control > Git', 'Languages',
+		'Languages > Markdown', 'Languages > Mermaid', 'Languages > Schemas and DTDs',
+		'Languages > Schemas and DTDs > Default XML Schemas', 'Languages > Schemas and DTDs > JSON Schema Mappings',
+		'Languages > Schemas and DTDs > Remote JSON Schemas', 'Languages > Schemas and DTDs > XML Catalog',
+		'Languages > XSLT', 'Languages > XSLT File Associations', 'AI', 'AI > Air', 'AI > Air > Accounts',
+		'AI > Air > Sessions', 'AI > Air > Agent UI', 'AI > Air > Chat', 'AI > Air > MCP Servers', 'AI > Air > Code Notes',
+		'AI > Air > Commit Message', 'AI > Air > Worktree', 'AI > MCP Server', 'AI > MCP Server > Exposed Tools',
+		'AI > Skills', 'Tools', 'Tools > Build Tools', 'Tools > Actions on Save', 'Tools > Coverage', 'Tools > Debugger',
+		'Tools > Diagrams', 'Tools > Diff & Merge', 'Tools > External Tools', 'Tools > Features Suggester',
+		'Tools > Features Trainer', 'Tools > Rsync', 'Tools > SSH Configurations', 'Tools > Terminal',
+		'Tools > Web Browsers and Preview', 'Tools > XPath Viewer', 'Backup and Sync', 'Advanced Settings',
+	],
+};
+// Sorts pages into the recorded tree order. A page the original does not have goes after everything the original lists
+// under the nearest group it has, or to the end when the original has none of its groups.
+export function orderSettingsPages<T extends { path: string[] }>(pages: readonly T[], mode: 'java' | 'database'): T[] {
+	const order = settingsTreeOrder[mode];
+	const rank = (path: string[]): number => {
+		for (let length = path.length; length > 0; length--) {
+			const prefix = path.slice(0, length).join(' > ');
+			const exact = order.indexOf(prefix);
+			if (exact < 0) continue;
+			if (length === path.length) return exact;
+			let last = exact;
+			order.forEach((entry, index) => { if (entry.startsWith(`${prefix} > `)) last = index; });
+			return last + 0.5;
+		}
+		return order.length;
+	};
+	return pages.map((page, index) => ({ page, index, rank: rank(page.path) }))
+		.sort((a, b) => a.rank - b.rank || a.index - b.index).map(item => item.page);
+}
 export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
@@ -315,7 +454,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.formatOnSave', label: 'Format on save', kind: 'checkbox',
 			description: 'Format supported files when saving.' },
 	] },
-	{ id: 'java', path: ['Languages & Frameworks', 'Java'], fields: [
+	{ id: 'java', path: ['Languages & Frameworks', 'Java'], mode: 'java', fields: [
 		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
 			description: 'Start the Java language engine in trusted projects.' },
 	] },
@@ -337,7 +476,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			{ key: 'rocketbrain.java.newProject.defaultAddSampleCode', label: 'Add sample code',
 				kind: 'checkbox', source: 'application', description: 'Initial sample code choice for new projects.' },
 		], note: 'These defaults initialize future New Project dialogs. Changes to an existing project stay separate.' },
-	{ id: 'build-tools-maven', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven'], fields: [
+	{ id: 'build-tools-maven', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven'], mode: 'java', fields: [
 		{ key: 'rocketbrain.java.maven.showSettingsDialogForNewProjects', label: 'Show settings dialog for new Maven projects',
 			kind: 'checkbox', source: 'application',
 			description: 'Review Maven user settings before each new Maven project import.' },
@@ -363,11 +502,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			{ key: 'rocketbrain.java.maven.importerJavaHome', label: 'Custom JDK path', kind: 'text',
 				description: 'Absolute JDK 25+ home. Used only with Custom JDK path.' },
 		], note: 'The embedded JDT/m2e importer cannot run in a separate JVM. These settings select the shared JDT LS JVM; project JDKs and Maven Runner JRE remain separate. Unsupported JDKs or VM options are rejected before Apply.' },
-	{ id: 'build-tools-maven-runner', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven', 'Runner'], fields: [
+	{ id: 'build-tools-maven-runner', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven', 'Runner'],
+		mode: 'java', fields: [
 		{ key: 'rocketbrain.java.mavenRunnerJavaHome', label: 'JRE', kind: 'text',
 			description: 'Absolute path to an independent JDK for Maven goals. Leave blank to use the project JDK.' },
 	], note: 'This selection applies to explicit Maven goals. The JDT Maven importer still runs in the Java language engine JVM.' },
-	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
+	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], mode: 'java', fields: [
 		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
 			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',
 			options: [{ value: 'wrapper', label: 'Wrapper properties' }, { value: 'local', label: 'Specified location' }] },
