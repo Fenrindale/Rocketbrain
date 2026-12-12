@@ -34,3 +34,16 @@
 - 경로별 인코딩 표의 Add, Remove, Edit는 비활성이다.
 - 원본은 Global Encoding에서 <Default>를 고르면 "<System Default: UTF-8>"을 보이지만 Rocketbrain은 편집기 기본값 UTF-8을 보인다.
 - 원본 안내 글의 UTF-8 BOM 링크는 넣지 않았다.
+
+## 설치본 결과
+
+CI 실행 49019828479(커밋 48947405)의 설치 파일(SHA-256 5e1bc994…fdbae)을 격리 폴더에 설치하고, 폴더를 연 창에서 두 모드를 확인했다.
+
+- Java 모드와 Database 모드 모두 페이지 위쪽 기준 Global Encoding 단추 43, Project Encoding 단추 72, 경로 표 105–378, 안내 글 384, properties 단추 462, native-to-ascii 체크 상자 491(20px 들여씀), Create UTF-8 files 목록 가운데 546이다. 원본과 같다.
+- Project Encoding 단추는 단추 바로 아래 6px 왼쪽에 24px 줄 7개 목록(186px)을 연다. 줄은 <Default>, ISO-8859-1, US-ASCII, UTF-16, UTF-8, x-windows-949, More이고 US-ASCII와 x-windows-949는 비활성, 첫 줄이 골라져 있다. 이 Windows의 시스템 언어(ko)에서 x-windows-949가 나온다. properties 단추도 같은 목록을 같은 자리에 연다.
+- More는 목록 오른쪽에 문자 집합 173개를 열고 Big5가 골라져 있다. 창 아래로 넘치지 않게 위로 올라간다.
+- Project Encoding에서 ISO-8859-1을 고르면 단추에 ISO-8859-1이 보이고 Revert changes와 Apply가 켜진다. Apply를 누르면 작업 공간 `.vscode/settings.json`에 `"files.encoding": "iso88591"`이 쓰이고, <Default>를 고른 뒤 Apply를 누르면 그 값이 지워진다. properties 기본값은 계속 "<Properties Default: UTF-8>"이다.
+- 설정 창 트리와 페이지의 스크롤 막대 너비는 8px이다.
+- 폴더 없이 연 창에서는 Project Encoding과 properties 단추가 비활성이다.
+- 결함: 목록이 열린 채 Escape를 누르면 목록만 닫히지 않고 설정 창 전체가 닫힌다. 설정 창이 창 전체의 Escape를 먼저 받기 때문이다. 0.251.0에서 목록을 설정 창 뒤에 열어 첫 Escape는 목록만 닫도록 고친다.
+- Revert changes가 나타나면 제목 줄이 35px로 1px 늘어난다.
