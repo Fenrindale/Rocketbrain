@@ -53,7 +53,7 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 	return lists;
 }
 export interface SettingField {
-	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
@@ -62,6 +62,13 @@ export interface SettingField {
 	radio?: boolean; parent?: { key: string; value: string };
 	// The explanation stays under the row, as the original shows it.
 	showDescription?: boolean;
+	// A row without Rocketbrain behavior shows the value recorded in the original and is disabled; it has no stored setting.
+	fixed?: boolean | string;
+	// Layout as in the original form: the right column of a two-column group, on the line of the row before, indented under the
+	// row before, the name kept for screen readers only, and a help mark with the original tooltip.
+	column?: 'right'; inline?: boolean; indent?: boolean; bare?: boolean; help?: string;
+	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
+	addCurrent?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -72,22 +79,70 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
     hideToolWindowsOnEditorTabDoubleClickStorageKey } = keys;
   return [
+	// Appearance as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-appearance-0222.png,
+	// orig-dg/settings-appearance-0222.png). Rows without Rocketbrain behavior keep the recorded value and are disabled.
 	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
-		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout',
-			description: 'Choose where the main menu appears relative to the main toolbar.',
+		{ key: 'workbench.colorTheme', label: 'Theme', kind: 'select', source: 'application', addCurrent: true, options: [
+			{ value: 'Dark 2026', label: 'Dark 2026' }, { value: 'Light 2026', label: 'Light 2026' },
+			{ value: 'Dark Modern', label: 'Dark Modern' }, { value: 'Light Modern', label: 'Light Modern' },
+			{ value: 'Default High Contrast', label: 'Dark High Contrast' },
+			{ value: 'Default High Contrast Light', label: 'Light High Contrast' }] },
+		{ key: 'window.autoDetectColorScheme', label: 'Sync with OS', kind: 'checkbox', source: 'application', inline: true },
+		{ key: 'fixed:appearance.editorColorScheme', label: 'Editor color scheme', kind: 'select', fixed: 'Theme default', indent: true },
+		{ key: 'fixed:appearance.differentToolWindowBackground', label: 'Different tool window background', kind: 'checkbox',
+			fixed: false, indent: true, showDescription: true,
+			description: 'Use lighter color in the dark theme and darker color in the light theme as a background' },
+		{ key: 'fixed:appearance.customFont', label: 'Use custom font:', kind: 'checkbox', fixed: false },
+		{ key: 'fixed:appearance.font', label: 'Font', kind: 'select', fixed: 'Malgun Gothic', inline: true, bare: true },
+		{ key: 'fixed:appearance.fontSize', label: 'Size', kind: 'select', fixed: '12', inline: true },
+		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout', section: 'UI Options',
+			description: 'UI elements take up less screen space', showDescription: true },
+		{ key: 'fixed:appearance.fullPathInWindowHeader', label: 'Always show full path in window header', kind: 'checkbox',
+			fixed: false, section: 'UI Options' },
+		{ key: 'fixed:appearance.projectColors', label: 'Use project colors in main toolbar', kind: 'checkbox', fixed: true,
+			section: 'UI Options', description: 'Distinguish projects with different toolbar colors at a glance.', showDescription: true },
+		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
+			kind: 'checkbox', source: 'layout', section: 'UI Options' },
+		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout', section: 'UI Options',
 			options: [
 				{ value: 'hamburger', label: 'Hide under Hamburger Button' },
 				{ value: 'merge', label: 'Merge with Main Toolbar' },
 				{ value: 'above', label: 'Show above Main Toolbar' },
 			] },
-		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout',
-			description: 'Reduce toolbar, tool window header, and button spacing.' },
+		{ key: 'fixed:appearance.backgroundImage', label: 'Background Image…', kind: 'button', fixed: true, section: 'UI Options' },
+		{ key: 'fixed:appearance.dragWithAlt', label: 'Drag-and-drop with Alt pressed only', kind: 'checkbox', fixed: false,
+			section: 'UI Options', column: 'right' },
+		{ key: 'workbench.list.smoothScrolling', label: 'Smooth scrolling', kind: 'checkbox', source: 'application',
+			section: 'UI Options', column: 'right',
+			help: 'When using the mouse wheel/touchpad, the entire interface will scroll smoothly instead of line by line' },
+		{ key: 'fixed:appearance.mnemonicsInControls', label: 'Enable mnemonics in controls', kind: 'checkbox', fixed: true,
+			section: 'UI Options', column: 'right' },
+		{ key: 'fixed:appearance.mnemonicsInMenu', label: 'Enable mnemonics in menu', kind: 'checkbox', fixed: true,
+			section: 'UI Options', column: 'right' },
+		{ key: 'fixed:appearance.menuIcons', label: 'Display icons in menu items', kind: 'checkbox', fixed: true,
+			section: 'UI Options', column: 'right' },
+		{ key: 'workbench.tree.renderIndentGuides', label: 'Show indent guides', kind: 'checkbox', source: 'application',
+			section: 'Tree Views', toggleValues: { enabled: 'always', disabled: 'none' } },
+		{ key: 'fixed:appearance.smallerIndents', label: 'Use smaller indents', kind: 'checkbox', fixed: false,
+			section: 'Tree Views', column: 'right' },
 		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
-			description: 'Show the tool window buttons in the current Java or Database mode.' },
-		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
-			kind: 'checkbox', source: 'layout',
-			description: 'Keeps checked items open in the main menu and Project/Database tool window option menus. Escape or focus change closes them. Other context menus are not covered yet.' },
-	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
+			section: 'Tool Windows' },
+		{ key: 'rocketbrain.workbench.toolWindowNames', label: 'Show tool window names', kind: 'checkbox', source: 'layout',
+			section: 'Tool Windows' },
+		{ key: 'fixed:appearance.sideBySideLeft', label: 'Side-by-side layout on the left', kind: 'checkbox', fixed: false,
+			section: 'Tool Windows' },
+		{ key: 'fixed:appearance.sideBySideRight', label: 'Side-by-side layout on the right', kind: 'checkbox', fixed: false,
+			section: 'Tool Windows' },
+		{ key: 'fixed:appearance.widescreen', label: 'Widescreen tool window layout', kind: 'checkbox', fixed: false,
+			section: 'Tool Windows',
+			help: 'Maximize the height of vertical tool windows by limiting the width of horizontal tool windows' },
+		{ key: 'fixed:appearance.rememberToolWindowSize', label: 'Remember size for each tool window', kind: 'checkbox', fixed: false,
+			section: 'Tool Windows' },
+		{ key: 'fixed:appearance.presentationZoom', label: 'Zoom', kind: 'select', fixed: '175%', section: 'Presentation Mode' },
+		{ key: 'fixed:appearance.ideAntialiasing', label: 'IDE', kind: 'select', fixed: 'Subpixel', section: 'Antialiasing' },
+		{ key: 'fixed:appearance.editorAntialiasing', label: 'Editor', kind: 'select', fixed: 'Subpixel', section: 'Antialiasing',
+			column: 'right' },
+	] },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
 	{ id: 'quick-actions-popup-toolbar', path: ['Appearance & Behavior', 'Menus and Toolbars', 'Quick Actions Popup Toolbar'], mode: 'database', fields: [

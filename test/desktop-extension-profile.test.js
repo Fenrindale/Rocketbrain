@@ -96,6 +96,9 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.enabled'], true);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.value'], 10);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.perEditorGroup'], true);
+  // Settings > Appearance defaults of the originals (docs/desktop-02240-settings-appearance.md).
+  assert.equal(contributions.configurationDefaults['workbench.tree.renderIndentGuides'], 'none');
+  assert.equal(contributions.configurationDefaults['workbench.list.smoothScrolling'], true);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.excludeDirty'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.codeLens'], false);
   assert.equal(contributions.configurationDefaults['[java]']['editor.lineHeight'], 22);

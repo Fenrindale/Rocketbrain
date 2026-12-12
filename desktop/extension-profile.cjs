@@ -129,6 +129,9 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.editor.limit.value': 10,
     'workbench.editor.limit.perEditorGroup': true,
     'workbench.editor.limit.excludeDirty': false,
+    // Settings > Appearance defaults of the originals: no indent guides in trees, smooth scrolling on.
+    'workbench.tree.renderIndentGuides': 'none',
+    'workbench.list.smoothScrolling': true,
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
       'rocketbrain.desktop.toggleToolWindows',

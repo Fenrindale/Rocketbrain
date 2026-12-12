@@ -5282,3 +5282,42 @@
 .monaco-workbench.rb-workbench .markers-panel.rb-problems-toolbar-host .message-box-container > * {
 	grid-row: 2;
 }
+
+/* Settings > Appearance (orig-idea/settings-appearance-0222.png): rows indented under the row above, a line holding a row and
+   the rows beside it, groups in two columns, a name kept only for screen readers, and help marks with the original tooltip. */
+.monaco-workbench.rb-workbench .rb-settings-indented-field {
+	margin-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 16px;
+}
+.monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-line {
+	margin-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 24px;
+	align-items: start;
+	margin-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-column {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-bare-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+.monaco-workbench.rb-workbench .rb-settings-help {
+	font-size: 14px;
+	opacity: .75;
+	cursor: help;
+}

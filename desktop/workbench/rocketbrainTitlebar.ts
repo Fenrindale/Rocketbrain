@@ -15861,7 +15861,7 @@ class RocketbrainWorkbench {
 		actions.append(restart, cancel, apply, ok); footer.append(status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
-		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
+		const fieldAvailable = (field: SettingField) => field.source === 'layout' || field.fixed !== undefined || available.has(field.key);
 		const pages = settingsPages.filter(page =>
 			(!page.mode || this.currentMode() === page.mode) &&
 			(!page.desktopOnly || this.context.getContextKeyValue('rocketbrain.desktopUpdaterAvailable') === true) &&
@@ -15875,6 +15875,7 @@ class RocketbrainWorkbench {
 			if (key === keepPopupsOpenForToggleItemsStorageKey) return this.keepPopupsOpenForToggleItems;
 			if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) return this.hideToolWindowsOnEditorTabDoubleClick;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
+			if (key === 'rocketbrain.workbench.toolWindowNames') return this.showToolWindowNames;
 			throw new Error(`Unknown layout setting: ${key}`);
 		};
 		const applyLayoutValue = (key: string, value: boolean): void => {
@@ -15888,6 +15889,8 @@ class RocketbrainWorkbench {
 				this.hideToolWindowsOnEditorTabDoubleClick = value;
 			} else if (key === 'rocketbrain.workbench.toolWindowBarsVisible') {
 				if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) !== value) this.toggleToolWindowBars();
+			} else if (key === 'rocketbrain.workbench.toolWindowNames') {
+				if (this.showToolWindowNames !== value) this.toggleToolWindowNames();
 			} else throw new Error(`Unknown layout setting: ${key}`);
 		};
 		type Target = ConfigurationTarget.USER | ConfigurationTarget.WORKSPACE;
@@ -18141,22 +18144,51 @@ class RocketbrainWorkbench {
 				select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
 				scope.append(caption, select);
 			}
-			if (forNewProjects || fields.some(field => field.source !== 'layout' && field.source !== 'application')) content.append(scope);
+			if (forNewProjects || fields.some(field => field.fixed === undefined && field.source !== 'layout' &&
+				field.source !== 'application')) content.append(scope);
 			let currentSection: string | undefined;
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
-			for (const field of fields) {
+			// A group with a right column lays its rows out in two columns; a row followed by inline rows starts a line.
+			let columns: HTMLElement[] | undefined;
+			let line: HTMLElement | undefined;
+			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
 					section.textContent = field.section; content.append(section);
+					columns = undefined;
+					if (fields.some(item => item.section === field.section && item.column === 'right')) {
+						const body = this.element('div', 'rb-settings-columns');
+						columns = [this.element('div', 'rb-settings-column'), this.element('div', 'rb-settings-column')];
+						body.append(...columns); content.append(body);
+					}
 				}
 				currentSection = field.section;
-				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
+				const container = (): HTMLElement => {
+					if (field.inline && line) return line;
+					const parent = columns?.[field.column === 'right' ? 1 : 0] ?? content;
+					line = undefined;
+					if (fields[index + 1]?.inline) {
+						line = this.element('div', 'rb-settings-line'); parent.append(line); return line;
+					}
+					return parent;
+				};
+				if (field.kind === 'button') {
+					// A button of the original form without Rocketbrain behavior (Background Image…).
+					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'button';
+					const action = this.element('button', 'rb-clone-button'); action.type = 'button';
+					action.textContent = field.label; action.disabled = true;
+					row.append(action); container().append(row);
+					continue;
+				}
+				const inspected = field.source === 'layout' || field.fixed !== undefined ? undefined
+					: configuration.inspect<unknown>(field.key);
 				const fieldTarget = field.source === 'layout' || field.source === 'application'
 					? ConfigurationTarget.USER : target;
-				const value = field.source === 'layout' ? layoutValue(field.key) : fieldTarget === ConfigurationTarget.USER
+				const value = field.fixed !== undefined ? field.fixed : field.source === 'layout' ? layoutValue(field.key)
+					: fieldTarget === ConfigurationTarget.USER
 					? inspected?.userValue ?? inspected?.defaultValue
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
 				const draftKey = `${fieldTarget}:${field.key}`;
@@ -18188,7 +18220,13 @@ class RocketbrainWorkbench {
 						: field.key === 'rocketbrain.workbench.editorTabCloseSelection' && current === 'native'
 							? configuration.getValue?.('workbench.editor.focusRecentEditorAfterClose') === false ? 'right' : 'recent'
 							: current;
-					input.value = String(effective ?? ''); control = input;
+					const shown = String(effective ?? '');
+					if ((typeof field.fixed === 'string' || field.addCurrent) && shown &&
+						!(field.options || []).some(item => item.value === shown)) {
+						const option = this.element('option', ''); option.value = shown; option.textContent = shown;
+						input.append(option);
+					}
+					input.value = shown; control = input;
 				} else {
 					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
 					if (field.kind === 'checkbox') input.checked = field.toggleValues
@@ -18202,7 +18240,7 @@ class RocketbrainWorkbench {
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.key === options.settingKey) initialSettingFocus = control;
-				control.disabled = field.disabled === true || inspected?.policyValue !== undefined ||
+				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				const saveDraft = () => {
@@ -18269,6 +18307,10 @@ class RocketbrainWorkbench {
 				if (field.description) row.title = field.description;
 				description.hidden = inspected?.policyValue === undefined && !workspaceOverride && !field.showDescription;
 				if (field.parent) row.classList.add('rb-settings-nested-field');
+				if (field.indent) row.classList.add('rb-settings-indented-field');
+				if (field.bare) label.classList.add('rb-settings-bare-name');
+				const help = field.help ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
+				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
@@ -18291,8 +18333,8 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
-				} else row.append(label, control, ...(radios ? [radios] : []), description);
-				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || content).append(row);
+				} else row.append(label, ...(help ? [help] : []), control, ...(radios ? [radios] : []), description);
+				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
 			}
 			if (page.id === 'git') {
 				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
