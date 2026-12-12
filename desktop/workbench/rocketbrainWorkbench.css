@@ -5421,9 +5421,10 @@
 	font-size: 12px;
 	color: var(--vscode-descriptionForeground);
 }
+/* The original value boxes beside a row are 61 px wide (Caret blinking (ms): 500). */
 .monaco-workbench.rb-workbench .rb-settings-line > .rb-settings-field[data-kind="number"] > .rb-settings-input {
-	width: 50px;
-	min-width: 50px;
+	width: 61px;
+	min-width: 61px;
 }
 
 /* Settings > Notifications (orig-dg/settings-notifications-0228.png): a list with the options for its group beside it, and a

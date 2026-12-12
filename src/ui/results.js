@@ -32,7 +32,7 @@
   const queryPages = new Map();
   const recoverableDrafts = new Map();
   const localFilters = new Map();
-  let dataEditorPreferences = { pageSize: 500, filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
+  let dataEditorPreferences = { pageSize: 500, filterHistorySize: 10, localFilterByDefault: false, sortViaOrderBy: true,
     paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false,
     showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
     quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true };
@@ -6042,7 +6042,7 @@
       const requestedSize = requestedPreferences.filterHistorySize;
       const nextPreferences = {
         filterHistorySize: Number.isInteger(requestedSize) && requestedSize >= 0 && requestedSize <= 100
-          ? requestedSize : 20,
+          ? requestedSize : 10,
         localFilterByDefault: requestedPreferences.localFilterByDefault === true,
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
         pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPreferences.pageSize) ? requestedPreferences.pageSize : 500,

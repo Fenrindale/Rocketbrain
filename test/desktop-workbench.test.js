@@ -4559,12 +4559,12 @@ test('DataGrip quick actions Settings stages visibility and toolbar customizatio
   const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
-  field('Show quick actions popup toolbar for grid cells').checked = false;
-  field('Show quick actions popup toolbar for grid cells').listeners.get('change')();
+  field('Show the quick actions popup toolbar for cells').checked = false;
+  field('Show the quick actions popup toolbar for cells').listeners.get('change')();
   button('Cancel').click();
   assert.deepEqual(writes, []);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
-  assert.equal(field('Show quick actions popup toolbar for grid cells').checked, true);
+  assert.equal(field('Show the quick actions popup toolbar for cells').checked, true);
   field('Enable customization of the quick actions popup toolbar').checked = false;
   field('Enable customization of the quick actions popup toolbar').listeners.get('change')();
   button('Apply').click(); await flush();

@@ -68,6 +68,14 @@ test('DataGrip File Colors stages a local scope color and applies it to the acti
   await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
   const savedFields = descendants(reopened.root.querySelector('.rb-settings-backdrop').children[0]);
   assert.equal(savedFields.find(element => element.attributes.get('aria-label') === 'Color for Files').value, '#3377aa');
+  // A modern Code OSS tab paints its fill over the tab background, so the color goes on the fill.
+  const fill = document.createElement('div'); fill.className = 'tab-fill'; activeTab.append(fill);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  field('Color for Files').value = '#2266aa'; field('Color for Files').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(fill.style.backgroundColor, '#2266aa');
+  assert.equal(activeTab.style.backgroundColor, 'initial', 'the earlier color on the tab itself is taken back');
+  button('Cancel').click();
 });
 
 function realFileScopeService() {

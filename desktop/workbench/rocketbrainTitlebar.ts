@@ -9994,11 +9994,13 @@ class RocketbrainWorkbench {
 		const activeGroup = tabs.filter(tab => tab.closest('.editor-group-container')?.classList.contains('active'));
 		const tab = activeGroup.length === 1 ? activeGroup[0] : tabs.length === 1 ? tabs[0] : undefined;
 		if (!tab) return;
-		const before = tab.style.backgroundColor;
-		// Code OSS modern tabs clear the tab background with an important rule, so the scope color needs one too.
-		tab.style.backgroundColor = color; tab.style.setProperty('background-color', color, 'important');
+		// Code OSS modern tabs paint the tab through its fill and clear the tab background with an important rule, so the
+		// scope color goes on the fill when there is one, with an important priority.
+		const painted = tab.querySelector<HTMLElement>(':scope > .tab-fill') ?? tab;
+		const before = painted.style.backgroundColor;
+		painted.style.backgroundColor = color; painted.style.setProperty('background-color', color, 'important');
 		// The browser reports the color it stored (rgb()), which is what a later refresh compares.
-		this.fileColoredTab = { element: tab, before, applied: tab.style.backgroundColor };
+		this.fileColoredTab = { element: painted, before, applied: painted.style.backgroundColor };
 	}
 
 	private configuredQueryResultsLocation(): string {

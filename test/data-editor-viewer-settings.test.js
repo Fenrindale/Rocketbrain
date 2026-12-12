@@ -52,7 +52,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.pageSize', 123);
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { pageSize: 500, filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: false,
+    { pageSize: 500, filterHistorySize: 10, localFilterByDefault: false, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,

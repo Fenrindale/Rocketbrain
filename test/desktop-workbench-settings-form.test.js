@@ -437,3 +437,50 @@ test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under E
   assert.deepEqual(["Don't show Java to Kotlin conversion dialog on paste", 'Convert pasted Java code to Kotlin']
     .map(label => control(label).checked), [false, true]);
 });
+
+test('Data Editor and Viewer has the groups and rows of the original DataGrip page', async () => {
+  // orig-dg/settings-data-editor-0230.png and settings-data-editor-p1-0230.png to -p4-0230.png.
+  const defaults = new Map([['rocketbrain.database.dataEditor.pageSize', 500],
+    ['rocketbrain.database.dataEditor.filterHistorySize', 10], ['rocketbrain.database.dataEditor.inEditorPagingByDefault', false],
+    ['rocketbrain.database.dataEditor.paginationPosition', 'gridBottom'],
+    ['rocketbrain.database.dataEditor.showQuickActionsPopupToolbar', true],
+    ['rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar', true],
+    ['rocketbrain.database.dataEditor.localFilterByDefault', true], ['rocketbrain.database.dataEditor.sortViaOrderBy', true],
+    ['rocketbrain.database.dataEditor.submitChangesImmediately', false]]);
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key) }),
+    async updateValue() {},
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  assert.deepEqual(all().filter(element => element.className === 'rb-settings-section-heading').map(element => element.textContent),
+    ['Limitations', 'Controls Customization', 'Data Presentation', 'Custom Number Formats', 'Custom Date/Time Formats',
+      'Data Sorting', 'Data Modification', 'URL Click Settings']);
+  const names = all().filter(element => element.className?.split(' ').includes('rb-settings-field'))
+    .map(row => row.children.find(child => child.className?.split(' ').includes('rb-settings-field-name'))?.textContent);
+  assert.deepEqual(names.slice(0, 12), ['Limit page size to:', 'Page size', 'Result set prefetch size', 'Filter history size',
+    'Maximum number of bytes loaded per value', 'Show first', 'Rows in preview', 'Enable paging in in-editor results by default',
+    'Position of the grid pagination control', 'Show the quick actions popup toolbar for cells',
+    'Enable customization of the quick actions popup toolbar', 'Use custom font:']);
+  assert.deepEqual(names.slice(-6), ['Enable editing for queries with JOIN clauses',
+    'Show DML preview before submitting changes for queries with JOIN clauses', 'Allow opening:', 'Secure links (HTTPS)',
+    'Standard links (HTTP)', 'Local file links', 'If no protocol is specified, assume HTTP for URLs'].slice(-6));
+  assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+  assert.deepEqual([control('Limit page size to:').checked, control('Limit page size to:').disabled, control('Page size').value,
+    control('Page size').disabled], [true, true, '500', false]);
+  assert.deepEqual(['Result set prefetch size', 'Maximum number of bytes loaded per value', 'Rows in preview', 'Size', 'Line height']
+    .map(label => control(label).value), ['100', '204800', '10', '13.0', '1.2']);
+  assert.equal(control('Filter history size').value, '10');
+  const preview = all().find(element => element.className?.split(' ').includes('rb-settings-field') &&
+    element.children.some(child => child.textContent === 'Rows in preview'));
+  assert.equal(preview.children.find(child => child.className === 'rb-settings-suffix').textContent, 'data rows in preview');
+  assert.deepEqual(['Text', 'UUID', 'Enable immediate completion in grid text cells', 'Show geometry values as hex strings']
+    .map(label => control(label).checked), [true, true, true, false]);
+  assert.deepEqual([control('Datetime/timestamp pattern').value, control('Date pattern').value], ['yyyy-MM-dd HH:mm:ss', 'yyyy-MM-dd']);
+  assert.equal(control('Add columns to sorting with').value, 'altClick');
+  assert.equal(control('Enable customization of the quick actions popup toolbar').disabled, false);
+});

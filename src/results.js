@@ -149,13 +149,13 @@ class ResultsView {
   }
   dataEditorPreferences() {
     const config = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
-    const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 20);
+    const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 10);
     const requestedPagination = config?.get?.('dataEditor.paginationPosition', 'gridBottom');
     const requestedPageSize = config?.get?.('dataEditor.pageSize', 500);
     return {
       pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
-        ? requestedHistory : 20,
+        ? requestedHistory : 10,
       localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', false) === true,
       sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false,
       submitChangesImmediately: config?.get?.('dataEditor.submitChangesImmediately', false) === true,
