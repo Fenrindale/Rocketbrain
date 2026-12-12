@@ -810,7 +810,13 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   }
   const menus = manifest.contributes.menus;
   const title = menus['view/title'].filter(item => item.command?.startsWith('rocketbrain.project.'));
-  assert.deepEqual(title.map(item => item.command), [COMMANDS.chooseView, COMMANDS.options, COMMANDS.newItem]);
+  // IntelliJ IDEA 2026.3's Project header: New File or Directory…, Select Opened File, Expand Selected, then Collapse All
+  // (the tree view's own), Options and Hide (the workbench's). The view choice is the header title's list.
+  assert.deepEqual(title.map(item => item.command), ['rocketbrain.project.newFileOrDirectory', 'rocketbrain.project.selectOpenedFile',
+    'rocketbrain.project.expandSelected']);
+  assert.deepEqual(title.map(item => item.group), ['navigation@1', 'navigation@2', 'navigation@3']);
+  assert.ok(!menus['view/title'].some(item => /view == rocketbrain\.project\b/.test(item.when ?? '') &&
+    !item.command.startsWith('rocketbrain.project.')), 'no other buttons or More Actions rows');
   assert.ok(title.every(item => item.when.includes('view == rocketbrain.project') &&
     item.when.includes('rocketbrain.workspaceMode == intellij')));
   const items = menus['view/item/context'].filter(item => item.command?.startsWith('rocketbrain.project.'));
@@ -1152,7 +1158,7 @@ test('Compare entries are placed in Project and editor contexts with Project-onl
   assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareSelected'.*focusedView == rocketbrain\.project/);
   const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname,
     '..', 'src', 'database-workbench.js'), 'utf8');
-  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true \}\)/);
+  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true,\s+showCollapseAll: true \}\)/);
 });
 
 test('editor Compare with Clipboard and Open Blank Diff preserve empty-clipboard outcome', async t => {
@@ -1197,4 +1203,43 @@ test('Project Ctrl+D route with two selected files dispatches the Project compar
   assert.deepEqual(native[0].slice(0, 2).map(value => value.fsPath), [h.file, secondPath]);
   assert.equal(h.quickPicks.length, 0);
   assert.equal(h.errors.length, 0);
+});
+
+test('Project header buttons: New File or Directory…, Select Opened File and Expand Selected act as in IntelliJ IDEA', async t => {
+  const h = await host(t);
+  const path = require('node:path');
+  // A selected file: the New list is for its directory.
+  const file = await h.project.findFile(uri(h.file));
+  h.projectView.selection = [file];
+  await h.commands.get('rocketbrain.project.newFileOrDirectory')();
+  assert.equal(h.quickPicks.at(-1).options.placeHolder, path.basename(path.dirname(h.file)));
+  // Nothing selected: the project folder.
+  h.projectView.selection = [];
+  await h.commands.get('rocketbrain.project.newFileOrDirectory')();
+  assert.equal(h.quickPicks.at(-1).options.placeHolder, h.project.workspaceFolders()[0].name);
+  // Expand Selected opens selected rows that have children, three levels deep.
+  const [workspace] = await h.project.getChildren();
+  h.projectView.selection = [workspace, file];
+  h.projectView.reveals.length = 0;
+  await h.commands.get('rocketbrain.project.expandSelected')();
+  assert.deepEqual(h.projectView.reveals.map(({ item, options }) => [item, options]),
+    [[workspace, { select: false, focus: false, expand: 3 }]]);
+  assert.deepEqual(h.errors, []);
+});
+
+test('Select Opened File selects the editor file in the Project tree without the Select In list', async () => {
+  const { selectOpenedFileInProject } = require('../src/project-tree');
+  const reveals = [], picks = [];
+  const document = { uri: { scheme: 'file', fsPath: 'C:\\work\\App.java', toString: () => 'file:///c%3A/work/App.java' }, isClosed: false };
+  const item = { id: 'app' };
+  const vscode = { window: { activeTextEditor: { document }, showQuickPick: async (...args) => { picks.push(args); } },
+    workspace: { getWorkspaceFolder: () => ({ uri: { fsPath: 'C:\\work' } }) } };
+  const project = { findFile: async uri => uri === document.uri ? item : undefined };
+  const projectView = { visible: true, reveal: async (...args) => { reveals.push(args); } };
+  await selectOpenedFileInProject(vscode, project, projectView)();
+  assert.deepEqual(reveals, [[item, { select: true, focus: true }]]);
+  assert.deepEqual(picks, []);
+  vscode.window.activeTextEditor = undefined;
+  await selectOpenedFileInProject(vscode, project, projectView)();
+  assert.equal(reveals.length, 1, 'no editor file, nothing to select');
 });

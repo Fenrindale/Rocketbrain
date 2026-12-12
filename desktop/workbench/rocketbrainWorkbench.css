@@ -1103,7 +1103,7 @@
 	display: none;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options) {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide) {
 	flex: 0 0 28px;
 	align-self: center;
 	width: 28px;
@@ -1117,13 +1117,13 @@
 	cursor: default;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options):hover,
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options):focus-visible {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide):hover,
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide):focus-visible {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 	outline: 1px solid var(--vscode-focusBorder);
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options)[hidden] {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide)[hidden] {
 	display: none;
 }
 
@@ -5065,4 +5065,9 @@
 
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .actions.rb-left-top-actions .actions-container {
 	justify-content: flex-end;
+}
+
+/* Hide ends the header, after Options. */
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:has(+ .rb-tool-header-hide:not([hidden])) {
+	margin-right: 0;
 }

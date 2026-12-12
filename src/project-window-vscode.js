@@ -324,6 +324,28 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     catch (error) { project.restoreState(before); throw error; }
     return project.getState().fileNesting;
   }
+  // The header's New File or Directory…: the selected directory, the directory of a selected file, or the project folder.
+  async function newFileOrDirectory() {
+    let target = selectedItem();
+    if (target?.resourceUri && target.contextValue !== 'rocketbrain.project.directory' && localUri(target.resourceUri)) {
+      const directory = vscode.Uri.file(path.dirname(target.resourceUri.fsPath));
+      target = project.item(directory, true, path.basename(directory.fsPath));
+    }
+    if (!target?.resourceUri) {
+      const folder = project.workspaceFolders()[0];
+      if (!folder) throw Error('Open a project folder to create an item.');
+      target = project.item(folder.uri, true, folder.name);
+    }
+    return newItem(target);
+  }
+
+  // Expand Selected opens the selected rows and the rows under them, three levels deep at most.
+  async function expandSelected() {
+    const rows = (Array.isArray(projectView.selection) ? projectView.selection : [])
+      .filter(row => row.collapsibleState !== vscode.TreeItemCollapsibleState.None);
+    for (const row of rows) await projectView.reveal(row, { select: false, focus: false, expand: 3 });
+  }
+
   async function newItem(item) {
     const selected = requireCurrent(current(item));
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before creating a Project item.');
@@ -632,6 +654,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.scopeState, () => ({ scopes: project.getState().scopes, viewMode: project.viewMode }));
   command(COMMANDS.saveScopes, saveScopes);
   command(COMMANDS.newItem, newItem);
+  command('rocketbrain.project.newFileOrDirectory', newFileOrDirectory);
+  command('rocketbrain.project.expandSelected', expandSelected);
   command(COMMANDS.preview, preview);
   command(COMMANDS.previewOpen, previewOpen);
   command(COMMANDS.previewDismissed, previewDismissed);

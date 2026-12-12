@@ -1768,6 +1768,8 @@ test('Home Reload All refreshes clean text models and preserves dirty edits', as
   assert.equal(result.skippedDirty, 1);
   assert.equal(result.failed, 0);
   assert.deepEqual(calls.map(call => call[0]), ['resolve', 'refresh']);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.project.refresh'),
+    'the Project tree reads the disk again');
   assert.equal(calls[0][1], '/project/Clean.java');
   assert.equal(calls[0][2].reload.async, false);
   assert.equal(calls[0][2].forceReadFromFile, true);

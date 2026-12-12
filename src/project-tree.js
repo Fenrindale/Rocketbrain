@@ -796,6 +796,18 @@ function selectInProject(vscode, project, projectView) {
   };
 }
 
+// The Project header's Select Opened File: the file in the editor, selected in the Project tree without asking where.
+function selectOpenedFileInProject(vscode, project, projectView) {
+  return async () => {
+    const document = vscode.window.activeTextEditor?.document;
+    const uri = document?.uri;
+    if (!localUri(uri) || document.isClosed || !vscode.workspace.getWorkspaceFolder(uri)) return;
+    const item = await project.findFile(uri);
+    if (!item || document.isClosed || !projectView.visible) return;
+    await projectView.reveal(item, { select: true, focus: true });
+  };
+}
+
 function copyProjectReference(vscode, projectView, { absolute = false } = {}) {
   return async contextItem => {
     const item = contextItem?.resourceUri ? contextItem : projectView.activeItem;
@@ -818,4 +830,4 @@ function copyProjectReference(vscode, projectView, { absolute = false } = {}) {
   };
 }
 
-module.exports = { ProjectTree, SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference };
+module.exports = { ProjectTree, SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference };

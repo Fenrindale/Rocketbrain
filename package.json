@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.75",
+  "version": "0.305.76",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -584,6 +584,10 @@
       { "command": "rocketbrain.project.previousView", "title": "Previous Project View", "category": "Project" },
       { "command": "rocketbrain.project.options", "title": "Project View Options", "category": "Project", "icon": "$(settings-gear)" },
       { "command": "rocketbrain.project.newItem", "title": "New Project Item", "category": "Project", "icon": "$(add)" },
+      { "command": "rocketbrain.project.newFileOrDirectory", "title": "New File or Directory…", "category": "Project", "icon": "$(add)" },
+      { "command": "rocketbrain.project.selectOpenedFile", "title": "Select Opened File", "category": "Project", "icon": "$(target)" },
+      { "command": "rocketbrain.project.expandSelected", "title": "Expand Selected", "category": "Project", "icon": "$(expand-all)" },
+      { "command": "rocketbrain.project.refresh", "title": "Reload Project Tree", "category": "Project" },
       { "command": "rocketbrain.project.preview", "title": "Preview Project File", "category": "Project" },
       { "command": "rocketbrain.project.openSelected", "title": "Open Project File", "category": "Project" },
       { "command": "rocketbrain.project.openSpecial", "title": "Open Scratch or Console", "category": "Project", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == intellij" },
@@ -2345,6 +2349,10 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "rocketbrain.project.newFileOrDirectory", "when": "false" },
+        { "command": "rocketbrain.project.selectOpenedFile", "when": "false" },
+        { "command": "rocketbrain.project.expandSelected", "when": "false" },
+        { "command": "rocketbrain.project.refresh", "when": "false" },
         { "command": "rocketbrain.db.projectAnalysis.excludeFolder", "when": "false" },
         { "command": "rocketbrain.db.projectAnalysis.includeFolder", "when": "false" },
         { "command": "rocketbrain.db.projectAnalysis.excludeFile", "when": "false" },
@@ -2748,10 +2756,10 @@
           "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted",
           "group": "schema"
         },
-        { "command": "rocketbrain.project.chooseView", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@1" },
-        { "command": "rocketbrain.project.options", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@2" },
-        { "command": "rocketbrain.project.newItem", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && rocketbrain.project.directorySelected && isWorkspaceTrusted", "group": "navigation@3" },
-        { "command": "rocketbrain.refresh", "when": "view == rocketbrain.project || (view == rocketbrain.databases && !rocketbrain.mysqlConnected)", "group": "navigation@5" },
+        { "command": "rocketbrain.project.newFileOrDirectory", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "navigation@1" },
+        { "command": "rocketbrain.project.selectOpenedFile", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@2" },
+        { "command": "rocketbrain.project.expandSelected", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@3" },
+        { "command": "rocketbrain.refresh", "when": "view == rocketbrain.databases && !rocketbrain.mysqlConnected", "group": "navigation@5" },
         { "command": "rocketbrain.connectMysql", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "connection@1" },
         { "command": "rocketbrain.openConsole", "when": "view == rocketbrain.databases", "group": "navigation@1" },
         {
@@ -2827,7 +2835,6 @@
           "when": "view == rocketbrain.databases",
           "group": "source"
         },
-        { "command": "rocketbrain.java.openScratch", "when": "view == rocketbrain.project && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "new" },
         { "submenu": "rocketbrain.idea.build", "when": "view == rocketbrain.javaProjects && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "build@1" },
         { "submenu": "rocketbrain.idea.run", "when": "view == rocketbrain.javaProjects && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "build@2" },
         { "submenu": "rocketbrain.idea.tests", "when": "view == rocketbrain.javaProjects && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "build@3" },

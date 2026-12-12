@@ -21,7 +21,7 @@ const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
 const { providerDefaultConsoleType } = require('./db/provider-default-console');
 const { qualifiedSqlName } = require('./db/object-reference');
-const { SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
+const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 function rowSearchFocusedTable(target, activeItem, { profile, schema }) {
@@ -2377,10 +2377,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
     });
     publishTableSelection();
-    const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true });
+    // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
+    const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
+      showCollapseAll: true });
     if (desktop) context.subscriptions.push(require('./project-window-vscode')
       .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench }));
     command(SELECT_IN, selectInProject(vscode, project, projectView));
+    command('rocketbrain.project.selectOpenedFile', selectOpenedFileInProject(vscode, project, projectView));
+    // File > Reload All from Disk reads the Project tree again.
+    command('rocketbrain.project.refresh', () => project.refresh());
     command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
     if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));
     command('rocketbrain.project.newInSelectedDirectory', () => {

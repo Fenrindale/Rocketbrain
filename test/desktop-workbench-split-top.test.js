@@ -180,3 +180,22 @@ test('Project keeps its buttons in its header row while Structure is split below
   assert.equal(actions.parentElement, projectHeader);
   assert.ok(!actions.classList.contains('rb-left-top-actions'));
 });
+
+test('every tool window header ends with Hide, which hides that tool window and leaves the one split below it', async () => {
+  const workbench = await java();
+  const title = workbench.toolHeader('sidebar');
+  const hide = () => title.children.find(child => child.className.includes('rb-tool-header-hide'));
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
+  assert.equal(title.children.indexOf(hide()), title.children.indexOf(options) + 1, 'Hide follows Options');
+  assert.equal(hide().hidden, false);
+  assert.equal(hide().getAttribute('aria-label'), 'Hide');
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  hide().listeners.get('click')();
+  await settle();
+  // Project hides; Structure stays on the left alone.
+  assert.equal(workbench.visible.get(0), 'outline');
+  hide().listeners.get('click')();
+  await settle();
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === 'outline'), 'then Structure hides');
+});

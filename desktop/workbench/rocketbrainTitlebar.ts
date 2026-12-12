@@ -1075,12 +1075,15 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.homeReloadAllFromDisk', as
 	const files = accessor.get(ITextFileService).files;
 	const explorer = accessor.get(IExplorerService);
 	const notifications = accessor.get(INotificationService);
+	const commands = accessor.get(ICommandService);
 	const open = [...files.models].filter(model => model.resource.scheme === 'file');
 	const clean = open.filter(model => !model.isDirty());
 	const reloaded = await Promise.allSettled(clean.map(model => files.resolve(model.resource, {
 		reload: { async: false }, forceReadFromFile: true,
 	})));
 	await explorer.refresh();
+	// The Project tree reads the disk again too; it is not there before the extension starts.
+	await Promise.resolve(commands.executeCommand('rocketbrain.project.refresh')).catch(() => undefined);
 	const failed = reloaded.filter(result => result.status === 'rejected').length;
 	if (failed) notifications.warn(`Could not reload ${failed} file${failed === 1 ? '' : 's'} from disk.`);
 	return { reloaded: reloaded.length - failed, skippedDirty: open.length - clean.length, failed };
@@ -1325,6 +1328,7 @@ class RocketbrainWorkbench {
 	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
 	private readonly watchedTitleLabels = new WeakSet<HTMLElement>();
 	private readonly structureHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
+	private readonly toolWindowHideButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly leftTopActions = new Map<ToolWindowPart, { actions: HTMLElement; header: HTMLElement; next: Node | null }>();
 	private readonly watchedLeftTopHeaders = new WeakSet<HTMLElement>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
@@ -19065,13 +19069,27 @@ class RocketbrainWorkbench {
 			};
 			button.addEventListener('click', click);
 			title.addEventListener('contextmenu', context, true);
-			title.append(button);
+			// The originals end every tool window header with Hide.
+			const hide = this.element('button', 'rb-tool-header-hide codicon codicon-remove');
+			hide.type = 'button';
+			hide.title = 'Hide';
+			hide.setAttribute('aria-label', 'Hide');
+			const hideClick = (event: MouseEvent) => {
+				event?.stopPropagation?.();
+				const target = this.activeToolWindowAt(part);
+				if (target) this.hideToolWindow(target.id, target.kind);
+			};
+			hide.addEventListener('click', hideClick);
+			title.append(button, hide);
 			this.toolWindowHeaderButtons.set(part, button);
+			this.toolWindowHideButtons.set(part, hide);
 			this.disposables.add({ dispose: () => {
 				button!.removeEventListener('click', click);
+				hide.removeEventListener('click', hideClick);
 				title.removeEventListener('contextmenu', context, true);
 				removeFilesHeader(button!);
 				button!.remove();
+				hide.remove();
 			} });
 		}
 	}
@@ -19122,6 +19140,9 @@ class RocketbrainWorkbench {
 			}
 			this.updateLeftTopHeader(part, button, target?.id);
 			button.hidden = !target;
+			const hide = this.toolWindowHideButtons.get(part);
+			// Files draws its own Hide.
+			if (hide) hide.hidden = !target || !!button.parentElement?.querySelector(':scope > .rb-files-header-actions');
 			if (target) {
 				button.title = `Options for ${target.label}`;
 				button.setAttribute('aria-label', `Options for ${target.label}`);
@@ -19414,6 +19435,28 @@ class RocketbrainWorkbench {
 			button.removeEventListener('dragstart', dragStart);
 			button.removeEventListener('dragend', dragEnd);
 		} });
+	}
+
+	// Hide in a tool window's menus and header: the tool window closes, and one split below it stays.
+	private hideToolWindow(id: string, kind: 'view' | 'container'): void {
+		if (id === projectContainer && this.projectDetachedHost) {
+			void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
+			return;
+		}
+		if (id === databaseContainer && this.databaseDetachedHost) {
+			void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
+			return;
+		}
+		if (id === javaRunContainer && this.runDetachedHost) {
+			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
+			return;
+		}
+		if (kind === 'container') {
+			if (!this.hideSplitTop(id)) this.views.closeViewContainer(id);
+		} else this.closeToolView(id);
+		this.rememberLayout('custom');
+		this.captureModeLayout(this.currentMode());
+		this.updateToolButtons();
 	}
 
 	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
@@ -19747,24 +19790,7 @@ class RocketbrainWorkbench {
 			!(kind === 'container' ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
 		hide.addEventListener('click', () => {
 			close();
-			if (id === projectContainer && this.projectDetachedHost) {
-				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
-				return;
-			}
-			if (id === databaseContainer && this.databaseDetachedHost) {
-				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
-				return;
-			}
-			if (id === javaRunContainer && this.runDetachedHost) {
-				void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
-				return;
-			}
-			if (kind === 'container') {
-				if (!this.hideSplitTop(id)) this.views.closeViewContainer(id);
-			} else this.closeToolView(id);
-			this.rememberLayout('custom');
-			this.captureModeLayout(this.currentMode());
-			this.updateToolButtons();
+			this.hideToolWindow(id, kind);
 		});
 		menu.append(moveRow);
 		const project = kind === 'container' && id === projectContainer && this.currentMode() === 'java';
