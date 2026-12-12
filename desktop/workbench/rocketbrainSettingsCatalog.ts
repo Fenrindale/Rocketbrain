@@ -445,8 +445,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.database.dataEditor.quickActionOpenFile', label: 'Open File URI', kind: 'checkbox',
 			description: 'Show Open File URI for a local file URI in the selected cell.' },
 	] },
-	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
-		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
+	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [] },
 	// Notifications as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-dg/settings-notifications-0228.png,
 	// orig-idea/settings-notifications-0228.png); both originals show the same page.
 	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [

@@ -160,7 +160,8 @@ export function createMenusToolbarsController(host: any, ctx: any) {
 			const caption = element('h4', ''); caption.textContent = title; panel.append(caption);
 			const dismiss = element('button', 'rb-clone-button') as HTMLButtonElement; dismiss.type = 'button';
 			dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
-			content.append(panel);
+			// The popup opens over the top of the tree, right under the buttons, instead of below the tree.
+			content.insertBefore(panel, content.querySelector('.rb-actions-tree'));
 			return { panel, close: dismiss };
 		};
 		const control = (label: string, icon: string | undefined, enabled: boolean, onClick: () => void) => {

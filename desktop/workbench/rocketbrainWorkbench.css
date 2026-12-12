@@ -4396,45 +4396,79 @@
 
 .monaco-workbench.rb-workbench .rb-settings-quick-lists {
 	display: grid;
-	grid-template-columns: minmax(150px, 34%) minmax(220px, 1fr);
-	gap: 12px;
-	min-height: 260px;
+	grid-template-columns: 190px minmax(260px, 1fr);
+	gap: 8px;
+	height: 540px;
 }
 .monaco-workbench.rb-workbench .rb-settings-quick-list-names,
-.monaco-workbench.rb-workbench .rb-settings-quick-list-detail {
+.monaco-workbench.rb-workbench .rb-settings-quick-list-detail,
+.monaco-workbench.rb-workbench .rb-settings-quick-list-actions {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
 	min-width: 0;
-	overflow: auto;
+	min-height: 0;
 }
-.monaco-workbench.rb-workbench .rb-settings-quick-list-tools {
+.monaco-workbench.rb-workbench .rb-settings-quick-list-detail { gap: 8px; }
+.monaco-workbench.rb-workbench .rb-settings-quick-list-names,
+.monaco-workbench.rb-workbench .rb-settings-quick-list-actions {
+	flex: 1;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-quick-list-toolbar {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 5px;
-	padding: 5px 0;
+	gap: 2px;
+	padding: 1px 2px;
+	border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
 }
-.monaco-workbench.rb-workbench .rb-settings-quick-list-row,
-.monaco-workbench.rb-workbench .rb-settings-quick-list-catalog-row {
+.monaco-workbench.rb-workbench .rb-settings-quick-list-box {
+	position: relative;
+	flex: 1;
+	overflow: auto;
+	padding: 4px;
+}
+.monaco-workbench.rb-workbench .rb-settings-quick-list-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-quick-list-field {
+	display: grid;
+	grid-template-columns: 82px minmax(0, 1fr);
+	align-items: center;
+	gap: 6px;
+}
+.monaco-workbench.rb-workbench .rb-settings-quick-list-intro {
+	margin: auto 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-quick-list-row {
 	width: 100%;
-	padding: 5px 7px;
+	min-height: 24px;
+	padding: 3px 7px;
 	border: 0;
+	border-radius: 3px;
 	background: transparent;
 	color: var(--vscode-foreground);
 	text-align: left;
 	cursor: pointer;
 }
-.monaco-workbench.rb-workbench .rb-settings-quick-list-row[aria-selected="true"],
-.monaco-workbench.rb-workbench .rb-settings-quick-list-catalog-row[aria-pressed="true"] {
+.monaco-workbench.rb-workbench .rb-settings-quick-list-row[aria-selected="true"] {
 	background: var(--vscode-list-activeSelectionBackground);
 	color: var(--vscode-list-activeSelectionForeground);
 }
-.monaco-workbench.rb-workbench .rb-settings-quick-list-items,
-.monaco-workbench.rb-workbench .rb-settings-quick-list-catalog {
-	min-height: 100px;
-	max-height: 260px;
-	overflow: auto;
-	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+.monaco-workbench.rb-workbench .rb-quick-list-action-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-bottom: 6px;
+}
+.monaco-workbench.rb-workbench .rb-quick-list-action-filter { flex: 1; margin: 0 6px; }
+.monaco-workbench.rb-workbench .rb-quick-list-action-tree { height: 500px; }
+.monaco-workbench.rb-workbench .rb-quick-list-action-tree .rb-actions-tree-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
 }
 .monaco-workbench.rb-workbench .rb-todo-settings-section {
 	display: grid;
@@ -4469,7 +4503,8 @@
 	z-index: 20;
 }
 .monaco-workbench.rb-workbench .rb-quick-list-action-dialog {
-	max-width: 560px;
+	width: 440px;
+	max-width: 440px;
 }
 .monaco-workbench.rb-workbench .rb-quick-list-backdrop {
 	position: fixed;
@@ -5472,7 +5507,7 @@
 .monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-field:not([data-kind="checkbox"]) > .rb-settings-field-name {
 	flex: 0 0 236px;
 }
-.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-field > :is(.rb-settings-input, .rb-clone-select) {
+.monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-field:not([data-kind="checkbox"]) > :is(.rb-settings-input, .rb-clone-select) {
 	width: 213px;
 }
 .monaco-workbench.rb-workbench .rb-settings-group-columns:has(.rb-settings-list-item) > .rb-settings-column:last-child .rb-settings-link {
