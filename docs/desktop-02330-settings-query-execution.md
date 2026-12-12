@@ -35,3 +35,12 @@ Rocketbrain은 원본의 Execute 목록을 트리 줄 Execute, Execute (2), Exec
 - Result title marker in comments: 칸의 흐린 안내 글(Comment beginning)은 없다.
 - Shortcut 링크(Ctrl+Enter, Assign)는 누를 수 없다. 원본에서 누른 결과는 기록하지 않았다.
 - 원본은 값 칸을 오른쪽 한 열에 맞추지만 Rocketbrain은 이름 바로 뒤에 둔다.
+
+## 설치본 결과
+
+첫 빌드 48951727257은 GitHub API 요청 제한(403)으로 기본 확장을 받지 못해 실패했다. 코드는 그대로 두고 같은 실행을 다시 돌려 성공했다(커밋 78608cd4). 설치 파일 SHA-256은 5b46abf1c967a968399eb824fe339b9a2ba39eabddc69feac51dc34410975ad3이고, 격리 폴더에 깔아 Database 모드에서 확인했다.
+
+- Query Execution: 트리에 Query Execution 아래 Output and Results, User Parameters가 있고 Execute 세 줄은 없다. 목록에서 Execute (2)를 고르자 Shortcut: 옆이 Assign이 되고 세 선택 상자가 원본 값으로 비활성이 됐다. Execute로 돌아와 When caret inside statement execute:를 Smallest statement로 바꾸고 Open results in new tab을 켜 Apply하자 settings.json에 `"rocketbrain.database.executeCaretInside": "Smallest statement"`, `"rocketbrain.database.openResultsInNewTab": true`가 들어갔다.
+- Output and Results: Output, Results, Sessions 묶음과 Show results in: 라디오 세 개, 각 설명이 원본 순서로 나왔다.
+- User Parameters: 체크 상자 세 개와 Parameter patterns: 목록 여덟 줄, 도구 네 개가 원본 자리에 있다.
+- 발견한 차이: 이름이 쌍점으로 끝나는 줄(When caret inside statement execute:, Show results in:, Parameter patterns: 등)에 화면 규칙이 쌍점을 하나 더 붙여 `::`로 보인다. 원본은 오른쪽 선택 상자들이 한 열에 맞춰 있지만 Rocketbrain은 이름 바로 뒤에 붙는다. 다음 버전에서 고친다.
