@@ -6040,3 +6040,37 @@
 .monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview)::-webkit-scrollbar-button {
 	display: none;
 }
+/* The project mark at the right end of a Settings tree row and after a page title, as in the originals
+   (orig-dg/settings-tree-fresh-0-0248.png: about 9 px from the tree's right edge; orig-dg/settings-file-encodings-0248.png:
+   about 14 px after the title). */
+.monaco-workbench.rb-workbench .rb-settings-tree > .rb-settings-page > .rb-settings-project-mark {
+	flex: 0 0 auto;
+	margin-left: auto;
+	padding-left: 8px;
+	font-size: 12px;
+	opacity: .7;
+}
+.monaco-workbench.rb-workbench .rb-settings-heading > .rb-settings-project-mark {
+	margin-left: 14px;
+	font-size: 12px;
+	font-weight: 400;
+	vertical-align: middle;
+	opacity: .7;
+	cursor: default;
+}
+/* Number fields are plain text fields in the originals, without the up and down buttons Chromium keeps room for, which cut
+   off 300 in a 50 px field (installed 0.247.0: Autoreparse delay). Spinners keep their buttons. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="number"] > .rb-settings-input:not(.rb-settings-spinner)::-webkit-inner-spin-button,
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="number"] > .rb-settings-input:not(.rb-settings-spinner)::-webkit-outer-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+/* Settings lists have the arrow at the right end of the original combo boxes, also when they are disabled
+   (orig-dg/settings-code-editing-0247.png: The 'Next Error' action goes through). */
+.monaco-workbench.rb-workbench .rb-settings-dialog select:not([multiple]):not([size]) {
+	padding-right: 28px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238c8c8c' stroke-width='1.3'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 8px center;
+	background-size: 16px 16px;
+}

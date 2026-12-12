@@ -15918,7 +15918,7 @@ class RocketbrainWorkbench {
 			if (selectedPage === 'file-colors') void loadFileColorScopes();
 		};
 		const treeItems = new Map<string, HTMLElement>();
-		const settingsTree = createSettingsTree(this, { tree, items: treeItems, selected: () => selectedPage,
+		const settingsTree = createSettingsTree(this, { tree, items: treeItems, selected: () => selectedPage, mode: () => this.currentMode(),
 			select: id => {
 				selectedPage = id; renderNavigation();
 				if (id === 'file-colors') void loadFileColorScopes();
@@ -17665,7 +17665,7 @@ class RocketbrainWorkbench {
 			element.replaceChildren(run);
 		};
 		const renderPage = () => {
-			renderPageContent(); syncPageChanges();
+			renderPageContent(); if (!closed) settingsTree.markHeading(content); syncPageChanges();
 			if (!forNewProjects) try { this.layoutStorage?.setItem(settingsLastPageKey, selectedPage); } catch { /* storage is optional */ }
 		};
 		const renderPageContent = () => {
@@ -17931,7 +17931,8 @@ class RocketbrainWorkbench {
 					}
 					input.value = shown; control = input;
 				} else {
-					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
+					const input = this.element('input', field.spinner ? 'rb-settings-input rb-settings-spinner' : 'rb-settings-input');
+					input.type = field.kind;
 					if (field.kind === 'checkbox') input.checked = field.toggleValues
 						? current !== field.toggleValues.disabled : Boolean(current);
 					else {

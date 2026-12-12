@@ -86,6 +86,9 @@ export interface SettingField {
 	// The space between a row on the line of the row before and that row, in pixels, where the original puts it closer than the
 	// usual 16 px (Soft-wrap these files: [*.md; *.txt]).
 	gap?: number;
+	// The original number field is a spinner with up and down buttons; the other number fields of the originals are plain text
+	// fields (orig-dg/settings-editor-appearance-0229.json: Levels to highlight and Opacity).
+	spinner?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -474,8 +477,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		fixed(presentation, 'renderDocumentation', 'Render documentation comments', false, { suffix: 'Also in Reader mode' }),
 		fixed(presentation, 'inlayHintsEditorFont', 'Use editor font for inlay hints', false),
 		fixed(presentation, 'tagTreeHighlighting', 'Enable HTML/XML tag tree highlighting', true),
-		fixed(presentation, 'tagTreeLevels', 'Levels to highlight', '6', { kind: 'number', indent: true }),
-		fixed(presentation, 'tagTreeOpacity', 'Opacity', '0.1', { kind: 'number', indent: true }),
+		fixed(presentation, 'tagTreeLevels', 'Levels to highlight', '6', { kind: 'number', indent: true, spinner: true }),
+		fixed(presentation, 'tagTreeOpacity', 'Opacity', '0.1', { kind: 'number', indent: true, spinner: true }),
 		fixed(presentation, 'cssColorPreview', 'Show CSS color preview as background', false, { mode: 'java' }),
 		{ key: 'editor.lightbulb.enabled', label: 'Show intention bulb', kind: 'checkbox', section: assistance,
 			description: 'Show the bulb beside code that has quick fixes.', toggleValues: { enabled: 'onCode', disabled: 'off' } },

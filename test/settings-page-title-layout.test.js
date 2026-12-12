@@ -303,3 +303,48 @@ test('Editor > General lines up its values and shows the chosen disabled radio b
   assert.deepEqual(layout, { patterns: [6, 402, true], note: [3, true], scroll: 1, scrollWidth: 72, scrollGap: 6, caret: 1, caretWidth: 374,
     radios: [false, true] });
 });
+
+test('the project mark sits at the right end of its tree row and after the page title', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-tree-fresh-0-0248.png: the mark ends about 9 px before the tree's right edge; orig-dg/settings-file-encodings-0248.png:
+  // it starts about 14 px after the title.
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif; display: flex">
+    <div class="rb-settings-tree" style="width: 280px; box-sizing: border-box">
+      <button class="rb-settings-page" style="padding-left: 28px"><span class="rb-settings-twisty"></span>Inlay Hints<span class="rb-settings-project-mark codicon codicon-window" data-m="row"></span></button>
+      <button class="rb-settings-page" style="padding-left: 28px"><span class="rb-settings-twisty"></span>Font</button></div>
+    <div class="rb-settings-content-pane"><div class="rb-settings-content"><h3 class="rb-settings-heading"><span data-m="title">Version Control</span><span class="rb-settings-project-mark codicon codicon-window" data-m="heading"></span></h3></div></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const layout = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const row = document.querySelector('.rb-settings-page').getBoundingClientRect(), mark = box('[data-m="row"]');
+    return { rowEnd: Math.round(row.right - mark.right), sameRow: mark.top >= row.top && mark.bottom <= row.bottom,
+      afterTitle: Math.round(box('[data-m="heading"]').left - box('[data-m="title"]').right) };
+  });
+  assert.deepEqual(layout, { rowEnd: 8, sameRow: true, afterTitle: 14 });
+});
+
+test('number fields show three digits in 50 px like the original text fields, and lists have the combo box arrow', { skip: runtime.skip }, async t => {
+  // Installed 0.247.0: Autoreparse delay showed "30(" in its 50 px field, and lists had no arrow
+  // (orig-dg/settings-code-editing-0247.png). Levels to highlight is a spinner in the original and keeps its buttons.
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px 'Segoe UI', sans-serif"><div class="rb-settings-dialog">
+    <label class="rb-settings-field" data-kind="number"><span>Autoreparse delay:</span><input class="rb-settings-input" type="number" value="300" disabled style="width: 50px; min-width: 0"><span class="rb-settings-suffix">milliseconds</span></label>
+    <label class="rb-settings-field" data-kind="number"><span>Tooltip delay:</span><input class="rb-settings-input" type="number" value="500" style="width: 50px; min-width: 0"></label>
+    <label class="rb-settings-field" data-kind="number"><span>Levels to highlight</span><input class="rb-settings-input rb-settings-spinner" type="number" value="300" style="width: 50px; min-width: 0"></label>
+    <label class="rb-settings-field" data-kind="select"><span>The 'Next Error' action goes through:</span><select class="rb-settings-input" disabled style="width: 258px; min-width: 0"><option>The problems with the highest priority</option></select></label>
+  </div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  const layout = await page.evaluate(() => {
+    const inputs = [...document.querySelectorAll('input')];
+    const select = getComputedStyle(document.querySelector('select'));
+    // A spinner of the same width keeps room for its buttons, so 300 does not fit there.
+    return { fits: inputs.map(input => input.scrollWidth <= input.clientWidth),
+      arrow: [select.backgroundImage.startsWith('url("data:image/svg+xml'), select.paddingRight, select.backgroundPositionX] };
+  });
+  assert.deepEqual(layout.fits, [true, true, false]);
+  assert.deepEqual(layout.arrow, [true, '28px', 'calc(100% - 8px)']);
+});

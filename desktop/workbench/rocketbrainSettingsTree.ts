@@ -33,6 +33,81 @@ export function buildSettingsTree(pages: readonly { id: string; path: readonly s
 	return { roots, byId };
 }
 
+// Rows the originals mark as applied to the current project only, recorded with every group unfolded by its arrow so that no
+// page was opened (orig-dg/settings-tree-mark-paths-0248.json, orig-idea/settings-tree-mark-paths-0248.json, from the shots
+// settings-tree-fresh-*-0248.png). The originals drop the mark of a few rows once their page has been opened in the dialog
+// (settings-tree-marks-*-0248.png, settings-tree-visited-*-0248.png).
+const projectMarks: Record<'java' | 'database', ReadonlySet<string>> = {
+	java: new Set([
+		'Appearance & Behavior > System Settings', 'Appearance & Behavior > File Colors', 'Appearance & Behavior > Scopes',
+		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Path Variables', 'Editor > General > Auto Import',
+		'Editor > Inspections', 'Editor > File and Code Templates', 'Editor > File Encodings', 'Editor > Copyright',
+		'Editor > Copyright > Copyright Profiles', 'Editor > Copyright > Formatting', 'Editor > Copyright > Formatting > CSS',
+		'Editor > Copyright > Formatting > DTD', 'Editor > Copyright > Formatting > Groovy',
+		'Editor > Copyright > Formatting > HTML', 'Editor > Copyright > Formatting > Java',
+		'Editor > Copyright > Formatting > JavaScript', 'Editor > Copyright > Formatting > Kotlin',
+		'Editor > Copyright > Formatting > Properties', 'Editor > Copyright > Formatting > Shell Script',
+		'Editor > Copyright > Formatting > SPI', 'Editor > Copyright > Formatting > SVG',
+		'Editor > Copyright > Formatting > TypeScript', 'Editor > Copyright > Formatting > XHTML',
+		'Editor > Copyright > Formatting > XML', 'Editor > Inlay Hints', 'Editor > Language Injections',
+		'Editor > Language Injections > Advanced', 'Editor > Natural Languages > Spelling', 'Editor > Reader Mode',
+		'Version Control', 'Version Control > Changelists', 'Version Control > Commit', 'Version Control > Confirmation',
+		'Version Control > Directory Mappings', 'Version Control > Issue Navigation', 'Version Control > Shelf',
+		'Version Control > Git', 'Version Control > GitHub', 'Version Control > GitLab',
+		'Build, Execution, Deployment > Build Tools', 'Build, Execution, Deployment > Build Tools > Maven',
+		'Build, Execution, Deployment > Build Tools > Maven > Archetype Catalogs',
+		'Build, Execution, Deployment > Build Tools > Maven > Ignored Files',
+		'Build, Execution, Deployment > Build Tools > Maven > Importing',
+		'Build, Execution, Deployment > Build Tools > Maven > Repositories',
+		'Build, Execution, Deployment > Build Tools > Maven > Runner',
+		'Build, Execution, Deployment > Build Tools > Maven > Running Tests', 'Build, Execution, Deployment > Build Tools > Gradle',
+		'Build, Execution, Deployment > Build Tools > Gant', 'Build, Execution, Deployment > Compiler',
+		'Build, Execution, Deployment > Compiler > Annotation Processors', 'Build, Execution, Deployment > Compiler > Excludes',
+		'Build, Execution, Deployment > Compiler > Groovy Compiler', 'Build, Execution, Deployment > Compiler > Java Compiler',
+		'Build, Execution, Deployment > Compiler > Kotlin Compiler', 'Build, Execution, Deployment > Compiler > RMI Compiler',
+		'Build, Execution, Deployment > Compiler > Validation', 'Build, Execution, Deployment > Coverage',
+		'Build, Execution, Deployment > Debugger > Async Stack Traces', 'Build, Execution, Deployment > Docker',
+		'Build, Execution, Deployment > Remote Jar Repositories', 'Languages & Frameworks > JavaScript',
+		'Languages & Frameworks > JavaScript > Code Quality Tools',
+		'Languages & Frameworks > JavaScript > Code Quality Tools > ESLint',
+		'Languages & Frameworks > JavaScript > Code Quality Tools > JSHint', 'Languages & Frameworks > JavaScript > Libraries',
+		'Languages & Frameworks > JavaScript > Prettier', 'Languages & Frameworks > JavaScript > Storybook',
+		'Languages & Frameworks > JavaScript > Vite', 'Languages & Frameworks > JavaScript > Webpack',
+		'Languages & Frameworks > JavaScript Runtime', 'Languages & Frameworks > JVM Logging',
+		'Languages & Frameworks > Kotlin > Kotlin Scripting', 'Languages & Frameworks > Ktor',
+		'Languages & Frameworks > Language Servers', 'Languages & Frameworks > Lombok', 'Languages & Frameworks > Markdown',
+		'Languages & Frameworks > OpenAPI Specifications', 'Languages & Frameworks > Schemas and DTDs',
+		'Languages & Frameworks > Schemas and DTDs > Default XML Schemas',
+		'Languages & Frameworks > Schemas and DTDs > JSON Schema Mappings',
+		'Languages & Frameworks > Schemas and DTDs > Remote JSON Schemas', 'Languages & Frameworks > Schemas and DTDs > XML Catalog',
+		'Languages & Frameworks > Style Sheets', 'Languages & Frameworks > Style Sheets > Stylelint',
+		'Languages & Frameworks > Template Data Languages', 'Languages & Frameworks > TypeScript',
+		'Languages & Frameworks > TypeScript > TSLint', 'Languages & Frameworks > XSLT File Associations', 'AI > Air > Chat',
+		'AI > Air > Commit Message', 'AI > Skills', 'Tools > Actions on Save', 'Tools > HTTP Client', 'Tools > Qodana',
+		'Tools > Shared Indexes', 'Tools > Startup Tasks', 'Tools > Terminal',
+	]),
+	database: new Set([
+		'Database > Database Explorer', 'Database > SQL Dialects', 'Database > SQL Resolution Scopes',
+		'Appearance & Behavior > System Settings', 'Appearance & Behavior > File Colors', 'Appearance & Behavior > Scopes',
+		'Appearance & Behavior > Required Plugins', 'Appearance & Behavior > Path Variables', 'Editor > General > Auto Import',
+		'Editor > Inspections', 'Editor > File and Code Templates', 'Editor > File Encodings', 'Editor > Inlay Hints',
+		'Editor > Language Injections', 'Editor > Natural Languages > Spelling', 'Editor > Reader Mode', 'Version Control',
+		'Version Control > Changelists', 'Version Control > Commit', 'Version Control > Confirmation',
+		'Version Control > Directory Mappings', 'Version Control > Issue Navigation', 'Version Control > Shelf',
+		'Version Control > Git', 'Languages > Markdown', 'Languages > Schemas and DTDs',
+		'Languages > Schemas and DTDs > Default XML Schemas', 'Languages > Schemas and DTDs > JSON Schema Mappings',
+		'Languages > Schemas and DTDs > Remote JSON Schemas', 'Languages > Schemas and DTDs > XML Catalog',
+		'Languages > XSLT File Associations', 'AI > Air > Chat', 'AI > Air > Commit Message', 'AI > Skills', 'Tools > Build Tools',
+		'Tools > Actions on Save', 'Tools > Coverage', 'Tools > SSH Configurations', 'Tools > Terminal',
+	]),
+};
+const projectMarksUntilOpened: ReadonlySet<string> = new Set([
+	'Editor > General > Auto Import', 'Editor > File and Code Templates', 'Editor > Inlay Hints', 'Languages > Markdown',
+	'Languages & Frameworks > Markdown', 'Tools > Shared Indexes',
+]);
+export const projectMarkTooltip =
+	'Settings marked with this icon are only applied to the current project. Non-marked settings are applied to all projects.';
+
 // The originals describe each group above its links; these are Rocketbrain's own words for the pages it has.
 const groupDescriptions: Record<string, string> = {
 	'Database': 'Set how queries run, how their results are shown, and how table data is edited.',
@@ -48,18 +123,31 @@ const groupDescriptions: Record<string, string> = {
 
 export function createSettingsTree(host: any, ctx: {
 	tree: HTMLElement; items: Map<string, HTMLElement>;
-	selected(): string; select(id: string): void;
+	selected(): string; select(id: string): void; mode(): 'java' | 'database';
 }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const expanded = new Set<string>();
 	let model = buildSettingsTree([]);
 	let filtering = false;
+	// Pages shown since the dialog opened: a few rows lose their project mark then.
+	const opened = new Set<string>();
+	const projectLevel = (node: SettingsTreeNode) => {
+		const path = node.path.join(' > ');
+		return projectMarks[ctx.mode()].has(path) && !(projectMarksUntilOpened.has(path) && opened.has(node.id));
+	};
+	const projectMark = (title: boolean) => {
+		const mark = element('span', 'rb-settings-project-mark codicon codicon-window');
+		if (title) { mark.title = projectMarkTooltip; mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', projectMarkTooltip); }
+		else mark.setAttribute('aria-hidden', 'true');
+		return mark;
+	};
 	const open = (node: SettingsTreeNode) => node.children.length > 0 && (filtering || expanded.has(node.id));
 	const focusSelected = () => { ctx.items.get(ctx.selected())?.focus(); };
 	const choose = (id: string) => { ctx.select(id); focusSelected(); };
 	const render = () => {
 		for (let node = model.byId.get(ctx.selected())?.parent; node; node = node.parent) expanded.add(node.id);
+		opened.add(ctx.selected());
 		ctx.tree.replaceChildren(); ctx.items.clear();
 		const add = (nodes: SettingsTreeNode[]) => {
 			for (const node of nodes) {
@@ -79,6 +167,7 @@ export function createSettingsTree(host: any, ctx: {
 					event?.stopPropagation(); event?.preventDefault(); toggle(node);
 				});
 				row.prepend(twisty);
+				if (projectLevel(node)) row.append(projectMark(false));
 				row.addEventListener('click', () => choose(node.id));
 				ctx.items.set(node.id, row); ctx.tree.append(row);
 				if (unfolded) add(node.children);
@@ -119,6 +208,11 @@ export function createSettingsTree(host: any, ctx: {
 		build(pages: readonly { id: string; path: readonly string[] }[], filter: boolean) { model = buildSettingsTree(pages); filtering = filter; },
 		has: (id: string) => model.byId.has(id),
 		render, focusSelected,
+		// The page title of a row with the project mark shows the mark after it, with the original's tooltip.
+		markHeading(content: HTMLElement) {
+			const node = model.byId.get(ctx.selected()), heading = content.querySelector('.rb-settings-heading');
+			if (node && heading && projectLevel(node)) heading.append(projectMark(true));
+		},
 		// A group row opens a page with the group name, a description and a link to each child; a link selects that row.
 		renderGroupPage(content: HTMLElement, id: string) {
 			const node = model.byId.get(id);

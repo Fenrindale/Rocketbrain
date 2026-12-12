@@ -325,6 +325,9 @@ test('Editor > General > Appearance has the rows of the original page, and Show 
     assert.deepEqual(['Leading', 'Selection', 'Enable HTML/XML tag tree highlighting'].map(label =>
       [control(label).checked, control(label).disabled]), [[true, true], [true, true], [true, true]]);
     assert.deepEqual([control('Levels to highlight').value, control('Opacity').value, control('Opacity').disabled], ['6', '0.1', true]);
+    // The two spinners of the original keep their up and down buttons; the caret blinking period is a plain text field there.
+    assert.deepEqual(['Levels to highlight', 'Opacity', 'Caret blinking period'].map(label => control(label).className),
+      ['rb-settings-input rb-settings-spinner', 'rb-settings-input rb-settings-spinner', 'rb-settings-input'], mode);
     const documentation = rows.find(row => row.children.some(child => child.textContent === 'Render documentation comments'));
     assert.equal(documentation.children.find(child => child.className === 'rb-settings-suffix').textContent, 'Also in Reader mode');
     // The check box and the list share editor.lineNumbers: off without the check box, the listed numbering with it.
