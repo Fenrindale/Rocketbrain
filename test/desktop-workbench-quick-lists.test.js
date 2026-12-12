@@ -47,7 +47,8 @@ test('DataGrip Quick Lists settings create and rearrange actions, apply, cancel,
   assert.equal(writes.length, 0, 'a list without a name is not saved');
   field('Display name').value = 'Database Tasks'; field('Display name').listeners.get('input')();
   field('Description').value = 'Query review'; field('Description').listeners.get('input')();
-  field('Description').listeners.get('change')();
+  assert.equal(listRows()[0].textContent, 'Database Tasks', 'the list row follows the name as it is typed');
+  assert.equal(field('Display name').listeners.has('change'), false, 'leaving the name field does not redraw the page');
   button('Add Actions…').click();
   const chooser = () => workbench.root.querySelector('.rb-settings-backdrop')?.querySelector('.rb-quick-list-action-backdrop');
   assert.equal(chooser()?.children[0].attributes.get('aria-label'), 'Add Actions to Quick List');

@@ -15619,7 +15619,7 @@ class RocketbrainWorkbench {
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' || page.id === 'file-colors' ||
-			page.id === 'menus-toolbars' ||
+			page.id === 'menus-toolbars' || page.id === 'file-scopes' ||
 			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
@@ -16262,36 +16262,50 @@ class RocketbrainWorkbench {
 				}
 				return;
 			}
-			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Local scopes are saved for this project. Pattern supports file:*.sql, file:folder/*, file:folder//*, || and &&! exclusions. Shared scopes and references are not available.';
-			content.append(note);
+			// Scopes as recorded in DataGrip 2026.3 (orig-dg/settings-scopes-0236.png, -add-popup-0236.png,
+			// -add-new-0236.png): Add, Delete, Copy and Save As above the list, an Add Scope popup with Local,
+			// and an Add New Scope dialog whose Name starts as Unnamed.
 			const wrapper = this.element('div', 'rb-file-scopes-settings');
-			const list = this.element('nav', 'rb-scopes-list'); list.setAttribute('aria-label', 'File scopes');
-			const editor = this.element('div', 'rb-scopes-editor'); wrapper.append(list, editor); content.append(wrapper);
+			const side = this.element('div', 'rb-file-scopes-side');
+			const toolbar = this.element('div', 'rb-settings-quick-list-toolbar rb-file-scopes-toolbar');
+			const list = this.element('nav', 'rb-scopes-list rb-file-scopes-list'); list.setAttribute('aria-label', 'File scopes');
+			const editor = this.element('div', 'rb-scopes-editor'); side.append(toolbar, list); wrapper.append(side, editor); content.append(wrapper);
 			const selected = fileScopeDraft.scopes.find(scope => scope.id === fileScopeSelectedId);
+			const tool = (label: string, icon: string, enabled: boolean) => {
+				const button = this.element('button', 'rb-actions-tool rb-actions-tool-icon'); button.type = 'button';
+				button.textContent = label; button.title = label; button.setAttribute('aria-label', label); button.disabled = !enabled;
+				const glyph = this.element('span', `codicon codicon-${icon}`); glyph.setAttribute('aria-hidden', 'true');
+				button.prepend(glyph);
+				return button;
+			};
 			for (const scope of fileScopeDraft.scopes) {
 				const item = this.element('button', 'rb-scopes-list-item' + (scope.id === fileScopeSelectedId ? ' rb-scopes-selected' : ''));
 				item.type = 'button'; item.textContent = scope.name;
 				item.setAttribute('aria-current', String(scope.id === fileScopeSelectedId));
 				item.addEventListener('click', () => { fileScopeSelectedId = scope.id; renderPage(); }); list.append(item);
 			}
-			const add = this.element('button', 'rb-scopes-add'); add.type = 'button'; add.textContent = 'Add Scope';
-			add.disabled = fileScopeDraft.scopes.length >= 32;
-			add.addEventListener('click', () => {
-				if (add.disabled || closeFileScopeChildDialog) return;
+			if (!fileScopeDraft.scopes.length) {
+				const empty = this.element('div', 'rb-settings-quick-list-empty'); empty.textContent = 'No scopes added.';
+				list.append(empty);
+			}
+			const openNameDialog = () => {
+				if (closeFileScopeChildDialog) return;
 				const backdrop = this.element('div', 'rb-clone-backdrop rb-todo-child-backdrop');
-				const child = this.element('div', 'rb-clone-dialog rb-todo-child-dialog');
+				const child = this.element('div', 'rb-clone-dialog rb-todo-child-dialog rb-scopes-name-dialog');
 				child.setAttribute('role', 'dialog'); child.setAttribute('aria-modal', 'true');
-				child.setAttribute('aria-label', 'Add Local Scope');
-				const title = this.element('h3', 'rb-settings-heading'); title.textContent = 'Add Local Scope';
+				child.setAttribute('aria-label', 'Add New Scope');
+				const title = this.element('h3', 'rb-settings-heading'); title.textContent = 'Add New Scope';
+				const body = this.element('div', 'rb-scopes-name-body');
+				const info = this.element('span', 'codicon codicon-info rb-scopes-name-icon'); info.setAttribute('aria-hidden', 'true');
 				const label = this.element('label', 'rb-scopes-field');
 				const caption = this.element('span', 'rb-scopes-caption'); caption.textContent = 'Name';
 				const input = this.element('input', 'rb-scopes-input'); input.setAttribute('aria-label', 'Scope name');
-				label.append(caption, input);
+				input.value = 'Unnamed';
+				label.append(caption, input); body.append(info, label);
 				const statusLine = this.element('div', 'rb-settings-status'); statusLine.setAttribute('role', 'status');
 				const controls = this.element('div', 'rb-clone-actions');
-				const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
 				const confirm = this.element('button', 'rb-clone-button rb-clone-primary'); confirm.type = 'button'; confirm.textContent = 'OK';
+				const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
 				const close = () => { backdrop.remove(); closeFileScopeChildDialog = undefined; };
 				closeFileScopeChildDialog = close;
 				cancelChild.addEventListener('click', close);
@@ -16308,15 +16322,47 @@ class RocketbrainWorkbench {
 					fileScopeDraft!.dirty = true; fileScopeSelectedId = id;
 					close(); message = ''; renderPage(); updateFooter();
 				});
-				controls.append(cancelChild, confirm); child.append(title, label, statusLine, controls); backdrop.append(child); this.root.append(backdrop);
+				controls.append(confirm, cancelChild); child.append(title, body, statusLine, controls); backdrop.append(child); this.root.append(backdrop);
 				backdrop.addEventListener('keydown', event => {
 					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
 					else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); confirm.click(); }
 				});
-				input.focus();
-			}); list.append(add);
+				input.focus(); input.setSelectionRange(0, input.value.length);
+			};
+			const add = tool('Add Scope', 'add', fileScopeDraft.scopes.length < 32);
+			add.addEventListener('click', () => {
+				if (add.disabled || closeFileScopeChildDialog) return;
+				side.querySelector('.rb-file-scopes-add-popup')?.remove();
+				const popup = this.element('div', 'rb-file-scopes-add-popup'); popup.setAttribute('role', 'menu');
+				popup.setAttribute('aria-label', 'Add Scope');
+				const caption = this.element('div', 'rb-file-scopes-add-title'); caption.textContent = 'Add Scope';
+				const local = this.element('button', 'rb-file-scopes-add-item'); local.type = 'button'; local.textContent = 'Local';
+				local.setAttribute('role', 'menuitem');
+				const glyph = this.element('span', 'codicon codicon-add'); glyph.setAttribute('aria-hidden', 'true'); local.prepend(glyph);
+				local.addEventListener('click', () => { popup.remove(); openNameDialog(); });
+				popup.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popup.remove(); add.focus(); }
+				});
+				popup.append(caption, local); side.append(popup); local.focus();
+			});
+			const remove = tool('Delete', 'remove', Boolean(selected));
+			remove.addEventListener('click', () => {
+				if (!selected) return;
+				const index = fileScopeDraft!.scopes.findIndex(scope => scope.id === selected.id);
+				if (index < 0) return;
+				fileScopeDraft!.scopes.splice(index, 1); fileScopeDraft!.dirty = true;
+				fileScopeSelectedId = fileScopeDraft!.scopes[Math.min(index, fileScopeDraft!.scopes.length - 1)]?.id;
+				message = ''; renderPage(); updateFooter();
+			});
+			// Copy Configuration and Save As keep their recorded places; their flows were not recorded yet.
+			toolbar.append(add, remove, tool('Copy Configuration', 'copy', false), tool('Save As', 'save', false));
+			side.addEventListener('keydown', event => {
+				if (!event.altKey) return;
+				if (event.key === 'Insert') { event.preventDefault(); add.click(); }
+				else if (event.key === 'Delete') { event.preventDefault(); remove.click(); }
+			});
 			if (!selected) {
-				const empty = this.element('p', 'rb-scopes-help'); empty.textContent = 'Add a local scope to filter TODO items by file.';
+				const empty = this.element('p', 'rb-file-scopes-placeholder'); empty.textContent = 'Select a scope to view or edit its details here';
 				editor.append(empty); return;
 			}
 			const field = (labelText: string, value: string, save: (value: string) => void, multiline = false) => {
@@ -16330,14 +16376,6 @@ class RocketbrainWorkbench {
 			};
 			editor.append(field('Name', selected.name, value => { selected.name = value; }),
 				field('Pattern', selected.pattern, value => { selected.pattern = value; }, true));
-			const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove Scope';
-			remove.addEventListener('click', () => {
-				const index = fileScopeDraft!.scopes.findIndex(scope => scope.id === selected.id);
-				if (index < 0) return;
-				fileScopeDraft!.scopes.splice(index, 1); fileScopeDraft!.dirty = true;
-				fileScopeSelectedId = fileScopeDraft!.scopes[Math.min(index, fileScopeDraft!.scopes.length - 1)]?.id;
-				message = ''; renderPage(); updateFooter();
-			}); editor.append(remove);
 		};
 		// Quick Lists as recorded in DataGrip 2026.3 (orig-dg/settings-quick-lists-0235.png, -add-0235.png,
 		// -add-actions-0235.png): a list with + and - above it, and for the selected list Display name:, Description:
@@ -16386,11 +16424,13 @@ class RocketbrainWorkbench {
 			listTools.append(addList, removeList);
 			const names = this.element('div', 'rb-settings-quick-list-box');
 			names.setAttribute('role', 'listbox'); names.setAttribute('aria-label', 'Quick Lists');
+			let selectedRow: HTMLElement | undefined;
 			for (const list of state) {
 				const row = this.element('button', 'rb-settings-quick-list-row'); row.type = 'button';
 				row.textContent = list.name; row.setAttribute('role', 'option');
 				if (!list.name) row.setAttribute('aria-label', 'Unnamed Quick List');
 				row.setAttribute('aria-selected', String(list.id === quickListSelectedId));
+				if (list.id === quickListSelectedId) selectedRow = row;
 				row.addEventListener('click', () => { quickListSelectedId = list.id; quickListSelectedItem = -1; renderPage(); });
 				names.append(row);
 			}
@@ -16412,11 +16452,16 @@ class RocketbrainWorkbench {
 					const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
 					input.setAttribute('aria-label', labelText);
 					input.addEventListener('input', () => { save(input.value); message = ''; updateFooter(); });
-					input.addEventListener('change', () => renderPage());
 					label.append(name, input); right.append(label);
 					return input;
 				};
-				const nameInput = field('Display name', selected.name, value => { clone().find(list => list.id === selected.id)!.name = value; });
+				const nameInput = field('Display name', selected.name, value => {
+					clone().find(list => list.id === selected.id)!.name = value;
+					if (selectedRow) {
+						selectedRow.textContent = value;
+						if (value) selectedRow.removeAttribute('aria-label'); else selectedRow.setAttribute('aria-label', 'Unnamed Quick List');
+					}
+				});
 				field('Description', selected.description, value => { clone().find(list => list.id === selected.id)!.description = value; });
 				if (quickListFocusName) { focusTarget = nameInput; quickListFocusName = false; }
 				const actionBox = this.element('div', 'rb-settings-quick-list-actions');

@@ -185,7 +185,7 @@ test('DataGrip Scopes Apply repaints an unchanged tab when its named scope chang
   field('Pattern').value = 'file:*.sql'; field('Pattern').listeners.get('input')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '#2255bb', 'restored scope repaints the unchanged tab');
-  button('Remove Scope').click(); button('Apply').click(); await flush(); await flush();
+  button('Delete').click(); button('Apply').click(); await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '', 'deleted scope clears the active-tab background');
 });
 
@@ -239,7 +239,7 @@ test('DataGrip File Colors falls back to Files when a saved named scope is delet
   button('Apply').click(); await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '#2255bb');
   button('Manage scopes…').click(); await flush(); await flush();
-  button('Remove Scope').click(); button('Apply').click(); await flush(); await flush();
+  button('Delete').click(); button('Apply').click(); await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '#cc5544');
 });
 

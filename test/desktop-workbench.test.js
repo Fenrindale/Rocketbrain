@@ -12056,11 +12056,26 @@ test('DataGrip Scopes Settings stages local names and patterns until Apply', asy
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
   await flush(); await flush();
   assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+  // orig-dg/settings-scopes-0236.png: Add, Delete, Copy Configuration and Save As above an empty list, no note.
+  const toolbar = descendants(dialog()).find(element => element.className.includes('rb-file-scopes-toolbar'));
+  assert.deepEqual(toolbar.children.map(element => [element.textContent, element.disabled]),
+    [['Add Scope', false], ['Delete', true], ['Copy Configuration', true], ['Save As', true]]);
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'No scopes added.'));
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Select a scope to view or edit its details here'));
+  assert.equal(descendants(dialog()).some(element => element.className === 'rb-settings-note'), false);
+  // orig-dg/settings-scopes-add-popup-0236.png and -add-new-0236.png.
   button(dialog(), 'Add Scope').click();
+  const popup = descendants(dialog()).find(element => element.attributes.get('role') === 'menu');
+  assert.equal(popup.attributes.get('aria-label'), 'Add Scope');
+  assert.deepEqual(popup.children.map(element => element.textContent), ['Add Scope', 'Local']);
+  button(dialog(), 'Local').click();
+  assert.equal(child().attributes.get('aria-label'), 'Add New Scope');
+  assert.equal(field(child(), 'Scope name').value, 'Unnamed');
+  assert.deepEqual(descendants(child()).filter(element => element.tag === 'button').map(element => element.textContent), ['OK', 'Cancel']);
   field(child(), 'Scope name').value = 'SQL Review';
   button(child(), 'Cancel').click();
   assert.equal(button(dialog(), 'Apply').disabled, true, 'child Cancel does not edit scopes');
-  button(dialog(), 'Add Scope').click();
+  button(dialog(), 'Add Scope').click(); button(dialog(), 'Local').click();
   field(child(), 'Scope name').value = 'SQL Review';
   button(child(), 'OK').click();
   assert.equal(button(dialog(), 'Apply').disabled, false);
@@ -12078,7 +12093,7 @@ test('DataGrip Scopes Settings stages local names and patterns until Apply', asy
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
   await flush(); await flush();
   assert.equal(field(dialog(), 'Name').value, 'SQL Review');
-  button(dialog(), 'Remove Scope').click();
+  button(dialog(), 'Delete').click();
   assert.equal(scopes.length, 1, 'removal stays staged');
   button(dialog(), 'Apply').click(); await flush(); await flush();
   assert.deepEqual(scopes, []);
@@ -12102,7 +12117,7 @@ test('DataGrip Scopes Settings keeps an unsaved draft when project storage rejec
     element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
   await flush(); await flush();
-  button(dialog(), 'Add Scope').click();
+  button(dialog(), 'Add Scope').click(); button(dialog(), 'Local').click();
   descendants(child()).find(element => element.attributes.get('aria-label') === 'Scope name').value = 'Review';
   button(child(), 'OK').click();
   button(dialog(), 'Apply').click(); await flush(); await flush();
