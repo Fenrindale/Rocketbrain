@@ -43,3 +43,16 @@
 - DataGrip Sticky Lines의 세 번째 열(YAML)은 원본보다 16px 오른쪽이다. 원본은 이 열만 앞 열과 39px 떨어져 있다.
 - DataGrip Code Completion SQL 묶음의 라디오 단추는 이름과 23.6px 떨어져 있다. 원본 화면에서는 약 23.5px이고 Editor › Code Editing 원본에서는 25px이다.
 - Sticky Lines 언어 목록에서 Rocketbrain에 없는 언어(XHTML)는 동작하지 않는다.
+
+## 설치본 결과
+
+CI 실행 49031302160(커밋 a8367bb4)의 설치 파일(SHA-256 20f3a9ad…74db)을 격리 폴더에 설치하고, 폴더를 연 창에서 두 모드를 확인했다.
+
+- 트리에서 Sticky Lines가 Smart Keys 다음에 있다.
+- Sticky Lines 줄 가운데는 Java 모드에서 첫 상자 53.5, 값 칸 87.5, Languages: 121.7, 언어 줄 150.8부터 29px마다, Manage colors 274.8이다. Database 모드는 Manage colors가 245.8이다. 원본과 1px 안이다. 열은 Java 모드에서 첫 열 뒤 121px, 142px, Database 모드에서 141px, 263px 떨어져 있다.
+- Java 상자를 끄고 Apply를 누르면 사용자 설정에 `"[java]": { "editor.stickyScroll.enabled": false }`가 쓰이고, 다시 켜고 Apply를 누르면 그 값이 지워진다. Maximum number of lines:에 7을 넣고 Apply를 누르면 `editor.stickyScroll.maxLineCount`가 7이 된다. 첫 상자를 끄면 값 칸, Languages:, 언어 상자가 비활성이 되고 흐려지며, 다시 켜면 돌아온다. XHTML 상자는 비활성이다.
+- Code Completion Popup과 Inline은 두 모드 모두 원본 줄 가운데와 1.5px 안이다. Java Popup의 Only type-based completion 설명이 두 줄이고 그 아래 줄이 원본 자리에 있다. Database Popup의 구분선은 1208.4, 별칭 표는 1415.6–1565.6이다.
+- Insert selected suggestion by pressing space, dot, or other context-dependent keys는 기본으로 꺼져 있다.
+- Editor Tabs의 Enable preview tab 설명이 두 줄이고 Closing Policy가 87px 아래에 있다.
+- 결함: 체크 상자를 눌렀다가 다시 눌러 처음 값으로 돌려도 Revert changes와 Apply가 켜진 채 남고, Apply를 누르면 처음 값을 설정에 그대로 쓴다. 원본은 처음 값으로 돌아오면 Apply가 꺼진다. 0.253.0에서 고친다.
+- Revert changes가 나타나면 제목 줄이 1px 늘어나 페이지가 1px 내려간다(0.250.0부터 있는 차이).
