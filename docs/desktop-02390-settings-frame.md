@@ -37,3 +37,15 @@ DataGrip 2026.3과 IntelliJ IDEA 2026.3 설정 창(900×700)을 숨은 데스크
 
 - 원본 Back, Forward 단추의 풍선 도움말은 숨은 데스크톱에서 보이지 않아 기록하지 못했다. Rocketbrain은 단추 이름을 보인다.
 - 원본은 설정 창 제목에 프로젝트 이름이 붙는다(Settings – grid-observe).
+
+## 설치본 결과
+
+GitHub Actions 빌드 48973074783(커밋 28ec6ba2)의 설치본 0.239.0(확장 0.305.98)을 새 프로필로 열어 Database 모드에서 확인했다. 설치 파일 SHA-256은 9972e2b44cb89ffa3166fa3058ebfdefaab887926addad0db6726b2275098f23이다.
+
+- Ctrl+Alt+S로 설정을 열자 페이지 오른쪽 위에 Back, Forward, Pin Window가 있고 셋 다 비활성이었다(Pin Window는 눌린 모양). 아래 왼쪽에 둥근 Help 단추(비활성), 오른쪽에 OK, Cancel, Apply 순서로 있었다.
+- Keymap, Scopes를 차례로 누른 뒤 Back을 누르자 Keymap으로 갔다. Ctrl+Alt+Left를 누르자 처음 페이지(Query Execution)로 갔고 Back이 비활성이 됐다. Ctrl+Alt+Right는 아무것도 바꾸지 않았다.
+- Cancel로 닫았다.
+
+설치본에서 찾은 문제(다음 판에서 고침):
+
+- 페이지 제목 줄이 스크롤하지 않았는데도 18px 아래로 밀려 페이지 첫 부분(Query Execution의 Execute 목록 위쪽)을 가렸다. 스크롤 영역의 안쪽 여백만큼 붙는 위치가 내려간다.
