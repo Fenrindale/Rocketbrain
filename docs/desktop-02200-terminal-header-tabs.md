@@ -46,3 +46,22 @@ Code OSS 터미널 묶음 하나를 세션 하나로 본다. Split Right로 나�
 
 - Settings는 Settings 창을 연다. 원본은 Tools > Terminal 쪽을 연다.
 - 탭 끌어 옮기기, 두 번 눌러 이름 바꾸기, 가운데 단추로 닫기는 원본에서 확인하지 않았고 만들지 않았다.
+
+## 설치본 결과
+
+빌드 48915966917(커밋 46fa98f4)의 설치본을 1400×850 새 상태로 띄워 `menu-observe-db-import`를 열었다. setup SHA-256은 `6527cf10d89c6b1e4ac7fef1b71c92dcf0c768e72caf7149d6c0ffa52e393982`이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| Alt+F12로 연 Terminal 머리글 | Terminal(63,527), 고른 탭 Local(115,530 62×26, ×가 보인다), New Tab(179,531), New Predefined Session(207,531), Options(235,530), Hide(265,530). Code OSS 단추는 없다 |
+| New Tab | Local (2) 탭이 생기고 골라진다 |
+| New Predefined Session | 단추 아래(289,557 180×181) 목록. PowerShell, Windows PowerShell, Git Bash, Command Prompt, Ubuntu-24.04 (WSL), 구분선, Settings |
+| 목록의 Command Prompt | Command Prompt 탭이 생기고 골라진다. 터미널에 `Microsoft Windows [Version 10.0.26100.9711]`이 나온다 |
+| Local 탭 누르기 | Local이 골라지고 터미널 입력란에 초점이 간다 |
+| Local (2) 탭 오른쪽 클릭 | Local (2)가 골라지고 목록(205,543 261×280)이 뜬다. Rename Session, Open as Editor Tab, Close Tab, Close All Tabs, Close Other Tabs(비활성), Split Right, Split Down(비활성), Select Next Tab, Select Previous Tab |
+| Local (2)의 ×(248,543) | Local (2)가 닫히고 Local, Command Prompt가 남는다 |
+| Database 모드, 아무 도구 창도 활성이 아닐 때 Files 머리글 | 보이는 단추가 없다. Hide Files도 숨는다 |
+
+찾은 문제: Options와 Hide가 머리글 오른쪽 끝이 아니라 탭 바로 뒤에 붙는다(`s64/shots/three-tabs-0220.png`). 원본은 1291, 1317에 있다. Code OSS 단추를 숨기면서 Options를 오른쪽으로 밀던 자리가 사라졌다. 0.221.0에서 고친다.
+
+확인하지 못한 것: Database 모드에서 편집기 빈 곳을 누른다는 것이 시작 화면의 New Data Source 단추(760,300)를 눌러 Data Sources 창이 열렸다. 그래서 Files가 활성일 때 Hide Files가 보이는지는 설치본에서 보지 못했다. 브라우저 시험으로만 확인했다.
