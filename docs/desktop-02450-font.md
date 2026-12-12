@@ -46,3 +46,15 @@ Editor › Font 페이지가 없었다. Rocketbrain이 만든 Editor › General
 - Reader mode 링크는 Rocketbrain에 Reader Mode 페이지가 없어 꺼져 있다.
 - 미리보기는 처음 글의 빈칸만 점으로 보이고, 새로 넣은 글의 빈칸은 점 없이 보인다.
 - 물음표 도움말 글은 Rocketbrain의 문장이다.
+
+## 설치본 결과
+
+CI 실행 48998032525의 산출물(SHA-256 5560b990…e396)을 받아 격리 폴더에 설치했다. 설치 파일 SHA-256은 2a12c137ad7d0442215d7d390042bd1042c060a700f440336b8197b1abf2b4ec이다. 설치본을 숨은 데스크톱에서 CDP로 조작했다.
+
+- Database 모드 설정 창 트리에서 Editor 아래 General 다음에 Font가 있고, 누르면 페이지가 열렸다. Font 라벨 기준 목록 33px, Line height 라벨 93px, 그 칸 162px, 행 가운데 40, 83, 119, 195px로 브라우저 시험과 같았다.
+- Font 목록은 설치된 글꼴을 Monospaced 21개, Proportional 192개로 나눠 보였고 각 이름이 그 글꼴로 지정됐다. 목록을 열고 Cascadia Mono를 고르자 미리보기 글꼴이 바뀌고 트리에 변경 표시가 나왔다.
+- Size 13, Line height 1.2, Enable ligatures를 고치자 미리보기가 13px, 줄 높이 16px, 합자 켜짐으로 바뀌었다. Apply로 `editor.fontSize: 13`, `editor.lineHeight: 1.2`, `editor.fontLigatures: true`가 저장됐고 SQL·JSON 편집기와 Java 편집기 모두 13px, 줄 높이 16px로 그려졌다. 0.244.0까지 Java 편집기는 22px였다.
+- Typography Settings를 펴자 Cascadia Mono의 굵기 ExtraLight, Light, Regular, SemiBold, Bold와 Stylistic Set 2, 19, 20, Slashed Zero, Case Sensitive Forms가 보였다. SemiBold와 Slashed Zero를 고르고 Apply하자 `editor.fontWeight: "600"`과 `editor.fontLigatures: "'calt', 'liga', 'zero'"`가 저장됐고 편집기가 굵기 600과 그 글꼴 기능으로 그려졌다.
+- 찾은 차이:
+  - 목록을 키보드로 훑으며 고를 때 중간에 Courier New를 지나면, 마지막 글꼴을 고른 뒤 `editor.fontFamily`에서 Courier New가 빠졌다(`'Cascadia Mono', monospace`). 다음 버전에서 첫 글꼴만 바꾸도록 고친다.
+  - Typography Settings를 펴면 왼쪽 양식이 스크롤되는데 스크롤 막대가 두껍고 밝다. 원본은 얇고 흐리다. 미리보기 가로 스크롤 막대 양 끝에 원본에 없는 화살표가 있다. 다음 버전에서 고친다.
