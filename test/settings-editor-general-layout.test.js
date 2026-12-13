@@ -71,7 +71,10 @@ const render = async (mode, page, prepare) => {
   // Appearance & Behavior > Trusted Locations lists the folders workspace trust trusts; two, as the recordings have two.
   const trustService = { getTrustedUris: () => ['D:\\Projects\\shop', 'D:\\Projects\\billing'].map(fsPath => ({ scheme: 'file', fsPath })),
     async setTrustedUris() {}, async setUrisTrust() {}, async getUriTrustInfo(uri) { return { uri, trusted: false }; } };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands, trustService });
+  // Editor > TextMate Bundles lists the built-in extensions that bring grammars; a few, enough to fill the first rows.
+  const extensions = ['bat', 'cpp', 'css', 'go', 'java', 'python', 'sql', 'yaml'].map(folder => ({ identifier: { value: `vscode.${folder}` }, isBuiltin: true,
+    extensionLocation: { path: `/app/extensions/${folder}` }, contributes: { grammars: [{}] } }));
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands, trustService, extensions });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
   for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
   await prepare?.(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
@@ -246,6 +249,7 @@ const measure = page => page.evaluate(() => {
   if (misc) {
     const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
     const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    let frames = 0;
     for (const element of misc.children) {
       const name = element.textContent;
       if (element.classList.contains('rb-dbmisc-heading')) { const label = element.firstElementChild; rows[`## ${label.textContent}`] = text(label); rows[`x ## ${label.textContent}`] = left(element); }
@@ -269,8 +273,11 @@ const measure = page => page.evaluate(() => {
           'first grid row': middle(element.querySelector('.rb-dbmisc-grid-row')), 'x first column': left(element.querySelector('.rb-dbmisc-grid-column')),
           'grid row height': element.querySelector('.rb-dbmisc-grid-row').getBoundingClientRect().height });
       } else if (element.classList.contains('rb-dbmisc-frame')) {
-        Object.assign(rows, { 'frame top': edge(element, 'top'), 'frame bottom': edge(element, 'bottom'), 'x frame': left(element),
-          'width frame': element.getBoundingClientRect().width });
+        // A second list on the page (Spelling) gets its own names: frame top 2 and so on.
+        const n = frames++ ? ` ${frames}` : '';
+        Object.assign(rows, { [`frame top${n}`]: edge(element, 'top'), [`frame bottom${n}`]: edge(element, 'bottom'), [`x frame${n}`]: left(element),
+          [`width frame${n}`]: element.getBoundingClientRect().width, [`tools${n}`]: middle(element.querySelector('.rb-dbmisc-tools')) });
+        if (element.querySelector('.rb-dbmisc-row .rb-dbmisc-check')) rows['x first check'] = left(element.querySelector('.rb-dbmisc-row .rb-dbmisc-check'));
         if (element.querySelector('.rb-dbmisc-header')) rows.header = middle(element.querySelector('.rb-dbmisc-header'));
         if (element.querySelector('.rb-dbmisc-row')) rows['first row'] = middle(element.querySelector('.rb-dbmisc-row'));
         for (const tool of element.querySelectorAll('.rb-dbmisc-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
@@ -960,6 +967,46 @@ test('Appearance & Behavior > System Settings pages place their rows where the o
     'Keep UAC authorization for': 207.5, 'x Keep UAC authorization for': 18, 'combo UAC authorization time': 207, 'x combo UAC authorization time': 197,
     'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
     'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
+});
+
+test('Editor > Reader Mode, TextMate Bundles, Natural Languages and Spelling place their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-*-0278.json (page at 265, 611 wide) and orig-dg/settings-*-0278.json (page at 259, 617 wide).
+  for (const mode of ['intellij', 'datagrip']) {
+    const java = mode === 'intellij', shift = java ? 0 : -29, width = java ? 611 : 617;
+    await check(t, mode, 'reader-mode', {
+      'Enable Reader mode': 55.5, 'x Enable Reader mode': 18,
+      'For library code and files you cannot edit: shows the code in an easier-to-read form, as the options below set it.': 85,
+      'x For library code and files you cannot edit: shows the code in an easier-to-read form, as the options below set it.': 46,
+      'Show in Reader mode:': 122.5, 'x Show in Reader mode:': 46, 'Rendered documentation comments': 147.5, 'x Rendered documentation comments': 66,
+      'Error and warning highlighting, inspection widget': 176.5, 'Font ligatures': 205.5, 'Increased line height': 234.5, 'x Increased line height': 66,
+      'Increased by 1.2': 235.5, 'x Increased by 1.2': 217,
+      ...(java ? { 'Code vision hints for usages, inheritors, and related problems': 263.5 } : {}),
+      'Format code according to preferred style': 292.5 + shift, 'x Format code according to preferred style': 42,
+      'Use active scheme: Default': 321.5 + shift, 'x Use active scheme: Default': 66, 'Choose scheme:': 356.5 + shift, 'x Choose scheme:': 66,
+      'combo Choose scheme:': 356 + shift, 'x combo Choose scheme:': 185, 'width combo Choose scheme:': 132 });
+    await check(t, mode, 'textmate-bundles', {
+      'Add TextMate bundles here for languages that Rocketbrain has no built-in support for.': 53.5,
+      'x Add TextMate bundles here for languages that Rocketbrain has no built-in support for.': 22,
+      'frame top': 74, 'frame bottom': 585, 'x frame': 22, 'width frame': width, tools: 86.5, 'x Add': 23, 'x Remove': 49,
+      'first row': 118, 'x first check': 28 });
+    await check(t, mode, 'natural-languages', {
+      'Languages:': 53.5, 'x Languages:': 22, 'frame top': 68, 'frame bottom': 218, 'x frame': 22, 'width frame': 350, tools: 205,
+      'x Add': 23, 'x Remove': 49, 'first row': 87,
+      "Configure 'Proofreading' inspections…": 238.5, "x Configure 'Proofreading' inspections…": 22,
+      'Download language updates automatically': 300.5, 'x Download language updates automatically': 42,
+      'Automatically fix simple issues as you type (e.g., convert hyphens to dashes)': 329.5, 'Use Oxford Spelling for British English': 358.5,
+      'Enable AI agent specification analysis': 400.5, 'x Enable AI agent specification analysis': 42,
+      'Looks for conflicting, unclear or missing points in a specification. Each check may use AI credits.': 430,
+      'x Looks for conflicting, unclear or missing points in a specification. Each check may use AI credits.': 70 });
+    await check(t, mode, 'spelling', {
+      'Use single dictionary for saving words:': 61.5, 'x Use single dictionary for saving words:': 18,
+      'combo Dictionary for saving words': 61, 'x combo Dictionary for saving words': 256, 'width combo Dictionary for saving words': 137,
+      'Custom dictionaries (plain text word lists, hunspell):': 95.5, 'x Custom dictionaries (plain text word lists, hunspell):': 22,
+      'frame top': 110, 'frame bottom': 221, 'x frame': 22, 'width frame': width, tools: 122.5,
+      'x Add Custom Dictionaries': 23, 'x Remove custom dictionaries': 49, 'x Edit Custom Dictionary': 75,
+      'Accepted words:': 241.5, 'x Accepted words:': 22, 'frame top 2': 256, 'frame bottom 2': 495, 'width frame 2': width, 'tools 2': 268.5,
+      "Configure 'Spelling' inspection…": 515.5, "x Configure 'Spelling' inspection…": 22 });
+  }
 });
 
 test('Appearance & Behavior > Data Editor and Viewer places its rows and preview grid where the originals do', { skip: runtime.skip }, async t => {

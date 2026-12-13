@@ -37,7 +37,8 @@ import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
-import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
+import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
+	readerModeRows, spellingRows, textMateRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
@@ -16172,7 +16173,13 @@ class RocketbrainWorkbench {
 		const savedValue = (key: string): unknown => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; };
 		const systemPage = (title: string, className: string, rows: Parameters<typeof createDatabaseMiscPage>[1]['rows'], height: number) =>
 			createDatabaseMiscPage(this, { content, title: `Appearance & Behavior › System Settings › ${title}`, rows, className, height, value: stagedValue, stage: stageValue });
+		const editorPage = (title: string, className: string, rows: Parameters<typeof createDatabaseMiscPage>[1]['rows'], height: number) =>
+			createDatabaseMiscPage(this, { content, title: `Editor › ${title}`, rows, className, height, value: stagedValue, stage: stageValue });
 		const systemPages: Record<string, ReturnType<typeof createDatabaseMiscPage>> = {
+			'reader-mode': editorPage('Reader Mode', 'rb-dbmisc-reader-mode', () => readerModeRows(this.currentMode() === 'java'), 420),
+			'textmate-bundles': editorPage('TextMate Bundles', 'rb-dbmisc-textmate', () => textMateRows(grammarBundles(this.extensions.extensions ?? []), systemWidth), 545),
+			'natural-languages': editorPage('Natural Languages', 'rb-dbmisc-natural-languages', () => naturalLanguageRows(systemWidth), 410),
+			'spelling': editorPage('Natural Languages › Spelling', 'rb-dbmisc-spelling', () => spellingRows(systemWidth), 485),
 			'data-sharing': systemPage('Data Sharing', 'rb-dbmisc-data-sharing', () => dataSharingRows(systemWidth), 360),
 			'date-formats': systemPage('Date Formats', 'rb-dbmisc-date-formats', () => dateFormatRows(dateFormatSample()), 180),
 			'language-region': systemPage('Language and Region', 'rb-dbmisc-language-region', languageRegionRows, 130),

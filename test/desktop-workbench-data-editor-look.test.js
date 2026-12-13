@@ -50,9 +50,9 @@ test('the sample rows are Rocketbrain\'s own, five columns in the original width
   assert.equal(rows.editorFontName(undefined), 'Consolas');
   assert.deepEqual(rows.fontChoices('Consolas', family => ['Courier New', 'Consolas', 'Fira Code'].includes(family)), ['Consolas', 'Courier New', 'Fira Code']);
   const look = values => rows.dataEditorLook(name => values[name] ?? defaults[name]);
-  assert.deepEqual(look({}), { family: undefined, size: undefined, lineHeight: undefined, alternate: false, checkboxes: false });
+  assert.deepEqual(look({}), { family: '"Consolas", monospace', size: undefined, lineHeight: undefined, alternate: false, checkboxes: false });
   assert.deepEqual(look({ [key('customFont')]: true, [key('fontFamily')]: 'Fira "Code"', [key('fontSize')]: 15, [key('lineHeight')]: 1.5 }),
-    { family: '"Fira Code", var(--vscode-editor-font-family, monospace)', size: 15, lineHeight: 1.5, alternate: false, checkboxes: false });
+    { family: '"Fira Code", "Consolas", monospace', size: 15, lineHeight: 1.5, alternate: false, checkboxes: false });
   assert.equal(look({ [key('customFont')]: true, [key('fontSize')]: 'big' }).size, undefined, 'a size Apply would refuse is not previewed');
 });
 

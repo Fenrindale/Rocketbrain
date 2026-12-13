@@ -103,5 +103,15 @@ test('the result grid takes the Data Editor and Viewer font, shaded rows and boo
     assert.deepEqual(after.boxes, [['true', '1'], ['false', '0'], ['true', '1'], ['false', '0']]);
     const shade = await page.evaluate(() => getComputedStyle(document.querySelector('#grid tbody tr.result-row-alternate > td')).backgroundImage);
     assert.match(shade, /linear-gradient/);
+
+    // A console query has no table columns, only the MySQL field metadata: TINYINT(1) arrives as type 1 with length 1 (installed 0.277.0
+    // showed 1 and 0 here). A comparison such as id > 2 arrives as type 8 and stays a number.
+    const query = host.begin('SELECT id, active, id > 2 AS later FROM look_table', 'DB', { readOnly: true });
+    host.finish(query, { columns: ['id', 'active', 'later'], rows: [[1, 1, 0], [2, 0, 0], [3, 1, 1]], rowCount: 3,
+      fields: [{ name: 'id', type: 3, length: 11 }, { name: 'active', type: 1, length: 1 }, { name: 'later', type: 8, length: 1 }] });
+    await posted;
+    await page.getByRole('tab', { name: `Result ${query}`, exact: true }).click();
+    const queried = await look();
+    assert.deepEqual(queried.boxes, [['true', '1'], ['false', '0'], ['true', '1']]);
     assert.deepEqual(errors, []);
   });

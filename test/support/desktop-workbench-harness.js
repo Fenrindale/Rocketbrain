@@ -819,7 +819,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         return id ? { id } : null;
       },
     },
-    { async whenInstalledExtensionsRegistered() {}, async activateByEvent(event) { events.push(['activate', event]); } },
+    { extensions: settings.extensions ?? [], async whenInstalledExtensionsRegistered() {}, async activateByEvent(event) { events.push(['activate', event]); } },
     settings.notificationService ?? { error: settings.onNotificationError ?? assert.fail,
       info: message => events.push(['info', message]), warn: message => events.push(['warn', message]) },
     quickInput,

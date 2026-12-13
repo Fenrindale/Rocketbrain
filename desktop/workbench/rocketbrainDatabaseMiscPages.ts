@@ -28,7 +28,10 @@ export type MiscRow =
 	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
 	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
 	| { kind: 'table'; top: number; columns: string[]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
-		height?: number; split?: number; empty?: string; emptyTop?: number };
+		height?: number; split?: number; empty?: string; emptyTop?: number;
+		// A box before each row (TextMate Bundles), the second cell at the right end, the tool row under the list (Languages),
+		// a row height other than 24 px and a list that scrolls.
+		checks?: boolean[]; trailing?: boolean; toolsBelow?: boolean; rowHeight?: number; scroll?: boolean };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
 // originals place each control's box.
@@ -321,9 +324,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			} else {
 				const frame = place(element('div', 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
 				if (row.height) frame.style.height = `${row.height}px`;
-				const columns = row.split ? `${row.split}px 1fr` : '';
-				const tools = element('div', 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
-				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit' };
+				const columns = row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : '';
+				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
+				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
+					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit' };
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
@@ -332,13 +336,21 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A list without column names (Accepted certificates) has no header row.
 				const header = element('div', 'rb-dbmisc-header');
 				header.append(...row.columns.map(name => text('rb-dbmisc-column', name))); header.style.gridTemplateColumns = columns;
-				const table = element('div', 'rb-dbmisc-table'); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
-				for (const cells of row.rows) {
+				// A plain list starts a little below its edge, as the originals draw theirs: 5 px for TextMate bundles, 7 for Languages.
+				const table = element('div', ['rb-dbmisc-table', row.scroll ? 'rb-dbmisc-scroll' : '', row.checks || row.toolsBelow ? 'rb-dbmisc-inset' : ''].filter(Boolean).join(' ')); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
+				for (const [index, cells] of row.rows.entries()) {
 					const line = element('div', 'rb-dbmisc-row'); line.setAttribute('role', 'row'); line.style.gridTemplateColumns = columns;
-					line.append(...cells.map(cell => text('rb-dbmisc-cell', cell)));
+					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
+					const check = row.checks?.[index];
+					let first: HTMLElement = text('rb-dbmisc-cell', cells[0]);
+					if (check !== undefined) {
+						const box = element('input', 'rb-dbmisc-check'); box.type = 'checkbox'; box.checked = check; box.disabled = true; box.setAttribute('aria-label', cells[0]);
+						first = element('span', 'rb-dbmisc-cell'); first.append(box, text('rb-dbmisc-cell-name', cells[0]));
+					}
+					line.append(first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line);
 				}
-				frame.append(...(row.columns.length ? [tools, header, table] : [tools, table]));
+				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : [tools, table]));
 				root.append(frame);
 				// DataGrip's line for an empty table, centered across the frame; inert, as the tool buttons are.
 				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));

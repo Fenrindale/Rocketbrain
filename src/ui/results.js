@@ -3171,9 +3171,11 @@
   const booleanColumnType = /^(?:bool|boolean|bit(?:\(1\))?|tinyint\(1\))$/i;
   function presentBoolean(cell, record, index, value) {
     if (dataEditorPreferences.booleanDisplay !== 'checkboxes') return;
-    const type = String(record.result.edit?.columns[index]?.type || '');
+    // A query result knows its columns only by the MySQL protocol: TINYINT(1) and BIT(1) come as type 1 or 16 with length 1.
+    const type = String(record.result.edit?.columns[index]?.type || ''), field = record.result.fields?.[index];
+    const typed = booleanColumnType.test(type) || Boolean(field && field.length === 1 && (field.type === 1 || field.type === 16));
     const checked = typeof value === 'boolean' ? value
-      : booleanColumnType.test(type) && [0, 1, '0', '1'].includes(value) ? Number(value) === 1 : undefined;
+      : typed && [0, 1, '0', '1'].includes(value) ? Number(value) === 1 : undefined;
     if (checked === undefined) return;
     const words = document.createElement('span'), box = document.createElement('span');
     words.className = 'result-boolean-text'; words.textContent = cell.textContent;

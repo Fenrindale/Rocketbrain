@@ -1272,6 +1272,30 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'accessibility.signals.lineHasBreakpoint', label: 'Breakpoint on current line', kind: 'checkbox', description: '' },
 		{ key: 'accessibility.signals.lineHasFoldedArea', label: 'Folded code on current line', kind: 'checkbox', description: '' },
 	] },
+	// Editor pages drawn by rocketbrainSystemSettingsPages.ts; their rows keep the originals' first values except the TextMate list.
+	{ id: 'reader-mode', path: ['Editor', 'Reader Mode'], fields: [
+		{ key: 'fixed:readerMode.enabled', label: "Enable Reader mode", kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:readerMode.docs', label: "Rendered documentation comments", kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:readerMode.highlighting', label: "Error and warning highlighting, inspection widget", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:readerMode.ligatures', label: "Font ligatures", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:readerMode.lineHeight', label: "Increased line height", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:readerMode.format', label: "Format code according to preferred style", kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'textmate-bundles', path: ['Editor', 'TextMate Bundles'], fields: [
+		{ key: 'fixed:textmate.bundles', label: 'TextMate bundles', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'natural-languages', path: ['Editor', 'Natural Languages'], fields: [
+		{ key: 'fixed:naturalLanguages.languages', label: 'Languages:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:naturalLanguages.download', label: "Download language updates automatically", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:naturalLanguages.autofix', label: "Automatically fix simple issues as you type", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:naturalLanguages.oxford', label: "Use Oxford Spelling for British English", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:naturalLanguages.specification', label: "Enable AI agent specification analysis", kind: 'checkbox', fixed: false, description: '' },
+	] },
+	{ id: 'spelling', path: ['Editor', 'Natural Languages', 'Spelling'], fields: [
+		{ key: 'fixed:spelling.singleDictionary', label: "Use single dictionary for saving words:", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:spelling.dictionaries', label: 'Custom dictionaries (plain text word lists, hunspell):', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:spelling.accepted', label: 'Accepted words:', kind: 'caption', fixed: true, description: '' },
+	] },
 	// Data Editor and Viewer under Appearance & Behavior draws its own rows and preview (rocketbrainSystemSettingsPages.ts).
 	{ id: 'data-editor-appearance', path: ['Appearance & Behavior', 'Data Editor and Viewer'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.customFont', label: 'Use custom font:', kind: 'checkbox', description: '' },

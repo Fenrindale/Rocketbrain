@@ -165,11 +165,13 @@ const decimalText = (fallback: number) => (value: unknown) => {
 };
 // A number goes to Apply as a number; anything else as typed, so Apply names the field and its range.
 const numberOrText = (text: string) => { const number = Number(text); return text.trim() && Number.isFinite(number) ? number : text; };
-export const dataEditorLook = (value: (key: string) => unknown): MiscGridLook => {
+// The Settings dialog has no editor font variable, so the preview names the editor font itself.
+export const dataEditorLook = (value: (key: string) => unknown, editorFont = 'Consolas'): MiscGridLook => {
 	const custom = value(dataEditorKey('customFont')) === true, family = value(dataEditorKey('fontFamily'));
 	const size = Number(value(dataEditorKey('fontSize'))), line = Number(value(dataEditorKey('lineHeight')));
+	const editor = `"${editorFont.replace(/["\\;]/g, '')}", monospace`;
 	return {
-		family: custom && typeof family === 'string' && family.trim() ? `"${family.trim().replace(/["\\;]/g, '')}", var(--vscode-editor-font-family, monospace)` : undefined,
+		family: custom && typeof family === 'string' && family.trim() ? `"${family.trim().replace(/["\\;]/g, '')}", ${editor}` : editor,
 		size: custom && size >= 6 && size <= 72 ? size : undefined, lineHeight: custom && line >= 0.6 && line <= 3 ? line : undefined,
 		alternate: value(dataEditorKey('alternateRowColors')) === true, checkboxes: value(dataEditorKey('booleanDisplay')) === 'checkboxes',
 	};
@@ -189,7 +191,74 @@ export function dataEditorAppearanceRows(width: number, fonts: string[], editorF
 		{ kind: 'combo', text: 'Show boolean values as:', top: 104, value: 'Text', at: 135, width: 116, nameLeft: 0,
 			setting: { key: dataEditorKey('booleanDisplay'), choices: ['Text', 'Checkboxes'], read: value => value === 'checkboxes' ? 'Checkboxes' : 'Text',
 				write: choice => choice === 'Checkboxes' ? 'checkboxes' : 'text' } },
-		{ kind: 'grid', top: 168, left: 1, width: width - 1, height: 391, columns: dataEditorSampleColumns, rows: dataEditorSampleRows, look: dataEditorLook },
+		{ kind: 'grid', top: 168, left: 1, width: width - 1, height: 391, columns: dataEditorSampleColumns, rows: dataEditorSampleRows,
+			look: value => dataEditorLook(value, editorFont) },
+	];
+}
+
+// Editor pages recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-*-0278.png and .json with the page at 265, orig-dg the
+// same with the page at 259; *-combos-0278.json for the choices). Rocketbrain has none of these features except the TextMate grammars, so
+// the rows keep the originals' first values and are disabled; the TextMate list shows the grammar bundles Rocketbrain really has.
+export function readerModeRows(java: boolean): MiscRow[] {
+	// IntelliJ IDEA has one more box (Code vision hints), so DataGrip's rows under it sit 29 px higher.
+	const shift = java ? 0 : -29;
+	return [
+		{ kind: 'box', text: 'Enable Reader mode', top: -2, left: -4, checked: true },
+		{ kind: 'comment', text: 'For library code and files you cannot edit: shows the code in an easier-to-read form, as the options below set it.',
+			top: 25, left: 24, width: 420, lines: 2 },
+		{ kind: 'text', text: 'Show in Reader mode:', top: 69, left: 24 },
+		{ kind: 'box', text: 'Rendered documentation comments', top: 90, left: 44, checked: true },
+		{ kind: 'box', text: 'Error and warning highlighting, inspection widget', top: 119, left: 44, checked: false },
+		{ kind: 'box', text: 'Font ligatures', top: 148, left: 44, checked: false },
+		{ kind: 'box', text: 'Increased line height', top: 177, left: 44, checked: false },
+		{ kind: 'comment', text: 'Increased by 1.2', top: 183, left: 195 },
+		...(java ? [{ kind: 'box', text: 'Code vision hints for usages, inheritors, and related problems', top: 206, left: 44, checked: false } as MiscRow] : []),
+		{ kind: 'box', text: 'Format code according to preferred style', top: 235 + shift, left: 20, checked: true },
+		{ kind: 'radio', text: 'Use active scheme: Default', top: 264 + shift, left: 44, checked: true },
+		{ kind: 'radio', text: 'Choose scheme:', top: 299 + shift, left: 44, checked: false },
+		{ kind: 'combo', text: 'Choose scheme:', top: 294 + shift, value: 'Default', at: 163, width: 132, bare: true, aria: 'Choose scheme:' },
+	];
+}
+// The bundles are the built-in extensions that bring TextMate grammars, by folder name as the original names its bundles; checked when the
+// extension is running. Adding, removing and turning bundles off are not there yet, so the list is read-only.
+export type GrammarBundle = { name: string; running: boolean };
+export const grammarBundles = (extensions: readonly { isBuiltin?: boolean; identifier: { value: string }; extensionLocation: { path: string };
+	contributes?: { grammars?: unknown[] } }[]) => extensions
+	.filter(extension => extension.isBuiltin && extension.contributes?.grammars?.length && !/^rocketbrain-local\./i.test(extension.identifier.value))
+	.map(extension => ({ name: extension.extensionLocation.path.replace(/\/+$/, '').split('/').pop() ?? extension.identifier.value, running: true }))
+	.sort((a, b) => a.name.localeCompare(b.name));
+export function textMateRows(bundles: GrammarBundle[], width: number): MiscRow[] {
+	return [
+		{ kind: 'text', text: 'Add TextMate bundles here for languages that Rocketbrain has no built-in support for.', top: 0, left: 0 },
+		{ kind: 'table', top: 29, left: 0, width, height: 511, columns: [], tools: ['Add', 'Remove'], rows: bundles.map(bundle => [bundle.name, 'Built-in']),
+			checks: bundles.map(bundle => bundle.running), trailing: true, rowHeight: 26, scroll: true },
+	];
+}
+export function naturalLanguageRows(width: number): MiscRow[] {
+	return [
+		{ kind: 'text', text: 'Languages:', top: 0, left: 0 },
+		{ kind: 'table', top: 23, left: 0, width: 350, height: 150, columns: [], tools: ['Add', 'Remove'], rows: [['English (USA)', '']], toolsBelow: true },
+		{ kind: 'text', text: "Configure 'Proofreading' inspections…", top: 185, left: 0, link: true },
+		{ kind: 'heading', text: '', top: 225, left: 0, width },
+		{ kind: 'box', text: 'Download language updates automatically', top: 243, left: 20, checked: false },
+		{ kind: 'box', text: 'Automatically fix simple issues as you type (e.g., convert hyphens to dashes)', top: 272, left: 20, checked: false },
+		{ kind: 'box', text: 'Use Oxford Spelling for British English', top: 301, left: 20, checked: false },
+		{ kind: 'heading', text: '', top: 325, left: 24, width: width - 24 },
+		{ kind: 'box', text: 'Enable AI agent specification analysis', top: 343, left: 20, checked: false },
+		{ kind: 'comment', text: 'Looks for conflicting, unclear or missing points in a specification. Each check may use AI credits.', top: 370, left: 48, width: 420, lines: 2 },
+	];
+}
+export function spellingRows(width: number): MiscRow[] {
+	return [
+		{ kind: 'box', text: 'Use single dictionary for saving words:', top: 4, left: -4, checked: false },
+		{ kind: 'combo', text: 'Use single dictionary for saving words:', top: -1, value: 'project-level', at: 234, width: 137, bare: true,
+			aria: 'Dictionary for saving words' },
+		{ kind: 'text', text: 'Custom dictionaries (plain text word lists, hunspell):', top: 42, left: 0 },
+		{ kind: 'table', top: 65, left: 0, width, height: 111, columns: [], rows: [],
+			tools: ['Add Custom Dictionaries', 'Remove custom dictionaries', 'Edit Custom Dictionary'] },
+		{ kind: 'text', text: 'Accepted words:', top: 188, left: 0 },
+		{ kind: 'table', top: 211, left: 0, width, height: 239, columns: [], rows: [], tools: ['Add', 'Remove'] },
+		{ kind: 'text', text: "Configure 'Spelling' inspection…", top: 462, left: 0, link: true },
 	];
 }
 // END ROCKETBRAIN SYSTEM SETTINGS PAGES
