@@ -50,6 +50,35 @@
 - `test/datagrip-scopes.test.js`: IntelliJ IDEA 모드에서도 범위를 저장하고, 다른 모드에서는 저장하지 않는다.
 - `test/desktop-settings-catalog.test.js`: IntelliJ IDEA 트리 순서에 Scopes가 Updates 다음에 온다.
 
+## 설치본 결과
+
+CI 실행 49169363743의 설치 파일(SHA-256 f296cf74a60e9036c325d636d76f90a7a1e6e8ac63e5c7952fa16184c0732d11)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.284.0, 확장 0.305.143이다. TODO와 FIXME 주석이 든 파일 두 개짜리 시험 폴더를 열었다.
+
+- TODO 도구 창
+  - 웹 보기 본문 여백이 0이다. 도구 단추가 왼쪽 7, 위 5부터 26px 간격이고 첫 줄 글이 74에서 시작해 원본 기록과 같다.
+  - Scope 줄: 고르기 상자가 89에서 300×34, ... 단추가 389에서 34×34로 상자에 붙어 있다.
+  - 머리글: 제목 글이 47.9에서 끝나고 첫 탭 상자가 68.9에서 시작한다. 원본과 같은 21px이다.
+- DataGrip 모드 Scope Based
+  - 목록이 원본 순서이고 All Places가 처음 값이다. 데이터 소스가 없는 프로필이라 이름 줄은 없다.
+  - 고르기 상자를 열고 아래 화살표로 옮기면 꺼진 항목을 건너뛴다(Project Files에서 세 번에 Current File).
+  - Current File은 열린 편집기를 따라간다. notes.sql에서 Notes.java로 옮기자 다시 훑었고, uncommitted 파일 줄도 …\src\demo\Notes.java로 바뀌었다.
+  - SQL 스크래치 파일에 TODO를 적어 저장하자 All Places는 4개 항목(3개 파일, 스크래치 포함), Scratches and Consoles는 스크래치 하나를 찾았다. Project 탭은 그대로 3개다.
+- IntelliJ IDEA 모드
+  - Scope Based 목록이 원본 순서이고 Module 'todo-0282'가 있다. Module은 프로젝트 파일 3개 항목만 찾는다.
+  - ... 단추가 설정 창의 Appearance & Behavior › Scopes를 연다. 목록 칸은 130px이다(원본 목록과 나눔선 129px).
+  - Add Scope는 Local(초점)과 꺼진 Shared를 연다. Local로 Add New Scope 창(Name: Unnamed)이 열리고, Sources로 이름을 바꿔 OK, Apply하자 저장되어 Apply가 꺼졌다.
+  - TODO 목록 끝에 Sources가 생겼고, 고르면 패턴(file:*.sql)에 맞는 notes.sql만 찾는다.
+- 설정 창 Editor › TODO
+  - Add Pattern 창에서 패턴을 넣고 Enter로 닫자 초점이 Patterns 표에 있다.
+  - Alt+Delete와 Remove 단추로 그 줄을 지운 뒤에도 초점이 표에 남고, 위 화살표가 표에 듣는다.
+  - 더했다 지워 처음과 같아지자 Apply가 꺼졌다.
+- DataGrip 모드로 돌아오자 IntelliJ IDEA 모드에서 저장한 Sources가 목록과 Scopes 페이지에 있다. Add Scope는 Local만 연다. 목록 칸은 136px이다(원본 135px).
+- 차이
+  - 모드를 바꿔도 TODO 창이 다시 그려지지 않는다. Database 모드로 돌아온 뒤에도 탭을 옮길 때까지 IntelliJ IDEA의 목록(Module 'todo-0282' 골라짐)이 남아 있었다.
+  - 꺼진 Shared가 Local과 같은 색으로 그려진다.
+  - 열린 파일이 스크래치이면 uncommitted 파일 줄이 없다. 스크래치는 사용자 데이터 주소로 열려 파일 주소로 보지 않기 때문이다.
+  - 다음 판에서 고친다.
+
 ## 남은 차이
 
 - IntelliJ IDEA의 Scope Based ... 단추는 원본처럼 따로 된 Scopes 창이 아니라 설정 창의 Scopes 페이지를 연다.
