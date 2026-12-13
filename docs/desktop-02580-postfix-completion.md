@@ -49,3 +49,15 @@
 - Add, Edit, Duplicate로 템플릿을 만들거나 고칠 수 없다. 원본은 Add를 쓸 수 있고 줄을 고르면 Edit와 Duplicate가 켜진다.
 - 원본 코드 칸은 편집기이고 원본은 템플릿을 쓸 수 있는 자리를 깜박이는 사각형으로 보인다. Rocketbrain 코드 칸은 읽기 전용 줄 목록이다.
 - 템플릿 확장 키는 Rocketbrain 완성 목록의 수락 키를 따른다.
+
+## 설치본 결과
+
+CI 실행 49063182671(커밋 720c1c43)의 산출물을 `_local/candidates-258/qa-install-02580`에 설치했다(설치 파일 SHA-256 da94ec0d…f1b, 제품 0.258.0, 확장 0.305.117). 프로필 s109에 시험용 Java 엔진 경로만 넣고 확인했다.
+
+- IntelliJ IDEA 모드: Enable postfix completion 59.5, Show postfix completions as command completions 88.5, Expand templates with 124.5, 목록 칸 143–585이다. 쓸 수 있는 줄은 Java의 for, if, nn, not, null, var 여섯 개다.
+- if 줄을 누르니 설명과 Before `expr.if`, After `if (expr)`가 나왔다. Space로 끄니 Java 묶음 상자가 반쯤 켜짐으로 바뀌었고, Apply하니 `"rocketbrain.java.postfixDisabled": ["if"]`가 들어갔다.
+- `Postfix.java`에서 `ready.`를 치니 완성 목록에 Rocketbrain의 `.for`, `.nn`, `.not`, `.null`, `.var`가 있고 `.if`는 없었다.
+- Enable postfix completion을 끄니 아래 두 줄이 비활성이 됐고, Apply하니 `"rocketbrain.java.postfixCompletion": false`가 들어갔다. 이때 `ready.` 뒤에 Rocketbrain 템플릿은 하나도 나오지 않았다.
+- DataGrip 모드: Enable postfix completion 59.5, Expand templates with 95.5, 목록 칸 114–585, SQL 묶음 한 개와 줄 다섯 개다.
+- Auto Import 페이지를 401까지 내리고 목록 줄을 누르니 그 줄이 골라지고 페이지는 401에 남았다. 0.257.0의 결함이 고쳐졌다.
+- 남은 차이: Java 엔진(jdtls)이 자기 후위 완성으로 `assert`, `cast`, `else`, `if`, `not`, `par`, `var`, `while`을 따로 낸다. 이 후보는 이 페이지의 상자나 Enable postfix completion과 상관없이 나온다. 다음 단위에서 고친다.
