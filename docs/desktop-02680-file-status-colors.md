@@ -31,6 +31,23 @@
 - `test/desktop-settings-catalog.test.js`: 두 모드 트리 순서에 새 페이지가 있다.
 - 오프라인 시험 전체: 5,017개 중 4,677개 통과, 338개 건너뜀, 2개 실패. 실패 둘은 전부터 있던 Project Space 관찰 시험이다.
 
+## 설치본 결과
+
+- CI 실행 49099743245, 산출물 16670123964. 설치 파일 SHA-256은 `2a11c3cbd353916daa9e5088caaeb5a86753b864c597aa85ca38f2b2797fff4f`이다. 제품 0.268.0, 확장 0.305.127로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s119. 커밋 뒤 한 파일을 바꾸고 새 파일 하나를 둔 Git 저장소를 열었다. 탐색기에서 바뀐 파일은 E5BA7D, 새 파일은 73C991로 보였다.
+- Ctrl+Alt+S로 설정을 열고 Version Control을 펼쳤다. File Status Colors가 Directory Mappings 뒤, Shelf 앞에 있다.
+- 페이지의 자리는 레이아웃 시험 값과 같다. 목록 45–558, x 22, 폭 252. 상태 이름은 58부터 22px씩, x 49. 상자 58.5, x 290. 색 칸 59, x 418, 폭 69. Restore Default 99, x 287, 폭 116. 아래 글 577.
+- 처음에는 Added가 골라져 있고 색 칸이 73C991, Restore Default는 비활성이다.
+- Modified 줄을 눌렀다. 색 칸이 E5BA7D로 바뀌었다.
+- 색 선택 창은 운영체제 창이라 열지 않았다. 대신 숨은 색 입력에 #ff40a0을 넣고 input 이벤트를 보냈다.
+  - 줄 앞에 *가 붙고 이름이 그 색이 되었다. 색 칸은 FF40A0, Restore Default가 켜졌고 "1 pending changes"가 보였다.
+  - Apply하자 settings.json에 `workbench.colorCustomizations: { "gitDecoration.modifiedResourceForeground": "#ff40a0" }`가 들어갔다. 탐색기의 바뀐 파일도 그 색이 되었다.
+- Restore Default를 누르고 Apply했다. settings.json에서 `workbench.colorCustomizations`가 빠졌고 탐색기 색이 E5BA7D로 돌아왔다.
+- DataGrip 모드도 같은 자리다.
+- 원본과 다른 점이 둘 있다. 다음 판에서 고친다.
+  - 가장 긴 이름인 Merged with text and property conflicts가 목록 폭을 넘어 가로 스크롤 막대가 생겼다. 원본은 목록 안에 들어간다.
+  - Restore Default 직후 Apply 전에는 색 칸에 이전 색이 남아 있다. Apply하면 테마 색으로 바뀐다.
+
 ## 남은 차이
 
 - 원본의 색 고르기 창 대신 운영체제의 색 고르기가 열린다.
