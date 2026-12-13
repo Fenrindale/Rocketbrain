@@ -61,3 +61,16 @@
 - Shell path는 원본처럼 실행 파일 경로가 아니라 편집기의 셸 프로필 이름을 고른다.
 - Start directory가 비어 있을 때 원본은 프로젝트 경로를 칸에 보이지만 Rocketbrain은 빈 칸으로 둔다.
 - 원본 페이지 제목 옆의 프로젝트 표시는 없다.
+
+## 설치본 결과
+
+- CI 실행 49084135742, 산출물 16664052327. 설치 파일 SHA-256은 `c8f520ca1509557067e9b44b74d693ef29b596a1b5fe441d775e25e66c6691fc`이다. 제품 0.263.0, 확장 0.305.122로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s114. Ctrl+Alt+S로 설정을 열고 트리에서 Tools를 펼쳐 Terminal을 눌렀다. 트리 줄과 페이지 제목에 프로젝트 표시가 있다.
+  - Default tab name을 `Shell`, Size를 16으로 고쳐 치고, Shell path에서 Command Prompt, Cursor shape에서 Vertical을 고르고, Enforce minimum contrast ratio를 껐다. 숫자 칸은 4.5를 둔 채 비활성이 되고 아래에 "5 pending changes"가 보였다.
+  - Apply 후 settings.json에 `rocketbrain.terminal.defaultTabName: "Shell"`, `terminal.integrated.fontSize: 16`, `terminal.integrated.defaultProfile.windows: "Command Prompt"`, `terminal.integrated.cursorStyle: "line"`, `terminal.integrated.minimumContrastRatio: 1`이 들어갔다.
+  - 설정을 닫고 Alt+F12를 누르자 Terminal 머리글 탭이 `Shell`이고 셸은 `cmd.exe`다. 글자가 커지고 커서가 세로줄이다. + 단추로 연 두 번째 세션은 `Shell (2)`다.
+- DataGrip 모드: 같은 페이지가 Tools 아래에 있고 Add project JDK to PATH와 `node_modules/.bin` 줄이 없다.
+- Add Wildcard 창은 397×132이고, 칸 가운데가 위에서 66, OK가 108이다(원본 65, 107).
+- 찾은 차이.
+  - 페이지 전체가 원본보다 20px 아래에 있다(Terminal engine 81.5, 원본 61.5). 배치 시험이 쓰는 HTML 변환이 프로젝트 표시가 붙은 페이지 제목의 글자를 빠뜨려, 시험에서만 제목 줄이 14px로 낮았다. 0.264.0에서 변환을 고치고 첫 줄 자리를 다시 맞춘다.
+  - Add Wildcard 칸이 이름에 밀려 원본(150px)보다 좁다. 0.264.0에서 고친다.
