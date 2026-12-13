@@ -6572,7 +6572,7 @@
 .monaco-workbench.rb-workbench .rb-issue-pattern-label,
 .monaco-workbench.rb-workbench .rb-issue-target-label { max-width: 190px; }
 .monaco-workbench.rb-workbench .rb-issue-sample-label,
-.monaco-workbench.rb-workbench .rb-issue-result-label { max-width: 52px; }
+.monaco-workbench.rb-workbench .rb-issue-result-label { max-width: 54px; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > input.rb-settings-input { height: 34px; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-issue-pattern-label { left: 12px; top: 59px; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-pattern { left: 205px; top: 51px; width: 281px; }
@@ -6597,8 +6597,7 @@
 .monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-cancel { left: 313px; top: 112px; width: 78px; height: 34px; }
 /* Database > Database Explorer and Database > Other (orig-dg/settings-db-explorer-0258.json, orig-dg/settings-other-0271.json): every
    row at the place DataGrip gives it, from the top left of the page under its title. */
-.monaco-workbench.rb-workbench .rb-dbmisc-page { position: relative; height: 280px; }
-.monaco-workbench.rb-workbench .rb-dbmisc-page.rb-dbmisc-other { height: 740px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page { position: relative; }
 .monaco-workbench.rb-workbench .rb-dbmisc-page > * { position: absolute; box-sizing: border-box; margin: 0; }
 .monaco-workbench.rb-workbench .rb-dbmisc-heading {
 	left: 0;
@@ -6631,9 +6630,21 @@
 	white-space: nowrap;
 	color: var(--vscode-descriptionForeground);
 }
+.monaco-workbench.rb-workbench .rb-dbmisc-comment.rb-dbmisc-wrap { white-space: normal; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-dbmisc-empty { height: 17px; line-height: 17px; text-align: center; white-space: nowrap; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-dbmisc-name { height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .6; }
 .monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-combo,
-.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-field { height: 34px; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-field { height: 34px; min-height: 0; min-width: 0; }
+/* The installed 0.271.0 drew the disabled choices on the browser's white; they now take the input colors, dimmed like the boxes. */
+.monaco-workbench.rb-workbench .rb-dbmisc-page > :is(.rb-dbmisc-combo, .rb-dbmisc-field):disabled { opacity: .6; }
+/* The 24 px choices of SQL Dialects and SQL Resolution Scopes are as narrow as DataGrip's (80 and 89 px), so their value and arrow sit closer
+   to the edges than in the settings dialog's other choices. */
+.monaco-workbench.rb-workbench .rb-dbmisc-page > select.rb-dbmisc-combo-small:not([multiple]):not([size]) {
+	padding: 0 18px 0 5px;
+	font-size: 12px;
+	background-position: right 3px center;
+	background-size: 14px 14px;
+}
 .monaco-workbench.rb-workbench .rb-dbmisc-frame {
 	width: 587px;
 	height: 150px;

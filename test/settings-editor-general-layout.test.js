@@ -247,13 +247,15 @@ const measure = page => page.evaluate(() => {
       else if (element.classList.contains('rb-dbmisc-box')) {
         const box = element.querySelector('input'), label = element.querySelector('.rb-dbmisc-label');
         rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(box);
-      } else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
+      } else if (element.classList.contains('rb-dbmisc-wrap')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name') || element.classList.contains('rb-dbmisc-empty')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
       else if (element.matches('select, input')) {
         const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
       } else if (element.classList.contains('rb-dbmisc-frame')) {
         Object.assign(rows, { 'frame top': edge(element, 'top'), 'frame bottom': edge(element, 'bottom'), 'x frame': left(element),
           'width frame': element.getBoundingClientRect().width, header: middle(element.querySelector('.rb-dbmisc-header')) });
+        if (element.querySelector('.rb-dbmisc-row')) rows['first row'] = middle(element.querySelector('.rb-dbmisc-row'));
         for (const tool of element.querySelectorAll('.rb-dbmisc-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
         for (const column of element.querySelectorAll('.rb-dbmisc-column')) rows[`x ${column.textContent}`] = left(column);
       }
@@ -680,6 +682,34 @@ test('Database > Database Explorer and Database > Other place their rows where D
     'width combo Default resolve mode for consoles:': 113, '## Editor': 721.5, 'Statement delimiter:': 755.5, 'x Statement delimiter:': 46,
     'field Statement delimiter:': 756, 'x field Statement delimiter:': 158, 'width field Statement delimiter:': 204,
   });
+});
+
+test('Database > AI Tools, SQL Dialects and SQL Resolution Scopes place their rows where DataGrip does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-{ai-tools,sql-dialects,sql-resolution-scopes}-0271.json, each page at 251; centers from the title band at 40, x from the
+  // dialog's content edge, 22 px left of the page. The empty table lines and the column lines are read off the pictures.
+  const ask = (name, y, note) => ({ [name]: y + 0.5, [`x ${name}`]: 46, [`combo ${name}`]: y, [`x combo ${name}`]: 264, [`width combo ${name}`]: 131,
+    [note]: undefined });
+  const ai = { '## Permissions': 53.5, 'x ## Permissions': 22,
+    'Whether AI tools have to ask before they read or change schemas and data in any database': 81.5,
+    'x Whether AI tools have to ask before they read or change schemas and data in any database': 46,
+    ...ask('Read database schemas', 115), 'Generated queries get more context, which also uses more of the quota': 150,
+    'x Generated queries get more context, which also uses more of the quota': 267,
+    ...ask('Introspect unselected database schemas', 191), 'Metadata of schemas outside the data source\'s selection can be loaded too': 218.5,
+    ...ask('Modify database schemas', 252), 'Covers CREATE, ALTER and DROP statements': 279.5,
+    ...ask('Read database data', 313), 'Covers SELECT queries': 340.5,
+    ...ask('Modify database data', 374), 'Covers INSERT, UPDATE and DELETE statements and calls to routines': 409 };
+  for (const key of Object.keys(ai)) if (ai[key] === undefined) delete ai[key];
+  await check(t, 'datagrip', 'database-ai-tools', ai);
+  const table = { 'frame bottom': 532, 'x frame': 22, 'width frame': 625, 'x Add': 23, 'x Remove': 49, 'x Edit': 75, 'x Path': 23,
+    'Pick the SQL dialect for a file, a folder or the whole project, adding its path first if it is not listed. Generic SQL gets less help in the editor than a named dialect.': 560.5 };
+  await check(t, 'datagrip', 'database-sql-dialects', { ...table, 'Global SQL Dialect:': 55.5, 'x Global SQL Dialect:': 22, 'combo Global SQL Dialect:': 55,
+    'x combo Global SQL Dialect:': 138, 'width combo Global SQL Dialect:': 80, 'Project SQL Dialect:': 84.5, 'combo Project SQL Dialect:': 84,
+    'frame top': 105, header: 143.5, 'x SQL Dialect': 309, 'New Mapping Alt+Insert': 286, 'x New Mapping Alt+Insert': 22 });
+  const scopes = { ...table, 'Project mapping:': 55.5, 'x Project mapping:': 22, 'combo Project mapping:': 55, 'x combo Project mapping:': 123,
+    'width combo Project mapping:': 89, 'frame top': 76, header: 114.5, 'x Resolution Scope': 279, 'New Mapping Alt+Insert': 266 };
+  delete scopes['Pick the SQL dialect for a file, a folder or the whole project, adding its path first if it is not listed. Generic SQL gets less help in the editor than a named dialect.'];
+  scopes['Choose the data sources, databases and schemas that unqualified names in SQL resolve to for a file, a folder or the whole project, adding its path first if it is not listed.'] = 560.5;
+  await check(t, 'datagrip', 'database-sql-resolution-scopes', scopes);
 });
 
 test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {

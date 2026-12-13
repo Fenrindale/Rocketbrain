@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.272.0 Database › AI Tools, SQL Dialects, SQL Resolution Scopes**: DataGrip 모드 설정 창에 원본의 세 페이지가 원본 자리와 순서로 있다. AI Tools와 SQL Dialects는 원본 값 그대로 비활성이다. SQL Resolution Scopes 표는 Rocketbrain의 해석 범위 규칙을 경로와 "데이터베이스 · DDL 파일"로 보인다. 0.271.0 설치본에서 본 잘린 이름과 흰 선택 칸도 고쳤다.
 - **Desktop 0.271.0 Database › Database Explorer와 Other**: DataGrip 모드 설정 창에 원본의 두 페이지가 원본 자리와 순서로 있다. Rocketbrain에 해당 동작이 없어 모든 줄이 DataGrip 값 그대로 비활성이다. 0.270.0 설치본에서 본 Issue Navigation 대화상자의 높이, 긴 이름, Help 아이콘도 고쳤다. 설치본에서 두 페이지의 52개 자리가 원본과 1.5px 안이었고, Issue Navigation 대화상자의 높이와 Help 아이콘 고침도 확인했다.
 - **Desktop 0.270.0 Version Control › Issue Navigation**: 두 모드 설정 창에 원본의 Issue Navigation 페이지가 있다. Add… 메뉴의 세 항목으로 패턴(`rocketbrain.vcs.issueNavigation`)을 더하고 Edit과 Remove로 고친다. 맞는 커밋 메시지 글은 Git Log 창의 Commit Details에서 링크가 되고, http와 https 링크만 브라우저로 연다. 설치본에서 원본 자리를 확인했고, 링크 패턴과 JIRA 패턴을 더해 Apply하자 Git Log의 커밋 메시지에서 두 ID가 링크가 되었다.
 - **Desktop 0.269.0 Version Control › Commit**: 두 모드 설정 창에 원본의 Commit 페이지가 있다. Limit body line은 `git.inputValidation`과 그 Right margin(`git.inputValidationLength`), Limit subject line은 `git.inputValidationSubjectLength`이고, Rocketbrain Commit 도구 창도 메시지 칸 아래에 제한을 넘은 줄을 적는다. 나머지 줄은 기록된 값으로 비활성이다. 설치본에서 원본 자리를 확인했고, 두 제한을 20과 10으로 켜자 Commit 도구 창이 넘은 줄을 적었다.

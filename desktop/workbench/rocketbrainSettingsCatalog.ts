@@ -1679,6 +1679,22 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:databaseExplorer.filter', label: 'Remember whether the filter is ON', kind: 'checkbox', fixed: true, description: '' },
 		{ key: 'fixed:databaseExplorer.colors', label: 'Show database colors', kind: 'checkbox', fixed: true, description: '' },
 	] },
+	// Database > AI Tools, SQL Dialects and SQL Resolution Scopes, drawn by rocketbrainDatabaseMiscPages.ts like the two pages around them.
+	{ id: 'database-ai-tools', path: ['Database', 'AI Tools'], mode: 'database', fields: [
+		{ key: 'fixed:databaseAiTools.readSchemas', label: 'Read database schemas', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseAiTools.introspect', label: 'Introspect unselected database schemas', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseAiTools.modifySchemas', label: 'Modify database schemas', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseAiTools.readData', label: 'Read database data', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseAiTools.modifyData', label: 'Modify database data', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'database-sql-dialects', path: ['Database', 'SQL Dialects'], mode: 'database', fields: [
+		{ key: 'fixed:databaseDialects.global', label: 'Global SQL Dialect:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseDialects.project', label: 'Project SQL Dialect:', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'database-sql-resolution-scopes', path: ['Database', 'SQL Resolution Scopes'], mode: 'database', fields: [
+		{ key: 'fixed:databaseScopes.project', label: 'Project mapping:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseScopes.table', label: 'Resolution Scope', kind: 'caption', fixed: true, description: '' },
+	] },
 	{ id: 'database-other', path: ['Database', 'Other'], mode: 'database', fields: [
 		{ key: 'fixed:databaseOther.confirm', label: 'Confirm cancellation for dialogs that modify schema', kind: 'checkbox', fixed: true, description: '' },
 		{ key: 'fixed:databaseOther.templates', label: 'Generate context templates:', kind: 'caption', fixed: true, description: '' },

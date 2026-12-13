@@ -1,7 +1,8 @@
 'use strict';
 
-// Database > Database Explorer and Database > Other as recorded in DataGrip 2026.3 (orig-dg/settings-db-explorer-0258.png and .json,
-// orig-dg/settings-other-0271.png and .json): Rocketbrain has none of their options, so every row shows DataGrip's value, disabled.
+// Database > Database Explorer, AI Tools, SQL Dialects, SQL Resolution Scopes and Other as recorded in DataGrip 2026.3
+// (orig-dg/settings-db-explorer-0258.png and .json, orig-dg/settings-*-0271.png and .json): Rocketbrain has none of their options, so every
+// row shows DataGrip's value, disabled; the SQL Resolution Scopes table lists Rocketbrain's own rules.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,11 +15,11 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainDatabaseMiscPages.ts'), 'utf8');
 const body = /^\/\/ BEGIN ROCKETBRAIN DATABASE MISC PAGES\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN DATABASE MISC PAGES/m.exec(source)[1];
 const pages = new Function(`${transformSync(body.replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code}
-return { databaseExplorerRows, databaseOtherRows };`)();
+return { databaseExplorerRows, databaseOtherRows, databaseAiToolsRows, databaseDialectRows, databaseScopeRows };`)();
 
-const open = async page => {
+const open = async (page, values = {}) => {
   const writes = [];
-  const configurationService = { keys: () => ({ default: [] }), inspect: () => ({}), getValue: () => undefined,
+  const configurationService = { keys: () => ({ default: [] }), inspect: key => key in values ? { value: values[key], userValue: values[key] } : {}, getValue: () => undefined,
     async updateValue(...args) { writes.push(args); } };
   const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
@@ -28,7 +29,8 @@ const open = async page => {
   const of = className => all().filter(element => element.className.split(/\s+/).includes(className));
   const boxes = () => of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked, label.children[0].disabled]);
   const button = text => all().find(element => element.tag === 'button' && element.textContent === text);
-  return { all, of, boxes, button, writes };
+  const selects = () => all().filter(element => element.tag === 'select').map(select => [select.attributes.get('aria-label'), select.children.map(option => option.textContent).join(), select.disabled]);
+  return { all, of, boxes, button, selects, writes };
 };
 
 test('the two pages list DataGrip\'s rows from the top of the page area', () => {
@@ -66,4 +68,39 @@ test('Other shows its groups, the Beta mark, the two choices, the rule table and
   assert.equal(field.disabled, true);
   assert.equal(page.button('Apply').disabled, true);
   assert.deepEqual(page.writes, []);
+});
+
+test('AI Tools shows the five permissions at Ask every time, each with its line, all disabled', async () => {
+  const page = await open('database-ai-tools');
+  assert.equal(page.all().find(element => element.className === 'rb-settings-heading').textContent, 'Database › AI Tools');
+  assert.deepEqual(page.of('rb-dbmisc-heading-text').map(item => item.textContent), ['Permissions']);
+  assert.deepEqual(page.selects(), ['Read database schemas', 'Introspect unselected database schemas', 'Modify database schemas',
+    'Read database data', 'Modify database data'].map(name => [name, 'Ask every time', true]));
+  assert.equal(page.of('rb-dbmisc-comment').length, 6);
+  assert.equal(page.button('Apply').disabled, true);
+});
+
+test('SQL Dialects shows both dialects at <None> and an empty Path | SQL Dialect table with its tools off', async () => {
+  const page = await open('database-sql-dialects');
+  assert.deepEqual(page.selects(), [['Global SQL Dialect:', '<None>', true], ['Project SQL Dialect:', '<None>', true]]);
+  assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => [tool.attributes.get('aria-label'), tool.disabled]), [['Add', true], ['Remove', true], ['Edit', true]]);
+  assert.deepEqual(page.of('rb-dbmisc-column').map(item => item.textContent), ['Path', 'SQL Dialect']);
+  assert.deepEqual(page.of('rb-dbmisc-row'), []);
+  assert.deepEqual(page.of('rb-dbmisc-empty').map(item => item.textContent), ['New Mapping Alt+Insert']);
+});
+
+test('SQL Resolution Scopes lists Rocketbrain\'s scope rules as Path | Resolution Scope rows, read only', async () => {
+  const empty = await open('database-sql-resolution-scopes');
+  assert.deepEqual(empty.selects(), [['Project mapping:', '<Default>', true]]);
+  assert.deepEqual(empty.of('rb-dbmisc-column').map(item => item.textContent), ['Path', 'Resolution Scope']);
+  assert.deepEqual(empty.of('rb-dbmisc-empty').map(item => item.textContent), ['New Mapping Alt+Insert']);
+  const rules = [{ source: 'sql/', ddl: 'schema/shop.sql', database: 'shop', dialect: 'mysql' }, { source: 'reports/daily.sql', ddl: 'schema/stats.sql', database: 'stats' },
+    { source: 'bad.sql', database: 'no ddl' }];
+  const page = await open('database-sql-resolution-scopes', { 'rocketbrain.sql.analysis.resolutionScopes': rules });
+  assert.deepEqual(page.of('rb-dbmisc-row').map(row => row.children.map(cell => cell.textContent)),
+    [['sql/', 'shop · schema/shop.sql'], ['reports/daily.sql', 'stats · schema/stats.sql']]);
+  assert.deepEqual(page.of('rb-dbmisc-empty'), []);
+  assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => tool.disabled), [true, true, true]);
+  assert.deepEqual(page.writes, []);
+  assert.deepEqual(pages.databaseScopeRows('not a list').find(row => row.kind === 'table').rows, []);
 });

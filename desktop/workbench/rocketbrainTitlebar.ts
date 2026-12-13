@@ -35,7 +35,7 @@ import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
-import { createDatabaseMiscPage, databaseExplorerRows, databaseOtherRows } from './rocketbrainDatabaseMiscPages.js';
+import { createDatabaseMiscPage, databaseAiToolsRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -16156,8 +16156,12 @@ class RocketbrainWorkbench {
 			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,
 		});
 		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
-		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer' });
-		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other' });
+		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280 });
+		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
+		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });
+		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
+			rows: () => databaseScopeRows(configuration.inspect<unknown>('rocketbrain.sql.analysis.resolutionScopes')?.value) });
+		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other', height: 740 });
 		const fileStatusColorsPage = createFileStatusColorsPage(this, {
 			content, value: stagedValue,
 			stage: (key, value) => {
@@ -17344,6 +17348,9 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
+			if (page.id === 'database-ai-tools') { databaseAiToolsPage.render(); return; }
+			if (page.id === 'database-sql-dialects') { databaseDialectsPage.render(); return; }
+			if (page.id === 'database-sql-resolution-scopes') { databaseScopesPage.render(); return; }
 			if (page.id === 'database-other') { databaseOtherPage.render(); return; }
 			if (page.id === 'vcs-issue-navigation') {
 				issueNavigationPage.render();

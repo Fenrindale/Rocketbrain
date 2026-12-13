@@ -80,6 +80,12 @@ export function createIssueNavigationPage(host: any, ctx: IssueNavigationContext
 		box.append(ok, cancel);
 		backdrop.append(box);
 		ctx.layer().append(backdrop);
+		// Rocketbrain's font is wider than the originals' (the installed 0.271.0 cut Issue link (replacement expression): and Issue link:),
+		// so a name wider than the room before its field gets a smaller font; the ellipsis stays for anything narrower.
+		for (const name of box.querySelectorAll<HTMLElement>('.rb-issue-label')) {
+			const needed = name.scrollWidth, room = name.clientWidth;
+			if (needed > room && room > 0) name.style.fontSize = `${Math.max(11, Math.floor(13 * room / needed * 10) / 10)}px`;
+		}
 		closeChild = close;
 		(box.querySelector('input') as HTMLInputElement | null)?.focus();
 		(box.querySelector('input') as HTMLInputElement | null)?.select?.();

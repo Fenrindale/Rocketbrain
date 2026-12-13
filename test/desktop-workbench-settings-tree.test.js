@@ -30,18 +30,18 @@ const open = async (settings = {}, options = {}) => {
 
 test('Settings opens with only the path to the selected row unfolded and the focus on that row', async () => {
   const view = await open();
-  assert.deepEqual(view.shown(), ['Database -', '  Query Execution + <', '  Data Editor and Viewer', '  Database Explorer',
-    '  Query Files and Consoles', '  Other', 'Appearance & Behavior +', 'Keymap', 'Editor +', 'Plugins', 'Version Control +', 'Tools +', 'Advanced Settings']);
+  assert.deepEqual(view.shown(), ['Database -', '  Query Execution + <', '  Data Editor and Viewer', '  Database Explorer', '  AI Tools',
+    '  Query Files and Consoles', '  SQL Dialects', '  SQL Resolution Scopes', '  Other', 'Appearance & Behavior +', 'Keymap', 'Editor +', 'Plugins', 'Version Control +', 'Tools +', 'Advanced Settings']);
   assert.equal(view.active(), view.row('Query Execution'));
   assert.equal(view.row('Database').className.split(' ').includes('rb-settings-page-top'), true, 'top rows are bold');
   assert.equal(view.row('Query Execution').className.split(' ').includes('rb-settings-page-top'), false);
-  assert.deepEqual(view.rows().map(element => element.tabIndex), [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
+  assert.deepEqual(view.rows().map(element => element.tabIndex), [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
 });
 
 test('arrows move through the rows; Right and Left unfold, go in, go out and fold', async () => {
   const view = await open();
   assert.equal(view.key('ArrowDown').defaultPrevented, true);
-  for (let step = 0; step < 4; step++) view.key('ArrowDown');
+  for (let step = 0; step < 7; step++) view.key('ArrowDown');
   assert.equal(view.heading(), 'Appearance & Behavior', 'a group row opens its own page');
   assert.deepEqual(view.links().map(element => element.textContent),
     ['Appearance', 'Menus and Toolbars', 'System Settings', 'File Colors', 'Scopes', 'Notifications', 'Quick Lists']);
