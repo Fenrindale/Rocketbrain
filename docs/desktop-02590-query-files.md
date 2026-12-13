@@ -47,5 +47,17 @@ DataGrip 모드 설정 창에 원본의 Database › Query Files and Consoles �
 
 - Query Files Presentation 상자 세 개는 동작이 없다.
 - MySQL은 데이터베이스와 스키마가 한 단계라 `$SEARCH_PATH$`, `$DATABASE$`, `$SCHEMA$`가 같은 값이다. 원본에서 연결이 끊긴 콘솔이 어떤 값을 보이는지는 관찰하지 않았다.
-- 창 제목과 Database Output의 파일 선택은 아직 파일 이름을 보인다.
+- Database Explorer 도구막대의 Open SQL Console은 전처럼 이름 없는 문서를 열어 이 템플릿을 쓰지 않는다. 원본의 같은 자리 단추는 기본 콘솔 파일을 연다.
 - 원본 미리보기 옆 아이콘은 데이터 소스 종류 아이콘이고, Rocketbrain은 데이터베이스 아이콘 하나를 쓴다.
+
+## 설치본 결과
+
+CI 실행 49069207155(커밋 bc17c77a)의 산출물을 `_local/candidates-259/qa-install-02590`에 설치했다(설치 파일 SHA-256 3420f163…3289, 제품 0.259.0, 확장 0.305.118). 프로필 s110을 DataGrip 모드로 열고 시험용 MySQL 8.4 데이터 소스를 붙여 확인했다.
+
+- 자리: 묶음 제목 53.5, 189.5, 278.7, 상자 82.5, 111.5, 140.5, Default file name 224.1, Template 341.9, 변수 버튼 375.5, 미리보기 413.5, 마지막 상자 449.9이다. 위 상자 셋은 켜진 채 비활성이다.
+- Template 칸 끝을 누르고 `$SCHEMA$`, `$DATABASE$`를 차례로 누르니 커서 자리에 이어 붙고 미리보기가 `query.sql [MySQL]inventoryinventory`로 바뀌었다. 포커스는 Template 칸에 남았다.
+- Template 옆 Reset을 누르니 기본 템플릿으로 돌아가고 Apply가 꺼졌다.
+- Default file name을 `scratch`로 바꾸고 Apply하니 `"rocketbrain.database.console.defaultFileName": "scratch"`가 들어갔다.
+- Database Explorer의 New › Query Console로 만든 콘솔은 `scratch.sql`이고, 편집기 탭과 창 제목이 `scratch [MySQL 8.4 QA]`였다. Open Dedicated Profile SQL Console로 연 콘솔은 `scratch_1`이었다.
+- Template을 `$NAME$ ($DATABASE$)`로 바꾸고 OK를 누르니 열린 탭이 바로 `scratch (rocketbrain_fixture)`로 바뀌었다.
+- `query.sql`을 데이터 소스 세션에 묶으니 탭이 `query.sql (rocketbrain_fixture)`가 됐다. Use this template for query files를 끄고 OK를 누르니 `query.sql`로 돌아갔다.
