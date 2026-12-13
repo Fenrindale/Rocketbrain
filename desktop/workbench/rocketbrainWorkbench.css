@@ -6472,6 +6472,123 @@
 .monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-line { top: 559px; }
 .monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-after { top: 568px; }
 .monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-comment { top: 595px; }
+/* Version Control > Issue Navigation (orig-idea/settings-vcs-issue-navigation-0268.json, orig-dg the same): the line about the
+   patterns, then the frame with its tool row, the Issue | Link header and the table, from the top left of the page under its title. */
+.monaco-workbench.rb-workbench .rb-issue-page {
+	position: relative;
+	height: 540px;
+}
+.monaco-workbench.rb-workbench .rb-issue-page > * {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-issue-page[data-mode="database"] > .rb-issue-frame { width: 668px; }
+.monaco-workbench.rb-workbench .rb-issue-intro { left: 0; width: 639px; top: 2px; height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-issue-page > .rb-issue-frame {
+	left: 0;
+	width: 639px;
+	top: 31px;
+	height: 509px;
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-issue-tools { box-sizing: border-box; display: flex; height: 25px; flex: none; border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-issue-tool {
+	width: 26px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
+}
+.monaco-workbench.rb-workbench .rb-issue-tool:disabled { opacity: 0.4; }
+.monaco-workbench.rb-workbench .rb-issue-tool:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-issue-add { position: relative; }
+.monaco-workbench.rb-workbench .rb-issue-add::after {
+	content: '';
+	position: absolute;
+	right: 4px;
+	bottom: 4px;
+	border: 2px solid transparent;
+	border-top-color: currentColor;
+	transform: rotate(-45deg);
+}
+.monaco-workbench.rb-workbench .rb-issue-header,
+.monaco-workbench.rb-workbench .rb-issue-row {
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	flex: none;
+}
+.monaco-workbench.rb-workbench .rb-issue-header {
+	height: 25px;
+	line-height: 25px;
+	border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-issue-column { box-sizing: border-box; padding-left: 8px; }
+.monaco-workbench.rb-workbench .rb-issue-column + .rb-issue-column { border-left: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-issue-table { position: relative; flex: 1; overflow: auto; outline: none; }
+.monaco-workbench.rb-workbench .rb-issue-row { height: 24px; line-height: 24px; cursor: default; }
+.monaco-workbench.rb-workbench .rb-issue-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-issue-table:focus .rb-issue-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-issue-cell { padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-issue-empty {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 147px;
+	text-align: center;
+	line-height: 17px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-issue-menu {
+	position: fixed;
+	z-index: 10003;
+	box-sizing: border-box;
+	width: 172px;
+	padding: 4px 0;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
+	border-radius: 6px;
+	background: var(--vscode-menu-background);
+	color: var(--vscode-menu-foreground);
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-issue-menu-item { height: 26px; padding: 0 12px; line-height: 26px; white-space: nowrap; border-radius: 4px; margin: 0 4px; }
+.monaco-workbench.rb-workbench .rb-issue-menu-active { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
+/* The dialogs of Add…: Add Issue Navigation Link (orig-idea/settings-vcs-issue-navigation-link-0268.json) and the two tracker entries
+   (-youtrack-0268.json and -jira-0268.json), every control from the top left of the dialog inside its 8 px window edge. */
+.monaco-workbench.rb-workbench .rb-issue-backdrop { z-index: 10002; }
+.monaco-workbench.rb-workbench .rb-issue-dialog { position: relative; box-sizing: border-box; padding: 0; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > * { position: absolute; box-sizing: border-box; margin: 0; }
+.monaco-workbench.rb-workbench .rb-issue-link-dialog { width: 498px; height: 356px; }
+.monaco-workbench.rb-workbench .rb-issue-tracker-dialog { width: 403px; height: 154px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-title { left: 12px; top: 0; height: 40px; line-height: 40px; font-size: 13px; font-weight: normal; }
+.monaco-workbench.rb-workbench .rb-issue-label { height: 17px; line-height: 17px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > input.rb-settings-input { height: 34px; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-issue-pattern-label { left: 12px; top: 59px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-pattern { left: 205px; top: 51px; width: 281px; }
+.monaco-workbench.rb-workbench .rb-issue-target-label { left: 12px; top: 99px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-target { left: 205px; top: 91px; width: 281px; }
+.monaco-workbench.rb-workbench .rb-issue-example { left: 12px; top: 154px; width: 471px; height: 17px; display: flex; align-items: center; gap: 6px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-issue-example-line { flex: 1; border-top: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-issue-sample-label { left: 36px; top: 188px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-sample { left: 91px; top: 180px; width: 395px; }
+.monaco-workbench.rb-workbench .rb-issue-result-label { left: 36px; top: 228px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-result { left: 91px; top: 220px; width: 395px; }
+.monaco-workbench.rb-workbench .rb-issue-link-dialog > .rb-issue-status { left: 12px; top: 283px; right: 12px; height: 17px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-help { left: 12px; top: 314px; width: 28px; height: 34px; padding: 0; border-radius: 50%; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-help:disabled { opacity: 1; cursor: default; }
+.monaco-workbench.rb-workbench .rb-issue-link-dialog > .rb-issue-ok { left: 324px; top: 314px; width: 78px; height: 34px; }
+.monaco-workbench.rb-workbench .rb-issue-link-dialog > .rb-issue-cancel { left: 408px; top: 314px; width: 78px; height: 34px; }
+.monaco-workbench.rb-workbench .rb-issue-question { left: 12px; top: 48px; width: 28px; height: 28px; font-size: 28px; color: var(--vscode-textLink-foreground); }
+.monaco-workbench.rb-workbench .rb-issue-address-label { left: 55px; top: 48px; width: 336px; height: 22px; line-height: 22px; }
+.monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-address { left: 55px; top: 70px; width: 336px; }
+.monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-status { left: 55px; top: 108px; width: 166px; font-size: 12px; line-height: 15px; }
+.monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-ok { left: 229px; top: 112px; width: 78px; height: 34px; }
+.monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-cancel { left: 313px; top: 112px; width: 78px; height: 34px; }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {

@@ -1657,6 +1657,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'vcs-file-status-colors', path: ['Version Control', 'File Status Colors'], fields: [
 		{ key: 'workbench.colorCustomizations', label: 'File Status Color:', kind: 'text', unsetWhenEmpty: true, description: '' },
 	] },
+	// Version Control > Issue Navigation (rocketbrainIssueNavigationPage.ts draws it; the Git log turns matching text into links).
+	{ id: 'vcs-issue-navigation', path: ['Version Control', 'Issue Navigation'], fields: [
+		{ key: 'rocketbrain.vcs.issueNavigation', label: 'Issue navigation patterns', kind: 'text', description: '' },
+	] },
 	{ id: 'vcs-shelf', path: ['Version Control', 'Shelf'], fields: shelfFields() },
 	{ id: 'git', path: ['Version Control', 'Git'], fields: [
 		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',

@@ -60,7 +60,8 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
     ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
     ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}],
-    ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null]]);
+    ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null],
+    ['rocketbrain.vcs.issueNavigation', []]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -219,6 +220,20 @@ const measure = page => page.evaluate(() => {
       } else if (item.matches('.rb-commit-line')) rows['commit line'] = edge(item, 'top');
       else if (!item.matches('.rb-commit-options')) { rows[item.textContent] = text(item); rows[`x ${item.textContent}`] = textLeft(item); }
     }
+  }
+  // Issue Navigation: the line above the frame by its text, the frame and the table by their edges, the tool buttons and the
+  // column headers by their left edge, the header by its middle and the empty table's text by its line.
+  const issues = content.querySelector('.rb-issue-page');
+  if (issues) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const intro = issues.querySelector('.rb-issue-intro'), frame = issues.querySelector('.rb-issue-frame');
+    const table = issues.querySelector('.rb-issue-table');
+    Object.assign(rows, { intro: text(intro), 'x intro': left(intro), 'frame top': edge(frame, 'top'), 'frame bottom': edge(frame, 'bottom'),
+      'x frame': left(frame), 'width frame': frame.getBoundingClientRect().width, header: middle(issues.querySelector('.rb-issue-header')),
+      'table top': edge(table, 'top'), 'table bottom': edge(table, 'bottom'), empty: text(issues.querySelector('.rb-issue-empty')) });
+    for (const tool of issues.querySelectorAll('.rb-issue-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
+    for (const column of issues.querySelectorAll('.rb-issue-column')) rows[`x ${column.textContent}`] = left(column);
   }
   // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
   // Default by their middle and left edge, and the note under the list by its text.
@@ -605,6 +620,17 @@ test('Version Control > Commit shows the options of Limit body line and Limit su
     'x Wrap when typing reaches right margin': 338 }, select('Limit body line'));
   await check(t, 'datagrip', 'vcs-commit', { 'Severity:': 135.5, 'x Severity:': 334, Warning: 136, 'x Warning': 411, 'Right margin:': 172.5,
     'x Right margin:': 334, 'field Right margin:': 173, 'x field Right margin:': 410 }, select('Limit subject line'));
+});
+
+test('Version Control > Issue Navigation places its line, the tool buttons and the Issue | Link table where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-issue-navigation-0268.json (page area at 237) and orig-dg the same page (at 208); centers and edges from the
+  // title band at 40, x from the dialog's content edge, 22 px left of the page area. The empty text is read off the IntelliJ IDEA picture.
+  const shared = {
+    intro: 55.5, 'x intro': 22, 'frame top': 76, 'frame bottom': 585, 'x frame': 22, header: 114.5, 'table top': 127, 'table bottom': 584,
+    'x Add…': 23, 'x Edit': 49, 'x Remove': 75, 'x Issue': 23, empty: 283,
+  };
+  await check(t, 'intellij', 'vcs-issue-navigation', { ...shared, 'width frame': 639, 'x Link': 342 });
+  await check(t, 'datagrip', 'vcs-issue-navigation', { ...shared, 'width frame': 668, 'x Link': 356 });
 });
 
 test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {

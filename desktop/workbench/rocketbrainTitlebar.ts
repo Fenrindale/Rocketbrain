@@ -34,6 +34,7 @@ import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
+import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -15477,6 +15478,7 @@ class RocketbrainWorkbench {
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
+			issueNavigationPage.reset();
 			closeFileScopeChildDialog?.();
 			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
@@ -16148,6 +16150,10 @@ class RocketbrainWorkbench {
 		// stages the saved value when nothing was saved, so it leaves no pending change; otherwise Apply removes the setting.
 		// Version Control > Commit stages the Git commit message checks of the Source Control input.
 		const commitPage = createCommitPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue });
+		// Version Control > Issue Navigation: its menu and dialogs go over the Settings dialog, which leaves Escape to them.
+		const issueNavigationPage = createIssueNavigationPage(this, {
+			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,
+		});
 		const fileStatusColorsPage = createFileStatusColorsPage(this, {
 			content, value: stagedValue,
 			stage: (key, value) => {
@@ -17331,6 +17337,11 @@ class RocketbrainWorkbench {
 			if (page.id === 'vcs-commit') {
 				commitPage.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = commitPage.controls.get(options.settingKey);
+				return;
+			}
+			if (page.id === 'vcs-issue-navigation') {
+				issueNavigationPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = issueNavigationPage.controls.get(options.settingKey);
 				return;
 			}
 			if (page.id === 'vcs-file-status-colors') {

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.128",
+  "version": "0.305.129",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3634,6 +3634,20 @@
           "default": "",
           "scope": "application",
           "description": "Version Control | Git: path to the Git executable. Leave blank to detect Git on PATH; WSL Git paths are accepted for WSL projects."
+        },
+        "rocketbrain.vcs.issueNavigation": {
+          "type": "array",
+          "default": [],
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["issueRegexp", "linkRegexp"],
+            "properties": {
+              "issueRegexp": { "type": "string", "maxLength": 500, "description": "Regular expression for an issue ID in a commit message." },
+              "linkRegexp": { "type": "string", "description": "Link for a match: $0 is the whole match and $1 to $9 its groups." }
+            }
+          },
+          "description": "Version Control | Issue Navigation: commit message text in the Git log that matches a pattern becomes a link to its issue. Only http and https links open."
         },
         "rocketbrain.vcs.shelf.removeApplied": {
           "type": "boolean",
