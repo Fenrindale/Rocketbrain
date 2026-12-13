@@ -6770,6 +6770,23 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-name.rb-dbmisc-live { opacity: 1; }
 .monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); border-radius: 4px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-text.rb-dbmisc-link { color: var(--vscode-textLink-foreground); cursor: default; }
+/* Appearance & Behavior > Data Editor and Viewer (orig-idea/settings-ab-data-editor-0277.json): the preview grid, 27 px rows and a 33 px
+   row-number column in the editor font, every second row shaded and true and false as boxes when those are chosen. */
+.monaco-workbench.rb-workbench .rb-dbmisc-grid { overflow: hidden; box-sizing: border-box; border: 1px solid var(--vscode-panel-border);
+  font-family: var(--vscode-editor-font-family); font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-head { display: flex; height: 27px; box-sizing: border-box; border-bottom: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editorGroupHeader-tabsBackground); }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-corner { flex: none; width: 33px; height: 26px; padding: 0; border: 0; border-right: 1px solid var(--vscode-panel-border); background: transparent; }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-column { flex: none; box-sizing: border-box; padding: 0 8px; line-height: 26px; white-space: nowrap; overflow: hidden;
+  border-right: 1px solid var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-row { display: flex; align-items: center; box-sizing: border-box; border-bottom: 1px solid var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-alternate { background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-number { flex: none; width: 33px; box-sizing: border-box; padding-left: 6px; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-cell { flex: none; box-sizing: border-box; padding: 0 4px; white-space: nowrap; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-numeric { text-align: right; }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-box { display: inline-block; box-sizing: border-box; width: 13px; height: 13px; vertical-align: -2px; border-radius: 3px;
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-foreground)); background: var(--vscode-checkbox-background, transparent); }
+.monaco-workbench.rb-workbench .rb-dbmisc-grid-box[data-checked="true"] { background: var(--vscode-checkbox-selectBackground, var(--vscode-focusBorder)); }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {

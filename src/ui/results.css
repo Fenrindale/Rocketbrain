@@ -979,3 +979,15 @@ body[data-result-surface="output"] #query-row-total { color: var(--vscode-descri
 body[data-result-surface="output"] #query-row-total:disabled { opacity: 1; }
 body[data-result-surface="output"] #query-paging-more { border-left: 1px solid var(--vscode-panel-border) !important; border-radius: 0 3px 3px 0; font-size: 14px; }
 body[data-result-surface="output"][data-paged-query="false"] :is(#query-page-first, #page-previous, #page-next, #query-page-last, #query-row-total) { display: none; }
+
+/* Appearance & Behavior > Data Editor and Viewer: the grid's own font, every second shown row shaded, and true and false as boxes. */
+body[data-grid-font="custom"] #grid table { font-family: var(--rb-grid-font-family); font-size: var(--rb-grid-font-size); line-height: var(--rb-grid-line-height); }
+body[data-grid-alternate-rows="true"] #grid tbody tr.result-row-alternate:not(:hover) > td {
+  background-image: linear-gradient(color-mix(in srgb, var(--vscode-foreground, currentColor) 6%, transparent), color-mix(in srgb, var(--vscode-foreground, currentColor) 6%, transparent)); }
+#grid td.result-boolean > .result-boolean-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#grid td.result-boolean > .result-boolean-box { display: inline-block; box-sizing: border-box; width: 13px; height: 13px; vertical-align: -2px;
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-foreground)); border-radius: 3px; background: var(--vscode-checkbox-background, transparent); }
+#grid td.result-boolean > .result-boolean-box[data-checked="true"] { background: var(--vscode-checkbox-selectBackground, var(--vscode-focusBorder));
+  border-color: var(--vscode-checkbox-selectBorder, var(--vscode-focusBorder)); position: relative; }
+#grid td.result-boolean > .result-boolean-box[data-checked="true"]::after { content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 3px; height: 7px;
+  border: solid var(--vscode-checkbox-foreground, var(--vscode-editor-background)); border-width: 0 2px 2px 0; transform: rotate(45deg); }

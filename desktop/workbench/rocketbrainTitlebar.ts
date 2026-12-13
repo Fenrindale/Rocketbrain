@@ -37,7 +37,7 @@ import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
-import { accessibilityRows, dataSharingRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
+import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
@@ -16169,6 +16169,7 @@ class RocketbrainWorkbench {
 		const presentationPage = createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Presentation Assistant', rows: presentationAssistantRows(this.currentMode() === 'java'), className: 'rb-dbmisc-presentation', height: 280 });
 		// System Settings children: the page is 611 px wide in IntelliJ IDEA and 617 px in DataGrip, whose tree is wider with these rows open.
 		const systemWidth = this.currentMode() === 'java' ? 611 : 617;
+		const savedValue = (key: string): unknown => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; };
 		const systemPage = (title: string, className: string, rows: Parameters<typeof createDatabaseMiscPage>[1]['rows'], height: number) =>
 			createDatabaseMiscPage(this, { content, title: `Appearance & Behavior › System Settings › ${title}`, rows, className, height, value: stagedValue, stage: stageValue });
 		const systemPages: Record<string, ReturnType<typeof createDatabaseMiscPage>> = {
@@ -16183,8 +16184,14 @@ class RocketbrainWorkbench {
 			'accessibility': createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Accessibility', className: 'rb-dbmisc-accessibility',
 				rows: () => accessibilityRows(this.currentMode() === 'java', this.currentMode() === 'java' ? 611 : 625,
 					file => void this.accessibilitySignals?.playSound({ fileName: file } as never, true)),
-				height: this.currentMode() === 'java' ? 1078 : 1049, value: stagedValue, stage: stageValue,
-				saved: key => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; } }),
+				height: this.currentMode() === 'java' ? 1078 : 1049, value: stagedValue, stage: stageValue, saved: savedValue }),
+			'data-editor-appearance': createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Data Editor and Viewer',
+				className: 'rb-dbmisc-data-editor-look', height: 560, value: stagedValue, stage: stageValue, saved: savedValue,
+				rows: () => {
+					const editorFont = editorFontName(configuration.getValue?.<string>('editor.fontFamily'));
+					return dataEditorAppearanceRows(this.currentMode() === 'java' ? 611 : 625,
+						fontChoices(editorFont, family => fontAvailable(this.root.ownerDocument, family)), editorFont);
+				} }),
 		};
 		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
 		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
@@ -18153,7 +18160,7 @@ class RocketbrainWorkbench {
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||
 					(draft.field.min !== undefined && number < draft.field.min) ||
 					(draft.field.max !== undefined && number > draft.field.max)) {
-					message = `${draft.field.label} must be between ${draft.field.min} and ${draft.field.max}.`;
+					message = `${draft.field.label.replace(/:$/, '')} must be between ${draft.field.min} and ${draft.field.max}.`;
 					updateFooter(); return false;
 				}
 			}

@@ -1272,6 +1272,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'accessibility.signals.lineHasBreakpoint', label: 'Breakpoint on current line', kind: 'checkbox', description: '' },
 		{ key: 'accessibility.signals.lineHasFoldedArea', label: 'Folded code on current line', kind: 'checkbox', description: '' },
 	] },
+	// Data Editor and Viewer under Appearance & Behavior draws its own rows and preview (rocketbrainSystemSettingsPages.ts).
+	{ id: 'data-editor-appearance', path: ['Appearance & Behavior', 'Data Editor and Viewer'], fields: [
+		{ key: 'rocketbrain.database.dataEditor.customFont', label: 'Use custom font:', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.database.dataEditor.fontFamily', label: 'Font:', kind: 'select', description: '' },
+		{ key: 'rocketbrain.database.dataEditor.fontSize', label: 'Size:', kind: 'number', min: 6, max: 72, description: '' },
+		{ key: 'rocketbrain.database.dataEditor.lineHeight', label: 'Line height:', kind: 'number', min: 0.6, max: 3, description: '' },
+		{ key: 'rocketbrain.database.dataEditor.alternateRowColors', label: 'Alternate row colors', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.database.dataEditor.booleanDisplay', label: 'Show boolean values as:', kind: 'select', description: '' },
+	] },
 	// The action tree renders these as the Quick Actions Popup Toolbar rows.
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.quickActionRelatedRows', label: 'Related Rows', kind: 'checkbox',

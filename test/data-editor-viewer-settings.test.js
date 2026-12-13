@@ -12,7 +12,8 @@ test('Data Editor settings declare the window scope used by the shared results v
   for (const key of ['pageSize', 'filterHistorySize', 'localFilterByDefault', 'sortViaOrderBy',
     'paginationPosition', 'inEditorPagingByDefault', 'submitChangesImmediately',
     'showQuickActionsPopupToolbar', 'customizeQuickActionsPopupToolbar',
-    'quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile']) {
+    'quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile', 'customFont', 'fontFamily', 'fontSize', 'lineHeight',
+    'alternateRowColors', 'booleanDisplay']) {
     assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
   }
 });
@@ -25,7 +26,13 @@ test('Data Editor settings are validated and sent to active results when Apply c
     ['dataEditor.submitChangesImmediately', true],
     ['dataEditor.paginationPosition', 'gridBottomRight'],
     ['dataEditor.inEditorPagingByDefault', true],
-    ['dataEditor.pageSize', 100]
+    ['dataEditor.pageSize', 100],
+    ['dataEditor.customFont', true],
+    ['dataEditor.fontFamily', '  Cascadia Mono '],
+    ['dataEditor.fontSize', 15],
+    ['dataEditor.lineHeight', 1.5],
+    ['dataEditor.alternateRowColors', true],
+    ['dataEditor.booleanDisplay', 'checkboxes']
   ]);
   let changed;
   const messages = [];
@@ -37,7 +44,8 @@ test('Data Editor settings are validated and sent to active results when Apply c
   view.panelView = { webview: { postMessage: message => messages.push(message) } };
   view.send();
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { pageSize: 100, filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
+    { customFont: true, fontFamily: 'Cascadia Mono', fontSize: 15, lineHeight: 1.5, alternateRowColors: true, booleanDisplay: 'checkboxes',
+      pageSize: 100, filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: true,
       inEditorPagingByDefault: true,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
@@ -50,9 +58,16 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.paginationPosition', 'not-a-position');
   values.set('dataEditor.inEditorPagingByDefault', 'true');
   values.set('dataEditor.pageSize', 123);
+  values.set('dataEditor.customFont', 'true');
+  values.set('dataEditor.fontFamily', 42);
+  values.set('dataEditor.fontSize', 200);
+  values.set('dataEditor.lineHeight', 0.1);
+  values.set('dataEditor.alternateRowColors', 'yes');
+  values.set('dataEditor.booleanDisplay', 'boxes');
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: false,
+    { customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text',
+      pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,

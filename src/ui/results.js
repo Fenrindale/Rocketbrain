@@ -35,7 +35,18 @@
   let dataEditorPreferences = { pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: true,
     paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false,
     showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
-    quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true };
+    quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
+    customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text' };
+  // Appearance & Behavior > Data Editor and Viewer: the grid takes its own font when one is chosen, and may shade every second row.
+  function applyGridAppearance() {
+    const body = document.body, preferences = dataEditorPreferences;
+    body.dataset.gridAlternateRows = String(preferences.alternateRowColors === true);
+    body.dataset.gridFont = preferences.customFont ? 'custom' : 'editor';
+    const family = String(preferences.fontFamily || '').replace(/["\\;{}<>]/g, '');
+    body.style.setProperty('--rb-grid-font-family', family ? `"${family}", var(--vscode-editor-font-family, monospace)` : 'var(--vscode-editor-font-family, monospace)');
+    body.style.setProperty('--rb-grid-font-size', `${preferences.fontSize}px`);
+    body.style.setProperty('--rb-grid-line-height', String(preferences.lineHeight));
+  }
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -3155,6 +3166,21 @@
     }
   }
 
+  // Show boolean values as Checkboxes: a true or false value, or 1 and 0 in a column typed as a boolean, is drawn as a box; the
+  // words stay in the cell for find and screen readers.
+  const booleanColumnType = /^(?:bool|boolean|bit(?:\(1\))?|tinyint\(1\))$/i;
+  function presentBoolean(cell, record, index, value) {
+    if (dataEditorPreferences.booleanDisplay !== 'checkboxes') return;
+    const type = String(record.result.edit?.columns[index]?.type || '');
+    const checked = typeof value === 'boolean' ? value
+      : booleanColumnType.test(type) && [0, 1, '0', '1'].includes(value) ? Number(value) === 1 : undefined;
+    if (checked === undefined) return;
+    const words = document.createElement('span'), box = document.createElement('span');
+    words.className = 'result-boolean-text'; words.textContent = cell.textContent;
+    box.className = 'result-boolean-box'; box.dataset.checked = String(checked); box.setAttribute('aria-hidden', 'true');
+    cell.replaceChildren(box, words);
+    cell.classList.remove('numeric'); cell.classList.add('result-boolean');
+  }
   function presentValue(cell, value) {
     cell.textContent = text(value);
     cell.title = cell.textContent;
@@ -3345,6 +3371,7 @@
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
     const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
     presentValue(cell, pending?.kind === 'default' || row.inserted && !pending ? 'DEFAULT' : value);
+    if (!pending && !row.inserted) presentBoolean(cell, record, index, value);
     const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
     const shown = display !== 'number' && timestampText(value, display);
     if (shown) {
@@ -5572,11 +5599,14 @@
       head.append(th);
     }
     const body = table.createTBody();
+    // Every second shown row is marked for Alternate row colors; rows a filter or page hides do not count.
+    let shownRows = 0;
     for (const [rowIndex, row] of rows.entries()) {
       const tr = body.insertRow();
       tr.dataset.resultRowIndex = rowIndex;
       if (!row.inserted) tr.dataset.sourceRow = String(row.index);
       tr.hidden = !localFilterVisible(active, row) || Boolean(pageRows && !pageRows.has(row));
+      if (!tr.hidden && shownRows++ % 2 === 1) tr.classList.add('result-row-alternate');
       if (result.browse?.window) tr.dataset.snapshotRow = row.number;
       tr.onpointerdown = () => { layout.row = rowIndex; };
       if (row.deleted) tr.className = 'deleted';
@@ -6058,6 +6088,14 @@
         quickActionRelatedRows: requestedPreferences.quickActionRelatedRows !== false,
         quickActionOpenUrl: requestedPreferences.quickActionOpenUrl !== false,
         quickActionOpenFile: requestedPreferences.quickActionOpenFile !== false,
+        customFont: requestedPreferences.customFont === true,
+        fontFamily: typeof requestedPreferences.fontFamily === 'string' ? requestedPreferences.fontFamily.slice(0, 200) : '',
+        fontSize: Number.isFinite(requestedPreferences.fontSize) && requestedPreferences.fontSize >= 6 && requestedPreferences.fontSize <= 72
+          ? requestedPreferences.fontSize : 13,
+        lineHeight: Number.isFinite(requestedPreferences.lineHeight) && requestedPreferences.lineHeight >= 0.6 &&
+          requestedPreferences.lineHeight <= 3 ? requestedPreferences.lineHeight : 1.2,
+        alternateRowColors: requestedPreferences.alternateRowColors === true,
+        booleanDisplay: requestedPreferences.booleanDisplay === 'checkboxes' ? 'checkboxes' : 'text',
         paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
           .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
@@ -6073,6 +6111,7 @@
       }
       const positionChanged = nextPreferences.paginationPosition !== dataEditorPreferences.paginationPosition;
       dataEditorPreferences = nextPreferences;
+      applyGridAppearance();
       if (positionChanged) positionPagination();
     }
     if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }

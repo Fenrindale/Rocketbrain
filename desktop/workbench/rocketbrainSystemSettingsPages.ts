@@ -1,4 +1,4 @@
-import type { MiscRow } from './rocketbrainDatabaseMiscPages.js';
+import type { MiscGridLook, MiscRow } from './rocketbrainDatabaseMiscPages.js';
 // BEGIN ROCKETBRAIN SYSTEM SETTINGS PAGES
 // Appearance & Behavior > System Settings > Data Sharing, Date Formats, Kerberos Authentication (DataGrip only), Language and Region,
 // Passwords, Process Elevation (IntelliJ IDEA only) and Server Certificates as recorded in DataGrip and IntelliJ IDEA 2026.3
@@ -125,5 +125,71 @@ export function accessibilityRows(java: boolean, width: number, preview: (file: 
 	group('Editor gutter', [['Breakpoint on current line', 'lineHasBreakpoint', 'break.mp3'], ['Line added'], ['Line removed above'], ['Line changed']]);
 	group('Editor code folding', [['Folded code on current line', 'lineHasFoldedArea', 'foldedAreas.mp3'], ['Folded code under caret']]);
 	return rows;
+}
+
+// Appearance & Behavior > Data Editor and Viewer as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-ab-data-editor-0277.png
+// and .json, page at 265; orig-dg the same, page at 238; *-combos-0277.json for the choices). Every row has a Rocketbrain setting behind it:
+// the grid font while Use custom font: is on, shaded rows and how true and false are shown, all under rocketbrain.database.dataEditor.
+// The grid under them previews the staged values on Rocketbrain's own sample rows, in the original's column widths.
+export const editorFontName = (family: unknown) =>
+	(typeof family === 'string' ? family : '').split(',')[0].trim().replace(/^['"]|['"]$/g, '') || 'Consolas';
+const monospaceFonts = ['Consolas', 'Cascadia Code', 'Cascadia Mono', 'Courier New', 'Lucida Console', 'JetBrains Mono', 'Fira Code',
+	'Source Code Pro', 'Hack', 'DejaVu Sans Mono', 'Ubuntu Mono', 'Menlo', 'Monaco'];
+// The editor font first, then the fixed-width fonts this computer has: a font is there when text set in it measures differently from
+// the same text in the fallback fonts.
+export const fontChoices = (editorFont: string, available: (family: string) => boolean) =>
+	[...new Set([editorFont, ...monospaceFonts.filter(available)])];
+export const fontAvailable = (document: Document, family: string) => {
+	const context = document.createElement('canvas').getContext?.('2d');
+	if (!context) return false;
+	const sample = 'mmmmmmmmmmlli10OQW';
+	return ['monospace', 'serif'].some(fallback => {
+		context.font = `32px ${fallback}`; const base = context.measureText(sample).width;
+		context.font = `32px "${family}", ${fallback}`; return context.measureText(sample).width !== base;
+	});
+};
+export const dataEditorSampleColumns = [{ name: 'order_id', width: 131, numeric: true }, { name: 'customer', width: 123 }, { name: 'city', width: 115 },
+	{ name: 'paid', width: 89 }, { name: 'placed_on', width: 127 }];
+const sampleCustomers = ['Aster Hale', 'Bram Oake', 'Cora Lind', 'Dov Marsh', 'Edda Voss', 'Fenn Iles', 'Gale Rook', 'Hana Pell', 'Ivo Strand',
+	'Jora Quell', 'Kit Amber', 'Lio Faro', 'Mira Sand', 'Nol Beck', 'Orla Finch', 'Pim Vale', 'Quin Hart', 'Rhea Moss', 'Sol Lark', 'Tam Reyes',
+	'Una Cole', 'Vik Dorn', 'Wren Ash', 'Xan Pike', 'Yara Holt'];
+const sampleCities = ['Lisbon', 'Tartu', 'Ghent', 'Bergen', 'Porto', 'Leiden', 'Turku', 'Cork'];
+export const dataEditorSampleRows: (string | number | boolean)[][] = sampleCustomers.map((customer, index) => [
+	index + 1, customer, sampleCities[index % sampleCities.length], index % 4 !== 3 && index % 5 !== 4,
+	`2026-03-${String(2 + Math.floor(index / 3)).padStart(2, '0')}`]);
+const dataEditorKey = (name: string) => `rocketbrain.database.dataEditor.${name}`;
+// The original writes the size with one decimal (13.0) and the line height as it is (1.2).
+const decimalText = (fallback: number) => (value: unknown) => {
+	const number = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+	return Number.isInteger(number) ? number.toFixed(1) : String(number);
+};
+// A number goes to Apply as a number; anything else as typed, so Apply names the field and its range.
+const numberOrText = (text: string) => { const number = Number(text); return text.trim() && Number.isFinite(number) ? number : text; };
+export const dataEditorLook = (value: (key: string) => unknown): MiscGridLook => {
+	const custom = value(dataEditorKey('customFont')) === true, family = value(dataEditorKey('fontFamily'));
+	const size = Number(value(dataEditorKey('fontSize'))), line = Number(value(dataEditorKey('lineHeight')));
+	return {
+		family: custom && typeof family === 'string' && family.trim() ? `"${family.trim().replace(/["\\;]/g, '')}", var(--vscode-editor-font-family, monospace)` : undefined,
+		size: custom && size >= 6 && size <= 72 ? size : undefined, lineHeight: custom && line >= 0.6 && line <= 3 ? line : undefined,
+		alternate: value(dataEditorKey('alternateRowColors')) === true, checkboxes: value(dataEditorKey('booleanDisplay')) === 'checkboxes',
+	};
+};
+export function dataEditorAppearanceRows(width: number, fonts: string[], editorFont: string): MiscRow[] {
+	const custom = dataEditorKey('customFont');
+	return [
+		{ kind: 'box', text: 'Use custom font:', top: -4, left: -4, checked: false, setting: { key: custom } },
+		{ kind: 'combo', text: 'Font:', top: 26, value: editorFont, at: 21, width: 272, bare: true, aria: 'Font:', enabledBy: custom,
+			setting: { key: dataEditorKey('fontFamily'), choices: fonts, read: value => typeof value === 'string' && value.trim() ? value.trim() : editorFont,
+				write: choice => choice === editorFont ? '' : choice } },
+		{ kind: 'field', text: 'Size:', top: 27, at: 334, width: 50, nameLeft: 306, nameDy: 8, enabledBy: custom,
+			setting: { key: dataEditorKey('fontSize'), read: decimalText(13), write: numberOrText } },
+		{ kind: 'field', text: 'Line height:', top: 27, at: 463, width: 50, nameLeft: 397, nameDy: 8, enabledBy: custom,
+			setting: { key: dataEditorKey('lineHeight'), read: decimalText(1.2), write: numberOrText } },
+		{ kind: 'box', text: 'Alternate row colors', top: 74, left: -4, checked: false, setting: { key: dataEditorKey('alternateRowColors') } },
+		{ kind: 'combo', text: 'Show boolean values as:', top: 104, value: 'Text', at: 135, width: 116, nameLeft: 0,
+			setting: { key: dataEditorKey('booleanDisplay'), choices: ['Text', 'Checkboxes'], read: value => value === 'checkboxes' ? 'Checkboxes' : 'Text',
+				write: choice => choice === 'Checkboxes' ? 'checkboxes' : 'text' } },
+		{ kind: 'grid', top: 168, left: 1, width: width - 1, height: 391, columns: dataEditorSampleColumns, rows: dataEditorSampleRows, look: dataEditorLook },
+	];
 }
 // END ROCKETBRAIN SYSTEM SETTINGS PAGES

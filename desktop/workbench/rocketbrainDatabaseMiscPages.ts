@@ -9,6 +9,7 @@
 // A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
 // object setting when prop is given (the sound of a signal).
 export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown };
+export type MiscGridLook = { family?: string; size?: number; lineHeight?: number; alternate: boolean; checkboxes: boolean };
 export type MiscRow =
 	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
 	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; setting?: MiscSetting }
@@ -17,9 +18,12 @@ export type MiscRow =
 	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
-		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown } }
+		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown }; enabledBy?: string }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
-		icons?: string[]; placeholder?: string }
+		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string) => unknown }; enabledBy?: string }
+	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
+	| { kind: 'grid'; top: number; left: number; width: number; height: number; columns: { name: string; width: number; numeric?: boolean }[];
+		rows: (string | number | boolean)[][]; look?: (value: (key: string) => unknown) => MiscGridLook }
 	| { kind: 'text'; text: string; top: number; left: number; link?: boolean }
 	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
 	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
@@ -128,6 +132,17 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		const heading = element('h3', 'rb-settings-heading'); heading.textContent = ctx.title;
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
 		const toggles = new Map<string, { box: HTMLInputElement; set: (checked: boolean) => void }>();
+		// Controls a box turns on (Font, Size and Line height under Use custom font:) and previews drawn from the staged values.
+		const dependents: { control: HTMLInputElement | HTMLSelectElement; name?: HTMLElement; key: string }[] = [];
+		const previews: (() => void)[] = [];
+		const changed = () => {
+			for (const item of dependents) {
+				const on = Boolean(ctx.value?.(item.key));
+				item.control.disabled = !on; item.name?.classList.toggle('rb-dbmisc-live', on);
+			}
+			for (const preview of previews) preview();
+		};
+		const stageAndRefresh = (key: string, value: unknown) => { ctx.stage?.(key, value); changed(); };
 		const groups: { box: HTMLInputElement; members: string[] }[] = [];
 		const updateGroups = () => {
 			for (const group of groups) {
@@ -148,7 +163,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A box with a Rocketbrain setting behind it shows the setting (the staged value when there is one) and stages its change for Apply.
 				const setting = row.setting;
 				if (setting && ctx.value && ctx.stage) {
-					const stage = ctx.stage, current = ctx.value, saved = ctx.saved;
+					const stage = stageAndRefresh, current = ctx.value, saved = ctx.saved;
 					const read = (value: unknown) => setting.prop ? (value as Record<string, unknown> | undefined)?.[setting.prop] : value;
 					const value = read(current(setting.key));
 					box.checked = setting.on !== undefined ? value === setting.on : setting.invert ? value === false : value === true;
@@ -171,6 +186,43 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
+			} else if (row.kind === 'grid') {
+				const frame = place(element('div', 'rb-dbmisc-grid'), row.top, row.left, row.width);
+				frame.style.height = `${row.height}px`; frame.setAttribute('role', 'table'); frame.setAttribute('aria-label', 'Preview');
+				const draw = () => {
+					const look = row.look?.(key => ctx.value?.(key)) ?? { alternate: false, checkboxes: false };
+					frame.replaceChildren();
+					frame.style.fontFamily = look.family ?? ''; frame.style.fontSize = look.size ? `${look.size}px` : '';
+					// A row is the line height of the font plus the cell padding: 27 px at 13 px and 1.2, as the originals draw it.
+					const height = look.size ? Math.round(look.size * (look.lineHeight ?? 1.2)) + 11 : 27;
+					const head = element('div', 'rb-dbmisc-grid-head'); head.setAttribute('role', 'row');
+					const corner = element('button', 'rb-dbmisc-grid-corner'); corner.type = 'button'; corner.disabled = true;
+					corner.title = 'Select All'; corner.setAttribute('aria-label', 'Select All');
+					head.append(corner);
+					for (const column of row.columns) {
+						const name = text('rb-dbmisc-grid-column', column.name); name.style.width = `${column.width}px`; name.setAttribute('role', 'columnheader');
+						head.append(name);
+					}
+					const body = element('div', 'rb-dbmisc-grid-body');
+					row.rows.forEach((values, index) => {
+						const line = element('div', look.alternate && index % 2 === 1 ? 'rb-dbmisc-grid-row rb-dbmisc-grid-alternate' : 'rb-dbmisc-grid-row');
+						line.setAttribute('role', 'row'); line.style.height = `${height}px`;
+						line.append(text('rb-dbmisc-grid-number', String(index + 1)));
+						values.forEach((value, column) => {
+							const cell = element('span', row.columns[column].numeric ? 'rb-dbmisc-grid-cell rb-dbmisc-grid-numeric' : 'rb-dbmisc-grid-cell');
+							cell.setAttribute('role', 'cell'); cell.style.width = `${row.columns[column].width}px`;
+							if (typeof value === 'boolean' && look.checkboxes) {
+								const box = element('span', 'rb-dbmisc-grid-box'); box.dataset.checked = String(value); box.title = String(value);
+								cell.append(box);
+							} else cell.textContent = String(value);
+							line.append(cell);
+						});
+						body.append(line);
+					});
+					frame.append(head, body);
+				};
+				draw(); previews.push(draw);
+				root.append(frame);
 			} else if (row.kind === 'group') {
 				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-group'), row.top, row.left);
 				const box = element('input', 'rb-dbmisc-check'); box.type = 'checkbox';
@@ -219,10 +271,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const height = row.kind === 'combo' ? row.height ?? 34 : 34, nameLeft = row.nameLeft ?? 24;
 				const nameTop = row.top + (row.kind === 'field' && row.nameDy !== undefined ? row.nameDy : Math.ceil((height - 17) / 2));
 				// A choice whose name is the box before it (Additional: on Presentation Assistant) has no name of its own.
+				let nameElement: HTMLElement | undefined;
 				if (!(row.kind === 'combo' && row.bare)) {
-					const name = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 3);
+					const name = nameElement = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 3);
 					name.title = row.text;
-					if (row.kind === 'combo' && row.setting) name.classList.add('rb-dbmisc-live');
+					if (row.setting && !row.enabledBy) name.classList.add('rb-dbmisc-live');
 					root.append(name);
 				}
 				if (row.kind === 'combo') {
@@ -230,13 +283,15 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const combo = row.setting;
 					if (combo && ctx.value && ctx.stage) {
 						// A choice tied to a setting lists the original's choices, with the present value among them when it is not one of them.
-						const stage = ctx.stage, value = combo.read(ctx.value(combo.key));
-						const choices = combo.choices.includes(value) ? combo.choices
-							: [...combo.choices, value].sort((a, b) => parseFloat(a) - parseFloat(b));
+						const stage = stageAndRefresh, value = combo.read(ctx.value(combo.key));
+						// A number goes to its place among numbers (Zoom); any other value leads the list.
+						const choices = combo.choices.includes(value) ? combo.choices : combo.choices.every(choice => !Number.isNaN(parseFloat(choice)))
+							? [...combo.choices, value].sort((a, b) => parseFloat(a) - parseFloat(b)) : [value, ...combo.choices];
 						for (const choice of choices) { const option = element('option', ''); option.value = choice; option.textContent = choice; select.append(option); }
 						select.value = value; select.disabled = false;
 						select.addEventListener('change', () => stage(combo.key, combo.write(select.value)));
 						page.controls.set(combo.key, select);
+						if (row.enabledBy) dependents.push({ control: select, name: nameElement, key: row.enabledBy });
 					} else {
 						const option = element('option', ''); option.value = row.value; option.textContent = row.value;
 						select.append(option); select.disabled = true;
@@ -248,6 +303,13 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const input = place(element('input', 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
 					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
 					if (row.placeholder) input.placeholder = row.placeholder;
+					const live = row.setting;
+					if (live && ctx.value && ctx.stage) {
+						input.value = live.read(ctx.value(live.key)); input.disabled = false;
+						input.addEventListener('input', () => stageAndRefresh(live.key, live.write(input.value)));
+						page.controls.set(live.key, input);
+						if (row.enabledBy) dependents.push({ control: input, name: nameElement, key: row.enabledBy });
+					}
 					root.append(input);
 					// The icons inside the field's right end (Browse…, Edit), 23 px apart with the last 29 px from the end, as the originals draw them.
 					const icons = row.icons ?? [];
@@ -282,7 +344,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));
 			}
 		}
-		updateGroups();
+		updateGroups(); changed();
 		content.append(heading, root);
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.

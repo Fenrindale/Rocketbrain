@@ -153,7 +153,17 @@ class ResultsView {
     const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 10);
     const requestedPagination = config?.get?.('dataEditor.paginationPosition', 'gridBottom');
     const requestedPageSize = config?.get?.('dataEditor.pageSize', 500);
+    const requestedFamily = config?.get?.('dataEditor.fontFamily', '');
+    const requestedFontSize = config?.get?.('dataEditor.fontSize', 13);
+    const requestedLineHeight = config?.get?.('dataEditor.lineHeight', 1.2);
     return {
+      // Appearance & Behavior > Data Editor and Viewer: the grid font, shaded rows and how true and false are shown.
+      customFont: config?.get?.('dataEditor.customFont', false) === true,
+      fontFamily: typeof requestedFamily === 'string' ? requestedFamily.trim().slice(0, 200) : '',
+      fontSize: Number.isFinite(requestedFontSize) && requestedFontSize >= 6 && requestedFontSize <= 72 ? requestedFontSize : 13,
+      lineHeight: Number.isFinite(requestedLineHeight) && requestedLineHeight >= 0.6 && requestedLineHeight <= 3 ? requestedLineHeight : 1.2,
+      alternateRowColors: config?.get?.('dataEditor.alternateRowColors', false) === true,
+      booleanDisplay: config?.get?.('dataEditor.booleanDisplay', 'text') === 'checkboxes' ? 'checkboxes' : 'text',
       pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
         ? requestedHistory : 10,

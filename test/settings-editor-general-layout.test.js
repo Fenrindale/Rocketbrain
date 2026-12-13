@@ -61,7 +61,9 @@ const render = async (mode, page, prepare) => {
     ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
     ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}],
     ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null],
-    ['rocketbrain.vcs.issueNavigation', []]]);
+    ['rocketbrain.vcs.issueNavigation', []], ['rocketbrain.database.dataEditor.customFont', false],
+    ['rocketbrain.database.dataEditor.fontFamily', ''], ['rocketbrain.database.dataEditor.fontSize', 13], ['rocketbrain.database.dataEditor.lineHeight', 1.2],
+    ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text']]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -261,6 +263,11 @@ const measure = page => page.evaluate(() => {
       else if (element.matches('select, input')) {
         const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
+      } else if (element.classList.contains('rb-dbmisc-grid')) {
+        // A preview grid by its top, its left, the middle of its column names and first row, and where its first column starts.
+        Object.assign(rows, { 'grid top': edge(element, 'top'), 'x grid': left(element), 'grid head': middle(element.querySelector('.rb-dbmisc-grid-head')),
+          'first grid row': middle(element.querySelector('.rb-dbmisc-grid-row')), 'x first column': left(element.querySelector('.rb-dbmisc-grid-column')),
+          'grid row height': element.querySelector('.rb-dbmisc-grid-row').getBoundingClientRect().height });
       } else if (element.classList.contains('rb-dbmisc-frame')) {
         Object.assign(rows, { 'frame top': edge(element, 'top'), 'frame bottom': edge(element, 'bottom'), 'x frame': left(element),
           'width frame': element.getBoundingClientRect().width });
@@ -953,6 +960,19 @@ test('Appearance & Behavior > System Settings pages place their rows where the o
     'Keep UAC authorization for': 207.5, 'x Keep UAC authorization for': 18, 'combo UAC authorization time': 207, 'x combo UAC authorization time': 197,
     'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
     'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
+});
+
+test('Appearance & Behavior > Data Editor and Viewer places its rows and preview grid where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-ab-data-editor-0277.json (page at 265) and orig-dg/settings-ab-data-editor-0277.json (page at 238), the same inside.
+  for (const mode of ['intellij', 'datagrip']) {
+    await check(t, mode, 'data-editor-appearance', {
+      'Use custom font:': 53.5, 'x Use custom font:': 18, 'combo Font:': 88, 'x combo Font:': 43, 'width combo Font:': 272,
+      'Size:': 88.5, 'x Size:': 328, 'field Size:': 89, 'x field Size:': 356, 'width field Size:': 50,
+      'Line height:': 88.5, 'x Line height:': 419, 'field Line height:': 89, 'x field Line height:': 485, 'width field Line height:': 50,
+      'Alternate row colors': 131.5, 'x Alternate row colors': 18, 'Show boolean values as:': 166.5, 'x Show boolean values as:': 22,
+      'combo Show boolean values as:': 166, 'x combo Show boolean values as:': 157, 'width combo Show boolean values as:': 116,
+      'grid top': 213, 'x grid': 23, 'grid head': 226.5, 'first grid row': 253.5, 'x first column': 56, 'grid row height': 27 });
+  }
 });
 
 test('Appearance & Behavior > Accessibility places its rows where the originals do', { skip: runtime.skip }, async t => {
