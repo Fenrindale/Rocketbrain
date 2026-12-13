@@ -34,3 +34,11 @@
 
 - 엔진 후보는 엔진 이름(`sysout` 등) 그대로 목록에 보인다. 원본 목록이 템플릿을 어떤 이름과 모양으로 보이는지는 원본 프로젝트에 JDK가 없어 관찰하지 못했다.
 - Rocketbrain 템플릿은 식의 형을 보지 않아 boolean 뒤에도 `.for`를 낸다. 엔진 템플릿은 형에 맞는 것만 낸다.
+
+## 설치본 결과
+
+CI 실행 49072465295(커밋 2025435b)의 산출물을 `_local/candidates-260/qa-install-02600`에 설치했다(설치 파일 SHA-256 cf8cddf3…1951, 제품 0.260.0, 확장 0.305.119). 프로필 s111에 시험용 Java 엔진 경로만 넣고 확인했다.
+
+- `Postfix.java`에서 `ready.`를 치니 완성 목록이 `.for`, `.if`, `.nn`, `.not`, `.null`, `.var`, `assert`, `cast`, `else`, `par`, `while`이었다. 0.258.0에서 겹쳐 나오던 엔진의 `if`, `not`, `var`가 빠졌다.
+- Postfix Completion 페이지에서 바꿀 수 있는 Java 줄은 스무 개였다. else 상자를 눌러 끄고 OK를 누르니 `"rocketbrain.java.postfixDisabled": ["else"]`가 들어갔고, `ready.` 뒤에서 `else`가 빠졌다.
+- Enable postfix completion을 끄고 OK를 누르니 `ready.` 뒤에 완성 목록이 뜨지 않았다. Ctrl+Space로 부른 목록에도 후위 후보는 없었다.
