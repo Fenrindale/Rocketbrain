@@ -53,6 +53,33 @@ IntelliJ IDEA 모드에도 TODO 도구 창과 설정 창의 Editor › TODO 페�
 - 트리 순서 시험, IntelliJ IDEA 아래 도구 막대 순서 시험, Switcher 목록 시험에 TODO를 더했다.
 - `test/desktop-workbench.test.js`: IntelliJ IDEA 모드에서 View › Tool Windows의 TODO가 창을 열고, 그 뒤 막대에 단추가 남는 것
 
+## 설치본 결과
+
+CI 실행 49155163324의 설치 파일(SHA-256 bef9bbf13eef192d011066fd62ad1b38737c3e6aacde814cbfef8fa29dc99b1c)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.282.0, 확장 0.305.141이다. TODO와 FIXME 주석이 든 파일 두 개짜리 시험 폴더를 열었다.
+
+- 설정 창의 위치
+  - 레이아웃 시험과 같은 방법으로 재어 원본 기록과 비교했다.
+  - IntelliJ IDEA 모드 27/28, DataGrip 모드 27/28이 1.5px 안이다.
+  - 맞지 않은 하나는 두 모드 모두 첫 Case Sensitive 상자의 왼쪽 끝이다(102, 원본 100). 상자는 16px이지만 Code OSS의 상자 규칙에서 온 오른쪽 여백 8px 때문에 칸 가운데에서 2px 오른쪽에 놓인다.
+- 트리: 두 모드 모두 Editor 아래 TextMate Bundles 바로 다음에 TODO가 있다.
+- 표
+  - 처음에는 Add만 켜져 있다. Pattern 칸을 누르면 그 줄이 골라지고 Remove와 Edit이 켜진다. 아래와 위 화살표가 고른 줄을 옮긴다.
+  - 고른 줄의 Case Sensitive 상자를 켜고 Apply하자 `rocketbrain.database.todoPatterns`의 TODO 패턴에 `caseSensitive: true`가 쓰였다.
+  - Add가 Add Pattern 창을 열고 Pattern 칸에 초점이 있다. `\bNOTE\b.*`를 쓰고 Enter를 누르자 셋째 줄로 더해지고 골라졌다.
+  - 그 줄을 두 번 누르자 같은 값이 든 Edit Pattern 창이 열렸고, 값을 바꿔 Enter를 누르자 줄이 바뀌었다.
+  - 줄을 누르고 Alt+Delete를 누르자 지워지고 다음 줄이 골라졌다.
+  - Case Sensitive를 다시 끄고 Apply해 패턴 둘이 모두 `caseSensitive: false`인 처음 값으로 돌아왔다.
+- 도구 창(IntelliJ IDEA 모드)
+  - Main Menu › View › Tool Windows에 TODO가 있고, 누르면 아래 패널에 열린다. 열린 프로젝트의 항목 3개를 찾았다.
+  - TODO 단추가 왼쪽 아래 막대 맨 위(Services 위)에 생기고, 창을 숨겨도 남는다.
+  - More 목록에는 TODO가 없다.
+  - Ctrl+Tab Switcher의 도구 창 목록 끝에 T TODO가 있다.
+- 차이
+  - 첫 Case Sensitive 상자가 2px 오른쪽에 있다(위).
+  - Add/Edit Pattern 창을 닫거나 Remove로 줄을 지우면 초점이 표를 떠나 페이지 본문으로 간다. 그래서 바로 이어서 Alt+Delete나 화살표를 누르면 아무 일도 없다. 원본은 표에 초점이 남는다.
+  - 고르지 않은 줄의 Case Sensitive 상자를 누르면 줄만 골라지고 상자는 바뀌지 않는다. 한 번 더 눌러야 바뀐다. 원본은 한 번에 줄을 고르고 상자를 바꾼다.
+  - 세 차이는 다음 판에서 고친다.
+
 ## 남은 차이
 
 - TODO 도구 창의 안쪽은 아직 원본 배치가 아니다.
