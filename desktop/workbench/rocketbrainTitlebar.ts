@@ -17833,7 +17833,8 @@ class RocketbrainWorkbench {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label; row.append(text);
 					}
 					const box = this.element('div', 'rb-settings-list-box');
-					if (field.height) { box.style.boxSizing = 'border-box'; box.style.minHeight = `${field.height}px`; }
+					// The originals' lists keep their size and scroll their entries (Auto Import: seven static members in 115 px).
+					if (field.height) { box.style.boxSizing = 'border-box'; box.style.minHeight = box.style.height = `${field.height}px`; }
 					const toolButtons = new Map<string, HTMLButtonElement>();
 					if (field.tools?.length) {
 						const tools = this.element('div', 'rb-settings-list-tools'); tools.setAttribute('role', 'toolbar');

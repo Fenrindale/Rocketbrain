@@ -5670,6 +5670,8 @@
 }
 .monaco-workbench.rb-workbench .rb-settings-list-items {
 	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
 }
 /* Database > Query Execution (orig-dg/settings-query-execution-0232.png): the Execute list is 160 px wide beside the options of
    the chosen entry, and a line divides them from the options for every entry. */

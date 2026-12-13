@@ -44,7 +44,9 @@ const render = async (mode, page) => {
     ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false],
     ['editor.showFoldingControls', 'mouseover'], ['editor.foldingImportsByDefault', true],
     ['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
-    ['rocketbrain.java.staticImport.favorites', ['java.lang.Math.*', 'org.junit.jupiter.api.Assertions.*']]]);
+    // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
+    ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
+      .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
