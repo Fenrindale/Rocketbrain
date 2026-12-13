@@ -52,6 +52,24 @@
 - `test/desktop-settings-catalog.test.js`: 두 모드 트리 순서에 새 페이지가 있다.
 - 오프라인 시험 전체: 5,024개 중 4,684개 통과, 338개 건너뜀, 2개 실패. 실패 둘은 전부터 있던 Project Space 관찰 시험이다. 위의 두 고침 뒤 설정 시험 689개를 다시 돌려 모두 통과했다.
 
+## 설치본 결과
+
+- CI 실행 49102756322, 산출물 16671689100. 설치 파일 SHA-256은 `75ecb4a867c6f2907314330f767661707452ba88affaefe5078c8065d933c697`이다. 제품 0.269.0, 확장 0.305.128로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s120. 바꾼 파일 하나를 스테이지한 Git 저장소를 열었다.
+- Ctrl+Alt+S로 설정을 열고 Version Control을 펼쳤다. Commit이 Changelists 뒤, Confirmation 앞에 있다.
+  - 레이아웃 시험이 보는 43개 자리가 모두 원본과 1.5px 안이다.
+- Limit body line 줄을 누르고 그 상자를 켰다.
+  - 오른쪽에 Severity, Warning, Right margin(72, 켜짐), 두 상자(비활성)가 보였다. "1 pending changes"도 보였다.
+  - Right margin에 20을 치고 Apply했다. settings.json에 `git.inputValidation: true`, `git.inputValidationLength: 20`이 들어갔다.
+- Limit subject line 줄을 눌렀다. 상자를 켜기 전 Right margin은 본문 값 20으로 비활성이다. 상자를 켜고 10을 치고 Apply했다. `git.inputValidationSubjectLength: 10`이 들어갔다.
+- 설정을 닫고 Search Everywhere의 Actions에서 Show Commit을 실행했다.
+  - Commit 도구 창의 메시지 칸에 "Fix the parser now", 빈 줄, "This body line is longer than twenty"를 쳤다.
+  - 칸 아래에 "Line 1 is 8 characters past 10 · Line 3 is 16 characters past 20"이 경고 색으로 보였다.
+- 0.268.0 차이 고침도 확인했다.
+  - File Status Colors 목록의 가로 스크롤 폭이 보이는 폭과 같다(250). 가장 긴 이름은 줄임표로 끝나고 이름 전체가 도움말이다.
+  - Modified에 색을 고르고 Apply한 뒤 Restore Default를 눌렀다. Apply 전에도 색 칸이 테마 색 E5BA7D를 보였다. Apply하자 settings.json에서 `workbench.colorCustomizations`가 빠졌다.
+- DataGrip 모드: 32개 자리가 원본과 1.5px 안이다. 켜 둔 두 상자가 켜진 채 보인다.
+
 ## 남은 차이
 
 - Severity를 바꿀 수 없다. 넘은 줄은 경고로만 보인다.
