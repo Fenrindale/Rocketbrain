@@ -1251,6 +1251,27 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:appearance.editorAntialiasing', label: 'Editor', kind: 'select', fixed: 'Subpixel', section: 'Antialiasing',
 			column: 'right' },
 	] },
+	// Accessibility draws its own rows (rocketbrainSystemSettingsPages.ts): Zoom stages window.zoomLevel, Support screen readers stages
+	// editor.accessibilitySupport and each sound box stages the sound of its Code OSS signal; the rest keep the recorded values.
+	{ id: 'accessibility', path: ['Appearance & Behavior', 'Accessibility'], fields: [
+		{ key: 'window.zoomLevel', label: 'Zoom:', kind: 'select', description: '' },
+		{ key: 'fixed:accessibility.contrastScrollbars', label: 'Use contrast scrollbars', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:accessibility.redGreen', label: 'Adjust colors for red-green vision deficiency', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'editor.accessibilitySupport', label: 'Support screen readers', kind: 'checkbox', description: '' },
+		{ key: 'fixed:accessibility.announceNotifications', label: 'Announce notifications with screen reader', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:accessibility.announcementMode', label: 'Announcement mode:', kind: 'select', fixed: 'After the current output finishes', description: '' },
+		{ key: 'accessibility.signals.onDebugBreak', label: 'Breakpoint hit', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.progress', label: 'Status bar progress', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.lineHasError', label: 'Error on current line', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.positionHasError', label: 'Error under caret', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.lineHasWarning', label: 'Warning on current line', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.positionHasWarning', label: 'Warning under caret', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.diffLineInserted', label: 'Line added', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.diffLineDeleted', label: 'Line removed above', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.diffLineModified', label: 'Line changed', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.lineHasBreakpoint', label: 'Breakpoint on current line', kind: 'checkbox', description: '' },
+		{ key: 'accessibility.signals.lineHasFoldedArea', label: 'Folded code on current line', kind: 'checkbox', description: '' },
+	] },
 	// The action tree renders these as the Quick Actions Popup Toolbar rows.
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.quickActionRelatedRows', label: 'Related Rows', kind: 'checkbox',

@@ -73,4 +73,57 @@ export const processElevationRows: MiscRow[] = [
 	{ kind: 'box', text: 'Extend the time limit when starting a new process', top: 184, left: 20, checked: true },
 	{ kind: 'comment', text: 'Each elevated process started in that time starts the time limit over.', top: 211, left: 48, width: 420, lines: 2 },
 ];
+// Appearance & Behavior > Accessibility as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-accessibility-0274.png and
+// .json, page at 265; orig-dg the same, page at 251; orig-dg/accessibility-combos-0276.json for the choices). DataGrip has no Build
+// finished row, so the rows under Breakpoint hit sit 29 px higher there. Zoom sets window.zoomLevel, Support screen readers sets
+// editor.accessibilitySupport, and each sound that Code OSS also has sets that signal's sound: checked plays it always. Preview Sound
+// plays Code OSS's sound for the row. Rows Code OSS has nothing for keep the recorded values, disabled.
+export const zoomChoices = ['70%', '80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
+// Code OSS zooms by powers of 1.2, one level a step; the original names the zoom in percent.
+export const zoomPercent = (level: unknown) => `${Math.round(Math.pow(1.2, typeof level === 'number' && Number.isFinite(level) ? level : 0) * 100)}%`;
+export const zoomLevel = (choice: string) => Math.log(parseFloat(choice) / 100) / Math.log(1.2);
+const signal = (name: string) => ({ key: `accessibility.signals.${name}`, prop: 'sound', on: 'on', off: 'off' });
+export function accessibilityRows(java: boolean, width: number, preview: (file: string) => void): MiscRow[] {
+	const rows: MiscRow[] = [
+		{ kind: 'heading', text: 'Vision', top: 0, left: 0, width },
+		{ kind: 'combo', text: 'Zoom:', top: 26, value: '100%', at: 62, width: 92,
+			setting: { key: 'window.zoomLevel', choices: zoomChoices, read: zoomPercent, write: zoomLevel } },
+		{ kind: 'comment', text: 'Alt+Shift+= and Alt+Shift+Minus zoom in and out; Alt+Shift+0 goes back to 100%', top: 36, left: 163 },
+		{ kind: 'box', text: 'Use contrast scrollbars', top: 65, left: 20, checked: false },
+		{ kind: 'box', text: 'Adjust colors for red-green vision deficiency', top: 94, left: 20, checked: false },
+		{ kind: 'text', text: 'How it works', top: 98, left: 302, link: true },
+		{ kind: 'comment', text: 'Needs a restart. Meant for protanopia and deuteranopia.', top: 121, left: 48 },
+		{ kind: 'heading', text: 'Screen Reader Mode', top: 170, left: 0, width },
+		{ kind: 'box', text: 'Support screen readers', top: 195, left: 20, checked: false,
+			setting: { key: 'editor.accessibilitySupport', on: 'on', off: 'auto' } },
+		{ kind: 'comment', text: 'Applies at once', top: 201, left: 183 },
+		{ kind: 'comment', text: 'Sets the editor up for screen readers and lets the sounds below play.', top: 222, left: 48 },
+		{ kind: 'box', text: 'Announce notifications with screen reader', top: 247, left: 44, checked: true },
+		{ kind: 'combo', text: 'Announcement mode:', top: 277, value: 'After the current output finishes', at: 196, width: 225, nameLeft: 72 },
+		{ kind: 'heading', text: 'Sound Signals', top: 340, left: 0, width },
+	];
+	// Each sound row: its box, and the Preview Sound button at 234; a row Code OSS has a sound for plays that sound.
+	let top = 365;
+	const group = (text: string, members: [string, string?, string?][]) => {
+		rows.push({ kind: 'group', text, top, left: 20, members: members.flatMap(([, name]) => name ? [`accessibility.signals.${name}`] : []) });
+		top += 29;
+		for (const member of members) sound(member, 44);
+		top += 8;
+	};
+	const sound = ([text, name, file]: [string, string?, string?], left: number) => {
+		rows.push(name ? { kind: 'box', text, top, left, checked: false, setting: signal(name) } : { kind: 'box', text, top, left, checked: false });
+		rows.push({ kind: 'tool', icon: 'unmute', label: `Preview Sound: ${text}`, top: top - 2, left: 234, size: 28,
+			run: file ? () => preview(file) : undefined });
+		top += 29;
+	};
+	group('Events', [['Breakpoint hit', 'onDebugBreak', 'break.mp3'], ...(java ? [['Build finished'] as [string]] : []), ['Test results']]);
+	sound(['Status bar progress', 'progress', 'progress.mp3'], 20); top += 8;
+	group('Code highlighting', [['Error on current line', 'lineHasError', 'error.mp3'], ['Error under caret', 'positionHasError', 'error.mp3'],
+		['Warning on current line', 'lineHasWarning', 'warning.mp3'], ['Warning under caret', 'positionHasWarning', 'warning.mp3']]);
+	group('Diff view', [['Line added', 'diffLineInserted', 'diffLineInserted.mp3'], ['Line removed above', 'diffLineDeleted', 'diffLineDeleted.mp3'],
+		['Line changed', 'diffLineModified', 'diffLineModified.mp3'], ['Conflict']]);
+	group('Editor gutter', [['Breakpoint on current line', 'lineHasBreakpoint', 'break.mp3'], ['Line added'], ['Line removed above'], ['Line changed']]);
+	group('Editor code folding', [['Folded code on current line', 'lineHasFoldedArea', 'foldedAreas.mp3'], ['Folded code under caret']]);
+	return rows;
+}
 // END ROCKETBRAIN SYSTEM SETTINGS PAGES

@@ -56,7 +56,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     !page.newProjectOnly), mode), page => page.id);
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
-  assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'data-sharing', 'date-formats', 'http-proxy',
+  assert.deepEqual(ordered('java'), ['appearance', 'accessibility', 'menus-toolbars', 'system-settings-java', 'data-sharing', 'date-formats', 'http-proxy',
     'language-region', 'passwords', 'process-elevation', 'server-certificates', 'updates', 'quick-lists', 'required-plugins', 'trusted-locations',
     'path-variables', 'presentation-assistant', 'keymap',
     'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-java', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
@@ -66,7 +66,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // Advanced Settings. DataGrip has no Java or Build Tools pages.
   assert.deepEqual(ordered('database'), ['database-query-execute', 'database-output-results', 'database-user-parameters',
     'data-editor-viewer', 'database-explorer', 'database-csv-formats', 'database-ai-tools', 'database-query-files', 'database-sql-dialects',
-    'database-sql-resolution-scopes', 'database-other', 'appearance', 'menus-toolbars',
+    'database-sql-resolution-scopes', 'database-other', 'appearance', 'accessibility', 'menus-toolbars',
     'system-settings-datagrip', 'data-sharing', 'date-formats', 'http-proxy', 'kerberos', 'language-region', 'passwords',
     'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'required-plugins', 'trusted-locations', 'path-variables', 'presentation-assistant', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing',

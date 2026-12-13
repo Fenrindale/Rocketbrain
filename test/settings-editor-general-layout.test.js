@@ -954,3 +954,31 @@ test('Appearance & Behavior > System Settings pages place their rows where the o
     'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
     'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
 });
+
+test('Appearance & Behavior > Accessibility places its rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-accessibility-0274.json (page at 265) and orig-dg/settings-accessibility-0274.json (page at 251); DataGrip has no
+  // Build finished, so its rows under Breakpoint hit sit 29 px higher.
+  for (const [mode, shift] of [['intellij', 0], ['datagrip', 29]]) {
+    await check(t, mode, 'accessibility', {
+      '## Vision': 53.5, 'x ## Vision': 22, 'Zoom:': 87.5, 'x Zoom:': 46, 'combo Zoom:': 88, 'x combo Zoom:': 84, 'width combo Zoom:': 92,
+      'Alt+Shift+= and Alt+Shift+Minus zoom in and out; Alt+Shift+0 goes back to 100%': 88.5,
+      'x Alt+Shift+= and Alt+Shift+Minus zoom in and out; Alt+Shift+0 goes back to 100%': 185,
+      'Use contrast scrollbars': 122.5, 'x Use contrast scrollbars': 42, 'Adjust colors for red-green vision deficiency': 151.5,
+      'How it works': 151.5, 'x How it works': 324,
+      'Needs a restart. Meant for protanopia and deuteranopia.': 173.5, 'x Needs a restart. Meant for protanopia and deuteranopia.': 70,
+      '## Screen Reader Mode': 223.5, 'Support screen readers': 252.5, 'x Support screen readers': 42,
+      'Applies at once': 253.5, 'x Applies at once': 205,
+      'Sets the editor up for screen readers and lets the sounds below play.': 274.5,
+      'Announce notifications with screen reader': 304.5, 'x Announce notifications with screen reader': 66,
+      'Announcement mode:': 339.5, 'x Announcement mode:': 94,
+      'combo Announcement mode:': 339, 'x combo Announcement mode:': 218, 'width combo Announcement mode:': 225,
+      '## Sound Signals': 393.5, Events: 422.5, 'x Events': 42, 'Breakpoint hit': 451.5, 'x Breakpoint hit': 66,
+      'tool Preview Sound: Breakpoint hit': 451, 'x tool Preview Sound: Breakpoint hit': 256,
+      'Test results': 509.5 - shift, 'Status bar progress': 546.5 - shift, 'x Status bar progress': 42,
+      'Code highlighting': 583.5 - shift, 'Warning under caret': 699.5 - shift, 'tool Preview Sound: Warning under caret': 699 - shift,
+      'Diff view': 736.5 - shift, Conflict: 852.5 - shift, 'Editor gutter': 889.5 - shift, 'Breakpoint on current line': 918.5 - shift,
+      'Editor code folding': 1042.5 - shift, 'Folded code under caret': 1100.5 - shift, 'x Folded code under caret': 66,
+      'tool Preview Sound: Folded code under caret': 1100 - shift,
+      ...(shift ? {} : { 'Build finished': 480.5 }) });
+  }
+});

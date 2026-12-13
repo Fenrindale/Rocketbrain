@@ -6765,6 +6765,11 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-field-icon { height: 20px; line-height: 20px; font-size: 16px; text-align: center; opacity: .6; pointer-events: none; }
 .monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button { padding: 0; border: 0; background: transparent; color: var(--vscode-icon-foreground); font-size: 16px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button:disabled { opacity: .6; }
+/* Accessibility (orig-idea/settings-accessibility-0274.json): a choice and a group box with settings behind them are live; Preview Sound
+   buttons that play a sound take the toolbar hover; How it works keeps the link color and does nothing. */
+.monaco-workbench.rb-workbench .rb-dbmisc-name.rb-dbmisc-live { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); border-radius: 4px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-text.rb-dbmisc-link { color: var(--vscode-textLink-foreground); cursor: default; }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {

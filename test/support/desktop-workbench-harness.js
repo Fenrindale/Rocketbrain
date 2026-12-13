@@ -444,6 +444,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const notificationIdentifier = () => {};
   const fileIdentifier = () => {};
   const nativeHostIdentifier = () => {};
+  const accessibilitySignalIdentifier = () => {};
   const customEditorLabelIdentifier = Symbol();
   // The names the patched CustomEditorLabelService was given last (Database | Query Files and Consoles).
   const customEditorLabels = settings.customEditorLabelService ?? { names: undefined, setRocketbrainNames(names) { this.names = [...names]; } };
@@ -561,6 +562,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     pe: serviceId => {
       if (serviceId === 'historyService') return editorHistoryIdentifier;
       if (serviceId === 'customEditorLabelService') return customEditorLabelIdentifier;
+      if (serviceId === 'accessibilitySignalService') return accessibilitySignalIdentifier;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
     },
@@ -857,6 +859,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     settings.nativeHostService ?? { windowId: settings.windowId ?? 1,
       async getWindows() { return []; },
       async focusWindow(options) { events.push(['focus-window', options.targetWindowId]); } },
+    settings.accessibilitySignalService ?? { async playSound(sound, many) { events.push(['play-sound', sound.fileName, many]); } },
   );
 
   const header = title.querySelector('.rb-workbench-header');

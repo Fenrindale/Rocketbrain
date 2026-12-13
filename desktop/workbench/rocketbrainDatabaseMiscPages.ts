@@ -6,17 +6,23 @@
 // code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled. The SQL
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
+// A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
+// object setting when prop is given (the sound of a signal).
+export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown };
 export type MiscRow =
 	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
-	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; setting?: { key: string; invert?: boolean } }
+	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; setting?: MiscSetting }
+	// A box over the boxes of its members (by setting key): checked when all of them are, mixed when some are; a click sets them all.
+	| { kind: 'group'; text: string; top: number; left: number; members: string[] }
 	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
-	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string }
+	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
+		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown } }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
 		icons?: string[]; placeholder?: string }
-	| { kind: 'text'; text: string; top: number; left: number }
+	| { kind: 'text'; text: string; top: number; left: number; link?: boolean }
 	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
-	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number }
+	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
 	| { kind: 'table'; top: number; columns: string[]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
 		height?: number; split?: number; empty?: string; emptyTop?: number };
 
@@ -105,7 +111,7 @@ export function databaseScopeRows(rules: unknown): MiscRow[] {
 }
 
 export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; title: string; rows: MiscRow[] | (() => MiscRow[]); className: string; height: number;
-	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void }) {
+	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void; saved?: (key: string) => unknown }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const place = (item: HTMLElement, top: number, left?: number, width?: number) => {
@@ -121,6 +127,16 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		content.replaceChildren(); page.controls.clear();
 		const heading = element('h3', 'rb-settings-heading'); heading.textContent = ctx.title;
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
+		const toggles = new Map<string, { box: HTMLInputElement; set: (checked: boolean) => void }>();
+		const groups: { box: HTMLInputElement; members: string[] }[] = [];
+		const updateGroups = () => {
+			for (const group of groups) {
+				const members = group.members.flatMap(key => toggles.get(key) ?? []);
+				const on = members.filter(member => member.box.checked).length;
+				group.box.disabled = !members.length;
+				group.box.checked = members.length > 0 && on === members.length; group.box.indeterminate = on > 0 && on < members.length;
+			}
+		};
 		for (const row of typeof ctx.rows === 'function' ? ctx.rows() : ctx.rows) {
 			if (row.kind === 'heading') {
 				const line = place(element('div', 'rb-dbmisc-heading'), row.top, row.left, row.width);
@@ -132,13 +148,41 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A box with a Rocketbrain setting behind it shows the setting (the staged value when there is one) and stages its change for Apply.
 				const setting = row.setting;
 				if (setting && ctx.value && ctx.stage) {
-					const stage = ctx.stage, value = ctx.value(setting.key);
-					box.checked = setting.invert ? value === false : value === true; box.disabled = false; label.classList.add('rb-dbmisc-live');
-					box.addEventListener('change', () => stage(setting.key, setting.invert ? !box.checked : box.checked));
+					const stage = ctx.stage, current = ctx.value, saved = ctx.saved;
+					const read = (value: unknown) => setting.prop ? (value as Record<string, unknown> | undefined)?.[setting.prop] : value;
+					const value = read(current(setting.key));
+					box.checked = setting.on !== undefined ? value === setting.on : setting.invert ? value === false : value === true;
+					box.disabled = false; label.classList.add('rb-dbmisc-live');
+					// Clearing a box puts back the saved value when that was not the box's own value, so a box clicked twice leaves nothing to apply.
+					const commit = () => {
+						const before = read(saved?.(setting.key));
+						let next: unknown = setting.on === undefined ? setting.invert ? !box.checked : box.checked
+							: box.checked ? setting.on : before !== undefined && before !== setting.on ? before : setting.off;
+						if (setting.prop) {
+							const whole = current(setting.key);
+							next = { ...(whole && typeof whole === 'object' ? whole : {}), [setting.prop]: next };
+						}
+						stage(setting.key, next);
+					};
+					box.addEventListener('change', () => { commit(); updateGroups(); });
+					toggles.set(setting.key, { box, set: checked => { box.checked = checked; commit(); } });
 					page.controls.set(setting.key, box);
 				}
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
+				root.append(label);
+			} else if (row.kind === 'group') {
+				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-group'), row.top, row.left);
+				const box = element('input', 'rb-dbmisc-check'); box.type = 'checkbox';
+				const group = { box, members: row.members };
+				box.addEventListener('change', () => {
+					const members = group.members.flatMap(key => toggles.get(key) ?? []);
+					const target = !members.every(member => member.box.checked);
+					for (const member of members) member.set(target);
+					updateGroups();
+				});
+				groups.push(group);
+				label.classList.add('rb-dbmisc-live'); label.append(box, text('rb-dbmisc-label', row.text));
 				root.append(label);
 			} else if (row.kind === 'radio') {
 				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-radio'), row.top, row.left);
@@ -147,7 +191,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				label.append(radio, text('rb-dbmisc-label', row.text));
 				root.append(label);
 			} else if (row.kind === 'text') {
-				root.append(place(text('rb-dbmisc-text', row.text), row.top, row.left));
+				// A link with nothing behind it in Rocketbrain is drawn as the original draws it and does nothing.
+				const item = place(text(row.link ? 'rb-dbmisc-text rb-dbmisc-link' : 'rb-dbmisc-text', row.text), row.top, row.left);
+				if (row.link) item.setAttribute('aria-disabled', 'true');
+				root.append(item);
 			} else if (row.kind === 'note') {
 				// A paragraph in the dialog font; one that wraps keeps the recorded height, so the rows under it stay where they are.
 				const note = place(element('div', row.center ? 'rb-dbmisc-note rb-dbmisc-center' : 'rb-dbmisc-note'), row.top, row.left, row.width);
@@ -159,7 +206,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			} else if (row.kind === 'tool') {
 				const size = row.size ?? 22;
 				const tool = place(element('button', `rb-dbmisc-icon-button codicon codicon-${row.icon}`), row.top, row.left, size);
-				tool.type = 'button'; tool.disabled = true; tool.title = row.label; tool.setAttribute('aria-label', row.label); tool.style.height = `${size}px`;
+				tool.type = 'button'; tool.disabled = !row.run; tool.title = row.label; tool.setAttribute('aria-label', row.label); tool.style.height = `${size}px`;
+				if (row.run) tool.addEventListener('click', row.run);
 				root.append(tool);
 			} else if (row.kind === 'comment') {
 				const comment = place(text('rb-dbmisc-comment', row.text), row.top, row.left, row.width);
@@ -174,12 +222,26 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				if (!(row.kind === 'combo' && row.bare)) {
 					const name = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 3);
 					name.title = row.text;
+					if (row.kind === 'combo' && row.setting) name.classList.add('rb-dbmisc-live');
 					root.append(name);
 				}
 				if (row.kind === 'combo') {
 					const select = place(element('select', 'rb-clone-select rb-dbmisc-combo'), row.top, row.at, row.width);
-					const option = element('option', ''); option.value = row.value; option.textContent = row.value;
-					select.append(option); select.disabled = true; select.setAttribute('aria-label', row.aria ?? row.text); select.style.height = `${height}px`;
+					const combo = row.setting;
+					if (combo && ctx.value && ctx.stage) {
+						// A choice tied to a setting lists the original's choices, with the present value among them when it is not one of them.
+						const stage = ctx.stage, value = combo.read(ctx.value(combo.key));
+						const choices = combo.choices.includes(value) ? combo.choices
+							: [...combo.choices, value].sort((a, b) => parseFloat(a) - parseFloat(b));
+						for (const choice of choices) { const option = element('option', ''); option.value = choice; option.textContent = choice; select.append(option); }
+						select.value = value; select.disabled = false;
+						select.addEventListener('change', () => stage(combo.key, combo.write(select.value)));
+						page.controls.set(combo.key, select);
+					} else {
+						const option = element('option', ''); option.value = row.value; option.textContent = row.value;
+						select.append(option); select.disabled = true;
+					}
+					select.setAttribute('aria-label', row.aria ?? row.text); select.style.height = `${height}px`;
 					if (height < 34) select.classList.add('rb-dbmisc-combo-small');
 					root.append(select);
 				} else {
@@ -220,6 +282,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));
 			}
 		}
+		updateGroups();
 		content.append(heading, root);
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.

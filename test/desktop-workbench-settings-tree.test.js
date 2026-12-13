@@ -44,7 +44,7 @@ test('arrows move through the rows; Right and Left unfold, go in, go out and fol
   for (let step = 0; step < 8; step++) view.key('ArrowDown');
   assert.equal(view.heading(), 'Appearance & Behavior', 'a group row opens its own page');
   assert.deepEqual(view.links().map(element => element.textContent),
-    ['Appearance', 'Menus and Toolbars', 'System Settings', 'File Colors', 'Scopes', 'Notifications', 'Quick Lists', 'Required Plugins',
+    ['Appearance', 'Accessibility', 'Menus and Toolbars', 'System Settings', 'File Colors', 'Scopes', 'Notifications', 'Quick Lists', 'Required Plugins',
       'Trusted Locations', 'Path Variables', 'Presentation Assistant']);
   assert.equal(view.active(), view.row('Appearance & Behavior'));
   view.key('ArrowRight');

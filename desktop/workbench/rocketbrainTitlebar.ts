@@ -22,6 +22,7 @@ import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/co
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
+import { IAccessibilitySignalService } from '../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
 import { ISearchService } from '../services/search/common/search.js';
 import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
@@ -36,7 +37,7 @@ import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
-import { dataSharingRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
+import { accessibilityRows, dataSharingRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
@@ -1566,6 +1567,7 @@ class RocketbrainWorkbench {
 		@ITextFileService private readonly textFiles: ITextFileService,
 		@IFileService private readonly fileService: IFileService,
 		@INativeHostService private readonly nativeHost: INativeHostService,
+		@IAccessibilitySignalService private readonly accessibilitySignals: IAccessibilitySignalService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -16177,6 +16179,12 @@ class RocketbrainWorkbench {
 			'process-elevation': systemPage('Process Elevation', 'rb-dbmisc-process-elevation', processElevationRows, 245),
 			'server-certificates': systemPage('Server Certificates', 'rb-dbmisc-server-certificates', () => serverCertificateRows(systemWidth), 380),
 			'kerberos': systemPage('Kerberos Authentication', 'rb-dbmisc-kerberos', kerberosRows, 140),
+			// Preview Sound plays the file the way Code OSS plays a signal's sound, whether that signal is on or not.
+			'accessibility': createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Accessibility', className: 'rb-dbmisc-accessibility',
+				rows: () => accessibilityRows(this.currentMode() === 'java', this.currentMode() === 'java' ? 611 : 625,
+					file => void this.accessibilitySignals?.playSound({ fileName: file } as never, true)),
+				height: this.currentMode() === 'java' ? 1078 : 1049, value: stagedValue, stage: stageValue,
+				saved: key => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; } }),
 		};
 		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
 		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
