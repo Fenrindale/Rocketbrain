@@ -49,7 +49,7 @@ export function createIssueNavigationPage(host: any, ctx: IssueNavigationContext
 	const button = (className: string, text: string) => {
 		const item = element('button', className); item.type = 'button'; item.textContent = text; return item;
 	};
-	const label = (className: string, text: string) => { const item = element('span', className); item.textContent = text; return item; };
+	const label = (className: string, text: string) => { const item = element('span', className); item.textContent = text; item.title = text; return item; };
 	const input = (className: string, name: string, value: string) => {
 		const item = element('input', `rb-settings-input ${className}`); item.type = 'text'; item.value = value;
 		item.setAttribute('aria-label', name); return item;
@@ -64,7 +64,9 @@ export function createIssueNavigationPage(host: any, ctx: IssueNavigationContext
 		box.append(heading);
 		const done = build(box);
 		// Help has no Rocketbrain page to open, so it keeps its place and does nothing.
-		const help = button('rb-clone-button rb-issue-help codicon codicon-question', ''); help.disabled = true; help.setAttribute('aria-label', 'Help');
+		// The icon is its own element: the button's font would hide the icon font (the installed 0.270.0 showed an empty box).
+		const help = button('rb-clone-button rb-issue-help', ''); help.disabled = true; help.setAttribute('aria-label', 'Help');
+		help.append(element('span', 'codicon codicon-question'));
 		const ok = button('rb-clone-button rb-clone-primary rb-issue-ok', 'OK');
 		const cancel = button('rb-clone-button rb-issue-cancel', 'Cancel');
 		const close = () => { backdrop.remove(); closeChild = undefined; (ctx.content.querySelector('.rb-issue-table') as HTMLElement | null)?.focus(); };

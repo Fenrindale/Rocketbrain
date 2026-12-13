@@ -6561,12 +6561,18 @@
 /* The dialogs of Add…: Add Issue Navigation Link (orig-idea/settings-vcs-issue-navigation-link-0268.json) and the two tracker entries
    (-youtrack-0268.json and -jira-0268.json), every control from the top left of the dialog inside its 8 px window edge. */
 .monaco-workbench.rb-workbench .rb-issue-backdrop { z-index: 10002; }
-.monaco-workbench.rb-workbench .rb-issue-dialog { position: relative; box-sizing: border-box; padding: 0; overflow: hidden; }
+/* The installed 0.270.0 drew both dialogs 420 px tall, the least height of the shared dialog. */
+.monaco-workbench.rb-workbench .rb-issue-dialog { position: relative; box-sizing: border-box; min-height: 0; padding: 0; overflow: hidden; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > * { position: absolute; box-sizing: border-box; margin: 0; }
 .monaco-workbench.rb-workbench .rb-issue-link-dialog { width: 498px; height: 356px; }
 .monaco-workbench.rb-workbench .rb-issue-tracker-dialog { width: 403px; height: 154px; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-title { left: 12px; top: 0; height: 40px; line-height: 40px; font-size: 13px; font-weight: normal; }
-.monaco-workbench.rb-workbench .rb-issue-label { height: 17px; line-height: 17px; white-space: nowrap; }
+/* A name ends before its field (the installed 0.270.0 ran Issue link (replacement expression): under the field). */
+.monaco-workbench.rb-workbench .rb-issue-label { height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-issue-pattern-label,
+.monaco-workbench.rb-workbench .rb-issue-target-label { max-width: 190px; }
+.monaco-workbench.rb-workbench .rb-issue-sample-label,
+.monaco-workbench.rb-workbench .rb-issue-result-label { max-width: 52px; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > input.rb-settings-input { height: 34px; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-issue-pattern-label { left: 12px; top: 59px; }
 .monaco-workbench.rb-workbench .rb-issue-dialog > .rb-issue-pattern { left: 205px; top: 51px; width: 281px; }
@@ -6589,6 +6595,71 @@
 .monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-status { left: 55px; top: 108px; width: 166px; font-size: 12px; line-height: 15px; }
 .monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-ok { left: 229px; top: 112px; width: 78px; height: 34px; }
 .monaco-workbench.rb-workbench .rb-issue-tracker-dialog > .rb-issue-cancel { left: 313px; top: 112px; width: 78px; height: 34px; }
+/* Database > Database Explorer and Database > Other (orig-dg/settings-db-explorer-0258.json, orig-dg/settings-other-0271.json): every
+   row at the place DataGrip gives it, from the top left of the page under its title. */
+.monaco-workbench.rb-workbench .rb-dbmisc-page { position: relative; height: 280px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page.rb-dbmisc-other { height: 740px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > * { position: absolute; box-sizing: border-box; margin: 0; }
+.monaco-workbench.rb-workbench .rb-dbmisc-heading {
+	left: 0;
+	width: 617px;
+	height: 17px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	line-height: 17px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-dbmisc-other > .rb-dbmisc-heading { width: 611px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-rule { flex: 1; border-top: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-box { height: 25px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-dbmisc-box > .rb-dbmisc-check { flex: none; margin: 0; }
+.monaco-workbench.rb-workbench .rb-dbmisc-box > .rb-dbmisc-label { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-dbmisc-badge {
+	height: 16px;
+	padding: 0 6px;
+	border-radius: 8px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	font-size: 11px;
+	line-height: 16px;
+}
+.monaco-workbench.rb-workbench .rb-dbmisc-comment {
+	height: 15px;
+	font-size: 12px;
+	line-height: 15px;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-dbmisc-name { height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-combo,
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-field { height: 34px; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dbmisc-frame {
+	width: 587px;
+	height: 150px;
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-dbmisc-tools {
+	box-sizing: border-box;
+	display: flex;
+	flex: none;
+	height: 25px;
+	border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-dbmisc-tool { width: 26px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--vscode-icon-foreground); }
+.monaco-workbench.rb-workbench .rb-dbmisc-tool:disabled { opacity: .4; }
+.monaco-workbench.rb-workbench .rb-dbmisc-tool:first-child:disabled { opacity: .7; }
+.monaco-workbench.rb-workbench .rb-dbmisc-header,
+.monaco-workbench.rb-workbench .rb-dbmisc-row { box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr; flex: none; }
+.monaco-workbench.rb-workbench .rb-dbmisc-header { height: 25px; line-height: 25px; border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-column { box-sizing: border-box; padding-left: 8px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-column + .rb-dbmisc-column { border-left: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-table { flex: 1; overflow: hidden; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-dbmisc-row { height: 24px; line-height: 24px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 1px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-cell + .rb-dbmisc-cell { padding-left: 8px; }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {

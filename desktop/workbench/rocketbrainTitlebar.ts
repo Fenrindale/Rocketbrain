@@ -35,6 +35,7 @@ import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
+import { createDatabaseMiscPage, databaseExplorerRows, databaseOtherRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -16154,6 +16155,9 @@ class RocketbrainWorkbench {
 		const issueNavigationPage = createIssueNavigationPage(this, {
 			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,
 		});
+		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
+		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer' });
+		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other' });
 		const fileStatusColorsPage = createFileStatusColorsPage(this, {
 			content, value: stagedValue,
 			stage: (key, value) => {
@@ -17339,6 +17343,8 @@ class RocketbrainWorkbench {
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = commitPage.controls.get(options.settingKey);
 				return;
 			}
+			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
+			if (page.id === 'database-other') { databaseOtherPage.render(); return; }
 			if (page.id === 'vcs-issue-navigation') {
 				issueNavigationPage.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = issueNavigationPage.controls.get(options.settingKey);

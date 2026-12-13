@@ -1673,6 +1673,19 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	// Data Editor and Viewer as recorded in DataGrip 2026.3 (orig-dg/settings-data-editor-0230.png, -p1-0230 to -p4-0230, .json).
 	// The documentation links (Number patterns, Date patterns) and the format previews are left out.
+	// Database > Database Explorer and Database > Other (rocketbrainDatabaseMiscPages.ts draws them with DataGrip's values, disabled);
+	// the fields name their rows for Settings search.
+	{ id: 'database-explorer', path: ['Database', 'Database Explorer'], mode: 'database', fields: [
+		{ key: 'fixed:databaseExplorer.filter', label: 'Remember whether the filter is ON', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:databaseExplorer.colors', label: 'Show database colors', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'database-other', path: ['Database', 'Other'], mode: 'database', fields: [
+		{ key: 'fixed:databaseOther.confirm', label: 'Confirm cancellation for dialogs that modify schema', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:databaseOther.templates', label: 'Generate context templates:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseOther.virtualKeys', label: 'Virtual Foreign Keys', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseOther.resolve', label: 'Default resolve mode for consoles:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseOther.delimiter', label: 'Statement delimiter:', kind: 'caption', fixed: true, description: '' },
+	] },
 	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
 		{ key: 'fixed:dataEditor.limitPageSize', label: 'Limit page size to:', kind: 'checkbox', description: '', section: 'Limitations', fixed: true },
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number', section: 'Limitations',

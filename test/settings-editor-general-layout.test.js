@@ -235,6 +235,30 @@ const measure = page => page.evaluate(() => {
     for (const tool of issues.querySelectorAll('.rb-issue-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
     for (const column of issues.querySelectorAll('.rb-issue-column')) rows[`x ${column.textContent}`] = left(column);
   }
+  // Database Explorer and Other: headings, comments and names by their text, boxes by the box, combos, fields and the rule table
+  // by their middle or edges; all with their left edge from the content edge.
+  const misc = content.querySelector('.rb-dbmisc-page');
+  if (misc) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    for (const element of misc.children) {
+      const name = element.textContent;
+      if (element.classList.contains('rb-dbmisc-heading')) { const label = element.firstElementChild; rows[`## ${label.textContent}`] = text(label); rows[`x ## ${label.textContent}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-box')) {
+        const box = element.querySelector('input'), label = element.querySelector('.rb-dbmisc-label');
+        rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(box);
+      } else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
+      else if (element.matches('select, input')) {
+        const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
+        rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
+      } else if (element.classList.contains('rb-dbmisc-frame')) {
+        Object.assign(rows, { 'frame top': edge(element, 'top'), 'frame bottom': edge(element, 'bottom'), 'x frame': left(element),
+          'width frame': element.getBoundingClientRect().width, header: middle(element.querySelector('.rb-dbmisc-header')) });
+        for (const tool of element.querySelectorAll('.rb-dbmisc-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
+        for (const column of element.querySelectorAll('.rb-dbmisc-column')) rows[`x ${column.textContent}`] = left(column);
+      }
+    }
+  }
   // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
   // Default by their middle and left edge, and the note under the list by its text.
   const statuses = content.querySelector('.rb-fsc-page');
@@ -631,6 +655,31 @@ test('Version Control > Issue Navigation places its line, the tool buttons and t
   };
   await check(t, 'intellij', 'vcs-issue-navigation', { ...shared, 'width frame': 639, 'x Link': 342 });
   await check(t, 'datagrip', 'vcs-issue-navigation', { ...shared, 'width frame': 668, 'x Link': 356 });
+});
+
+test('Database > Database Explorer and Database > Other place their rows where DataGrip does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-db-explorer-0258.json (page at 259) and orig-dg/settings-other-0271.json (page at 251, the rows below the fold
+  // read from the same file); centers from the title band at 40, x from the dialog's content edge, 22 px left of the page.
+  await check(t, 'datagrip', 'database-explorer', {
+    '## Filter': 55.5, 'x ## Filter': 22, 'Remember whether the filter is ON': 84.5, 'x Remember whether the filter is ON': 42,
+    '## Colors': 133.5, 'Show database colors': 162.5, 'x Show database colors': 42,
+    'Where the colors of data sources and their objects appear': 184.5, 'x Where the colors of data sources and their objects appear': 70,
+    'Database Explorer': 214.5, 'x Database Explorer': 66, 'Editor tab headers': 243.5, 'Editor backgrounds': 272.5, 'Editor toolbars': 301.5,
+    'x Editor toolbars': 66,
+  });
+  await check(t, 'datagrip', 'database-other', {
+    '## Modify Object': 53.5, 'x ## Modify Object': 22, 'Confirm cancellation for dialogs that modify schema': 82.5,
+    'x Confirm cancellation for dialogs that modify schema': 42, 'Open Modify, DDL, and Data in a single editor tab': 111.5,
+    '## Refactoring': 160.5, 'Show preview of valid script when updating source text': 189.5, '## DDL Mappings': 238.5,
+    'Suggest dumping DDL for new mappings': 267.5, '## Code Generation': 316.5, 'Generate context templates:': 351.5,
+    'x Generate context templates:': 46, 'combo Generate context templates:': 351, 'x combo Generate context templates:': 199,
+    'width combo Generate context templates:': 199, '## Virtual Foreign Keys': 405.5, 'frame top': 434, 'frame bottom': 584,
+    'x frame': 46, 'width frame': 587, header: 472.5, 'x Add rule': 47, 'x Remove rule': 73, 'x Check...': 99, 'x Column pattern': 47,
+    'x Target column pattern': 339.5, '## SQL Resolution': 632.5, 'Default resolve mode for consoles:': 667.5,
+    'combo Default resolve mode for consoles:': 667, 'x combo Default resolve mode for consoles:': 236,
+    'width combo Default resolve mode for consoles:': 113, '## Editor': 721.5, 'Statement delimiter:': 755.5, 'x Statement delimiter:': 46,
+    'field Statement delimiter:': 756, 'x field Statement delimiter:': 158, 'width field Statement delimiter:': 204,
+  });
 });
 
 test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {

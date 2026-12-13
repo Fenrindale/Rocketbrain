@@ -91,6 +91,11 @@ test('Add Issue Navigation Link shows the link for a sample ID, checks the patte
   assert.equal(page.dialog().attributes.get('aria-label'), 'Add Issue Navigation Link');
   assert.equal(page.field('Issue link:').value, 'https://issues.example.com/RB-128');
   assert.equal(page.field('Issue link:').readOnly, true);
+  // The installed 0.270.0 showed the disabled Help button as an empty box: the icon now sits in its own element.
+  const help = page.dialog().children.find(element => element.attributes.get('aria-label') === 'Help');
+  assert.equal(help.disabled, true);
+  assert.deepEqual(help.children.map(element => element.className), ['codicon codicon-question']);
+  assert.equal(page.dialog().children.find(element => element.textContent === 'Issue link (replacement expression):').title, 'Issue link (replacement expression):');
   page.type('Issue ID (regular expression):', 'GH-(\\d+)');
   page.type('Issue link (replacement expression):', 'https://code.example.com/o/r/issues/$1');
   page.type('Issue ID:', 'GH-5');
