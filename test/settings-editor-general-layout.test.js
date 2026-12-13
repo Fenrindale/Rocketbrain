@@ -58,7 +58,8 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
-    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all']]);
+    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
+    ['rocketbrain.vcs.shelf.removeApplied', false]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -210,6 +211,12 @@ const measure = page => page.evaluate(() => {
     const box = table.getBoundingClientRect(), name = index ? `table ${index + 1}` : 'table';
     rows[`${name} top`] = Math.round((box.top - top) * 10) / 10; rows[`${name} bottom`] = Math.round((box.bottom - top) * 10) / 10;
   });
+  // Buttons of their own row by their middle, and where they end against the list above them (Changelists: Clear).
+  const tables = [...content.querySelectorAll('.rb-settings-list-box')];
+  for (const button of content.querySelectorAll('.rb-settings-field[data-kind="button"] > button')) {
+    rows[button.textContent] = middle(button);
+    if (tables.length) rows[`right ${button.textContent}`] = Math.round((button.getBoundingClientRect().right - tables.at(-1).getBoundingClientRect().right) * 10) / 10;
+  }
   return rows;
 });
 
@@ -495,6 +502,29 @@ test('Add Wildcard is as small as the original dialog, with its field and its bu
   const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, 'field x': 235, 'field width': 150, ok: 107 }).map(([name, at]) =>
     [name, Math.abs(box[name] - at) <= 1.5 ? 'ok' : `${box[name]} for ${at}`]));
   assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', 'field x': 'ok', 'field width': 'ok', ok: 'ok' });
+});
+
+test('Version Control > Changelists places its boxes, groups, ignored list and Clear where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-changelists-0267.json and orig-dg/settings-vcs-changelists-0267.json; centers from the title band at 40.
+  const original = {
+    'Create changelists automatically': 55.5, 'Allow putting changes within one file into different changelists': 84.5,
+    '## Inactive Changelist': 133.5, 'Highlight files from inactive changelists': 162.5,
+    'Show dialog on attempt to edit file from inactive changelist': 191.5, 'When an empty changelist becomes inactive:': 226.5,
+    '## Conflicts': 280.5, 'Highlight files with changelist conflicts': 309.5, 'Files with ignored conflicts:': 346.5,
+    'table top': 361, 'table bottom': 545, Clear: 571, 'right Clear': 3,
+  };
+  await check(t, 'intellij', 'vcs-changelists', original);
+  await check(t, 'datagrip', 'vcs-changelists', original);
+});
+
+test('Version Control > Shelf places its two boxes and the location button where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-shelf-0267.json and orig-dg/settings-vcs-shelf-0267.json; centers from the title band at 40.
+  const original = {
+    'Remove successfully applied files from the shelf': 55.5, 'Shelve base revisions of files under distributed version control systems': 84.5,
+    'Change Shelves Location…': 142, "Shelves are kept with this project's workspace state": 143.5,
+  };
+  await check(t, 'intellij', 'vcs-shelf', original);
+  await check(t, 'datagrip', 'vcs-shelf', original);
 });
 
 test('Version Control > Confirmation places its groups and rows where the originals do', { skip: runtime.skip }, async t => {

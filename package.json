@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.125",
+  "version": "0.305.126",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3634,6 +3634,11 @@
           "default": "",
           "scope": "application",
           "description": "Version Control | Git: path to the Git executable. Leave blank to detect Git on PATH; WSL Git paths are accepted for WSL projects."
+        },
+        "rocketbrain.vcs.shelf.removeApplied": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Shelf: remove a Git Shelf from the list once Git has restored all of it."
         },
         "rocketbrain.desktop.autoCheckUpdates": {
           "type": "boolean",

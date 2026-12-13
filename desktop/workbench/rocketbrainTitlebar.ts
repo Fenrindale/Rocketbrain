@@ -17721,6 +17721,7 @@ class RocketbrainWorkbench {
 				if (field.kind === 'button') {
 					// A button of the original form without Rocketbrain behavior (Background Image…).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'button';
+					if (field.end) row.classList.add('rb-settings-end-field');
 					const action = this.element('button', 'rb-clone-button'); action.type = 'button';
 					action.textContent = field.label; action.disabled = true;
 					row.append(action); container().append(row);

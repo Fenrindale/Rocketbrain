@@ -6288,6 +6288,14 @@
 	padding: 8px 11px 6px;
 }
 
+/* A button at the right end of its line ends 3 px past the list above it, as Clear does under the ignored list of Version Control >
+   Changelists (orig-idea/settings-vcs-changelists-0267.json: the list ends at 876, Clear at 879). */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-end-field > .rb-clone-button {
+	grid-column: 1 / -1;
+	justify-self: end;
+	margin-left: auto;
+	margin-right: -3px;
+}
 /* Appearance & Behavior > System Settings > HTTP Proxy (orig-idea/settings-http-proxy-0265.json, orig-dg/settings-http-proxy-0265.json):
    every control stands where the originals put it, from the top left of the page under its title. The fields end where the
    originals' do, so DataGrip, whose page starts 6 px further left, has them 6 px wider. */

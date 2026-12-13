@@ -113,11 +113,15 @@ function registerShelf(context,vscode,{required,chooseRepository,guard}) {
       void vscode.window.showInformationMessage(statusText[preview.status]);
       return preview;
     }
+    // Settings > Version Control > Shelf: Remove successfully applied files from the shelf.
+    const removeApplied=vscode.workspace.getConfiguration('rocketbrain.vcs.shelf').get('removeApplied')===true;
     if(await vscode.window.showWarningMessage('Restore the reviewed shelf to this worktree?',{modal:true,
-      detail:preview.count+' hunks in '+preview.paths.length+' files on '+branch(preview)+'. The saved shelf stays available.'},
+      detail:preview.count+' hunks in '+preview.paths.length+' files on '+branch(preview)+
+        (removeApplied?'. The saved shelf is removed once Git has restored it.':'. The saved shelf stays available.')},
     'Restore Shelf')!=='Restore Shelf')return;
     const result=await service.restore(preview);
-    void vscode.window.showInformationMessage(result.status==='applied'?'Restored '+preview.name+'.':statusText[result.status]);
+    if(result.status==='applied'&&removeApplied)await service.remove(repo,selected.item.id);
+    void vscode.window.showInformationMessage(result.status==='applied'?'Restored '+preview.name+(removeApplied?' and removed it from Git Shelf.':'.'):statusText[result.status]);
     return result;
   }
 

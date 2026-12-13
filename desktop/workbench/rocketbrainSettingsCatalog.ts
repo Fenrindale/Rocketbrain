@@ -143,6 +143,8 @@ export interface SettingField {
 	// A second check box of the value a check box with toggleValues writes: while the first is checked, this one picks between two
 	// of its values (Version Control > Confirmation: in the gutter, and also in the error stripe).
 	pairValues?: { checked: string; unchecked: string };
+	// A button at the right end of its line (Version Control > Changelists: Clear under the ignored list).
+	end?: boolean;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -729,6 +731,42 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 		fixed('whitespace', 'Highlight lines with whitespace-only modifications with a different color', true, { section: gutter, indent: true }),
 	];
 };
+// Version Control > Changelists as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-changelists-0267.png and
+// .json with the list of the inactive changelist row in -inactive-list-0267.png, orig-dg/settings-vcs-changelists-0267.png and .json).
+// The same rows in both. Rocketbrain's changelists hold whole files and have no inactive changelist, so every row keeps the recorded
+// mark and is disabled.
+const changelistsFields = (): SettingField[] => {
+	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:vcsChangelists.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
+	const choice = (value: string, label = value) => ({ value, label });
+	const inactive = 'Inactive Changelist', conflicts = 'Conflicts';
+	return [
+		fixed('automatic', 'Create changelists automatically', false, { spaceBefore: 0, lift: 4 }),
+		fixed('partial', 'Allow putting changes within one file into different changelists', true),
+		fixed('highlightInactive', 'Highlight files from inactive changelists', false, { section: inactive, sectionGap: 26 }),
+		fixed('editInactive', 'Show dialog on attempt to edit file from inactive changelist', false, { section: inactive }),
+		fixed('emptyInactive', 'When an empty changelist becomes inactive:', 'options', { kind: 'select', section: inactive, width: 136, spaceBefore: 1.6,
+			options: [choice('options', 'Show options'), choice('nothing', 'Do nothing'), choice('remove', 'Remove silently')] }),
+		fixed('highlightConflicts', 'Highlight files with changelist conflicts', true, { section: conflicts }),
+		fixed('ignoredCaption', 'Files with ignored conflicts:', true, { kind: 'caption', section: conflicts, spaceBefore: 7.6 }),
+		fixed('ignoredConflicts', 'Files with ignored conflicts', '', { kind: 'list', bare: true, section: conflicts, height: 184,
+			emptyText: 'No ignored files' }),
+		{ key: 'fixed:vcsChangelists.clear', label: 'Clear', kind: 'button', fixed: true, section: conflicts, end: true, description: '' },
+	];
+};
+// Version Control > Shelf as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-shelf-0267.png and .json,
+// orig-dg/settings-vcs-shelf-0267.png and .json). The first box has Rocketbrain behavior: a restored Git Shelf is removed from the
+// list once Git has applied it. Rocketbrain keeps the shelves with the project's workspace state rather than in a folder, so the
+// location button stays off and the line after it says where they are.
+const shelfFields = (): SettingField[] => [
+	{ key: 'rocketbrain.vcs.shelf.removeApplied', label: 'Remove successfully applied files from the shelf', kind: 'checkbox', spaceBefore: 0, lift: 4,
+		description: 'Remove a shelf from the list once Git has restored all of it.' },
+	{ key: 'fixed:vcsShelf.baseRevisions', label: 'Shelve base revisions of files under distributed version control systems', kind: 'checkbox',
+		fixed: true, showDescription: true, description: 'Files over 500K keep only their changes, without the content they started from.' },
+	{ key: 'fixed:vcsShelf.location', label: 'Change Shelves Location…', kind: 'button', fixed: true, description: '' },
+	{ key: 'fixed:vcsShelf.where', label: 'Shelves are kept with this project\'s workspace state', kind: 'caption', fixed: true, inline: true,
+		comment: true, description: '' },
+];
 const liveTemplatesFields = (): SettingField[] => [
 	{ key: 'fixed:liveTemplates.expandWith', label: 'By default expand with', kind: 'select', fixed: 'tab', unpunctuated: true,
 		spaceBefore: 0, description: '',
@@ -1604,10 +1642,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			source: 'application', section: 'Editor Tab Display Names',
 			description: 'SQL files attached to a data source are named by the template too, with their extension.' },
 	] },
+	{ id: 'vcs-changelists', path: ['Version Control', 'Changelists'], fields: changelistsFields() },
 	{ id: 'vcs-confirmation-java', path: ['Version Control', 'Confirmation'], mode: 'java', fields: confirmationFields('java') },
 	{ id: 'vcs-confirmation-datagrip', path: ['Version Control', 'Confirmation'], mode: 'database', fields: confirmationFields('database') },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
+	{ id: 'vcs-shelf', path: ['Version Control', 'Shelf'], fields: shelfFields() },
 	{ id: 'git', path: ['Version Control', 'Git'], fields: [
 		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',
 			source: 'application', description: 'Leave blank to detect Git on PATH. WSL Git can be selected for a WSL project.' },
