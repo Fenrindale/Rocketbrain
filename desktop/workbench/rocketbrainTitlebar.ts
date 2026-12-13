@@ -36,6 +36,7 @@ import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
+import { dataSharingRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
@@ -16164,9 +16165,23 @@ class RocketbrainWorkbench {
 		const requiredPluginsPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Required Plugins', className: 'rb-required-plugins', java: this.currentMode() === 'java', kind: 'required-plugins' });
 		const pathVariablesPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Path Variables', className: 'rb-path-variables', java: this.currentMode() === 'java', kind: 'path-variables' });
 		const presentationPage = createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Presentation Assistant', rows: presentationAssistantRows(this.currentMode() === 'java'), className: 'rb-dbmisc-presentation', height: 280 });
+		// System Settings children: the page is 611 px wide in IntelliJ IDEA and 617 px in DataGrip, whose tree is wider with these rows open.
+		const systemWidth = this.currentMode() === 'java' ? 611 : 617;
+		const systemPage = (title: string, className: string, rows: Parameters<typeof createDatabaseMiscPage>[1]['rows'], height: number) =>
+			createDatabaseMiscPage(this, { content, title: `Appearance & Behavior › System Settings › ${title}`, rows, className, height, value: stagedValue, stage: stageValue });
+		const systemPages: Record<string, ReturnType<typeof createDatabaseMiscPage>> = {
+			'data-sharing': systemPage('Data Sharing', 'rb-dbmisc-data-sharing', () => dataSharingRows(systemWidth), 360),
+			'date-formats': systemPage('Date Formats', 'rb-dbmisc-date-formats', () => dateFormatRows(dateFormatSample()), 180),
+			'language-region': systemPage('Language and Region', 'rb-dbmisc-language-region', languageRegionRows, 130),
+			'passwords': systemPage('Passwords', 'rb-dbmisc-passwords', () => passwordRows(systemWidth), 160),
+			'process-elevation': systemPage('Process Elevation', 'rb-dbmisc-process-elevation', processElevationRows, 245),
+			'server-certificates': systemPage('Server Certificates', 'rb-dbmisc-server-certificates', () => serverCertificateRows(systemWidth), 380),
+			'kerberos': systemPage('Kerberos Authentication', 'rb-dbmisc-kerberos', kerberosRows, 140),
+		};
 		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
 		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
-			trusted: () => (this.workspaceTrust.getTrustedUris?.() ?? []).map(uri => uri.scheme === 'file' ? uri.fsPath : uri.toString()),
+			// Code OSS keeps the drive letter in lower case; the list writes it as Windows does (the installed 0.274.0 showed d:\).
+			trusted: () => (this.workspaceTrust.getTrustedUris?.() ?? []).map(uri => uri.scheme === 'file' ? uri.fsPath.replace(/^[a-z]:/, drive => drive.toUpperCase()) : uri.toString()),
 			browse: async () => (await fileDialog.showOpenDialog({ title: 'New Trusted Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]?.fsPath,
 			save: paths => this.workspaceTrust.setTrustedUris(paths.map(item => /^[a-z][a-z0-9+.-]+:\/\//i.test(item) ? URI.parse(item) : URI.file(item))),
 			update: () => updateFooter() });
@@ -17367,6 +17382,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }
 			if (page.id === 'trusted-locations') { trustedLocationsPage.render(); return; }
+			if (systemPages[page.id]) { systemPages[page.id].render(); return; }
 			if (page.id === 'path-variables') { pathVariablesPage.render(); return; }
 			if (page.id === 'presentation-assistant') { presentationPage.render(); return; }
 			if (page.id === 'database-ai-tools') { databaseAiToolsPage.render(); return; }

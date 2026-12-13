@@ -64,11 +64,14 @@ export function createTrustedLocationsPage(host: any, ctx: {
 	let draft: string[] | undefined;
 	let selected = -1;
 	let closeChild: (() => void) | undefined;
+	// The list drawn last; selection and changes draw the page again and give it the focus back.
+	let listElement: HTMLElement | undefined;
+	const focusList = () => listElement?.focus();
 	const rows = () => draft ?? ctx.trusted();
 	const same = (left: string[], right: string[]) => left.length === right.length && left.every((path, index) => path === right[index]);
 	const change = (next: string[], select: number) => {
 		draft = same(next, ctx.trusted()) ? undefined : next; selected = select; render(); ctx.update();
-		(ctx.content.querySelector('.rb-trust-list') as HTMLElement | null)?.focus();
+		focusList();
 	};
 	const move = (by: number) => {
 		const list = [...rows()], to = selected + by;
@@ -94,13 +97,14 @@ export function createTrustedLocationsPage(host: any, ctx: {
 		const status = element('div', 'rb-issue-status rb-trust-status'); status.setAttribute('role', 'status');
 		const ok = button('rb-clone-button rb-clone-primary rb-issue-ok rb-trust-ok', 'OK');
 		const cancel = button('rb-clone-button rb-issue-cancel rb-trust-cancel', 'Cancel');
-		const close = () => { backdrop.remove(); closeChild = undefined; (ctx.content.querySelector('.rb-trust-list') as HTMLElement | null)?.focus(); };
+		const close = () => { backdrop.remove(); closeChild = undefined; focusList(); };
 		const pick = async () => { const path = await ctx.browse(); if (path) { field.value = path; field.focus(); } };
 		const done = () => {
 			const path = field.value.trim();
-			if (!/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(path)) { status.textContent = 'Enter the full path of a local folder.'; return; }
+			// A refused path keeps the focus in the field (the installed 0.274.0 lost it to the page after OK).
+			if (!/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(path)) { status.textContent = 'Enter the full path of a local folder.'; field.focus(); return; }
 			const list = rows();
-			if (list.some(item => item.toLowerCase() === path.toLowerCase())) { status.textContent = 'This folder is already trusted.'; return; }
+			if (list.some(item => item.toLowerCase() === path.toLowerCase())) { status.textContent = 'This folder is already trusted.'; field.focus(); return; }
 			close(); change([...list, path], list.length);
 		};
 		browse.addEventListener('click', () => void pick());
@@ -141,18 +145,21 @@ export function createTrustedLocationsPage(host: any, ctx: {
 			tools.append(tool);
 		}
 		const box = element('div', 'rb-appearance-list rb-trust-list'); box.tabIndex = 0;
+		listElement = box;
 		box.setAttribute('role', 'listbox'); box.setAttribute('aria-label', 'Trusted locations');
 		list.forEach((path, index) => {
 			const row = text('rb-trust-row', path); row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === selected));
 			row.title = path;
-			row.addEventListener('mousedown', () => { selected = index; render(); (ctx.content.querySelector('.rb-trust-list') as HTMLElement | null)?.focus(); });
+			// The row is drawn again on selection, so the press must not move the focus itself (the installed 0.274.0 lost the list focus and
+			// Delete did nothing); the list takes it.
+			row.addEventListener('mousedown', event => { event.preventDefault(); selected = index; render(); focusList(); });
 			box.append(row);
 		});
 		box.addEventListener('keydown', event => {
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault();
 				const next = Math.max(0, Math.min(list.length - 1, selected + (event.key === 'ArrowDown' ? 1 : -1)));
-				if (next !== selected) { selected = next; render(); (ctx.content.querySelector('.rb-trust-list') as HTMLElement | null)?.focus(); }
+				if (next !== selected) { selected = next; render(); focusList(); }
 			} else if (event.key === 'Delete') { event.preventDefault(); remove(); }
 			else if (event.key === 'Insert' && event.altKey) { event.preventDefault(); add(); }
 		});

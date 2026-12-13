@@ -1307,6 +1307,40 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java',
 		fields: systemSettingsFields('java') },
 	// Appearance & Behavior > System Settings > HTTP Proxy (rocketbrainHttpProxyPage.ts draws it from the editor's proxy settings).
+	// System Settings children (rocketbrainSystemSettingsPages.ts); the fields name their rows for Settings search. Server Certificates
+	// stages http.proxyStrictSSL, turned off when non-trusted certificates are accepted.
+	{ id: 'data-sharing', path: ['Appearance & Behavior', 'System Settings', 'Data Sharing'], fields: [
+		{ key: 'fixed:dataSharing.errors', label: 'Send error reports automatically', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:dataSharing.statistics', label: 'Send anonymous usage statistics', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'date-formats', path: ['Appearance & Behavior', 'System Settings', 'Date Formats'], fields: [
+		{ key: 'fixed:dateFormats.override', label: 'Override system date and time format', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:dateFormats.format', label: 'Date format:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:dateFormats.hours', label: 'Use 24-hour time', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:dateFormats.pretty', label: 'Use pretty formatting', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'kerberos', path: ['Appearance & Behavior', 'System Settings', 'Kerberos Authentication'], mode: 'database', fields: [
+		{ key: 'fixed:kerberos.config', label: 'Krb5 config:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:kerberos.debug', label: 'Kerberos debug logging', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:kerberos.jgss', label: 'JGSS debug logging', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'language-region', path: ['Appearance & Behavior', 'System Settings', 'Language and Region'], fields: [
+		{ key: 'fixed:language.language', label: 'Language:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:language.region', label: 'Region:', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'passwords', path: ['Appearance & Behavior', 'System Settings', 'Passwords'], fields: [
+		{ key: 'fixed:passwords.save', label: 'Save passwords:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:passwords.keepass', label: 'In KeePass', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:passwords.forget', label: 'Do not save, forget passwords after restart', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'process-elevation', path: ['Appearance & Behavior', 'System Settings', 'Process Elevation'], mode: 'java', fields: [
+		{ key: 'fixed:elevation.keep', label: 'Keep UAC authorization for', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:elevation.extend', label: 'Extend the time limit when starting a new process', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'server-certificates', path: ['Appearance & Behavior', 'System Settings', 'Server Certificates'], fields: [
+		{ key: 'http.proxyStrictSSL', label: 'Accept non-trusted certificates automatically', kind: 'checkbox', description: '' },
+		{ key: 'fixed:certificates.accepted', label: 'Accepted certificates:', kind: 'caption', fixed: true, description: '' },
+	] },
 	{ id: 'http-proxy', path: ['Appearance & Behavior', 'System Settings', 'HTTP Proxy'], fields: [
 		{ key: 'http.proxySupport', label: 'No proxy', kind: 'text', unsetWhenEmpty: true, description: '' },
 		{ key: 'http.proxy', label: 'Host name:', kind: 'text', unsetWhenEmpty: true, description: '' },

@@ -6756,6 +6756,15 @@
 .monaco-workbench.rb-workbench .rb-trust-dialog > .rb-trust-status { left: 12px; top: 90px; width: 168px; height: 34px; display: flex; align-items: center; font-size: 12px; line-height: 15px; color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-trust-dialog > .rb-trust-ok { left: 186px; top: 90px; width: 78px; height: 34px; }
 .monaco-workbench.rb-workbench .rb-trust-dialog > .rb-trust-cancel { left: 270px; top: 90px; width: 78px; height: 34px; }
+/* System Settings pages (orig-dg/settings-*-0275.json): a box with a Rocketbrain setting behind it is live; radio buttons like the boxes;
+   paragraphs in the dialog font; icons inside a field's right end; icon buttons beside the rows. */
+.monaco-workbench.rb-workbench .rb-dbmisc-box.rb-dbmisc-live > .rb-dbmisc-label { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-dbmisc-note { display: flex; align-items: flex-start; gap: 4px; white-space: pre-line; overflow: hidden; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-dbmisc-note.rb-dbmisc-center { justify-content: center; text-align: center; }
+.monaco-workbench.rb-workbench .rb-dbmisc-note-icon { flex: none; width: 16px; height: 17px; line-height: 17px; font-size: 16px; color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-dbmisc-field-icon { height: 20px; line-height: 20px; font-size: 16px; text-align: center; opacity: .6; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button { padding: 0; border: 0; background: transparent; color: var(--vscode-icon-foreground); font-size: 16px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-icon-button:disabled { opacity: .6; }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {

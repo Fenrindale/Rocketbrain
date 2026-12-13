@@ -253,6 +253,9 @@ const measure = page => page.evaluate(() => {
         rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(element);
         if (Math.round(left(box) - left(element)) !== 4) rows[`inset ${label.textContent}`] = left(box) - left(element);
       } else if (element.classList.contains('rb-dbmisc-wrap')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-note')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-icon-button')) { const label = element.getAttribute('aria-label'); rows[`tool ${label}`] = middle(element); rows[`x tool ${label}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-field-icon')) { const icon = [...element.classList].find(item => item.startsWith('codicon-')); rows[icon] = middle(element); rows[`x ${icon}`] = left(element); }
       else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name') || element.classList.contains('rb-dbmisc-empty') ||
         element.classList.contains('rb-dbmisc-text')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
       else if (element.matches('select, input')) {
@@ -260,7 +263,8 @@ const measure = page => page.evaluate(() => {
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
       } else if (element.classList.contains('rb-dbmisc-frame')) {
         Object.assign(rows, { 'frame top': edge(element, 'top'), 'frame bottom': edge(element, 'bottom'), 'x frame': left(element),
-          'width frame': element.getBoundingClientRect().width, header: middle(element.querySelector('.rb-dbmisc-header')) });
+          'width frame': element.getBoundingClientRect().width });
+        if (element.querySelector('.rb-dbmisc-header')) rows.header = middle(element.querySelector('.rb-dbmisc-header'));
         if (element.querySelector('.rb-dbmisc-row')) rows['first row'] = middle(element.querySelector('.rb-dbmisc-row'));
         for (const tool of element.querySelectorAll('.rb-dbmisc-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
         for (const column of element.querySelectorAll('.rb-dbmisc-column')) rows[`x ${column.textContent}`] = left(column);
@@ -907,4 +911,46 @@ test('Appearance & Behavior > Presentation Assistant places its rows where the o
   };
   await check(t, 'datagrip', 'presentation-assistant', { ...original });
   await check(t, 'intellij', 'presentation-assistant', { ...original });
+});
+
+test('Appearance & Behavior > System Settings pages place their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-*-0275.json (page at 259 and 617 wide) and orig-idea/settings-*-0275.json (page at 265 and 611 wide); boxes and
+  // radio buttons by their box, names and comments by their text, controls and paragraphs by their middle.
+  for (const [mode, width] of [['datagrip', 617], ['intellij', 611]]) {
+    await check(t, mode, 'passwords', {
+      'Save passwords:': 53.5, 'x Save passwords:': 22, 'In KeePass': 78.5, 'x In KeePass': 42, 'Database:': 112.5, 'x Database:': 70,
+      'field Database:': 113, 'x field Database:': 125, 'width field Database:': width - 128, 'codicon-folder': 113, 'x codicon-folder': width - 32,
+      'tool Master Password': 113, 'x tool Master Password': width,
+      'Protect master password using PGP key (No keys configured)': 153.5, 'x Protect master password using PGP key (No keys configured)': 66,
+      'combo PGP key': 153, 'x combo PGP key': 427, 'width combo PGP key': width - 402,
+      'Do not save, forget passwords after restart': 187.5, 'x Do not save, forget passwords after restart': 42 });
+    await check(t, mode, 'data-sharing', {
+      'Choose what this installation may send about how it runs. Rocketbrain has no service to receive it, so all of it stays on this computer.': 67,
+      '## Applied to All Rocketbrain Installations': 123.5, 'x ## Applied to All Rocketbrain Installations': 22,
+      'Send error reports automatically': 152.5, 'x Send error reports automatically': 42,
+      'Rocketbrain writes errors to the log files on this computer and sends no reports.': 212,
+      'Send anonymous usage statistics': 279.5, 'Rocketbrain collects no usage statistics.': 339, 'x Rocketbrain collects no usage statistics.': 70 });
+    await check(t, mode, 'date-formats', {
+      'Override system date and time format': 53.5, 'x Override system date and time format': 18, 'Date format:': 87.5, 'x Date format:': 46,
+      'field Date format:': 88, 'x field Date format:': 117, 'width field Date format:': 182, 'Use 24-hour time': 122.5, 'x Use 24-hour time': 42,
+      'Use pretty formatting': 186.5, 'x Use pretty formatting': 18,
+      'Show recent dates as Today, Yesterday or minutes ago': 208.5, 'x Show recent dates as Today, Yesterday or minutes ago': 46 });
+    await check(t, mode, 'language-region', {
+      'Language:': 59.5, 'x Language:': 22, 'combo Language:': 59, 'x combo Language:': 80, 'width combo Language:': 212,
+      'Requires restart': 60.5, 'x Requires restart': 301, 'Region:': 99.5, 'combo Region:': 99, 'x combo Region:': 80,
+      'The region decides which regional services and links are used. Rocketbrain has none that depend on it, so it stays Not specified.': 142.5 });
+    await check(t, mode, 'server-certificates', {
+      'Accept non-trusted certificates automatically': 53.5, 'x Accept non-trusted certificates automatically': 18,
+      'Accepted certificates:': 82.5, 'x Accepted certificates:': 22, 'frame top': 97, 'frame bottom': 217, 'x frame': 22, 'width frame': width,
+      'x Add': 23, 'x Remove': 49, 'No certificates': 157.5, 'No certificate selected': 410.5 });
+  }
+  await check(t, 'datagrip', 'kerberos', {
+    'Krb5 config:': 58.5, 'x Krb5 config:': 22, 'field Krb5 config:': 59, 'x field Krb5 config:': 91, 'width field Krb5 config:': 519,
+    'x codicon-edit': 558, 'x codicon-folder': 581, 'tool Help': 59, 'x tool Help': 623,
+    'Restart Rocketbrain after changing this setting or the file': 93.5, 'x Restart Rocketbrain after changing this setting or the file': 22,
+    'Kerberos debug logging': 142.5, 'x Kerberos debug logging': 18, 'JGSS debug logging': 171.5 });
+  await check(t, 'intellij', 'process-elevation', {
+    'Keep UAC authorization for': 207.5, 'x Keep UAC authorization for': 18, 'combo UAC authorization time': 207, 'x combo UAC authorization time': 197,
+    'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
+    'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
 });

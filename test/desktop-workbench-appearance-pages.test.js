@@ -31,14 +31,16 @@ const open = async (page, { mode = 'datagrip', trusted = [], picked } = {}) => {
   const rows = () => of('rb-trust-row').map(row => (row.attributes.get('aria-selected') === 'true' ? '> ' : '') + row.textContent);
   const tool = name => all().find(element => element.tag === 'button' && element.attributes.get('aria-label') === name);
   const tools = () => Object.fromEntries(['Add', 'Remove', 'Up', 'Down'].map(name => [name, !tool(name).disabled]));
-  const pick = index => { of('rb-trust-row')[index].listeners.get('mousedown')(); };
+  let pressed = 0;
+  const pick = index => { of('rb-trust-row')[index].listeners.get('mousedown')({ preventDefault() { pressed++; } }); };
+  const focused = () => of('rb-settings-heading')[0].ownerDocument.activeElement;
   const dialog = () => everywhere().find(element => element.className.includes('rb-trust-dialog'));
   const inDialog = className => descendants(dialog()).find(element => element.className.split(/\s+/).includes(className));
   const type = text => { inDialog('rb-trust-path').value = text; };
   const key = (target, init) => target.listeners.get('keydown')({ preventDefault() {}, stopPropagation() {}, target, ...init });
   const button = text => all().find(element => element.tag === 'button' && element.textContent === text);
   const apply = async () => { button('Apply').click(); await flush(); await flush(); };
-  return { all, of, rows, tool, tools, pick, dialog, inDialog, type, key, button, apply, saved };
+  return { all, of, rows, tool, tools, pick, dialog, inDialog, type, key, button, apply, saved, focused, pressed: () => pressed };
 };
 
 test('Trusted Locations lists the trusted folders and turns on Remove, Up and Down by the selected row', async () => {
@@ -50,6 +52,8 @@ test('Trusted Locations lists the trusted folders and turns on Remove, Up and Do
   assert.deepEqual(page.tools(), { Add: true, Remove: true, Up: false, Down: true });
   page.pick(2);
   assert.deepEqual(page.tools(), { Add: true, Remove: true, Up: true, Down: false });
+  assert.equal(page.pressed(), 2, 'a press on a row does not move the focus itself');
+  assert.equal(page.focused() === page.of('rb-trust-list')[0], true, 'the list keeps the focus after a row is picked');
   page.key(page.of('rb-trust-list')[0], { key: 'ArrowUp' });
   assert.deepEqual(page.rows(), ['D:\\Projects\\shop', '> D:\\Projects\\billing', 'D:\\Projects\\docs']);
   assert.equal(page.button('Apply').disabled, true, 'moving the selection changes nothing');
@@ -72,6 +76,12 @@ test('Up, Down and Remove change the list, and Apply saves it through workspace 
   assert.equal(page.button('Apply').disabled, true);
 });
 
+test('a drive letter Code OSS keeps in lower case is written in upper case', async () => {
+  const page = await open('trusted-locations', { trusted: ['d:\\Projects\\shop', '\\\\server\\share'] });
+  assert.deepEqual(page.rows(), ['D:\\Projects\\shop', '\\\\server\\share']);
+  assert.equal(page.button('Apply').disabled, true);
+});
+
 test('putting the list back as it was leaves nothing to apply, and Revert changes drops the changes', async () => {
   const page = await open('trusted-locations', { trusted: ['D:\\Projects\\shop', 'D:\\Projects\\billing'] });
   page.pick(1); page.tool('Up').click();
@@ -90,8 +100,9 @@ test('New Trusted Location adds a full local path once, browses for a folder and
   page.tool('Add').click();
   assert.equal(page.dialog().attributes.get('aria-label'), 'New Trusted Location');
   assert.equal(page.inDialog('rb-trust-browse').title, 'Browse… (Shift+Enter)');
-  page.type('relative\\folder'); page.inDialog('rb-trust-ok').click();
+  page.type('relative\\folder'); page.inDialog('rb-trust-browse').focus(); page.inDialog('rb-trust-ok').click();
   assert.equal(page.inDialog('rb-trust-status').textContent, 'Enter the full path of a local folder.');
+  assert.equal(page.focused() === page.inDialog('rb-trust-path'), true, 'a refused path keeps the focus in the field');
   page.type('d:\\projects\\SHOP'); page.inDialog('rb-trust-ok').click();
   assert.equal(page.inDialog('rb-trust-status').textContent, 'This folder is already trusted.');
   page.inDialog('rb-trust-browse').click(); await flush();

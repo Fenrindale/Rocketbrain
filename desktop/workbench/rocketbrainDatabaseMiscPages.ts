@@ -6,14 +6,18 @@
 // code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled. The SQL
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
-type MiscRow =
+export type MiscRow =
 	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
-	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string }
+	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; setting?: { key: string; invert?: boolean } }
+	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string }
-	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string }
+	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
+		icons?: string[]; placeholder?: string }
 	| { kind: 'text'; text: string; top: number; left: number }
-	| { kind: 'table'; top: number; columns: [string, string]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
+	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
+	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number }
+	| { kind: 'table'; top: number; columns: string[]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
 		height?: number; split?: number; empty?: string; emptyTop?: number };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
@@ -100,7 +104,8 @@ export function databaseScopeRows(rules: unknown): MiscRow[] {
 	];
 }
 
-export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; title: string; rows: MiscRow[] | (() => MiscRow[]); className: string; height: number }) {
+export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; title: string; rows: MiscRow[] | (() => MiscRow[]); className: string; height: number;
+	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const place = (item: HTMLElement, top: number, left?: number, width?: number) => {
@@ -124,11 +129,38 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			} else if (row.kind === 'box') {
 				const label = place(element('label', 'rb-dbmisc-box'), row.top, row.left);
 				const box = element('input', 'rb-dbmisc-check'); box.type = 'checkbox'; box.checked = row.checked; box.disabled = true;
+				// A box with a Rocketbrain setting behind it shows the setting (the staged value when there is one) and stages its change for Apply.
+				const setting = row.setting;
+				if (setting && ctx.value && ctx.stage) {
+					const stage = ctx.stage, value = ctx.value(setting.key);
+					box.checked = setting.invert ? value === false : value === true; box.disabled = false; label.classList.add('rb-dbmisc-live');
+					box.addEventListener('change', () => stage(setting.key, setting.invert ? !box.checked : box.checked));
+					page.controls.set(setting.key, box);
+				}
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
+			} else if (row.kind === 'radio') {
+				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-radio'), row.top, row.left);
+				const radio = element('input', 'rb-dbmisc-check'); radio.type = 'radio'; radio.checked = row.checked; radio.disabled = true;
+				if (row.title) label.title = row.title;
+				label.append(radio, text('rb-dbmisc-label', row.text));
+				root.append(label);
 			} else if (row.kind === 'text') {
 				root.append(place(text('rb-dbmisc-text', row.text), row.top, row.left));
+			} else if (row.kind === 'note') {
+				// A paragraph in the dialog font; one that wraps keeps the recorded height, so the rows under it stay where they are.
+				const note = place(element('div', row.center ? 'rb-dbmisc-note rb-dbmisc-center' : 'rb-dbmisc-note'), row.top, row.left, row.width);
+				if (row.icon) note.append(element('span', `rb-dbmisc-note-icon codicon codicon-${row.icon}`));
+				note.append(text('rb-dbmisc-note-text', row.text));
+				const lineHeight = row.lineHeight ?? 17;
+				note.style.lineHeight = `${lineHeight}px`; note.style.height = `${(row.lines ?? 1) * lineHeight}px`;
+				root.append(note);
+			} else if (row.kind === 'tool') {
+				const size = row.size ?? 22;
+				const tool = place(element('button', `rb-dbmisc-icon-button codicon codicon-${row.icon}`), row.top, row.left, size);
+				tool.type = 'button'; tool.disabled = true; tool.title = row.label; tool.setAttribute('aria-label', row.label); tool.style.height = `${size}px`;
+				root.append(tool);
 			} else if (row.kind === 'comment') {
 				const comment = place(text('rb-dbmisc-comment', row.text), row.top, row.left, row.width);
 				// A comment that may wrap keeps the height of DataGrip's lines, so the rows under it stay where they are.
@@ -153,7 +185,14 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				} else {
 					const input = place(element('input', 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
 					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
+					if (row.placeholder) input.placeholder = row.placeholder;
 					root.append(input);
+					// The icons inside the field's right end (Browse…, Edit), 23 px apart with the last 29 px from the end, as the originals draw them.
+					const icons = row.icons ?? [];
+					icons.forEach((icon, index) => {
+						const item = place(element('span', `rb-dbmisc-field-icon codicon codicon-${icon}`), row.top + 7, row.at + row.width - 29 - 23 * (icons.length - 1 - index), 20);
+						item.setAttribute('aria-hidden', 'true'); root.append(item);
+					});
 				}
 			} else {
 				const frame = place(element('div', 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
@@ -166,6 +205,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
 					tools.append(tool);
 				}
+				// A list without column names (Accepted certificates) has no header row.
 				const header = element('div', 'rb-dbmisc-header');
 				header.append(...row.columns.map(name => text('rb-dbmisc-column', name))); header.style.gridTemplateColumns = columns;
 				const table = element('div', 'rb-dbmisc-table'); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
@@ -174,7 +214,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					line.append(...cells.map(cell => text('rb-dbmisc-cell', cell)));
 					table.append(line);
 				}
-				frame.append(tools, header, table);
+				frame.append(...(row.columns.length ? [tools, header, table] : [tools, table]));
 				root.append(frame);
 				// DataGrip's line for an empty table, centered across the frame; inert, as the tool buttons are.
 				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));
