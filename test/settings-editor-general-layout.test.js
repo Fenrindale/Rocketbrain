@@ -59,7 +59,7 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
     ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
-    ['rocketbrain.vcs.shelf.removeApplied', false]]);
+    ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -187,6 +187,24 @@ const measure = page => page.evaluate(() => {
     if (associate) Object.assign(rows, { Associate: middle(associate), 'x Associate': x(associate) });
     const comment = types.querySelector('.rb-file-types-comment');
     if (comment) Object.assign(rows, { comment: text(comment), 'x comment': x(comment) });
+  }
+  // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
+  // Default by their middle and left edge, and the note under the list by its text.
+  const statuses = content.querySelector('.rb-fsc-page');
+  if (statuses) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const list = statuses.querySelector('.rb-fsc-list');
+    Object.assign(rows, { 'list top': edge(list, 'top'), 'list bottom': edge(list, 'bottom'), 'x list': left(list),
+      'width list': list.getBoundingClientRect().width });
+    for (const row of list.querySelectorAll('.rb-fsc-row')) {
+      const name = row.querySelector('.rb-fsc-name'); rows[name.textContent] = middle(row); rows[`x ${name.textContent}`] = left(name);
+    }
+    const box = statuses.querySelector('.rb-fsc-check > input'), swatch = statuses.querySelector('.rb-fsc-swatch');
+    const restore = statuses.querySelector('.rb-fsc-restore'), note = statuses.querySelector('.rb-fsc-note');
+    Object.assign(rows, { 'File Status Color:': middle(box), 'x File Status Color:': left(box), color: middle(swatch), 'x color': left(swatch),
+      'width color': swatch.getBoundingClientRect().width, 'Restore Default': middle(restore), 'x Restore Default': left(restore),
+      'width Restore Default': restore.getBoundingClientRect().width, note: text(note), 'x note': left(note) });
   }
   // HTTP Proxy: choices and boxes by the box, names and comments by their text, fields and buttons by their middle, all with
   // their left edge; fields and buttons with their width.
@@ -515,6 +533,18 @@ test('Version Control > Changelists places its boxes, groups, ignored list and C
   };
   await check(t, 'intellij', 'vcs-changelists', original);
   await check(t, 'datagrip', 'vcs-changelists', original);
+});
+
+test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-file-status-colors-added-0268.json and orig-dg/settings-vcs-file-status-colors-added-0268.json with Added
+  // selected; centers from the title band at 40, x from the dialog's content edge, 22 px left of the page area (237 in IntelliJ IDEA, 208 in DataGrip).
+  const original = {
+    'list top': 45, 'list bottom': 558, 'x list': 22, 'width list': 252, Added: 58, 'x Added': 49, Merged: 256, 'x Merged': 49,
+    'Up to date': 476, 'x Up to date': 49, 'File Status Color:': 58.5, 'x File Status Color:': 290, color: 59, 'x color': 418,
+    'width color': 69, 'Restore Default': 99, 'x Restore Default': 287, 'width Restore Default': 116, note: 577.5, 'x note': 22,
+  };
+  await check(t, 'intellij', 'vcs-file-status-colors', original);
+  await check(t, 'datagrip', 'vcs-file-status-colors', original);
 });
 
 test('Version Control > Shelf places its two boxes and the location button where the originals do', { skip: runtime.skip }, async t => {

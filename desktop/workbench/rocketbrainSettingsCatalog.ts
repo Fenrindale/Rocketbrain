@@ -1647,6 +1647,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'vcs-confirmation-datagrip', path: ['Version Control', 'Confirmation'], mode: 'database', fields: confirmationFields('database') },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
+	// Version Control > File Status Colors (rocketbrainFileStatusColorsPage.ts draws it; Git's file colors go to the color customizations).
+	{ id: 'vcs-file-status-colors', path: ['Version Control', 'File Status Colors'], fields: [
+		{ key: 'workbench.colorCustomizations', label: 'File Status Color:', kind: 'text', unsetWhenEmpty: true, description: '' },
+	] },
 	{ id: 'vcs-shelf', path: ['Version Control', 'Shelf'], fields: shelfFields() },
 	{ id: 'git', path: ['Version Control', 'Git'], fields: [
 		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',

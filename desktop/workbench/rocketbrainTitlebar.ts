@@ -32,6 +32,7 @@ import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
 import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
+import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -16142,6 +16143,19 @@ class RocketbrainWorkbench {
 			saved: key => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; },
 		});
 		httpProxyChoice = () => httpProxyPage.changed();
+		// Version Control > File Status Colors stages workbench.colorCustomizations for Git's file colors. Taking the last color out
+		// stages the saved value when nothing was saved, so it leaves no pending change; otherwise Apply removes the setting.
+		const fileStatusColorsPage = createFileStatusColorsPage(this, {
+			content, value: stagedValue,
+			stage: (key, value) => {
+				const inspected = configuration.inspect<unknown>(key);
+				stageValue(key, value === '' && inspected?.userValue === undefined ? inspected?.defaultValue ?? '' : value);
+			},
+			themeColor: key => {
+				const style = content.ownerDocument.defaultView?.getComputedStyle?.(content);
+				return typeof style?.getPropertyValue === 'function' ? style.getPropertyValue(`--vscode-${key.replace(/\./g, '-')}`).trim() : '';
+			},
+		});
 		const actionsOnSavePage = createActionsOnSavePage(this, {
 			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
 			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
@@ -17308,6 +17322,11 @@ class RocketbrainWorkbench {
 				if (options.settingKey && !initialSettingFocus) fontPage.reveal(options.settingKey);
 				fontPage.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = fontPage.controls.get(options.settingKey);
+				return;
+			}
+			if (page.id === 'vcs-file-status-colors') {
+				fileStatusColorsPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = fileStatusColorsPage.controls.get(options.settingKey);
 				return;
 			}
 			if (page.id === 'http-proxy') {

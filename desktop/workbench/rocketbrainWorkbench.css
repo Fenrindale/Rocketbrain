@@ -6296,6 +6296,100 @@
 	margin-left: auto;
 	margin-right: -3px;
 }
+/* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
+   the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
+.monaco-workbench.rb-workbench .rb-fsc-page {
+	position: relative;
+	height: 540px;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > * {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-list {
+	left: 0;
+	top: 0;
+	width: 252px;
+	height: 513px;
+	padding: 1px 0;
+	overflow: auto;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-fsc-row {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	white-space: nowrap;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-fsc-row[aria-selected="true"] {
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-fsc-list:focus .rb-fsc-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-fsc-mark {
+	flex: none;
+	width: 26px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-check {
+	left: 268px;
+	top: 1px;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 25px;
+	white-space: nowrap;
+	color: var(--vscode-disabledForeground);
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-check > input {
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-swatch {
+	left: 396px;
+	top: -3px;
+	width: 69px;
+	height: 34px;
+	padding: 0;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+	border-radius: 4px;
+	background: var(--rb-fsc-color, transparent);
+	color: var(--vscode-editor-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11px;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-swatch:disabled {
+	background: transparent;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-picker {
+	left: 396px;
+	top: 31px;
+	width: 0;
+	height: 0;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-restore {
+	left: 265px;
+	top: 37px;
+	width: 116px;
+	height: 34px;
+}
+.monaco-workbench.rb-workbench .rb-fsc-page > .rb-fsc-note {
+	left: 0;
+	top: 525px;
+	height: 15px;
+	font-size: 12px;
+	line-height: 15px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
 /* Appearance & Behavior > System Settings > HTTP Proxy (orig-idea/settings-http-proxy-0265.json, orig-dg/settings-http-proxy-0265.json):
    every control stands where the originals put it, from the top left of the page under its title. The fields end where the
    originals' do, so DataGrip, whose page starts 6 px further left, has them 6 px wider. */
