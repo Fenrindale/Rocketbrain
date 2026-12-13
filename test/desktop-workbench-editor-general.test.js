@@ -64,12 +64,12 @@ test('the rows show the editor settings and keep the recorded value where Rocket
   assert.ok(row('Change the font size in').classList.contains('rb-settings-indented-field'));
   assert.deepEqual(state('Move code fragments with drag-and-drop'), [true, false]);
   assert.equal(row('Move code fragments with drag-and-drop').children.find(child => child.className === 'rb-settings-suffix')
-    .textContent, 'To copy, hold Ctrl while dragging');
+    .textContent, 'Hold Ctrl while dragging to copy instead');
   assert.deepEqual(state('Soft-wrap these files:'), [true, true]);
   assert.deepEqual([control('Soft-wrap file patterns').value, control('Soft-wrap file patterns').disabled],
     ['*.md; *.txt; *.rst; *.adoc', true]);
   const hint = row('Soft-wrap file patterns').children.find(child => child.className === 'rb-settings-field-description');
-  assert.deepEqual([hint.textContent, hint.hidden], ['Use * and ? as wildcards and ; to separate patterns', false]);
+  assert.deepEqual([hint.textContent, hint.hidden], ['* and ? match any text and one character; put ; between patterns', false]);
   assert.deepEqual(state("Use the original line's indent for wrapped fragments"), [true, false]);
   assert.deepEqual([control('Add additional indent:').value, control('Add additional indent:').disabled], ['0', true]);
   assert.ok(row('Add additional indent:').classList.contains('rb-settings-indented-field'));

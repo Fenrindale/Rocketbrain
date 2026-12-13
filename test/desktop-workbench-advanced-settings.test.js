@@ -54,7 +54,7 @@ test('DataGrip Advanced Settings lists every recorded row with its value, disabl
   assert.equal(field('Show the Quick Tour banner on the non-modal Welcome screen').checked, true);
   assert.ok(all().some(element => element.className === 'rb-settings-suffix' && element.textContent === 'days'));
   const restart = all().find(element => element.className === 'rb-settings-field-description' &&
-    element.textContent === 'Requires restart');
+    element.textContent === 'Takes effect after a restart');
   assert.equal(restart.hidden, false, 'the explanation stays under the row');
   // The two rows with Rocketbrain behavior.
   const doubleClick = field("Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab");

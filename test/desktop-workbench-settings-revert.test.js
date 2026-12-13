@@ -41,7 +41,7 @@ test('a changed page shows Revert changes after its title and its name in the tr
   const link = revert();
   assert.ok(link, 'Revert changes appears as soon as the row changes');
   assert.equal(link.textContent, 'Revert changes');
-  assert.equal(link.title, 'Revert all changes on this page to the previously saved state');
+  assert.equal(link.title, 'Put this page back to its saved values');
   assert.equal(treeItem('Advanced Settings').classList.contains('rb-settings-page-modified'), true);
   const apply = all().find(element => element.tag === 'button' && element.textContent === 'Apply');
   assert.equal(apply.disabled, false);

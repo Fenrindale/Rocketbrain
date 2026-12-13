@@ -50,7 +50,7 @@ test('Editor > Code Style has the Scheme row, the Indents Detection warning and 
   assert.equal(view.label('Show Scheme Actions').disabled, true);
   assert.equal(view.one('rb-sql-set-from'), undefined, 'Set from… belongs to the language pages');
   assert.deepEqual(view.one('rb-sql-indents-warning').children.slice(1).map(child => child.textContent),
-    ['Settings may be overridden by Indents Detection', 'Disable']);
+    ['Indents found in the file can take the place of these', 'Disable']);
   assert.deepEqual(view.byClass('rb-sql-tab').map(item => [item.textContent, item.attributes.get('aria-selected')]),
     [['General', 'true'], ['Formatter', 'false']]);
   const separator = view.label('Line separator:');
@@ -59,7 +59,7 @@ test('Editor > Code Style has the Scheme row, the Indents Detection warning and 
     ['Classic Mac OS (\\r)', '', true]]);
   assert.equal(separator.value, 'auto');
   assert.deepEqual(view.texts('rb-code-style-label'), ['Line separator:', 'Hard wrap at:', 'Visual guides:']);
-  assert.deepEqual(view.texts('rb-code-style-hint'), ['Applied to new files', 'Specify one guide (80) or several (80, 120)']);
+  assert.deepEqual(view.texts('rb-code-style-hint'), ['Applied to new files', 'One column (80) or several, separated by commas (80, 120)']);
   assert.deepEqual(view.texts('rb-code-style-unit'), ['columns', 'columns']);
   assert.equal(view.label('Hard wrap at:').value, '120');
   assert.equal(view.label('Wrap on typing').disabled, true);
@@ -80,7 +80,7 @@ test('IntelliJ IDEA adds Enable EditorConfig support, checked and with its note'
   const editorConfig = view.label('Enable EditorConfig support');
   assert.equal(editorConfig.checked, true);
   assert.equal(editorConfig.disabled, true);
-  assert.deepEqual(view.texts('rb-code-style-hint').slice(-1), ['EditorConfig may override the IDE code style settings']);
+  assert.deepEqual(view.texts('rb-code-style-hint').slice(-1), ['An .editorconfig file can take the place of these settings']);
 });
 
 test('the General rows stage their editor settings, mark the scheme, and Apply writes them', async () => {
@@ -133,7 +133,7 @@ test('the Formatter tab shows the recorded rows, disabled', async () => {
   assert.deepEqual(view.texts('rb-code-style-label'), ['Do not format:', 'Off:', 'On:']);
   assert.equal(view.label('Do not format:').disabled, true);
   assert.equal(view.label('Expand (Shift+Enter)').disabled, true);
-  assert.deepEqual(view.texts('rb-code-style-hint'), ['Specify file name patterns and directories with a glob pattern']);
+  assert.deepEqual(view.texts('rb-code-style-hint'), ['Files and folders are given as glob patterns']);
   assert.deepEqual(['Off:', 'On:'].map(name => [view.label(name).value, view.label(name).disabled]),
     [['@formatter:off', true], ['@formatter:on', true]]);
   assert.deepEqual(['Turn formatter on/off with markers in code comments', 'Enable regular expressions in formatter markers']

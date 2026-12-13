@@ -6260,11 +6260,17 @@
 	gap: 10px;
 	height: 34px;
 	margin-top: 8px;
-	padding: 0 20px;
+	/* 12 px from each side with the border (the original's panel at 20 in a window drawn from 8). */
+	padding: 0 11px;
 }
-.monaco-workbench.rb-workbench .rb-file-types-wildcard-line > input {
+/* The field keeps the original's 150 px at the right end of the line; the name takes the rest. */
+.monaco-workbench.rb-workbench .rb-file-types-wildcard-line > span {
 	flex: 1;
 	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-file-types-wildcard-line > input.rb-settings-input {
+	flex: none;
+	width: 150px;
 	box-sizing: border-box;
 	height: 30px;
 }
@@ -6279,7 +6285,7 @@
 	height: 34px;
 	margin: 0;
 	/* 6 px at the bottom: the border of the dialog takes the other 2. */
-	padding: 8px 20px 6px;
+	padding: 8px 11px 6px;
 }
 
 /* Database > Query Files and Consoles (orig-dg/settings-query-files-0258.json): a text field fills the line up to its Reset link,

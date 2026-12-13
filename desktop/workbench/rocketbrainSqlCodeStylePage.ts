@@ -430,9 +430,9 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 			body.append(form, preview);
 		} else if (tab === 'Code Generation') {
 			const form = element('div', 'rb-sql-form rb-sql-form-wide');
-			field('Primary key:', '{table}_pk', form).title = 'Ex. name: table1_pk';
-			field('Foreign key:', '{table}_{ref_table}_{ref_columns}_fk', form).title = 'Ex. name: table1_rtable2_rcol1_rcol2_fk';
-			field('Index:', '{table}_{columns}_{unique?u:}index', form).title = 'Ex. name: table1_col1_col2_uindex';
+			field('Primary key:', '{table}_pk', form).title = 'For example: table1_pk';
+			field('Foreign key:', '{table}_{ref_table}_{ref_columns}_fk', form).title = 'For example: table1_rtable2_rcol1_rcol2_fk';
+			field('Index:', '{table}_{columns}_{unique?u:}index', form).title = 'For example: table1_col1_col2_uindex';
 			body.append(form);
 		} else {
 			renderTable(body, preview);

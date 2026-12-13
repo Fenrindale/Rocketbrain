@@ -31,7 +31,9 @@ const html = element => {
   if (element.type && element.tag !== 'button') attributes.push(`type="${escape(element.type)}"`);
   if (element.tag === 'input' && element.value) attributes.push(`value="${escape(element.value)}"`);
   if (!element.tag) return '';
-  const inner = element.children.length ? element.children.map(html).join('') : escape(element.textContent ?? '');
+  // Text set before children were added stays in front of them, as in a page title that ends with the project mark (the first
+  // installed 0.263.0 drew Tools > Terminal 20 px lower than this test did while the title was empty here).
+  const inner = escape(element.textContent ?? '') + element.children.map(html).join('');
   return `<${element.tag} ${attributes.join(' ')}>${inner}</${element.tag}>`;
 };
 
@@ -467,12 +469,14 @@ test('Add Wildcard is as small as the original dialog, with its field and its bu
     const dialog = document.querySelector('.rb-file-types-wildcard'), top = dialog.getBoundingClientRect().top;
     const middle = element => { const r = element.getBoundingClientRect(); return Math.round((r.top + r.height / 2 - top) * 10) / 10; };
     const ok = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'OK');
+    const input = dialog.querySelector('input').getBoundingClientRect(), left = dialog.getBoundingClientRect().left;
     return { width: dialog.getBoundingClientRect().width, height: dialog.getBoundingClientRect().height, field: middle(dialog.querySelector('input')),
+      'field x': Math.round(input.left - left), 'field width': input.width,
       ok: middle(ok) };
   });
-  const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, ok: 107 }).map(([name, at]) =>
+  const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, 'field x': 235, 'field width': 150, ok: 107 }).map(([name, at]) =>
     [name, Math.abs(box[name] - at) <= 1.5 ? 'ok' : `${box[name]} for ${at}`]));
-  assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', ok: 'ok' });
+  assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', 'field x': 'ok', 'field width': 'ok', ok: 'ok' });
 });
 
 test('Terminal places the engine, its four groups and their rows where the originals do', { skip: runtime.skip }, async t => {

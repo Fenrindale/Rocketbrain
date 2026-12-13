@@ -67,7 +67,7 @@ test('IntelliJ IDEA lists its nine actions with their notes and links', async ()
     ['[ ]', 'Reformat code', 'Configure scope… | All file types v', '', 'Any save'],
     ['[ ]', 'Optimize imports', 'All file types v', '', 'Any save'],
     ['[ ]-', 'Rearrange code', 'Configure arrangement rules…', '', 'Any save'],
-    ['[ ]-', 'Run code cleanup', 'Configure inspections… | Project Profile v', 'Applies fixes from the code cleanup inspections', 'Any save'],
+    ['[ ]-', 'Run code cleanup', 'Configure inspections… | Project Profile v', 'Fixes what the code cleanup inspections find', 'Any save'],
     ['', 'Run stylelint --fix', 'Enable Stylelint…', 'Stylelint integration disabled', 'Any save'],
     ['', 'Run eslint --fix', 'Enable ESLint…', 'ESLint integration disabled', 'Any save'],
     ['', 'Run Prettier', 'Configure…', 'Prettier integration disabled', 'Any save'],

@@ -267,7 +267,7 @@ test('File Colors has the original layout: check boxes on one line, a table with
     assert.deepEqual(all().filter(element => element.attributes.get('role') === 'columnheader').map(cell => cell.textContent),
       ['Scope', 'Color', 'Share through VCS']);
     assert.equal(all().find(element => element.className === 'rb-file-colors-hint').textContent,
-      'Files can belong to several scopes. If there are two colors for one scope, the color of the first scope in the list is used.');
+      'A file can be in more than one scope. When two scopes give it a color, the scope higher in the list decides.');
     const link = all().find(element => element.tag === 'button' && element.textContent === 'Manage scopes…');
     assert.ok(link.className.includes('rb-clone-link'));
     // Add lists the scopes without a color; Escape closes the list.

@@ -12060,7 +12060,7 @@ test('DataGrip Scopes Settings stages local names and patterns until Apply', asy
   assert.deepEqual(toolbar.children.map(element => [element.textContent, element.disabled]),
     [['Add Scope', false], ['Delete', true], ['Copy Configuration', true], ['Save As', true]]);
   assert.ok(descendants(dialog()).some(element => element.textContent === 'No scopes added.'));
-  assert.ok(descendants(dialog()).some(element => element.textContent === 'Select a scope to view or edit its details here'));
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Pick a scope on the left to see and change it'));
   assert.equal(descendants(dialog()).some(element => element.className === 'rb-settings-note'), false);
   // orig-dg/settings-scopes-add-popup-0236.png and -add-new-0236.png.
   button(dialog(), 'Add Scope').click();

@@ -53,7 +53,7 @@ test('Editor > Font shows the font, size, line height, ligatures, the Reader mod
   assert.equal(descendants(ligatures).find(element => element.tag === 'span' && element.textContent).textContent, 'Enable ligatures');
   assert.ok(view.one('rb-font-help').title);
   const note = view.one('rb-font-hint');
-  assert.deepEqual(note.children.map(child => child.textContent), ['See line height and ligatures also in ', 'Reader mode']);
+  assert.deepEqual(note.children.map(child => child.textContent), ['Also used by ', 'Reader mode']);
   assert.equal(note.children[1].disabled, true);
   const typography = view.one('rb-font-typography');
   assert.equal(typography.attributes.get('aria-expanded'), 'false');
@@ -64,7 +64,7 @@ test('Editor > Font shows the font, size, line height, ligatures, the Reader mod
   assert.equal(sample.style.fontSize, '14px');
   assert.equal(sample.style.lineHeight, '19px');
   assert.ok(sample.children.some(line => line.children.some(run => run.tag === 'b' && run.textContent === 'Bold:')));
-  assert.equal(view.one('rb-font-preview-note').textContent, 'Enter any text to preview');
+  assert.equal(view.one('rb-font-preview-note').textContent, 'Type here to try the font');
   const tree = view.byClass('rb-settings-page');
   assert.equal(tree.find(row => row.attributes.get('aria-label') === 'Editor > Font').attributes.get('aria-selected'), 'true');
   assert.equal(optionTexts(view.labelled('Font:')).includes('Consolas'), true);
@@ -115,7 +115,7 @@ test('Typography Settings sets the main weight and the fallback font; Bold weigh
   assert.equal(main.value, 'normal');
   assert.equal(view.labelled('Bold weight:').disabled, true);
   assert.deepEqual(view.byClass('rb-font-typography-hint').map(hint => hint.textContent),
-    ['Used for the bold settings in color scheme', 'Used for symbols not supported by the main font']);
+    ['The weight for bold text in color schemes', 'Used for symbols not supported by the main font']);
   const fallback = view.labelled('Fallback font:');
   assert.equal(fallback.value, 'Courier New');
   assert.equal(optionTexts(fallback)[0], '<None>');

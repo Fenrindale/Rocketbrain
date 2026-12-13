@@ -235,7 +235,7 @@ export function createFontPage(host: any, ctx: FontContext) {
 		ligatures.append(box, text, help);
 		form.append(ligatures);
 		const reader = element('div', 'rb-font-hint');
-		const readerText = element('span', ''); readerText.textContent = 'See line height and ligatures also in ';
+		const readerText = element('span', ''); readerText.textContent = 'Also used by ';
 		// Reader mode has no Rocketbrain page.
 		const readerLink = element('button', 'rb-settings-link rb-font-reader'); readerLink.type = 'button'; readerLink.textContent = 'Reader mode';
 		readerLink.disabled = true;
@@ -256,7 +256,7 @@ export function createFontPage(host: any, ctx: FontContext) {
 		sample.setAttribute('role', 'textbox'); sample.setAttribute('aria-multiline', 'true'); sample.setAttribute('aria-label', 'Editor');
 		if (preview) sample.textContent = preview; else sampleText(sample);
 		sample.addEventListener('input', () => { preview = sample?.innerText ?? ''; });
-		const note = element('div', 'rb-font-preview-note'); note.textContent = 'Enter any text to preview';
+		const note = element('div', 'rb-font-preview-note'); note.textContent = 'Type here to try the font';
 		side.append(sample, note);
 		root.append(form, side);
 		content.append(root);
@@ -296,7 +296,7 @@ export function createFontPage(host: any, ctx: FontContext) {
 		const bold = element('select', 'rb-clone-select rb-font-weight'); bold.disabled = true;
 		const boldOption = element('option', ''); boldOption.textContent = 'Bold'; bold.append(boldOption);
 		section.append(row('Bold weight:', bold));
-		const boldHint = element('div', 'rb-font-typography-hint'); boldHint.textContent = 'Used for the bold settings in color scheme';
+		const boldHint = element('div', 'rb-font-typography-hint'); boldHint.textContent = 'The weight for bold text in color schemes';
 		section.append(boldHint);
 		const fallback = element('select', 'rb-clone-select rb-font-family');
 		options(fallback, fallbackFont(ctx.value('editor.fontFamily')), true);

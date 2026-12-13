@@ -279,7 +279,7 @@ export function createFileTypesSettingsController(host: any, content: HTMLElemen
 		dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
 		const heading = element('div', 'rb-file-types-wildcard-title'); heading.textContent = title;
 		const line = element('label', 'rb-file-types-wildcard-line');
-		const caption = element('span', ''); caption.textContent = 'File name pattern (*.extension or a file name):';
+		const caption = element('span', ''); caption.textContent = 'New pattern (* and ? allowed):';
 		const input = element('input', 'rb-settings-input'); input.type = 'text'; input.value = value; input.maxLength = 255;
 		input.setAttribute('aria-label', 'File name pattern');
 		line.append(caption, input);

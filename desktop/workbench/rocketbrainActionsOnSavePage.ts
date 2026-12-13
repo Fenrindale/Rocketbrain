@@ -21,7 +21,7 @@ export const actionsOnSaveRows: Record<'java' | 'database', readonly SaveAction[
 		['Optimize imports', 'imports', [['All file types', 'list']]],
 		['Rearrange code', 'off', [['Configure arrangement rules…', 'link']]],
 		['Run code cleanup', 'off', [['Configure inspections…', 'link'], ['Project Profile', 'list']],
-			'Applies fixes from the code cleanup inspections'],
+			'Fixes what the code cleanup inspections find'],
 		['Run stylelint --fix', 'none', [['Enable Stylelint…', 'link']], 'Stylelint integration disabled'],
 		['Run eslint --fix', 'none', [['Enable ESLint…', 'link']], 'ESLint integration disabled'],
 		['Run Prettier', 'none', [['Configure…', 'link']], 'Prettier integration disabled'],

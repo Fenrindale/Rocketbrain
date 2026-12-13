@@ -16054,7 +16054,7 @@ class RocketbrainWorkbench {
 				else if (event.key === 'Delete') { event.preventDefault(); remove.click(); }
 			});
 			if (!selected) {
-				const empty = this.element('p', 'rb-file-scopes-placeholder'); empty.textContent = 'Select a scope to view or edit its details here';
+				const empty = this.element('p', 'rb-file-scopes-placeholder'); empty.textContent = 'Pick a scope on the left to see and change it';
 				editor.append(empty); return;
 			}
 			const field = (labelText: string, value: string, save: (value: string) => void, multiline = false) => {
@@ -17150,8 +17150,8 @@ class RocketbrainWorkbench {
 			// An open scope list takes the keyboard so Esc closes it.
 			firstItem?.focus();
 			const order = this.element('p', 'rb-file-colors-hint');
-			order.textContent = 'Files can belong to several scopes. If there are two colors for one scope, the color of the first ' +
-				'scope in the list is used.';
+			order.textContent = 'A file can be in more than one scope. When two scopes give it a color, the scope higher in the list ' +
+				'decides.';
 			content.append(order);
 			const manage = this.element('button', 'rb-clone-link rb-file-colors-manage'); manage.type = 'button';
 			manage.textContent = 'Manage scopes…';
@@ -17203,7 +17203,7 @@ class RocketbrainWorkbench {
 			message = ''; renderNavigation(); renderPage(); updateFooter();
 		};
 		const revertLink = this.element('button', 'rb-settings-revert-link'); revertLink.type = 'button';
-		revertLink.textContent = 'Revert changes'; revertLink.title = 'Revert all changes on this page to the previously saved state';
+		revertLink.textContent = 'Revert changes'; revertLink.title = 'Put this page back to its saved values';
 		revertLink.addEventListener('click', () => {
 			const page = pages.find(item => item.id === selectedPage); if (page) revertPage(page);
 		});
@@ -17917,7 +17917,10 @@ class RocketbrainWorkbench {
 				if (advanced && field.fixed === undefined) {
 					advancedResets.push({ field, row, before: description, make: () => resetSetting(field, draftKey, fieldTarget) });
 				}
-				(field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container()).append(row);
+				const holder = field.parent && radioSlots.get(`${field.parent.key}=${field.parent.value}`) || container();
+				holder.append(row);
+				// A row on a line of its own takes lift itself (Tools > Terminal: Terminal engine under the page title).
+				if (field.lift && holder !== line) row.style.marginTop = `-${field.lift}px`;
 			}
 			for (const read of baselineReads) read();
 			if (page.id === 'git') {

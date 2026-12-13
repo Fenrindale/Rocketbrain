@@ -111,7 +111,7 @@ test('Editor > Code Style and Other File Types place their rows where the origin
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   const css = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
   const header = `<div class="rb-sql-scheme-row"><span class="rb-sql-scheme-label">Scheme:</span><button class="rb-sql-scheme">Default</button></div>
-    <div class="rb-sql-indents-warning"><span class="codicon codicon-warning"></span><span>Settings may be overridden by Indents Detection</span></div>`;
+    <div class="rb-sql-indents-warning"><span class="codicon codicon-warning"></span><span>Indents found in the file can take the place of these</span></div>`;
   // Offsets from the Scheme label and from the middle of the Scheme row, in orig-idea/settings-code-style-general-0243.json and
   // orig-dg/settings-code-style-other-0243.json.
   const measure = async body => {
@@ -134,7 +134,7 @@ test('Editor > Code Style and Other File Types place their rows where the origin
       <div class="rb-code-style-row"><label class="rb-code-style-label">Hard wrap at:</label><input class="rb-settings-input rb-code-style-number" data-m="wrap">
         <span class="rb-code-style-unit" data-m="columns">columns</span></div>
       <div class="rb-code-style-row"><label class="rb-code-style-label">Visual guides:</label><input class="rb-settings-input rb-code-style-number" data-m="guides"></div>
-      <div class="rb-code-style-hint">Specify one guide (80) or several (80, 120)</div>
+      <div class="rb-code-style-hint">One column (80) or several, separated by commas (80, 120)</div>
       <label class="rb-code-style-check rb-code-style-section" data-m="detect"><input type="checkbox"><span>Detect</span></label></div>`);
   assert.deepEqual(general, { separator: [88, 134], hint: [88, 161], wrap: [88, 195], columns: [292, 195], guides: [88, 235],
     detect: [0, 298] });
@@ -194,19 +194,19 @@ test('Editor > Font places its rows like the original', { skip: runtime.skip }, 
       <div class="rb-font-row"><label class="rb-font-label">Size:</label><input class="rb-settings-input rb-font-number" data-m="size">
         <label class="rb-font-label rb-font-height" data-m="heightLabel">Line height:</label><input class="rb-settings-input rb-font-number" data-m="height"></div>
       <label class="rb-code-style-check rb-font-ligatures" data-m="ligatures"><input type="checkbox"><span>Enable ligatures</span></label>
-      <div class="rb-font-hint" data-m="note"><span>See line height and ligatures also in </span><button class="rb-settings-link">Reader mode</button></div>
+      <div class="rb-font-hint" data-m="note"><span>Also used by </span><button class="rb-settings-link">Reader mode</button></div>
       <button class="rb-font-typography" data-m="typography"><span class="codicon"></span><span>Typography Settings</span><span class="rb-font-typography-line"></span></button>
       <div class="rb-font-typography-body">
         <div class="rb-font-row"><label class="rb-font-label" data-m="mainLabel">Main weight:</label><select class="rb-clone-select rb-font-weight" data-m="main"></select></div>
         <div class="rb-font-row"><label class="rb-font-label">Bold weight:</label><select class="rb-clone-select rb-font-weight" data-m="bold"></select></div>
-        <div class="rb-font-typography-hint" data-m="boldNote">Used for the bold settings in color scheme</div>
+        <div class="rb-font-typography-hint" data-m="boldNote">The weight for bold text in color schemes</div>
         <div class="rb-font-row"><label class="rb-font-label">Fallback font:</label><select class="rb-clone-select rb-font-family" data-m="fallback"></select></div>
         <div class="rb-font-typography-hint rb-font-fallback-hint" data-m="fallbackNote">Used for symbols not supported by the main font</div>
         <div class="rb-font-variants"><div class="rb-font-variants-caption" data-m="variants">Character variants:</div>
           <label class="rb-code-style-check rb-font-variant" data-m="first"><input type="checkbox"><span>Stylistic Set 1</span></label>
           <label class="rb-code-style-check rb-font-variant" data-m="second"><input type="checkbox"><span>Stylistic Set 2</span></label></div>
       </div></div>
-      <div class="rb-font-preview" data-m="preview"><div class="rb-font-sample"></div><div class="rb-font-preview-note">Enter any text to preview</div></div></div></div></div>`);
+      <div class="rb-font-preview" data-m="preview"><div class="rb-font-sample"></div><div class="rb-font-preview-note">Type here to try the font</div></div></div></div></div>`);
   await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
   const box = await page.evaluate(() => {
     const at = name => document.querySelector(`[data-m="${name}"]`).getBoundingClientRect();
@@ -274,7 +274,7 @@ test('Editor > General lines up its values and shows the chosen disabled radio b
           <input class="rb-settings-input" type="checkbox" aria-label="Soft-wrap these files:" checked disabled>${hidden}</label>
         <label class="rb-settings-field" data-kind="text" style="margin-left: -10px"><span class="rb-settings-field-name rb-settings-bare-name">Soft-wrap file patterns</span>
           <input class="rb-settings-input" type="text" value="*.md; *.txt; *.rst; *.adoc" aria-label="Soft-wrap file patterns" style="width: 402px; min-width: 0" disabled>
-          <small class="rb-settings-field-description" data-m="note">Use * and ? as wildcards and ; to separate patterns</small></label></div>
+          <small class="rb-settings-field-description" data-m="note">* and ? match any text and one character; put ; between patterns</small></label></div>
       <h4 class="rb-settings-section-heading">Scroll Offset</h4>
       <div class="rb-settings-aligned">${number('Vertical scroll offset:', 1)}${number('Vertical scroll jump:', 0)}${number('Horizontal scroll offset:', 3)}${number('Horizontal scroll jump:', 0)}</div>
       <h4 class="rb-settings-section-heading">Caret Movement</h4>

@@ -127,9 +127,9 @@ test('Appearance has the rows, groups and columns of the original page', async (
   assert.equal(all().find(element => element.tag === 'button' && element.textContent === 'Background Image…').disabled, true);
   assert.equal(control('Zoom').value, '175%');
   assert.equal(row('Compact mode').children.find(child => child.className === 'rb-settings-field-description').textContent,
-    'UI elements take up less screen space');
+    'Controls are drawn smaller and closer together');
   assert.equal(row('Smooth scrolling').children.find(child => child.className?.includes('rb-settings-help')).title,
-    'When using the mouse wheel/touchpad, the entire interface will scroll smoothly instead of line by line');
+    'The mouse wheel and the touchpad move every view in small, even steps rather than a line at a time');
   assert.equal(control('Smooth scrolling').checked, true);
   assert.equal(control('Show indent guides').checked, false);
   // Theme, Sync with OS and indent guides are Code OSS settings written on Apply.
@@ -329,7 +329,7 @@ test('Editor > General > Appearance has the rows of the original page, and Show 
     assert.deepEqual(['Levels to highlight', 'Opacity', 'Caret blinking period'].map(label => control(label).className),
       ['rb-settings-input rb-settings-spinner', 'rb-settings-input rb-settings-spinner', 'rb-settings-input'], mode);
     const documentation = rows.find(row => row.children.some(child => child.textContent === 'Render documentation comments'));
-    assert.equal(documentation.children.find(child => child.className === 'rb-settings-suffix').textContent, 'Also in Reader mode');
+    assert.equal(documentation.children.find(child => child.className === 'rb-settings-suffix').textContent, 'Reader mode uses it too');
     // The check box and the list share editor.lineNumbers: off without the check box, the listed numbering with it.
     change('Show line numbers:', false); change('Use block caret', true); change('Show whitespaces', true);
     change('Show intention bulb', false); change('Caret blinking (ms):', false); change('Use smooth caret movement', true);
@@ -583,11 +583,11 @@ test('Output and Results has the Output, Results and Sessions groups of the orig
   assert.ok(parts.indexOf('rb-settings-field-description') < parts.indexOf('rb-settings-radio-group'),
     'the explanation is between the name and the choices');
   const description = results.children.find(child => child.className === 'rb-settings-field-description');
-  assert.deepEqual([description.textContent, description.hidden], ['Default location for query results', false]);
+  assert.deepEqual([description.textContent, description.hidden], ['Where the results of a query appear', false]);
   const radios = results.children.find(child => child.className === 'rb-settings-radio-group');
   assert.deepEqual(radios.children.filter(child => child.className === 'rb-settings-radio-slot')
-    .map(slot => slot.children[0]?.textContent), ['Show results inline below each query',
-    'Show results alongside sessions and query consoles', 'Show results in a dedicated tool window']);
+    .map(slot => slot.children[0]?.textContent), ['Results open under the query in the editor',
+    'Results open in Services, next to the sessions and consoles', 'Results open in a tool window used only for them']);
   assert.equal(control('Database Output tool window').checked, true);
   assert.deepEqual([control('Result title marker in comments:').value, control('Result title marker in comments:').disabled],
     ['', true]);

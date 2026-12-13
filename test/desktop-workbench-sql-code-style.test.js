@@ -70,7 +70,7 @@ test('Code Style > SQL > General has the controls, tabs and Case rows of the ori
   assert.equal(classes(scheme.children[0]).includes('rb-sql-scheme-modified'), false);
   assert.equal(view.label('Show Scheme Actions').disabled, true);
   assert.equal(view.button('Set from…').disabled, true);
-  assert.equal(view.one('rb-sql-indents-warning').children[1].textContent, 'Settings may be overridden by Indents Detection');
+  assert.equal(view.one('rb-sql-indents-warning').children[1].textContent, 'Indents found in the file can take the place of these');
   assert.notEqual(view.button('Disable').disabled, true);
   const disableFormatting = view.one('rb-sql-disable-formatting').children[0];
   assert.deepEqual([Boolean(disableFormatting.checked), disableFormatting.disabled], [false, true]);

@@ -32,7 +32,7 @@ export function codeStyleHeader(host: any, ctx: CodeStyleHeaderContext) {
 	if (ctx.detectIndentation()) {
 		warning = element('div', 'rb-sql-indents-warning');
 		const icon = element('span', 'codicon codicon-warning');
-		const text = element('span', ''); text.textContent = 'Settings may be overridden by Indents Detection';
+		const text = element('span', ''); text.textContent = 'Indents found in the file can take the place of these';
 		const disable = element('button', 'rb-settings-link'); disable.type = 'button'; disable.textContent = 'Disable';
 		// As in the original, the link turns detection off at once, without Apply.
 		disable.addEventListener('click', () => ctx.disableDetection());
@@ -134,7 +134,7 @@ export function createCodeStylePage(host: any, ctx: CodeStyleContext) {
 			guideColumns = parsed; stage('editor.rulers', [wrapColumn, ...guideColumns]);
 		});
 		guidesRow.append(label('Visual guides:', guides), guides, unit());
-		body.append(guidesRow, hint('Specify one guide (80) or several (80, 120)'));
+		body.append(guidesRow, hint('One column (80) or several, separated by commas (80, 120)'));
 
 		const detect = check('Detect and use existing file indents for editing', ctx.value('editor.detectIndentation') !== false, false);
 		detect.wrap.className = 'rb-code-style-check rb-code-style-section';
@@ -145,7 +145,7 @@ export function createCodeStylePage(host: any, ctx: CodeStyleContext) {
 		if (ctx.java) {
 			// IntelliJ IDEA only. Rocketbrain's Java formatter always reads .editorconfig files.
 			const editorConfig = check('Enable EditorConfig support', true, true);
-			body.append(editorConfig.wrap, hint('EditorConfig may override the IDE code style settings'));
+			body.append(editorConfig.wrap, hint('An .editorconfig file can take the place of these settings'));
 		}
 	};
 
@@ -156,7 +156,7 @@ export function createCodeStylePage(host: any, ctx: CodeStyleContext) {
 		const expand = element('button', 'rb-code-style-expand codicon codicon-screen-full'); expand.type = 'button'; expand.disabled = true;
 		expand.title = 'Expand (Shift+Enter)'; expand.setAttribute('aria-label', 'Expand (Shift+Enter)');
 		skipRow.append(label('Do not format:', skip), skip, expand);
-		body.append(skipRow, hint('Specify file name patterns and directories with a glob pattern'));
+		body.append(skipRow, hint('Files and folders are given as glob patterns'));
 		const markers = check('Turn formatter on/off with markers in code comments', true, true);
 		markers.wrap.className = 'rb-code-style-check rb-code-style-section';
 		body.append(markers.wrap);
