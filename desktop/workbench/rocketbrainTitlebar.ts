@@ -2635,6 +2635,8 @@ class RocketbrainWorkbench {
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
+			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||
+				event.affectsConfiguration('rocketbrain.editor.gutterRunLineMarker')) this.applyJavaGutterDecorations();
 			if (event.affectsConfiguration(quickListsSetting)) {
 				this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
 				this.syncQuickListCommands();
@@ -7795,7 +7797,10 @@ class RocketbrainWorkbench {
 		const collection = this.javaGutterDecorations;
 		if (!collection) return;
 		const model = this.javaGutterEditor?.getModel();
-		if (this.disposed || this.currentMode() !== 'java' ||
+		// Editor | General | Gutter Icons: Show gutter icons and Run line marker.
+		const shown = this.configuration.getValue?.('rocketbrain.editor.gutterIcons') !== false &&
+			this.configuration.getValue?.('rocketbrain.editor.gutterRunLineMarker') !== false;
+		if (this.disposed || this.currentMode() !== 'java' || !shown ||
 			this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
 			!model || model.uri.scheme !== 'file' || model.getLanguageId() !== 'java' ||
 			model.uri.toString() !== javaGutterTargets?.uri) {
@@ -15748,6 +15753,21 @@ class RocketbrainWorkbench {
 		const entries = new Map<string, number>(); let entryList: HTMLElement | undefined;
 		// The selected entry of each editable list (Auto Import: static members in completion), kept while the page is drawn again.
 		const listSelection = new Map<string, number>();
+		// Lists keep their scroll position while the page is drawn again (a click, Add, Remove, Apply) and scroll only themselves to
+		// show the selected row, as the originals' lists do (the installed 0.255.0 went back to the top and hid a new entry).
+		const listScroll = new Map<string, number>();
+		const revealListRow = (items: HTMLElement, chosen: HTMLElement | null | undefined) => {
+			const view = items.getBoundingClientRect?.(), row = chosen?.getBoundingClientRect?.();
+			if (!view || !row) return;
+			if (row.top < view.top) items.scrollTop -= view.top - row.top;
+			else if (row.bottom > view.top + items.clientHeight) items.scrollTop += row.bottom - view.top - items.clientHeight;
+		};
+		const keepListScroll = (items: HTMLElement, key: string) => {
+			items.scrollTop = listScroll.get(key) ?? 0;
+			revealListRow(items, items.querySelector<HTMLElement>('[aria-selected="true"]'));
+			listScroll.set(key, items.scrollTop);
+			items.addEventListener('scroll', () => listScroll.set(key, items.scrollTop));
+		};
 		let pluginTab: 'installed' | 'bundled' | 'marketplace' = 'installed';
 		let pluginSearch = '';
 		let selectedPlugin: string | undefined;
@@ -17846,6 +17866,73 @@ class RocketbrainWorkbench {
 						}
 						box.append(tools);
 					}
+					if (field.checks) {
+						// Gutter Icons: check boxes under centered group titles, each after its icon, in one selectable list as in the
+						// originals (the first row starts selected; Up and Down move, Space toggles). A row with a setting stages it like a
+						// check box row; the list is disabled while the box it requires is cleared.
+						const items = this.element('div', 'rb-settings-list-items rb-settings-check-list'); items.setAttribute('role', 'listbox');
+						items.setAttribute('aria-label', field.label); items.tabIndex = 0;
+						const rows: { row: HTMLElement; box: HTMLInputElement; usable: boolean; change?: () => void }[] = [];
+						const selectionKey = `checks:${field.key}`;
+						let group: string | undefined;
+						for (const item of field.checks) {
+							if (item.group !== group) {
+								group = item.group;
+								const title = this.element('div', 'rb-settings-check-group'); title.setAttribute('role', 'presentation');
+								title.textContent = group; items.append(title);
+							}
+							const option = this.element('div', 'rb-settings-check-row'); option.setAttribute('role', 'option');
+							const icon = this.element('span', item.icon ? `rb-settings-check-icon codicon codicon-${item.icon}` : 'rb-settings-check-icon');
+							icon.setAttribute('aria-hidden', 'true');
+							const box = this.element('input', 'rb-settings-check-box'); box.type = 'checkbox'; box.tabIndex = -1;
+							box.setAttribute('aria-label', item.label);
+							const name = this.element('span', 'rb-settings-check-name'); name.textContent = item.label;
+							option.append(icon, box, name); items.append(option);
+							const index = rows.length;
+							option.addEventListener('mousedown', () => { listSelection.set(selectionKey, index); select(); });
+							if (!item.key) { box.checked = item.checked; box.disabled = true; rows.push({ row: option, box, usable: false }); continue; }
+							const itemKey = `${ConfigurationTarget.USER}:${item.key}`;
+							const itemField: SettingField = { key: item.key, label: item.label, kind: 'checkbox', description: '', source: 'application' };
+							const inspected = configuration.inspect<unknown>(item.key);
+							const stored = (inspected?.policyValue ?? inspected?.userValue ?? inspected?.defaultValue) !== false;
+							if (!drafts.has(itemKey)) draftBaselines.set(itemKey, stored);
+							const pending = drafts.get(itemKey)?.value;
+							box.checked = typeof pending === 'boolean' ? pending : stored;
+							const usable = inspected?.policyValue === undefined;
+							box.disabled = !usable;
+							const change = () => {
+								if (draftBaselines.get(itemKey) === box.checked) drafts.delete(itemKey);
+								else drafts.set(itemKey, { field: itemField, value: box.checked, target: ConfigurationTarget.USER });
+								message = ''; updateFooter();
+							};
+							box.addEventListener('change', change);
+							rows.push({ row: option, box, usable, change });
+						}
+						const select = () => {
+							const chosen = Math.min(listSelection.get(selectionKey) ?? 0, rows.length - 1);
+							rows.forEach(({ row }, index) => row.setAttribute('aria-selected', String(index === chosen)));
+						};
+						select();
+						items.addEventListener('keydown', event => {
+							const chosen = listSelection.get(selectionKey) ?? 0;
+							if (event.key === ' ') {
+								event.preventDefault();
+								const { box, change } = rows[chosen] ?? {};
+								if (box && change && !box.disabled) { box.checked = !box.checked; change(); }
+								return;
+							}
+							const next = chosen + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0);
+							if (next === chosen || next < 0 || next >= rows.length) return;
+							event.preventDefault(); listSelection.set(selectionKey, next); select();
+							revealListRow(items, rows[next].row);
+						});
+						depend(field, off => {
+							row.classList.toggle('rb-settings-field-off', off); items.setAttribute('aria-disabled', String(off));
+							for (const entry of rows) entry.box.disabled = !entry.usable || off;
+						});
+						box.append(items); row.append(box); container().append(row); keepListScroll(items, selectionKey);
+						continue;
+					}
 					if (field.editable) {
 						// The setting's strings as entries: Add puts an edit line under them (Enter or leaving it keeps a new name, Escape
 						// drops it), Remove drops the selected entry. Changing the list back to what it showed leaves nothing to apply.
@@ -17890,7 +17977,7 @@ class RocketbrainWorkbench {
 									else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
 								});
 								input.addEventListener('blur', () => finish(true));
-								items.append(input); input.focus();
+								items.append(input); revealListRow(items, input); input.focus({ preventScroll: true });
 							});
 						}
 						if (remove) {
@@ -17905,7 +17992,7 @@ class RocketbrainWorkbench {
 							event.preventDefault(); listSelection.set(draftKey, next); renderPage();
 						});
 						if (field.key === options.settingKey) initialSettingFocus = items;
-						box.append(items); row.append(box); container().append(row);
+						box.append(items); row.append(box); container().append(row); keepListScroll(items, draftKey);
 						continue;
 					}
 					const items = this.element('div', 'rb-settings-list-items'); items.setAttribute('role', 'listbox');

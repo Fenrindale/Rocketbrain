@@ -5710,6 +5710,53 @@
 	color: var(--vscode-descriptionForeground);
 	white-space: pre;
 }
+/* Editor > General > Gutter Icons (orig-dg/settings-gutter-icons-0252.png): group titles 19 px high, centered between two lines;
+   rows 24 px high with the icon 4 px in, the box 30 px in and the name 54 px in. The list dims its boxes and names while Show
+   gutter icons is cleared and keeps the icons (orig-dg/settings-gutter-icons-off-0256.png). */
+.monaco-workbench.rb-workbench .rb-settings-check-list {
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-settings-check-group {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 19px;
+	padding: 0 4px;
+	font-weight: 600;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-check-group::before,
+.monaco-workbench.rb-workbench .rb-settings-check-group::after {
+	content: '';
+	flex: 1;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-check-row {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	padding-left: 4px;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-settings-check-icon {
+	flex: none;
+	width: 16px;
+	margin-right: 10px;
+}
+.monaco-workbench.rb-workbench .rb-settings-check-box {
+	flex: none;
+	margin: 0 10px 0 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-check-row[aria-selected="true"] {
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-settings-check-list:focus .rb-settings-check-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-check-list[aria-disabled="true"] .rb-settings-check-name {
+	opacity: 0.5;
+}
 /* An empty list says so in its middle (Output Console: Fold nothing). */
 .monaco-workbench.rb-workbench .rb-settings-list-items:has(> .rb-settings-list-empty) {
 	display: flex;

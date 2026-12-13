@@ -47,7 +47,7 @@ const render = async (mode, page) => {
     // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
       .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],
-    ['rocketbrain.editor.consoleSoftWraps', false]]);
+    ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -73,6 +73,14 @@ const measure = page => page.evaluate(() => {
     }
     else if (row.dataset.kind === 'radio') row.querySelectorAll('.rb-settings-radio').forEach(radio => { rows[radio.textContent] = middle(radio.querySelector('input')); });
     else if (name) rows[name] = text(row.querySelector(':scope > :is(.rb-settings-field-name, .rb-settings-link)'));
+  }
+  // Check lists (Gutter Icons): group titles as '# title', rows by their name, with the box and the name's left edge.
+  for (const element of content.querySelectorAll('.rb-settings-check-group')) rows[`# ${element.textContent}`] = middle(element);
+  for (const element of content.querySelectorAll('.rb-settings-check-row')) {
+    const name = element.querySelector('.rb-settings-check-name'), left = content.getBoundingClientRect().left;
+    rows[name.textContent] = middle(element);
+    rows[`x ${name.textContent}`] = Math.round((element.querySelector('input').getBoundingClientRect().left - left) * 10) / 10;
+    rows[`name x ${name.textContent}`] = Math.round((name.getBoundingClientRect().left - left) * 10) / 10;
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
@@ -236,5 +244,22 @@ test('Console and Output Console place their rows, the two lists and Java Stack 
     'Use soft wraps in console': 53.5, 'Console commands history size:': 87.5, 'Override console cycle buffer size (1024 KB)': 127.5,
     'Default Encoding:': 168.5, 'Fold console lines that contain:': 203, 'table top': 214, 'table bottom': 453, 'Exceptions:': 474,
     'table 2 top': 485, 'table 2 bottom': 724,
+  });
+});
+
+test('Gutter Icons places its box, the list, its group titles and rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-gutter-icons-0252.json and .png, orig-idea/settings-gutter-icons-t-0256.json: the box, then a 511 px list from
+  // 74 with 19 px group titles and 24 px rows, the box of each row 30 px right of the box above and its name 54 px. Rows that share a name
+  // are measured at the last one.
+  await check(t, 'datagrip', 'editor-gutter-icons', {
+    'Show gutter icons': 53.5, 'table top': 74, 'table bottom': 585, '# Air': 85, 'Code Notes in Diffs': 106.5, '# Common': 151.5,
+    'Run line marker': 245.5, '# Database Tools and SQL': 266.5, 'Recursive call': 288.5, '# Git': 309.5,
+    'Version control ignored directories': 331.5, '# Markdown': 352.5, 'Install PlantUML': 470.5, '# Natural Languages': 491.5,
+    'AI agent specifications analysis': 513.5,
+    'x Run line marker': 'x Show gutter icons+30', 'name x Run line marker': 'x Show gutter icons+54',
+  });
+  await check(t, 'intellij', 'editor-gutter-icons', {
+    'Show gutter icons': 53.5, 'table top': 74, 'table bottom': 585, '# Air': 85, '# Common': 151.5, 'Run line marker': 245.5,
+    '# Compose Multiplatform': 266.5, '# Docker': 309.5, '# EditorConfig': 352.5, '# HTTP Client': 395.5,
   });
 });

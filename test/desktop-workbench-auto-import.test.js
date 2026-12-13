@@ -116,3 +116,19 @@ test('the static members list adds, removes and applies entries, and Escape drop
   await page.show();
   assert.deepEqual(page.entries(statics).map(([name]) => name), [favorites[1]]);
 });
+
+test('the static members list keeps its scroll position when a click, Add or Apply draws the page again', async () => {
+  // The installed 0.255.0 (s106) drew the page again after each of these and its list went back to the top, hiding a new entry.
+  const page = await open('intellij');
+  const scrolled = () => page.list(statics).scrollTop ?? 0;
+  page.list(statics).scrollTop = 60; page.list(statics).listeners.get('scroll')();
+  page.list(statics).children.find(child => child.textContent === favorites[1]).listeners.get('click')();
+  assert.equal(scrolled(), 60, 'selecting a row keeps the scroll');
+  page.tool(statics, 'Add').click();
+  const input = page.control(`New entry in ${statics}`);
+  input.value = 'java.util.Objects.*';
+  input.listeners.get('keydown')({ key: 'Enter', preventDefault() {} });
+  assert.equal(scrolled(), 60, 'adding keeps the scroll');
+  await page.press('Apply');
+  assert.equal(scrolled(), 60, 'Apply keeps the scroll');
+});

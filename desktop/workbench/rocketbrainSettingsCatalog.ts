@@ -78,6 +78,9 @@ export interface SettingField {
 	// A list whose entries each have their own rows beside it (Query Execution: Execute, Execute (2), Execute (3)); entry
 	// names the entry a row belongs to. A line goes before a row with a separator.
 	items?: { label: string; hint?: string }[]; entry?: number; separator?: boolean;
+	// A list of check boxes under centered group titles, each after its icon (Gutter Icons). A row with a key stages that setting;
+	// the others show the recorded mark and are disabled.
+	checks?: { group: string; label: string; checked: boolean; icon?: string; key?: string }[];
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
@@ -526,6 +529,51 @@ const autoImportFields = (): SettingField[] => {
 		row('Kotlin', 'kotlinOnTheFly', 'Add unambiguous imports on the fly', false, { sectionGap: 32, ...java }),
 		row('Kotlin', 'kotlinOptimize', 'Optimize imports on the fly', false, java),
 		row('Ktor', 'ktorModules', 'Add imports for Ktor modules automatically', false, java),
+	];
+};
+// Editor > General > Gutter Icons as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-gutter-icons-tables-0256.json
+// with the scrolled list in orig-idea/settings-gutter-icons-scroll450-0256.png and -scroll900-0256.png; orig-dg/settings-gutter-icons-0252.png,
+// and orig-dg/settings-gutter-icons-off-0256.png with Show gutter icons cleared): Show gutter icons over one list of check boxes
+// under centered group titles, each row after its icon. Clearing the box disables the list. Show gutter icons and Run line marker
+// have Rocketbrain behavior, the run marker beside a Java main method; the other rows keep the recorded marks.
+type GutterRow = [label: string, checked: boolean, icon?: string, key?: string];
+const gutterIconsFields = (): SettingField[] => {
+	const run: GutterRow = ['Run line marker', true, 'play', 'rocketbrain.editor.gutterRunLineMarker'];
+	const air: GutterRow[] = [['Code Notes in Diffs', true, 'comment'], ['Code Notes in Source Files', false, 'comment']];
+	const common: GutterRow[] = [['Color preview', true, 'symbol-color'], ['Documentation comments in-place rendering', true, 'list-flat'],
+		['LSP Overridden and Implemented Declarations', true, 'symbol-interface'], run];
+	const markdown: GutterRow[] = [['Alerts', true, 'info'], ['Configure HTML image', true, 'file-media'],
+		['Configure Markdown image', true, 'file-media'], ['Install Mermaid plugin', true, 'desktop-download'],
+		['Install PlantUML', true, 'desktop-download']];
+	const natural: GutterRow[] = [['AI agent specifications analysis', true, 'sparkle']];
+	const checks = (groups: [string, GutterRow[]][]) => groups.flatMap(([group, rows]) =>
+		rows.map(([label, checked, icon, key]) => ({ group, label, checked, icon, key })));
+	const list = (mode: 'java' | 'database', groups: [string, GutterRow[]][]): SettingField => ({ key: `fixed:gutterIcons.${mode}`,
+		label: 'Gutter icons', kind: 'list', description: '', fixed: '', bare: true, height: 511, requires: 'rocketbrain.editor.gutterIcons', mode,
+		checks: checks(groups) });
+	return [
+		{ key: 'rocketbrain.editor.gutterIcons', label: 'Show gutter icons', kind: 'checkbox', source: 'application',
+			description: 'Show the icons beside the line numbers, such as the run marker of a Java main method.' },
+		list('java', [['Air', air], ['Common', common], ['Compose Multiplatform', [['Color preview', true, 'symbol-color']]],
+			['Docker', [['Version control ignored directories', true, 'folder']]], ['EditorConfig', [['Code preview', true]]],
+			['HTTP Client', [['HTTP Client line markers', true], ['HTTP response diff', true], ['Retrofit open in httpClient', true, 'globe'],
+				['Run HTTP Request', true, 'play'], ['Set certificate passphrase', true, 'edit']]],
+			['Java', [['External annotations', true, 'mention'], ['Icon preview', true], ['Implemented method', true, 'arrow-down'],
+				['Implementing method', true, 'arrow-up'], ['Inferred contract annotations', false, 'mention'],
+				['Inferred nullability annotations', true, 'mention'], ['Lambda', false, 'symbol-function'],
+				['Overridden method', true, 'arrow-circle-down'], ['Overriding method', true, 'arrow-circle-up'], ['Recursive call', true, 'sync'],
+				['Service', true, 'plug'], ['Sibling inherited method', true, 'arrow-swap']]],
+			['JavaScript and TypeScript', [['Implemented', true, 'arrow-down'], ['Implementing', true, 'arrow-up'],
+				['JavaScript source', true, 'symbol-file'], ['Overridden', true, 'arrow-circle-down'], ['Overriding', true, 'arrow-circle-up'],
+				['Recursive call', true, 'sync']]],
+			['Kotlin', [['DSL markers', true, 'symbol-namespace'], ['Implemented declaration', true, 'arrow-down'],
+				['Implementing declaration', true, 'arrow-up'], ['Kotlin script definition', true, 'file-code'],
+				['Multiplatform actual declaration', true, 'symbol-enum-member'], ['Multiplatform expect declaration', true, 'symbol-enum'],
+				['Overridden declaration', true, 'arrow-circle-down'], ['Overriding declaration', true, 'arrow-circle-up'],
+				['Recursive call', true, 'sync'], ['Suspend call', true, 'arrow-right']]],
+			['Markdown', markdown], ['Natural Languages', natural]]),
+		list('database', [['Air', air], ['Common', common], ['Database Tools and SQL', [['Recursive call', true, 'sync']]],
+			['Git', [['Version control ignored directories', true, 'folder']]], ['Markdown', markdown], ['Natural Languages', natural]]),
 	];
 };
 // Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with
@@ -1177,6 +1225,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'editor-auto-import', path: ['Editor', 'General', 'Auto Import'], fields: autoImportFields() },
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-console', path: ['Editor', 'General', 'Console'], mode: 'java', fields: consoleFields('java') },
+	{ id: 'editor-gutter-icons', path: ['Editor', 'General', 'Gutter Icons'], fields: gutterIconsFields() },
 	{ id: 'editor-output-console', path: ['Editor', 'General', 'Output Console'], mode: 'database', fields: consoleFields('database') },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
