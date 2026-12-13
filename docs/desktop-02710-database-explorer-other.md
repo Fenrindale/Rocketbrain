@@ -41,6 +41,28 @@ DataGrip 모드 설정 창의 Database 아래에 원본의 Database Explorer와 
 - `test/settings-editor-general-layout.test.js`: 두 페이지의 묶음, 상자, 설명, 이름, 선택 칸, 입력 칸, 표가 원본과 1.5px 안이다.
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-tree.test.js`: DataGrip 모드 트리에 새 두 줄이 원본 순서로 있다.
 
+## 설치본 결과
+
+- CI 실행 49109491884, 산출물 16675475584. 설치 파일 SHA-256은 `f153c7d8aaf1571c94e52eba28c4dd0d373822b2cd4e4d62db77a35f42c9bc9f`이다. 제품 0.271.0, 확장 0.305.130으로 격리 폴더에 설치했다.
+- DataGrip 모드, 새 프로필 s122.
+- Ctrl+Alt+S로 설정을 열었다.
+  - Database 아래가 Query Execution, Data Editor and Viewer, Database Explorer, Query Files and Consoles, Other 순서다.
+  - Database Explorer에 프로젝트 표시가 있다.
+- Database Explorer: 묶음, 상자, 설명 15개 자리가 모두 원본과 1.5px 안이다.
+  - 상자 여섯 개가 원본 값(다섯 켜짐, Editor backgrounds 꺼짐)이고 모두 비활성이다. Apply는 꺼져 있다.
+- Other: 묶음, 상자, 이름, 선택 칸, 입력 칸, 표, 도구 단추 37개 자리가 모두 원본과 1.5px 안이다.
+  - 모든 칸과 단추가 비활성이다.
+  - 표에 기본 규칙 한 줄 `(.*)_(?i)id` | `$1##.(?i)id`가 있다.
+- 설정 검색에 Statement delimiter를 치자 트리에 Database › Other만 남았고 그 페이지가 열렸다.
+- 0.270.0 차이 고침을 확인했다.
+  - Add Issue Navigation Link는 498×356, Add YouTrack Issue Navigation Pattern은 403×154로 그려졌다.
+  - Help 단추에 물음표 아이콘이 보였다.
+  - Issue link (replacement expression):는 칸 앞에서 줄임표로 끝났다.
+- 다음 판에서 고칠 차이
+  - Other의 이름 세 개가 원본보다 약 7% 넓게 그려져 칸 앞에서 잘렸다. 예를 들어 Generate context templates:가 원본은 150px, Rocketbrain은 161px이다.
+  - 비활성 선택 칸이 브라우저 기본 흰 바탕으로 그려졌다.
+  - 링크 대화상자의 Issue link: 이름도 잘렸다.
+
 ## 남은 차이
 
 - 두 페이지에 Rocketbrain 동작이 없다. Database Explorer의 필터와 데이터 소스 색, Other의 가상 외래 키, 콘솔 해석 모드, 문장 구분자는 아직 없다.
