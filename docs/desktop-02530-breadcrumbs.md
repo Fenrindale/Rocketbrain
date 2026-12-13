@@ -57,3 +57,17 @@
 - 원본에서 breadcrumbs 항목을 누르거나 그 위에서 오른쪽 단추를 눌렀을 때의 동작은 Code OSS 그대로다.
 - Rocketbrain에 없는 언어(XHTML)의 상자는 동작하지 않는다.
 - Manage colors는 아직 동작하지 않는다.
+
+## 설치본 결과
+
+첫 빌드(실행 49037410756, 커밋 5faf4ec7)는 설치본에서 두 결함이 나왔다. JSON과 Java 편집기에서 숨긴 줄이 22px를 차지해 편집기가 75가 아니라 97에서 시작했고, SQL 콘솔 줄은 도구 막대 아래에 빈 breadcrumbs 줄이 붙어 44px였다. 고친 뒤 다시 만든 빌드(실행 49041024958, 커밋 c15d3971)를 격리 설치해 시험했다(s103).
+
+- 처음 상태에서 JSON과 Java 편집기에는 breadcrumbs 줄이 없다. 편집기는 탭 바로 아래(75)에서 그룹 끝(817)까지 찬다.
+- Breadcrumbs 페이지는 Java 모드에서 Show breadcrumbs 53.5, Top과 Bottom 82.5, Languages: 110.5, 언어 줄 139.6부터 29px마다, Manage colors 263.6이다. Database 모드의 Manage colors는 234.6이다. 원본과 모두 1px 안이다.
+- JSON 상자를 켰다가 다시 끄면 Apply가 꺼진다. 켜고 Apply를 누르면 사용자 설정에 `"[json]": {"rocketbrain.editor.breadcrumbs": true}`가 들어간다.
+- 그 뒤 JSON 편집기 아래(795–817)에 줄이 생기고 편집기는 75–795로 줄어든다. 캐럿을 안쪽 키에 두면 줄에 outer와 inner가 보인다. Java 편집기로 바꾸면 줄이 사라진다.
+- Top을 고르고 Apply를 누르면 줄이 탭 아래(75–97)로 오고 편집기는 97–817이다. Bottom으로 되돌리면 다시 아래로 간다.
+- Database 모드에서 MySQL 8.4 QA 콘솔을 열면 콘솔 줄은 도구 막대만 있는 22px(75–97)이고 편집기는 97–817이다. JSON 탭과 콘솔 탭을 오가도 각 줄이 제자리를 지킨다.
+- Show breadcrumbs를 끄면 Top, Bottom과 언어 상자가 비활성이 된다.
+- JSON 상자를 끄고 Apply를 누르면 그 언어 값이 지워지고 JSON 편집기에서 줄이 사라진다.
+- Sticky Lines 페이지는 0.252.0과 같은 자리다.
