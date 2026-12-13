@@ -29,7 +29,8 @@ export type MiscRow =
 	| { kind: 'text'; text: string; top: number; left: number; link?: boolean }
 	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
 	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
-	| { kind: 'table'; top: number; columns: string[]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
+	// A row is a name with an optional second cell; a list of names only (Duplicates) is one column wide.
+	| { kind: 'table'; top: number; columns: string[]; rows: ([string] | [string, string])[]; tools: string[]; left?: number; width?: number;
 		height?: number; split?: number; empty?: string; emptyTop?: number;
 		// A box before each row (TextMate Bundles), the second cell at the right end, the tool row under the list (Languages),
 		// a row height other than 24 px and a list that scrolls.
