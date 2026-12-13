@@ -96,6 +96,26 @@ Code OSS에 같은 설정이 있는 줄은 실제로 동작한다.
   - 두 모드에서 원본 기록과 1.5px 안이다.
 - 트리 순서 시험 두 개에 Accessibility를 더했다.
 
+## 설치본 결과
+
+CI 49132313691에서 만든 설치 파일(SHA-256 `d42345cf07b003a7d86e71bb1fc9cdfc17b44e3d3ce8e3849b339d5cec88b562`, 제품 0.276.0, 확장 0.305.135)을 격리 폴더에 설치해 확인했다.
+
+- 자리
+  - IntelliJ IDEA 모드: 51개 값이 모두 원본 기록과 1.5px 안이다. 컨트롤 47개 중 29개가 켜져 있고 잘린 글자는 없다.
+  - DataGrip 모드: 50개 값이 모두 1.5px 안이다. 컨트롤 45개 중 29개가 켜져 있다.
+- Zoom
+  - 칸을 눌러 아래 화살표와 Enter로 110%를 고르고 Apply를 누르자 `window.zoomLevel`이 0.5228이 되고 창이 110%(devicePixelRatio 1.1)로 커졌다.
+  - 다시 100%를 골라 Apply하자 0으로 돌아왔다.
+- Support screen readers
+  - 체크하고 Apply하자 `editor.accessibilitySupport`가 "on", 풀고 Apply하자 "auto"가 되었다.
+- 묶음 상자
+  - Code highlighting을 누르자 속한 네 줄이 모두 체크되고, Apply하자 네 신호의 소리가 "on"으로 저장되었다.
+  - Error on current line만 풀자 묶음이 섞임으로 보였고, 묶음을 두 번 눌러 모두 켰다 끈 뒤 Apply하자 네 신호가 "off"로 저장되었다.
+  - DataGrip 모드에서 Breakpoint hit를 켜고 Apply, 풀고 Apply하자 `onDebugBreak`가 "on"에서 "off"로 바뀌었다.
+- Preview Sound
+  - 페이지의 `Audio` 생성을 기록해 두고 눌렀다. Breakpoint hit는 `break.mp3`, Folded code on current line은 `foldedAreas.mp3`, DataGrip 모드의 Warning under caret은 `warning.mp3`를 재생했다.
+  - Build finished 단추는 비활성이고 눌러도 아무것도 재생하지 않았다.
+
 ## 남은 차이
 
 - 원본 Zoom 칸은 직접 입력할 수 있다. Rocketbrain은 목록에서만 고른다.
