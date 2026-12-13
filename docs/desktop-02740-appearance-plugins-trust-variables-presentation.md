@@ -67,6 +67,31 @@
   - 상자 줄은 자리의 왼쪽 끝을 재고, 네모가 그 4px 안쪽에 있는지도 본다.
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-tree.test.js`: 두 모드 트리에서 네 페이지가 원본 자리에 있다.
 
+## 설치본 결과
+
+- CI 실행 49123255911, 산출물 16680597637. 설치 파일 SHA-256은 `c1a6c08a6104b1300cb32808c478938c069778c036c1fbd962aa3853af23cfa5`이다. 제품 0.274.0, 확장 0.305.133으로 격리 폴더에 설치했다.
+- 새 프로필 s125에서 IntelliJ IDEA 모드와 DataGrip 모드를 모두 봤다.
+- 두 모드 트리에서 Quick Lists 다음이 Required Plugins, Trusted Locations, Path Variables, Presentation Assistant 순서다.
+- 자리를 두 모드에서 쟀다. 모두 원본과 1.5px 안이다.
+  - Required Plugins 11개, Trusted Locations 9개, Path Variables 18개, Presentation Assistant 36개다.
+  - Presentation Assistant의 9개 컨트롤은 모두 비활성이고 잘린 이름은 없다.
+  - 상자 네모는 자리 왼쪽 끝에서 4px 안쪽에 16px로 그려진다.
+- 제목 옆 프로젝트 표시는 Required Plugins와 Path Variables에만 있다.
+- Trusted Locations 동작을 확인했다.
+  - 처음 목록은 비어 있었고 Add만 켜져 있었다.
+  - Add로 New Trusted Location이 360×132로 열렸다. 경로 칸, 폴더 아이콘, OK의 자리가 원본과 1px 안이다.
+  - "relative"를 넣고 OK를 누르면 "Enter the full path of a local folder."가 나오고 창이 남았다.
+  - QA 폴더 경로를 넣고 Enter를 누르면 목록 끝에 골라진 채 더해지고 Remove가 켜졌다.
+  - Apply 뒤 "1 changes applied."가 나왔다. 설정 창을 닫았다 다시 열어도 그 줄이 남아 있었다.
+  - 줄을 고르고 Remove, Apply를 누르니 목록이 다시 비었다.
+- DataGrip 모드의 0.273.0 차이 고침도 확인했다.
+  - CSV Formats의 형식 목록, 미리보기 글, 격자 칸은 Consolas다.
+  - 띠 이름과 격자 열 이름은 대화상자 글꼴이다.
+- 다음 판에서 고칠 차이
+  - 잘못된 경로로 OK를 누른 뒤 입력 초점이 경로 칸에서 빠졌다.
+  - 줄을 마우스로 고른 뒤 목록 초점이 빠져 Delete 키가 듣지 않았다.
+  - 다시 연 목록에서 드라이브 글자가 소문자(d:\)로 보였다.
+
 ## 남은 차이
 
 - Required Plugins, Path Variables, Presentation Assistant에는 Rocketbrain 동작이 없다.
