@@ -72,6 +72,26 @@
 - `test/settings-editor-general-layout.test.js`: 일곱 페이지의 이름, 상자, 라디오, 칸, 선택, 목록, 문단이 원본과 1.5px 안이다.
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-tree.test.js`: 두 모드 트리에서 페이지들이 원본 자리에 있다.
 
+## 설치본 결과
+
+- CI 실행 49127530851, 산출물 16682895815. 설치 파일 SHA-256은 `638611563557204e6bc21206d03cc3b35a34400d43fb8a5d8a320722ef4b4977`이다. 제품 0.275.0, 확장 0.305.134로 격리 폴더에 설치했다.
+- 새 프로필 s126에서 두 모드를 봤다.
+- 트리
+  - IntelliJ IDEA 모드의 System Settings 아래는 Data Sharing, Date Formats, HTTP Proxy, Language and Region, Passwords, Process Elevation, Server Certificates, Updates 순서다.
+  - DataGrip 모드는 Process Elevation 대신 HTTP Proxy와 Language and Region 사이에 Kerberos Authentication이 있다.
+- 자리
+  - IntelliJ IDEA 모드 6페이지, DataGrip 모드 6페이지 모두 원본과 1.5px 안이다.
+  - 잰 이름 수는 Data Sharing 9, Date Formats 13, Language and Region 11, Passwords 20, Server Certificates 12, Process Elevation 8, Kerberos Authentication 14다.
+  - 잘린 이름은 없다. Process Elevation의 선택 칸에 "15 min"이 다 보인다.
+- 켜진 컨트롤은 Server Certificates의 상자 하나뿐이다.
+- Server Certificates 동작
+  - 상자를 체크하고 Apply를 누르니 "1 changes applied."가 나왔고 사용자 settings.json의 `http.proxyStrictSSL`이 false가 됐다.
+  - 다시 풀고 Apply를 누르니 true로 돌아갔다.
+- 0.274.0 차이 고침 확인 (DataGrip 모드)
+  - New Trusted Location에 "relative"를 넣고 OK를 누르니 안내가 나오고 초점이 경로 칸에 남았다.
+  - QA 폴더를 더하고 Apply한 뒤 설정 창을 다시 열자 드라이브 글자가 대문자(D:\)로 보였다.
+  - 그 줄을 마우스로 고르자 목록이 초점을 가졌고, Delete 키로 지워졌다. Apply로 목록을 다시 비웠다.
+
 ## 남은 차이
 
 - Server Certificates의 상자 말고는 Rocketbrain 동작이 없다.
