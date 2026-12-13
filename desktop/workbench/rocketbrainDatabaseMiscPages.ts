@@ -18,7 +18,9 @@ export type MiscRow =
 	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
-		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown }; enabledBy?: string }
+		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown; unavailable?: string[] }; enabledBy?: string }
+	// Fixed-width text in a frame, such as the copyright preview.
+	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[] }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
 		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string) => unknown }; enabledBy?: string }
 	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
@@ -31,7 +33,9 @@ export type MiscRow =
 		height?: number; split?: number; empty?: string; emptyTop?: number;
 		// A box before each row (TextMate Bundles), the second cell at the right end, the tool row under the list (Languages),
 		// a row height other than 24 px and a list that scrolls.
-		checks?: boolean[]; trailing?: boolean; toolsBelow?: boolean; rowHeight?: number; scroll?: boolean };
+		checks?: boolean[]; trailing?: boolean; toolsBelow?: boolean; rowHeight?: number; scroll?: boolean;
+		// Space above the first row (Duplicates' language list) and the row shown selected.
+		inset?: number; selected?: number };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
 // originals place each control's box.
@@ -189,6 +193,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
+			} else if (row.kind === 'code') {
+				const frame = place(element('div', 'rb-dbmisc-code'), row.top, row.left, row.width);
+				frame.style.height = `${row.height}px`; frame.setAttribute('aria-disabled', 'true');
+				for (const line of row.lines) frame.append(text('rb-dbmisc-code-line', line));
+				root.append(frame);
 			} else if (row.kind === 'grid') {
 				const frame = place(element('div', 'rb-dbmisc-grid'), row.top, row.left, row.width);
 				frame.style.height = `${row.height}px`; frame.setAttribute('role', 'table'); frame.setAttribute('aria-label', 'Preview');
@@ -276,7 +285,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A choice whose name is the box before it (Additional: on Presentation Assistant) has no name of its own.
 				let nameElement: HTMLElement | undefined;
 				if (!(row.kind === 'combo' && row.bare)) {
-					const name = nameElement = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 3);
+					// A name may run up to 1 px before its control, so a name a little wider in Rocketbrain's font is not cut.
+					const name = nameElement = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 1);
 					name.title = row.text;
 					if (row.setting && !row.enabledBy) name.classList.add('rb-dbmisc-live');
 					root.append(name);
@@ -290,7 +300,12 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						// A number goes to its place among numbers (Zoom); any other value leads the list.
 						const choices = combo.choices.includes(value) ? combo.choices : combo.choices.every(choice => !Number.isNaN(parseFloat(choice)))
 							? [...combo.choices, value].sort((a, b) => parseFloat(a) - parseFloat(b)) : [value, ...combo.choices];
-						for (const choice of choices) { const option = element('option', ''); option.value = choice; option.textContent = choice; select.append(option); }
+						// Choices Rocketbrain has nothing behind (Emmet's Space and Custom…) are listed and cannot be picked.
+						for (const choice of choices) {
+							const option = element('option', ''); option.value = choice; option.textContent = choice;
+							if (combo.unavailable?.includes(choice)) option.disabled = true;
+							select.append(option);
+						}
 						select.value = value; select.disabled = false;
 						select.addEventListener('change', () => stage(combo.key, combo.write(select.value)));
 						page.controls.set(combo.key, select);
@@ -324,10 +339,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			} else {
 				const frame = place(element('div', 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
 				if (row.height) frame.style.height = `${row.height}px`;
-				const columns = row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : '';
+				// A list of single names (Duplicates) is one column wide.
+				const columns = row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
 				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
 				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
-					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit' };
+					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down' };
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
@@ -338,8 +354,9 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				header.append(...row.columns.map(name => text('rb-dbmisc-column', name))); header.style.gridTemplateColumns = columns;
 				// A plain list starts a little below its edge, as the originals draw theirs: 5 px for TextMate bundles, 7 for Languages.
 				const table = element('div', ['rb-dbmisc-table', row.scroll ? 'rb-dbmisc-scroll' : '', row.checks || row.toolsBelow ? 'rb-dbmisc-inset' : ''].filter(Boolean).join(' ')); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
+				if (row.inset !== undefined) table.style.paddingTop = `${row.inset}px`;
 				for (const [index, cells] of row.rows.entries()) {
-					const line = element('div', 'rb-dbmisc-row'); line.setAttribute('role', 'row'); line.style.gridTemplateColumns = columns;
+					const line = element('div', index === row.selected ? 'rb-dbmisc-row rb-dbmisc-selected' : 'rb-dbmisc-row'); line.setAttribute('role', 'row'); line.style.gridTemplateColumns = columns;
 					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
 					const check = row.checks?.[index];
 					let first: HTMLElement = text('rb-dbmisc-cell', cells[0]);
@@ -350,7 +367,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					line.append(first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line);
 				}
-				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : [tools, table]));
+				// A list without tools (Duplicates) has no tool row.
+				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : row.tools.length ? [tools, table] : [table]));
 				root.append(frame);
 				// DataGrip's line for an empty table, centered across the frame; inert, as the tool buttons are.
 				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));

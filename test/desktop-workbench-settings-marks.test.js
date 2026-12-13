@@ -27,7 +27,7 @@ test('the Settings tree marks the rows the originals apply to the current projec
   const datagrip = await open('datagrip', 'editor-general');
   assert.deepEqual(datagrip.rows().map(row => row.attributes.get('aria-label')).filter(label => /^(Editor|Version Control)/.test(label)),
     ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Live Templates', 'Editor > File Types', 'Editor > Inlay Hints',
-      'Editor > Natural Languages', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Version Control']);
+      'Editor > Duplicates', 'Editor > Natural Languages', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Version Control']);
   // Reader Mode keeps its mark in both originals, also once opened (orig-dg/settings-reader-mode-0278.png).
   assert.deepEqual(datagrip.marked(), ['Editor > Inlay Hints', 'Editor > Reader Mode', 'Version Control']);
   // The mark sits after the row name and is not read out; the row name says the page.
@@ -37,7 +37,8 @@ test('the Settings tree marks the rows the originals apply to the current projec
   // Editor > General applies to all projects: its title has no mark.
   assert.equal(datagrip.mark(datagrip.heading()), undefined);
   const idea = await open('intellij', 'editor-general');
-  assert.deepEqual(idea.marked(), ['Editor > Reader Mode', 'Version Control']);
+  // Copyright keeps its mark too (orig-idea/settings-copyright-0278.png).
+  assert.deepEqual(idea.marked(), ['Editor > Copyright', 'Editor > Reader Mode', 'Version Control']);
   const system = await open('intellij', 'system-settings');
   assert.ok(system.marked().includes('Appearance & Behavior > System Settings'), system.marked().join(', '));
 });

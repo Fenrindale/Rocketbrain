@@ -261,4 +261,57 @@ export function spellingRows(width: number): MiscRow[] {
 		{ kind: 'text', text: "Configure 'Spelling' inspection…", top: 462, left: 0, link: true },
 	];
 }
+
+// Editor > Emmet, Copyright and Copyright > Formatting in IntelliJ IDEA and Editor > Duplicates in DataGrip (orig-idea/settings-emmet-0278,
+// settings-copyright-0278 and settings-copyright-formatting-0278, page at 265; orig-dg/settings-duplicates-0278, page at 259).
+// Emmet's choice is Code OSS's emmet.triggerExpansionOnTab: Tab expands with Tab, as the originals do by default; Enter leaves the
+// abbreviation to the completion list, where Enter accepts it. Space and Custom… have nothing behind them in Code OSS.
+export function emmetRows(): MiscRow[] {
+	// The name is 9 px wider in Rocketbrain's font than in the original, so the choice starts 9 px later.
+	return [{ kind: 'combo', text: 'Expand abbreviation with', top: 3, value: 'Tab', at: 148, width: 103, nameLeft: 0,
+		setting: { key: 'emmet.triggerExpansionOnTab', choices: ['Space', 'Tab', 'Enter', 'Custom…'], unavailable: ['Space', 'Custom…'],
+			read: value => value === false ? 'Enter' : 'Tab', write: choice => choice === 'Tab' } }];
+}
+export function copyrightRows(width: number): MiscRow[] {
+	return [
+		{ kind: 'combo', text: 'Default project copyright:', top: 2, value: 'No copyright', at: 148, width: 463, nameLeft: 0 },
+		{ kind: 'table', top: 46, left: 0, width, height: 467, split: 306, columns: ['Scope', 'Copyright'], rows: [], tools: ['Add', 'Remove', 'Up', 'Down'],
+			empty: 'Nothing to show', emptyTop: 231 },
+		{ kind: 'text', text: 'Select Scopes to add new scopes or modify existing ones', top: 523, left: 0, link: true },
+	];
+}
+// The preview is Rocketbrain's own notice, drawn as a block comment with each line prefixed, as the first values set it.
+export const copyrightPreview = ['/*', ' * Copyright (c) 2026. This is where a project\'s copyright notice goes; the options above', ' * set the comment it is written in and the lines around it.', ' */'];
+export function copyrightFormattingRows(): MiscRow[] {
+	return [
+		{ kind: 'heading', text: 'Comment Type', top: 2, left: 0, width: 230 },
+		{ kind: 'radio', text: 'Use block comment', top: 27, left: 20, checked: true },
+		{ kind: 'box', text: 'Prefix each line', top: 56, left: 44, checked: true },
+		{ kind: 'radio', text: 'Use line comment', top: 85, left: 20, checked: false },
+		{ kind: 'heading', text: 'Relative Location', top: 138, left: 0, width: 230 },
+		{ kind: 'radio', text: 'Before other comments', top: 163, left: 20, checked: true },
+		{ kind: 'radio', text: 'After other comments', top: 192, left: 20, checked: false },
+		// The field names end 3 px before their fields, as in the original; they start a few px earlier because Rocketbrain's font is wider.
+		{ kind: 'heading', text: 'Borders', top: 2, left: 290, width: 321 },
+		{ kind: 'box', text: 'Separator before', top: 32, left: 310, checked: false },
+		{ kind: 'field', text: 'Length:', top: 28, at: 486, width: 72, value: '80', nameLeft: 438, nameDy: 8, aria: 'Separator before length' },
+		{ kind: 'box', text: 'Separator after', top: 72, left: 310, checked: false },
+		{ kind: 'field', text: 'Length:', top: 68, at: 486, width: 72, value: '80', nameLeft: 438, nameDy: 8, aria: 'Separator after length' },
+		{ kind: 'field', text: 'Separator:', top: 108, at: 371, width: 50, value: '', nameLeft: 309, nameDy: 8 },
+		{ kind: 'box', text: 'Box', top: 147, left: 310, checked: false },
+		{ kind: 'box', text: 'Add blank line before', top: 176, left: 310, checked: false },
+		{ kind: 'box', text: 'Add blank line after', top: 205, left: 310, checked: true },
+		{ kind: 'code', top: 236, left: -2, width: 615, height: 306, lines: copyrightPreview },
+	];
+}
+export function duplicatesRows(): MiscRow[] {
+	return [
+		{ kind: 'table', top: 0, left: 0, width: 129, height: 540, columns: [], tools: [], rows: [['XML'], ['HTML'], ['XHTML']],
+			checks: [false, false, false], rowHeight: 26, inset: 2, selected: 0 },
+		{ kind: 'text', text: 'Detect duplicates with different:', top: 8, left: 137 },
+		{ kind: 'box', text: 'Tag or attribute names', top: 29, left: 157, checked: false },
+		{ kind: 'box', text: 'Attribute values', top: 58, left: 157, checked: false },
+		{ kind: 'box', text: 'Texts', top: 87, left: 157, checked: false },
+	];
+}
 // END ROCKETBRAIN SYSTEM SETTINGS PAGES

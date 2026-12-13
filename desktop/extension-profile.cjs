@@ -141,6 +141,8 @@ function applyDesktopExtensionProfile(manifest) {
     // Settings > Version Control > Commit: the first line of a commit message has no limit of its own until Limit subject line is
     // on, so it follows the body limit like the other lines.
     'git.inputValidationSubjectLength': null,
+    // Settings > Editor > Emmet: the originals expand an abbreviation with Tab.
+    'emmet.triggerExpansionOnTab': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
     'terminal.integrated.commandsToSkipShell': [...new Set([

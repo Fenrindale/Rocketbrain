@@ -6774,6 +6774,11 @@
    row-number column in the editor font, every second row shaded and true and false as boxes when those are chosen. */
 /* Lists with a box per row and a right-hand note (TextMate Bundles), tool rows under a list (Natural Languages) and lists that scroll. */
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-scroll { overflow-y: auto; }
+.monaco-workbench.rb-workbench .rb-dbmisc-row.rb-dbmisc-selected { background: var(--vscode-list-inactiveSelectionBackground); }
+/* Fixed-width preview text in a frame (Copyright > Formatting). */
+.monaco-workbench.rb-workbench .rb-dbmisc-code { box-sizing: border-box; overflow: hidden; padding: 3px; white-space: pre; opacity: .8;
+  border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-code-line { display: block; line-height: 18px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset { padding-top: 5px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset:has(+ .rb-dbmisc-tools-below) { padding-top: 7px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-cell > .rb-dbmisc-check { margin: 0 8px 0 4px; vertical-align: -2px; }

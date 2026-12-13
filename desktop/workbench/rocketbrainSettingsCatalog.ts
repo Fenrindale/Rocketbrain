@@ -1281,6 +1281,25 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:readerMode.lineHeight', label: "Increased line height", kind: 'checkbox', fixed: false, description: '' },
 		{ key: 'fixed:readerMode.format', label: "Format code according to preferred style", kind: 'checkbox', fixed: true, description: '' },
 	] },
+	{ id: 'emmet', path: ['Editor', 'Emmet'], mode: 'java', fields: [
+		{ key: 'emmet.triggerExpansionOnTab', label: 'Expand abbreviation with', kind: 'select', description: '' },
+	] },
+	{ id: 'copyright', path: ['Editor', 'Copyright'], mode: 'java', fields: [
+		{ key: 'fixed:copyright.default', label: 'Default project copyright:', kind: 'select', fixed: 'No copyright', description: '' },
+	] },
+	{ id: 'copyright-formatting', path: ['Editor', 'Copyright', 'Formatting'], mode: 'java', fields: [
+		{ key: 'fixed:copyright.prefixEachLine', label: "Prefix each line", kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:copyright.separatorBefore', label: "Separator before", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:copyright.separatorAfter', label: "Separator after", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:copyright.box', label: "Box", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:copyright.blankBefore', label: "Add blank line before", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:copyright.blankAfter', label: "Add blank line after", kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'duplicates', path: ['Editor', 'Duplicates'], mode: 'database', fields: [
+		{ key: 'fixed:duplicates.names', label: "Tag or attribute names", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:duplicates.values', label: "Attribute values", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:duplicates.texts', label: "Texts", kind: 'checkbox', fixed: false, description: '' },
+	] },
 	{ id: 'textmate-bundles', path: ['Editor', 'TextMate Bundles'], fields: [
 		{ key: 'fixed:textmate.bundles', label: 'TextMate bundles', kind: 'caption', fixed: true, description: '' },
 	] },

@@ -63,7 +63,8 @@ const render = async (mode, page, prepare) => {
     ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null],
     ['rocketbrain.vcs.issueNavigation', []], ['rocketbrain.database.dataEditor.customFont', false],
     ['rocketbrain.database.dataEditor.fontFamily', ''], ['rocketbrain.database.dataEditor.fontSize', 13], ['rocketbrain.database.dataEditor.lineHeight', 1.2],
-    ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text']]);
+    ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text'],
+    ['emmet.triggerExpansionOnTab', true]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -267,6 +268,8 @@ const measure = page => page.evaluate(() => {
       else if (element.matches('select, input')) {
         const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
+      } else if (element.classList.contains('rb-dbmisc-code')) {
+        Object.assign(rows, { 'code top': edge(element, 'top'), 'code bottom': edge(element, 'bottom'), 'x code': left(element), 'width code': element.getBoundingClientRect().width });
       } else if (element.classList.contains('rb-dbmisc-grid')) {
         // A preview grid by its top, its left, the middle of its column names and first row, and where its first column starts.
         Object.assign(rows, { 'grid top': edge(element, 'top'), 'x grid': left(element), 'grid head': middle(element.querySelector('.rb-dbmisc-grid-head')),
@@ -276,7 +279,7 @@ const measure = page => page.evaluate(() => {
         // A second list on the page (Spelling) gets its own names: frame top 2 and so on.
         const n = frames++ ? ` ${frames}` : '';
         Object.assign(rows, { [`frame top${n}`]: edge(element, 'top'), [`frame bottom${n}`]: edge(element, 'bottom'), [`x frame${n}`]: left(element),
-          [`width frame${n}`]: element.getBoundingClientRect().width, [`tools${n}`]: middle(element.querySelector('.rb-dbmisc-tools')) });
+          [`width frame${n}`]: element.getBoundingClientRect().width, ...(element.querySelector(".rb-dbmisc-tools") ? { [`tools${n}`]: middle(element.querySelector(".rb-dbmisc-tools")) } : {}) });
         if (element.querySelector('.rb-dbmisc-row .rb-dbmisc-check')) rows['x first check'] = left(element.querySelector('.rb-dbmisc-row .rb-dbmisc-check'));
         if (element.querySelector('.rb-dbmisc-header')) rows.header = middle(element.querySelector('.rb-dbmisc-header'));
         if (element.querySelector('.rb-dbmisc-row')) rows['first row'] = middle(element.querySelector('.rb-dbmisc-row'));
@@ -967,6 +970,30 @@ test('Appearance & Behavior > System Settings pages place their rows where the o
     'Keep UAC authorization for': 207.5, 'x Keep UAC authorization for': 18, 'combo UAC authorization time': 207, 'x combo UAC authorization time': 197,
     'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
     'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
+});
+
+test('Editor > Emmet, Copyright, Copyright > Formatting and Duplicates place their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-{emmet,copyright,copyright-formatting}-0278.json (page at 265) and orig-dg/settings-duplicates-0278.json (page at 259).
+  await check(t, 'intellij', 'emmet', { 'Expand abbreviation with': 65.5, 'x Expand abbreviation with': 22,
+    // The choice starts 9 px later than the original's 161: the name is that much wider in Rocketbrain's font.
+    'combo Expand abbreviation with': 65, 'x combo Expand abbreviation with': 170, 'width combo Expand abbreviation with': 103 });
+  await check(t, 'intellij', 'copyright', { 'Default project copyright:': 64, 'x Default project copyright:': 22,
+    'combo Default project copyright:': 64, 'x combo Default project copyright:': 170, 'width combo Default project copyright:': 463,
+    'frame top': 91, 'frame bottom': 558, 'x frame': 22, 'width frame': 611, tools: 104, 'x Add': 23, 'x Remove': 49, 'x Up': 75, 'x Down': 101,
+    header: 129.5, 'x Scope': 23, 'x Copyright': 328, 'Nothing to show': 284,
+    'Select Scopes to add new scopes or modify existing ones': 576.5, 'x Select Scopes to add new scopes or modify existing ones': 22 });
+  await check(t, 'intellij', 'copyright-formatting', { '## Comment Type': 55.5, 'x ## Comment Type': 22,
+    'Use block comment': 84.5, 'x Use block comment': 42, 'Prefix each line': 113.5, 'x Prefix each line': 66, 'Use line comment': 142.5,
+    '## Relative Location': 191.5, 'Before other comments': 220.5, 'x Before other comments': 42, 'After other comments': 249.5,
+    '## Borders': 55.5, 'x ## Borders': 312, 'Separator before': 89.5, 'x Separator before': 332,
+    'field Separator before length': 90, 'x field Separator before length': 508, 'width field Separator before length': 72,
+    'Separator after': 129.5, 'field Separator after length': 130, 'Separator:': 169.5, 'x Separator:': 331,
+    'field Separator:': 170, 'x field Separator:': 393, 'width field Separator:': 50,
+    Box: 204.5, 'x Box': 332, 'Add blank line before': 233.5, 'Add blank line after': 262.5,
+    'code top': 281, 'code bottom': 587, 'x code': 20, 'width code': 615 });
+  await check(t, 'datagrip', 'duplicates', { 'frame top': 45, 'frame bottom': 585, 'x frame': 22, 'width frame': 129, 'first row': 61,
+    'Detect duplicates with different:': 61.5, 'x Detect duplicates with different:': 159,
+    'Tag or attribute names': 86.5, 'x Tag or attribute names': 179, 'Attribute values': 115.5, Texts: 144.5 });
 });
 
 test('Editor > Reader Mode, TextMate Bundles, Natural Languages and Spelling place their rows where the originals do', { skip: runtime.skip }, async t => {

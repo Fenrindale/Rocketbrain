@@ -65,3 +65,54 @@ test('Natural Languages and Spelling draw their lists and links as the originals
     ['Add', 'codicon-add'], ['Remove', 'codicon-remove']]);
   assert.ok(spelling.of('rb-dbmisc-link').every(link => link.attributes.get('aria-disabled') === 'true'));
 });
+
+// Editor > Emmet, Copyright and Copyright > Formatting in IntelliJ IDEA and Editor > Duplicates in DataGrip (orig-idea/settings-emmet-0278,
+// settings-copyright-0278, settings-copyright-formatting-0278; orig-dg/settings-duplicates-0278).
+const openWith = async (page, mode, values) => {
+  const writes = [];
+  const configurationService = { keys: () => ({ default: Object.keys(values) }), getValue: key => values[key],
+    inspect: key => ({ value: values[key], userValue: values[key], defaultValue: values[key] }), async updateValue(...args) { writes.push(args.slice(0, 2)); } };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const of = className => all().filter(element => element.className.split(/\s+/).includes(className));
+  const apply = async () => { all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush(); await flush(); };
+  return { all, of, apply, writes };
+};
+
+test('Emmet\'s choice is emmet.triggerExpansionOnTab: Tab expands with Tab, Enter leaves it to the completion list', async () => {
+  const page = await openWith('emmet', 'intellij', { 'emmet.triggerExpansionOnTab': true });
+  assert.equal(page.of('rb-settings-heading')[0].textContent, 'Editor › Emmet');
+  const select = page.all().find(element => element.tag === 'select' && element.attributes.get('aria-label') === 'Expand abbreviation with');
+  assert.deepEqual(select.children.map(option => [option.textContent, Boolean(option.disabled)]),
+    [['Space', true], ['Tab', false], ['Enter', false], ['Custom…', true]]);
+  assert.deepEqual([select.value, select.disabled], ['Tab', false]);
+  select.value = 'Enter'; select.listeners.get('change')();
+  await page.apply();
+  assert.deepEqual(page.writes, [['emmet.triggerExpansionOnTab', false]]);
+  const off = await openWith('emmet', 'intellij', { 'emmet.triggerExpansionOnTab': false });
+  assert.equal(off.all().find(element => element.tag === 'select' && element.attributes.get('aria-label') === 'Expand abbreviation with').value, 'Enter');
+});
+
+test('Copyright, Copyright > Formatting and Duplicates draw the originals\' first values, disabled', async () => {
+  const copyright = await openWith('copyright', 'intellij', {});
+  assert.equal(copyright.of('rb-settings-heading')[0].textContent, 'Editor › Copyright');
+  assert.deepEqual(copyright.of('rb-dbmisc-column').map(column => column.textContent), ['Scope', 'Copyright']);
+  assert.deepEqual(copyright.of('rb-dbmisc-tool').map(tool => [tool.title, tool.className.split(' ').at(-1), tool.disabled]),
+    [['Add', 'codicon-add', true], ['Remove', 'codicon-remove', true], ['Up', 'codicon-arrow-up', true], ['Down', 'codicon-arrow-down', true]]);
+  assert.deepEqual(copyright.of('rb-dbmisc-empty').map(empty => empty.textContent), ['Nothing to show']);
+  const formatting = await openWith('copyright-formatting', 'intellij', {});
+  assert.equal(formatting.of('rb-settings-heading')[0].textContent, 'Editor › Copyright › Formatting');
+  assert.deepEqual(formatting.of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked]).filter(([, on]) => on).map(([text]) => text),
+    ['Use block comment', 'Prefix each line', 'Before other comments', 'Add blank line after']);
+  assert.ok(formatting.all().filter(element => ['input', 'select'].includes(element.tag) && element.attributes.get('aria-label') !== 'Search settings')
+    .every(control => control.disabled));
+  assert.equal(formatting.of('rb-dbmisc-code-line')[0].textContent, '/*');
+  const duplicates = await openWith('duplicates', 'datagrip', {});
+  assert.equal(duplicates.of('rb-settings-heading')[0].textContent, 'Editor › Duplicates');
+  assert.equal(duplicates.of('rb-dbmisc-tools').length, 0, 'the language list has no tool row');
+  assert.deepEqual(duplicates.of('rb-dbmisc-row').map(row => [row.children[0].children[1].textContent, row.className.includes('rb-dbmisc-selected')]),
+    [['XML', true], ['HTML', false], ['XHTML', false]]);
+});
