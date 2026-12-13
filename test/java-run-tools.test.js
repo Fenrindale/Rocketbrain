@@ -32,13 +32,15 @@ function event() {
 }
 
 function fixture(t, options = {}) {
-  const started = event(), terminated = event(), changed = event();
+  const started = event(), terminated = event(), changed = event(), configured = event();
+  let softWraps = false;
   const calls = [], stopped = [], providers = new Map(), commands = new Map();
   let type, factory, mode = 'intellij';
   const config = { id: 'saved', name: 'Owned fixture', mainClass: 'fixture.App', env: { PASSWORD: 'RUN_TOOL_SECRET_SENTINEL' } };
   const sessions = { known: 'rocketbrain-java', debug: 'rocketbrain-java', foreign: 'other' };
   const vscode = {
-    workspace: { isTrusted: true, onDidChangeWorkspaceFolders: changed.subscribe },
+    workspace: { isTrusted: true, onDidChangeWorkspaceFolders: changed.subscribe, onDidChangeConfiguration: configured.subscribe,
+      getConfiguration: section => ({ get: (key, fallback) => section === 'rocketbrain.editor' && key === 'consoleSoftWraps' ? softWraps : fallback }) },
     commands: { async executeCommand(...args) {
       calls.push(args);
       if (args[0] === 'rocketbrain.desktop.focusRunToolWindow') return options.detachedFocusHandled === true;
@@ -73,7 +75,8 @@ function fixture(t, options = {}) {
     return { session, tracker };
   }
   return { view, launch, calls, stopped, changed, terminated, vscode,
-    bridge: (id, value) => commands.get(id)(value), setMode: value => { mode = value; } };
+    bridge: (id, value) => commands.get(id)(value), setMode: value => { mode = value; },
+    setSoftWraps: value => { softWraps = value; configured.emit({ affectsConfiguration: key => key === 'rocketbrain.editor.consoleSoftWraps' }); } };
 }
 
 function output(tracker, text, category = 'stdout') {
@@ -237,4 +240,18 @@ test('Services links Actuator observations only to the owned live Spring process
   assert.equal(host.calls.filter(call => call[0] === 'rocketbrain.spring.runtimeBeans').length, 1);
   host.terminated.emit(app.session);
   assert.equal(known().spring.linked, false);
+});
+
+test('the Run output wraps long lines only while Use soft wraps in console is on', async t => {
+  const { view, setSoftWraps } = fixture(t);
+  const run = view(runViewId);
+  assert.equal(run.snapshot().softWrap, false, 'off as in the originals');
+  setSoftWraps(true);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(run.states.at(-1).softWrap, true, 'Apply reaches the open Run view');
+  const { runToolsHtml } = require('../src/java/run-tools-view');
+  const html = runToolsHtml('run', 'n');
+  assert.match(html, /pre\{[^}]*white-space:pre;/);
+  assert.match(html, /pre\.soft-wrap\{white-space:pre-wrap;overflow-wrap:anywhere\}/);
+  assert.match(html, /output\.classList\.toggle\('soft-wrap', state\.softWrap === true\)/);
 });

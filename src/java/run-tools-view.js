@@ -98,6 +98,7 @@ function runToolsClient() {
     if (event.data?.type !== 'java-run-tools-state') return;
     const previous = state?.preferred;
     state = event.data;
+    output.classList.toggle('soft-wrap', state.softWrap === true);
     list(sessions, state.sessions, row => row.label + ' · ' + row.state, previous === state.preferred ? undefined : state.preferred);
     if (configurations) {
       list(configurations, state.configurations, row => (row.springBoot ? 'Spring Boot · ' : '') + row.label + ' · ' + row.mainClass);
@@ -125,7 +126,8 @@ section{min-width:0}h2{font-size:1em;margin:0 0 8px}label{display:block;margin:8
 select,button{font:inherit;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);border:1px solid var(--vscode-button-border,transparent);padding:4px 8px}
 select{width:100%;background:var(--vscode-input-background);color:var(--vscode-input-foreground)}
 button{margin:4px 6px 5px 0;cursor:pointer}button:disabled{opacity:.55;cursor:default}
-pre{margin:4px 0;min-height:6em;max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;background:var(--vscode-editor-background);font-family:var(--vscode-editor-font-family)}
+pre{margin:4px 0;min-height:6em;max-height:42vh;overflow:auto;white-space:pre;padding:8px;background:var(--vscode-editor-background);font-family:var(--vscode-editor-font-family)}
+pre.soft-wrap{white-space:pre-wrap;overflow-wrap:anywhere}
 ul{padding-inline-start:20px}#run-status,#spring-status{color:var(--vscode-descriptionForeground)}
 #spring-service{border-top:1px solid var(--vscode-panel-border);margin-top:10px;padding-top:10px}
 #spring-service[hidden],#spring-details[hidden]{display:none}

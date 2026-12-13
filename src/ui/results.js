@@ -9,7 +9,7 @@
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map();
-  let showOutputTimestamp = true;
+  let showOutputTimestamp = true, consoleSoftWrap = false;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
@@ -608,7 +608,7 @@
     syncOutputPaneTools();
   }
   function restoreOutputLayout() {
-    setOutputSoftWrap(false);
+    setOutputSoftWrap(consoleSoftWrap);
     $('database-output-log').scrollTop = $('database-output-log').scrollHeight;
     syncOutputPaneTools();
   }
@@ -5904,6 +5904,11 @@
     if (event.data?.type === 'databaseOutput') {
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
       showOutputTimestamp = event.data.showTimestamp === true;
+      // A changed Use soft wraps in console setting rewraps the log; a Soft-Wrap press stays until the setting changes again.
+      if (typeof event.data.softWrap === 'boolean' && event.data.softWrap !== consoleSoftWrap) {
+        consoleSoftWrap = event.data.softWrap;
+        setOutputSoftWrap(consoleSoftWrap);
+      }
       const changed = activeClientId !== event.data.activeClientId;
       if (event.data.selectedClient?.id) selectedOutputClient = event.data.selectedClient;
       if (event.data.selectCompletedClient) {

@@ -114,7 +114,8 @@ class ResultsView {
     });
     if (sqlChanged) context.subscriptions.push(sqlChanged);
     const outputSettingChanged = vscode.workspace?.onDidChangeConfiguration?.(event => {
-      if (event.affectsConfiguration?.('rocketbrain.database.showTimestampForQueryOutput')) this.sendDatabaseOutput();
+      if (event.affectsConfiguration?.('rocketbrain.database.showTimestampForQueryOutput') ||
+        event.affectsConfiguration?.('rocketbrain.editor.consoleSoftWraps')) this.sendDatabaseOutput();
       if (event.affectsConfiguration?.('rocketbrain.database.showResultsIn')) this.onResultsLocationChanged();
       if (event.affectsConfiguration?.('rocketbrain.database.dataEditor')) this.send();
       if (event.affectsConfiguration?.('rocketbrain.database.resultToolWindowViewMode')) {
@@ -1243,8 +1244,10 @@ class ResultsView {
     if (this.viewReady || this.panelViewReady) {
       const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
         ?.get?.('showTimestampForQueryOutput', true) !== false;
+      // Editor | General | Console: Use soft wraps in console sets how the Output log starts and what Restore Default Layout returns to.
+      const softWrap = this.vscode.workspace?.getConfiguration?.('rocketbrain.editor')?.get?.('consoleSoftWraps', false) === true;
       const payload = { type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
-        activeClientId: this.activeClientId, selectedClient: this.outputClient, showTimestamp,
+        activeClientId: this.activeClientId, selectedClient: this.outputClient, showTimestamp, softWrap,
         selectClient: this.forceOutputClient, ...(followEditor && { followEditor: true }),
         ...(selectCompletedClient && { selectCompletedClient: true }) };
       if (this.viewReady && this.view) this.view.webview.postMessage({ ...payload,

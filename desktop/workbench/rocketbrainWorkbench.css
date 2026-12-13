@@ -5710,6 +5710,15 @@
 	color: var(--vscode-descriptionForeground);
 	white-space: pre;
 }
+/* An empty list says so in its middle (Output Console: Fold nothing). */
+.monaco-workbench.rb-workbench .rb-settings-list-items:has(> .rb-settings-list-empty) {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.monaco-workbench.rb-workbench .rb-settings-list-empty {
+	color: var(--vscode-descriptionForeground);
+}
 /* Recorded entries of a list without Rocketbrain behavior keep their columns after the name (Parameter patterns). */
 .monaco-workbench.rb-workbench .rb-settings-list-items[aria-disabled="true"] .rb-settings-list-item {
 	justify-content: flex-start;

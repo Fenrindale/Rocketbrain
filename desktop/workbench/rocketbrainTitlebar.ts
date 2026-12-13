@@ -17829,6 +17829,7 @@ class RocketbrainWorkbench {
 					// A list of the original form without Rocketbrain entries, with the buttons of its own toolbar disabled.
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'list';
 					if (field.indent) row.classList.add('rb-settings-indented-field');
+					if (field.label.endsWith(':')) row.classList.add('rb-settings-punctuated');
 					if (!field.bare) {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label; row.append(text);
 					}
@@ -17922,6 +17923,9 @@ class RocketbrainWorkbench {
 						}
 						if (selectable) option.addEventListener('click', () => choose(index));
 						items.append(option);
+					}
+					if (!field.items?.length && field.emptyText) {
+						const empty = this.element('span', 'rb-settings-list-empty'); empty.textContent = field.emptyText; items.append(empty);
 					}
 					if (selectable) {
 						items.tabIndex = 0; entryList = items;

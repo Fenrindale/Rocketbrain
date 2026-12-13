@@ -91,6 +91,8 @@ export interface SettingField {
 	// A list whose entries are the setting's strings: Add asks for one more, Remove drops the selected one (Auto Import: static
 	// members in completion).
 	editable?: boolean;
+	// What an empty list shows in its middle (Output Console: Fold nothing).
+	emptyText?: string;
 	// The original number field is a spinner with up and down buttons; the other number fields of the originals are plain text
 	// fields (orig-dg/settings-editor-appearance-0229.json: Levels to highlight and Opacity).
 	spinner?: boolean;
@@ -525,6 +527,33 @@ const autoImportFields = (): SettingField[] => {
 		row('Kotlin', 'kotlinOptimize', 'Optimize imports on the fly', false, java),
 		row('Ktor', 'ktorModules', 'Add imports for Ktor modules automatically', false, java),
 	];
+};
+// Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with
+// the list entries in orig-idea/settings-console-tables-0255.json; orig-dg/settings-output-console-0252.json): the same rows in
+// both, and IntelliJ IDEA adds Java Stack Trace under the lists. Only the soft wraps box has Rocketbrain behavior: the query
+// Output pane and the Java Run output follow it. The fold lists stay empty, because the patterns IntelliJ IDEA lists name the
+// classes of its own runtime; the other rows keep the recorded marks.
+const consoleFields = (mode: 'java' | 'database'): SettingField[] => {
+	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:console.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
+	const tools = [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }, { label: 'Edit', icon: 'edit' }];
+	const fields: SettingField[] = [
+		{ key: 'rocketbrain.editor.consoleSoftWraps', label: 'Use soft wraps in console', kind: 'checkbox', source: 'application',
+			description: 'Wrap long lines in the query Output pane and the Java Run output.' },
+		fixed('historySize', 'Console commands history size:', '300', { kind: 'number', width: 72 }),
+		fixed('overrideBuffer', 'Override console cycle buffer size (1024 KB)', false),
+		fixed('bufferSize', 'Console cycle buffer size', '1024', { kind: 'number', inline: true, bare: true, width: 72, suffix: 'KB' }),
+		fixed('encoding', 'Default Encoding:', 'system', { kind: 'select', options: [{ value: 'system', label: '<System Default: UTF-8>' }] }),
+		// Each list is a bordered box under its title, as the originals' titled list panels.
+		fixed('foldList', 'Fold console lines that contain:', '', { kind: 'list', height: 239, spaceBefore: 2, tools, emptyText: 'Fold nothing' }),
+		fixed('exceptionsList', 'Exceptions:', '', { kind: 'list', height: mode === 'java' ? 227 : 239, spaceBefore: 2, tools,
+			emptyText: 'No exceptions' }),
+	];
+	if (mode === 'java') fields.push(
+		fixed('stackTrace', 'Fold stack trace longer than', true, { section: 'Java Stack Trace', sectionGap: 26 }),
+		fixed('stackTraceLines', 'Stack trace lines', '8', { kind: 'number', inline: true, bare: true, width: 50, suffix: 'lines',
+			section: 'Java Stack Trace' }));
+	return fields;
 };
 // Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,
 // orig-dg/settings-code-folding-0253.json): the arrows box with its list on one line, Show bottom arrows under it, then
@@ -1147,6 +1176,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
 	{ id: 'editor-auto-import', path: ['Editor', 'General', 'Auto Import'], fields: autoImportFields() },
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
+	{ id: 'editor-console', path: ['Editor', 'General', 'Console'], mode: 'java', fields: consoleFields('java') },
+	{ id: 'editor-output-console', path: ['Editor', 'General', 'Output Console'], mode: 'database', fields: consoleFields('database') },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
 		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',

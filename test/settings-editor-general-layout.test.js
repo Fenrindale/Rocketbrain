@@ -46,7 +46,8 @@ const render = async (mode, page) => {
     ['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
     // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
-      .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default]]);
+      .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],
+    ['rocketbrain.editor.consoleSoftWraps', false]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -75,8 +76,10 @@ const measure = page => page.evaluate(() => {
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
-  const table = content.querySelector('.rb-settings-list-box');
-  if (table) { const box = table.getBoundingClientRect(); rows['table top'] = Math.round((box.top - top) * 10) / 10; rows['table bottom'] = Math.round((box.bottom - top) * 10) / 10; }
+  content.querySelectorAll('.rb-settings-list-box').forEach((table, index) => {
+    const box = table.getBoundingClientRect(), name = index ? `table ${index + 1}` : 'table';
+    rows[`${name} top`] = Math.round((box.top - top) * 10) / 10; rows[`${name} bottom`] = Math.round((box.bottom - top) * 10) / 10;
+  });
   return rows;
 });
 
@@ -218,4 +221,20 @@ test('Auto Import places its groups, the Java line of boxes, the two lists and t
     'Add imports for Ktor modules automatically': 1106.5,
   });
   await check(t, 'datagrip', 'editor-auto-import', { '## XML': 53.5, 'Show auto-import tooltip': 82.5 });
+});
+
+test('Console and Output Console place their rows, the two lists and Java Stack Trace where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-console-t-0255.json and orig-dg/settings-output-console-0252.json: the box and the two value rows 34 to 40 px
+  // apart, each list a bordered box under a 20 px title, IntelliJ IDEA's Exceptions box 12 px shorter, then Java Stack Trace.
+  await check(t, 'intellij', 'editor-console', {
+    'Use soft wraps in console': 53.5, 'Console commands history size:': 87.5, 'Override console cycle buffer size (1024 KB)': 127.5,
+    'Default Encoding:': 168.5, 'Fold console lines that contain:': 203, 'table top': 214, 'table bottom': 453, 'Exceptions:': 474,
+    'table 2 top': 485, 'table 2 bottom': 712, '## Java Stack Trace': 752.5, 'Fold stack trace longer than': 786.5,
+    'x Fold stack trace longer than': 'x Use soft wraps in console+24',
+  });
+  await check(t, 'datagrip', 'editor-output-console', {
+    'Use soft wraps in console': 53.5, 'Console commands history size:': 87.5, 'Override console cycle buffer size (1024 KB)': 127.5,
+    'Default Encoding:': 168.5, 'Fold console lines that contain:': 203, 'table top': 214, 'table bottom': 453, 'Exceptions:': 474,
+    'table 2 top': 485, 'table 2 bottom': 724,
+  });
 });

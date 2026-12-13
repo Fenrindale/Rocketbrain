@@ -42,7 +42,9 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
         ? { linked: true, ...runtimeLink.summary }
         : { linked: false, pid: record.pid || null } } : {})
     })) : [];
-    return { type: 'java-run-tools-state', sessions, preferred,
+    // Editor | General | Console: Use soft wraps in console.
+    const softWrap = vscode.workspace.getConfiguration?.('rocketbrain.editor')?.get?.('consoleSoftWraps', false) === true;
+    return { type: 'java-run-tools-state', sessions, preferred, softWrap,
       configurations: services ? configurations : [], tasks: services && isJava() ? backgroundTasks?.listActive?.('java') ?? [] : [] };
   }
 
@@ -255,6 +257,10 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   }));
   if (backgroundTasks?.onDidChange) subscriptions.push(backgroundTasks.onDidChange(refresh));
   if (workbench.onDidChange) subscriptions.push(workbench.onDidChange(refresh));
+  const settingChanged = vscode.workspace.onDidChangeConfiguration?.(event => {
+    if (event.affectsConfiguration?.('rocketbrain.editor.consoleSoftWraps')) refresh();
+  });
+  if (settingChanged) subscriptions.push(settingChanged);
   return { refresh, dispose() {
     if (disposed) return;
     disposed = true;
