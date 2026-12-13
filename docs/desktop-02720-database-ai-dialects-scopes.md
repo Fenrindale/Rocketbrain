@@ -50,6 +50,25 @@ DataGrip 모드 설정 창의 Database 아래에 원본의 AI Tools, SQL Dialect
 - `test/settings-editor-general-layout.test.js`: 세 페이지의 묶음, 이름, 선택 칸, 설명, 틀, 도구 단추, 열, 빈 표 글, 아래 설명이 원본과 1.5px 안이다.
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-tree.test.js`: DataGrip 모드 트리에 새 세 줄이 원본 순서로 있다.
 
+## 설치본 결과
+
+- CI 실행 49114100939, 산출물 16677485104. 설치 파일 SHA-256은 `f9091d926e223b2a8f38f2441f5edb3ca43af8607aff4e36cf8a7c9a557733e8`이다. 제품 0.272.0, 확장 0.305.131로 격리 폴더에 설치했다.
+- DataGrip 모드, 새 프로필 s123.
+  - 작업 폴더의 `.vscode/settings.json`에 해석 범위 규칙 하나(`sql/` → `schema/shop.sql`의 shop)를 넣었다.
+- Database 아래가 Query Execution, Data Editor and Viewer, Database Explorer, AI Tools, Query Files and Consoles, SQL Dialects, SQL Resolution Scopes, Other 순서다.
+- 각 페이지의 자리를 쟀다.
+  - AI Tools: 35개 자리가 모두 원본과 1.5px 안이다.
+    - Introspect unselected database schemas는 글자를 줄여 칸 앞에 다 들어갔다.
+    - 비활성 선택 칸은 입력 칸 색이다.
+  - SQL Dialects: 20개 자리가 모두 원본과 1.5px 안이다.
+  - SQL Resolution Scopes: 빈 표 글을 뺀 16개 자리가 모두 원본과 1.5px 안이다.
+    - 표에 규칙 한 줄 "sql/ | shop · schema/shop.sql"이 나왔고 빈 표 글은 없었다.
+- 0.271.0 차이 고침을 확인했다.
+  - Other의 37개 자리는 그대로 원본과 맞다.
+  - 이름 세 개는 12.1~12.2px로 줄어 다 보였다.
+  - 선택 칸 바탕은 rgb(25, 26, 27)이다.
+  - 링크 대화상자의 두 이름도 12.2px, 12.7px로 다 보였다.
+
 ## 남은 차이
 
 - AI Tools의 권한, 경로별 SQL 방언, 프로젝트 전체의 해석 범위는 Rocketbrain에 없다.
