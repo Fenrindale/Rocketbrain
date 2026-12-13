@@ -172,3 +172,66 @@ test('Language Injections lists the built-in grammars that put one language insi
     assert.equal(page.of('rb-dbmisc-note-text')[0].textContent, '2 injections, all built in');
   }
 });
+
+// Editor > Emmet > CSS, HTML and JSX in IntelliJ IDEA (orig-idea/settings-emmet-{css,html,jsx}-0280). The Enable boxes are languages
+// missing from emmet.excludeLanguages, the BEM separators emmet.preferences properties, and Comment tags and BEM the HTML profile's filters.
+const emmetValues = () => ({ 'emmet.excludeLanguages': ['markdown'], 'emmet.preferences': {}, 'emmet.syntaxProfiles': {} });
+const boxOf = (page, text) => page.of('rb-dbmisc-box').find(label => label.children[1].textContent === text).children[0];
+const flip = (box, checked) => { box.checked = checked; box.listeners.get('change')(); };
+
+test('Emmet > HTML writes its languages, BEM separators and default filters, and a box clicked twice leaves nothing to apply', async () => {
+  const page = await openWith('emmet-html', 'intellij', emmetValues());
+  assert.equal(page.of('rb-settings-heading')[0].textContent, 'Editor › Emmet › HTML');
+  assert.deepEqual(page.of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked, label.children[0].disabled]), [
+    ['Enable XML/HTML Emmet', true, false], ['Enable abbreviation preview', false, true],
+    ['Enable automatic URL recognition while wrapping text with <a> tag', true, true], ['Add edit point at the end of template', false, true],
+    ['XSL tuning', false, true], ['Comment tags', false, false], ['Escape', false, true], ['Single line', false, true], ['BEM', false, false],
+    ['Trim line markers', false, true]]);
+  const field = name => page.all().find(element => element.tag === 'input' && element.attributes.get('aria-label') === name);
+  assert.deepEqual(['Element separator in class names:', 'Modifier separator in class names:', 'Short element prefix:'].map(name =>
+    [field(name).value, field(name).disabled]), [['__', false], ['_', false], ['-', true]]);
+  flip(boxOf(page, 'Enable XML/HTML Emmet'), false); flip(boxOf(page, 'Enable XML/HTML Emmet'), true);
+  field('Element separator in class names:').value = '--'; field('Element separator in class names:').listeners.get('input')();
+  field('Element separator in class names:').value = '__'; field('Element separator in class names:').listeners.get('input')();
+  await page.apply();
+  assert.deepEqual(page.writes, []);
+  flip(boxOf(page, 'Enable XML/HTML Emmet'), false); flip(boxOf(page, 'BEM'), true); flip(boxOf(page, 'Comment tags'), true);
+  field('Element separator in class names:').value = '--'; field('Element separator in class names:').listeners.get('input')();
+  field('Modifier separator in class names:').value = '__'; field('Modifier separator in class names:').listeners.get('input')();
+  await page.apply();
+  assert.deepEqual(JSON.parse(JSON.stringify(page.writes)), [['emmet.excludeLanguages', ['markdown', 'html', 'xml', 'xsl']], ['emmet.syntaxProfiles', { html: { filters: 'bem,c' } }],
+    ['emmet.preferences', { 'bem.elementSeparator': '--', 'bem.modifierSeparator': '__' }]]);
+});
+
+test('Emmet > HTML keeps a named XHTML profile\'s meaning when it adds a filter, and reads filters already set', async () => {
+  const named = await openWith('emmet-html', 'intellij', { ...emmetValues(), 'emmet.syntaxProfiles': { html: 'xhtml', css: { filters: 'c' } } });
+  flip(boxOf(named, 'BEM'), true);
+  await named.apply();
+  assert.deepEqual(JSON.parse(JSON.stringify(named.writes)), [['emmet.syntaxProfiles', { html: { self_closing_tag: 'xhtml', filters: 'bem' }, css: { filters: 'c' } }]]);
+  const set = await openWith('emmet-html', 'intellij', { ...emmetValues(), 'emmet.syntaxProfiles': { html: { filters: 'c, bem', tag_case: 'upper' } } });
+  assert.deepEqual([boxOf(set, 'Comment tags').checked, boxOf(set, 'BEM').checked], [true, true]);
+  flip(boxOf(set, 'BEM'), false); flip(boxOf(set, 'Comment tags'), false);
+  await set.apply();
+  assert.deepEqual(JSON.parse(JSON.stringify(set.writes)), [['emmet.syntaxProfiles', { html: { tag_case: 'upper' } }]]);
+});
+
+test('Emmet > CSS and JSX boxes take their languages in and out of emmet.excludeLanguages; the prefix table has no rows', async () => {
+  const css = await openWith('emmet-css', 'intellij', emmetValues());
+  assert.equal(css.of('rb-settings-heading')[0].textContent, 'Editor › Emmet › CSS');
+  assert.deepEqual(css.of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked, label.children[0].disabled]), [
+    ['Enable CSS Emmet', true, false], ['Enable fuzzy search among CSS abbreviations', false, true],
+    ["Enable expansion of unknown properties ('unknown' to 'unknown: ;')", false, true], ['Auto insert css vendor prefixes', true, true]]);
+  assert.deepEqual(css.of('rb-dbmisc-column').map(column => column.textContent), ['Property', '-webkit', '-moz', '-ms', '-o', '-khtml']);
+  assert.deepEqual(css.of('rb-dbmisc-row'), []);
+  assert.deepEqual(css.of('rb-dbmisc-empty').map(empty => empty.textContent), ['No per-property prefix list']);
+  assert.deepEqual(css.of('rb-dbmisc-tool').map(tool => [tool.title, tool.disabled]), [['Add', true], ['Remove', true]]);
+  flip(boxOf(css, 'Enable CSS Emmet'), false);
+  await css.apply();
+  assert.deepEqual(JSON.parse(JSON.stringify(css.writes)), [['emmet.excludeLanguages', ['markdown', 'css', 'scss', 'sass', 'less', 'stylus']]]);
+  const jsx = await openWith('emmet-jsx', 'intellij', { ...emmetValues(), 'emmet.excludeLanguages': ['markdown', 'typescriptreact'] });
+  assert.equal(jsx.of('rb-settings-heading')[0].textContent, 'Editor › Emmet › JSX');
+  assert.deepEqual([boxOf(jsx, 'Enable JSX Emmet').checked, boxOf(jsx, 'Enable JSX Emmet').disabled], [false, false]);
+  flip(boxOf(jsx, 'Enable JSX Emmet'), true);
+  await jsx.apply();
+  assert.deepEqual(JSON.parse(JSON.stringify(jsx.writes)), [['emmet.excludeLanguages', ['markdown']]]);
+});

@@ -64,7 +64,7 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.vcs.issueNavigation', []], ['rocketbrain.database.dataEditor.customFont', false],
     ['rocketbrain.database.dataEditor.fontFamily', ''], ['rocketbrain.database.dataEditor.fontSize', 13], ['rocketbrain.database.dataEditor.lineHeight', 1.2],
     ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text'],
-    ['emmet.triggerExpansionOnTab', true]]);
+    ['emmet.triggerExpansionOnTab', true], ['emmet.excludeLanguages', ['markdown']], ['emmet.preferences', {}], ['emmet.syntaxProfiles', {}]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -265,7 +265,14 @@ const measure = page => page.evaluate(() => {
         rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(element);
         if (Math.round(left(box) - left(element)) !== 4) rows[`inset ${label.textContent}`] = left(box) - left(element);
       } else if (element.classList.contains('rb-dbmisc-wrap')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
-      else if (element.classList.contains('rb-dbmisc-note')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-note')) {
+        rows[name] = middle(element); rows[`x ${name}`] = left(element);
+        // A note set to the right end (Language Injections' count) gives where its text ends; the installed 0.280.0 left it at the left.
+        if (element.classList.contains('rb-dbmisc-end')) {
+          const range = document.createRange(); range.selectNodeContents(element);
+          rows[`end ${name}`] = Math.round((range.getBoundingClientRect().right - content.getBoundingClientRect().left) * 10) / 10;
+        }
+      }
       else if (element.classList.contains('rb-dbmisc-icon-button')) { const label = element.getAttribute('aria-label'); rows[`tool ${label}`] = middle(element); rows[`x tool ${label}`] = left(element); }
       else if (element.classList.contains('rb-dbmisc-field-icon')) { const icon = [...element.classList].find(item => item.startsWith('codicon-')); rows[icon] = middle(element); rows[`x ${icon}`] = left(element); }
       else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name') || element.classList.contains('rb-dbmisc-empty') ||
@@ -1007,7 +1014,7 @@ test('Editor > Natural Languages > Grammar and Style and Editor > Language Injec
     await check(t, mode, 'language-injections', { 'frame top': 47, 'frame bottom': 568, 'x frame': 22, 'width frame': width, tools: 60,
       'x Add': 23, 'x Remove': 49, 'x Edit': 75, 'x Duplicate': 101, 'x Enable Selected Injections': 127, 'x Disable Selected Injections': 153,
       'x Move to Project Scope': 179, 'x Import': 205, 'x Export': 231, header: 85.5, 'x Name': 52, 'x Language': 127, 'x Scope': 341, 'first row': 112,
-      '1 injection, all built in': 576.5 });
+      '1 injection, all built in': 576.5, 'end 1 injection, all built in': java ? 632 : 638 });
   }
 });
 
@@ -1033,6 +1040,25 @@ test('Editor > Emmet, Copyright, Copyright > Formatting and Duplicates place the
   await check(t, 'datagrip', 'duplicates', { 'frame top': 45, 'frame bottom': 585, 'x frame': 22, 'width frame': 129, 'first row': 61,
     'Detect duplicates with different:': 61.5, 'x Detect duplicates with different:': 159,
     'Tag or attribute names': 86.5, 'x Tag or attribute names': 179, 'Attribute values': 115.5, Texts: 144.5 });
+});
+
+test('Editor > Emmet > HTML, CSS and JSX place their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-emmet-{html,css,jsx}-0280.json (page at 265, 611 wide). The BEM fields start 10 px later than the original's 232:
+  // their names are that much wider in Rocketbrain's font.
+  await check(t, 'intellij', 'emmet-html', { 'Enable XML/HTML Emmet': 53.5, 'x Enable XML/HTML Emmet': 18, 'Enable abbreviation preview': 82.5,
+    'Enable automatic URL recognition while wrapping text with <a> tag': 111.5, 'Add edit point at the end of template': 140.5,
+    'x Add edit point at the end of template': 18, '## BEM': 189.5, 'x ## BEM': 22,
+    'Element separator in class names:': 223.5, 'x Element separator in class names:': 46, 'field Element separator in class names:': 224,
+    'x field Element separator in class names:': 242, 'width field Element separator in class names:': 72,
+    'Modifier separator in class names:': 263.5, 'field Modifier separator in class names:': 264, 'x field Modifier separator in class names:': 242,
+    'Short element prefix:': 303.5, 'x Short element prefix:': 46, 'field Short element prefix:': 304, 'x field Short element prefix:': 242,
+    '## Filters enabled by default': 358.5, 'x ## Filters enabled by default': 22, 'XSL tuning': 387.5, 'x XSL tuning': 42, 'Comment tags': 416.5,
+    Escape: 445.5, 'Single line': 474.5, BEM: 503.5, 'x BEM': 42, 'Trim line markers': 532.5 });
+  await check(t, 'intellij', 'emmet-css', { 'Enable CSS Emmet': 53.5, 'x Enable CSS Emmet': 18, 'Enable fuzzy search among CSS abbreviations': 82.5,
+    "Enable expansion of unknown properties ('unknown' to 'unknown: ;')": 111.5, 'Auto insert css vendor prefixes': 140.5,
+    'frame top': 161, 'frame bottom': 585, 'x frame': 22, 'width frame': 611, tools: 174, 'x Add': 23, 'x Remove': 49, header: 199.5,
+    'x Property': 23, 'x -webkit': 122, 'x -moz': 221, 'x -ms': 320, 'x -o': 419, 'x -khtml': 519 });
+  await check(t, 'intellij', 'emmet-jsx', { 'Enable JSX Emmet': 53.5, 'x Enable JSX Emmet': 18 });
 });
 
 test('Editor > Reader Mode, TextMate Bundles, Natural Languages and Spelling place their rows where the originals do', { skip: runtime.skip }, async t => {

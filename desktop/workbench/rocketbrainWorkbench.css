@@ -6789,7 +6789,7 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-divider { position: absolute; top: 0; bottom: 0; width: 1px;
   background: var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
 .monaco-workbench.rb-workbench .rb-dbmisc-empty.rb-dbmisc-empty-lines { height: auto; line-height: 23px; white-space: pre-line; }
-.monaco-workbench.rb-workbench .rb-dbmisc-note.rb-dbmisc-end { text-align: right; }
+.monaco-workbench.rb-workbench .rb-dbmisc-note.rb-dbmisc-end { justify-content: flex-end; text-align: right; }
 .monaco-workbench.rb-workbench .rb-dbmisc-field.rb-dbmisc-search { padding-left: 30px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-check-cell { text-align: center; }
 .monaco-workbench.rb-workbench .rb-dbmisc-check-cell > .rb-dbmisc-check { margin: 0; vertical-align: -2px; }

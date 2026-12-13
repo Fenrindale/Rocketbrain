@@ -1,4 +1,4 @@
-import type { MiscGridLook, MiscRow } from './rocketbrainDatabaseMiscPages.js';
+import type { MiscGridLook, MiscRow, MiscSetting } from './rocketbrainDatabaseMiscPages.js';
 // BEGIN ROCKETBRAIN SYSTEM SETTINGS PAGES
 // Appearance & Behavior > System Settings > Data Sharing, Date Formats, Kerberos Authentication (DataGrip only), Language and Region,
 // Passwords, Process Elevation (IntelliJ IDEA only) and Server Certificates as recorded in DataGrip and IntelliJ IDEA 2026.3
@@ -271,6 +271,85 @@ export function emmetRows(): MiscRow[] {
 	return [{ kind: 'combo', text: 'Expand abbreviation with', top: 3, value: 'Tab', at: 148, width: 103, nameLeft: 0,
 		setting: { key: 'emmet.triggerExpansionOnTab', choices: ['Space', 'Tab', 'Enter', 'Custom…'], unavailable: ['Space', 'Custom…'],
 			read: value => value === false ? 'Enter' : 'Tab', write: choice => choice === 'Tab' } }];
+}
+// Editor > Emmet > CSS, HTML and JSX in IntelliJ IDEA (orig-idea/settings-emmet-{css,html,jsx}-0280, page at 265).
+// Each "Enable … Emmet" box is the languages being absent from Code OSS's emmet.excludeLanguages, which both Emmet's Tab expansion and
+// its completions check; clearing a box adds them and ticking it takes them out again. The BEM separators are emmet.preferences
+// properties, and Comment tags and BEM are the c and bem filters of the HTML profile in emmet.syntaxProfiles, the default filters Code
+// OSS's Emmet applies. The other options have nothing behind them in Code OSS and keep the originals' first values, disabled.
+const emmetLanguages = (members: string[]): MiscSetting => ({ key: 'emmet.excludeLanguages',
+	test: value => !(Array.isArray(value) ? value : []).some(item => members.includes(item)),
+	change: (value, checked) => {
+		const list: unknown[] = Array.isArray(value) ? value : [];
+		return checked ? list.filter(item => !members.includes(item as string)) : [...list, ...members.filter(item => !list.includes(item))];
+	} });
+// An HTML profile written as a name stands for its settings: "xhtml" closes empty tags as XHTML does and any other name changes nothing.
+const htmlProfile = (value: unknown): Record<string, unknown> => {
+	const profile = (value && typeof value === 'object' ? value as Record<string, unknown> : {}).html;
+	if (profile && typeof profile === 'object') return { ...profile as Record<string, unknown> };
+	return profile === 'xhtml' ? { self_closing_tag: 'xhtml' } : {};
+};
+const htmlFilters = (value: unknown): string[] => {
+	const filters = htmlProfile(value).filters;
+	return typeof filters === 'string' ? filters.split(',').map(item => item.trim()).filter(Boolean) : [];
+};
+const emmetFilter = (name: string): MiscSetting => ({ key: 'emmet.syntaxProfiles',
+	test: value => htmlFilters(value).includes(name),
+	change: (value, checked) => {
+		const filters = htmlFilters(value).filter(item => item !== name);
+		if (checked) filters.push(name);
+		const profile = htmlProfile(value);
+		if (filters.length) profile.filters = filters.join(','); else delete profile.filters;
+		const profiles = { ...(value && typeof value === 'object' ? value as Record<string, unknown> : {}) };
+		if (Object.keys(profile).length) profiles.html = profile; else delete profiles.html;
+		return profiles;
+	} });
+// A separator equal to Emmet's own default leaves the property out, so typing the default back leaves nothing to apply.
+const bemSeparator = (prop: string, fallback: string) => ({ key: 'emmet.preferences',
+	read: (value: unknown) => {
+		const own = (value && typeof value === 'object' ? value as Record<string, unknown> : {})[prop];
+		return typeof own === 'string' ? own : fallback;
+	},
+	write: (text: string, current: unknown) => {
+		const next = { ...(current && typeof current === 'object' ? current as Record<string, unknown> : {}) };
+		if (text === fallback) delete next[prop]; else next[prop] = text;
+		return next;
+	} });
+export function emmetHtmlRows(): MiscRow[] {
+	return [
+		{ kind: 'box', text: 'Enable XML/HTML Emmet', top: -4, left: -4, checked: true, setting: emmetLanguages(['html', 'xml', 'xsl']) },
+		{ kind: 'box', text: 'Enable abbreviation preview', top: 25, left: -4, checked: false },
+		{ kind: 'box', text: 'Enable automatic URL recognition while wrapping text with <a> tag', top: 54, left: -4, checked: true },
+		{ kind: 'box', text: 'Add edit point at the end of template', top: 83, left: -4, checked: false },
+		{ kind: 'heading', text: 'BEM', top: 136, left: 0, width: 611 },
+		// The names are 10 px wider in Rocketbrain's font than in the original, so the fields start 10 px later (the original's at 210).
+		{ kind: 'field', text: 'Element separator in class names:', top: 162, at: 220, width: 72, value: '__', nameLeft: 24, nameDy: 8,
+			setting: bemSeparator('bem.elementSeparator', '__') },
+		{ kind: 'field', text: 'Modifier separator in class names:', top: 202, at: 220, width: 72, value: '_', nameLeft: 24, nameDy: 8,
+			setting: bemSeparator('bem.modifierSeparator', '_') },
+		{ kind: 'field', text: 'Short element prefix:', top: 242, at: 220, width: 72, value: '-', nameLeft: 24, nameDy: 8 },
+		{ kind: 'heading', text: 'Filters enabled by default', top: 305, left: 0, width: 611 },
+		{ kind: 'box', text: 'XSL tuning', top: 330, left: 20, checked: false },
+		{ kind: 'box', text: 'Comment tags', top: 359, left: 20, checked: false, setting: emmetFilter('c') },
+		{ kind: 'box', text: 'Escape', top: 388, left: 20, checked: false },
+		{ kind: 'box', text: 'Single line', top: 417, left: 20, checked: false },
+		{ kind: 'box', text: 'BEM', top: 446, left: 20, checked: false, setting: emmetFilter('bem') },
+		{ kind: 'box', text: 'Trim line markers', top: 475, left: 20, checked: false },
+	];
+}
+// The bundled Emmet adds vendor prefixes from its own rules and reads no per-property list, so the table has no rows.
+export function emmetCssRows(width: number): MiscRow[] {
+	return [
+		{ kind: 'box', text: 'Enable CSS Emmet', top: -4, left: -4, checked: true, setting: emmetLanguages(['css', 'scss', 'sass', 'less', 'stylus']) },
+		{ kind: 'box', text: 'Enable fuzzy search among CSS abbreviations', top: 25, left: -4, checked: false },
+		{ kind: 'box', text: "Enable expansion of unknown properties ('unknown' to 'unknown: ;')", top: 54, left: -4, checked: false },
+		{ kind: 'box', text: 'Auto insert css vendor prefixes', top: 83, left: -4, checked: true },
+		{ kind: 'table', top: 116, left: 0, width, height: 424, columns: ['Property', '-webkit', '-moz', '-ms', '-o', '-khtml'],
+			widths: [99, 99, 99, 99, 100], rows: [], tools: ['Add', 'Remove'], empty: 'No per-property prefix list', emptyTop: 210 },
+	];
+}
+export function emmetJsxRows(): MiscRow[] {
+	return [{ kind: 'box', text: 'Enable JSX Emmet', top: -4, left: -4, checked: true, setting: emmetLanguages(['javascriptreact', 'typescriptreact']) }];
 }
 export function copyrightRows(width: number): MiscRow[] {
 	return [

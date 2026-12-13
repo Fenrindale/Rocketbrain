@@ -38,7 +38,7 @@ import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
-	readerModeRows, spellingRows, textMateRows, emmetRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars,
+	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
@@ -16182,6 +16182,9 @@ class RocketbrainWorkbench {
 			'natural-languages': editorPage('Natural Languages', 'rb-dbmisc-natural-languages', () => naturalLanguageRows(systemWidth), 410),
 			'spelling': editorPage('Natural Languages › Spelling', 'rb-dbmisc-spelling', () => spellingRows(systemWidth), 485),
 			'emmet': editorPage('Emmet', 'rb-dbmisc-emmet', emmetRows, 60),
+			'emmet-css': editorPage('Emmet › CSS', 'rb-dbmisc-emmet-css', () => emmetCssRows(systemWidth), 545),
+			'emmet-html': editorPage('Emmet › HTML', 'rb-dbmisc-emmet-html', emmetHtmlRows, 545),
+			'emmet-jsx': editorPage('Emmet › JSX', 'rb-dbmisc-emmet-jsx', emmetJsxRows, 60),
 			'copyright': editorPage('Copyright', 'rb-dbmisc-copyright', () => copyrightRows(systemWidth), 545),
 			'copyright-formatting': editorPage('Copyright › Formatting', 'rb-dbmisc-copyright-formatting', copyrightFormattingRows, 545),
 			'duplicates': editorPage('Duplicates', 'rb-dbmisc-duplicates', duplicatesRows, 545),

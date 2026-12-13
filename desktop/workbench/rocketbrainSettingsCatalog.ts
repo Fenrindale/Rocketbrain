@@ -1284,6 +1284,23 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'emmet', path: ['Editor', 'Emmet'], mode: 'java', fields: [
 		{ key: 'emmet.triggerExpansionOnTab', label: 'Expand abbreviation with', kind: 'select', description: '' },
 	] },
+	{ id: 'emmet-css', path: ['Editor', 'Emmet', 'CSS'], mode: 'java', fields: [
+		{ key: 'emmet.excludeLanguages', label: 'Enable CSS Emmet', kind: 'checkbox', description: '' },
+		{ key: 'fixed:emmet.css.fuzzySearch', label: 'Enable fuzzy search among CSS abbreviations', kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:emmet.css.unknownProperties', label: 'Enable expansion of unknown properties', kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:emmet.css.vendorPrefixes', label: 'Auto insert css vendor prefixes', kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'emmet-html', path: ['Editor', 'Emmet', 'HTML'], mode: 'java', fields: [
+		{ key: 'emmet.excludeLanguages', label: 'Enable XML/HTML Emmet', kind: 'checkbox', description: '' },
+		{ key: 'fixed:emmet.html.preview', label: 'Enable abbreviation preview', kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:emmet.html.urls', label: 'Enable automatic URL recognition while wrapping text with <a> tag', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:emmet.html.editPoint', label: 'Add edit point at the end of template', kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'emmet.preferences', label: 'Element separator in class names:', kind: 'text', description: '' },
+		{ key: 'emmet.syntaxProfiles', label: 'Comment tags', kind: 'checkbox', description: '' },
+	] },
+	{ id: 'emmet-jsx', path: ['Editor', 'Emmet', 'JSX'], mode: 'java', fields: [
+		{ key: 'emmet.excludeLanguages', label: 'Enable JSX Emmet', kind: 'checkbox', description: '' },
+	] },
 	{ id: 'copyright', path: ['Editor', 'Copyright'], mode: 'java', fields: [
 		{ key: 'fixed:copyright.default', label: 'Default project copyright:', kind: 'select', fixed: 'No copyright', description: '' },
 	] },

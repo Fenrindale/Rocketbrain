@@ -7,8 +7,10 @@
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
 // A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
-// object setting when prop is given (the sound of a signal).
-export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown };
+// object setting when prop is given (the sound of a signal). A list or object setting gives its own test and change instead
+// (Emmet's languages and filters): test says whether the box is ticked, change returns the setting with the box ticked or cleared.
+export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown;
+	test?: (value: unknown) => boolean; change?: (value: unknown, checked: boolean) => unknown };
 export type MiscGridLook = { family?: string; size?: number; lineHeight?: number; alternate: boolean; checkboxes: boolean };
 export type MiscRow =
 	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
@@ -22,7 +24,7 @@ export type MiscRow =
 	// Fixed-width text in a frame, such as the copyright preview.
 	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[] }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
-		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string) => unknown }; enabledBy?: string;
+		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string, current: unknown) => unknown }; enabledBy?: string;
 		// A search field with its magnifier at the left.
 		search?: boolean }
 	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
@@ -181,10 +183,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const stage = stageAndRefresh, current = ctx.value, saved = ctx.saved;
 					const read = (value: unknown) => setting.prop ? (value as Record<string, unknown> | undefined)?.[setting.prop] : value;
 					const value = read(current(setting.key));
-					box.checked = setting.on !== undefined ? value === setting.on : setting.invert ? value === false : value === true;
+					box.checked = setting.test ? setting.test(value) : setting.on !== undefined ? value === setting.on : setting.invert ? value === false : value === true;
 					box.disabled = false; label.classList.add('rb-dbmisc-live');
 					// Clearing a box puts back the saved value when that was not the box's own value, so a box clicked twice leaves nothing to apply.
 					const commit = () => {
+						if (setting.change) { stage(setting.key, setting.change(current(setting.key), box.checked)); return; }
 						const before = read(saved?.(setting.key));
 						let next: unknown = setting.on === undefined ? setting.invert ? !box.checked : box.checked
 							: box.checked ? setting.on : before !== undefined && before !== setting.on ? before : setting.off;
@@ -356,8 +359,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					if (row.placeholder) input.placeholder = row.placeholder;
 					const live = row.setting;
 					if (live && ctx.value && ctx.stage) {
-						input.value = live.read(ctx.value(live.key)); input.disabled = false;
-						input.addEventListener('input', () => stageAndRefresh(live.key, live.write(input.value)));
+						const current = ctx.value;
+						input.value = live.read(current(live.key)); input.disabled = false;
+						// The write sees the setting as staged, so two fields can share one object setting (Emmet's BEM separators).
+						input.addEventListener('input', () => stageAndRefresh(live.key, live.write(input.value, current(live.key))));
 						page.controls.set(live.key, input);
 						if (row.enabledBy) dependents.push({ control: input, name: nameElement, key: row.enabledBy });
 					}
