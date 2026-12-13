@@ -59,7 +59,8 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
     ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
-    ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}]]);
+    ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}],
+    ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -187,6 +188,37 @@ const measure = page => page.evaluate(() => {
     if (associate) Object.assign(rows, { Associate: middle(associate), 'x Associate': x(associate) });
     const comment = types.querySelector('.rb-file-types-comment');
     if (comment) Object.assign(rows, { comment: text(comment), 'x comment': x(comment) });
+  }
+  // Commit: boxes by the box, captions, headings, links and the comment by their text, the inspection list by its edges and its
+  // rows by their middle and text, the option controls by their middle; all with their left edge from the content edge.
+  const commit = content.querySelector('.rb-commit-page');
+  if (commit) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const textLeft = element => { const range = document.createRange(); range.selectNodeContents(element); return left(range); };
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    let previous = '';
+    for (const item of [...commit.children, ...commit.querySelector('.rb-commit-options').children]) {
+      if (item.matches('.rb-commit-check')) {
+        const box = item.querySelector('input'); previous = item.textContent;
+        rows[previous] = middle(box); rows[`x ${previous}`] = left(box);
+      } else if (item.matches('.rb-commit-link')) {
+        rows[`${previous} › ${item.textContent}`] = text(item); rows[`x ${previous} › ${item.textContent}`] = textLeft(item);
+      } else if (item.matches('.rb-commit-heading')) {
+        const name = item.firstElementChild; rows[`## ${name.textContent}`] = text(name); rows[`x ## ${name.textContent}`] = textLeft(name);
+      } else if (item.matches('.rb-commit-list')) {
+        Object.assign(rows, { 'list top': edge(item, 'top'), 'list bottom': edge(item, 'bottom'), 'x list': left(item),
+          'width list': item.getBoundingClientRect().width });
+        for (const row of item.querySelectorAll('.rb-commit-row')) {
+          const name = row.querySelector('.rb-commit-row-name'); rows[name.textContent] = middle(row); rows[`x ${name.textContent}`] = textLeft(name);
+          const box = row.querySelector('input'); rows[`box ${name.textContent}`] = left(box);
+        }
+      } else if (item.matches('.rb-commit-severity')) {
+        Object.assign(rows, { Warning: middle(item), 'x Warning': left(item), 'width Warning': item.getBoundingClientRect().width });
+      } else if (item.matches('input')) {
+        Object.assign(rows, { 'field Right margin:': middle(item), 'x field Right margin:': left(item), 'width field Right margin:': item.getBoundingClientRect().width });
+      } else if (item.matches('.rb-commit-line')) rows['commit line'] = edge(item, 'top');
+      else if (!item.matches('.rb-commit-options')) { rows[item.textContent] = text(item); rows[`x ${item.textContent}`] = textLeft(item); }
+    }
   }
   // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
   // Default by their middle and left edge, and the note under the list by its text.
@@ -533,6 +565,46 @@ test('Version Control > Changelists places its boxes, groups, ignored list and C
   };
   await check(t, 'intellij', 'vcs-changelists', original);
   await check(t, 'datagrip', 'vcs-changelists', original);
+});
+
+test('Version Control > Commit places the inspection list, its options and the check groups where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-commit-0266.json (page at 265) and orig-dg/settings-vcs-commit-0266.json (page at 259) with Blank line
+  // between subject and body selected; centers from the title band at 40, x from the dialog's content edge, 22 px left of the page.
+  const shared = {
+    'Clear initial commit message': 55.5, 'x Clear initial commit message': 22, 'Commit message inspections:': 104.5,
+    'x Commit message inspections:': 22, 'list top': 119, 'list bottom': 239, 'x list': 22,
+    'Blank line between subject and body': 133, 'x Blank line between subject and body': 45, 'Limit body line': 157,
+    'Limit subject line': 181, 'x Limit subject line': 45, 'Severity:': 135.5, Warning: 136, 'width Warning': 99,
+    '## Commit Checks': 273.5, 'x ## Commit Checks': 22, 'Reformat code': 302.5, 'x Reformat code': 46,
+  };
+  await check(t, 'intellij', 'vcs-commit', { ...shared, 'width list': 295, 'box Limit body line': 298, 'x Severity:': 324, 'x Warning': 373,
+    'Rearrange code': 331.5, 'Optimize imports': 360.5, Cleanup: 389.5, 'Cleanup › Choose profile': 389.5, 'x Cleanup › Choose profile': 126,
+    'Check malicious dependencies': 418.5, 'Update copyright': 447.5, 'x Update copyright': 46, '## Advanced Commit Checks': 496.5,
+    'Analyze code': 525.5, 'Analyze code › Choose profile': 525.5, 'x Analyze code › Choose profile': 154, 'Check TODO': 554.5,
+    'x Check TODO › Configure': 152, 'Run Configuration': 583.5, 'x Run Configuration › Choose configuration': 181,
+    'Run advanced checks after a commit is done': 625.5, 'x Run advanced checks after a commit is done': 46,
+    'A check that fails here does not stop the commit': 647.5, 'x A check that fails here does not stop the commit': 70 });
+  await check(t, 'datagrip', 'vcs-commit', { ...shared, 'width list': 305, 'box Limit body line': 308, 'x Severity:': 334, 'x Warning': 383,
+    Cleanup: 331.5, 'Cleanup › Choose profile': 331.5, 'x Cleanup › Choose profile': 126, '## Advanced Commit Checks': 380.5,
+    'Analyze code': 409.5, 'x Analyze code › Choose profile': 154, 'Check TODO': 438.5, 'Check TODO › Configure': 438.5,
+    'x Check TODO › Configure': 152, 'Run Configuration': 467.5, 'x Run Configuration › Choose configuration': 181,
+    'Run advanced checks after a commit is done': 509.5, 'A check that fails here does not stop the commit': 531.5,
+    'x A check that fails here does not stop the commit': 70 });
+});
+
+test('Version Control > Commit shows the options of Limit body line and Limit subject line where DataGrip does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-vcs-commit-body-0266.json and -subject-0266.json: the options at the right of the list for the selected row.
+  const select = name => dialog => {
+    const all = element => element.children.flatMap(item => [item, ...all(item)]);
+    const row = all(dialog).find(element => element.className === 'rb-commit-row' && element.children[0].textContent === name);
+    row.listeners.get('mousedown')({ target: row });
+  };
+  await check(t, 'datagrip', 'vcs-commit', { 'Severity:': 135.5, 'x Severity:': 338, Warning: 136, 'x Warning': 415, 'Right margin:': 172.5,
+    'x Right margin:': 338, 'field Right margin:': 173, 'x field Right margin:': 414, 'width field Right margin:': 99,
+    'Show right margin': 207.5, 'x Show right margin': 338, 'Wrap when typing reaches right margin': 236.5,
+    'x Wrap when typing reaches right margin': 338 }, select('Limit body line'));
+  await check(t, 'datagrip', 'vcs-commit', { 'Severity:': 135.5, 'x Severity:': 334, Warning: 136, 'x Warning': 411, 'Right margin:': 172.5,
+    'x Right margin:': 334, 'field Right margin:': 173, 'x field Right margin:': 410 }, select('Limit subject line'));
 });
 
 test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {

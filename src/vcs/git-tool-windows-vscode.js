@@ -67,7 +67,30 @@ function changeList(title, entries, kind, visible) {
     '<p class="empty">No files here.</p>'}</section>`;
 }
 
-function commitBody(snapshot, options, draft) {
+// Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line
+// (git.inputValidationSubjectLength), the same checks as the Source Control input. Without a limit of its own the first line follows
+// the body limit.
+function commitLimits(vscode) {
+  const git = vscode.workspace.getConfiguration?.('git');
+  const whole = value => Number.isInteger(value) && value > 0 ? value : null;
+  return { on: git?.get('inputValidation') === true, body: whole(git?.get('inputValidationLength')) ?? 72,
+    subject: whole(git?.get('inputValidationSubjectLength')) };
+}
+// The lines of a commit message that go past their limit, as the note under the message tells them.
+function overLimits(message, limits) {
+  if (!limits?.on) return [];
+  return String(message).split(/\r?\n/).flatMap((line, index) => {
+    const limit = index === 0 ? limits.subject ?? limits.body : limits.body;
+    return line.length > limit ? [{ line: index + 1, over: line.length - limit, limit }] : [];
+  });
+}
+function limitText(found) {
+  if (!found.length) return '';
+  const shown = found.slice(0, 3).map(item => `Line ${item.line} is ${item.over} ${item.over === 1 ? 'character' : 'characters'} past ${item.limit}`);
+  return shown.join(' · ') + (found.length > 3 ? ` · ${found.length - 3} more` : '');
+}
+
+function commitBody(snapshot, options, draft, limits = { on: false, body: 72, subject: null }) {
   if (!snapshot) return '<p class="empty">Open a trusted local Git workspace to inspect changes.</p>';
   return `<div class="commit-layout"><div class="change-pane"><details class="options"><summary>Options</summary><label><input type="checkbox" id="showStaged"${
     options.showStaged ? ' checked' : ''}> Show staged files</label><label><input type="checkbox" id="showUnstaged"${
@@ -77,14 +100,15 @@ function commitBody(snapshot, options, draft) {
       changeList('Unstaged and Unversioned', snapshot.unstaged, 'unstaged', options.showUnstaged)}${
       snapshot.omitted ? `<p class="notice">${snapshot.omitted} unsupported paths were omitted.</p>` : ''}</div><div class="commit-pane"><h2>Commit Changes</h2><small>${
         safe(snapshot.branch || 'Detached HEAD')} · ${snapshot.staged.length} staged files</small><label for="message">Commit message</label><textarea id="message" placeholder="Describe your change">${
-          safe(draft)}</textarea><p class="hint">Git checks the staged diff and runs the repository's commit hooks.</p><button data-action="commitStaged" class="primary"${
+          safe(draft)}</textarea><p class="limit" id="messageLimit" role="status" data-on="${limits.on ? 1 : 0}" data-body="${
+            limits.body}" data-subject="${limits.subject ?? ''}">${safe(limitText(overLimits(draft, limits)))}</p><p class="hint">Git checks the staged diff and runs the repository's commit hooks.</p><button data-action="commitStaged" class="primary"${
             snapshot.canCommit ? '' : ' disabled'}>Commit</button></div></div>`;
 }
 
-function page(type, repos, selected, data, details, options, draft, error, nonce, tagDialog = null, tagDraft = null) {
-  const body = type === 'log' ? logBody(data, details, tagDialog, tagDraft) : commitBody(data, options, draft);
+function page(type, repos, selected, data, details, options, draft, error, nonce, tagDialog = null, tagDraft = null, limits = undefined) {
+  const body = type === 'log' ? logBody(data, details, tagDialog, tagDraft) : commitBody(data, options, draft, limits);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-    :root{color-scheme:dark light}*{box-sizing:border-box}body{font:12px var(--vscode-font-family,Segoe UI,sans-serif);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;min-width:300px}button,select,textarea,input{font:inherit;color:inherit}button,select,input,textarea{border:1px solid var(--vscode-input-border,transparent);background:var(--vscode-button-secondaryBackground,var(--vscode-editorWidget-background));border-radius:3px;padding:5px 8px}button{cursor:pointer}button:hover{background:var(--vscode-list-hoverBackground)}button.selected{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}button:disabled{opacity:.5;cursor:default}header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);min-height:42px}header strong{font-size:13px;margin-right:auto}header label{display:flex;gap:5px;align-items:center}header select{max-width:220px}.error{color:var(--vscode-errorForeground);padding:8px;border-bottom:1px solid var(--vscode-panel-border)}h2,h3{font-size:12px;margin:0;padding:9px 8px;border-bottom:1px solid var(--vscode-panel-border)}h2 small{font-weight:normal}.empty,.notice,.hint{opacity:.72;padding:8px;line-height:1.4}.log-layout{display:grid;grid-template-columns:minmax(140px,22%) minmax(220px,42%) minmax(210px,1fr);height:calc(100vh - 43px);min-height:220px}.log-layout>section{min-width:0;overflow:auto;border-right:1px solid var(--vscode-panel-border)}.branches button,.commits button{display:block;text-align:left;width:100%;border:0;background:transparent;border-radius:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.branches button.selected,.commits button.selected{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}.tag-row{display:flex;align-items:center}.tag-row button:first-child{flex:1}.tag-row button:not(:first-child){width:auto;font-size:10px;opacity:.8;padding:4px}.commits .subject,.commits .meta,.commits .decor{display:block;overflow:hidden;text-overflow:ellipsis}.commits .meta,.commits .decor{opacity:.65;font-size:11px}.details{padding:0 8px}.details ul,.changes ul{list-style:none;padding:0;margin:0}.details li{display:flex;align-items:center;gap:6px;padding:4px 0;overflow:hidden}.details li span:nth-child(2){overflow:hidden;text-overflow:ellipsis;flex:1}.status{font-weight:bold}.details pre{white-space:pre-wrap;overflow-wrap:anywhere}.detail-head{display:grid;gap:4px;padding:9px 0}.detail-head small{opacity:.7}.commit-layout{display:grid;grid-template-columns:minmax(240px,1fr) minmax(260px,36%);height:calc(100vh - 43px);min-height:220px}.change-pane{overflow:auto;border-right:1px solid var(--vscode-panel-border)}.changes li{display:flex;align-items:center;gap:5px;padding:4px 7px;border-bottom:1px solid var(--vscode-panel-border)}.changes li:hover{background:var(--vscode-list-hoverBackground)}.changes .file{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.changes .state{opacity:.6}.options{padding:8px;border-bottom:1px solid var(--vscode-panel-border)}.options label{display:block;padding:4px 0}.commit-pane{padding:10px;display:flex;flex-direction:column;gap:9px}.commit-pane h2{padding:0;border:0;font-size:14px}.commit-pane small{opacity:.65}.commit-pane textarea{resize:vertical;min-height:110px;background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:7px}.commit-pane .primary{align-self:flex-start}.hint{padding:0;margin:0}.tag-backdrop{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:5}.tag-dialog{width:min(440px,94vw);max-height:94vh;overflow:auto;background:var(--vscode-editorWidget-background,var(--vscode-editor-background));border:1px solid var(--vscode-panel-border);box-shadow:0 12px 32px #0007;padding:12px;display:grid;gap:9px}.tag-dialog h2{padding:2px 0 7px}.tag-dialog label{display:grid;gap:4px}.tag-dialog label:has(#tagForce){display:flex;align-items:center}.tag-dialog input:not([type=checkbox]),.tag-dialog textarea{width:100%;background:var(--vscode-input-background)}.tag-dialog textarea{min-height:72px;resize:vertical}.tag-actions{display:flex;justify-content:flex-end;gap:7px}@media(max-width:650px){.log-layout{grid-template-columns:28% 72%}.log-layout .details{grid-column:1/-1;min-height:180px;border-top:1px solid var(--vscode-panel-border)}.commit-layout{grid-template-columns:1fr}.commit-pane{border-top:1px solid var(--vscode-panel-border)}}
+    :root{color-scheme:dark light}*{box-sizing:border-box}body{font:12px var(--vscode-font-family,Segoe UI,sans-serif);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;min-width:300px}button,select,textarea,input{font:inherit;color:inherit}button,select,input,textarea{border:1px solid var(--vscode-input-border,transparent);background:var(--vscode-button-secondaryBackground,var(--vscode-editorWidget-background));border-radius:3px;padding:5px 8px}button{cursor:pointer}button:hover{background:var(--vscode-list-hoverBackground)}button.selected{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}button:disabled{opacity:.5;cursor:default}header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);min-height:42px}header strong{font-size:13px;margin-right:auto}header label{display:flex;gap:5px;align-items:center}header select{max-width:220px}.error{color:var(--vscode-errorForeground);padding:8px;border-bottom:1px solid var(--vscode-panel-border)}h2,h3{font-size:12px;margin:0;padding:9px 8px;border-bottom:1px solid var(--vscode-panel-border)}h2 small{font-weight:normal}.empty,.notice,.hint{opacity:.72;padding:8px;line-height:1.4}.limit{margin:4px 0 0;color:var(--vscode-editorWarning-foreground,#cca700);line-height:1.4}.limit:empty{display:none}.log-layout{display:grid;grid-template-columns:minmax(140px,22%) minmax(220px,42%) minmax(210px,1fr);height:calc(100vh - 43px);min-height:220px}.log-layout>section{min-width:0;overflow:auto;border-right:1px solid var(--vscode-panel-border)}.branches button,.commits button{display:block;text-align:left;width:100%;border:0;background:transparent;border-radius:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.branches button.selected,.commits button.selected{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}.tag-row{display:flex;align-items:center}.tag-row button:first-child{flex:1}.tag-row button:not(:first-child){width:auto;font-size:10px;opacity:.8;padding:4px}.commits .subject,.commits .meta,.commits .decor{display:block;overflow:hidden;text-overflow:ellipsis}.commits .meta,.commits .decor{opacity:.65;font-size:11px}.details{padding:0 8px}.details ul,.changes ul{list-style:none;padding:0;margin:0}.details li{display:flex;align-items:center;gap:6px;padding:4px 0;overflow:hidden}.details li span:nth-child(2){overflow:hidden;text-overflow:ellipsis;flex:1}.status{font-weight:bold}.details pre{white-space:pre-wrap;overflow-wrap:anywhere}.detail-head{display:grid;gap:4px;padding:9px 0}.detail-head small{opacity:.7}.commit-layout{display:grid;grid-template-columns:minmax(240px,1fr) minmax(260px,36%);height:calc(100vh - 43px);min-height:220px}.change-pane{overflow:auto;border-right:1px solid var(--vscode-panel-border)}.changes li{display:flex;align-items:center;gap:5px;padding:4px 7px;border-bottom:1px solid var(--vscode-panel-border)}.changes li:hover{background:var(--vscode-list-hoverBackground)}.changes .file{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.changes .state{opacity:.6}.options{padding:8px;border-bottom:1px solid var(--vscode-panel-border)}.options label{display:block;padding:4px 0}.commit-pane{padding:10px;display:flex;flex-direction:column;gap:9px}.commit-pane h2{padding:0;border:0;font-size:14px}.commit-pane small{opacity:.65}.commit-pane textarea{resize:vertical;min-height:110px;background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:7px}.commit-pane .primary{align-self:flex-start}.hint{padding:0;margin:0}.tag-backdrop{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:5}.tag-dialog{width:min(440px,94vw);max-height:94vh;overflow:auto;background:var(--vscode-editorWidget-background,var(--vscode-editor-background));border:1px solid var(--vscode-panel-border);box-shadow:0 12px 32px #0007;padding:12px;display:grid;gap:9px}.tag-dialog h2{padding:2px 0 7px}.tag-dialog label{display:grid;gap:4px}.tag-dialog label:has(#tagForce){display:flex;align-items:center}.tag-dialog input:not([type=checkbox]),.tag-dialog textarea{width:100%;background:var(--vscode-input-background)}.tag-dialog textarea{min-height:72px;resize:vertical}.tag-actions{display:flex;justify-content:flex-end;gap:7px}@media(max-width:650px){.log-layout{grid-template-columns:28% 72%}.log-layout .details{grid-column:1/-1;min-height:180px;border-top:1px solid var(--vscode-panel-border)}.commit-layout{grid-template-columns:1fr}.commit-pane{border-top:1px solid var(--vscode-panel-border)}}
     </style></head><body>${commonHeader(type, repos, selected)}${error ? `<div class="error" role="alert">${safe(error)}</div>` : ''}${body}<script nonce="${nonce}">
     const api=acquireVsCodeApi();const send=(action,extra={})=>api.postMessage({action,...extra});
     document.addEventListener('click',event=>{const target=event.target.closest('[data-action]');if(!target)return;send(target.dataset.action,{ref:target.dataset.ref,id:target.dataset.id,file:target.dataset.file,kind:target.dataset.kind,tag:target.dataset.tag,object:target.dataset.object,message:document.getElementById('message')?.value})});
@@ -94,7 +118,9 @@ function page(type, repos, selected, data, details, options, draft, error, nonce
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.getElementById('tagForm'))send('tagCancel')});
     document.addEventListener('dblclick',event=>{const item=event.target.closest('[data-file][data-kind]');if(item)send('openChanged',{file:item.dataset.file,kind:item.dataset.kind})});
     document.getElementById('repository')?.addEventListener('change',event=>send('repository',{key:event.target.value}));
-    document.getElementById('message')?.addEventListener('input',event=>send('draft',{message:event.target.value}));
+    const limitNote=document.getElementById('messageLimit');const overLimits=${overLimits.toString()};const limitText=${limitText.toString()};
+    const limits=limitNote&&{on:limitNote.dataset.on==='1',body:Number(limitNote.dataset.body),subject:limitNote.dataset.subject?Number(limitNote.dataset.subject):null};
+    document.getElementById('message')?.addEventListener('input',event=>{send('draft',{message:event.target.value});if(limitNote)limitNote.textContent=limitText(overLimits(event.target.value,limits))});
     for(const id of ['showStaged','showUnstaged','openMode'])document.getElementById(id)?.addEventListener('change',event=>send('options',{key:id,value:id==='openMode'?event.target.value:event.target.checked}));
     </script></body></html>`;
 }
@@ -126,7 +152,7 @@ function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', g
     if (!view || disposed) return;
     const nonce = randomBytes(16).toString('base64');
     view.webview.html = page(type, repositories, selected(), type === 'log' ? log : changes,
-      details, options, draft, error, nonce, tagDialog, tagDraft);
+      details, options, draft, error, nonce, tagDialog, tagDraft, commitLimits(vscode));
   }
   async function refresh(type) {
     const ticket = ++generation[type];
@@ -312,6 +338,9 @@ function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', g
       }
     }));
   }
+  subscriptions.push(vscode.workspace.onDidChangeConfiguration?.(event => {
+    if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength'].some(key => event.affectsConfiguration(key))) render('commit');
+  }) || { dispose() {} });
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showLog, () => vscode.commands.executeCommand(VIEWS.log + '.focus')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showCommit, () => vscode.commands.executeCommand(VIEWS.commit + '.focus')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.refreshLog, () => refresh('log')));
@@ -336,4 +365,4 @@ function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', g
   };
 }
 
-module.exports = { VIEWS, COMMANDS, page, registerGitToolWindows };
+module.exports = { VIEWS, COMMANDS, page, registerGitToolWindows, overLimits, limitText };

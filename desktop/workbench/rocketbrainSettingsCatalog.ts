@@ -1643,6 +1643,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'SQL files attached to a data source are named by the template too, with their extension.' },
 	] },
 	{ id: 'vcs-changelists', path: ['Version Control', 'Changelists'], fields: changelistsFields() },
+	// Version Control > Commit (rocketbrainCommitPage.ts draws it; the two limits are the Git commit message checks).
+	{ id: 'vcs-commit', path: ['Version Control', 'Commit'], fields: [
+		{ key: 'git.inputValidation', label: 'Limit body line', kind: 'text', description: '' },
+		{ key: 'git.inputValidationLength', label: 'Right margin:', kind: 'text', description: '' },
+		{ key: 'git.inputValidationSubjectLength', label: 'Limit subject line', kind: 'text', description: '' },
+	] },
 	{ id: 'vcs-confirmation-java', path: ['Version Control', 'Confirmation'], mode: 'java', fields: confirmationFields('java') },
 	{ id: 'vcs-confirmation-datagrip', path: ['Version Control', 'Confirmation'], mode: 'database', fields: confirmationFields('database') },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],

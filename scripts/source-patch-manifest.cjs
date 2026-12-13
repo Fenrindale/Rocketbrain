@@ -58,7 +58,7 @@ const added = [
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
   'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainMenusToolbars.ts',
-  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts',
+  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts', 'rocketbrainCommitPage.ts',
 ].map(name => `src/vs/workbench/browser/${name}`);
 const expected = new Map([
   ...tracked.map(name => [name, ' M']),

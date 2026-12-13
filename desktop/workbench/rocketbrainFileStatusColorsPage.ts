@@ -51,6 +51,8 @@ interface FileStatusColorsContext {
 	value(key: string): unknown; stage(key: string, value: unknown): void;
 	// The color the theme gives a color key now.
 	themeColor(key: string): string;
+	// The applied value of a setting, before any change waiting for Apply.
+	saved?(key: string): unknown;
 }
 
 export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsContext) {
@@ -62,7 +64,20 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 		return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
 	};
 	const own = (key: string | undefined) => key ? hexText(String(customizations()[key] ?? '')) : undefined;
-	const color = ([, recorded, key]: FileStatusRow) => key ? own(key) ?? hexText(ctx.themeColor(key)) ?? recorded : recorded;
+	const savedOwn = (key: string) => {
+		const value = ctx.saved?.(customizationsKey);
+		return value && typeof value === 'object' && !Array.isArray(value) ? hexText(String((value as Record<string, unknown>)[key] ?? '')) : undefined;
+	};
+	// The workbench shows an applied color until the next Apply, so the theme's own color is the one seen while none was applied
+	// (the installed 0.268.0 kept the picked color in the box after Restore Default until Apply).
+	const themeSeen = new Map<string, string>();
+	const theme = (key: string) => {
+		const live = hexText(ctx.themeColor(key));
+		if (savedOwn(key)) return themeSeen.get(key);
+		if (live) themeSeen.set(key, live);
+		return live;
+	};
+	const color = ([, recorded, key]: FileStatusRow) => key ? own(key) ?? theme(key) ?? recorded : recorded;
 	const put = (key: string, hex: string | undefined) => {
 		const next = customizations();
 		if (hex === undefined) delete next[key]; else next[key] = `#${hex.toLowerCase()}`;
@@ -82,7 +97,7 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 			const item = element('div', 'rb-fsc-row'); item.setAttribute('role', 'option');
 			item.setAttribute('aria-selected', String(index === selected));
 			const mark = element('span', 'rb-fsc-mark'); mark.textContent = own(row[2]) ? '*' : '';
-			const name = element('span', 'rb-fsc-name'); name.textContent = row[0];
+			const name = element('span', 'rb-fsc-name'); name.textContent = row[0]; name.title = row[0];
 			const shown = color(row);
 			if (shown) name.style.color = `#${shown}`;
 			item.append(mark, name);

@@ -6296,6 +6296,182 @@
 	margin-left: auto;
 	margin-right: -3px;
 }
+/* Version Control > Commit (orig-idea/settings-vcs-commit-0266.json, orig-dg/settings-vcs-commit-0266.json, -body-0266.json and
+   -subject-0266.json): every control from the top left of the page under its title. The inspection list is 10 px narrower in
+   IntelliJ IDEA, whose page starts 6 px further right, and its four more Commit Checks rows move what follows down 116 px. */
+.monaco-workbench.rb-workbench .rb-commit-page {
+	position: relative;
+	height: 494px;
+}
+.monaco-workbench.rb-workbench .rb-commit-page.rb-commit-java {
+	height: 610px;
+}
+.monaco-workbench.rb-workbench .rb-commit-page > *,
+.monaco-workbench.rb-workbench .rb-commit-options > * {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-commit-check {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 25px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-commit-check > input {
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-commit-check:has(> input:disabled),
+.monaco-workbench.rb-workbench .rb-commit-off,
+.monaco-workbench.rb-workbench .rb-commit-severity-name {
+	color: var(--vscode-disabledForeground);
+}
+.monaco-workbench.rb-workbench .rb-commit-clear { left: 0; top: -2px; }
+.monaco-workbench.rb-workbench .rb-commit-caption { left: 0; top: 51px; height: 17px; line-height: 17px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-list {
+	left: 0;
+	top: 74px;
+	width: 305px;
+	height: 120px;
+	padding: 1px 0;
+	overflow: auto;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-list { width: 295px; }
+.monaco-workbench.rb-workbench .rb-commit-row {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-commit-row-name {
+	box-sizing: border-box;
+	width: 247px;
+	height: 24px;
+	margin-left: 12px;
+	padding-left: 10px;
+	line-height: 24px;
+	border-radius: 3px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-commit-java .rb-commit-row-name { width: 237px; }
+.monaco-workbench.rb-workbench .rb-commit-row[aria-selected="true"] > .rb-commit-row-name {
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-commit-list:focus .rb-commit-row[aria-selected="true"] > .rb-commit-row-name {
+	background: var(--vscode-list-activeSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-commit-row-box {
+	margin: 0 6px 0 auto;
+}
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-options {
+	left: 312px;
+	top: 74px;
+	width: 305px;
+	height: 120px;
+	overflow: auto;
+}
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-options { left: 302px; width: 309px; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-option-name { left: 0; height: 17px; line-height: 17px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-severity-name { top: 8px; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-margin-name { top: 45px; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-severity {
+	left: 49px;
+	top: 5px;
+	width: 99px;
+	height: 24px;
+	padding: 0 8px;
+	text-align: left;
+	border: 1px solid var(--vscode-settings-dropdownBorder, var(--vscode-panel-border));
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-disabledForeground);
+}
+.monaco-workbench.rb-workbench .rb-commit-options-subject > .rb-commit-severity { left: 77px; }
+.monaco-workbench.rb-workbench .rb-commit-options > input.rb-settings-input.rb-commit-margin {
+	left: 76px;
+	top: 37px;
+	width: 99px;
+	height: 34px;
+	min-height: 0;
+}
+.monaco-workbench.rb-workbench .rb-commit-options-body > .rb-commit-option-name { left: 4px; }
+.monaco-workbench.rb-workbench .rb-commit-options-body > .rb-commit-severity { left: 81px; }
+.monaco-workbench.rb-workbench .rb-commit-options-body > input.rb-settings-input.rb-commit-margin { left: 80px; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-show { left: 4px; top: 76px; }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-wrap { left: 4px; top: 105px; }
+.monaco-workbench.rb-workbench .rb-commit-heading {
+	left: 0;
+	right: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 17px;
+	line-height: 17px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-commit-heading-line {
+	flex: 1;
+	border-top: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-commit-checks { top: 220px; }
+.monaco-workbench.rb-workbench .rb-commit-advanced { top: 327px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-advanced { top: 443px; }
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-check:not(.rb-commit-clear) { left: 24px; }
+.monaco-workbench.rb-workbench .rb-commit-check-1 { top: 245px; }
+.monaco-workbench.rb-workbench .rb-commit-check-2 { top: 274px; }
+.monaco-workbench.rb-workbench .rb-commit-check-3 { top: 303px; }
+.monaco-workbench.rb-workbench .rb-commit-check-4 { top: 332px; }
+.monaco-workbench.rb-workbench .rb-commit-check-5 { top: 361px; }
+.monaco-workbench.rb-workbench .rb-commit-check-6 { top: 390px; }
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-link {
+	height: 17px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	line-height: 17px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-link:disabled {
+	opacity: 1;
+}
+.monaco-workbench.rb-workbench .rb-commit-check-2-link { left: 104px; top: 278px; }
+.monaco-workbench.rb-workbench .rb-commit-check-4-link { left: 104px; top: 336px; }
+.monaco-workbench.rb-workbench .rb-commit-analyze { top: 352px; }
+.monaco-workbench.rb-workbench .rb-commit-todo { top: 381px; }
+.monaco-workbench.rb-workbench .rb-commit-run { top: 410px; }
+.monaco-workbench.rb-workbench .rb-commit-analyze-link { left: 132px; top: 356px; }
+.monaco-workbench.rb-workbench .rb-commit-todo-link { left: 130px; top: 385px; }
+.monaco-workbench.rb-workbench .rb-commit-run-link { left: 159px; top: 414px; }
+.monaco-workbench.rb-workbench .rb-commit-page > .rb-commit-line {
+	left: 24px;
+	right: 0;
+	top: 443px;
+	border-top: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-commit-after { top: 452px; }
+.monaco-workbench.rb-workbench .rb-commit-comment {
+	left: 48px;
+	top: 479px;
+	height: 15px;
+	font-size: 12px;
+	line-height: 15px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-analyze { top: 468px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-todo { top: 497px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-run { top: 526px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-analyze-link { top: 472px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-todo-link { top: 501px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-run-link { top: 530px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-line { top: 559px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-after { top: 568px; }
+.monaco-workbench.rb-workbench .rb-commit-java > .rb-commit-comment { top: 595px; }
 /* Version Control > File Status Colors (orig-idea/settings-vcs-file-status-colors-0268.json and -added-0268.json, orig-dg the same):
    the status list on the left and the selected status's color on the right, placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-fsc-page {
@@ -6313,7 +6489,7 @@
 	width: 252px;
 	height: 513px;
 	padding: 1px 0;
-	overflow: auto;
+	overflow: hidden auto;
 	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
 	outline: none;
 }
@@ -6329,6 +6505,14 @@
 }
 .monaco-workbench.rb-workbench .rb-fsc-list:focus .rb-fsc-row[aria-selected="true"] {
 	background: var(--vscode-list-activeSelectionBackground);
+}
+/* A name wider than the list ends in an ellipsis instead of scrolling the list sideways (the installed 0.268.0 showed a scroll bar
+   for Merged with text and property conflicts); the whole name is its tooltip. */
+.monaco-workbench.rb-workbench .rb-fsc-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	padding-right: 4px;
 }
 .monaco-workbench.rb-workbench .rb-fsc-mark {
 	flex: none;

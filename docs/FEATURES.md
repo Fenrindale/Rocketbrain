@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.269.0 Version Control › Commit**: 두 모드 설정 창에 원본의 Commit 페이지가 있다. Limit body line은 `git.inputValidation`과 그 Right margin(`git.inputValidationLength`), Limit subject line은 `git.inputValidationSubjectLength`이고, Rocketbrain Commit 도구 창도 메시지 칸 아래에 제한을 넘은 줄을 적는다. 나머지 줄은 기록된 값으로 비활성이다.
 - **Desktop 0.268.0 Version Control › File Status Colors**: 두 모드 설정 창에 원본의 File Status Colors 페이지가 있다. Added, Deleted, Ignored, Merged with conflicts, Modified, Unknown은 Git 파일 색이어서 색을 고르면 `workbench.colorCustomizations`에 들어가고 Restore Default로 테마 색에 돌아간다. 나머지 상태는 기록된 색으로 비활성이다. 설치본에서 원본 자리를 확인했고, Modified 색을 바꾸고 Apply하자 탐색기의 바뀐 파일 색이 바뀌었으며 Restore Default로 테마 색이 돌아왔다.
 - **Desktop 0.267.0 Version Control › Changelists, Shelf**: 두 모드 설정 창에 원본의 Changelists와 Shelf 페이지가 있다. Shelf의 Remove successfully applied files from the shelf는 새 설정 `rocketbrain.vcs.shelf.removeApplied`이고, 켜 두면 Git Shelf가 복원을 마친 선반을 목록에서 지운다. 나머지 줄은 기록된 값으로 비활성이다. 설치본에서 원본 자리를 확인했고, 상자를 켠 뒤 Git Shelf로 넣은 선반을 복원하자 변경이 돌아오고 선반이 목록에서 사라졌다.
 - **Desktop 0.266.0 Version Control › Confirmation**: 두 모드 설정 창에 원본의 Version Control › Confirmation 페이지가 Directory Mappings 앞에 있다. Gutter의 거터 상자와 스크롤 막대 상자가 편집기의 `scm.diffDecorations`(`all`, `gutter`, `none`)를 정한다. 나머지 줄은 기록된 값으로 비활성이다. 설치본에서 원본 자리를 확인했고, 스크롤 막대 상자를 끄면 `gutter`, 거터 상자를 끄면 `none`이 들어가 편집기의 표시가 그대로 바뀌었다.
