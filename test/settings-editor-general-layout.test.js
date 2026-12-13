@@ -57,7 +57,8 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.cwd', undefined], ['terminal.integrated.fontSize', 14], ['terminal.integrated.lineHeight', 1],
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
-    ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block']]);
+    ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
+    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -185,6 +186,23 @@ const measure = page => page.evaluate(() => {
     if (associate) Object.assign(rows, { Associate: middle(associate), 'x Associate': x(associate) });
     const comment = types.querySelector('.rb-file-types-comment');
     if (comment) Object.assign(rows, { comment: text(comment), 'x comment': x(comment) });
+  }
+  // HTTP Proxy: choices and boxes by the box, names and comments by their text, fields and buttons by their middle, all with
+  // their left edge; fields and buttons with their width.
+  const proxy = content.querySelector('.rb-proxy-page');
+  if (proxy) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    for (const item of proxy.children) {
+      if (item.matches('.rb-proxy-choice, .rb-proxy-check')) {
+        const box = item.querySelector('input'); rows[item.textContent] = middle(box); rows[`x ${item.textContent}`] = left(box);
+      } else if (item.matches('input')) {
+        const name = `field ${item.getAttribute('aria-label')}`;
+        Object.assign(rows, { [name]: middle(item), [`x ${name}`]: left(item), [`width ${name}`]: item.getBoundingClientRect().width });
+      } else if (item.matches('button')) {
+        Object.assign(rows, { [item.textContent]: item.matches('.rb-settings-link') ? text(item) : middle(item), [`x ${item.textContent}`]: left(item),
+          [`width ${item.textContent}`]: item.getBoundingClientRect().width });
+      } else { rows[item.textContent] = text(item); rows[`x ${item.textContent}`] = left(item); }
+    }
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
@@ -477,6 +495,30 @@ test('Add Wildcard is as small as the original dialog, with its field and its bu
   const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, 'field x': 235, 'field width': 150, ok: 107 }).map(([name, at]) =>
     [name, Math.abs(box[name] - at) <= 1.5 ? 'ok' : `${box[name]} for ${at}`]));
   assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', 'field x': 'ok', 'field width': 'ok', ok: 'ok' });
+});
+
+test('HTTP Proxy places its three choices and the rows under them where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-http-proxy-0265.json and orig-dg/settings-http-proxy-0265.json; centers from the title band at 40, x from the
+  // left edge of the page area (the originals' 243 in IntelliJ IDEA, 237 in DataGrip, where the page starts 6 px further left).
+  const shared = {
+    'No proxy': 59.5, 'x No proxy': 22, 'Auto-detect proxy settings': 88.5, 'x Auto-detect proxy settings': 22,
+    'System proxy settings…': 88.5, 'Automatic proxy configuration URL:': 122.5, 'x Automatic proxy configuration URL:': 46,
+    'field Proxy configuration file address': 123, 'x field Proxy configuration file address': 277,
+    'Like https://example.com/wpad.pac': 150.5, 'x Like https://example.com/wpad.pac': 280,
+    'Clear Passwords': 186, 'x Clear Passwords': 43, 'width Clear Passwords': 120,
+    'Manual proxy configuration': 220.5, 'x Manual proxy configuration': 22, HTTP: 249.5, 'x HTTP': 46, SOCKS: 249.5, 'x SOCKS': 114,
+    'Host name:': 283.5, 'x Host name:': 46, 'field Host name': 284, 'x field Host name': 121,
+    'Port number:': 323.5, 'x Port number:': 46, 'field Port number': 324, 'x field Port number': 121, 'width field Port number': 99,
+    'No proxy for:': 363.5, 'x No proxy for:': 46, 'field No proxy for': 364, 'x field No proxy for': 121,
+    'Like *.example.com, 192.168.*': 391.5, 'x Like *.example.com, 192.168.*': 124,
+    'Proxy authentication': 419.5, 'x Proxy authentication': 46, 'Login:': 453.5, 'x Login:': 70, 'field Login': 454, 'x field Login': 126,
+    'Password:': 493.5, 'x Password:': 70, 'field Password': 494, 'x field Password': 126, Remember: 528.5, 'x Remember': 129,
+    'Check Connection': 563, 'x Check Connection': 19, 'width Check Connection': 133,
+  };
+  await check(t, 'intellij', 'http-proxy', { ...shared, 'x System proxy settings…': 473, 'width field Proxy configuration file address': 345,
+    'width field Host name': 501, 'width field No proxy for': 501, 'width field Login': 496, 'width field Password': 496 });
+  await check(t, 'datagrip', 'http-proxy', { ...shared, 'x System proxy settings…': 479, 'width field Proxy configuration file address': 351,
+    'width field Host name': 507, 'width field No proxy for': 507, 'width field Login': 502, 'width field Password': 502 });
 });
 
 test('Terminal places the engine, its four groups and their rows where the originals do', { skip: runtime.skip }, async t => {

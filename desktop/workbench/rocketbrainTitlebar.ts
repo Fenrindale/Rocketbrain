@@ -31,6 +31,7 @@ import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
 import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
+import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -15444,10 +15445,13 @@ class RocketbrainWorkbench {
 				stage: (key: string, value: boolean) => { stageQuickAction(key, value); stagedQuickActions(); },
 				restore: () => { for (const field of quickActionFields) stageQuickAction(field.key, true); stagedQuickActions(); } },
 		});
+		// HTTP Proxy: a choice not yet saved, set once the page exists; its rows are drafts like any other.
+		let httpProxyChoice = (): boolean => false;
+		const httpProxyDrafted = () => Array.from(drafts.values()).some(draft => draft.field.key.startsWith('http.'));
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
-			fileTypesController.dirty;
+			fileTypesController.dirty || httpProxyChoice();
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		let pendingQueryChooserEscape: HTMLElement | undefined;
@@ -15460,7 +15464,7 @@ class RocketbrainWorkbench {
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
 				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoDraft ? 1 : 0) +
 				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0) +
-				(fileTypesController.dirty ? 1 : 0)} pending changes` : '');
+				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -16133,6 +16137,11 @@ class RocketbrainWorkbench {
 					override: scope === 'properties' ? 'properties' : undefined });
 				message = ''; renderNavigation(); renderPage(); updateFooter();
 			} });
+		const httpProxyPage = createHttpProxyPage(this, {
+			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
+			saved: key => { const inspected = configuration.inspect<unknown>(key); return inspected?.userValue ?? inspected?.defaultValue; },
+		});
+		httpProxyChoice = () => httpProxyPage.changed();
 		const actionsOnSavePage = createActionsOnSavePage(this, {
 			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
 			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
@@ -17180,6 +17189,7 @@ class RocketbrainWorkbench {
 				case 'file-colors': return Boolean(fileColorsDraft);
 				case 'file-scopes': return fileScopeDraft?.dirty === true;
 				case 'file-types': return fileTypesController.dirty;
+				case 'http-proxy': return httpProxyPage.changed();
 				default: return false;
 			}
 		};
@@ -17199,6 +17209,7 @@ class RocketbrainWorkbench {
 				case 'file-colors': fileColorsDraft = undefined; fileColorsSelected = -1; fileColorsAdding = false; break;
 				case 'file-scopes': fileScopeDraft = undefined; break;
 				case 'file-types': fileTypesController.revert(); break;
+				case 'http-proxy': httpProxyPage.reset(); break;
 			}
 			message = ''; renderNavigation(); renderPage(); updateFooter();
 		};
@@ -17297,6 +17308,11 @@ class RocketbrainWorkbench {
 				if (options.settingKey && !initialSettingFocus) fontPage.reveal(options.settingKey);
 				fontPage.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = fontPage.controls.get(options.settingKey);
+				return;
+			}
+			if (page.id === 'http-proxy') {
+				httpProxyPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = httpProxyPage.controls.get(options.settingKey);
 				return;
 			}
 			if (page.id === 'actions-on-save-datagrip' || page.id === 'actions-on-save-java') {
@@ -18146,6 +18162,8 @@ class RocketbrainWorkbench {
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
 			}
+			// What was written is what the page shows next; Manual left without a host name goes back to the saved choice.
+			if (!failed) httpProxyPage.reset();
 			if (fileTypesController.dirty) {
 				try { if (await fileTypesController.apply()) applied++; }
 				catch (error) { failed++; message = `File Types: ${String(error)}`; }

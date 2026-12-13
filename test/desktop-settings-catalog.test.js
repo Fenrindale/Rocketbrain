@@ -56,7 +56,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     !page.newProjectOnly), mode), page => page.id);
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
-  assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'updates', 'quick-lists', 'keymap',
+  assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'http-proxy', 'updates', 'quick-lists', 'keymap',
     'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'plugins', 'version-control', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
     'actions-on-save-java', 'tools-terminal', 'advanced-settings', 'database-query-execute', 'data-editor-viewer']);
@@ -64,7 +64,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // Advanced Settings. DataGrip has no Java or Build Tools pages.
   assert.deepEqual(ordered('database'), ['database-query-execute', 'database-output-results', 'database-user-parameters',
     'data-editor-viewer', 'database-query-files', 'appearance', 'menus-toolbars',
-    'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
+    'system-settings-datagrip', 'http-proxy', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing',
     'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',
     'actions-on-save-datagrip', 'tools-terminal', 'advanced-settings']);

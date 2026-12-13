@@ -6288,6 +6288,93 @@
 	padding: 8px 11px 6px;
 }
 
+/* Appearance & Behavior > System Settings > HTTP Proxy (orig-idea/settings-http-proxy-0265.json, orig-dg/settings-http-proxy-0265.json):
+   every control stands where the originals put it, from the top left of the page under its title. The fields end where the
+   originals' do, so DataGrip, whose page starts 6 px further left, has them 6 px wider. */
+.monaco-workbench.rb-workbench .rb-proxy-page {
+	position: relative;
+	height: 540px;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > * {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > :is(.rb-proxy-choice, .rb-proxy-check) {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 25px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > :is(.rb-proxy-choice, .rb-proxy-check) > input {
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > :is(.rb-proxy-choice, .rb-proxy-check):has(> input:disabled),
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-label:has(+ input:disabled) {
+	color: var(--vscode-disabledForeground);
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-label {
+	height: 34px;
+	line-height: 34px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-field {
+	height: 34px;
+	min-height: 0;
+	width: 501px;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-comment {
+	height: 15px;
+	font-size: 12px;
+	line-height: 15px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-button {
+	height: 34px;
+}
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-system {
+	height: 17px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	line-height: 17px;
+	text-align: left;
+	white-space: nowrap;
+}
+/* Like the Reader mode link of Editor > Font: a link without Rocketbrain behavior keeps its look and does nothing. */
+.monaco-workbench.rb-workbench .rb-proxy-page > .rb-proxy-system:disabled { opacity: 1; cursor: default; }
+.monaco-workbench.rb-workbench .rb-proxy-none { top: 2px; left: 0; }
+.monaco-workbench.rb-workbench .rb-proxy-auto { top: 31px; left: 0; }
+.monaco-workbench.rb-workbench .rb-proxy-system { top: 35px; left: 443px; width: 146px; }
+.monaco-workbench.rb-workbench .rb-proxy-pac { top: 65px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-pac-url { top: 61px; left: 255px; width: 345px; }
+.monaco-workbench.rb-workbench .rb-proxy-pac-comment { top: 98px; left: 258px; }
+.monaco-workbench.rb-workbench .rb-proxy-clear { top: 124px; left: 21px; width: 120px; }
+.monaco-workbench.rb-workbench .rb-proxy-manual { top: 163px; left: 0; }
+.monaco-workbench.rb-workbench .rb-proxy-http { top: 192px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-socks { top: 192px; left: 92px; }
+.monaco-workbench.rb-workbench .rb-proxy-host-label { top: 222px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-host { top: 222px; left: 99px; }
+.monaco-workbench.rb-workbench .rb-proxy-port-label { top: 262px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-port { top: 262px; left: 99px; width: 99px; }
+.monaco-workbench.rb-workbench .rb-proxy-exceptions-label { top: 302px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-exceptions { top: 302px; left: 99px; }
+.monaco-workbench.rb-workbench .rb-proxy-exceptions-comment { top: 339px; left: 102px; }
+.monaco-workbench.rb-workbench .rb-proxy-authentication { top: 362px; left: 24px; }
+.monaco-workbench.rb-workbench .rb-proxy-login-label { top: 392px; left: 48px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-login { top: 392px; left: 104px; width: 496px; }
+.monaco-workbench.rb-workbench .rb-proxy-password-label { top: 432px; left: 48px; }
+.monaco-workbench.rb-workbench .rb-proxy-page > input.rb-settings-input.rb-proxy-password { top: 432px; left: 104px; width: 496px; }
+.monaco-workbench.rb-workbench .rb-proxy-remember { top: 471px; left: 107px; }
+.monaco-workbench.rb-workbench .rb-proxy-connection { top: 501px; left: -3px; width: 133px; }
+.monaco-workbench.rb-workbench .rb-proxy-page[data-mode="database"] > input.rb-settings-input:is(.rb-proxy-host, .rb-proxy-exceptions) { width: 507px; }
+.monaco-workbench.rb-workbench .rb-proxy-page[data-mode="database"] > input.rb-settings-input.rb-proxy-pac-url { width: 351px; }
+.monaco-workbench.rb-workbench .rb-proxy-page[data-mode="database"] > input.rb-settings-input:is(.rb-proxy-login, .rb-proxy-password) { width: 502px; }
+.monaco-workbench.rb-workbench .rb-proxy-page[data-mode="database"] > .rb-proxy-system { left: 449px; }
+
 /* Database > Query Files and Consoles (orig-dg/settings-query-files-0258.json): a text field fills the line up to its Reset link,
    3 px after its name and 13 px before the link. The template's variables sit 3 px into the field's column under it, 16 px apart,
    with the help mark last; the preview lines up with them. The names of the template and the preview share one width. */

@@ -1205,6 +1205,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		fields: systemSettingsFields('database') },
 	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java',
 		fields: systemSettingsFields('java') },
+	// Appearance & Behavior > System Settings > HTTP Proxy (rocketbrainHttpProxyPage.ts draws it from the editor's proxy settings).
+	{ id: 'http-proxy', path: ['Appearance & Behavior', 'System Settings', 'HTTP Proxy'], fields: [
+		{ key: 'http.proxySupport', label: 'No proxy', kind: 'text', unsetWhenEmpty: true, description: '' },
+		{ key: 'http.proxy', label: 'Host name:', kind: 'text', unsetWhenEmpty: true, description: '' },
+		{ key: 'http.noProxy', label: 'No proxy for:', kind: 'text', description: '' },
+	] },
 	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
 		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',
 			source: 'application', description: 'Notify when a newer Rocketbrain Desktop release is available.' },
