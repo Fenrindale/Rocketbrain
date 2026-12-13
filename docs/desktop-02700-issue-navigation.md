@@ -53,6 +53,33 @@
 - `test/desktop-settings-catalog.test.js`: 두 모드 트리 순서에 새 페이지가 있다.
 - 오프라인 시험 전체: 5,034개 중 4,691개 통과, 338개 건너뜀, 5개 실패. 둘은 전부터 있던 Project Space 관찰 시험이다. 셋은 Java 엔진 압축 풀기 시험인데, 같은 때 빌드 산출물을 내려받아 디스크가 바빴다. `test/java-provision-cancel.test.js`만 다시 돌리자 6개 모두 통과했다.
 
+## 설치본 결과
+
+- CI 실행 49104964557, 산출물 16672967255. 설치 파일 SHA-256은 `8fb1697b91553af011bcb93466f8a97ffcc5c55db2e03920f06aca7265623ff8`이다. 제품 0.270.0, 확장 0.305.129로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s121. 커밋 메시지가 "Fix RB-12 and PROJ-7 in the parser"인 Git 저장소를 열었다.
+- Ctrl+Alt+S로 설정을 열고 Version Control을 펼쳤다. Issue Navigation이 File Status Colors 뒤, Shelf 앞에 있고 제목에 프로젝트 표시가 있다.
+  - 설명 줄, 틀, 도구 단추, 머리, 열, 표, 빈 표 글 15개 자리가 모두 원본과 1.5px 안이다.
+  - Add…는 켜져 있고 Edit과 Remove는 꺼져 있다.
+- Add…를 누르자 172×88 메뉴에 세 항목이 보였다. Add Issue Navigation Link를 눌렀다.
+  - 대화상자의 칸과 단추는 원본 자리에서 1px 안이다. 이름 205,51, 칸 92,181, OK 325,315 등이다.
+  - 칸에 GH-(\\d+), 링크, GH-5를 치자 Issue link 칸에 https://code.example.com/o/r/issues/5가 나왔다.
+  - 패턴을 (로 바꾸고 OK를 누르자 "Enter a valid regular expression of up to 500 characters."가 보였고 대화상자는 닫히지 않았다.
+  - RB-(\\d+)와 https://issues.example.com/RB-$1로 고치고 OK를 누르자 행이 생겼다. 행이 골라졌고 세 도구 단추가 모두 켜졌다.
+- Add JIRA Pattern을 눌렀다. 주소 칸에 https://jira.example.com/을 치고 Enter를 눌렀다. 두 번째 행(프로젝트 키 패턴, https://jira.example.com/browse/$0)이 생겼다.
+- Apply하자 settings.json의 `rocketbrain.vcs.issueNavigation`에 두 행이 들어갔다.
+- Search Everywhere의 Actions에서 Show Git Log를 실행하고 커밋을 골랐다.
+  - Commit Details의 메시지에서 RB-12와 PROJ-7이 링크 색으로 보였다.
+  - 링크를 누르면 사용자 브라우저가 열리므로 누르지 않았다. 여는 동작은 시험에서 확인했다.
+- 설정을 다시 열고 두 번째 행을 골라 Edit을 눌렀다.
+  - "Edit Issue Navigation Link" 대화상자에 그 행의 패턴과 링크가 들어 있었다.
+  - Escape를 누르자 대화상자만 닫히고 설정 창은 남았다.
+  - Remove를 누르고 Apply하자 settings.json에 첫 행만 남았다.
+- DataGrip 모드: 틀 폭 668, Link 열 x 356을 포함해 14개 자리가 원본과 1.5px 안이다.
+- 다음 판에서 고칠 차이
+  - 두 대화상자가 공용 대화상자의 최소 높이 420px로 그려져 아래가 비었다.
+  - Issue link (replacement expression): 이름이 칸 밑까지 이어졌다.
+  - Help 단추의 아이콘이 빈 네모로 보였다.
+
 ## 남은 차이
 
 - 원본은 패턴을 프로젝트마다 둔다. Rocketbrain은 다른 설정 페이지처럼 사용자 설정에 둔다.
