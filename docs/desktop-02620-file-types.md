@@ -71,3 +71,15 @@
 - 파일 종류를 더하거나 지울 수 없다. 기록한 패턴과 hashbang 패턴은 바꿀 수 없다.
 - 무시 목록의 처음 내용은 편집기 기본값(`.git`, `.svn`, `.hg`, `.DS_Store`, `Thumbs.db`)이다. 원본 목록과 다르다.
 - 무시 패턴은 Rocketbrain 데이터베이스 트리나 Java 색인에는 쓰이지 않는다.
+
+## 설치본 결과
+
+- CI 실행 49081523246, 산출물 16663156455. 설치 파일 SHA-256은 `6b481653cf8ab7cbf2ef28e3b7887cdd00d914958eeafc1ed4103914d1c3743e`이다. 제품 0.262.0, 확장 0.305.121로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s113, 폴더 `fixtures/filetypes-0262`(`build/out.txt`, `src/A.java`, `todo.notes`).
+  - Ctrl+Alt+S로 설정을 열고 트리에서 Editor를 펼쳐 File Types를 눌렀다. 탭 63.9, 종류 목록 116–532(첫 줄 130, 오른쪽 184), 파일 이름 패턴 106.5, 목록 144–273(x 191, 오른쪽 여백 8), HashBang 289.5, 목록 327–532, Associate 560이다. 처음 고른 종류는 `.dockerignore (DockerIgnore)`이고 도구막대가 꺼져 있다.
+  - 종류 목록에서 Text를 누르면 `*.log`, `*.txt`가 보이고 Add가 켜진다. Add를 눌러 Add Wildcard에 `*.notes`를 넣고 OK, Apply를 누르자 settings.json에 `"files.associations": {"*.notes": "plaintext"}`가 들어갔다.
+  - Ignored Files and Folders 탭: 목록 116–552, 첫 줄 134, 설명 565다. 처음 줄은 `.git`, `.svn`, `.hg`, `.jj`, `.DS_Store`, `Thumbs.db`다. Add를 누르면 맨 위에 줄 편집기가 열리고, `build`를 치고 Enter를 누르면 설정 창은 그대로 둔 채 줄이 남는다. Apply 후 settings.json에 `"files.exclude": {"**/build": true}`가 들어갔다.
+  - 설정을 닫자 Project 보기에서 build 폴더가 사라졌다. Ctrl+Shift+N에서 `A.j`는 `src/A.java`를 찾고, `out.t`는 결과가 없다.
+- DataGrip 모드: 같은 페이지가 Live Templates 다음에 있고 종류는 34개다. 종류 목록 오른쪽 186, 패턴 목록 x 193이다.
+- 찾은 차이: Add Wildcard 창이 큰 대화상자 크기(650px 높이)로 열렸다. 원본은 397×132다. 0.263.0에서 고치고 배치 시험에 창 크기를 더했다.
+- 무시 목록 처음 내용에는 편집기 기본값인 `.jj`도 있다.
