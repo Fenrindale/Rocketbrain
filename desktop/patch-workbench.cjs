@@ -22,6 +22,8 @@ const { tabsPath: sideTabsPath, titlePath: sideTitlePath,
   patchSourceTitle: patchEditorSideTitleSource, patchCompiled: patchEditorSideCompiled } = require('./editor-tab-side-placement.cjs');
 const { sourcePath: editorTabLimitPath, patchSource: patchEditorTabLimitSource,
   patchCompiled: patchEditorTabLimitCompiled } = require('./editor-tab-limit-policy.cjs');
+const { sourcePath: editorTabNamesPath, sourceSha256: editorTabNamesSha256,
+  patchSource: patchEditorTabNamesSource } = require('./editor-tab-names.cjs');
 const { sourcePath: ddlTabLabelPath, sourceSha256: ddlTabLabelSha256,
   patchSource: patchDdlTabLabelSource } = require('./db-ddl-tab-label.cjs');
 const { sourcePath: ddlToolbarRowPath, sourceSha256: ddlToolbarRowSha256,
@@ -93,6 +95,8 @@ const codeStylePageSource = path.join(__dirname, 'workbench', 'rocketbrainCodeSt
 const sqlCodeStylePageModule = 'browser/rocketbrainSqlCodeStylePage.ts';
 const sqlCodeStylePageSource = path.join(__dirname, 'workbench', 'rocketbrainSqlCodeStylePage.ts');
 const postfixPageModule = 'browser/rocketbrainPostfixPage.ts';
+const templateFieldModule = 'browser/rocketbrainTemplateField.ts';
+const templateFieldSource = path.join(__dirname, 'workbench', 'rocketbrainTemplateField.ts');
 const postfixPageSource = path.join(__dirname, 'workbench', 'rocketbrainPostfixPage.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
@@ -352,6 +356,7 @@ function installSourcePatch(checkout) {
   const sideTitleFile = path.join(checkout, sideTitlePath);
   const editorTabLimitFile = path.join(checkout, editorTabLimitPath);
   const ddlTabLabelFile = path.join(checkout, ddlTabLabelPath);
+  const editorTabNamesFile = path.join(checkout, editorTabNamesPath);
   const ddlToolbarRowFile = path.join(checkout, ddlToolbarRowPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const editorMinSizeFile = path.join(checkout, editorMinSizePath);
@@ -378,6 +383,7 @@ function installSourcePatch(checkout) {
   const sideTitle = fs.readFileSync(sideTitleFile, 'utf8').replaceAll('\r\n', '\n');
   const editorTabLimit = fs.readFileSync(editorTabLimitFile, 'utf8').replaceAll('\r\n', '\n');
   const ddlTabLabel = fs.readFileSync(ddlTabLabelFile, 'utf8').replaceAll('\r\n', '\n');
+  const editorTabNames = fs.readFileSync(editorTabNamesFile, 'utf8').replaceAll('\r\n', '\n');
   const ddlToolbarRow = fs.readFileSync(ddlToolbarRowFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const editorMinSize = fs.readFileSync(editorMinSizeFile, 'utf8').replaceAll('\r\n', '\n');
@@ -403,6 +409,7 @@ function installSourcePatch(checkout) {
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(editorMinSizePath, digest(editorMinSize), editorMinSizeSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
+  verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
@@ -454,6 +461,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), codeStylePageModule), fs.readFileSync(codeStylePageSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), sqlCodeStylePageModule), fs.readFileSync(sqlCodeStylePageSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), postfixPageModule), fs.readFileSync(postfixPageSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), templateFieldModule), fs.readFileSync(templateFieldSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -472,6 +480,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(sideTitleFile, sideTitlePatched);
   fs.writeFileSync(editorTabLimitFile, editorTabLimitPatched);
   fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
+  fs.writeFileSync(editorTabNamesFile, patchEditorTabNamesSource(editorTabNames));
   fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
@@ -610,6 +619,11 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   if (!postfixPageBody) throw new Error('The Postfix Completion Settings module body was not found.');
   const postfixPageRegistration = transformSync(postfixPageBody.replaceAll('\r\n', '\n')
     .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  const templateFieldBody = /^\/\/ BEGIN ROCKETBRAIN TEMPLATE FIELD\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN TEMPLATE FIELD\r?$/m.exec(
+    fs.readFileSync(templateFieldSource, 'utf8'))?.[1];
+  if (!templateFieldBody) throw new Error('The Settings template field module body was not found.');
+  const templateFieldRegistration = transformSync(templateFieldBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
@@ -617,7 +631,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   }).code;
   // These names identify the contribution services in the exact digest verified below.
   // D is ContextKeyExpr in that pinned bundle; the injected module needs it during startup.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${menusToolbarsRegistration}\n${quickListsPageRegistration}\n${settingsTreeRegistration}\n${codeStylePageRegistration}\n${actionsOnSavePageRegistration}\n${fontPageRegistration}\n${fileEncodingsPageRegistration}\n${sqlCodeStylePageRegistration}\n${postfixPageRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10});\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState,ICustomEditorLabelService)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${menusToolbarsRegistration}\n${quickListsPageRegistration}\n${settingsTreeRegistration}\n${codeStylePageRegistration}\n${actionsOnSavePageRegistration}\n${fontPageRegistration}\n${fileEncodingsPageRegistration}\n${sqlCodeStylePageRegistration}\n${postfixPageRegistration}\n${templateFieldRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10},pe("customEditorLabelService"));\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {

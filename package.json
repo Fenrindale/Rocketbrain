@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.117",
+  "version": "0.305.118",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4310,6 +4310,24 @@
           "scope": "resource",
           "default": true,
           "description": "Suggest Rocketbrain postfix transformations for reviewed Java expression shapes."
+        },
+        "rocketbrain.database.console.defaultFileName": {
+          "type": "string",
+          "default": "console",
+          "scope": "application",
+          "description": "Database | Query Files and Consoles: the name of new query consoles, before _1, _2 and .sql."
+        },
+        "rocketbrain.database.console.tabTemplate": {
+          "type": "string",
+          "default": "$NAME$ [$DATASOURCE$]",
+          "scope": "application",
+          "description": "Database | Query Files and Consoles: the editor tab name of a query console, from $NAME$, $DATASOURCE$, $SEARCH_PATH$, $DATABASE$ and $SCHEMA$."
+        },
+        "rocketbrain.database.console.tabTemplateForQueryFiles": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Database | Query Files and Consoles: name the editor tabs of SQL files attached to a data source by the template too."
         },
         "rocketbrain.java.postfixDisabled": {
           "type": "array",

@@ -117,11 +117,13 @@ function createManagedConsoleFiles(storageUri) {
     }).map(entry => ({ name: entry.name,
       directory: entry.isDirectory(), path: path.join(target.directory, entry.name), profileId: target.profileId }));
   }
-  async function createConsole(profileId, directory = profileDirectory(profileId)) {
+  // New consoles are named after Database | Query Files and Consoles: Default file name, then _1, _2 and so on.
+  async function createConsole(profileId, directory = profileDirectory(profileId), base = 'console') {
+    validateName(`${base}.sql`, { sql: true });
     await ensureProfileDirectory(profileId);
     const target = await assertDirectory(directory, profileId);
     for (let index = 0; index < 128; index++) {
-      const name = index ? `console_${index}.sql` : 'console.sql';
+      const name = index ? `${base}_${index}.sql` : `${base}.sql`;
       const file = path.join(target.directory, name);
       try {
         const handle = await fs.open(file, 'wx');

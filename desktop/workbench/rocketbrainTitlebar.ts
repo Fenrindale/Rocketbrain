@@ -36,6 +36,7 @@ import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
+import { createTemplateFieldParts, createTemplatePreview, editorTabNameEntries } from './rocketbrainTemplateField.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
 import { createFontPage } from './rocketbrainFontPage.js';
@@ -83,6 +84,7 @@ import { IExtension, IExtensionsWorkbenchService } from '../contrib/extensions/c
 import { IWorkbenchExtensionEnablementService, EnablementState } from '../services/extensionManagement/common/extensionManagement.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
+import { ICustomEditorLabelService } from '../services/editor/common/customEditorLabelService.js';
 import { IExtensionService } from '../services/extensions/common/extensions.js';
 import { IWorkbenchLayoutService, Parts, Position } from '../services/layout/browser/layoutService.js';
 import { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
@@ -1015,6 +1017,14 @@ quickAccess.getQuickAccessProvider = (value, context) => {
 quickAccess.getQuickAccessProviders = context => nativeQuickAccessList(context)
 	.filter(provider => !desktopExcludedQuickAccess.has(provider.prefix));
 
+// Database | Query Files and Consoles: the extension sends the editor tab names its template gives to query consoles and query
+// files, every one at once; a file left out goes back to its own name.
+CommandsRegistry.registerCommand('rocketbrain.desktop.editorTabNames', (accessor, payload: unknown) => {
+	const names = editorTabNameEntries(payload), service = accessor.get(ICustomEditorLabelService);
+	if (!names || !service.setRocketbrainNames) return false;
+	service.setRocketbrainNames(names);
+	return true;
+});
 CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accessor => {
 	const selection = accessor.get(IExplorerService).getContext(true, true);
 	if (selection.length !== 1) {
@@ -15759,6 +15769,8 @@ class RocketbrainWorkbench {
 		const listScroll = new Map<string, number>();
 		// Postfix Completion keeps its selected row, folded groups and tree scroll while the dialog is open.
 		const postfixState: { selected?: string; folded: Set<string>; scroll: number } = { folded: new Set(), scroll: 0 };
+		// Query Files and Consoles: the preview follows the template as it is typed (rocketbrainTemplateField.ts).
+		const previews = new Map<string, (template: string) => void>();
 		const revealListRow = (items: HTMLElement, chosen: HTMLElement | null | undefined) => {
 			const view = items.getBoundingClientRect?.(), row = chosen?.getBoundingClientRect?.();
 			if (!view || !row) return;
@@ -17847,6 +17859,11 @@ class RocketbrainWorkbench {
 						const text = this.element('span', 'rb-settings-field-name'); text.textContent = field.label;
 						row.append(text);
 					}
+					// The editor tab name the template gives (Preview: query.sql [MySQL]).
+					if (field.preview) {
+						const preview = createTemplatePreview(this, String(stagedValue(field.preview) ?? ''));
+						row.classList.add('rb-settings-preview-field'); row.append(preview.chip); previews.set(field.preview, preview.show);
+					}
 					// A link after the name without Rocketbrain behavior (Shortcut: Ctrl+Enter).
 					if (field.suffix) {
 						const link = this.element('span', 'rb-settings-link'); link.textContent = field.suffix;
@@ -18167,7 +18184,16 @@ class RocketbrainWorkbench {
 						if (gitTestResult) gitTestResult.textContent = '';
 					}
 				};
-				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
+				// A text field also redraws the preview of its template (Query Files and Consoles).
+				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', () => {
+					saveDraft(); if (field.kind === 'text') previews.get(field.key)?.(control.value);
+				});
+				// Reset puts the original value back; the buttons under the value put their word in at the caret.
+				const put = (value: string, caret?: number) => {
+					control.value = value; saveDraft(); previews.get(field.key)?.(value);
+					if (caret !== undefined) { (control as HTMLInputElement).setSelectionRange?.(caret, caret); control.focus({ preventScroll: true }); }
+				};
+				const { reset, variables } = createTemplateFieldParts(this, field, control as HTMLInputElement, put);
 				// The original shows some choices as radio buttons under their name; the select keeps the value.
 				let radios: HTMLElement | undefined;
 				if (field.radio && field.kind === 'select') {
@@ -18242,7 +18268,7 @@ class RocketbrainWorkbench {
 				const suffix = field.suffix ? this.element('span', 'rb-settings-suffix') : undefined;
 				if (suffix) suffix.textContent = field.suffix!;
 				if (field.bare) label.classList.add('rb-settings-bare-name');
-				const help = field.help ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
+				const help = field.help && !field.variables ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
 				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
 				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
@@ -18266,8 +18292,10 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
-				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []),
-					...(radios ? [description, radios] : [description]));
+				} else row.append(label, ...(help ? [help] : []), control, ...(suffix ? [suffix] : []), ...(reset ? [reset] : []),
+					...(radios ? [description, radios] : [description]), ...(variables ? [variables] : []));
+				if (reset) row.classList.add('rb-settings-reset-field');
+				if (variables) row.classList.add('rb-settings-template-field');
 				if (advanced && field.fixed === undefined) {
 					advancedResets.push({ field, row, before: description, make: () => resetSetting(field, draftKey, fieldTarget) });
 				}

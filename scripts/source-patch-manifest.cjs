@@ -44,6 +44,7 @@ const tracked = [
   'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
   'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts',
   'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts',
+  'src/vs/workbench/services/editor/common/customEditorLabelService.ts',
   'src/vs/workbench/services/keybinding/browser/keybindingService.ts',
   'src/vs/workbench/workbench.desktop.main.ts',
 ];
@@ -57,7 +58,7 @@ const added = [
   'rocketbrainSettingsCatalog.ts', 'rocketbrainArtifacts.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
   'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainMenusToolbars.ts',
-  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts',
+  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts',
 ].map(name => `src/vs/workbench/browser/${name}`);
 const expected = new Map([
   ...tracked.map(name => [name, ' M']),

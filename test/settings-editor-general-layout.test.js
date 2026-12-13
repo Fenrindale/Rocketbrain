@@ -48,7 +48,9 @@ const render = async (mode, page) => {
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
       .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],
     ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
-    ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []]]);
+    ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
+    ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
+    ['rocketbrain.database.console.tabTemplateForQueryFiles', true]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -82,6 +84,25 @@ const measure = page => page.evaluate(() => {
     rows[name.textContent] = middle(element);
     rows[`x ${name.textContent}`] = Math.round((element.querySelector('input').getBoundingClientRect().left - left) * 10) / 10;
     rows[`name x ${name.textContent}`] = Math.round((name.getBoundingClientRect().left - left) * 10) / 10;
+  }
+  // Query Files and Consoles: text fields by their middle and edges, the Reset links, the variable buttons and the preview.
+  for (const input of content.querySelectorAll('.rb-settings-reset-field > input')) {
+    const name = input.parentElement.querySelector(':scope > .rb-settings-field-name').textContent;
+    const left = content.getBoundingClientRect().left;
+    rows[`field ${name}`] = middle(input);
+    rows[`x field ${name}`] = Math.round((input.getBoundingClientRect().left - left) * 10) / 10;
+    rows[`x name ${name}`] = Math.round((input.parentElement.querySelector(':scope > .rb-settings-field-name').getBoundingClientRect().left - left) * 10) / 10;
+    rows[`reset ${name}`] = middle(input.parentElement.querySelector('.rb-settings-reset'));
+  }
+  const variable = content.querySelector('.rb-settings-variable');
+  if (variable) {
+    rows.variables = middle(variable);
+    rows['x variables'] = Math.round((variable.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+  }
+  const preview = content.querySelector('.rb-settings-preview');
+  if (preview) {
+    rows['preview chip'] = middle(preview);
+    rows['x preview chip'] = Math.round((preview.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
   }
   // Postfix Completion: the tree and the code beside it, by their edges, and the names over the code.
   const postfix = content.querySelector('.rb-postfix');
@@ -297,5 +318,20 @@ test('Postfix Completion places its boxes, the template tree and the code beside
     'Enable postfix completion': 59.5, 'Expand templates with': 94.5, 'templates top': 114, 'templates bottom': 585,
     'x templates': 'x Enable postfix completion+4', gap: 20, 'first group': 156, 'description top': 120,
     'Before:': 259.5, 'Before: top': 268, 'Before: bottom': 409, 'After:': 435.5, 'After: top': 444, 'After: bottom': 585,
+  });
+});
+
+test('Query Files and Consoles places its groups, fields, Reset links, variables and preview where DataGrip does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-query-files-0258.json, centers from the title band at 40; the names under a group in line with the boxes, the
+  // template's variables and the preview 3 px right of its field.
+  await check(t, 'datagrip', 'database-query-files', {
+    '## Query Files Presentation': 53.5, 'Show data source name in file tree': 82.5, 'Use attached search path color in file tree': 111.5,
+    'Use attached data source icon for query files': 140.5, '## Query Consoles': 189.5, 'Default file name:': 223.5,
+    'field Default file name:': 224, 'reset Default file name:': 223.5, '## Editor Tab Display Names': 278.5,
+    'Choose what the editor tab of a query console shows': 307.5, 'Template:': 341.5, 'field Template:': 342,
+    'reset Template:': 341.5, variables: 375.5, 'x variables': 'x field Template:+3', 'Preview:': 412.5, 'preview chip': 412.5,
+    'Use this template for query files': 449.5,
+    'x name Default file name:': 'x Show data source name in file tree+0', 'x name Template:': 'x Show data source name in file tree+0',
+    'x preview chip': 'x field Template:+3',
   });
 });

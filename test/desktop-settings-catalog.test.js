@@ -63,7 +63,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
   // Advanced Settings. DataGrip has no Java or Build Tools pages.
   assert.deepEqual(ordered('database'), ['database-query-execute', 'database-output-results', 'database-user-parameters',
-    'data-editor-viewer', 'appearance', 'menus-toolbars',
+    'data-editor-viewer', 'database-query-files', 'appearance', 'menus-toolbars',
     'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing',
     'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',

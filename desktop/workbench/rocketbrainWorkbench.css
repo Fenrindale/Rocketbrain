@@ -5848,6 +5848,83 @@
 	color: var(--vscode-editorLineNumber-foreground);
 }
 
+/* Database > Query Files and Consoles (orig-dg/settings-query-files-0258.json): a text field fills the line up to its Reset link,
+   3 px after its name and 13 px before the link. The template's variables sit 3 px into the field's column under it, 16 px apart,
+   with the help mark last; the preview lines up with them. The names of the template and the preview share one width. */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind].rb-settings-reset-field {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	column-gap: 3px;
+	row-gap: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-reset-field > .rb-settings-input {
+	grid-column: 2;
+	width: 100%;
+	max-width: none;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-settings-reset-field > .rb-settings-reset {
+	margin-left: 10px;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-settings-reset-field > .rb-settings-field-description {
+	grid-column: 1 / -1;
+}
+.monaco-workbench.rb-workbench .rb-settings-reset-field > .rb-settings-variables {
+	grid-column: 2 / -1;
+}
+/* The template sits 34 px under the line before it, the preview 37 px under the template and the last box 37 px under that. */
+.monaco-workbench.rb-workbench .rb-settings-template-field {
+	margin-top: 4px;
+}
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind].rb-settings-preview-field {
+	margin-top: 6px;
+	column-gap: 3px;
+}
+.monaco-workbench.rb-workbench .rb-settings-preview-field + .rb-settings-field[data-kind="checkbox"] {
+	margin-top: 8px;
+}
+.monaco-workbench.rb-workbench .rb-settings-template-field > .rb-settings-field-name,
+.monaco-workbench.rb-workbench .rb-settings-preview-field > .rb-settings-field-name {
+	min-width: 60px;
+}
+.monaco-workbench.rb-workbench .rb-settings-variables {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin: 9px 0 0 3px;
+}
+.monaco-workbench.rb-workbench .rb-settings-variable,
+.monaco-workbench.rb-workbench .rb-settings-preview {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	box-sizing: border-box;
+	height: 19px;
+	padding: 0 7px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	border-radius: 10px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-settings-variable:not(:disabled) {
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-settings-variable:not(:disabled):hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-settings-preview {
+	height: 25px;
+	margin-left: 3px;
+	border-radius: 13px;
+}
+.monaco-workbench.rb-workbench .rb-settings-preview > .codicon {
+	font-size: 14px;
+}
+
 /* Editor > General > Gutter Icons (orig-dg/settings-gutter-icons-0252.png): group titles 19 px high, centered between two lines;
    rows 24 px high with the icon 4 px in, the box 30 px in and the name 54 px in. The list dims its boxes and names while Show
    gutter icons is cleared and keeps the icons (orig-dg/settings-gutter-icons-off-0256.png). */

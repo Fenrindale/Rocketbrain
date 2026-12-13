@@ -85,6 +85,12 @@ export interface SettingField {
 	templates?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
+	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
+	reset?: string;
+	// Buttons under the value, each putting its word in at the caret (Template: $NAME$, $DATASOURCE$), with the help mark after them.
+	variables?: string[];
+	// A caption that shows the template of the field with this key filled in with sample values, as the editor tab would show it.
+	preview?: string;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
@@ -1432,6 +1438,32 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			items: ([['"#name#"', 'XML'], ['"$a.b.c$?"', 'All excl. SQL'], ['"#a.b.c#?"', 'All excl. SQL'], ['"%(name)s"', 'Python'],
 				['"%name"', 'JAVA, PHP, Pyth'], ['":\'name\'"', 'PostgreSQL'], ['"${name}"', ''], ['"$(name)"', '']] as const)
 				.map(([label, languages]) => ({ label, hint: languages ? 'everywhere   ' + languages : 'everywhere' })) },
+	] },
+	// Query Files and Consoles as recorded in DataGrip 2026.3 (orig-dg/settings-query-files-0258.png and .json; -chip-0258 and
+	// -chips-0258 after pressing $SCHEMA$, $DATABASE$ and $SEARCH_PATH$, which went in at the caret and changed the preview at once;
+	// -reset-0258 after Reset; -noquery-0258 with the last box cleared, which left the preview as it was). The default file name
+	// names new query consoles; the template names the editor tabs of query consoles and of SQL files attached to a data source.
+	{ id: 'database-query-files', path: ['Database', 'Query Files and Consoles'], mode: 'database', fields: [
+		{ key: 'fixed:queryFiles.dataSourceName', label: 'Show data source name in file tree', kind: 'checkbox', fixed: true,
+			section: 'Query Files Presentation', description: '' },
+		{ key: 'fixed:queryFiles.searchPathColor', label: 'Use attached search path color in file tree', kind: 'checkbox', fixed: true,
+			section: 'Query Files Presentation', description: '' },
+		{ key: 'fixed:queryFiles.dataSourceIcon', label: 'Use attached data source icon for query files', kind: 'checkbox', fixed: true,
+			section: 'Query Files Presentation', description: '' },
+		{ key: 'rocketbrain.database.console.defaultFileName', label: 'Default file name:', kind: 'text', source: 'application',
+			section: 'Query Consoles', reset: 'console', description: 'New query consoles are named after this, then _1, _2 and so on.' },
+		{ key: 'fixed:queryFiles.tabNamesNote', label: 'Choose what the editor tab of a query console shows', kind: 'caption', fixed: '',
+			section: 'Editor Tab Display Names', description: '' },
+		{ key: 'rocketbrain.database.console.tabTemplate', label: 'Template:', kind: 'text', source: 'application',
+			section: 'Editor Tab Display Names', reset: '$NAME$ [$DATASOURCE$]',
+			variables: ['$NAME$', '$DATASOURCE$', '$SEARCH_PATH$', '$DATABASE$', '$SCHEMA$'],
+			help: 'Each word in dollar signs is replaced by the file name, the data source, or the current database or schema.',
+			description: '' },
+		{ key: 'fixed:queryFiles.preview', label: 'Preview:', kind: 'caption', fixed: '', preview: 'rocketbrain.database.console.tabTemplate',
+			section: 'Editor Tab Display Names', description: '' },
+		{ key: 'rocketbrain.database.console.tabTemplateForQueryFiles', label: 'Use this template for query files', kind: 'checkbox',
+			source: 'application', section: 'Editor Tab Display Names',
+			description: 'SQL files attached to a data source are named by the template too, with their extension.' },
 	] },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },

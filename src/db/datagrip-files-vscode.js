@@ -324,13 +324,19 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
       throw Error('The selected data source changed. Choose it again.');
     }
   }
+  // Database | Query Files and Consoles: Default file name, or console while it is not a usable file name.
+  function consoleBaseName() {
+    const value = vscode.workspace.getConfiguration?.('rocketbrain.database.console')?.get?.('defaultFileName', 'console') ?? 'console';
+    const base = typeof value === 'string' ? value.trim() : '';
+    try { validateName(`${base}.sql`, { sql: true }); return base; } catch { return 'console'; }
+  }
   async function newConsole(target) {
     trusted();
     const choice = await chooseProfile(target);
     if (!choice) return;
     trusted();
     assertProfile(choice.row);
-    const file = await managed.createConsole(choice.row.id, choice.directory);
+    const file = await managed.createConsole(choice.row.id, choice.directory, consoleBaseName());
     const uri = vscode.Uri.file(file);
     refresh();
     await openConsole({ resourceUri: uri, profileId: choice.row.id, kind: 'console' });
@@ -426,11 +432,12 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
     if (!choice) return;
     assertProfile(choice.row);
     const directory = await managed.ensureProfileDirectory(choice.row.id);
-    let file = path.join(directory, 'console.sql');
+    const base = consoleBaseName();
+    let file = path.join(directory, `${base}.sql`);
     try { await managed.assertFile(vscode.Uri.file(file), choice.row.id); }
     catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      file = await managed.createConsole(choice.row.id);
+      file = await managed.createConsole(choice.row.id, undefined, base);
     }
     refresh();
     return openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: choice.row.id });

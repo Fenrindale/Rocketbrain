@@ -444,6 +444,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const notificationIdentifier = () => {};
   const fileIdentifier = () => {};
   const nativeHostIdentifier = () => {};
+  const customEditorLabelIdentifier = Symbol();
+  // The names the patched CustomEditorLabelService was given last (Database | Query Files and Consoles).
+  const customEditorLabels = settings.customEditorLabelService ?? { names: undefined, setRocketbrainNames(names) { this.names = [...names]; } };
   const editorIdentifier = () => {};
   // Every expression can be negated, as in Code OSS.
   const negatable = expr => Object.assign(expr, { negate: () => negatable({ serialize: () => `!(${expr.serialize()})`,
@@ -557,6 +560,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     Ce: fileIdentifier,
     pe: serviceId => {
       if (serviceId === 'historyService') return editorHistoryIdentifier;
+      if (serviceId === 'customEditorLabelService') return customEditorLabelIdentifier;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
     },
@@ -637,6 +641,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         async addKeybinding() {}, async editKeybinding() {}, async removeKeybinding() {}, async resetKeybinding() {},
       };
       if (service === editorHistoryIdentifier) return settings.editorHistory ?? { getHistory: () => [] };
+      if (service === customEditorLabelIdentifier) return customEditorLabels;
       assert.equal(service, historyIdentifier);
       return settings.history;
     } };
@@ -865,7 +870,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const contextMenuItems = menuRegistry.getMenuItems;
   menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
-    openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys, gutterActions,
+    customEditorLabels, openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys, gutterActions,
     dispose: () => instance.dispose(), instance,
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,

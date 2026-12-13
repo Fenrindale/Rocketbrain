@@ -325,7 +325,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await db.dispose();}
   async function refreshAfterSchemaAttempt(db,epoch,report){if(state.disposed||db!==state.db||epoch!==state.epoch)return;state.metadata=null;state.schema=[];schemaTree.refresh();connectionEvents.fire({epoch,mysql:true,metadata:null});try{await refreshSchema();if(report)report.metadataRefresh={state:'refreshed'};}catch{if(report)report.metadataRefresh={state:'failed',message:'Refresh database metadata explicitly before further schema work.'};}}
   const previousToolbar = new Map();
+  // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
+  let editorFilesChanged;
   function updateStatus() {
+    editorFilesChanged?.();
     const document = currentDocument(), dedicated = isProfileConsole(document);
     const profileDdlEditor = document?.uri.scheme === 'rocketbrain-object-source' &&
       document.uri.query.startsWith('rbDdlProfile=');
@@ -2574,6 +2577,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
       pending:state.db.getPendingSessionControl() }:null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
+    // A query console in application storage, or a SQL file attached to a saved data source: its data source and, while its
+    // session is connected, the current database; otherwise the database the data source opens.
+    describeEditorFile(uri) {
+      let kind, profileId, label;
+      try { profileId = managedConsoles.inspectFile(uri).profileId; kind = 'console'; } catch { /* not a query console */ }
+      const route = !kind && fileProfiles.get(uri);
+      if (route) { kind = 'query'; profileId = route.id; label = route.label; }
+      if (!kind) return undefined;
+      const binding = profileBindings.get(uri.toString()), record = binding && profileSessions.get(binding.id);
+      let database;
+      try {
+        const session = record && record.epoch === binding.epoch ? consoleDatabase(binding.id).getSessionState(binding.id) : null;
+        if (session?.connected) database = session.database;
+      } catch { /* the session closed */ }
+      return { kind, profileId, label: label || record?.label, fileName: uri.path.slice(uri.path.lastIndexOf('/') + 1),
+        database: database || record?.profile?.database || '' };
+    },
+    onEditorFilesChange(listener) { editorFilesChanged = listener; },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
     setProjectJavaScratchSource(source) { project.setJavaScratchSource(source); },

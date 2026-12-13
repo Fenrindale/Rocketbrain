@@ -171,6 +171,16 @@ async function activate(context) {
     { database, dbConnections, jdbc, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
   if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
+  // Database | Query Files and Consoles: editor tab names of query consoles and query files.
+  const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop,
+    describe: uri => {
+      const file = database.describeEditorFile?.(uri);
+      if (!file) return undefined;
+      const row = (dbConnections?.list() || []).find(candidate => candidate.id === file.profileId);
+      return { ...file, dataSource: row?.profile?.name || file.label || '' };
+    } });
+  database.onEditorFilesChange?.(editorTabNames.refresh);
+  context.subscriptions.push(editorTabNames);
   const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
     { getMode: () => workspaceMode });
   require('./db/todo-vscode').registerDataGripTodo(context, vscode,
