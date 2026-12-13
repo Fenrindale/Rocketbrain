@@ -45,3 +45,15 @@
 - 원본의 System Settings 아래 다른 페이지(Data Sharing, Date Formats, Language and Region, Passwords, Server Certificates 등)는 아직 없다.
 - 프록시 인증, 자동 설정 파일, 연결 확인은 동작이 없다.
 - No proxy는 확장의 프록시 지원을 끄는 것이다. 편집기 자체의 요청은 `http.proxy`가 없으면 시스템 설정을 따른다.
+
+## 설치본 결과
+
+- CI 실행 49091344706, 산출물 16667855516. 설치 파일 SHA-256은 `89139991de8a78b960823229f2dff554cfbd01c1877ae9d62145ad8b4713cb69`이다. 제품 0.265.0, 확장 0.305.124로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s116. Ctrl+Alt+S로 설정을 열고 System Settings를 펼쳐 HTTP Proxy를 눌렀다.
+  - Auto-detect proxy settings가 골라져 있다. 모든 선택지, 상자, 칸, 단추의 세로 자리와 왼쪽 끝, 폭이 배치 시험의 원본 값과 같다(No proxy 59.5, Host name 칸 284·121·501, Check Connection 563).
+  - Manual proxy configuration을 누르자 제목 옆에 Revert changes가 나오고 Apply가 켜지며 "1 pending changes"가 보였다. Host name, Port number, No proxy for가 켜졌다.
+  - Host name에 `127.0.0.1`, Port number에 `3128`, No proxy for에 `localhost, *.local`을 치고 Apply하자 settings.json에 `http.proxy: "http://127.0.0.1:3128"`과 `http.noProxy: ["localhost", "*.local"]`이 들어갔다.
+  - No proxy를 누르고 Apply하자 `http.proxySupport: "off"`가 들어가고 `http.proxy`가 지워졌다. 설정을 닫았다 다시 열면 No proxy가 골라져 있고 Host name이 비어 비활성이다.
+  - Auto-detect proxy settings로 돌리고 Apply하자 `http.proxySupport`가 지워졌다. `http.noProxy`는 남는다.
+- DataGrip 모드: 같은 자리이고 칸이 6px 넓다(Host name 507, 자동 설정 파일 351, Login 502). System proxy settings… 링크는 x 479다.
+- System proxy settings… 링크와 Check Connection은 누르지 않았다(비활성).
