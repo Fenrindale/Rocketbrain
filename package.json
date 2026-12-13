@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.116",
+  "version": "0.305.117",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4310,6 +4310,14 @@
           "scope": "resource",
           "default": true,
           "description": "Suggest Rocketbrain postfix transformations for reviewed Java expression shapes."
+        },
+        "rocketbrain.java.postfixDisabled": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["if", "nn", "null", "for", "var", "not"] },
+          "uniqueItems": true,
+          "default": [],
+          "scope": "resource",
+          "description": "Editor | General | Postfix Completion: the Java postfix templates that are not offered."
         },
         "rocketbrain.java.gradleHome": {
           "type": "string",

@@ -81,6 +81,10 @@ export interface SettingField {
 	// A list of check boxes under centered group titles, each after its icon (Gutter Icons). A row with a key stages that setting;
 	// the others show the recorded mark and are disabled.
 	checks?: { group: string; label: string; checked: boolean; icon?: string; key?: string }[];
+	// The template tree of Postfix Completion, drawn by rocketbrainPostfixPage.ts; the field's key holds the templates turned off.
+	templates?: boolean;
+	// The original's name has no colon after it (Postfix Completion: Expand templates with).
+	unpunctuated?: boolean;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
 	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
@@ -121,7 +125,8 @@ export interface SettingField {
 	// The group heading this row starts is indented under the caption before it, and its rows one step further (Code Folding:
 	// Fold by default:, then General).
 	sectionIndent?: boolean;
-	// Extra space in px above the row, where the original ends a nested group before it (Mark position changes).
+	// Extra space in px above the row, where the original ends a nested group before it (Mark position changes). The spacer is a
+	// row of its own, so even 0 moves the row down by the gap between rows (Postfix Completion starts 6 px lower).
 	spaceBefore?: number;
 }
 export interface SettingsPage {
@@ -576,6 +581,24 @@ const gutterIconsFields = (): SettingField[] => {
 			['Git', [['Version control ignored directories', true, 'folder']]], ['Markdown', markdown], ['Natural Languages', natural]]),
 	];
 };
+// Editor > General > Postfix Completion as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-postfix-0257.png and
+// .json, orig-idea/settings-postfix-off-0257.png with the first box cleared; orig-dg/settings-postfix-0257.png and .json): Enable
+// postfix completion, in IntelliJ IDEA the command completion box under it, Expand templates with, and the template tree that
+// rocketbrainPostfixPage.ts draws. Clearing the first box disables the two rows under it and leaves the tree usable. The first box
+// turns Rocketbrain's Java postfix templates on and off; DataGrip mode has no SQL templates in Rocketbrain, so it keeps the mark.
+const postfixFields = (): SettingField[] => [
+	{ key: 'rocketbrain.java.postfixCompletion', label: 'Enable postfix completion', kind: 'checkbox', source: 'application',
+		mode: 'java', spaceBefore: 0, description: 'Offer templates such as .if and .for after a Java expression.' },
+	{ key: 'fixed:postfix.enabled.database', label: 'Enable postfix completion', kind: 'checkbox', fixed: true, mode: 'database',
+		spaceBefore: 0, description: '' },
+	{ key: 'fixed:postfix.commandCompletion', label: 'Show postfix completions as command completions', kind: 'checkbox', fixed: true,
+		indent: true, mode: 'java', requires: 'rocketbrain.java.postfixCompletion', description: '' },
+	{ key: 'fixed:postfix.expandWith', label: 'Expand templates with', kind: 'select', fixed: 'tab', unpunctuated: true,
+		requires: 'rocketbrain.java.postfixCompletion', description: '',
+		options: [{ value: 'tab', label: 'Tab' }, { value: 'space', label: 'Space' }, { value: 'enter', label: 'Enter' }] },
+	{ key: 'rocketbrain.java.postfixDisabled', label: 'Postfix templates', kind: 'list', templates: true, bare: true, source: 'application',
+		description: '' },
+];
 // Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with
 // the list entries in orig-idea/settings-console-tables-0255.json; orig-dg/settings-output-console-0252.json): the same rows in
 // both, and IntelliJ IDEA adds Java Stack Trace under the lists. Only the soft wraps box has Rocketbrain behavior: the query
@@ -1226,6 +1249,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-console', path: ['Editor', 'General', 'Console'], mode: 'java', fields: consoleFields('java') },
 	{ id: 'editor-gutter-icons', path: ['Editor', 'General', 'Gutter Icons'], fields: gutterIconsFields() },
+	{ id: 'editor-postfix-completion', path: ['Editor', 'General', 'Postfix Completion'], fields: postfixFields() },
 	{ id: 'editor-output-console', path: ['Editor', 'General', 'Output Console'], mode: 'database', fields: consoleFields('database') },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [

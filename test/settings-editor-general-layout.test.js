@@ -47,7 +47,8 @@ const render = async (mode, page) => {
     // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
       .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],
-    ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true]]);
+    ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
+    ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -81,6 +82,24 @@ const measure = page => page.evaluate(() => {
     rows[name.textContent] = middle(element);
     rows[`x ${name.textContent}`] = Math.round((element.querySelector('input').getBoundingClientRect().left - left) * 10) / 10;
     rows[`name x ${name.textContent}`] = Math.round((name.getBoundingClientRect().left - left) * 10) / 10;
+  }
+  // Postfix Completion: the tree and the code beside it, by their edges, and the names over the code.
+  const postfix = content.querySelector('.rb-postfix');
+  if (postfix) {
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const left = content.getBoundingClientRect().left, x = element => Math.round((element.getBoundingClientRect().left - left) * 10) / 10;
+    const tree = postfix.querySelector('.rb-postfix-templates'), details = postfix.querySelector('.rb-postfix-details');
+    Object.assign(rows, { 'templates top': edge(postfix, 'top'), 'templates bottom': edge(postfix, 'bottom'), 'x templates': x(tree),
+      gap: Math.round((details.getBoundingClientRect().left - tree.getBoundingClientRect().right) * 10) / 10,
+      'first group': middle(postfix.querySelector('.rb-postfix-group')),
+      'x first box': x(postfix.querySelector('.rb-postfix-group input')) - x(tree),
+      'x first template box': x(postfix.querySelector('.rb-postfix-template input')) - x(tree),
+      'description top': edge(postfix.querySelector('.rb-postfix-description'), 'top') });
+    for (const pane of postfix.querySelectorAll('.rb-postfix-example')) {
+      const name = pane.querySelector('.rb-postfix-example-name'), code = pane.querySelector('.rb-postfix-code');
+      rows[name.textContent] = middle(name);
+      rows[`${name.textContent} top`] = edge(code, 'top'); rows[`${name.textContent} bottom`] = edge(code, 'bottom');
+    }
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
@@ -261,5 +280,22 @@ test('Gutter Icons places its box, the list, its group titles and rows where the
   await check(t, 'intellij', 'editor-gutter-icons', {
     'Show gutter icons': 53.5, 'table top': 74, 'table bottom': 585, '# Air': 85, '# Common': 151.5, 'Run line marker': 245.5,
     '# Compose Multiplatform': 266.5, '# Docker': 309.5, '# EditorConfig': 352.5, '# HTTP Client': 395.5,
+  });
+});
+
+test('Postfix Completion places its boxes, the template tree and the code beside it where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-postfix-0257.json and orig-dg/settings-postfix-0257.json, centers from the title band at 40: the boxes from
+  // 59.5, the tree and the code from under Expand templates with down to 585, 4 px right of the first box, in two halves 20 px apart.
+  await check(t, 'intellij', 'editor-postfix-completion', {
+    'Enable postfix completion': 59.5, 'Show postfix completions as command completions': 88.5,
+    'x Show postfix completions as command completions': 'x Enable postfix completion+24', 'Expand templates with': 123.5,
+    'templates top': 143, 'templates bottom': 585, 'x templates': 'x Enable postfix completion+4', gap: 20, 'first group': 185,
+    'x first box': 36, 'x first template box': 55, 'description top': 149,
+    'Before:': 284.5, 'Before: top': 293, 'Before: bottom': 421, 'After:': 447.5, 'After: top': 456, 'After: bottom': 584,
+  });
+  await check(t, 'datagrip', 'editor-postfix-completion', {
+    'Enable postfix completion': 59.5, 'Expand templates with': 94.5, 'templates top': 114, 'templates bottom': 585,
+    'x templates': 'x Enable postfix completion+4', gap: 20, 'first group': 156, 'description top': 120,
+    'Before:': 259.5, 'Before: top': 268, 'Before: bottom': 409, 'After:': 435.5, 'After: top': 444, 'After: bottom': 585,
   });
 });

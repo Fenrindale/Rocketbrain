@@ -35,6 +35,7 @@ import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
+import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
 import { createFontPage } from './rocketbrainFontPage.js';
@@ -15756,6 +15757,8 @@ class RocketbrainWorkbench {
 		// Lists keep their scroll position while the page is drawn again (a click, Add, Remove, Apply) and scroll only themselves to
 		// show the selected row, as the originals' lists do (the installed 0.255.0 went back to the top and hid a new entry).
 		const listScroll = new Map<string, number>();
+		// Postfix Completion keeps its selected row, folded groups and tree scroll while the dialog is open.
+		const postfixState: { selected?: string; folded: Set<string>; scroll: number } = { folded: new Set(), scroll: 0 };
 		const revealListRow = (items: HTMLElement, chosen: HTMLElement | null | undefined) => {
 			const view = items.getBoundingClientRect?.(), row = chosen?.getBoundingClientRect?.();
 			if (!view || !row) return;
@@ -17643,8 +17646,15 @@ class RocketbrainWorkbench {
 			const run = this.element('span', 'rb-settings-match-text'); run.append(...parts);
 			element.replaceChildren(run);
 		};
+		// A page drawn again after a change keeps where it was scrolled: a list that measures its rows while the page is half drawn
+		// would otherwise leave the page clamped to the part drawn so far (Auto Import moved up when a row was clicked). Another page
+		// starts at the top.
+		let renderedPage: string | undefined;
 		const renderPage = () => {
+			const scroll = renderedPage === selectedPage ? content.scrollTop : 0;
 			renderPageContent(); if (!closed) settingsTree.markHeading(content); syncPageChanges();
+			renderedPage = selectedPage;
+			if (scroll) content.scrollTop = scroll;
 			if (!forNewProjects) try { this.layoutStorage?.setItem(settingsLastPageKey, selectedPage); } catch { /* storage is optional */ }
 		};
 		const renderPageContent = () => {
@@ -17796,7 +17806,7 @@ class RocketbrainWorkbench {
 					}
 				}
 				if (field.separator) content.append(this.element('div', 'rb-settings-separator'));
-				if (field.spaceBefore) {
+				if (field.spaceBefore !== undefined) {
 					const space = this.element('div', 'rb-settings-space'); space.style.height = `${field.spaceBefore}px`;
 					(columns?.[field.column === 'right' ? 1 : 0] ?? content).append(space);
 				}
@@ -17843,6 +17853,33 @@ class RocketbrainWorkbench {
 						link.setAttribute('aria-disabled', 'true'); row.append(link);
 					}
 					container().append(row);
+					continue;
+				}
+				if (field.kind === 'list' && field.templates) {
+					// Postfix Completion: the template tree and the code beside it (rocketbrainPostfixPage.ts). Rocketbrain's Java
+					// templates stage the list of those turned off; Apply writes it like an edited list.
+					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
+					const draftKey = `${ConfigurationTarget.USER}:${field.key}`;
+					const inspected = configuration.inspect<unknown>(field.key);
+					const stored = inspected?.policyValue ?? inspected?.userValue ?? inspected?.defaultValue;
+					const saved = (Array.isArray(stored) ? stored.filter((entry): entry is string => typeof entry === 'string') : []).sort();
+					if (!drafts.has(draftKey)) draftBaselines.set(draftKey, JSON.stringify(saved));
+					const listField: SettingField = { ...field, editable: true };
+					const templates = createPostfixTemplates(this, {
+						mode: this.currentMode() === 'java' ? 'java' : 'database', usable: inspected?.policyValue === undefined,
+						disabled: () => {
+							const pending = drafts.get(draftKey)?.value;
+							return typeof pending === 'string' ? JSON.parse(pending) as string[] : saved;
+						},
+						stage: next => {
+							const json = JSON.stringify(next);
+							if (draftBaselines.get(draftKey) === json) drafts.delete(draftKey);
+							else drafts.set(draftKey, { field: listField, value: json, target: ConfigurationTarget.USER });
+							message = ''; updateFooter();
+						},
+						state: postfixState,
+					});
+					row.append(templates.element); container().append(row); templates.attached();
 					continue;
 				}
 				if (field.kind === 'list') {
@@ -18200,8 +18237,8 @@ class RocketbrainWorkbench {
 				// The line keeps 16 px between its rows; a row the original puts closer moves back by the difference.
 				if (field.inline && field.gap !== undefined) row.style.marginLeft = `${field.gap - 16}px`;
 				if (field.horizontal) row.classList.add('rb-settings-horizontal-radio');
-				// A name that already ends with the original's colon does not get a second one.
-				if (field.label.endsWith(':')) row.classList.add('rb-settings-punctuated');
+				// A name that already ends with the original's colon does not get a second one, nor does a name the original leaves without.
+				if (field.label.endsWith(':') || field.unpunctuated) row.classList.add('rb-settings-punctuated');
 				const suffix = field.suffix ? this.element('span', 'rb-settings-suffix') : undefined;
 				if (suffix) suffix.textContent = field.suffix!;
 				if (field.bare) label.classList.add('rb-settings-bare-name');

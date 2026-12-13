@@ -132,3 +132,16 @@ test('the static members list keeps its scroll position when a click, Add or App
   await page.press('Apply');
   assert.equal(scrolled(), 60, 'Apply keeps the scroll');
 });
+
+test('a click in a list keeps where the page is scrolled', async () => {
+  // The installed 0.257.0 (s108): with the page scrolled to 401 a click on a row drew the page again at 101, because the list measured
+  // its rows while the page was half drawn. Here the redraw empties the page as the browser does, and the page must come back.
+  const page = await open('intellij');
+  const content = page.all().find(element => typeof element.className === 'string' && element.className.split(' ').includes('rb-settings-content'));
+  const empty = content.replaceChildren.bind(content);
+  content.replaceChildren = (...children) => { content.scrollTop = 0; return empty(...children); };
+  content.scrollTop = 401;
+  page.list(statics).children.find(child => child.textContent === favorites[1]).listeners.get('click')();
+  assert.equal(page.entries(statics)[1][1], 'true');
+  assert.equal(content.scrollTop, 401);
+});

@@ -72,7 +72,9 @@ function escapeSnippetText(value) {
   return value.replace(/[\\$}]/g, character => '\\' + character);
 }
 
+// postfix is false, true, or the Java postfix templates turned off in Editor | General | Postfix Completion.
 function liveCandidates(source, cursor, templates, postfix = true) {
+  const off = Array.isArray(postfix) ? new Set(postfix) : new Set();
   if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > source.length ||
       Buffer.byteLength(source) > MAX_SOURCE_BYTES) return [];
   const { tokens, issues } = lexJava(source);
@@ -95,7 +97,7 @@ function liveCandidates(source, cursor, templates, postfix = true) {
     const before = source.slice(lineStart, first.start);
     const reviewedStatement = /^\s*$/.test(before) && /^([ \t]*;)?[ \t\r]*(?:\/\/.*)?$/.test(tail);
     const semicolon = /^\s*;/.exec(tail)?.[0].length || 0;
-    return POSTFIX.filter(template => template.prefix.startsWith(prefix) &&
+    return POSTFIX.filter(template => !off.has(template.prefix) && template.prefix.startsWith(prefix) &&
       (template.expression ? !/^[\w$]/.test(source[cursor] || '') : reviewedStatement))
       .map(template => ({
         ...template, form: 'postfix', filter: receiver + '.' + template.prefix,
@@ -116,7 +118,8 @@ function registerJavaLiveTemplates(vscode) {
   function provide(document, position) {
     const settings = config(document.uri);
     const values = liveCandidates(document.getText(), document.offsetAt(position),
-      listJavaLiveTemplates(settings.get('liveTemplates', [])), settings.get('postfixCompletion', true));
+      listJavaLiveTemplates(settings.get('liveTemplates', [])),
+      settings.get('postfixCompletion', true) && (settings.get('postfixDisabled', []) || []));
     return values.map(value => {
       const label = value.form === 'postfix' ? '.' + value.prefix : value.prefix;
       const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Snippet);
