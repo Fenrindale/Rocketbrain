@@ -60,8 +60,31 @@ Emmet의 확장 키 칸은 실제 Code OSS 설정에 이어진다. 나머지 세
   - 네 페이지의 줄 위치를 원본 기록과 1.5px 안에서 맞춘다. Emmet 칸의 x는 위의 글꼴 차이만큼 옮긴 값이다.
 - 트리 순서 시험과 프로젝트 표시 시험에 네 페이지를 더했다.
 
+## 설치본 결과
+
+CI 실행 49143448674의 설치 파일(SHA-256 f2a056129a1b73e75dc942a9b294198ce954d39fb2d31b60a1c0782a1968a1a4)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.279.0, 확장 0.305.138이다. 처음 CI 실행 49143085391은 Duplicates 목록의 한 칸짜리 줄이 표 줄 형식과 맞지 않아 형식 검사에서 멈출 것이어서 취소했고, 형식을 고친 커밋 e9d5fbae로 다시 빌드했다.
+
+- 위치
+  - 레이아웃 시험과 같은 방법으로 재어 원본 기록과 비교했다.
+  - IntelliJ IDEA 모드: Emmet 5/5, Copyright 20/20, Copyright › Formatting 33/33이 1.5px 안이다.
+  - DataGrip 모드: Duplicates 11/11이 1.5px 안이다.
+  - 잘린 글자는 없다.
+- 트리
+  - IntelliJ IDEA 모드는 File Types 다음에 Copyright(아래 Formatting), Emmet, Natural Languages 순서다. Copyright와 Formatting에 현재 프로젝트 표시가 있다.
+  - DataGrip 모드는 Inlay Hints 다음에 Duplicates, Natural Languages 순서다.
+- 칸
+  - Copyright 5개, Formatting 13개, Duplicates 6개의 칸과 도구는 모두 비활성이다. Duplicates 목록은 XML이 골라져 있고 도구 줄이 없다.
+  - Formatting 미리보기는 네 줄이고 편집기 글꼴(Consolas)로 그려진다.
+  - Emmet의 칸만 쓸 수 있다. 항목은 Space, Tab, Enter, Custom…이고 Space와 Custom…은 고를 수 없다.
+- Emmet 설정
+  - 칸을 누르고 Down, Enter로 Enter를 고른 뒤 Apply하자 `emmet.triggerExpansionOnTab`이 false로 쓰였다. 다시 Up, Enter로 Tab을 고르고 Apply하자 true로 쓰였고 Apply는 비활성으로 돌아갔다.
+- 차이
+  - HTML 파일에서 `ul>li*2`를 쓰고 Tab을 누르면 약어가 펼쳐지지 않고 공백이 들어갔다. 설정을 true로 직접 써 둔 뒤에도 같았다.
+  - 원인은 Rocketbrain의 기본 키 목록이다. Code OSS의 Emmet 펼치기는 편집기 동작(`editor.emmet.action.expandAbbreviation`)에 Tab이 붙어 있는데, Rocketbrain이 남기는 기본 키 목록에 이 동작이 없어 Tab 연결이 빠졌다.
+  - 다음 버전에서 이 동작을 목록에 더해 고친다.
+
 ## 남은 차이
 
 - Copyright › Copyright Profiles(목록과 상세가 페이지 전체를 나누는 화면)와 Formatting 아래 언어별 페이지는 아직 없다.
 - Emmet 아래 HTML, CSS, JSX 페이지는 아직 기록하지 않았다.
-- 설치본에서 네 페이지의 위치와 Emmet 칸으로 Tab 확장이 바뀌는지 확인해야 한다.
+- Emmet의 Tab 펼치기는 위 차이 때문에 동작하지 않는다(0.280.0에서 고친다).
