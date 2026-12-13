@@ -44,3 +44,14 @@
 
 - 실행 표시 말고는 Rocketbrain 편집기 옆에 원본 같은 아이콘이 없다. 구현, 재정의, 재귀 호출 같은 표시는 아직 없다.
 - 원본에서 이름을 눌러 상자를 바꾸는지는 관찰하지 않아 넣지 않았다.
+
+## 설치본 결과
+
+CI 실행 49058977280(커밋 29b4387e)의 산출물을 `_local/candidates-257/qa-install-02570`에 설치했다(설치 파일 SHA-256 918c2c60…ba06, 제품 0.257.0, 확장 0.305.116). 프로필 s108에 시험용 Java 엔진 경로만 넣고 확인했다.
+
+- IntelliJ IDEA 모드: Show gutter icons 53.5, 목록 칸 74–585이다. 묶음 제목은 Air 85, Common 152, Compose Multiplatform 267, Docker 310 순으로 11개, 줄은 48개이고 쓸 수 있는 줄은 Run line marker 하나다.
+- `LongLine.java`를 열어 실행 표시를 확인했다. Run line marker 상자를 눌러 끄고 Apply하니 `"rocketbrain.editor.gutterRunLineMarker": false`가 들어가고 열린 편집기의 실행 표시가 사라졌다. 줄을 누르고 Space를 두 번 눌러 다시 켠 뒤 Apply하니 true가 들어가고 표시가 돌아왔다.
+- Show gutter icons를 끄면 목록 상자가 모두 비활성이 되고 이름이 흐려진다. Apply하니 `"rocketbrain.editor.gutterIcons": false`가 들어가고 실행 표시가 사라졌다. 다시 켜고 Apply하니 돌아왔다.
+- DataGrip 모드: 묶음 제목은 Air 85, Common 152, Database Tools and SQL 267, Git 310, Markdown 353, Natural Languages 492이고 줄은 14개, Run line marker는 245.5다.
+- Auto Import 정적 멤버 목록: 목록을 끝까지(85) 내리고 줄을 누르니 누른 줄이 골라지고 목록 스크롤이 그대로였다. Add를 누르면 입력 칸이 목록 아래에 보인다. 항목을 넣고 Enter, Apply하니 8개가 들어가고 새 줄이 보이는 채로 목록 스크롤(110)이 남았다. Remove 뒤 Apply하니 7개로 돌아왔다.
+- 결함: 페이지를 목록보다 더 내린 상태(401)에서 목록 줄을 누르면 페이지가 101로 올라가 목록이 아래 끝에 붙었다. 목록이 페이지를 반쯤 그린 상태에서 줄 자리를 재기 때문이다. 0.258.0에서 고친다.
