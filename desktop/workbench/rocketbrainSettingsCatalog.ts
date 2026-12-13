@@ -61,8 +61,8 @@ export interface SettingField {
 	toggleValues?: { enabled: string; disabled: string };
 	// A select shown as radio buttons; a parent places the row under one choice of another radio row.
 	radio?: boolean; parent?: { key: string; value: string };
-	// The explanation stays under the row, as the original shows it.
-	showDescription?: boolean;
+	// The explanation stays under the row, as the original shows it, and may end with a link (Code Style).
+	showDescription?: boolean; descriptionLink?: string;
 	// A row without Rocketbrain behavior shows the value recorded in the original and is disabled; it has no stored setting.
 	fixed?: boolean | string;
 	// Layout as in the original form: the right column of a two-column group, on the line of the row before, indented under the
@@ -88,6 +88,9 @@ export interface SettingField {
 	// The space between a row on the line of the row before and that row, in pixels, where the original puts it closer than the
 	// usual 16 px (Soft-wrap these files: [*.md; *.txt]).
 	gap?: number;
+	// A list whose entries are the setting's strings: Add asks for one more, Remove drops the selected one (Auto Import: static
+	// members in completion).
+	editable?: boolean;
 	// The original number field is a spinner with up and down buttons; the other number fields of the originals are plain text
 	// fields (orig-dg/settings-editor-appearance-0229.json: Levels to highlight and Opacity).
 	spinner?: boolean;
@@ -475,6 +478,54 @@ const editorLanguageBoxes = (key: string, fixedPrefix: string, fields: Partial<S
 			...fields }
 		: { key: `fixed:${fixedPrefix}.${label.toLowerCase()}`, label, kind: 'checkbox', description: '', fixed: fixedChecked, indent: true,
 			cells, mode, requires: fields.requires }));
+// Editor > General > Auto Import as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-auto-import-0252.json,
+// orig-idea/settings-auto-import-t-0254.json, orig-dg/settings-auto-import-0252.json). DataGrip shows only the XML group. The
+// JavaScript and TypeScript boxes are Code OSS's completion imports, and the first Java list is the static members the Java
+// engine offers in completion; the other rows keep the recorded marks, and the exclusion list is empty as recorded.
+const autoImportFields = (): SettingField[] => {
+	const row = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:autoImport.${key}`, label, kind: 'checkbox', description: '', section, fixed: value, ...more });
+	const java = { mode: 'java' } as const;
+	const script = 'TypeScript / JavaScript', javaGroup = 'Java';
+	const tools = [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }];
+	return [
+		row('XML', 'xmlTooltip', 'Show auto-import tooltip', true),
+		{ key: 'javascript.suggest.autoImports', label: 'Add JavaScript imports automatically', kind: 'checkbox', source: 'application',
+			section: script, ...java, showDescription: true, description: 'Find more configuration options in', descriptionLink: 'Code Style' },
+		row(script, 'javascriptCompletion', 'On code completion', true, { indent: true, requires: 'javascript.suggest.autoImports', ...java }),
+		row(script, 'javascriptTooltip', 'With auto-import tooltip', true, { indent: true, requires: 'javascript.suggest.autoImports', ...java }),
+		{ key: 'typescript.suggest.autoImports', label: 'Add TypeScript imports automatically', kind: 'checkbox', source: 'application',
+			section: script, ...java, showDescription: true, description: 'Find more configuration options in', descriptionLink: 'Code Style' },
+		row(script, 'typescriptCompletion', 'On code completion', true, { indent: true, requires: 'typescript.suggest.autoImports', ...java }),
+		row(script, 'typescriptTooltip', 'With auto-import tooltip', true, { indent: true, requires: 'typescript.suggest.autoImports', ...java }),
+		row(script, 'typescriptOnTheFly', 'Unambiguous imports on the fly', false, { indent: true, requires: 'typescript.suggest.autoImports',
+			help: 'Add an import as soon as a name has only one possible source, without asking', ...java }),
+		row(javaGroup, 'tooltipFor', 'Show auto-import tooltip for:', true, { kind: 'caption', ...java }),
+		row(javaGroup, 'tooltipClasses', 'Classes', true, { inline: true, ...java }),
+		row(javaGroup, 'tooltipStatics', 'Static methods and fields', true, { inline: true, ...java }),
+		// The list sits 35 px under the line of boxes, 2 px lower than a list under a check box.
+		row(javaGroup, 'insertOnPaste', 'Insert imports on paste:', 'always', { kind: 'select', spaceBefore: 2, ...java,
+			options: [{ value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }, { value: 'ask', label: 'Ask' }] }),
+		row(javaGroup, 'javaOnTheFly', 'Add unambiguous imports on the fly', false, { ...java,
+			help: 'Add an import as soon as a class name has only one possible source, without asking' }),
+		row(javaGroup, 'javaOptimize', 'Optimize imports on the fly', false, { ...java,
+			help: 'Remove unused imports and reorder the rest while you edit' }),
+		row(javaGroup, 'staticCaption', 'Include auto-import of static members in completion:', true, { kind: 'caption', ...java }),
+		{ key: 'rocketbrain.java.staticImport.favorites', label: 'Static members in completion', kind: 'list', source: 'application',
+			section: javaGroup, bare: true, editable: true, height: 115, tools, ...java,
+			description: 'Static methods and fields the Java engine offers in completion and imports when one is chosen.' },
+		row(javaGroup, 'staticNote', 'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull.', true,
+			{ kind: 'caption', comment: true, ...java }),
+		// The originals keep the second list's caption 7 px further from the comment above it, and Kotlin 2 px further.
+		row(javaGroup, 'excludeCaption', 'Exclude from auto-import and completion:', true, { kind: 'caption', spaceBefore: 7, ...java }),
+		row(javaGroup, 'excludeList', 'Excluded from auto-import and completion', '', { kind: 'list', bare: true, height: 115, tools, ...java }),
+		row(javaGroup, 'excludeNote', 'End a class or package name with * to leave out everything in it', true, { kind: 'caption', comment: true,
+			...java }),
+		row('Kotlin', 'kotlinOnTheFly', 'Add unambiguous imports on the fly', false, { sectionGap: 32, ...java }),
+		row('Kotlin', 'kotlinOptimize', 'Optimize imports on the fly', false, java),
+		row('Ktor', 'ktorModules', 'Add imports for Ktor modules automatically', false, java),
+	];
+};
 // Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,
 // orig-dg/settings-code-folding-0253.json): the arrows box with its list on one line, Show bottom arrows under it, then
 // Fold by default: with one titled group per language, indented under it. Clearing the arrows box disables Show bottom arrows
@@ -1094,6 +1145,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
 			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
 	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
+	{ id: 'editor-auto-import', path: ['Editor', 'General', 'Auto Import'], fields: autoImportFields() },
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [

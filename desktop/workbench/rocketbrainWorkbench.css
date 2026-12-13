@@ -6309,3 +6309,11 @@
 .monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-line:has(> .rb-settings-field[data-kind="checkbox"]:first-child) {
 	margin-top: -5px;
 }
+/* A comment under a list starts 7 px under it (Auto Import: Examples under the static members list). */
+.monaco-workbench.rb-workbench .rb-settings-field[data-kind="list"] + .rb-settings-field.rb-settings-comment {
+	margin-top: -2.5px;
+}
+/* A link that ends an explanation follows its words after one space (Find more configuration options in Code Style). */
+.monaco-workbench.rb-workbench .rb-settings-field-description > .rb-settings-link {
+	margin-left: 0;
+}

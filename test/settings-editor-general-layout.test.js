@@ -1,6 +1,6 @@
 'use strict';
 
-// Editor > General > Code Completion > Popup and Inline, Breadcrumbs, Code Folding and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
+// Editor > General > Auto Import, Code Completion > Popup and Inline, Breadcrumbs, Code Folding and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
 // test workbench, written out as HTML and laid out in Chromium with the workbench styles. Installed 0.251.0 (s100) had captions
 // 3.5 px too tall, explanations in 17 px lines without the originals' 2 px and 10 px around them, and the Inline groups up to
 // 36 px off.
@@ -42,7 +42,9 @@ const render = async (mode, page) => {
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
     ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5], ['breadcrumbs.enabled', true],
     ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false],
-    ['editor.showFoldingControls', 'mouseover'], ['editor.foldingImportsByDefault', true]]);
+    ['editor.showFoldingControls', 'mouseover'], ['editor.foldingImportsByDefault', true],
+    ['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
+    ['rocketbrain.java.staticImport.favorites', ['java.lang.Math.*', 'org.junit.jupiter.api.Assertions.*']]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -197,4 +199,21 @@ test('Code Folding places its arrows line, Fold by default: and the language gro
     'Put underscores inside numeric literals (6-digit or longer)': 733.5, '## XML': 782.5, 'Data URIs': 898.5, '## YAML': 947.5,
     'Limit folded keys and values to': 981.5,
   });
+});
+
+test('Auto Import places its groups, the Java line of boxes, the two lists and their comments where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-auto-import-0252.json and -t-0254.json (the lists 571 px wide with a 24 px tool row over a 90 px table),
+  // orig-dg/settings-auto-import-0252.json. Rows that share a name are measured at the last one (TypeScript, Kotlin).
+  await check(t, 'intellij', 'editor-auto-import', {
+    '## XML': 53.5, 'Show auto-import tooltip': 82.5, '## TypeScript / JavaScript': 131.5, 'Add JavaScript imports automatically': 160.5,
+    'Add TypeScript imports automatically': 270.5, 'On code completion': 322.5,
+    'With auto-import tooltip': 351.5, 'Unambiguous imports on the fly': 380.5, '## Java': 429.5, 'Show auto-import tooltip for:': 458.5,
+    Classes: 458.5, 'Static methods and fields': 458.5, 'Insert imports on paste:': 493.5,
+    'Include auto-import of static members in completion:': 585.5, 'table top': 601, 'table bottom': 716,
+    'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull.': 738,
+    'Exclude from auto-import and completion:': 775.5, 'End a class or package name with * to leave out everything in it': 920.5,
+    '## Kotlin': 970.5, 'Add unambiguous imports on the fly': 999.5, 'Optimize imports on the fly': 1028.5, '## Ktor': 1077.5,
+    'Add imports for Ktor modules automatically': 1106.5,
+  });
+  await check(t, 'datagrip', 'editor-auto-import', { '## XML': 53.5, 'Show auto-import tooltip': 82.5 });
 });

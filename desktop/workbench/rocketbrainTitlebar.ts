@@ -15746,6 +15746,8 @@ class RocketbrainWorkbench {
 		let target: Target = ConfigurationTarget.USER;
 		// The chosen entry of a list whose entries have their own rows (Query Execution), by page.
 		const entries = new Map<string, number>(); let entryList: HTMLElement | undefined;
+		// The selected entry of each editable list (Auto Import: static members in completion), kept while the page is drawn again.
+		const listSelection = new Map<string, number>();
 		let pluginTab: 'installed' | 'bundled' | 'marketplace' = 'installed';
 		let pluginSearch = '';
 		let selectedPlugin: string | undefined;
@@ -17832,14 +17834,77 @@ class RocketbrainWorkbench {
 					}
 					const box = this.element('div', 'rb-settings-list-box');
 					if (field.height) { box.style.boxSizing = 'border-box'; box.style.minHeight = `${field.height}px`; }
+					const toolButtons = new Map<string, HTMLButtonElement>();
 					if (field.tools?.length) {
 						const tools = this.element('div', 'rb-settings-list-tools'); tools.setAttribute('role', 'toolbar');
 						for (const tool of field.tools) {
 							const button = this.element('button', `rb-file-colors-tool codicon codicon-${tool.icon}`); button.type = 'button';
 							button.title = tool.label; button.setAttribute('aria-label', tool.label); button.disabled = true;
-							tools.append(button);
+							tools.append(button); toolButtons.set(tool.icon, button);
 						}
 						box.append(tools);
+					}
+					if (field.editable) {
+						// The setting's strings as entries: Add puts an edit line under them (Enter or leaving it keeps a new name, Escape
+						// drops it), Remove drops the selected entry. Changing the list back to what it showed leaves nothing to apply.
+						const draftKey = `${ConfigurationTarget.USER}:${field.key}`;
+						const inspected = configuration.inspect<unknown>(field.key);
+						const stored = inspected?.policyValue ?? inspected?.userValue ?? inspected?.defaultValue;
+						const saved = Array.isArray(stored) ? stored.filter((entry): entry is string => typeof entry === 'string') : [];
+						if (!drafts.has(draftKey)) draftBaselines.set(draftKey, JSON.stringify(saved));
+						const pending = drafts.get(draftKey)?.value;
+						const values: string[] = typeof pending === 'string' ? JSON.parse(pending) : saved;
+						const managed = inspected?.policyValue !== undefined;
+						const selected = Math.min(listSelection.get(draftKey) ?? -1, values.length - 1);
+						const items = this.element('div', 'rb-settings-list-items'); items.setAttribute('role', 'listbox');
+						items.setAttribute('aria-label', field.label); items.tabIndex = 0;
+						const save = (next: string[], select: number) => {
+							const json = JSON.stringify(next);
+							if (draftBaselines.get(draftKey) === json) drafts.delete(draftKey);
+							else drafts.set(draftKey, { field, value: json, target: ConfigurationTarget.USER });
+							listSelection.set(draftKey, select); message = ''; updateFooter(); renderPage();
+						};
+						for (const [index, entry] of values.entries()) {
+							const option = this.element('div', 'rb-settings-list-item'); option.setAttribute('role', 'option');
+							option.setAttribute('aria-selected', String(index === selected)); option.textContent = entry;
+							option.addEventListener('click', () => { listSelection.set(draftKey, index); renderPage(); });
+							items.append(option);
+						}
+						const add = toolButtons.get('add'), remove = toolButtons.get('remove');
+						if (add) {
+							add.disabled = managed;
+							add.addEventListener('click', () => {
+								const input = this.element('input', 'rb-settings-input rb-settings-list-edit'); input.type = 'text';
+								input.setAttribute('aria-label', `New entry in ${field.label}`);
+								let done = false;
+								const finish = (keep: boolean) => {
+									if (done) return; done = true;
+									const name = input.value.trim();
+									if (keep && name && !values.includes(name)) save([...values, name], values.length);
+									else input.remove();
+								};
+								input.addEventListener('keydown', event => {
+									if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+									else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
+								});
+								input.addEventListener('blur', () => finish(true));
+								items.append(input); input.focus();
+							});
+						}
+						if (remove) {
+							remove.disabled = managed || selected < 0;
+							remove.addEventListener('click', () => save(values.filter((_, index) => index !== selected),
+								Math.min(selected, values.length - 2)));
+						}
+						items.addEventListener('keydown', event => {
+							const next = selected + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0);
+							if (event.key === 'Delete' && selected >= 0 && !managed) { event.preventDefault(); remove?.click(); return; }
+							if (next === selected || next < 0 || next >= values.length) return;
+							event.preventDefault(); listSelection.set(draftKey, next); renderPage();
+						});
+						if (field.key === options.settingKey) initialSettingFocus = items;
+						box.append(items); row.append(box); container().append(row);
+						continue;
 					}
 					const items = this.element('div', 'rb-settings-list-items'); items.setAttribute('role', 'listbox');
 					items.setAttribute('aria-label', field.label);
@@ -18032,6 +18097,12 @@ class RocketbrainWorkbench {
 				row.dataset.kind = field.radio ? 'radio' : field.kind;
 				if (field.description) row.title = field.description;
 				description.hidden = inspected?.policyValue === undefined && !workspaceOverride && !field.showDescription;
+				// A link at the end of the explanation, without Rocketbrain behavior (Find more configuration options in Code Style).
+				if (field.descriptionLink && inspected?.policyValue === undefined && !workspaceOverride) {
+					const text = this.element('span', ''); text.textContent = `${field.description} `;
+					const link = this.element('span', 'rb-settings-link'); link.textContent = field.descriptionLink;
+					link.setAttribute('aria-disabled', 'true'); description.textContent = ''; description.append(text, link);
+				}
 				if (field.parent) row.classList.add('rb-settings-nested-field');
 				if (field.indent) row.classList.add('rb-settings-indented-field');
 				// The line keeps 16 px between its rows; a row the original puts closer moves back by the difference.
@@ -18219,7 +18290,8 @@ class RocketbrainWorkbench {
 			}
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.unsetWhenChecked && draft.value === true ||
+					const value = draft.field.editable ? JSON.parse(String(draft.value)) as string[]
+						: draft.field.unsetWhenChecked && draft.value === true ||
 						draft.field.unsetWhenUnchecked && draft.value === false ? undefined : draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
 						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)

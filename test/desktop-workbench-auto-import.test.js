@@ -1,0 +1,118 @@
+'use strict';
+
+// Editor > General > Auto Import as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-auto-import-0252.json,
+// orig-idea/settings-auto-import-t-0254.json, orig-dg/settings-auto-import-0252.json).
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+const favorites = ['java.lang.Math.*', 'org.junit.jupiter.api.Assertions.*'];
+const open = async mode => {
+  const writes = [], values = new Map();
+  const defaults = new Map([['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
+    ['rocketbrain.java.staticImport.favorites', favorites]]);
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
+    async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); values.set(key, value); },
+  };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  const show = () => workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-auto-import' });
+  await show();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const classes = element => typeof element.className === 'string' ? element.className.split(' ') : [];
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const headings = () => all().filter(element => classes(element).includes('rb-settings-section-heading')).map(element => element.textContent);
+  const list = label => control(label);
+  const entries = label => list(label).children.filter(child => child.attributes.get('role') === 'option')
+    .map(child => [child.textContent, child.attributes.get('aria-selected')]);
+  const tool = (label, name) => list(label).parentElement.children[0].children.find(button => button.attributes.get('aria-label') === name);
+  const change = (label, value) => { const target = control(label); target.checked = value; target.listeners.get('change')(); };
+  const button = text => all().find(element => element.tag === 'button' && element.textContent === text);
+  const press = async text => { button(text).click(); await new Promise(resolve => setImmediate(resolve)); };
+  return { workbench, show, all, control, headings, entries, list, tool, change, button, press, writes };
+};
+
+const statics = 'Static members in completion';
+
+test('Auto Import has the groups of each original, with the recorded marks', async () => {
+  const java = await open('intellij');
+  assert.deepEqual(java.headings(), ['XML', 'TypeScript / JavaScript', 'Java', 'Kotlin', 'Ktor']);
+  for (const [label, checked, disabled] of [['Show auto-import tooltip', true, true], ['Add JavaScript imports automatically', true, false],
+    ['Add TypeScript imports automatically', true, false], ['On code completion', true, true], ['Unambiguous imports on the fly', false, true],
+    ['Classes', true, true], ['Static methods and fields', true, true], ['Add unambiguous imports on the fly', false, true],
+    ['Optimize imports on the fly', false, true], ['Add imports for Ktor modules automatically', false, true]]) {
+    assert.equal(java.control(label).checked, checked, label);
+    assert.equal(java.control(label).disabled, disabled, label);
+  }
+  assert.equal(java.control('Insert imports on paste:').value, 'always');
+  assert.deepEqual(java.entries(statics), favorites.map(entry => [entry, 'false']));
+  assert.equal(java.tool(statics, 'Add').disabled, false);
+  assert.equal(java.tool(statics, 'Remove').disabled, true, 'nothing is selected yet');
+  // The exclusion list is empty in the original, and Rocketbrain has nothing behind it.
+  assert.deepEqual(java.entries('Excluded from auto-import and completion'), []);
+  assert.equal(java.tool('Excluded from auto-import and completion', 'Add').disabled, true);
+
+  // DataGrip shows only the XML group (orig-dg/settings-auto-import-0252.png).
+  const database = await open('datagrip');
+  assert.deepEqual(database.headings(), ['XML']);
+  assert.equal(database.control('Show auto-import tooltip').checked, true);
+  assert.equal(database.control('Add JavaScript imports automatically'), undefined);
+  assert.equal(database.control(statics), undefined);
+});
+
+test('the JavaScript and TypeScript boxes turn completion imports off, and their rows follow them', async () => {
+  const page = await open('intellij');
+  page.change('Add TypeScript imports automatically', false);
+  assert.equal(page.all().filter(element => element.attributes.get('aria-label') === 'On code completion')[1].disabled, true);
+  assert.equal(page.control('Unambiguous imports on the fly').disabled, true);
+  // Checked again, nothing is left to apply.
+  page.change('Add TypeScript imports automatically', true);
+  assert.equal(page.button('Apply').disabled, true);
+  page.change('Add JavaScript imports automatically', false);
+  await page.press('Apply');
+  assert.deepEqual(page.writes, [['javascript.suggest.autoImports', false, 2]]);
+});
+
+test('the static members list adds, removes and applies entries, and Escape drops a new line', async () => {
+  const page = await open('intellij');
+  // Escape drops the line without a change.
+  page.tool(statics, 'Add').click();
+  let edit = page.control(`New entry in ${statics}`);
+  edit.value = 'java.util.Objects';
+  edit.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(page.control(`New entry in ${statics}`), undefined);
+  assert.equal(page.button('Apply').disabled, true);
+  // Enter keeps the new name and selects it; a name already listed or an empty line adds nothing.
+  page.tool(statics, 'Add').click();
+  edit = page.control(`New entry in ${statics}`);
+  edit.value = '  java.util.Objects.requireNonNull ';
+  edit.listeners.get('keydown')({ key: 'Enter', preventDefault() {} });
+  assert.deepEqual(page.entries(statics), [[favorites[0], 'false'], [favorites[1], 'false'], ['java.util.Objects.requireNonNull', 'true']]);
+  page.tool(statics, 'Add').click();
+  edit = page.control(`New entry in ${statics}`);
+  edit.value = favorites[0];
+  edit.listeners.get('blur')();
+  assert.equal(page.entries(statics).length, 3);
+  // Removing the new entry again leaves nothing to apply.
+  assert.equal(page.tool(statics, 'Remove').disabled, false);
+  page.tool(statics, 'Remove').click();
+  assert.deepEqual(page.entries(statics).map(([name]) => name), favorites);
+  assert.equal(page.button('Apply').disabled, true);
+  // Select the first entry, remove it, and apply.
+  page.list(statics).children[0].click();
+  assert.deepEqual(page.entries(statics)[0], [favorites[0], 'true']);
+  page.tool(statics, 'Remove').click();
+  assert.deepEqual(page.entries(statics), [[favorites[1], 'true']]);
+  await page.press('Apply');
+  // The workbench runs in its own context, so the written list is compared by value.
+  assert.deepEqual(JSON.parse(JSON.stringify(page.writes)), [['rocketbrain.java.staticImport.favorites', [favorites[1]], 2]]);
+  // Cancel drops a change made after that.
+  page.tool(statics, 'Remove').click();
+  await page.press('Cancel');
+  assert.equal(page.writes.length, 1);
+  await page.show();
+  assert.deepEqual(page.entries(statics).map(([name]) => name), [favorites[1]]);
+});
