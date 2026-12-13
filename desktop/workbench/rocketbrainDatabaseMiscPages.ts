@@ -167,4 +167,103 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 	};
 	return page;
 }
+// Database > CSV Formats as recorded in DataGrip 2026.3 (orig-dg/settings-csv-formats-0271.png and .json, page at 251): the Formats list
+// over the selected format's separators, quotation rules and boxes on the left, and the format's preview as text and as a grid on the
+// right. Rocketbrain's CSV export and import have no named formats, so the list keeps DataGrip's four formats with CSV selected, every
+// control keeps DataGrip's value and is disabled, and the preview shows a sample of Rocketbrain's own read with those values.
+export const csvFormatNames = ['CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated'];
+export const csvSample = [
+	['order_id', 'customer', 'paid', 'placed_on'], ['1', 'Aster Hale', 'true', '2026-03-02'], ['2', 'Bram Oake', 'false', '2026-03-02'],
+	['3', 'Cora Lind', 'true', '2026-03-03'], ['4', 'Dov Marsh', 'true', '2026-03-04'], ['5', 'Edda Voss', 'false', '2026-03-05'],
+	['6', 'Fenn Ruiz', 'true', '2026-03-05'], ['7', 'Gale Imre', 'true', '2026-03-06'], ['8', 'Hugo Pelt', 'false', '2026-03-07'],
+	['9', 'Ines Calder', 'true', '2026-03-08'], ['10', 'Jory Banks', 'true', '2026-03-09'], ['11', 'Kit Moreau', 'false', '2026-03-10'],
+];
+
+export function createCsvFormatsPage(host: any, ctx: { content: HTMLElement }) {
+	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
+		host.element(tag, className);
+	const text = (className: string, value: string) => { const item = element('span', className); item.textContent = value; return item; };
+	const place = (item: HTMLElement, top: number, left: number, width?: number, height?: number) => {
+		item.style.top = `${top}px`; item.style.left = `${left}px`;
+		if (width !== undefined) item.style.width = `${width}px`;
+		if (height !== undefined) item.style.height = `${height}px`;
+		return item;
+	};
+	// A framed list with a label and its tool buttons in the band above it, as both of the page's lists are drawn.
+	const frame = (label: string, tools: [string, string][], rows: string[][], className: string) => {
+		const box = element('div', `rb-csv-frame ${className}`);
+		const band = element('div', 'rb-csv-band');
+		const bar = element('div', 'rb-csv-tools'); bar.setAttribute('role', 'toolbar');
+		for (const [name, icon] of tools) {
+			const tool = element('button', `rb-csv-tool codicon codicon-${icon}`);
+			tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
+			bar.append(tool);
+		}
+		band.append(text('rb-csv-band-label', label), bar);
+		const list = element('div', 'rb-csv-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label); list.setAttribute('aria-disabled', 'true');
+		rows.forEach((cells, index) => {
+			const row = element('div', 'rb-csv-list-row'); row.setAttribute('role', 'option');
+			row.setAttribute('aria-selected', String(className === 'rb-csv-formats' && index === 0));
+			row.append(...cells.map(cell => text('rb-csv-list-cell', cell)));
+			list.append(row);
+		});
+		box.append(band, list);
+		return box;
+	};
+	const page = { controls: new Map<string, HTMLElement>(), render: () => render() };
+	const render = () => {
+		const content = ctx.content;
+		content.replaceChildren(); page.controls.clear();
+		const heading = element('h3', 'rb-settings-heading'); heading.textContent = 'Database › CSV Formats';
+		const root = element('div', 'rb-csv-page');
+		root.append(place(frame('Formats:', [['Add Format', 'add'], ['Remove Format', 'remove'], ['Copy Format', 'copy'], ['Up', 'arrow-up'], ['Down', 'arrow-down']],
+			csvFormatNames.map(name => [name]), 'rb-csv-formats'), 0, 0, 280, 132));
+		// The selected format's settings scroll under the list, 395 px of their 412 showing (the last box is cut, as in DataGrip).
+		const settings = place(element('div', 'rb-csv-settings'), 145, 0, 297, 395);
+		const inner = element('div', 'rb-csv-settings-inner');
+		const combo = (name: string, value: string, top: number) => {
+			const label = place(text('rb-csv-name', name), top + 8, 0, 93); label.title = name;
+			const select = place(element('select', 'rb-clone-select rb-csv-combo'), top, 96, 157, 34);
+			const option = element('option', ''); option.value = value; option.textContent = value;
+			select.append(option); select.disabled = true; select.setAttribute('aria-label', name);
+			inner.append(label, select);
+		};
+		combo('Value separator:', 'Comma', 0);
+		combo('Row separator:', 'Newline', 39);
+		combo('Null value text:', 'Empty string', 78);
+		const link = place(element('button', 'rb-csv-link'), 117, 0); link.type = 'button'; link.disabled = true; link.textContent = 'Add row prefix/suffix';
+		inner.append(link);
+		inner.append(place(frame('Quotation:', [['Add', 'add'], ['Remove', 'remove'], ['Up', 'arrow-up'], ['Down', 'arrow-down']],
+			[['"', '"', 'Escape: duplicate'], ["'", "'", 'Escape: duplicate']], 'rb-csv-quotation'), 147, 0, 253, 132));
+		combo('Quote values:', 'When needed', 284);
+		for (const [name, top] of [['Trim whitespaces', 327], ['First row is header', 357], ['First column is header', 387]] as const) {
+			const label = place(element('label', 'rb-csv-box'), top, 0);
+			const box = element('input', 'rb-csv-check'); box.type = 'checkbox'; box.disabled = true;
+			label.append(box, text('rb-csv-box-label', name));
+			inner.append(label);
+		}
+		settings.append(inner);
+		root.append(settings);
+		// The preview: the sample as the format writes it, with line numbers, and as the grid it reads back (no header row, so C1 to C4).
+		const preview = place(element('div', 'rb-csv-preview-text'), 0, 297, 328, 266); preview.setAttribute('role', 'textbox');
+		preview.setAttribute('aria-readonly', 'true'); preview.setAttribute('aria-label', 'Preview');
+		csvSample.forEach((cells, index) => {
+			const line = element('div', 'rb-csv-line');
+			line.append(text('rb-csv-line-number', String(index + 1)), text('rb-csv-line-text', cells.join(',')));
+			preview.append(line);
+		});
+		const grid = place(element('div', 'rb-csv-preview-grid'), 274, 297, 328, 266); grid.setAttribute('role', 'grid'); grid.setAttribute('aria-readonly', 'true');
+		const head = element('div', 'rb-csv-grid-row rb-csv-grid-head'); head.setAttribute('role', 'row');
+		head.append(text('rb-csv-grid-number', ''), ...csvSample[0].map((_, index) => text('rb-csv-grid-cell', `C${index + 1}`)));
+		grid.append(head);
+		csvSample.forEach((cells, index) => {
+			const row = element('div', 'rb-csv-grid-row'); row.setAttribute('role', 'row');
+			row.append(text('rb-csv-grid-number', String(index + 1)), ...cells.map(cell => text('rb-csv-grid-cell', cell)));
+			grid.append(row);
+		});
+		root.append(preview, grid);
+		content.append(heading, root);
+	};
+	return page;
+}
 // END ROCKETBRAIN DATABASE MISC PAGES

@@ -1680,6 +1680,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:databaseExplorer.colors', label: 'Show database colors', kind: 'checkbox', fixed: true, description: '' },
 	] },
 	// Database > AI Tools, SQL Dialects and SQL Resolution Scopes, drawn by rocketbrainDatabaseMiscPages.ts like the two pages around them.
+	{ id: 'database-csv-formats', path: ['Database', 'CSV Formats'], mode: 'database', fields: [
+		{ key: 'fixed:databaseCsv.valueSeparator', label: 'Value separator:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.rowSeparator', label: 'Row separator:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.nullText', label: 'Null value text:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.quoteValues', label: 'Quote values:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.trim', label: 'Trim whitespaces', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.firstRow', label: 'First row is header', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:databaseCsv.firstColumn', label: 'First column is header', kind: 'checkbox', fixed: true, description: '' },
+	] },
 	{ id: 'database-ai-tools', path: ['Database', 'AI Tools'], mode: 'database', fields: [
 		{ key: 'fixed:databaseAiTools.readSchemas', label: 'Read database schemas', kind: 'caption', fixed: true, description: '' },
 		{ key: 'fixed:databaseAiTools.introspect', label: 'Introspect unselected database schemas', kind: 'caption', fixed: true, description: '' },

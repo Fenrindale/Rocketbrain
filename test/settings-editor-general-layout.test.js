@@ -261,6 +261,31 @@ const measure = page => page.evaluate(() => {
       }
     }
   }
+  // CSV Formats: both framed lists by their edges, band label, first row and tool buttons; the choices, names, link and boxes inside the
+  // scrolling settings; the preview text and grid by their edges.
+  const csv = content.querySelector('.rb-csv-page');
+  if (csv) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const edges = (element, name) => Object.assign(rows, { [`${name} top`]: edge(element, 'top'), [`${name} bottom`]: edge(element, 'bottom'),
+      [`x ${name}`]: left(element), [`width ${name}`]: element.getBoundingClientRect().width });
+    for (const frame of csv.querySelectorAll('.rb-csv-frame')) {
+      const label = frame.querySelector('.rb-csv-band-label').textContent;
+      edges(frame, `frame ${label}`);
+      rows[label] = middle(frame.querySelector('.rb-csv-band-label')); rows[`first ${label}`] = middle(frame.querySelector('.rb-csv-list-row'));
+      for (const tool of frame.querySelectorAll('.rb-csv-tool')) rows[`x ${label} ${tool.getAttribute('aria-label')}`] = left(tool);
+    }
+    for (const select of csv.querySelectorAll('.rb-csv-combo')) {
+      const name = select.getAttribute('aria-label');
+      Object.assign(rows, { [`combo ${name}`]: middle(select), [`x combo ${name}`]: left(select), [`width combo ${name}`]: select.getBoundingClientRect().width });
+    }
+    for (const name of csv.querySelectorAll('.rb-csv-name')) { rows[name.textContent] = text(name); rows[`x ${name.textContent}`] = left(name); }
+    const link = csv.querySelector('.rb-csv-link'); rows[link.textContent] = middle(link); rows[`x ${link.textContent}`] = left(link);
+    for (const box of csv.querySelectorAll('.rb-csv-box')) { const name = box.textContent; rows[name] = middle(box.querySelector('input')); rows[`x ${name}`] = left(box.querySelector('input')); }
+    edges(csv.querySelector('.rb-csv-settings'), 'settings');
+    edges(csv.querySelector('.rb-csv-preview-text'), 'preview'); rows['first line'] = middle(csv.querySelector('.rb-csv-line'));
+    edges(csv.querySelector('.rb-csv-preview-grid'), 'grid'); rows['grid head'] = middle(csv.querySelector('.rb-csv-grid-head'));
+  }
   // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
   // Default by their middle and left edge, and the note under the list by its text.
   const statuses = content.querySelector('.rb-fsc-page');
@@ -710,6 +735,25 @@ test('Database > AI Tools, SQL Dialects and SQL Resolution Scopes place their ro
   delete scopes['Pick the SQL dialect for a file, a folder or the whole project, adding its path first if it is not listed. Generic SQL gets less help in the editor than a named dialect.'];
   scopes['Choose the data sources, databases and schemas that unqualified names in SQL resolve to for a file, a folder or the whole project, adding its path first if it is not listed.'] = 560.5;
   await check(t, 'datagrip', 'database-sql-resolution-scopes', scopes);
+});
+
+test('Database > CSV Formats places its lists, settings and preview where DataGrip does', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-csv-formats-0271.json (page at 251); centers and edges from the title band at 40, x from the dialog's content edge,
+  // 22 px left of the page.
+  const combo = (name, y) => ({ [`combo ${name}`]: y, [`x combo ${name}`]: 118, [`width combo ${name}`]: 157, [name]: y - 0.5, [`x ${name}`]: 22 });
+  await check(t, 'datagrip', 'database-csv-formats', {
+    'frame Formats: top': 45, 'frame Formats: bottom': 177, 'x frame Formats:': 22, 'width frame Formats:': 280, 'Formats:': 58, 'first Formats:': 81.5,
+    'x Formats: Add Format': 171, 'x Formats: Remove Format': 197, 'x Formats: Copy Format': 223, 'x Formats: Up': 249, 'x Formats: Down': 275,
+    'settings top': 190, 'settings bottom': 585, 'x settings': 22, 'width settings': 297,
+    ...combo('Value separator:', 207), ...combo('Row separator:', 246), ...combo('Null value text:', 285),
+    'Add row prefix/suffix': 317.5, 'x Add row prefix/suffix': 22,
+    'frame Quotation: top': 337, 'frame Quotation: bottom': 469, 'x frame Quotation:': 22, 'width frame Quotation:': 253, 'Quotation:': 350,
+    'first Quotation:': 373.5, 'x Quotation: Add': 170, 'x Quotation: Remove': 196, 'x Quotation: Up': 222, 'x Quotation: Down': 248,
+    ...combo('Quote values:', 491),
+    'Trim whitespaces': 529.5, 'x Trim whitespaces': 22, 'First row is header': 559.5, 'First column is header': 589.5,
+    'preview top': 45, 'preview bottom': 311, 'x preview': 319, 'width preview': 328, 'first line': 57,
+    'grid top': 319, 'grid bottom': 585, 'x grid': 319, 'width grid': 328, 'grid head': 332.5,
+  });
 });
 
 test('Version Control > File Status Colors places the status list, the color and Restore Default where the originals do', { skip: runtime.skip }, async t => {

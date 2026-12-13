@@ -35,7 +35,7 @@ import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
-import { createDatabaseMiscPage, databaseAiToolsRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -16157,6 +16157,7 @@ class RocketbrainWorkbench {
 		});
 		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
 		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280 });
+		const csvFormatsPage = createCsvFormatsPage(this, { content });
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
@@ -17348,6 +17349,7 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
+			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'database-ai-tools') { databaseAiToolsPage.render(); return; }
 			if (page.id === 'database-sql-dialects') { databaseDialectsPage.render(); return; }
 			if (page.id === 'database-sql-resolution-scopes') { databaseScopesPage.render(); return; }

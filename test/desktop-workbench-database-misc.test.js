@@ -15,7 +15,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainDatabaseMiscPages.ts'), 'utf8');
 const body = /^\/\/ BEGIN ROCKETBRAIN DATABASE MISC PAGES\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN DATABASE MISC PAGES/m.exec(source)[1];
 const pages = new Function(`${transformSync(body.replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code}
-return { databaseExplorerRows, databaseOtherRows, databaseAiToolsRows, databaseDialectRows, databaseScopeRows };`)();
+return { databaseExplorerRows, databaseOtherRows, databaseAiToolsRows, databaseDialectRows, databaseScopeRows, csvSample };`)();
 
 const open = async (page, values = {}) => {
   const writes = [];
@@ -103,4 +103,29 @@ test('SQL Resolution Scopes lists Rocketbrain\'s scope rules as Path | Resolutio
   assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => tool.disabled), [true, true, true]);
   assert.deepEqual(page.writes, []);
   assert.deepEqual(pages.databaseScopeRows('not a list').find(row => row.kind === 'table').rows, []);
+});
+
+test('CSV Formats shows DataGrip\'s four formats with CSV selected, its settings disabled and a preview of Rocketbrain\'s sample', async () => {
+  const page = await open('database-csv-formats');
+  assert.equal(page.all().find(element => element.className === 'rb-settings-heading').textContent, 'Database › CSV Formats');
+  const lists = page.of('rb-csv-list');
+  assert.deepEqual(lists.map(list => list.attributes.get('aria-label')), ['Formats:', 'Quotation:']);
+  assert.deepEqual(lists[0].children.map(row => [row.children.map(cell => cell.textContent).join(''), row.attributes.get('aria-selected')]),
+    [['CSV', 'true'], ['TSV', 'false'], ['Pipe-separated', 'false'], ['Semicolon-separated', 'false']]);
+  assert.deepEqual(lists[1].children.map(row => row.children.map(cell => cell.textContent)), [['"', '"', 'Escape: duplicate'], ["'", "'", 'Escape: duplicate']]);
+  assert.deepEqual(page.of('rb-csv-tool').map(tool => [tool.attributes.get('aria-label'), tool.disabled]),
+    [['Add Format', true], ['Remove Format', true], ['Copy Format', true], ['Up', true], ['Down', true], ['Add', true], ['Remove', true], ['Up', true], ['Down', true]]);
+  assert.deepEqual(page.selects(), [['Value separator:', 'Comma', true], ['Row separator:', 'Newline', true], ['Null value text:', 'Empty string', true],
+    ['Quote values:', 'When needed', true]]);
+  assert.deepEqual(page.of('rb-csv-box').map(label => [label.children[1].textContent, label.children[0].checked, label.children[0].disabled]),
+    [['Trim whitespaces', false, true], ['First row is header', false, true], ['First column is header', false, true]]);
+  assert.equal(page.of('rb-csv-link')[0].disabled, true);
+  const lines = page.of('rb-csv-line');
+  assert.equal(lines.length, pages.csvSample.length);
+  assert.deepEqual(lines[0].children.map(item => item.textContent), ['1', 'order_id,customer,paid,placed_on']);
+  const grid = page.of('rb-csv-grid-row');
+  assert.deepEqual(grid[0].children.map(item => item.textContent), ['', 'C1', 'C2', 'C3', 'C4']);
+  assert.deepEqual(grid[2].children.map(item => item.textContent), ['2', '1', 'Aster Hale', 'true', '2026-03-02']);
+  assert.equal(page.button('Apply').disabled, true);
+  assert.deepEqual(page.writes, []);
 });
