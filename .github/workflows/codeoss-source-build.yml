@@ -63,6 +63,10 @@ jobs:
 
       - name: Install Code OSS dependencies and compile Windows app
         shell: pwsh
+        # The Code OSS build reads the releases of its built-in extensions from the GitHub API. Without the job token those requests
+        # share the runner address's anonymous limit and can fail with 403 (run 49049345693).
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss'
           $source = Join-Path $root 'CodeOSS'
