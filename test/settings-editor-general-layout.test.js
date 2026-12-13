@@ -51,7 +51,11 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
     ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.java.liveTemplatesDisabled', []],
-    ['files.exclude', { '**/.git': true, '**/.svn': true, '**/.hg': true, '**/.DS_Store': true, '**/Thumbs.db': true }]]);
+    ['files.exclude', { '**/.git': true, '**/.svn': true, '**/.hg': true, '**/.DS_Store': true, '**/Thumbs.db': true }],
+    ['terminal.integrated.cwd', undefined], ['terminal.integrated.fontSize', 14], ['terminal.integrated.lineHeight', 1],
+    ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
+    ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
+    ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block']]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -439,6 +443,54 @@ test('File Types places its tabs, the file types, both pattern lists, the button
     'Recognized File Types': 63.5, 'x Recognized File Types': 12, 'Recognized file types top': 116, 'Recognized file types bottom': 532,
     'Recognized file types right': 186, 'File name patterns x': 193, 'File name patterns:': 107, 'HashBang patterns:': 290, Associate: 560,
   });
+});
+
+test('Add Wildcard is as small as the original dialog, with its field and its buttons on one line each', { skip: runtime.skip }, async t => {
+  // orig-idea/file-types-add-wildcard-0262.json: 397 x 132 inside the window's shadow, the title band 40 px, the 34 px field from 48
+  // and the buttons from 90. The first installed 0.262.0 drew it 650 px high, the size of the larger dialogs.
+  let child;
+  const settings = await render('intellij', 'file-types', dialog => {
+    const all = element => element.children.flatMap(item => [item, ...all(item)]);
+    const list = label => all(dialog).find(element => element.attributes.get('aria-label') === label && element.className === 'rb-file-types-list');
+    list('Recognized file types').children.find(row => row.textContent === 'Text').listeners.get('mousedown')();
+    list('File name patterns').parentElement.children.find(item => item.attributes.get('role') === 'toolbar').children
+      .find(button => button.attributes.get('aria-label') === 'Add').click();
+    child = html(dialog.parentElement.parentElement.children.find(item => item.className.includes('rb-file-types-child-backdrop')));
+  });
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif; height: 860px">
+    <div class="rb-settings-backdrop">${settings}</div>${child}</div>`);
+  await page.addStyleTag({ content: css });
+  const box = await page.evaluate(() => {
+    const dialog = document.querySelector('.rb-file-types-wildcard'), top = dialog.getBoundingClientRect().top;
+    const middle = element => { const r = element.getBoundingClientRect(); return Math.round((r.top + r.height / 2 - top) * 10) / 10; };
+    const ok = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'OK');
+    return { width: dialog.getBoundingClientRect().width, height: dialog.getBoundingClientRect().height, field: middle(dialog.querySelector('input')),
+      ok: middle(ok) };
+  });
+  const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, ok: 107 }).map(([name, at]) =>
+    [name, Math.abs(box[name] - at) <= 1.5 ? 'ok' : `${box[name]} for ${at}`]));
+  assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', ok: 'ok' });
+});
+
+test('Terminal places the engine, its four groups and their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-terminal-0263.json with the rows under the dialog's height in -lower-0263.json, orig-dg/settings-terminal-0263.json;
+  // centers from the title band at 40. Both groups of radio buttons have an Always: the later one is measured.
+  const shared = {
+    'Terminal engine:': 61.5, '## Command Completion': 115.5, 'Show a completion popup as you type:': 144.5, 'Only for parameters': 202.5,
+    'Show completion popup with:': 237.5, 'Insert suggestion with:': 277.5, '## Project Settings': 331.5, 'Start directory:': 365.5,
+    'Environment variables:': 405.5, '## Font Settings': 460.5, 'Font:': 495.5, 'Size:': 534.5, 'Configure colors…': 569.5,
+    '## Application Settings': 618.5, 'Shell path:': 652.5, 'Default tab name:': 692.5, 'Use application title as tab name:': 727.5,
+    'When command is running': 756.5, Always: 785.5, 'Enforce minimum contrast ratio:': 819.5, 'Show separators between executed commands': 854.5,
+    'Audible bell': 883.5, 'Close session when it ends': 912.5, 'Mouse reporting': 941.5, 'Move focus to the Editor with:': 976.5,
+    'Copy to clipboard on selection': 1010.5, 'Paste on middle mouse button click': 1039.5, 'Override IDE shortcuts': 1068.5,
+    'Shell integration': 1097.5, 'Highlight hyperlinks': 1126.5,
+  };
+  await check(t, 'intellij', 'tools-terminal', { ...shared, 'Add project JDK to PATH': 1155.5,
+    "Add 'node_modules/.bin' from the project root to %PATH%": 1184.5, 'Cursor shape:': 1219.5 });
+  await check(t, 'datagrip', 'tools-terminal', { ...shared, 'Cursor shape:': 1161.5 });
 });
 
 test('Query Files and Consoles places its groups, fields, Reset links, variables and preview where DataGrip does', { skip: runtime.skip }, async t => {

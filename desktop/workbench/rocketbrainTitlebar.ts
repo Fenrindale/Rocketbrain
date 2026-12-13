@@ -2632,6 +2632,7 @@ class RocketbrainWorkbench {
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
+			if (event.affectsConfiguration('rocketbrain.terminal.defaultTabName')) this.updateToolWindowHeaders();
 			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||
 				event.affectsConfiguration('rocketbrain.editor.gutterRunLineMarker')) this.applyJavaGutterDecorations();
 			if (event.affectsConfiguration(quickListsSetting)) {
@@ -17385,7 +17386,8 @@ class RocketbrainWorkbench {
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();
 			// A check box and the list on its line that share a setting (Show line numbers: [Absolute]).
-			const paired = new Map<string, { box: HTMLInputElement; on: string; off: string; select?: HTMLSelectElement; field?: typeof fields[number] }>();
+			// A check box and the list or number after it with the same key share one value (Enforce minimum contrast ratio: 4.5).
+			const paired = new Map<string, { box: HTMLInputElement; on: string; off: string; select?: HTMLSelectElement | HTMLInputElement; field?: typeof fields[number] }>();
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
 			// Check boxes other rows depend on, and the rows to update when one changes (Show sticky lines while scrolling).
@@ -17454,7 +17456,9 @@ class RocketbrainWorkbench {
 						return aligned;
 					}
 					if (fields[index + 1]?.inline) {
-						line = this.element('div', 'rb-settings-line'); parent.append(line); return line;
+						line = this.element('div', 'rb-settings-line'); parent.append(line);
+						if (field.lift) line.style.marginTop = `-${field.lift}px`;
+						return line;
 					}
 					return parent;
 				};
@@ -17753,7 +17757,7 @@ class RocketbrainWorkbench {
 					const input = this.element('input', field.spinner ? 'rb-settings-input rb-settings-spinner' : 'rb-settings-input');
 					input.type = field.kind;
 					if (field.kind === 'checkbox') input.checked = field.toggleValues
-						? current !== field.toggleValues.disabled : Boolean(current);
+						? String(current) !== field.toggleValues.disabled : Boolean(current);
 					else {
 						input.value = String(current ?? '');
 						if (field.min !== undefined) input.min = String(field.min);
@@ -17763,11 +17767,11 @@ class RocketbrainWorkbench {
 				}
 				if (field.kind === 'checkbox' && field.toggleValues)
 					paired.set(draftKey, { box: control as HTMLInputElement, on: field.toggleValues.enabled, off: field.toggleValues.disabled });
-				const pair = field.kind === 'select' ? paired.get(draftKey) : undefined;
+				const pair = field.kind === 'select' || field.kind === 'number' ? paired.get(draftKey) : undefined;
 				if (pair) {
-					pair.select = control as HTMLSelectElement; pair.field = field;
+					pair.select = control as HTMLSelectElement | HTMLInputElement; pair.field = field;
 					// While the box is clear the list shows the value checking it gives (Show code folding arrows: On mouse hover).
-					if (current === pair.off) control.value = pair.on;
+					if (String(current) === pair.off) control.value = pair.on;
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.width !== undefined) { control.style.width = `${field.width}px`; control.style.minWidth = '0'; }
@@ -18818,6 +18822,7 @@ class RocketbrainWorkbench {
 			updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
 				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
 				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
+				defaultName: () => String(this.configuration.getValue?.('rocketbrain.terminal.defaultTabName') ?? '').trim().slice(0, 80) || 'Local',
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
 				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,

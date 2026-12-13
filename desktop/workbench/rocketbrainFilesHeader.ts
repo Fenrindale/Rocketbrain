@@ -120,19 +120,21 @@ interface TerminalHeaderActions {
 	run: (command: string, ...args: unknown[]) => Promise<unknown>;
 	menu: (anchor: HTMLElement, items: { label: string; run: () => unknown }[]) => void;
 	error: (reason: unknown) => void;
+	// Tools > Terminal > Default tab name.
+	defaultName?: () => string;
 }
 interface TerminalHeaderState { view: TerminalViewLike; tabs: HTMLElement; actions: TerminalHeaderActions; dispose(): void }
 const terminalSessionNames = new WeakMap<object, string>();
 const terminalHeaderState = new WeakMap<HTMLButtonElement, TerminalHeaderState>();
 
-// The originals name a session Local, or after the shell it was started from, and number repeats: Local, Local (2).
-// A renamed session keeps its name.
-export function terminalSessionLabels(groups: readonly TerminalGroupLike[]): string[] {
+// The originals name a session Local (Tools > Terminal > Default tab name), or after the shell it was started from, and number
+// repeats: Local, Local (2). A renamed session keeps its name.
+export function terminalSessionLabels(groups: readonly TerminalGroupLike[], fallback = 'Local'): string[] {
 	const seen = new Map<string, number>();
 	return groups.map(group => {
 		const first = group.terminalInstances[0];
 		const base = first && (first.titleSource === 0 || first.shellLaunchConfig?.name) ? first.title
-			: (first && terminalSessionNames.get(first)) || 'Local';
+			: (first && terminalSessionNames.get(first)) || fallback;
 		const count = (seen.get(base) ?? 0) + 1;
 		seen.set(base, count);
 		return count === 1 ? base : `${base} (${count})`;
@@ -183,7 +185,7 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 		for (const instance of [...(groups.groups[index]?.terminalInstances ?? [])])
 			void Promise.resolve(view._terminalService?.safeDisposeTerminal(instance)).catch(actions.error);
 	};
-	const items = terminalSessionLabels(groups.groups).map((text, index) => {
+	const items = terminalSessionLabels(groups.groups, actions.defaultName?.() || 'Local').map((text, index) => {
 		const selected = index === groups.activeGroupIndex;
 		const tab = document.createElement('div');
 		tab.className = selected ? 'rb-terminal-tab rb-selected' : 'rb-terminal-tab';

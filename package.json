@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.121",
+  "version": "0.305.122",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3615,6 +3615,13 @@
           "default": false,
           "scope": "application",
           "description": "Editor | General | Console: wrap long lines in the query Output pane and the Java Run output. The Soft-Wrap button still changes one pane until Restore Default Layout."
+        },
+        "rocketbrain.terminal.defaultTabName": {
+          "type": "string",
+          "default": "Local",
+          "maxLength": 80,
+          "scope": "application",
+          "description": "Tools | Terminal: the name of a new terminal session that was not started from a named shell. Repeated names get a number: Local, Local (2)."
         },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",

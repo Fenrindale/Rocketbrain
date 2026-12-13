@@ -136,6 +136,9 @@ export interface SettingField {
 	// Extra space in px above the row, where the original ends a nested group before it (Mark position changes). The spacer is a
 	// row of its own, so even 0 moves the row down by the gap between rows (Postfix Completion starts 6 px lower).
 	spaceBefore?: number;
+	// Space in px taken off above the line this row starts, where the original keeps a check box and the list on its line as close
+	// to the row before as two plain rows (Tools > Terminal: Show completion popup with: [Ctrl+Space]).
+	lift?: number;
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -610,6 +613,76 @@ const postfixFields = (): SettingField[] => [
 // Editor > Live Templates in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-live-templates-0261.json, orig-dg/
 // settings-live-templates-0261.json): the default expand key over the template tree. Rocketbrain's live templates are accepted from
 // the completion list, so the key keeps the recorded Tab.
+// Tools > Terminal as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-terminal-0263.json with the rows under
+// the dialog's height in -lower-0263.json, orig-dg/settings-terminal-0263.json; the Terminal engine and Cursor shape lists in
+// orig-idea/settings-terminal-engine-0263.png and -cursor-0263.png). The engine, then four groups: Command Completion, Project
+// Settings, Font Settings and Application Settings. DataGrip has neither the JDK nor the node_modules row. The rows with
+// Rocketbrain behavior are the editor's terminal settings and the name of a new session; the others keep the recorded marks.
+const terminalFields = (): SettingField[] => {
+	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:terminal.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
+	const choice = (value: string, label = value) => ({ value, label });
+	const completion = 'Command Completion', project = 'Project Settings', font = 'Font Settings', application = 'Application Settings';
+	return [
+		fixed('engine', 'Terminal engine:', 'reworked', { kind: 'select', spaceBefore: 17.6, width: 104, options: [choice('reworked', 'Reworked'), choice('classic', 'Classic')] }),
+		fixed('completion', 'Show a completion popup as you type:', true, { section: completion, sectionGap: 25 }),
+		fixed('completionWhen', 'Show a completion popup', 'parameters', { kind: 'select', radio: true, bare: true, indent: true,
+			section: completion, options: [choice('always', 'Always'), choice('parameters', 'Only for parameters')] }),
+		fixed('completionKey', 'Show completion popup with:', true, { section: completion, lift: 6.6 }),
+		fixed('completionShortcut', 'Completion popup shortcut', 'Ctrl+Space', { kind: 'select', inline: true, bare: true, width: 111,
+			section: completion, options: [choice('Ctrl+Space')] }),
+		fixed('insertWith', 'Insert suggestion with:', 'Enter', { kind: 'select', indent: true, width: 103, spaceBefore: 1.6, section: completion, options: [choice('Enter')] }),
+		{ key: 'terminal.integrated.cwd', label: 'Start directory:', kind: 'text', section: project, unsetWhenEmpty: true, width: 512, align: true,
+			description: 'The folder a new terminal session starts in. Leave it empty to start in the project folder.' },
+		fixed('environment', 'Environment variables:', '', { kind: 'text', section: project, width: 512, align: true }),
+		fixed('font', 'Font:', 'JetBrains Mono', { kind: 'select', section: font, width: 272, options: [choice('JetBrains Mono')] }),
+		fixed('fallback', 'Fallback:', 'JetBrains Mono', { kind: 'select', inline: true, section: font, width: 272, options: [choice('JetBrains Mono')] }),
+		{ key: 'terminal.integrated.fontSize', label: 'Size:', kind: 'number', section: font, min: 6, max: 100, width: 50,
+			description: 'The size of the terminal text in pixels.' },
+		{ key: 'terminal.integrated.lineHeight', label: 'Line height:', kind: 'number', inline: true, section: font, min: 1, max: 3, width: 50,
+			description: 'The height of a terminal line as a multiple of the text size.' },
+		fixed('columnWidth', 'Column width:', '1.0', { kind: 'number', inline: true, section: font, width: 50 }),
+		{ key: 'fixed:terminal.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Configure colors…', section: font },
+		{ key: 'terminal.integrated.defaultProfile.windows', label: 'Shell path:', kind: 'select', section: application, addCurrent: true, width: 536, align: true,
+			unsetWhenEmpty: true, description: 'The shell a new terminal session runs.',
+			options: [choice('', 'PowerShell'), choice('Command Prompt'), choice('Git Bash')] },
+		{ key: 'rocketbrain.terminal.defaultTabName', label: 'Default tab name:', kind: 'text', section: application, source: 'application', width: 536, align: true,
+			description: 'The name of a new terminal session that was not started from a named shell.' },
+		fixed('applicationTitle', 'Use application title as tab name:', true, { section: application }),
+		fixed('applicationTitleWhen', 'Use application title', 'running', { kind: 'select', radio: true, bare: true, indent: true,
+			section: application, options: [choice('running', 'When command is running'), choice('always', 'Always')] }),
+		{ key: 'terminal.integrated.minimumContrastRatio', label: 'Enforce minimum contrast ratio:', kind: 'checkbox', section: application,
+			valueType: 'number', toggleValues: { enabled: '4.5', disabled: '1' }, lift: 8.5,
+			description: 'Change the colors of terminal text that is too close to its background.' },
+		{ key: 'terminal.integrated.minimumContrastRatio', label: 'Minimum contrast ratio', kind: 'number', inline: true, bare: true, width: 50,
+			section: application, min: 1, max: 21, requires: 'terminal.integrated.minimumContrastRatio',
+			description: 'The contrast ratio from 1 to 21 that terminal text keeps.' },
+		fixed('separators', 'Show separators between executed commands', true, { section: application }),
+		fixed('bell', 'Audible bell', true, { section: application }),
+		fixed('closeSession', 'Close session when it ends', true, { section: application }),
+		fixed('mouseReporting', 'Mouse reporting', true, { section: application }),
+		fixed('focusEditor', 'Move focus to the Editor with:', false, { section: application, spaceBefore: 1 }),
+		fixed('focusEditorKey', 'Move focus to the Editor shortcut', 'Escape', { kind: 'select', inline: true, bare: true, width: 103,
+			section: application, options: [choice('Escape')] }),
+		{ key: 'terminal.integrated.copyOnSelection', label: 'Copy to clipboard on selection', kind: 'checkbox', section: application,
+			description: 'Put text selected in the terminal on the clipboard.' },
+		{ key: 'terminal.integrated.middleClickBehavior', label: 'Paste on middle mouse button click', kind: 'checkbox',
+			section: application, toggleValues: { enabled: 'paste', disabled: 'default' },
+			description: 'Paste the clipboard when the middle mouse button is clicked in the terminal.' },
+		{ key: 'terminal.integrated.sendKeybindingsToShell', label: 'Override IDE shortcuts', kind: 'checkbox', section: application,
+			description: 'Send the keys pressed in the terminal to the shell before Rocketbrain\'s shortcuts.' },
+		{ key: 'fixed:terminal.keybindings', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Configure terminal keybindings', inline: true,
+			section: application },
+		{ key: 'terminal.integrated.shellIntegration.enabled', label: 'Shell integration', kind: 'checkbox', section: application,
+			description: 'Let the terminal follow the commands the shell runs and where they start and end.' },
+		fixed('hyperlinks', 'Highlight hyperlinks', true, { section: application }),
+		fixed('jdk', 'Add project JDK to PATH', true, { section: application, mode: 'java' }),
+		fixed('nodeModules', "Add 'node_modules/.bin' from the project root to %PATH%", true, { section: application, mode: 'java' }),
+		{ key: 'terminal.integrated.cursorStyle', label: 'Cursor shape:', kind: 'select', section: application, width: 103, spaceBefore: 1.6,
+			description: 'The shape of the terminal cursor.',
+			options: [choice('block', 'Block'), choice('underline', 'Underline'), choice('line', 'Vertical')] },
+	];
+};
 const liveTemplatesFields = (): SettingField[] => [
 	{ key: 'fixed:liveTemplates.expandWith', label: 'By default expand with', kind: 'select', fixed: 'tab', unpunctuated: true,
 		spaceBefore: 0, description: '',
@@ -1587,6 +1660,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.formatOnSave', label: 'Reformat code', kind: 'checkbox', description: '' },
 		{ key: 'editor.codeActionsOnSave', label: 'Optimize imports', kind: 'text', description: '' },
 	] },
+	{ id: 'tools-terminal', path: ['Tools', 'Terminal'], fields: terminalFields() },
 	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: advancedSettingsFields(hideToolWindowsOnEditorTabDoubleClickStorageKey) },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];

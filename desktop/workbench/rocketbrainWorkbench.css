@@ -6238,30 +6238,48 @@
 	padding: 12px 8px;
 	color: var(--vscode-descriptionForeground);
 }
-/* Add Wildcard and Edit Wildcard (orig-idea/file-types-add-wildcard-0262.json): 413 px wide, the name and the field on one line,
-   then OK and Cancel at the right. */
+/* Add Wildcard and Edit Wildcard (orig-idea/file-types-add-wildcard-0262.json): 397 x 132 inside the window's shadow. Under the
+   40 px title band the name and its 34 px field share a line 8 px down, and OK and Cancel stand at the right 8 px under it. The dialog
+   keeps its own height, not the one of the larger dialogs (the first installed 0.262.0 drew it 650 px high). */
 .monaco-workbench.rb-workbench .rb-file-types-wildcard {
-	width: 413px;
+	width: 397px;
+	height: auto;
+	min-height: 0;
 	box-sizing: border-box;
 }
 .monaco-workbench.rb-workbench .rb-file-types-wildcard-title {
+	flex: none;
 	height: 40px;
 	line-height: 40px;
 	text-align: center;
 }
 .monaco-workbench.rb-workbench .rb-file-types-wildcard-line {
 	display: flex;
+	flex: none;
 	align-items: center;
 	gap: 10px;
+	height: 34px;
+	margin-top: 8px;
 	padding: 0 20px;
 }
 .monaco-workbench.rb-workbench .rb-file-types-wildcard-line > input {
 	flex: 1;
 	min-width: 0;
+	box-sizing: border-box;
+	height: 30px;
+}
+.monaco-workbench.rb-workbench .rb-file-types-wildcard > .rb-settings-status:empty {
+	display: none;
 }
 .monaco-workbench.rb-workbench .rb-file-types-wildcard-actions {
+	flex: none;
+	align-items: center;
 	justify-content: flex-end;
-	padding: 8px 20px 16px;
+	box-sizing: content-box;
+	height: 34px;
+	margin: 0;
+	/* 6 px at the bottom: the border of the dialog takes the other 2. */
+	padding: 8px 20px 6px;
 }
 
 /* Database > Query Files and Consoles (orig-dg/settings-query-files-0258.json): a text field fills the line up to its Reset link,
