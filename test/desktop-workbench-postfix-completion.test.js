@@ -51,9 +51,10 @@ test('Postfix Completion has each original\'s rows, groups and templates, with t
   assert.deepEqual(rows.filter(row => row.level === '1').map(row => row.name), ['TypeScript', 'Java', 'JavaScript', 'Kotlin', 'Groovy']);
   assert.equal(rows.filter(row => row.level === '2').length, 134);
   assert.ok(rows.every(row => row.checked), 'every recorded template is checked');
-  // Rocketbrain's own Java templates are the rows that can change.
-  assert.deepEqual(rows.filter(row => !row.disabled).map(row => row.name),
-    ['for for (T item : expr)', 'if if (expr)', 'nn if (expr != null)', 'not !expr', 'null if (expr == null)', 'var T name = expr']);
+  // The Java templates Rocketbrain or the Java engine completes are the rows that can change.
+  assert.deepEqual(rows.filter(row => !row.disabled).map(row => row.name.split(' ')[0]),
+    ['assert', 'cast', 'else', 'for', 'fori', 'format', 'forr', 'if', 'nn', 'not', 'null', 'opt', 'par', 'serr', 'souf', 'sout', 'soutv',
+      'throw', 'var', 'while']);
   assert.deepEqual(java.byClass('rb-file-colors-tool').map(button => [button.attributes.get('aria-label'), button.disabled]),
     [['Add', true], ['Remove', true], ['Edit', true], ['Duplicate', true]]);
   assert.deepEqual(java.code('Before'), ['The code where the template is typed', 'appears here.']);

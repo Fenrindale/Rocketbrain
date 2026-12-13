@@ -32,6 +32,7 @@ const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand } = require('./jdt-completion-acceptance');
+const { filterJdtPostfix, postfixSettings } = require('./jdt-postfix-filter');
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
@@ -599,7 +600,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           async provideCompletionItem(document, position, context, token, provide) {
             const result = await provide(document, position, context, token);
             if (!desktop || token.isCancellationRequested || client !== next || document.isClosed) return result;
-            return markJdtCompletions(vscode, document, position, result);
+            // Editor | General | Postfix Completion also governs the engine's own postfix items.
+            return markJdtCompletions(vscode, document, position, filterJdtPostfix(vscode, document, position, result, postfixSettings(vscode)));
           },
           resolveCompletionItem(item, token, resolve) {
             return desktop ? resolveJdtCompletion(vscode, item, token, resolve) : resolve(item, token);

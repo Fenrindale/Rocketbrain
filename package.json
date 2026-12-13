@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.118",
+  "version": "0.305.119",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4331,7 +4331,7 @@
         },
         "rocketbrain.java.postfixDisabled": {
           "type": "array",
-          "items": { "type": "string", "enum": ["if", "nn", "null", "for", "var", "not"] },
+          "items": { "type": "string", "enum": ["if", "nn", "null", "for", "var", "not", "assert", "cast", "else", "fori", "forr", "format", "opt", "par", "sout", "souf", "soutv", "serr", "throw", "while"] },
           "uniqueItems": true,
           "default": [],
           "scope": "resource",
