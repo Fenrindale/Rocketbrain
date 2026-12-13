@@ -35,3 +35,13 @@
 
 - 원본 문장과 그대로 같지 않아도 거의 같은 문장은 이 방법으로 찾지 못한다. 앞으로 새 페이지를 만들 때 설명문은 처음부터 Rocketbrain 문장으로 쓴다.
 - 지난 단위 문서의 원본 기록 부분은 원본이 보인 글을 기록한 것이라 그대로 두었다.
+
+## 설치본 결과
+
+- CI 실행 49086983031, 산출물 16665986128. 설치 파일 SHA-256은 `11e524b8d492a96b057cc255495343ab7ff5af198ac64ce3a6b38db3c5ffc54f`이다. 제품 0.264.0, 확장 0.305.123으로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s115, 폴더 `fixtures/filetypes-0262`.
+  - Tools › Terminal: Terminal engine 61.5, Command Completion 115.1, Project Settings 332.1, Font Settings 461.5, Application Settings 618.3, Cursor shape 1219.2. 0.263.0 설치본보다 20px 올라가 원본(61.5, 1219.5)과 맞는다.
+  - Advanced Settings: `Takes effect after a restart` 둘, `Takes effect after the IDE restarts` 하나가 보이고 `Requires restart`는 없다. Docker 줄 설명이 새 문장이다.
+  - Editor › Font: Reader mode 링크 앞이 `Also used by`다.
+  - Editor › File Types에서 Text를 고르고 File name patterns의 +를 눌렀다. Add Wildcard 창은 397×132, 이름은 `New pattern (* and ? allowed):`, 칸은 x 235에 폭 150, 가운데가 위에서 66이고 OK가 108이다. Escape로 닫았다.
+- DataGrip 모드: Tools › Terminal의 Terminal engine 61.5, Cursor shape 1161.2(원본 1161.5)이고 JDK와 `node_modules/.bin` 줄이 없다. Advanced Settings의 다시 시작 설명 셋이 새 문장이다.
