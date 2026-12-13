@@ -35,7 +35,7 @@ const html = element => {
   return `<${element.tag} ${attributes.join(' ')}>${inner}</${element.tag}>`;
 };
 
-const render = async (mode, page) => {
+const render = async (mode, page, prepare) => {
   // The editor settings behind the rows that have Rocketbrain behavior, with their Code OSS defaults.
   const defaults = new Map([['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
     ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
@@ -50,11 +50,12 @@ const render = async (mode, page) => {
     ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
     ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
-    ['rocketbrain.database.console.tabTemplateForQueryFiles', true]]);
+    ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.java.liveTemplatesDisabled', []]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+  await prepare?.(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
   return html(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
 };
 
@@ -122,6 +123,39 @@ const measure = page => page.evaluate(() => {
       rows[`${name.textContent} top`] = edge(code, 'top'); rows[`${name.textContent} bottom`] = edge(code, 'bottom');
     }
   }
+  // Live Templates: the list and the part under the divider by their edges, the selected template's names, fields and options.
+  const live = content.querySelector('.rb-live-templates');
+  if (live) {
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const list = live.querySelector('.rb-live-templates-list'), box = list.getBoundingClientRect();
+    const x = element => Math.round((element.getBoundingClientRect().left - box.left) * 10) / 10;
+    const right = element => Math.round((box.right - element.getBoundingClientRect().left) * 10) / 10;
+    const select = content.querySelector('.rb-settings-field[data-kind="select"]');
+    Object.assign(rows, { 'combo By default expand with': middle(select.querySelector('select')),
+      'x By default expand with': x(select.querySelector('.rb-settings-field-name')),
+      'list top': edge(list, 'top'), 'list bottom': edge(list, 'bottom'), 'list right': Math.round((box.right - box.left) * 10) / 10,
+      'first group': middle(live.querySelector('.rb-live-templates-group')) });
+    const empty = live.querySelector('.rb-live-templates-empty');
+    if (empty) rows.empty = text(empty);
+    for (const label of live.querySelectorAll('.rb-live-templates-names > label')) {
+      rows[label.textContent] = text(label); rows[`x ${label.textContent}`] = x(label);
+      const input = label.nextElementSibling;
+      rows[`field ${label.textContent}`] = middle(input); rows[`x field ${label.textContent}`] = x(input);
+    }
+    const editor = live.querySelector('.rb-live-templates-text');
+    if (editor) {
+      const name = live.querySelector('.rb-live-templates-text-name'), variables = live.querySelector('.rb-live-templates-variables');
+      Object.assign(rows, { 'Template text:': text(name), 'x Template text:': x(name), 'text top': edge(editor, 'top'),
+        'text bottom': edge(editor, 'bottom'), 'text right': right(editor) - 0, 'Edit Variables…': middle(variables),
+        'right Edit Variables…': right(variables), Options: text(live.querySelector('.rb-live-templates-options-title > span')),
+        'right Options': right(live.querySelector('.rb-live-templates-options')),
+        'Expand with': middle(live.querySelector('.rb-live-templates-expand-with')),
+        'right Expand with': right(live.querySelector('.rb-live-templates-expand-with')),
+        'right name Expand with': right(live.querySelector('.rb-live-templates-expand > label')),
+        Applicable: text(live.querySelector('.rb-live-templates-applies')), Change: text(live.querySelector('.rb-live-templates-change')) });
+      for (const option of live.querySelectorAll('.rb-live-templates-option')) rows[option.textContent] = middle(option.querySelector('input'));
+    }
+  }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
   content.querySelectorAll('.rb-settings-list-box').forEach((table, index) => {
@@ -131,12 +165,12 @@ const measure = page => page.evaluate(() => {
   return rows;
 });
 
-const check = async (t, mode, id, original) => {
+const check = async (t, mode, id, original, prepare) => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif; height: 860px">
-    <div class="rb-settings-backdrop">${await render(mode, id)}</div></div>`);
+    <div class="rb-settings-backdrop">${await render(mode, id, prepare)}</div></div>`);
   await page.addStyleTag({ content: css });
   // Long pages scroll; the rows are measured on the whole page.
   await page.addStyleTag({ content: '.rb-settings-dialog { height: auto !important; } .rb-settings-content { overflow: visible !important; }' });
@@ -319,6 +353,45 @@ test('Postfix Completion places its boxes, the template tree and the code beside
     'x templates': 'x Enable postfix completion+4', gap: 20, 'first group': 156, 'description top': 120,
     'Before:': 259.5, 'Before: top': 268, 'Before: bottom': 409, 'After:': 435.5, 'After: top': 444, 'After: bottom': 585,
   });
+});
+
+// Live Templates: opens a group and selects a row of the template tree in the test DOM before the page is laid out.
+const liveTemplate = (group, name) => root => {
+  const all = element => element.children.flatMap(child => [child, ...all(child)]);
+  const tree = all(root).find(element => element.attributes.get('aria-label') === 'Live templates');
+  const row = (label, level) => tree.children.find(item => item.attributes.get('aria-label') === label && item.attributes.get('aria-level') === level);
+  row(group, '1').listeners.get('mousedown')();
+  tree.listeners.get('keydown')({ key: 'ArrowRight', preventDefault() {} });
+  if (name) row(name, '2').listeners.get('mousedown')();
+};
+
+test('Live Templates places the list, the divider and the selected template where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-live-templates-0261.json with nothing selected, -sout-0261.json and -groovy-0261.json; centers from the title
+  // band at 40, x from the list's left edge and from its right edge for the column of Edit Variables and the Options.
+  await check(t, 'intellij', 'editor-live-templates', {
+    'By default expand with': 65.5, 'combo By default expand with': 65, 'x By default expand with': 0, 'list top': 85, 'list bottom': 339,
+    'first group': 127, empty: 470.5,
+  });
+  await check(t, 'intellij', 'editor-live-templates', {
+    'list top': 85, 'list bottom': 314, 'Abbreviation:': 352, 'field Abbreviation:': 352, 'x Abbreviation:': 4, 'x field Abbreviation:': 83,
+    'Description:': 352, 'field Description:': 352, 'x Description:': 226, 'x field Description:': 298, 'Template text:': 385.5,
+    'x Template text:': 4, 'text top': 398, 'text bottom': 535, 'Edit Variables…': 394, 'right Edit Variables…': 227, Options: 435.5,
+    'right Options': 227, 'Expand with': 469, 'right Expand with': 137, 'right name Expand with': 207, 'Reformat according to style': 498.5,
+    'Use static import if possible': 523.5, 'Shorten FQ names': 548.5, Applicable: 551.5, Change: 572.5,
+  }, liveTemplate('Java', 'sout'));
+  await check(t, 'intellij', 'editor-live-templates', {
+    'list bottom': 339, 'Abbreviation:': 377, 'Template text:': 410.5, 'text top': 423, 'text bottom': 535, 'Edit Variables…': 419,
+    Options: 460.5, 'Expand with': 494, 'Reformat according to style': 523.5, 'Shorten FQ names': 548.5, Change: 572.5,
+  }, liveTemplate('Groovy', 'fori'));
+  // orig-dg/settings-live-templates-0261.json and -col-0261.json.
+  await check(t, 'datagrip', 'editor-live-templates', {
+    'By default expand with': 65.5, 'list top': 85, 'list bottom': 364, 'first group': 127, empty: 483,
+  });
+  await check(t, 'datagrip', 'editor-live-templates', {
+    'list bottom': 364, 'Abbreviation:': 402, 'x Abbreviation:': 4, 'x field Abbreviation:': 83, 'x Description:': 228,
+    'x field Description:': 300, 'Template text:': 435.5, 'text top': 448, 'text bottom': 535, 'Edit Variables…': 444,
+    'right Edit Variables…': 227, Options: 485.5, 'Expand with': 519, 'Reformat according to style': 548.5, Change: 572.5,
+  }, liveTemplate('SQL', 'col'));
 });
 
 test('Query Files and Consoles places its groups, fields, Reset links, variables and preview where DataGrip does', { skip: runtime.skip }, async t => {

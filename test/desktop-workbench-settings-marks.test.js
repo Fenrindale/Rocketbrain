@@ -26,7 +26,7 @@ const open = async (mode, page) => {
 test('the Settings tree marks the rows the originals apply to the current project only', async () => {
   const datagrip = await open('datagrip', 'editor-general');
   assert.deepEqual(datagrip.rows().map(row => row.attributes.get('aria-label')).filter(label => /^(Editor|Version Control)/.test(label)),
-    ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Inlay Hints', 'Version Control']);
+    ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Live Templates', 'Editor > Inlay Hints', 'Version Control']);
   assert.deepEqual(datagrip.marked(), ['Editor > Inlay Hints', 'Version Control']);
   // The mark sits after the row name and is not read out; the row name says the page.
   const inlay = datagrip.mark(datagrip.row('Editor > Inlay Hints'));

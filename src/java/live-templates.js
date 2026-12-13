@@ -24,9 +24,11 @@ const STRUCTURAL = new Set(('abstract assert break case catch class continue def
   + 'import instanceof interface native new package private protected public record return sealed static super switch synchronized throw '
   + 'throws try void while yield').split(' '));
 
-function listJavaLiveTemplates(custom = []) {
+// disabled: the built-in templates turned off in Editor | Live Templates; a custom template of the same name still applies.
+function listJavaLiveTemplates(custom = [], disabled = []) {
   if (!Array.isArray(custom) || custom.length > 35) throw Error('Configure at most 35 custom Java live templates.');
-  const templates = new Map(BUILTINS.map(value => [value.prefix, value]));
+  const off = new Set(Array.isArray(disabled) ? disabled : []);
+  const templates = new Map(BUILTINS.filter(value => !off.has(value.prefix)).map(value => [value.prefix, value]));
   for (const entry of custom) {
     if (!entry || typeof entry.prefix !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(entry.prefix) ||
         typeof entry.body !== 'string' || !entry.body.trim() || /\0/.test(entry.body) || Buffer.byteLength(entry.body) > 8192 ||
@@ -118,7 +120,7 @@ function registerJavaLiveTemplates(vscode) {
   function provide(document, position) {
     const settings = config(document.uri);
     const values = liveCandidates(document.getText(), document.offsetAt(position),
-      listJavaLiveTemplates(settings.get('liveTemplates', [])),
+      listJavaLiveTemplates(settings.get('liveTemplates', []), settings.get('liveTemplatesDisabled', [])),
       settings.get('postfixCompletion', true) && (settings.get('postfixDisabled', []) || []));
     return values.map(value => {
       const label = value.form === 'postfix' ? '.' + value.prefix : value.prefix;
@@ -143,7 +145,7 @@ function registerJavaLiveTemplates(vscode) {
     const document = editor.document;
     const version = document.version;
     const selections = [...editor.selections];
-    const all = listJavaLiveTemplates(config(document.uri).get('liveTemplates', []));
+    const all = listJavaLiveTemplates(config(document.uri).get('liveTemplates', []), config(document.uri).get('liveTemplatesDisabled', []));
     const selected = prefix ? all.find(template => template.prefix === prefix) :
       (await vscode.window.showQuickPick(all.map(item => ({ label: item.prefix, description: item.description, item })),
         { title: 'Java Live Templates' }))?.item;
@@ -161,4 +163,4 @@ function registerJavaLiveTemplates(vscode) {
   return { provide, insertTemplate, dispose() { provider.dispose(); command.dispose(); } };
 }
 
-module.exports = { LIVE_COMMAND, listJavaLiveTemplates, liveCandidates, registerJavaLiveTemplates };
+module.exports = { LIVE_COMMAND, BUILTINS, listJavaLiveTemplates, liveCandidates, registerJavaLiveTemplates };

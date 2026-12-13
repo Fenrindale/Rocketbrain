@@ -5848,6 +5848,237 @@
 	color: var(--vscode-editorLineNumber-foreground);
 }
 
+/* Editor > Live Templates (orig-idea/settings-live-templates-0261.json and the -sout-, -groovy- and -group-0261 states;
+   orig-dg/settings-live-templates-0261.json and -col-0261): under the default expand key, a 500 px column split by a 7 px divider.
+   Above it the bordered list with its 25 px toolbar and the tree in 24 px rows; under it, 10 px down, either the note in the middle
+   or the selected template: a 42 px line with Abbreviation and Description, then the template text on the left with where it
+   applies and Change at the bottom, and Edit Variables over the Options on the right, 223 px wide. The part under the divider is
+   as tall as the options need, so the list gives up 25 px for each option box. */
+/* The default key's line sits 1 px lower than other value rows, and the list starts 3 px under its combo. */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-field:has(+ .rb-settings-field[data-kind="templates"] > .rb-live-templates) {
+	padding-top: 6px;
+}
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-field.rb-settings-field[data-kind="templates"]:has(> .rb-live-templates) {
+	margin-top: 0;
+	padding-top: 0;
+}
+.monaco-workbench.rb-workbench .rb-live-templates {
+	flex: 1 1 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	height: 500px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-list {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-live-templates-list > .rb-settings-list-tools {
+	flex: none;
+	box-sizing: border-box;
+	height: 25px;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-tree {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding-top: 4px;
+	outline: none;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-divider {
+	flex: none;
+	height: 7px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-lower {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	padding-top: 10px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-row {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	white-space: nowrap;
+	cursor: default;
+}
+/* A group's arrow 12 px in, its box 36 px and its name 60 px; a template's box 55 px; each level inside 19 px further. */
+.monaco-workbench.rb-workbench .rb-live-templates-group.rb-live-templates-level-1 {
+	padding-left: 12px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-group.rb-live-templates-level-2 {
+	padding-left: 31px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-template.rb-live-templates-level-2 {
+	padding-left: 55px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-template.rb-live-templates-level-3 {
+	padding-left: 74px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-twisty {
+	flex: none;
+	width: 16px;
+	margin-right: 8px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-box {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0 8px 0 0;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-group-name {
+	font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-note {
+	margin-left: 4px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-live-templates-row[aria-selected="true"] {
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+.monaco-workbench.rb-workbench .rb-live-templates-tree:focus .rb-live-templates-row[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-live-templates-empty {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-live-templates-editor {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-names {
+	flex: none;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 42px;
+	padding: 4px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-names > .rb-live-templates-label {
+	flex: none;
+	margin-right: 8px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-names > .rb-live-templates-label:first-child {
+	width: 71px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-names > .rb-live-templates-label:nth-child(3) {
+	width: 64px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-input {
+	box-sizing: border-box;
+	height: 28px;
+	min-width: 0;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-abbreviation {
+	flex: none;
+	width: 136px;
+	margin-right: 8px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-description {
+	flex: 1;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	gap: 8px;
+	padding: 4px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-left {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-text-name,
+.monaco-workbench.rb-workbench .rb-live-templates-applies,
+.monaco-workbench.rb-workbench .rb-live-templates-change {
+	flex: none;
+	height: 17px;
+	line-height: 17px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-text {
+	flex: 1;
+	min-height: 0;
+	margin: 4px 0 8px;
+	overflow: auto;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	background: var(--vscode-editor-background);
+	font-family: var(--vscode-editor-font-family, Consolas, monospace);
+	font-size: 13px;
+	line-height: 22px;
+	white-space: pre;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-change {
+	align-self: flex-start;
+	margin-top: 4px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-right {
+	flex: none;
+	width: 223px;
+	display: flex;
+	flex-direction: column;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-variables {
+	flex: none;
+	height: 34px;
+	margin-bottom: 8px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-options {
+	flex: none;
+	padding-bottom: 20px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-options-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 33px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-options-line {
+	flex: 1;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-live-templates-expand {
+	display: flex;
+	align-items: center;
+	height: 34px;
+	padding-left: 20px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-expand > .rb-live-templates-label {
+	flex: none;
+	width: 66px;
+	margin-right: 4px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-expand-with {
+	width: 119px;
+	height: 28px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 25px;
+	padding-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-live-templates-option > input {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+}
+
 /* Database > Query Files and Consoles (orig-dg/settings-query-files-0258.json): a text field fills the line up to its Reset link,
    3 px after its name and 13 px before the link. The template's variables sit 3 px into the field's column under it, 16 px apart,
    with the help mark last; the preview lines up with them. The names of the template and the preview share one width. */

@@ -96,6 +96,10 @@ const sqlCodeStylePageModule = 'browser/rocketbrainSqlCodeStylePage.ts';
 const sqlCodeStylePageSource = path.join(__dirname, 'workbench', 'rocketbrainSqlCodeStylePage.ts');
 const postfixPageModule = 'browser/rocketbrainPostfixPage.ts';
 const templateFieldModule = 'browser/rocketbrainTemplateField.ts';
+const runConfigurationsModule = 'browser/rocketbrainRunConfigurations.ts';
+const runConfigurationsSource = path.join(__dirname, 'workbench', 'rocketbrainRunConfigurations.ts');
+const liveTemplatesPageModule = 'browser/rocketbrainLiveTemplatesPage.ts';
+const liveTemplatesPageSource = path.join(__dirname, 'workbench', 'rocketbrainLiveTemplatesPage.ts');
 const templateFieldSource = path.join(__dirname, 'workbench', 'rocketbrainTemplateField.ts');
 const postfixPageSource = path.join(__dirname, 'workbench', 'rocketbrainPostfixPage.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
@@ -462,6 +466,8 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), sqlCodeStylePageModule), fs.readFileSync(sqlCodeStylePageSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), postfixPageModule), fs.readFileSync(postfixPageSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), templateFieldModule), fs.readFileSync(templateFieldSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), runConfigurationsModule), fs.readFileSync(runConfigurationsSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), liveTemplatesPageModule), fs.readFileSync(liveTemplatesPageSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -624,6 +630,16 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   if (!templateFieldBody) throw new Error('The Settings template field module body was not found.');
   const templateFieldRegistration = transformSync(templateFieldBody.replaceAll('\r\n', '\n')
     .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  const runConfigurationsBody = /^\/\/ BEGIN ROCKETBRAIN RUN CONFIGURATIONS DIALOG\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN RUN CONFIGURATIONS DIALOG\r?$/m.exec(
+    fs.readFileSync(runConfigurationsSource, 'utf8'))?.[1];
+  if (!runConfigurationsBody) throw new Error('The Run/Debug Configurations dialog module body was not found.');
+  const runConfigurationsRegistration = transformSync(runConfigurationsBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  const liveTemplatesPageBody = /^\/\/ BEGIN ROCKETBRAIN LIVE TEMPLATES PAGE\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN LIVE TEMPLATES PAGE\r?$/m.exec(
+    fs.readFileSync(liveTemplatesPageSource, 'utf8'))?.[1];
+  if (!liveTemplatesPageBody) throw new Error('The Live Templates Settings module body was not found.');
+  const liveTemplatesPageRegistration = transformSync(liveTemplatesPageBody.replaceAll('\r\n', '\n')
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
@@ -631,7 +647,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   }).code;
   // These names identify the contribution services in the exact digest verified below.
   // D is ContextKeyExpr in that pinned bundle; the injected module needs it during startup.
-  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState,ICustomEditorLabelService)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${menusToolbarsRegistration}\n${quickListsPageRegistration}\n${settingsTreeRegistration}\n${codeStylePageRegistration}\n${actionsOnSavePageRegistration}\n${fontPageRegistration}\n${fileEncodingsPageRegistration}\n${sqlCodeStylePageRegistration}\n${postfixPageRegistration}\n${templateFieldRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10},pe("customEditorLabelService"));\n`;
+  return `;((DisposableStore,URI,MenuId,MenuRegistry,IActionWidgetService,ICommandService,IContextKeyService,ContextKeyExpr,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IAuxiliaryWindowService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,IWorkspacesService,IWorkspaceTrustManagementService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory,IHistoryService,IExplorerService,IClipboardService,isWindows,ISCMService,IConfigurationService,IExtensionsWorkbenchService,IExtensionGalleryService,IWorkbenchExtensionEnablementService,IFileDialogService,IKeybindingService,IKeybindingEditingService,IWebviewService,ISearchService,IHostService,IStatusbarService,ITextFileService,IFileService,INativeHostService,ConfigurationTarget,EnablementState,ICustomEditorLabelService)=>{\n${conflictRegistration}\n${fileTypesRegistration}\n${settingsCatalogRegistration}\n${connectionTestFeedbackRegistration}\n${firstRunFocusRegistration}\n${titlebarMenuRegistration}\n${filesHeaderRegistration}\n${artifactsRegistration}\n${sqlConsoleToolbarRegistration}\n${toolWindowLayoutsRegistration}\n${homeRecentGroupsRegistration}\n${homeRecentIconsRegistration}${cloneRepositoryRegistration}${fileActionsRegistration}${editorBannerRegistration}\n${menusToolbarsRegistration}\n${quickListsPageRegistration}\n${settingsTreeRegistration}\n${codeStylePageRegistration}\n${actionsOnSavePageRegistration}\n${fontPageRegistration}\n${fileEncodingsPageRegistration}\n${sqlCodeStylePageRegistration}\n${postfixPageRegistration}\n${templateFieldRegistration}\n${runConfigurationsRegistration}\n${liveTemplatesPageRegistration}\n${registration}})(P,L,F,De,Xd,ye,ne,D,Ae,st,rt,Co,Tt,Ed,YR,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,Dm,Tr,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105,emptySelectionClipboard:45},Ne,accessor=>accessor.get(Zx),pe("historyService"),Tl,so,true,Hl,V,bo,Wc,Ba,yn,Fe,spo,gh,zf,mi,Es,_n,Ce,pe("nativeHostService"),{USER:2,WORKSPACE:5},{EnabledGlobally:12,DisabledGlobally:10},pe("customEditorLabelService"));\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {

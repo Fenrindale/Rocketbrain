@@ -83,6 +83,8 @@ export interface SettingField {
 	checks?: { group: string; label: string; checked: boolean; icon?: string; key?: string }[];
 	// The template tree of Postfix Completion, drawn by rocketbrainPostfixPage.ts; the field's key holds the templates turned off.
 	templates?: boolean;
+	// The template tree of Live Templates, drawn by rocketbrainLiveTemplatesPage.ts; the key holds the templates turned off.
+	liveTemplates?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
 	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
@@ -604,6 +606,16 @@ const postfixFields = (): SettingField[] => [
 		options: [{ value: 'tab', label: 'Tab' }, { value: 'space', label: 'Space' }, { value: 'enter', label: 'Enter' }] },
 	{ key: 'rocketbrain.java.postfixDisabled', label: 'Postfix templates', kind: 'list', templates: true, bare: true, source: 'application',
 		description: '' },
+];
+// Editor > Live Templates in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-live-templates-0261.json, orig-dg/
+// settings-live-templates-0261.json): the default expand key over the template tree. Rocketbrain's live templates are accepted from
+// the completion list, so the key keeps the recorded Tab.
+const liveTemplatesFields = (): SettingField[] => [
+	{ key: 'fixed:liveTemplates.expandWith', label: 'By default expand with', kind: 'select', fixed: 'tab', unpunctuated: true,
+		spaceBefore: 0, description: '',
+		options: [{ value: 'tab', label: 'Tab' }, { value: 'space', label: 'Space' }, { value: 'enter', label: 'Enter' }] },
+	{ key: 'rocketbrain.java.liveTemplatesDisabled', label: 'Live templates', kind: 'list', liveTemplates: true, bare: true,
+		source: 'application', description: '' },
 ];
 // Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with
 // the list entries in orig-idea/settings-console-tables-0255.json; orig-dg/settings-output-console-0252.json): the same rows in
@@ -1175,6 +1187,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'file-encodings', path: ['Editor', 'File Encodings'], fields: [
 		{ key: 'files.encoding', label: 'File Encodings', kind: 'select', description: '', unsetWhenEmpty: true },
 	] },
+	{ id: 'editor-live-templates', path: ['Editor', 'Live Templates'], fields: liveTemplatesFields() },
 	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.todoMultiline',
 			label: 'Treat the indented text on the following lines as part of the same TODO',
