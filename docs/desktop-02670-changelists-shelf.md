@@ -32,6 +32,20 @@
 - `test/desktop-settings-catalog.test.js`: 두 모드 트리 순서에 두 페이지가 있다.
 - 오프라인 시험 전체: 5,012개 중 4,670개 통과, 338개 건너뜀, 4개 실패. 둘은 전부터 있던 Project Space 관찰 시험이다. 나머지 둘은 `test/project-templates.test.js`의 템플릿 저장과 생성 취소 시험으로, 설치본 검사를 함께 돌리던 중에 실패했고 따로 다시 돌리자 9개 모두 통과했다.
 
+## 설치본 결과
+
+- CI 실행 49097111319, 산출물 16668884239. 설치 파일 SHA-256은 `b11a3a1fa630adce06a0bc9ef8974f6e0a97fa139fdb5facd8708d218ff40983`이다. 제품 0.267.0, 확장 0.305.126으로 격리 폴더에 설치했다.
+- IntelliJ IDEA 모드, 새 프로필 s118. 5번째와 60번째 줄을 바꾼 80줄 파일이 있는 Git 저장소를 열었다.
+- Ctrl+Alt+S로 설정을 열고 Version Control을 펼쳐 Changelists를 눌렀다.
+  - 트리에서 Changelists가 Version Control 맨 앞, Shelf가 Directory Mappings 뒤 Git 앞에 있다.
+  - 모든 줄이 원본 자리에서 1.5px 안이다(Inactive Changelist 133.5, Conflicts 281.1, 목록 이름 345.7). 무시한 충돌 파일 목록은 361.8–545.8, Clear는 570.3이고 목록 오른쪽 끝보다 3px 바깥에서 끝난다. 줄과 Clear는 비활성이다.
+- Shelf 페이지: 첫 상자 55.5, 둘째 84.5, Change Shelves Location… 141.5, 위치 글 142.8. 둘째 상자와 단추는 비활성이다.
+  - 첫 상자를 켜자 "1 pending changes"가 보였다. Apply하자 settings.json에 `rocketbrain.vcs.shelf.removeApplied: true`가 들어갔다.
+- Search Everywhere의 Actions에서 Shelve Git Worktree Hunks를 실행했다. 저장소를 고르고 두 덩어리를 골라 이름을 "QA shelf"로 하고 Shelve Selected Hunks를 눌렀다. "Saved Git shelf QA shelf." 알림이 나왔고 작업 트리가 깨끗해졌다.
+- Manage Git Shelf에서 QA shelf를 고르고 Review Restore Here를 눌렀다. 확인 창에 "The saved shelf is removed once Git has restored it."이 보였다. Restore Shelf를 누르자 "Restored QA shelf and removed it from Git Shelf." 알림이 나왔고 두 줄의 변경이 돌아왔다.
+- Manage Git Shelf를 다시 열자 목록이 비어 있고 "No shelves saved for this Git repository"가 보였다.
+- DataGrip 모드: 두 페이지가 같은 자리이고, 켜 둔 첫 상자가 켜진 채 보인다.
+
 ## 남은 차이
 
 - 변경 목록 자동 생성, 한 파일 나눠 넣기, 비활성 변경 목록, 충돌 강조, 선반 기준 내용, 선반 위치 바꾸기는 동작이 없다.
