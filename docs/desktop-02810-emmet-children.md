@@ -55,6 +55,30 @@ Code OSS의 Emmet 설정이 뒤에 있는 칸은 실제로 쓸 수 있고, 뒤�
 - 트리 순서 시험에 세 페이지를 더했다.
 - `test/settings-editor-general-layout.test.js`: Language Injections의 개수 글이 두 모드에서 페이지 오른쪽 끝에서 끝나는 것
 
+## 설치본 결과
+
+CI 실행 49151068344의 설치 파일(SHA-256 34ab3831bf0d5758977892055836cf692ee8c62ebbc7265d0c89ab686ba3353d)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.281.0, 확장 0.305.140이다.
+
+- 위치
+  - 레이아웃 시험과 같은 방법으로 재어 원본 기록과 비교했다.
+  - IntelliJ IDEA 모드: Emmet › HTML 30/30, CSS 19/19, JSX 2/2가 1.5px 안이다.
+  - 세 페이지 모두 잘린 글자가 없다. BEM 칸 이름도 다 보인다.
+- 트리
+  - IntelliJ IDEA 모드에서 Emmet을 펼치면 CSS, HTML, JSX 순서로 나온다.
+  - DataGrip 모드에는 Emmet 페이지가 없다.
+- 칸
+  - CSS: Enable CSS Emmet만 켜져 있고 쓸 수 있다. 나머지 상자 셋과 표, 도구는 비활성이고, 표 가운데에 빈 목록 글이 있다.
+  - HTML: Enable XML/HTML Emmet, Comment tags, BEM 상자와 두 구분자 칸만 쓸 수 있다.
+- 실제 설정
+  - HTML 페이지에서 Enable XML/HTML Emmet을 끄고, Comment tags와 BEM을 켜고, Element separator를 `--`로 바꾼 뒤 Apply했다.
+  - `emmet.excludeLanguages`는 markdown, html, xml, xsl이 되고, `emmet.syntaxProfiles`의 html 필터는 `c,bem`, `emmet.preferences`의 `bem.elementSeparator`는 `--`가 되었다.
+  - 그 상태에서 index.html에 `ul>li*2`를 쓰고 Tab을 누르자 약어가 펼쳐지지 않았다.
+  - 같은 칸들을 처음 값으로 되돌려 Apply하자 세 설정이 기본값(markdown만 든 목록, 빈 객체 둘)으로 돌아왔고, Tab이 다시 `<ul>`과 `<li></li>` 두 줄로 펼쳤다.
+- Language Injections의 개수 글(0.280.0 설치본에서 찾은 차이)
+  - IntelliJ IDEA 모드 21/21, DataGrip 모드 21/21이 1.5px 안이다.
+  - 글이 IntelliJ IDEA 모드에서 1059, DataGrip 모드에서 1065에서 끝난다. 두 곳 모두 표의 오른쪽 끝이다.
+- 차이: 찾지 못했다.
+
 ## 남은 차이
 
 - CSS 표의 속성별 접두어 목록은 없다.
