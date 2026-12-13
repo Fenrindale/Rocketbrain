@@ -59,6 +59,19 @@
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-marks.test.js`: 두 모드 트리에서 File Encodings 다음에 새 페이지가 있다.
 - 오프라인 시험 전체: 4,980개 중 4,640개 통과, 338개 건너뜀, 2개 실패. 실패 둘은 전부터 있던 Project Space 관찰 시험이다.
 
+## 설치본 결과
+
+CI 실행 49077777487(커밋 d7d2dfa7)의 산출물을 `_local/candidates-261/qa-install-02610`에 설치했다(설치 파일 SHA-256 de9766f5…0f7d, 제품 0.261.0, 확장 0.305.120). 프로필 s112에 시험용 Java 엔진 경로만 넣고 `fixtures/postfix-0258`을 열어 확인했다.
+
+- IntelliJ IDEA 모드 처음 상태: By default expand with 64.9, 목록 85–339, 첫 묶음 127, 안내 문장 469.9. 도구막대 네 단추는 비활성이다.
+- Java 묶음을 열고 `sout`를 골랐다. 목록 아래 끝 314, Abbreviation 352, Template text 385.5, 편집기 398–535, Edit Variables… 394, Options 435, Expand with 469, 상자 498.5·523.5·548.5, 적용 위치 551.5, Change 572.5였다. 바꿀 수 있는 줄은 `fori`, `iter`, `main`, `serr`, `sout` 다섯이었다.
+- Space로 `sout`를 끄고 Apply하니 사용자 설정에 `"rocketbrain.java.liveTemplatesDisabled": ["sout"]`가 들어갔다.
+- `Postfix.java` 빈 줄에서 `sout` 뒤 Ctrl+Space 목록은 Java 엔진의 `sout`, `soutm`, `sysout`뿐이었고 Rocketbrain 후보는 없었다. 같은 자리에서 `serr`는 엔진 후보와 함께 Rocketbrain 후보가 나왔다.
+- Groovy `fori`: 목록 아래 끝 339, Abbreviation 376.4, Template text 410.5, Options 459.9, 상자 523.5·548.5, Change 572.5.
+- Java 안 묶음 `Instance 'main' methods for implicitly declared classes`는 오른쪽 화살표로 열리고 `main`, `maina`, `psvm`, `psvma`가 비활성으로 보였다.
+- DataGrip 모드로 바꾸었다. 처음 상태는 목록 85–364, 첫 묶음 127, 안내 문장 482.4였다. SQL `col`은 Abbreviation 402, Template text 435.5, 편집기 448–535, Options 485, Expand with 519, 상자 하나 548.5, Change 572.5였다.
+- 확인한 뒤 설치본(pid 72592)을 닫았다.
+
 ## 남은 차이
 
 - 원본 템플릿 줄은 설명과 본문을 보이지 않는다. 원본 목록의 줄 옆 설명도 없다.
