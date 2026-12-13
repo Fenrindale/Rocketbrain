@@ -4578,22 +4578,6 @@
 	background: var(--vscode-list-activeSelectionBackground);
 	color: var(--vscode-list-activeSelectionForeground);
 }
-.monaco-workbench.rb-workbench .rb-todo-settings-section {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	gap: 5px 12px;
-	margin-block: 14px;
-}
-.monaco-workbench.rb-workbench .rb-todo-settings-section h4 {
-	grid-column: 1 / -1;
-	margin: 0;
-}
-.monaco-workbench.rb-workbench .rb-todo-settings-list {
-	min-height: 80px;
-	max-height: 190px;
-	overflow: auto;
-	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
-}
 .monaco-workbench.rb-workbench .rb-todo-child-backdrop { z-index: 10002; }
 .monaco-workbench.rb-workbench .rb-todo-child-dialog { max-width: 580px; }
 .monaco-workbench.rb-workbench .rb-todo-pattern-choices {
@@ -6775,6 +6759,8 @@
 /* Lists with a box per row and a right-hand note (TextMate Bundles), tool rows under a list (Natural Languages) and lists that scroll. */
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-scroll { overflow-y: auto; }
 .monaco-workbench.rb-workbench .rb-dbmisc-row.rb-dbmisc-selected { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-dbmisc-table:focus > .rb-dbmisc-row.rb-dbmisc-selected { background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground); }
 /* Fixed-width preview text in a frame (Copyright > Formatting). */
 .monaco-workbench.rb-workbench .rb-dbmisc-code { box-sizing: border-box; overflow: hidden; padding: 3px; white-space: pre; opacity: .8;
   border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: 13px; }
@@ -6793,6 +6779,12 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-field.rb-dbmisc-search { padding-left: 30px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-check-cell { text-align: center; }
 .monaco-workbench.rb-workbench .rb-dbmisc-check-cell > .rb-dbmisc-check { margin: 0; vertical-align: -2px; }
+/* A table Rocketbrain edits (TODO patterns and filters) and the labels over it are drawn at full strength. */
+.monaco-workbench.rb-workbench .rb-dbmisc-table[aria-disabled="false"] { opacity: 1; outline: none; }
+.monaco-workbench.rb-workbench .rb-dbmisc-todo > .rb-dbmisc-text { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-dbmisc-table[aria-disabled="false"] > .rb-dbmisc-row { cursor: default; }
+/* A box in a wide column of its own (TODO's Case Sensitive) is 16 px and centered, as the originals draw it. */
+.monaco-workbench.rb-workbench .rb-dbmisc-box-column > .rb-dbmisc-check { width: 16px; height: 16px; vertical-align: -4px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset { padding-top: 5px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset:has(+ .rb-dbmisc-tools-below) { padding-top: 7px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-cell > .rb-dbmisc-check { margin: 0 8px 0 4px; vertical-align: -2px; }

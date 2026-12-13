@@ -1073,9 +1073,10 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
   assert.equal(switcher().children[0].textContent, 'Switcher');
   const [tools, files] = switcher().children[1].children;
   assert.deepEqual(labels(files), ['First.java', 'Second.java']);
-  // Ctrl+Tab opens the Switcher with Ctrl held: no tool window shortcuts and no Recent Locations row.
+  // Ctrl+Tab opens the Switcher with Ctrl held: no tool window shortcuts and no Recent Locations row. TODO is last, as IntelliJ IDEA
+  // lists it.
   assert.deepEqual(labels(tools), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Notifications']);
+    'Notifications', 'TODO']);
   assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project']);
   assert.equal(selected(), 'Second.java');
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
@@ -6154,9 +6155,9 @@ test('the header keeps project and branch first while the Java rail separates up
   ]);
   assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Bookmarks', 'Commit']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
-  // The IntelliJ IDEA bar order. Run to Git Log join the bar once opened; Commit needs a Git repository.
+  // The IntelliJ IDEA bar order. TODO and Run to Git Log join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
@@ -12157,20 +12158,21 @@ test('DataGrip TODO Settings keeps pattern and filter child edits staged until A
     element.tag === 'button' && element.textContent === label);
   const field = (container, label) => descendants(container).find(element =>
     element.attributes.get('aria-label') === label);
+  const tool = (table, label) => descendants(dialog()).filter(element => element.className === 'rb-dbmisc-frame')
+    [table === 'Patterns' ? 0 : 1].children[0].children.find(element => element.title === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
   assert.ok(descendants(dialog()).some(element => element.textContent === 'Editor › TODO'));
-  button(dialog(), 'Add').click();
+  tool('Patterns', 'Add').click();
   field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
   button(child(), 'Cancel').click();
   assert.equal(button(dialog(), 'Apply').disabled, true, 'child Cancel leaves no draft');
-  button(dialog(), 'Add').click();
+  tool('Patterns', 'Add').click();
   field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
   field(child(), 'Icon').value = 'star';
   field(child(), 'Case sensitive').checked = true;
   button(child(), 'OK').click();
   assert.equal(button(dialog(), 'Apply').disabled, false);
-  const sections = descendants(dialog()).filter(element => element.className === 'rb-todo-settings-section');
-  button(sections[1], 'Add').click();
+  tool('Filters', 'Add').click();
   field(child(), 'Name').value = 'Optimization';
   field(child(), '\\bOPTIMIZE\\b.*').checked = true;
   field(child(), '\\bOPTIMIZE\\b.*').listeners.get('change')();
@@ -12222,8 +12224,10 @@ test('DataGrip TODO Settings restores both user settings after a partial filter 
     element.tag === 'button' && element.textContent === label);
   const field = (container, label) => descendants(container).find(element =>
     element.attributes.get('aria-label') === label);
+  const tool = (table, label) => descendants(dialog()).filter(element => element.className === 'rb-dbmisc-frame')
+    [table === 'Patterns' ? 0 : 1].children[0].children.find(element => element.title === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
-  button(dialog(), 'Add').click();
+  tool('Patterns', 'Add').click();
   field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
   button(child(), 'OK').click();
   button(dialog(), 'Apply').click(); await flush(); await flush();
@@ -12250,6 +12254,21 @@ test('DataGrip TODO button opens the bottom panel and appears in View Tool Windo
   assert.ok(workbench.events.some(event => event[0] === 'open-container' &&
     event[1] === 'workbench.view.extension.rocketbrain-db-todo'));
   assert.ok(workbench.menus.some(entry => entry.item.command?.title === 'TODO'));
+});
+
+// IntelliJ IDEA lists TODO under View > Tool Windows; once opened its button stays at the top of the lower left group, above Run
+// (orig-idea/todo-toolwindow-0281.png and todo-toolwindow-hidden-0281.png).
+test('IntelliJ IDEA TODO opens from View Tool Windows and then stays on the lower bar above Run', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const todo = workbench.javaBottomTools.children[0];
+  assert.equal(todo.attributes.get('aria-label'), 'TODO');
+  assert.equal(todo.hidden, true, 'TODO is not on the bar before it is opened');
+  const entry = workbench.menus.find(({ id, item }) => id?.id === 'RocketbrainToolWindowsMenu' && item.command?.title === 'TODO');
+  assert.ok(entry, 'TODO is in View > Tool Windows');
+  await workbench.commands.executeCommand(entry.item.command.id); await flush();
+  assert.deepEqual(workbench.events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain-db-todo']);
+  assert.equal(todo.hidden, false, 'TODO stays on the bar once it has been opened');
 });
 
 test('DataGrip Notifications button, Settings Cancel and Apply use the live panel and balloon location', async () => {

@@ -45,7 +45,15 @@ export type MiscRow =
 		inset?: number; selected?: number;
 		// Column widths before a last column that takes the rest, the boxes in a column of their own (Language Injections), boxes
 		// shown partly checked, an unfolding arrow and bold names (Grammar and Style rules), and a line down the frame at a left.
-		widths?: number[]; checkColumn?: boolean; mixed?: boolean[]; twisty?: boolean; bold?: boolean; divider?: number };
+		widths?: number[]; checkColumn?: boolean; mixed?: boolean[]; twisty?: boolean; bold?: boolean; divider?: number;
+		// An icon name as the first cell (TODO patterns), and the boxes in a column of their own at this place among the cells.
+		iconColumn?: boolean; boxColumn?: number;
+		// A table Rocketbrain edits (TODO patterns and filters): clicking a row selects it, a double click or Enter opens it, the boxes
+		// change their rows, and the tools with an action are enabled. Up and Down move the selection, Alt+Insert adds and Alt+Delete
+		// removes. Each change draws the page again.
+		live?: MiscLiveTable };
+export type MiscLiveTable = { label: string; select: (index: number) => void; open: (index: number) => void;
+	tools: Record<string, (() => void) | undefined>; check?: (index: number, checked: boolean) => void };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
 // originals place each control's box.
@@ -388,9 +396,13 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down',
 					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
 					Import: 'cloud-download', Export: 'export' };
+				const live = row.live, label = live?.label;
+				const focusTable = () => (ctx.content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
+					const action = live?.tools[name];
+					if (action) { tool.disabled = false; tool.addEventListener('click', () => action()); }
 					tools.append(tool);
 				}
 				// A list without column names (Accepted certificates) has no header row.
@@ -404,10 +416,31 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
 					const check = row.checks?.[index];
 					const box = check === undefined ? undefined : element('input', 'rb-dbmisc-check');
-					if (box) { box.type = 'checkbox'; box.checked = Boolean(check); box.indeterminate = row.mixed?.[index] === true; box.disabled = true; box.setAttribute('aria-label', cells[0]); }
+					if (box) {
+						box.type = 'checkbox'; box.checked = Boolean(check); box.indeterminate = row.mixed?.[index] === true; box.disabled = true;
+						box.setAttribute('aria-label', row.boxColumn !== undefined ? `${row.columns[row.boxColumn]}: ${cells.at(-1)}` : cells[0]);
+						const onCheck = live?.check;
+						if (onCheck) { box.disabled = false; box.addEventListener('change', () => { onCheck(index, box.checked); render(); }); }
+					}
 					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : undefined;
 					twisty?.setAttribute('aria-hidden', 'true');
 					const first: HTMLElement[] = [];
+					if (row.iconColumn || row.boxColumn !== undefined) {
+						const parts = cells.map((cell, at) => {
+							if (at > 0 || !row.iconColumn) return text('rb-dbmisc-cell', cell);
+							const holder = element('span', 'rb-dbmisc-cell rb-dbmisc-icon-cell');
+							const glyph = element('span', `codicon codicon-${cell}`); glyph.setAttribute('aria-label', cell); holder.append(glyph);
+							return holder;
+						});
+						if (box && row.boxColumn !== undefined) { const cell = element('span', 'rb-dbmisc-cell rb-dbmisc-check-cell rb-dbmisc-box-column'); cell.append(box); parts.splice(row.boxColumn, 0, cell); }
+						line.append(...parts); table.append(line);
+						if (live) {
+							line.setAttribute('aria-selected', String(index === row.selected));
+							line.addEventListener('click', () => { if (index !== row.selected) { live.select(index); render(); focusTable(); } });
+							line.addEventListener('dblclick', () => live.open(index));
+						}
+						continue;
+					}
 					if (box && row.checkColumn) {
 						const cell = element('span', 'rb-dbmisc-cell rb-dbmisc-check-cell'); cell.append(box);
 						first.push(cell, text('rb-dbmisc-cell', cells[0]));
@@ -420,6 +453,18 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					} else first.push(text('rb-dbmisc-cell', cells[0]));
 					line.append(...first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line);
+				}
+				if (live && label) {
+					table.setAttribute('aria-label', label); table.setAttribute('aria-disabled', 'false'); table.tabIndex = 0;
+					table.addEventListener('keydown', event => {
+						const at = row.selected ?? -1, last = row.rows.length - 1;
+						const move = (next: number) => { event.preventDefault(); if (next !== at && next >= 0 && next <= last) { live.select(next); render(); focusTable(); } };
+						if (event.altKey && event.key === 'Insert') { event.preventDefault(); live.tools.Add?.(); }
+						else if (event.altKey && event.key === 'Delete') { event.preventDefault(); live.tools.Remove?.(); }
+						else if (event.key === 'ArrowDown') move(at < 0 ? 0 : at + 1);
+						else if (event.key === 'ArrowUp') move(at < 0 ? 0 : at - 1);
+						else if (event.key === 'Enter' && at >= 0) { event.preventDefault(); live.open(at); }
+					});
 				}
 				// A list without tools (Duplicates) has no tool row.
 				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : row.tools.length ? [tools, table] : [table]));

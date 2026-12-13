@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.140",
+  "version": "0.305.141",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -2146,7 +2146,7 @@
           "id": "rocketbrain.todo.view",
           "name": "TODO",
           "type": "webview",
-          "when": "rocketbrain.workspaceMode == datagrip"
+          "when": "rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij"
         }
       ],
       "rocketbrain-db-notifications": [

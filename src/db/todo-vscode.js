@@ -157,7 +157,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
   const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : undefined, filter: '', selected: -1,
     singleClick: false, preview: false, status: '' };
   const subscriptions = [];
-  const active = () => !disposed && getMode() === 'datagrip';
+  // IntelliJ IDEA and DataGrip both have the TODO tool window (orig-idea/todo-toolwindow-0281.png).
+  const active = () => !disposed && ['datagrip', 'intellij'].includes(getMode());
   const openSettings = () => vscode.commands.executeCommand(desktop
     ? 'rocketbrain.desktop.settingsDialog' : 'workbench.action.openSettings',
   desktop ? { page: 'todo' } : 'rocketbrain.database.todoPatterns');
@@ -179,7 +180,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
     rows = []; state.selected = -1; state.status = 'Scanning TODO comments…'; send();
     try {
       const settings = normalizedSettings(vscode);
-      roots = await projectRoots(vscode, defaultProject);
+      // DataGrip's attached directories belong to its default project; IntelliJ IDEA scans the open project only.
+      roots = await projectRoots(vscode, getMode() === 'datagrip' ? defaultProject : undefined);
       if (revision !== generation || disposed) return;
       const filter = settings.filters.find(row => row.name === state.filter);
       if (state.filter && !filter) state.filter = '';

@@ -247,3 +247,29 @@ test('a hidden TODO view reloads a changed named scope when reopened from its to
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+// IntelliJ IDEA has the same TODO tool window (orig-idea/todo-toolwindow-0281.png); it scans the open project, not DataGrip's attached
+// directories, and the view goes quiet in a mode without it.
+test('TODO tool window works in IntelliJ IDEA mode over the open project only', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-idea-'));
+  try {
+    const project = path.join(root, 'project'), attached = path.join(root, 'attached');
+    await fs.mkdir(project); await fs.mkdir(attached);
+    await fs.writeFile(path.join(project, 'Main.java'), 'class Main { // TODO split this class\n}\n');
+    await fs.writeFile(path.join(attached, 'other.sql'), '-- FIXME attached only\n');
+    let mode = 'intellij', reads = 0;
+    const setup = mockVscode(project);
+    const context = { subscriptions: [] };
+    const result = registerDataGripTodo(context, setup.vscode,
+      { defaultProject: { read: async () => { reads++; return { attachedDirectories: [attached] }; } }, getMode: () => mode });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('1 TODO'));
+    assert.deepEqual(setup.last().items.map(item => item.text), ['TODO split this class']);
+    assert.equal(reads, 0, 'IntelliJ IDEA mode does not read DataGrip attached directories');
+    mode = 'datagrip';
+    await setup.commands.get('rocketbrain.todo.refresh')();
+    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
+    assert.ok(reads > 0);
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

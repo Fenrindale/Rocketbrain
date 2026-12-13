@@ -38,7 +38,7 @@ import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
-	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars,
+	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars, todoRows,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
@@ -1983,6 +1983,8 @@ class RocketbrainWorkbench {
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
+			// IntelliJ IDEA opens TODO in the bottom panel from View > Tool Windows and More (orig-idea/todo-toolwindow-0281.png).
+			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Java Tools', 'symbol-class', javaToolsContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Maven', 'package', mavenContainer, Parts.AUXILIARYBAR_PART, 'container'),
@@ -2017,8 +2019,8 @@ class RocketbrainWorkbench {
 			command: 'notifications.showList', compact: true }));
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
-		// The order of the IntelliJ IDEA bar; Run to Git Log appear once they have been opened in the project.
-		this.javaBottomTools.append(...['Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']
+		// The order of the IntelliJ IDEA bar; TODO and Run to Git Log appear once they have been opened in the project.
+		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -15879,73 +15881,31 @@ class RocketbrainWorkbench {
 			});
 			(patternInput || nameInput)?.focus();
 		};
-		const renderTodoPage = () => {
-			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Editor › TODO'; content.append(heading);
-			const multiline = this.element('label', 'rb-settings-field');
-			const caption = this.element('span', 'rb-settings-field-name');
-			caption.textContent = 'Treat the indented text on the following lines as part of the same TODO';
-			const checkbox = this.element('input', ''); checkbox.type = 'checkbox'; checkbox.setAttribute('aria-label', caption.textContent);
-			const multilineKey = 'rocketbrain.database.todoMultiline';
-			checkbox.checked = Boolean(drafts.get(`${ConfigurationTarget.USER}:${multilineKey}`)?.value ??
-				configuration.getValue<boolean>(multilineKey));
-			checkbox.addEventListener('change', () => {
-				drafts.set(`${ConfigurationTarget.USER}:${multilineKey}`, { field: settingsPages.find(page => page.id === 'todo')!.fields[0],
-					value: checkbox.checked, target: ConfigurationTarget.USER }); message = ''; updateFooter();
-			});
-			multiline.append(caption, checkbox); content.append(multiline);
-			const state = todoState();
-			const section = (kind: 'pattern' | 'filter') => {
-				const rows = kind === 'pattern' ? state.patterns : state.filters;
-				if (kind === 'pattern' && (todoSelectedPattern < 0 || todoSelectedPattern >= rows.length)) {
-					todoSelectedPattern = rows.length ? 0 : -1;
-				} else if (kind === 'filter' && (todoSelectedFilter < 0 || todoSelectedFilter >= rows.length)) {
-					todoSelectedFilter = rows.length ? 0 : -1;
-				}
-				const selected = kind === 'pattern' ? todoSelectedPattern : todoSelectedFilter;
-				const label = kind === 'pattern' ? 'Patterns' : 'Filters';
-				const wrapper = this.element('section', 'rb-todo-settings-section');
-				const name = this.element('h4', ''); name.textContent = label; wrapper.append(name);
-				const list = this.element('div', 'rb-todo-settings-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label);
-				rows.forEach((row, index) => {
-					const button = this.element('button', 'rb-settings-quick-list-row'); button.type = 'button';
-					button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(index === selected));
-					button.textContent = kind === 'pattern' ? `${(row as TodoPatternSetting).pattern}  ·  ${(row as TodoPatternSetting).caseSensitive ? 'Aa' : 'aa'}`
-						: `${(row as TodoFilterSetting).name}  ·  ${(row as TodoFilterSetting).patterns.length} pattern(s)`;
-					button.addEventListener('click', () => {
-						if (kind === 'pattern') todoSelectedPattern = index; else todoSelectedFilter = index;
-						renderPage();
-					});
-					button.addEventListener('dblclick', () => openTodoEditor(kind, index)); list.append(button);
-				});
-				const controls = this.element('div', 'rb-settings-quick-list-tools');
-				const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add';
-				const edit = this.element('button', 'rb-clone-button'); edit.type = 'button'; edit.textContent = 'Edit';
-				const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
-				add.disabled = rows.length >= (kind === 'pattern' ? 64 : 32);
-				edit.disabled = selected < 0 || selected >= rows.length;
-				remove.disabled = edit.disabled;
-				add.addEventListener('click', () => openTodoEditor(kind, -1));
-				edit.addEventListener('click', () => { if (!edit.disabled) openTodoEditor(kind, selected); });
-				remove.addEventListener('click', () => {
-					if (remove.disabled) return;
+		// Editor > TODO (rocketbrainSystemSettingsPages.ts todoRows): the staged patterns and filters in the originals' two tables.
+		const todoPage = createDatabaseMiscPage(this, { content, title: 'Editor › TODO', className: 'rb-dbmisc-todo', height: 545,
+			// The staged-value helpers are declared further down; the page reads them only when it draws.
+			value: key => stagedValue(key), stage: (key, value) => stageValue(key, value),
+			rows: () => todoRows(todoState(), { pattern: todoSelectedPattern, filter: todoSelectedFilter }, {
+				select: (kind, index) => { if (kind === 'pattern') todoSelectedPattern = index; else todoSelectedFilter = index; },
+				open: (kind, index) => openTodoEditor(kind, index),
+				add: kind => openTodoEditor(kind, -1),
+				// Removing a pattern takes it out of the filters too and drops a filter left with none; the next row is selected.
+				remove: kind => {
 					const next = editTodo();
 					if (kind === 'pattern') {
-						const [removed] = next.patterns.splice(selected, 1);
+						const [removed] = next.patterns.splice(todoSelectedPattern, 1);
 						next.filters = next.filters.map(row => ({ ...row, patterns: row.patterns.filter(id => id !== removed.id) }))
 							.filter(row => row.patterns.length);
-						todoSelectedPattern = Math.min(selected, next.patterns.length - 1);
-					} else { next.filters.splice(selected, 1); todoSelectedFilter = Math.min(selected, next.filters.length - 1); }
+						todoSelectedPattern = Math.min(todoSelectedPattern, next.patterns.length - 1);
+					} else { next.filters.splice(todoSelectedFilter, 1); todoSelectedFilter = Math.min(todoSelectedFilter, next.filters.length - 1); }
 					message = ''; renderPage(); updateFooter();
-				});
-				list.addEventListener('keydown', event => {
-					if (event.altKey && event.key === 'Insert') { event.preventDefault(); add.click(); }
-					else if (event.altKey && event.key === 'Delete') { event.preventDefault(); remove.click(); }
-					else if (event.key === 'Enter') { event.preventDefault(); edit.click(); }
-				});
-				controls.append(add, edit, remove); wrapper.append(list, controls); content.append(wrapper);
-			};
-			section('pattern'); section('filter');
-		};
+				},
+				caseSensitive: (index, checked) => {
+					const next = editTodo(); next.patterns[index] = { ...next.patterns[index], caseSensitive: checked };
+					message = ''; updateFooter();
+				},
+			}, this.currentMode() === 'java' ? 611 : 617) });
+		const renderTodoPage = () => todoPage.render();
 		const renderFileScopesPage = async () => {
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Appearance & Behavior › Scopes'; content.append(heading);

@@ -235,3 +235,43 @@ test('Emmet > CSS and JSX boxes take their languages in and out of emmet.exclude
   await jsx.apply();
   assert.deepEqual(JSON.parse(JSON.stringify(jsx.writes)), [['emmet.excludeLanguages', ['markdown']]]);
 });
+
+// Editor > TODO in both modes (orig-idea/settings-todo-0281, settings-todo-selected-0281 and orig-dg/settings-todo-0281): the box over the
+// Patterns and Filters tables, no row selected at first, so only Add is enabled until a row is selected.
+test('Editor > TODO draws the staged patterns and filters in the originals\' tables in both modes and edits them in place', async () => {
+  const todoValues = () => ({ 'rocketbrain.database.todoMultiline': true, 'rocketbrain.database.todoFilters': [{ name: 'Fixes', patterns: ['fixme'] }],
+    'rocketbrain.database.todoPatterns': [{ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },
+      { id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false }] });
+  for (const mode of ['intellij', 'datagrip']) {
+    const page = await openWith('todo', mode, todoValues());
+    assert.equal(page.of('rb-settings-heading')[0].textContent, 'Editor › TODO');
+    assert.deepEqual(page.of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked, label.children[0].disabled]),
+      [['Treat indented text on the following lines as part of the same TODO', true, false]]);
+    assert.deepEqual(page.of('rb-dbmisc-column').map(column => column.textContent), ['Icon', 'Case Sensitive', 'Pattern', 'Name', 'Patterns']);
+    const tables = () => page.of('rb-dbmisc-table');
+    const rows = at => tables()[at].children;
+    const tools = at => page.of('rb-dbmisc-frame')[at].children[0].children.map(tool => [tool.title, tool.disabled]);
+    assert.deepEqual(tables().map(table => [table.attributes.get('aria-label'), table.attributes.get('aria-disabled')]), [['Patterns', 'false'], ['Filters', 'false']]);
+    assert.deepEqual(rows(0).map(row => [row.children[0].children[0].className, row.children[1].children[0].checked, row.children[1].children[0].disabled,
+      row.children[2].textContent, row.attributes.get('aria-selected')]),
+      [['codicon codicon-tasklist', false, false, '\\bTODO\\b.*', 'false'], ['codicon codicon-warning', false, false, '\\bFIXME\\b.*', 'false']]);
+    assert.deepEqual(rows(1).map(row => row.children.map(cell => cell.textContent)), [['Fixes', '\\bFIXME\\b.*']]);
+    assert.deepEqual([tools(0), tools(1)], [[['Add', false], ['Remove', true], ['Edit', true]], [['Add', false], ['Remove', true], ['Edit', true]]]);
+    rows(0)[1].listeners.get('click')();
+    assert.deepEqual(rows(0).map(row => row.attributes.get('aria-selected')), ['false', 'true']);
+    assert.deepEqual(tools(0), [['Add', false], ['Remove', false], ['Edit', false]]);
+    tables()[0].listeners.get('keydown')({ key: 'ArrowUp', altKey: false, preventDefault() {} });
+    assert.deepEqual(rows(0).map(row => row.attributes.get('aria-selected')), ['true', 'false']);
+    const box = rows(0)[0].children[1].children[0];
+    assert.equal(box.attributes.get('aria-label'), 'Case Sensitive: \\bTODO\\b.*');
+    box.checked = true; box.listeners.get('change')();
+    assert.equal(rows(0)[0].children[1].children[0].checked, true);
+    await page.apply();
+    // Patterns and filters are written together, as Apply always writes the pair.
+    const written = JSON.parse(JSON.stringify(page.writes));
+    assert.deepEqual(written.map(([key]) => key), ['rocketbrain.database.todoPatterns', 'rocketbrain.database.todoFilters']);
+    assert.deepEqual(written[0][1].map(row => row.caseSensitive), [true, false]);
+  }
+  const empty = await openWith('todo', 'datagrip', { ...todoValues(), 'rocketbrain.database.todoFilters': [] });
+  assert.deepEqual(empty.of('rb-dbmisc-empty').map(item => item.textContent), ['No filters yet']);
+});

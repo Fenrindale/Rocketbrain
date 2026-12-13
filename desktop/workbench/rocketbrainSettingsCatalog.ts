@@ -1503,9 +1503,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'files.encoding', label: 'File Encodings', kind: 'select', description: '', unsetWhenEmpty: true },
 	] },
 	{ id: 'editor-live-templates', path: ['Editor', 'Live Templates'], fields: liveTemplatesFields() },
-	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
+	// Editor > TODO in both modes, after TextMate Bundles as both originals place it (orig-{idea,dg}/settings-todo-0281).
+	{ id: 'todo', path: ['Editor', 'TODO'], fields: [
 		{ key: 'rocketbrain.database.todoMultiline',
-			label: 'Treat the indented text on the following lines as part of the same TODO',
+			label: 'Treat indented text on the following lines as part of the same TODO',
 			kind: 'checkbox', source: 'application' },
 	] },
 	// Smart Keys as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-smart-keys-0230.png with combo1-popup and

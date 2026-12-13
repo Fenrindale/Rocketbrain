@@ -351,6 +351,36 @@ export function emmetCssRows(width: number): MiscRow[] {
 export function emmetJsxRows(): MiscRow[] {
 	return [{ kind: 'box', text: 'Enable JSX Emmet', top: -4, left: -4, checked: true, setting: emmetLanguages(['javascriptreact', 'typescriptreact']) }];
 }
+// Editor > TODO in both modes (orig-idea/settings-todo-0281 and orig-dg/settings-todo-0281, pages at 265 and 259 and the same inside;
+// settings-todo-selected-0281 with a pattern selected). The box is rocketbrain.database.todoMultiline. The Patterns and Filters tables
+// are Rocketbrain's TODO patterns and filters as staged: no row is selected at first, so only Add is enabled; selecting a row enables
+// Remove and Edit, a double click or Edit opens the row, and a pattern's Case Sensitive box changes it in place.
+export type TodoPattern = { id: string; pattern: string; icon: string; caseSensitive: boolean };
+export type TodoFilter = { name: string; patterns: string[] };
+export type TodoActions = { select: (kind: 'pattern' | 'filter', index: number) => void; open: (kind: 'pattern' | 'filter', index: number) => void;
+	add: (kind: 'pattern' | 'filter') => void; remove: (kind: 'pattern' | 'filter') => void; caseSensitive: (index: number, checked: boolean) => void };
+export function todoRows(state: { patterns: TodoPattern[]; filters: TodoFilter[] }, selected: { pattern: number; filter: number },
+	act: TodoActions, width: number): MiscRow[] {
+	const names = new Map(state.patterns.map(row => [row.id, row.pattern]));
+	const live = (kind: 'pattern' | 'filter', count: number, room: boolean) => {
+		const chosen = kind === 'pattern' ? selected.pattern : selected.filter, picked = chosen >= 0 && chosen < count;
+		return { label: kind === 'pattern' ? 'Patterns' : 'Filters', select: (index: number) => act.select(kind, index), open: (index: number) => act.open(kind, index),
+			tools: { Add: room ? () => act.add(kind) : undefined, Remove: picked ? () => act.remove(kind) : undefined, Edit: picked ? () => act.open(kind, chosen) : undefined } };
+	};
+	return [
+		{ kind: 'box', text: 'Treat indented text on the following lines as part of the same TODO', top: -4, left: -4, checked: true,
+			setting: { key: 'rocketbrain.database.todoMultiline' } },
+		{ kind: 'text', text: 'Patterns:', top: 29, left: 0 },
+		{ kind: 'table', top: 52, left: 0, width, height: 237, columns: ['Icon', 'Case Sensitive', 'Pattern'], widths: [37, 96],
+			rows: state.patterns.map(row => [row.icon, row.pattern]), checks: state.patterns.map(row => row.caseSensitive), iconColumn: true, boxColumn: 1,
+			rowHeight: 28, inset: 0, selected: selected.pattern, tools: ['Add', 'Remove', 'Edit'],
+			live: { ...live('pattern', state.patterns.length, state.patterns.length < 64), check: act.caseSensitive } },
+		{ kind: 'text', text: 'Filters:', top: 301, left: 0 },
+		{ kind: 'table', top: 324, left: 0, width, height: 216, columns: ['Name', 'Patterns'], widths: [133],
+			rows: state.filters.map(row => [row.name, row.patterns.map(id => names.get(id) ?? id).join(', ')]), inset: 0, selected: selected.filter,
+			tools: ['Add', 'Remove', 'Edit'], empty: 'No filters yet', emptyTop: 425, live: live('filter', state.filters.length, state.filters.length < 32) },
+	];
+}
 export function copyrightRows(width: number): MiscRow[] {
 	return [
 		{ kind: 'combo', text: 'Default project copyright:', top: 2, value: 'No copyright', at: 148, width: 463, nameLeft: 0 },

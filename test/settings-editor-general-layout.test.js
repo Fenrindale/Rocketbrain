@@ -64,8 +64,9 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.vcs.issueNavigation', []], ['rocketbrain.database.dataEditor.customFont', false],
     ['rocketbrain.database.dataEditor.fontFamily', ''], ['rocketbrain.database.dataEditor.fontSize', 13], ['rocketbrain.database.dataEditor.lineHeight', 1.2],
     ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text'],
-    ['emmet.triggerExpansionOnTab', true], ['emmet.excludeLanguages', ['markdown']], ['emmet.preferences', {}], ['emmet.syntaxProfiles', {}]]);
-  const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
+    ['emmet.triggerExpansionOnTab', true], ['emmet.excludeLanguages', ['markdown']], ['emmet.preferences', {}], ['emmet.syntaxProfiles', {}],
+    ['rocketbrain.database.todoMultiline', true]]);
+  const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }), getValue: key => defaults.get(key),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
   const externalCommands = { 'rocketbrain.project.fileTypesState': () => ({ entries: [], languages: ['java', 'plaintext', 'sql'] }) };
@@ -296,8 +297,8 @@ const measure = page => page.evaluate(() => {
         Object.assign(rows, { [`frame top${n}`]: edge(element, 'top'), [`frame bottom${n}`]: edge(element, 'bottom'), [`x frame${n}`]: left(element),
           [`width frame${n}`]: element.getBoundingClientRect().width, ...(element.querySelector(".rb-dbmisc-tools") ? { [`tools${n}`]: middle(element.querySelector(".rb-dbmisc-tools")) } : {}) });
         if (element.querySelector('.rb-dbmisc-row .rb-dbmisc-check')) rows['x first check'] = left(element.querySelector('.rb-dbmisc-row .rb-dbmisc-check'));
-        if (element.querySelector('.rb-dbmisc-header')) rows.header = middle(element.querySelector('.rb-dbmisc-header'));
-        if (element.querySelector('.rb-dbmisc-row')) rows['first row'] = middle(element.querySelector('.rb-dbmisc-row'));
+        if (element.querySelector('.rb-dbmisc-header')) rows[`header${n}`] = middle(element.querySelector('.rb-dbmisc-header'));
+        if (element.querySelector('.rb-dbmisc-row')) rows[`first row${n}`] = middle(element.querySelector('.rb-dbmisc-row'));
         for (const tool of element.querySelectorAll('.rb-dbmisc-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
         for (const column of element.querySelectorAll('.rb-dbmisc-column')) rows[`x ${column.textContent}`] = left(column);
       }
@@ -1059,6 +1060,19 @@ test('Editor > Emmet > HTML, CSS and JSX place their rows where the originals do
     'frame top': 161, 'frame bottom': 585, 'x frame': 22, 'width frame': 611, tools: 174, 'x Add': 23, 'x Remove': 49, header: 199.5,
     'x Property': 23, 'x -webkit': 122, 'x -moz': 221, 'x -ms': 320, 'x -o': 419, 'x -khtml': 519 });
   await check(t, 'intellij', 'emmet-jsx', { 'Enable JSX Emmet': 53.5, 'x Enable JSX Emmet': 18 });
+});
+
+test('Editor > TODO places its box and both tables where the originals do in both modes', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-todo-0281.json (page at 265, 611 wide) and orig-dg/settings-todo-0281.json (page at 259, 617 wide), the same inside.
+  for (const mode of ['intellij', 'datagrip']) {
+    const width = mode === 'intellij' ? 611 : 617;
+    await check(t, mode, 'todo', { 'Treat indented text on the following lines as part of the same TODO': 53.5,
+      'x Treat indented text on the following lines as part of the same TODO': 18, 'Patterns:': 82.5, 'x Patterns:': 22,
+      'frame top': 97, 'frame bottom': 334, 'x frame': 22, 'width frame': width, tools: 110, 'x Add': 23, 'x Remove': 49, 'x Edit': 75,
+      header: 135.5, 'x Icon': 23, 'x Case Sensitive': 60, 'x Pattern': 156, 'first row': 162, 'x first check': 100,
+      'Filters:': 354.5, 'x Filters:': 22, 'frame top 2': 369, 'frame bottom 2': 585, 'width frame 2': width, 'tools 2': 382,
+      'header 2': 407.5, 'x Name': 23, 'x Patterns': 156, 'No filters yet': 478 });
+  }
 });
 
 test('Editor > Reader Mode, TextMate Bundles, Natural Languages and Spelling place their rows where the originals do', { skip: runtime.skip }, async t => {
