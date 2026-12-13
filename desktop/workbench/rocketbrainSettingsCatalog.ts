@@ -140,6 +140,9 @@ export interface SettingField {
 	// to the row before as two plain rows (Tools > Terminal: Show completion popup with: [Ctrl+Space]). A row on a line of its own
 	// moves up by itself (Terminal engine, closer to the page title than other first rows).
 	lift?: number;
+	// A second check box of the value a check box with toggleValues writes: while the first is checked, this one picks between two
+	// of its values (Version Control > Confirmation: in the gutter, and also in the error stripe).
+	pairValues?: { checked: string; unchecked: string };
 }
 export interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'java' | 'database';
@@ -682,6 +685,48 @@ const terminalFields = (): SettingField[] => {
 		{ key: 'terminal.integrated.cursorStyle', label: 'Cursor shape:', kind: 'select', section: application, width: 103, spaceBefore: 1.6,
 			description: 'The shape of the terminal cursor.',
 			options: [choice('block', 'Block'), choice('underline', 'Underline'), choice('line', 'Vertical')] },
+	];
+};
+// Version Control > Confirmation as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-confirmation-0266.png and
+// .json, orig-dg/settings-vcs-confirmation-0266.png and .json; the three lists in orig-dg/settings-vcs-confirmation-created-,
+// -deleted- and -patch-list-0266.png). The same rows in both, and the first box names the IDE. Only the first two Gutter boxes
+// have Rocketbrain behavior: together they are the editor's scm.diffDecorations (all with both, gutter with the first alone, none
+// without the first). The other rows keep the recorded marks.
+const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
+	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:vcsConfirmation.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
+	const choice = (value: string, label = value) => ({ value, label });
+	const confirmation = 'Confirmation', changes = 'Changes', gutter = 'Gutter';
+	return [
+		fixed('created', 'When files are created:', 'ask', { kind: 'select', section: confirmation, width: 115, sectionGap: 13, spaceBefore: 1.6,
+			options: [choice('ask', 'Ask'), choice('none', 'Do not add'), choice('silent', 'Add silently')] }),
+		fixed('outside', `Apply to files created outside ${mode === 'java' ? 'IntelliJ IDEA' : 'DataGrip'}`, false, { inline: true, section: confirmation }),
+		fixed('deleted', 'When files are deleted:', 'ask', { kind: 'select', section: confirmation, width: 136, spaceBefore: 1,
+			options: [choice('ask', 'Ask'), choice('none', 'Do not remove'), choice('silent', 'Remove silently')] }),
+		fixed('optionsBefore', 'Show options before:', true, { kind: 'caption', section: confirmation, lift: 1.8 }),
+		fixed('update', 'Update', true, { inline: true, section: confirmation }),
+		fixed('dropCommits', 'Ask for confirmation to drop commits', true, { section: confirmation, spaceBefore: 1.2, showDescription: true, description: 'Git only' }),
+		fixed('conflicts', 'Check for conflicts with the server every', false, { section: changes }),
+		fixed('conflictsMinutes', 'Minutes between checks', '60', { kind: 'number', inline: true, bare: true, spinner: true, width: 99,
+			suffix: 'minutes', section: changes }),
+		fixed('recent', 'Highlight files changed in the last', false, { section: changes }),
+		fixed('recentDays', 'Days a file stays highlighted', '31', { kind: 'number', inline: true, bare: true, spinner: true, width: 88,
+			suffix: 'days', section: changes }),
+		fixed('recentNote', 'Such files are shown in another color in stack traces that come from outside the IDE and while debugging.', true,
+			{ kind: 'caption', comment: true, indent: true, width: 420, lift: 4.8, section: changes }),
+		fixed('directories', 'Highlight directories that contain modified files in the Project tree', false, { section: changes, spaceBefore: 6.1 }),
+		fixed('patch', 'When patch is created:', 'ask', { kind: 'select', width: 140, spaceBefore: 21.6,
+			options: [choice('ask', 'Ask'), choice('nothing', 'Do nothing'), choice('explorer', 'Show in Explorer')] }),
+		fixed('restoreWorkspace', 'Restore workspace when switching branches', true, { showDescription: true,
+			description: 'Each branch keeps its own open files, run configuration and breakpoints, and switching to it brings them back.' }),
+		fixed('limitHistory', 'Limit history to', true),
+		fixed('historyRows', 'History rows', '1000', { kind: 'number', inline: true, bare: true, spinner: true, width: 121, suffix: 'rows' }),
+		{ key: 'scm.diffDecorations', label: 'Highlight modified lines in the gutter', kind: 'checkbox', section: gutter,
+			toggleValues: { enabled: 'all', disabled: 'none' }, description: 'Mark added, changed and removed lines beside the line numbers.' },
+		{ key: 'scm.diffDecorations', label: 'Highlight modified lines in error stripe on the scrollbar', kind: 'checkbox', section: gutter,
+			indent: true, pairValues: { checked: 'all', unchecked: 'gutter' }, requires: 'scm.diffDecorations',
+			description: 'Mark the changed lines on the scrollbar and the minimap as well.' },
+		fixed('whitespace', 'Highlight lines with whitespace-only modifications with a different color', true, { section: gutter, indent: true }),
 	];
 };
 const liveTemplatesFields = (): SettingField[] => [
@@ -1559,6 +1604,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			source: 'application', section: 'Editor Tab Display Names',
 			description: 'SQL files attached to a data source are named by the template too, with their extension.' },
 	] },
+	{ id: 'vcs-confirmation-java', path: ['Version Control', 'Confirmation'], mode: 'java', fields: confirmationFields('java') },
+	{ id: 'vcs-confirmation-datagrip', path: ['Version Control', 'Confirmation'], mode: 'database', fields: confirmationFields('database') },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'git', path: ['Version Control', 'Git'], fields: [

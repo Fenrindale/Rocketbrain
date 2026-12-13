@@ -17485,6 +17485,8 @@ class RocketbrainWorkbench {
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'caption';
 					if (field.indent) row.classList.add('rb-settings-indented-field');
 					if (field.comment) row.classList.add('rb-settings-comment');
+					// A comment as narrow as the original's wraps where it does (Highlight files changed in the last).
+					if (field.comment && field.width !== undefined) row.style.maxWidth = `${field.width}px`;
 					depend(field, off => row.classList.toggle('rb-settings-field-off', off));
 					// A link alone keeps no name (Configure classes excluded from completion).
 					if (field.label) {
@@ -17502,6 +17504,9 @@ class RocketbrainWorkbench {
 						link.setAttribute('aria-disabled', 'true'); row.append(link);
 					}
 					container().append(row);
+					// A caption on a line of its own takes lift itself (Version Control > Confirmation: the comment under Highlight files
+					// changed in the last).
+					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
 				}
 				if (field.kind === 'list' && (field.templates || field.liveTemplates)) {
@@ -17772,7 +17777,12 @@ class RocketbrainWorkbench {
 				} else {
 					const input = this.element('input', field.spinner ? 'rb-settings-input rb-settings-spinner' : 'rb-settings-input');
 					input.type = field.kind;
-					if (field.kind === 'checkbox') input.checked = field.toggleValues
+					// The second box of a pair shows, while the first is clear, what checking the first gives.
+					const first = field.pairValues ? paired.get(draftKey) : undefined;
+					if (field.kind === 'checkbox' && field.pairValues) {
+						input.checked = (first && String(current) === first.off ? first.on : String(current)) === field.pairValues.checked;
+						input.value = input.checked ? field.pairValues.checked : field.pairValues.unchecked;
+					} else if (field.kind === 'checkbox') input.checked = field.toggleValues
 						? String(current) !== field.toggleValues.disabled : Boolean(current);
 					else {
 						input.value = String(current ?? '');
@@ -17783,11 +17793,11 @@ class RocketbrainWorkbench {
 				}
 				if (field.kind === 'checkbox' && field.toggleValues)
 					paired.set(draftKey, { box: control as HTMLInputElement, on: field.toggleValues.enabled, off: field.toggleValues.disabled });
-				const pair = field.kind === 'select' || field.kind === 'number' ? paired.get(draftKey) : undefined;
+				const pair = field.kind === 'select' || field.kind === 'number' || field.pairValues ? paired.get(draftKey) : undefined;
 				if (pair) {
 					pair.select = control as HTMLSelectElement | HTMLInputElement; pair.field = field;
 					// While the box is clear the list shows the value checking it gives (Show code folding arrows: On mouse hover).
-					if (String(current) === pair.off) control.value = pair.on;
+					if (String(current) === pair.off && !field.pairValues) control.value = pair.on;
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.width !== undefined) { control.style.width = `${field.width}px`; control.style.minWidth = '0'; }
@@ -17795,7 +17805,7 @@ class RocketbrainWorkbench {
 				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
-				if (field.kind === 'checkbox' && !field.override) requiredBoxes.set(field.key, control as HTMLInputElement);
+				if (field.kind === 'checkbox' && !field.override && !field.pairValues) requiredBoxes.set(field.key, control as HTMLInputElement);
 				const usable = !control.disabled;
 				depend(field, off => {
 					control.disabled = !usable || off; row.classList.toggle('rb-settings-field-off', off);
@@ -17808,6 +17818,7 @@ class RocketbrainWorkbench {
 				};
 				if (!drafts.has(draftKey)) baselineReads.push(() => draftBaselines.set(draftKey, readDraft().value));
 				const saveDraft = () => {
+					if (field.pairValues) control.value = (control as HTMLInputElement).checked ? field.pairValues.checked : field.pairValues.unchecked;
 					const { field: draftField, value: next } = readDraft();
 					if (draftBaselines.get(draftKey) === next) drafts.delete(draftKey);
 					else drafts.set(draftKey, { field: draftField, value: next, target: fieldTarget, override: field.override });

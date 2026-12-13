@@ -58,7 +58,7 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
-    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []]]);
+    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all']]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
@@ -495,6 +495,21 @@ test('Add Wildcard is as small as the original dialog, with its field and its bu
   const off = Object.fromEntries(Object.entries({ width: 397, height: 132, field: 65, 'field x': 235, 'field width': 150, ok: 107 }).map(([name, at]) =>
     [name, Math.abs(box[name] - at) <= 1.5 ? 'ok' : `${box[name]} for ${at}`]));
   assert.deepEqual(off, { width: 'ok', height: 'ok', field: 'ok', 'field x': 'ok', 'field width': 'ok', ok: 'ok' });
+});
+
+test('Version Control > Confirmation places its groups and rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-vcs-confirmation-0266.json and orig-dg/settings-vcs-confirmation-0266.json; centers from the title band at 40.
+  const shared = {
+    '## Confirmation': 55.5, 'When files are created:': 90.5, 'When files are deleted:': 130.5, 'Show options before:': 164.5, Update: 164.5,
+    'Ask for confirmation to drop commits': 193.5, '## Changes': 265.5, 'Check for conflicts with the server every': 299.5,
+    'Highlight files changed in the last': 339.5, 'Such files are shown in another color in stack traces that come from outside the IDE and while debugging.': 375,
+    'Highlight directories that contain modified files in the Project tree': 412.5, 'When patch is created:': 467.5,
+    'Restore workspace when switching branches': 501.5, 'Limit history to': 573.5, '## Gutter': 628.5,
+    'Highlight modified lines in the gutter': 657.5, 'Highlight modified lines in error stripe on the scrollbar': 686.5,
+    'Highlight lines with whitespace-only modifications with a different color': 715.5,
+  };
+  await check(t, 'intellij', 'vcs-confirmation-java', { ...shared, 'Apply to files created outside IntelliJ IDEA': 90.5 });
+  await check(t, 'datagrip', 'vcs-confirmation-datagrip', { ...shared, 'Apply to files created outside DataGrip': 90.5 });
 });
 
 test('HTTP Proxy places its three choices and the rows under them where the originals do', { skip: runtime.skip }, async t => {
