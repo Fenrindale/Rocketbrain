@@ -60,8 +60,34 @@ Grammar and Style은 원본처럼 Scope, Rules, Exceptions 세 탭을 오간다.
 - 트리 순서 시험과 프로젝트 표시 시험에 두 페이지를 더했다.
 - `test/desktop-keyboard-defaults.test.js`: Emmet의 Tab 연결이 기본 키 목록을 거친 뒤에도 설정 조건과 함께 남는 것
 
+## 설치본 결과
+
+CI 실행 49146875726의 설치 파일(SHA-256 73689862d507e49f6b218aef202bdb22a4dbcb74fadd0c2c554305aba94a2d6e)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.280.0, 확장 0.305.139다.
+
+- 위치
+  - 레이아웃 시험과 같은 방법으로 재어 원본 기록과 비교했다. 탭은 탭 단추를 눌러 바꿨다.
+  - IntelliJ IDEA 모드: Grammar and Style의 Scope 22/22, Rules 30/30, Exceptions 14/14, Language Injections 20/20이 1.5px 안이다.
+  - DataGrip 모드: 같은 네 화면이 22/22, 30/30, 14/14, 20/20으로 1.5px 안이다.
+  - Grammar and Style에는 잘린 글자가 없다. Language Injections의 Name 열은 원본처럼 75px로 좁아서 이름이 잘린다. 원본은 잘린 채 다음 열 밑으로 숨기고, Rocketbrain은 끝에 …를 붙인다.
+- 트리
+  - IntelliJ IDEA 모드는 Emmet 다음, DataGrip 모드는 Duplicates 다음에 Language Injections가 있고, 두 모드 모두 Natural Languages 아래 Spelling 앞에 Grammar and Style이 있다.
+  - Language Injections에 현재 프로젝트 표시가 있다.
+- 탭
+  - Scope, Rules, Exceptions를 눌러 바꿨다. Exceptions에서 Right를 누르면 Scope로, 다시 Right는 Rules, Left는 Scope로 갔고 초점은 고른 탭에 있었다.
+  - 같은 설정 창 안에서는 마지막 탭이 남고, 설정 창을 다시 열면 Scope에서 시작했다.
+- 칸
+  - 세 탭과 Language Injections의 칸과 도구는 모두 비활성이다.
+  - File types 목록은 IntelliJ IDEA 모드에서 열두 줄, DataGrip 모드에서 여덟 줄이고 Rules는 열다섯 묶음이다.
+  - Language Injections는 설치본의 내장 확장에서 다섯 줄을 보였다. markdown 안의 수식 문법 셋(Language latex)과 JavaScript·TypeScript 안의 문서 주석 문법 둘(Language —)이다. 표 아래 글은 5 injections, all built in이다.
+- Emmet의 Tab 펼치기(0.279.0 설치본에서 찾은 차이)
+  - index.html에서 `ul>li*2`를 쓰고 Tab을 누르자 `<ul>`과 `<li></li>` 두 줄로 펼쳐졌다.
+  - Emmet 칸에서 Enter를 고르고 Apply한 뒤에는 Tab이 공백을 넣었다. Tab으로 되돌리고 Apply해 설정을 true로 돌려 두었다.
+- 차이
+  - Language Injections의 개수 글이 원본처럼 표 아래 오른쪽 끝에 있지 않고 왼쪽에 있었다. 글 상자는 오른쪽 정렬이었지만 상자가 flex 배치여서 글이 움직이지 않았다.
+  - 레이아웃 시험은 글의 높이만 재서 이 차이를 놓쳤다. 다음 버전에서 고치고 글이 끝나는 곳도 잰다.
+
 ## 남은 차이
 
 - Rules 트리의 묶음을 펼치거나 규칙을 골라 설명을 보는 동작, Domain과 Language 칸의 다른 항목은 아직 없다.
 - Language Injections의 Advanced 하위 페이지는 아직 없다.
-- 설치본에서 두 모드의 위치, 탭 전환, 주입 문법 목록, Emmet의 Tab 펼치기를 확인해야 한다.
+- Language Injections의 개수 글이 왼쪽에 있다(0.281.0에서 고친다).
