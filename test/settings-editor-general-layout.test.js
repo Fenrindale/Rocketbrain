@@ -66,7 +66,10 @@ const render = async (mode, page, prepare) => {
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
   const externalCommands = { 'rocketbrain.project.fileTypesState': () => ({ entries: [], languages: ['java', 'plaintext', 'sql'] }) };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands });
+  // Appearance & Behavior > Trusted Locations lists the folders workspace trust trusts; two, as the recordings have two.
+  const trustService = { getTrustedUris: () => ['D:\\Projects\\shop', 'D:\\Projects\\billing'].map(fsPath => ({ scheme: 'file', fsPath })),
+    async setTrustedUris() {}, async setUrisTrust() {}, async getUriTrustInfo(uri) { return { uri, trusted: false }; } };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands, trustService });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
   for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
   await prepare?.(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
@@ -246,9 +249,12 @@ const measure = page => page.evaluate(() => {
       if (element.classList.contains('rb-dbmisc-heading')) { const label = element.firstElementChild; rows[`## ${label.textContent}`] = text(label); rows[`x ## ${label.textContent}`] = left(element); }
       else if (element.classList.contains('rb-dbmisc-box')) {
         const box = element.querySelector('input'), label = element.querySelector('.rb-dbmisc-label');
-        rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(box);
+        // The x is the row's left, where the originals place the check box; the box itself is drawn 4 px inside, as they draw it.
+        rows[label.textContent] = middle(box); rows[`x ${label.textContent}`] = left(element);
+        if (Math.round(left(box) - left(element)) !== 4) rows[`inset ${label.textContent}`] = left(box) - left(element);
       } else if (element.classList.contains('rb-dbmisc-wrap')) { rows[name] = middle(element); rows[`x ${name}`] = left(element); }
-      else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name') || element.classList.contains('rb-dbmisc-empty')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
+      else if (element.classList.contains('rb-dbmisc-comment') || element.classList.contains('rb-dbmisc-name') || element.classList.contains('rb-dbmisc-empty') ||
+        element.classList.contains('rb-dbmisc-text')) { rows[name] = text(element); rows[`x ${name}`] = left(element); }
       else if (element.matches('select, input')) {
         const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
@@ -285,6 +291,24 @@ const measure = page => page.evaluate(() => {
     edges(csv.querySelector('.rb-csv-settings'), 'settings');
     edges(csv.querySelector('.rb-csv-preview-text'), 'preview'); rows['first line'] = middle(csv.querySelector('.rb-csv-line'));
     edges(csv.querySelector('.rb-csv-preview-grid'), 'grid'); rows['grid head'] = middle(csv.querySelector('.rb-csv-grid-head'));
+  }
+  // Required Plugins, Trusted Locations and Path Variables: the framed list by its edges and tool buttons, the lines above it, the
+  // empty text, the table's columns, the first two rows and the field under the table.
+  const appearance = content.querySelector('.rb-appearance-page');
+  if (appearance) {
+    const left = element => Math.round((element.getBoundingClientRect().left - content.getBoundingClientRect().left) * 10) / 10;
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const frame = appearance.querySelector('.rb-appearance-frame');
+    Object.assign(rows, { 'frame top': edge(frame, 'top'), 'frame bottom': edge(frame, 'bottom'), 'x frame': left(frame),
+      'width frame': frame.getBoundingClientRect().width, 'width page': appearance.getBoundingClientRect().width });
+    for (const tool of frame.querySelectorAll('.rb-appearance-tool')) rows[`x ${tool.getAttribute('aria-label')}`] = left(tool);
+    for (const line of appearance.querySelectorAll('.rb-appearance-intro, .rb-appearance-empty, .rb-appearance-name, .rb-appearance-comment')) {
+      rows[line.textContent] = text(line); rows[`x ${line.textContent}`] = left(line);
+    }
+    for (const column of appearance.querySelectorAll('.rb-appearance-column')) { rows[column.textContent] = middle(column); rows[`x ${column.textContent}`] = left(column); }
+    const field = appearance.querySelector('.rb-appearance-field');
+    if (field) Object.assign(rows, { field: middle(field), 'x field': left(field), 'width field': field.getBoundingClientRect().width });
+    appearance.querySelectorAll('.rb-trust-row').forEach((row, index) => { rows[`row ${index + 1}`] = text(row); rows[`x row ${index + 1}`] = left(row); });
   }
   // File Status Colors: the list by its edges, each status by its middle and its name's left edge, the box, the color and Restore
   // Default by their middle and left edge, and the note under the list by its text.
@@ -848,4 +872,39 @@ test('Query Files and Consoles places its groups, fields, Reset links, variables
     'x name Default file name:': 'x Show data source name in file tree+0', 'x name Template:': 'x Show data source name in file tree+0',
     'x preview chip': 'x field Template:+3',
   });
+});
+
+test('Appearance & Behavior > Required Plugins, Trusted Locations and Path Variables place their lists where the originals do', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-{required-plugins,trusted-locations,path-variables}-0274.json (page at 251, 625 wide) and orig-idea the same (page
+  // at 265, 611 wide); centers from the title band at 40, x from the dialog's content edge, 22 px left of the page.
+  for (const [mode, width] of [['datagrip', 625], ['intellij', 611]]) {
+    const frame = (top, bottom) => ({ 'frame top': top, 'frame bottom': bottom, 'x frame': 22, 'width frame': width });
+    await check(t, mode, 'required-plugins', { ...frame(90, 585), 'x Add': 23, 'x Remove': 49, 'x Edit': 75,
+      'List the plugins this project relies on.': 55.5, 'x List the plugins this project relies on.': 22,
+      'Rocketbrain lets you know when one of them is missing or out of date.': 72.5, 'Nothing to show': 275.5 });
+    await check(t, mode, 'trusted-locations', { ...frame(74, 585), 'x Add': 23, 'x Remove': 49, 'x Up': 75, 'x Down': 101,
+      'Rocketbrain trusts every project and file inside the folders below': 53.5, 'row 1': 116.5, 'row 2': 140.5, 'x row 1': 23 });
+    await check(t, mode, 'path-variables', { ...frame(47, 524), 'x Add': 23, 'x Remove': 49, 'x Edit': 75,
+      Name: 85.5, 'x Name': 23, Value: 85.5, 'x Value': 335, 'Ignored Variables:': 549.5, 'x Ignored Variables:': 22,
+      field: 550, 'x field': 121, 'width field': width - 96, 'Separate the names with ;': 577.5, 'x Separate the names with ;': 124 });
+  }
+});
+
+test('Appearance & Behavior > Presentation Assistant places its rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-dg/settings-presentation-assistant-0274.json (page at 251) and orig-idea the same (page at 265); check boxes by their box,
+  // names by their text, choices and fields by their middle.
+  const original = {
+    'Show action names and shortcuts in popup': 53.5, 'x Show action names and shortcuts in popup': 18,
+    'Popup size:': 88.5, 'x Popup size:': 46, 'combo Popup size:': 88, 'x combo Popup size:': 111, 'width combo Popup size:': 97,
+    'Display for:': 127.5, 'x Display for:': 46, 'field Display for:': 128, 'x field Display for:': 111, 'width field Display for:': 72,
+    seconds: 127.5, 'x seconds': 186,
+    'Position:': 168.5, 'combo Position:': 168, 'x combo Position:': 111, 'width combo Position:': 131,
+    '## Keymaps': 222.5, 'x ## Keymaps': 46,
+    'Main:': 257.5, 'x Main:': 70, 'combo Main:': 257, 'x combo Main:': 103, 'width combo Main:': 122,
+    'field Main keymap label': 258, 'x field Main keymap label': 272, 'width field Main keymap label': 204,
+    'Additional:': 298.5, 'x Additional:': 66, 'combo Additional keymap': 298, 'x combo Additional keymap': 155,
+    'Label:': 298.5, 'x Label:': 290, 'field Additional keymap label': 299, 'x field Additional keymap label': 324,
+  };
+  await check(t, 'datagrip', 'presentation-assistant', { ...original });
+  await check(t, 'intellij', 'presentation-assistant', { ...original });
 });

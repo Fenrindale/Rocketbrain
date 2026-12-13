@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.274.0 Appearance & Behavior › Required Plugins, Trusted Locations, Path Variables, Presentation Assistant**: 두 모드 설정 창의 Quick Lists 다음에 원본의 네 페이지가 원본 자리와 순서로 있다. Trusted Locations는 작업 영역 신뢰가 믿는 폴더를 보이고, Add(New Trusted Location 창), Remove, Up, Down으로 바꾼 목록을 Apply 때 저장한다. Required Plugins, Path Variables, Presentation Assistant는 원본 값으로 비활성이다. 0.273.0 설치본에서 본 CSV Formats의 글꼴 차이도 고쳤다.
 - **Desktop 0.273.0 Database › CSV Formats**: DataGrip 모드 설정 창에 원본의 CSV Formats 페이지가 원본 자리에 있다. 이제 DataGrip의 Database 아래 아홉 페이지가 모두 있다. 형식 목록, 구분자와 따옴표 설정, 상자는 원본 값 그대로 비활성이다. 미리보기 편집기와 격자는 Rocketbrain이 만든 예시를 보인다. 설치본에서 61개 자리가 원본과 1.5px 안이었고, 모든 컨트롤이 비활성이었다.
 - **Desktop 0.272.0 Database › AI Tools, SQL Dialects, SQL Resolution Scopes**: DataGrip 모드 설정 창에 원본의 세 페이지가 원본 자리와 순서로 있다. AI Tools와 SQL Dialects는 원본 값 그대로 비활성이다. SQL Resolution Scopes 표는 Rocketbrain의 해석 범위 규칙을 경로와 "데이터베이스 · DDL 파일"로 보인다. 0.271.0 설치본에서 본 잘린 이름과 흰 선택 칸도 고쳤다. 설치본에서 세 페이지의 자리가 원본과 1.5px 안이었고, 작업 폴더 규칙이 SQL Resolution Scopes 표에 나왔다.
 - **Desktop 0.271.0 Database › Database Explorer와 Other**: DataGrip 모드 설정 창에 원본의 두 페이지가 원본 자리와 순서로 있다. Rocketbrain에 해당 동작이 없어 모든 줄이 DataGrip 값 그대로 비활성이다. 0.270.0 설치본에서 본 Issue Navigation 대화상자의 높이, 긴 이름, Help 아이콘도 고쳤다. 설치본에서 두 페이지의 52개 자리가 원본과 1.5px 안이었고, Issue Navigation 대화상자의 높이와 Help 아이콘 고침도 확인했다.

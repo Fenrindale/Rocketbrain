@@ -7,11 +7,12 @@
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
 type MiscRow =
-	| { kind: 'heading'; text: string; top: number; width?: number }
+	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
 	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
-	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number }
-	| { kind: 'field'; text: string; top: number; at: number; width: number }
+	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string }
+	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string }
+	| { kind: 'text'; text: string; top: number; left: number }
 	| { kind: 'table'; top: number; columns: [string, string]; rows: [string, string][]; tools: string[]; left?: number; width?: number;
 		height?: number; split?: number; empty?: string; emptyTop?: number };
 
@@ -71,6 +72,22 @@ export const databaseDialectRows: MiscRow[] = [
 	{ kind: 'comment', text: 'Pick the SQL dialect for a file, a folder or the whole project, adding its path first if it is not listed. Generic SQL gets less help in the editor than a named dialect.', top: 493, left: 0, width: 420, lines: 3 },
 ];
 // SQL Resolution Scopes: the project choice at <Default> and the Path | Resolution Scope table with Rocketbrain's rules.
+// Appearance & Behavior > Presentation Assistant as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-presentation-assistant-0274
+// .png and .json, page at 251; orig-idea at 265): Rocketbrain shows no popup with action names, so every row keeps the recorded value, disabled.
+export const presentationAssistantRows = (java: boolean): MiscRow[] => [
+	{ kind: 'box', text: 'Show action names and shortcuts in popup', top: -4, left: -4, checked: false },
+	{ kind: 'combo', text: 'Popup size:', top: 26, value: 'Medium', at: 89, width: 97 },
+	{ kind: 'field', text: 'Display for:', top: 66, at: 89, width: 72, value: '4', nameDy: 8 },
+	{ kind: 'text', text: 'seconds', top: 74, left: 164 },
+	{ kind: 'combo', text: 'Position:', top: 106, value: 'Bottom Center', at: 89, width: 131 },
+	{ kind: 'heading', text: 'Keymaps', top: 169, left: 24, width: java ? 587 : 601 },
+	{ kind: 'combo', text: 'Main:', top: 195, value: 'Windows', at: 81, width: 122, nameLeft: 48 },
+	{ kind: 'field', text: 'Label:', top: 196, at: 250, width: 204, value: 'Win/Linux', nameLeft: 216, nameDy: 8, aria: 'Main keymap label' },
+	{ kind: 'box', text: 'Additional:', top: 241, left: 44, checked: false },
+	{ kind: 'combo', text: 'Additional:', top: 236, value: 'macOS', at: 133, width: 122, bare: true, aria: 'Additional keymap' },
+	{ kind: 'field', text: 'Label:', top: 237, at: 302, width: 204, value: 'macOS', nameLeft: 268, nameDy: 8, aria: 'Additional keymap label' },
+];
+
 export function databaseScopeRows(rules: unknown): MiscRow[] {
 	const rows = (Array.isArray(rules) ? rules : []).slice(0, 32).flatMap((rule: any): [string, string][] =>
 		typeof rule?.source === 'string' && typeof rule?.database === 'string' && typeof rule?.ddl === 'string'
@@ -101,7 +118,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
 		for (const row of typeof ctx.rows === 'function' ? ctx.rows() : ctx.rows) {
 			if (row.kind === 'heading') {
-				const line = place(element('div', 'rb-dbmisc-heading'), row.top, undefined, row.width);
+				const line = place(element('div', 'rb-dbmisc-heading'), row.top, row.left, row.width);
 				line.append(text('rb-dbmisc-heading-text', row.text), element('span', 'rb-dbmisc-rule'));
 				root.append(line);
 			} else if (row.kind === 'box') {
@@ -110,6 +127,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
+			} else if (row.kind === 'text') {
+				root.append(place(text('rb-dbmisc-text', row.text), row.top, row.left));
 			} else if (row.kind === 'comment') {
 				const comment = place(text('rb-dbmisc-comment', row.text), row.top, row.left, row.width);
 				// A comment that may wrap keeps the height of DataGrip's lines, so the rows under it stay where they are.
@@ -117,19 +136,23 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				root.append(comment);
 			} else if (row.kind === 'combo' || row.kind === 'field') {
 				// A name wider than the space before its control ends in an ellipsis, with the whole name as its tooltip.
-				const height = row.kind === 'combo' ? row.height ?? 34 : 34, nameLeft = row.kind === 'combo' ? row.nameLeft ?? 24 : 24;
-				const name = place(text('rb-dbmisc-name', row.text), row.top + Math.ceil((height - 17) / 2), nameLeft, row.at - nameLeft - 3);
-				name.title = row.text;
-				root.append(name);
+				const height = row.kind === 'combo' ? row.height ?? 34 : 34, nameLeft = row.nameLeft ?? 24;
+				const nameTop = row.top + (row.kind === 'field' && row.nameDy !== undefined ? row.nameDy : Math.ceil((height - 17) / 2));
+				// A choice whose name is the box before it (Additional: on Presentation Assistant) has no name of its own.
+				if (!(row.kind === 'combo' && row.bare)) {
+					const name = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 3);
+					name.title = row.text;
+					root.append(name);
+				}
 				if (row.kind === 'combo') {
 					const select = place(element('select', 'rb-clone-select rb-dbmisc-combo'), row.top, row.at, row.width);
 					const option = element('option', ''); option.value = row.value; option.textContent = row.value;
-					select.append(option); select.disabled = true; select.setAttribute('aria-label', row.text); select.style.height = `${height}px`;
+					select.append(option); select.disabled = true; select.setAttribute('aria-label', row.aria ?? row.text); select.style.height = `${height}px`;
 					if (height < 34) select.classList.add('rb-dbmisc-combo-small');
 					root.append(select);
 				} else {
 					const input = place(element('input', 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
-					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.text);
+					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
 					root.append(input);
 				}
 			} else {

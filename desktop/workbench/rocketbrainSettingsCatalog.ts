@@ -1261,6 +1261,24 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Show Open File URI for a local file URI in the selected cell.' },
 	] },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [] },
+	// Appearance & Behavior > Required Plugins, Trusted Locations, Path Variables (rocketbrainAppearancePages.ts) and Presentation Assistant
+	// (rocketbrainDatabaseMiscPages.ts), in both modes; the fields name their rows for Settings search.
+	{ id: 'required-plugins', path: ['Appearance & Behavior', 'Required Plugins'], fields: [
+		{ key: 'fixed:requiredPlugins.list', label: 'Required plugins', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'trusted-locations', path: ['Appearance & Behavior', 'Trusted Locations'], fields: [
+		{ key: 'fixed:trustedLocations.list', label: 'Trusted locations', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'path-variables', path: ['Appearance & Behavior', 'Path Variables'], fields: [
+		{ key: 'fixed:pathVariables.ignored', label: 'Ignored Variables:', kind: 'caption', fixed: true, description: '' },
+	] },
+	{ id: 'presentation-assistant', path: ['Appearance & Behavior', 'Presentation Assistant'], fields: [
+		{ key: 'fixed:presentation.show', label: 'Show action names and shortcuts in popup', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:presentation.size', label: 'Popup size:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:presentation.duration', label: 'Display for:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:presentation.position', label: 'Position:', kind: 'caption', fixed: true, description: '' },
+		{ key: 'fixed:presentation.keymaps', label: 'Keymaps', kind: 'caption', fixed: true, description: '' },
+	] },
 	// Notifications as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-dg/settings-notifications-0228.png,
 	// orig-idea/settings-notifications-0228.png); both originals show the same page.
 	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [

@@ -35,7 +35,8 @@ import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
-import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
+import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -15451,11 +15452,12 @@ class RocketbrainWorkbench {
 		});
 		// HTTP Proxy: a choice not yet saved, set once the page exists; its rows are drafts like any other.
 		let httpProxyChoice = (): boolean => false;
+		let trustedChanged = (): boolean => false;
 		const httpProxyDrafted = () => Array.from(drafts.values()).some(draft => draft.field.key.startsWith('http.'));
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
-			fileTypesController.dirty || httpProxyChoice();
+			fileTypesController.dirty || httpProxyChoice() || trustedChanged();
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		let pendingQueryChooserEscape: HTMLElement | undefined;
@@ -15468,7 +15470,7 @@ class RocketbrainWorkbench {
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
 				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoDraft ? 1 : 0) +
 				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0) +
-				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0)} pending changes` : '');
+				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0) + (trustedChanged() ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -15497,6 +15499,7 @@ class RocketbrainWorkbench {
 			todoDraft = undefined;
 			fileScopeDraft = undefined;
 			fileColorsDraft = undefined; fileColorScopeRequest++;
+			trustedLocationsPage.reset();
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.settingsEscapeCapture = event => {
@@ -16158,6 +16161,16 @@ class RocketbrainWorkbench {
 		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
 		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280 });
 		const csvFormatsPage = createCsvFormatsPage(this, { content });
+		const requiredPluginsPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Required Plugins', className: 'rb-required-plugins', java: this.currentMode() === 'java', kind: 'required-plugins' });
+		const pathVariablesPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Path Variables', className: 'rb-path-variables', java: this.currentMode() === 'java', kind: 'path-variables' });
+		const presentationPage = createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Presentation Assistant', rows: presentationAssistantRows(this.currentMode() === 'java'), className: 'rb-dbmisc-presentation', height: 280 });
+		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
+		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
+			trusted: () => (this.workspaceTrust.getTrustedUris?.() ?? []).map(uri => uri.scheme === 'file' ? uri.fsPath : uri.toString()),
+			browse: async () => (await fileDialog.showOpenDialog({ title: 'New Trusted Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]?.fsPath,
+			save: paths => this.workspaceTrust.setTrustedUris(paths.map(item => /^[a-z][a-z0-9+.-]+:\/\//i.test(item) ? URI.parse(item) : URI.file(item))),
+			update: () => updateFooter() });
+		trustedChanged = () => trustedLocationsPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
@@ -17223,6 +17236,7 @@ class RocketbrainWorkbench {
 				case 'file-scopes': return fileScopeDraft?.dirty === true;
 				case 'file-types': return fileTypesController.dirty;
 				case 'http-proxy': return httpProxyPage.changed();
+				case 'trusted-locations': return trustedLocationsPage.changed();
 				default: return false;
 			}
 		};
@@ -17243,6 +17257,7 @@ class RocketbrainWorkbench {
 				case 'file-scopes': fileScopeDraft = undefined; break;
 				case 'file-types': fileTypesController.revert(); break;
 				case 'http-proxy': httpProxyPage.reset(); break;
+				case 'trusted-locations': trustedLocationsPage.reset(); break;
 			}
 			message = ''; renderNavigation(); renderPage(); updateFooter();
 		};
@@ -17350,6 +17365,10 @@ class RocketbrainWorkbench {
 			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
 			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
+			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }
+			if (page.id === 'trusted-locations') { trustedLocationsPage.render(); return; }
+			if (page.id === 'path-variables') { pathVariablesPage.render(); return; }
+			if (page.id === 'presentation-assistant') { presentationPage.render(); return; }
 			if (page.id === 'database-ai-tools') { databaseAiToolsPage.render(); return; }
 			if (page.id === 'database-sql-dialects') { databaseDialectsPage.render(); return; }
 			if (page.id === 'database-sql-resolution-scopes') { databaseScopesPage.render(); return; }
@@ -18282,6 +18301,9 @@ class RocketbrainWorkbench {
 					applied++;
 					await this.refreshFileColoredTab();
 				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
+			}
+			if (trustedLocationsPage.changed()) {
+				try { await trustedLocationsPage.apply(); applied++; } catch (error) { failed++; message = `Trusted Locations: ${String(error)}`; }
 			}
 			if (fileColorsDraft) {
 				try {
