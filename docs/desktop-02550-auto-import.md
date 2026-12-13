@@ -43,3 +43,14 @@ CI 실행 49049345693(커밋 5d79b02e)은 처음에 Code OSS 빌드가 내장 �
 - 높이가 기록된 목록은 그 높이를 지키고 넘치는 항목을 안에서 스크롤한다(정적 멤버, 제외 목록, Code Completion의 Custom aliases).
 - 배치 시험은 이제 두 줄짜리 가짜 목록 대신 실제 기본 목록으로 잰다.
 - 빌드 단계에 작업 토큰을 넘겨 GitHub API 요청이 인증되게 했다(커밋 0a0c2e6f).
+
+## 설치본 결과
+
+CI 실행 49053811942(커밋 db6f9cae)의 산출물을 `_local/candidates-255/qa-install-02550`에 설치했다(설치 파일 SHA-256 200c6e66…f429, 제품 0.255.0, 확장 0.305.114). 새 프로필 s106에서 확인했다.
+
+- IntelliJ IDEA 모드 트리의 Editor › General 첫 자리에 Auto Import가 있다. 묶음 제목과 줄 가운데는 XML 53.5, 82.5, TypeScript / JavaScript 131.5, Java 429.5, 정적 멤버 표 601.6–716.6, 제외 표 792–907, Kotlin 971.4, Ktor 1078.4다. 첫 설치본처럼 늘어나지 않고 원본과 1px 안이다.
+- 정적 멤버 목록은 일곱 줄을 115px 안에 두고 휠로 안에서 스크롤했다. 페이지는 따라 움직이지 않았다.
+- Add를 누르고 java.util.Objects.*를 쳐서 Enter, Apply하면 설정에 여덟 줄이 들어갔다. 한 줄을 골라 Remove하고 Apply하면 그 줄이 빠진 일곱 줄이 들어갔다.
+- Add JavaScript imports automatically를 끄고 Apply하면 `"javascript.suggest.autoImports": false`가 들어갔다.
+- DataGrip 모드 Auto Import에는 XML 묶음만 있다(53.5, 82.5).
+- 결함 두 가지를 찾았다. Add로 생긴 입력 줄과 넣은 줄이 목록 아래에 있어도 그 자리로 스크롤하지 않는다. Apply를 누르면 목록 스크롤이 맨 위로 돌아간다. 0.257.0에서 고친다.
