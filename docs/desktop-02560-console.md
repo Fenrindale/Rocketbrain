@@ -38,3 +38,13 @@
 - 원본 IntelliJ IDEA 접기 목록의 99줄과 Exceptions의 세 줄은 원본 실행기와 Groovy 클래스 이름이라 넣지 않았다. Rocketbrain 콘솔은 줄을 접지 않는다.
 - 기록 크기, 버퍼 크기, 기본 인코딩, 스택 트레이스 접기는 동작하지 않는다. Java Run 출력은 여전히 64KB까지 보관한다.
 - Java Run 창 자체는 아직 원본 Run 도구 창과 모양이 다르다.
+
+## 설치본 결과
+
+CI 실행 49053918182(커밋 35e647af)의 산출물을 `_local/candidates-256/qa-install-02560`에 설치했다(설치 파일 SHA-256 f473e713…a15f, 제품 0.256.0, 확장 0.305.115). 프로필 s107에 시험용 Java 엔진 경로만 넣고 확인했다.
+
+- IntelliJ IDEA 모드 트리에서 Console은 Code Folding과 Editor Tabs 사이에 있다. 줄 가운데는 53.5, 87.5, 128.3, 167.3, 첫 목록 제목 202.9, 칸 214.6–453.6, Exceptions 474.1, 칸 485.8–712.8, Java Stack Trace 752.3, 그 상자 786.9다. 두 목록은 가운데에 Fold nothing과 No exceptions를 보인다.
+- DataGrip 모드 트리에서 Output Console은 Editor Tabs와 Smart Keys 사이에 있고, 둘째 칸 아래 끝은 724.8이다. 나머지 줄은 IntelliJ IDEA 모드와 같다.
+- 한 줄을 길게 찍는 Java main을 실행 표시로 실행하니 Run 창 출력이 한 줄로 남고 가로 스크롤이 생겼다. Use soft wraps in console을 켜고 Apply하자 `"rocketbrain.editor.consoleSoftWraps": true`가 들어가고, 다시 실행하지 않아도 열린 출력이 줄을 바꿨다.
+- DataGrip 모드에서 MySQL 시험 서버에 긴 SELECT를 실행하니 Output 칸이 줄을 바꾼 채 열리고 Soft-Wrap 버튼이 눌려 있었다. 상자를 끄고 Apply하면 열린 칸이 한 줄로 돌아가고 버튼이 풀렸다.
+- Soft-Wrap 버튼을 눌러 켠 상태는 쿼리를 다시 실행해도 유지되고, Restore Default Layout은 설정값(꺼짐)으로 돌렸다.
