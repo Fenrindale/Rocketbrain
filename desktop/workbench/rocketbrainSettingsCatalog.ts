@@ -110,6 +110,9 @@ export interface SettingField {
 	comment?: boolean;
 	// Space in px above the group heading this row starts, where the original keeps a group closer or further than usual.
 	sectionGap?: number;
+	// The group heading this row starts is indented under the caption before it, and its rows one step further (Code Folding:
+	// Fold by default:, then General).
+	sectionIndent?: boolean;
 	// Extra space in px above the row, where the original ends a nested group before it (Mark position changes).
 	spaceBefore?: number;
 }
@@ -472,6 +475,65 @@ const editorLanguageBoxes = (key: string, fixedPrefix: string, fields: Partial<S
 			...fields }
 		: { key: `fixed:${fixedPrefix}.${label.toLowerCase()}`, label, kind: 'checkbox', description: '', fixed: fixedChecked, indent: true,
 			cells, mode, requires: fields.requires }));
+// Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,
+// orig-dg/settings-code-folding-0253.json): the arrows box with its list on one line, Show bottom arrows under it, then
+// Fold by default: with one titled group per language, indented under it. Clearing the arrows box disables Show bottom arrows
+// and leaves the list usable (orig-dg/settings-code-folding-off-0253.json). Only the arrows and Imports have Rocketbrain
+// behavior; the other rows keep the recorded marks.
+const codeFoldingFields = (): SettingField[] => {
+	const fold = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `fixed:folding.${key}`, label, kind: 'checkbox', description: '', section, sectionIndent: true, fixed: value, ...more });
+	const java = { mode: 'java' } as const, database = { mode: 'database' } as const;
+	return [
+		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'checkbox', source: 'application',
+			description: 'Show folding arrows in the editor gutter.', toggleValues: { enabled: 'mouseover', disabled: 'never' } },
+		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows mode', kind: 'select', source: 'application', inline: true,
+			bare: true, gap: 6, description: 'Show the arrows all the time or only while the pointer is over the gutter.',
+			options: [{ value: 'always', label: 'Always' }, { value: 'mouseover', label: 'On mouse hover' }] },
+		{ key: 'fixed:folding.bottomArrows', label: 'Show bottom arrows', kind: 'checkbox', description: '', fixed: false, indent: true,
+			requires: 'editor.showFoldingControls' },
+		// The originals keep 49 px between Show bottom arrows and Fold by default:, and only 29 px from there to General.
+		{ key: 'fixed:folding.caption', label: 'Fold by default:', kind: 'caption', description: '', fixed: true, spaceBefore: 21 },
+		fold('General', 'fileHeader', 'File header', true, { sectionGap: 9 }),
+		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application', section: 'General',
+			sectionIndent: true, description: 'Fold the import section when a file opens.' },
+		fold('General', 'documentationComments', 'Documentation comments', false),
+		fold('General', 'methodBodies', 'Method bodies', false),
+		fold('General', 'customRegions', 'Custom folding regions', false),
+		fold('Java', 'oneLineMethods', 'One-line methods', true, java),
+		fold('Java', 'propertyAccessors', 'Simple property accessors', false, java),
+		fold('Java', 'innerClasses', 'Inner classes', false, java),
+		fold('Java', 'anonymousClasses', 'Anonymous classes', false, java),
+		fold('Java', 'annotations', 'Annotations', false, java),
+		fold('Java', 'closures', '"Closures" (anonymous classes implementing one method, before Java 8)', true, java),
+		fold('Java', 'genericParameters', 'Generic constructor and method parameters', true, java),
+		fold('Java', 'inferredVar', "Replace 'var' with inferred type", false, java),
+		fold('Java', 'i18nStrings', 'I18n strings', true, java),
+		fold('Java', 'suppressWarnings', '@SuppressWarnings', true, java),
+		fold('Java', 'lineComments', 'End of line comments sequence', false, java),
+		fold('Java', 'multilineComments', 'Multiline comments', false, java),
+		fold('JavaScript', 'oneLineFunctions', 'One-line functions in JavaScript and TypeScript', false, java),
+		fold('JavaScript', 'objectLiterals', 'Object literals', false, java),
+		fold('JavaScript', 'arrayLiterals', 'Array literals', false, java),
+		fold('JavaScript', 'xmlLiterals', 'XML literals', false, java),
+		fold('JSON', 'jsonKeyCount', 'Show key count in folded JSON', true),
+		fold('JSON', 'jsonFirstKey', 'Show the first key in folded JSON', false, { showDescription: true,
+			description: 'Name the first key of a folded JSON object every time. When this is off, an "id" or "name" key is named if the object has one.' }),
+		fold('Markdown', 'frontMatter', 'Collapse front matter', true),
+		fold('Markdown', 'links', 'Collapse links', true),
+		fold('Markdown', 'tables', 'Collapse tables', false),
+		fold('Markdown', 'codeFences', 'Collapse code fences', false),
+		fold('Markdown', 'tableOfContents', 'Collapse table of contents', true),
+		fold('SQL', 'numericUnderscores', 'Put underscores inside numeric literals (6-digit or longer)', false, database),
+		fold('XML', 'xmlTags', 'XML tags', false),
+		fold('XML', 'styleAttribute', "HTML 'style' attribute", true),
+		fold('XML', 'xmlEntities', 'XML entities', true),
+		fold('XML', 'dataUris', 'Data URIs', true),
+		fold('YAML', 'yamlLimit', 'Limit folded keys and values to', true),
+		fold('YAML', 'yamlLimitLength', 'Folded key and value length', '20', { kind: 'number', inline: true, bare: true,
+			width: 72, suffix: 'characters' }),
+	];
+};
 export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   keepPopupsOpenForToggleItemsStorageKey: string; hideToolWindowsOnEditorTabDoubleClickStorageKey: string }): SettingsPage[] {
   const { mainMenuPlacementStorageKey, keepPopupsOpenForToggleItemsStorageKey,
@@ -1032,12 +1094,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
 			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
 	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
-	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], mode: 'database', fields: [
-		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'select', source: 'application',
-			description: 'Show folding arrows in the editor gutter.' },
-		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application',
-			description: 'Fold Java import sections when a file first opens.' },
-	] },
+	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: editorAppearanceFields() },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
 		{ key: 'rocketbrain.workbench.editorTabPlacement', label: 'Tab placement', kind: 'select', source: 'application',

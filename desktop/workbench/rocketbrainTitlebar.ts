@@ -64,7 +64,7 @@ import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbr
 import type { ProjectStructureHost } from './rocketbrainArtifacts.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
-import type { FileColorsState, RocketbrainQuickList, SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
+import type { FileColorsState, RocketbrainQuickList, SettingField } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
@@ -988,6 +988,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'editor.acceptSuggestionOnCommitCharacter': false,
 		// Their breadcrumbs show where the caret is in the code structure (Editor > General > Breadcrumbs), not the file's folders.
 		'breadcrumbs.filePath': 'off',
+		// Their Code Folding > Fold by default > Imports is checked: a file opens with its imports folded.
+		'editor.foldingImportsByDefault': true,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
 		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
@@ -17382,72 +17384,6 @@ class RocketbrainWorkbench {
 			updateActions();
 			await refreshAccounts();
 		};
-		const renderCodeFoldingPage = (page: SettingsPage): void => {
-			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
-			content.append(heading);
-			const arrowsField = page.fields[0];
-			if (fieldAvailable(arrowsField)) {
-				const inspected = configuration.inspect<string>(arrowsField.key);
-				const draftKey = `${ConfigurationTarget.USER}:${arrowsField.key}`;
-				const current = inspected?.policyValue ?? drafts.get(draftKey)?.value ??
-					inspected?.userValue ?? inspected?.defaultValue ?? 'mouseover';
-				const row = this.element('div', 'rb-settings-field');
-				const checkboxLabel = this.element('label', 'rb-settings-field-name');
-				const show = this.element('input', 'rb-settings-input'); show.type = 'checkbox';
-				show.setAttribute('aria-label', arrowsField.label); show.checked = current !== 'never';
-				const name = this.element('span', ''); name.textContent = arrowsField.label;
-				checkboxLabel.append(show, name); row.append(checkboxLabel);
-				const mode = this.element('select', 'rb-clone-select');
-				mode.setAttribute('aria-label', 'Show code folding arrows mode');
-				for (const [value, label] of [['always', 'Always'], ['mouseover', 'On mouse hover']]) {
-					const option = this.element('option', ''); option.value = value; option.textContent = label; mode.append(option);
-				}
-				mode.value = current === 'always' ? 'always' : 'mouseover';
-				show.disabled = inspected?.policyValue !== undefined;
-				mode.disabled = !show.checked || show.disabled;
-				if (arrowsField.key === options.settingKey) initialSettingFocus = show;
-				const stage = () => {
-					drafts.set(draftKey, { field: arrowsField, value: show.checked ? mode.value : 'never',
-						target: ConfigurationTarget.USER });
-					mode.disabled = !show.checked; message = ''; updateFooter();
-				};
-				show.addEventListener('change', stage); mode.addEventListener('change', stage);
-				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : arrowsField.description;
-				row.append(mode, description); content.append(row);
-				const bottom = this.element('label', 'rb-settings-field');
-				const bottomInput = this.element('input', 'rb-settings-input'); bottomInput.type = 'checkbox';
-				bottomInput.disabled = true; bottomInput.setAttribute('aria-label', 'Show bottom arrows');
-				const bottomText = this.element('span', 'rb-settings-field-name'); bottomText.textContent = 'Show bottom arrows';
-				const bottomNote = this.element('small', 'rb-settings-field-description');
-				bottomNote.textContent = 'Not available yet.';
-				bottom.append(bottomInput, bottomText, bottomNote); content.append(bottom);
-			}
-			const importsField = page.fields[1];
-			const section = this.element('h4', 'rb-settings-heading'); section.textContent = 'Fold by default';
-			content.append(section);
-			if (fieldAvailable(importsField)) {
-				const inspected = configuration.inspect<boolean>(importsField.key);
-				const draftKey = `${ConfigurationTarget.USER}:${importsField.key}`;
-				const current = inspected?.policyValue ?? drafts.get(draftKey)?.value ??
-					inspected?.userValue ?? inspected?.defaultValue ?? false;
-				const row = this.element('label', 'rb-settings-field');
-				const name = this.element('span', 'rb-settings-field-name'); name.textContent = importsField.label;
-				const input = this.element('input', 'rb-settings-input'); input.type = 'checkbox';
-				input.setAttribute('aria-label', importsField.label); input.checked = Boolean(current);
-				input.disabled = inspected?.policyValue !== undefined;
-				if (importsField.key === options.settingKey) initialSettingFocus = input;
-				input.addEventListener('change', () => {
-					drafts.set(draftKey, { field: importsField, value: input.checked, target: ConfigurationTarget.USER });
-					message = ''; updateFooter();
-				});
-				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : importsField.description;
-				row.append(name, input, description); content.append(row);
-			}
-			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Other fold-by-default categories are not available yet.'; content.append(note);
-		};
 		const renderFileColorsPage = (): void => {
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Appearance & Behavior › File Colors';
 			content.append(heading);
@@ -17725,7 +17661,6 @@ class RocketbrainWorkbench {
 			}
 			if (page.id === 'todo') { renderTodoPage(); return; }
 			if (page.id === 'file-encodings') { fileEncodingsPage.render(); return; }
-			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
 			if (page.id === 'file-types') { fileTypesController.render(); return; }
 			if (page.id === 'file-colors') { renderFileColorsPage(); return; }
@@ -17794,7 +17729,7 @@ class RocketbrainWorkbench {
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();
 			// A check box and the list on its line that share a setting (Show line numbers: [Absolute]).
-			const paired = new Map<string, { box: HTMLInputElement; off: string; select?: HTMLSelectElement; field?: typeof fields[number] }>();
+			const paired = new Map<string, { box: HTMLInputElement; on: string; off: string; select?: HTMLSelectElement; field?: typeof fields[number] }>();
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
 			// Check boxes other rows depend on, and the rows to update when one changes (Show sticky lines while scrolling).
@@ -17818,6 +17753,7 @@ class RocketbrainWorkbench {
 					const section = this.element('h4', 'rb-settings-section-heading');
 					if (advanced) markMatches(section, field.section); else section.textContent = field.section;
 					if (field.sectionGap !== undefined) section.style.marginTop = `${field.sectionGap}px`;
+					if (field.sectionIndent) section.classList.add('rb-settings-indented-section');
 					content.append(section);
 					columns = undefined;
 					if (fields.some(item => item.section === field.section && item.column === 'right')) {
@@ -18001,11 +17937,12 @@ class RocketbrainWorkbench {
 					control = input;
 				}
 				if (field.kind === 'checkbox' && field.toggleValues)
-					paired.set(draftKey, { box: control as HTMLInputElement, off: field.toggleValues.disabled });
+					paired.set(draftKey, { box: control as HTMLInputElement, on: field.toggleValues.enabled, off: field.toggleValues.disabled });
 				const pair = field.kind === 'select' ? paired.get(draftKey) : undefined;
 				if (pair) {
 					pair.select = control as HTMLSelectElement; pair.field = field;
-					if (current === pair.off) control.value = field.options?.[0]?.value ?? '';
+					// While the box is clear the list shows the value checking it gives (Show code folding arrows: On mouse hover).
+					if (current === pair.off) control.value = pair.on;
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.width !== undefined) { control.style.width = `${field.width}px`; control.style.minWidth = '0'; }

@@ -6296,3 +6296,16 @@
 .monaco-workbench .part.editor > .content .editor-group-container > .breadcrumbs-below-tabs.rb-breadcrumbs-bottom .breadcrumbs-control .monaco-breadcrumb-item:last-child .codicon:last-child {
 	display: none;
 }
+/* Editor > General > Code Folding (orig-idea/settings-code-folding-0252.json, orig-dg/settings-code-folding-0253.json): the
+   groups under Fold by default: start 24 px in, and their rows 48 px in. */
+.monaco-workbench.rb-workbench .rb-settings-section-heading.rb-settings-indented-section {
+	margin-left: 24px;
+}
+.monaco-workbench.rb-workbench .rb-settings-indented-section ~ :is(.rb-settings-field[data-kind], .rb-settings-line) {
+	margin-left: 48px;
+}
+/* A check box first on the page on the line of its 34 px list stands 6 px lower than a lone first box, centered on the list
+   (Code Folding: Show code folding arrows [On mouse hover]). */
+.monaco-workbench.rb-workbench .rb-settings-heading + .rb-settings-line:has(> .rb-settings-field[data-kind="checkbox"]:first-child) {
+	margin-top: -5px;
+}

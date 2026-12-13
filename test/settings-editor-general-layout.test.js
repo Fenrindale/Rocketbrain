@@ -1,6 +1,6 @@
 'use strict';
 
-// Editor > General > Code Completion > Popup and Inline, Breadcrumbs and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
+// Editor > General > Code Completion > Popup and Inline, Breadcrumbs, Code Folding and Sticky Lines, place their rows where the originals do. The page is rendered by the Settings dialog in the
 // test workbench, written out as HTML and laid out in Chromium with the workbench styles. Installed 0.251.0 (s100) had captions
 // 3.5 px too tall, explanations in 17 px lines without the originals' 2 px and 10 px around them, and the Inline groups up to
 // 36 px off.
@@ -41,7 +41,8 @@ const render = async (mode, page) => {
     ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
     ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5], ['breadcrumbs.enabled', true],
-    ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false]]);
+    ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false],
+    ['editor.showFoldingControls', 'mouseover'], ['editor.foldingImportsByDefault', true]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
@@ -86,6 +87,7 @@ const check = async (t, mode, id, original) => {
   await page.addStyleTag({ content: '.rb-settings-dialog { height: auto !important; } .rb-settings-content { overflow: visible !important; }' });
   const ours = await measure(page);
   if (process.env.RB_LAYOUT_DUMP) console.log(JSON.stringify(ours));
+  if (process.env.RB_LAYOUT_SHOT) await page.screenshot({ path: `${process.env.RB_LAYOUT_SHOT}-${id}-${mode}.png`, fullPage: true });
   for (const [name, at] of Object.entries(original)) if (typeof at === 'string') {
     const [, base, plus] = at.match(/^(.*)\+(\d+)$/); original[name] = ours[base] + Number(plus);
   }
@@ -172,5 +174,27 @@ test('Breadcrumbs places its placement choice, language columns and link where t
   await check(t, 'datagrip', 'editor-breadcrumbs', {
     'Show breadcrumbs': 53.5, Top: 82.5, 'Languages:': 111.5, HTML: 140.5, SQL: 140.5, XML: 198.5, YAML: 140.5,
     'Manage colors': 235.5, 'x SQL': 'x HTML+141',
+  });
+});
+
+test('Code Folding places its arrows line, Fold by default: and the language groups where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-code-folding-0252.json and orig-dg/settings-code-folding-0253.json: the arrows box on the line of its 34 px
+  // list, Show bottom arrows 34 px lower and 24 px in, Fold by default: 49 px lower, each group heading 24 px in and its rows
+  // 48 px in, 29 px apart, a group 49 px under the last row of the one before, the JSON explanation in two lines, and the YAML
+  // row on the line of its 34 px value box.
+  await check(t, 'intellij', 'editor-code-folding', {
+    'Show code folding arrows': 59.5, 'Show bottom arrows': 93.5, 'Fold by default:': 142.5, '## General': 171.5, 'File header': 200.5,
+    Imports: 229.5, 'Custom folding regions': 316.5, '## Java': 365.5, 'One-line methods': 394.5, 'Multiline comments': 713.5,
+    '## JavaScript': 762.5, 'One-line functions in JavaScript and TypeScript': 791.5, 'XML literals': 878.5, '## JSON': 927.5,
+    'Show key count in folded JSON': 956.5, 'Show the first key in folded JSON': 985.5, '## Markdown': 1072.5,
+    'Collapse front matter': 1101.5, 'Collapse table of contents': 1217.5, '## XML': 1266.5, 'XML tags': 1295.5, 'Data URIs': 1382.5,
+    '## YAML': 1431.5, 'Limit folded keys and values to': 1465.5,
+    'x Show bottom arrows': 'x Show code folding arrows+24', 'x File header': 'x Show code folding arrows+48',
+  });
+  await check(t, 'datagrip', 'editor-code-folding', {
+    'Show code folding arrows': 59.5, 'Fold by default:': 142.5, '## General': 171.5, 'Custom folding regions': 316.5, '## JSON': 365.5,
+    'Show the first key in folded JSON': 423.5, '## Markdown': 510.5, 'Collapse table of contents': 655.5, '## SQL': 704.5,
+    'Put underscores inside numeric literals (6-digit or longer)': 733.5, '## XML': 782.5, 'Data URIs': 898.5, '## YAML': 947.5,
+    'Limit folded keys and values to': 981.5,
   });
 });

@@ -3176,10 +3176,12 @@ test('DataGrip Smart Keys stages host editor behavior and applies only selected 
   assert.equal(button(java, 'Smart Keys')?.attributes.get('aria-label'), 'Editor > General > Smart Keys');
 });
 
-test('DataGrip Code Folding stages arrow visibility and Java import folding until Apply', async () => {
+test('Code Folding stages the arrows and import folding until Apply, with the originals\' groups in both modes', async () => {
+  // orig-idea/settings-code-folding-0252.json, orig-dg/settings-code-folding-0253.json, -off-0253.json: clearing the arrows box
+  // disables Show bottom arrows and leaves the list usable. Imports is checked as in the originals (a workbench default).
   const defaults = new Map([
     ['editor.showFoldingControls', 'mouseover'],
-    ['editor.foldingImportsByDefault', false],
+    ['editor.foldingImportsByDefault', true],
   ]);
   const user = new Map(), writes = [];
   const configurationService = {
@@ -3192,43 +3194,61 @@ test('DataGrip Code Folding stages arrow visibility and Java import folding unti
   const find = (host, predicate) => descendants(dialog(host)).find(predicate);
   const button = (host, label) => find(host, element => element.tag === 'button' && element.textContent === label);
   const field = (host, label) => find(host, element => element.attributes.get('aria-label') === label);
+  const headings = host => descendants(dialog(host)).filter(element => element.className.includes('rb-settings-section-heading'))
+    .map(element => element.textContent);
+  const change = (host, label, value) => {
+    const control = field(host, label);
+    if (typeof value === 'boolean') control.checked = value; else control.value = value;
+    control.listeners.get('change')();
+  };
   const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
-  assert.equal(button(workbench, 'Code Folding').attributes.get('aria-label'),
-    'Editor > General > Code Folding');
-  button(workbench, 'Code Folding').click();
+  assert.equal(button(workbench, 'Code Folding').attributes.get('aria-label'), 'Editor > General > Code Folding');
   assert.ok(find(workbench, element => element.textContent === 'Editor › General › Code Folding'));
   assert.equal(field(workbench, 'Settings scope'), undefined);
+  assert.deepEqual(headings(workbench), ['General', 'JSON', 'Markdown', 'SQL', 'XML', 'YAML']);
   assert.equal(field(workbench, 'Show code folding arrows').checked, true);
   assert.equal(field(workbench, 'Show code folding arrows mode').value, 'mouseover');
-  assert.equal(field(workbench, 'Imports').checked, false);
-  assert.equal(field(workbench, 'Show bottom arrows').disabled, true);
-  field(workbench, 'Show code folding arrows mode').value = 'always';
-  field(workbench, 'Show code folding arrows mode').listeners.get('change')();
-  field(workbench, 'Imports').checked = true;
-  field(workbench, 'Imports').listeners.get('change')();
+  assert.deepEqual(Array.from(field(workbench, 'Show code folding arrows mode').children, option => option.textContent),
+    ['Always', 'On mouse hover']);
+  assert.equal(field(workbench, 'Imports').checked, true);
+  assert.equal(field(workbench, 'Imports').disabled, false);
+  // Rows without Rocketbrain behavior keep the recorded marks and are disabled.
+  for (const [label, checked] of [['Show bottom arrows', false], ['File header', true], ['Documentation comments', false],
+    ['Show key count in folded JSON', true], ['Collapse table of contents', true],
+    ['Put underscores inside numeric literals (6-digit or longer)', false], ['Data URIs', true],
+    ['Limit folded keys and values to', true]]) {
+    assert.equal(field(workbench, label).checked, checked, label);
+    assert.equal(field(workbench, label).disabled, true, label);
+  }
+  assert.equal(field(workbench, 'Folded key and value length').value, '20');
+  assert.equal(field(workbench, 'One-line methods'), undefined, 'DataGrip has no Java group');
+  change(workbench, 'Show code folding arrows mode', 'always');
+  change(workbench, 'Imports', false);
   button(workbench, 'Cancel').click();
   assert.deepEqual(writes, []);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
-  field(workbench, 'Show code folding arrows').checked = false;
-  field(workbench, 'Show code folding arrows').listeners.get('change')();
-  assert.equal(field(workbench, 'Show code folding arrows mode').disabled, true);
+  change(workbench, 'Show code folding arrows', false);
+  assert.equal(field(workbench, 'Show code folding arrows mode').disabled, false);
+  assert.equal(find(workbench, element => element.attributes.get('aria-label') === 'Show bottom arrows').disabled, true);
+  // Changed back, nothing is left to apply.
+  change(workbench, 'Show code folding arrows', true);
+  assert.equal(button(workbench, 'Apply').disabled, true);
+  change(workbench, 'Show code folding arrows', false);
   button(workbench, 'Apply').click(); await flush();
   assert.deepEqual(writes, [['editor.showFoldingControls', 'never', 2]]);
   assert.equal(field(workbench, 'Show code folding arrows').checked, false);
-  assert.equal(field(workbench, 'Show code folding arrows mode').disabled, true);
-  field(workbench, 'Show code folding arrows').checked = true;
-  field(workbench, 'Show code folding arrows').listeners.get('change')();
-  field(workbench, 'Show code folding arrows mode').value = 'always';
-  field(workbench, 'Show code folding arrows mode').listeners.get('change')();
-  field(workbench, 'Imports').checked = true;
-  field(workbench, 'Imports').listeners.get('change')();
+  // While the box is clear the list shows the value checking it gives.
+  assert.equal(field(workbench, 'Show code folding arrows mode').value, 'mouseover');
+  change(workbench, 'Show code folding arrows', true);
+  change(workbench, 'Show code folding arrows mode', 'always');
+  change(workbench, 'Imports', false);
   button(workbench, 'OK').click(); await flush();
   assert.deepEqual(writes.slice(1), [
     ['editor.showFoldingControls', 'always', 2],
-    ['editor.foldingImportsByDefault', true, 2],
+    ['editor.foldingImportsByDefault', false, 2],
   ]);
   assert.equal(dialog(workbench), undefined);
 
@@ -3236,12 +3256,20 @@ test('DataGrip Code Folding stages arrow visibility and Java import folding unti
   await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
   assert.equal(field(reopened, 'Show code folding arrows').checked, true);
   assert.equal(field(reopened, 'Show code folding arrows mode').value, 'always');
-  assert.equal(field(reopened, 'Imports').checked, true);
+  assert.equal(field(reopened, 'Imports').checked, false);
   button(reopened, 'Cancel').click();
 
+  // IntelliJ IDEA has the page too, with its Java and JavaScript groups and without the SQL group.
   const java = createWorkbench('intellij', false, 1, [], { configurationService });
-  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
-  assert.equal(button(java, 'Code Folding'), undefined, 'the DataGrip page stays in database mode');
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
+  assert.equal(button(java, 'Code Folding')?.attributes.get('aria-label'), 'Editor > General > Code Folding');
+  assert.deepEqual(headings(java), ['General', 'Java', 'JavaScript', 'JSON', 'Markdown', 'XML', 'YAML']);
+  for (const [label, checked] of [['One-line methods', true], ['"Closures" (anonymous classes implementing one method, before Java 8)', true],
+    ["Replace 'var' with inferred type", false], ['@SuppressWarnings', true], ['XML literals', false]]) {
+    assert.equal(field(java, label).checked, checked, label);
+    assert.equal(field(java, label).disabled, true, label);
+  }
+  assert.equal(field(java, 'Put underscores inside numeric literals (6-digit or longer)'), undefined);
 });
 
 test('File Properties is in the File menu and File Types settings stage, apply, cancel, and reopen', async () => {
@@ -16970,6 +16998,6 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
       'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false,
-      'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
+      'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
       'window.confirmBeforeClose': 'keyboardOnly' } }]);
 });

@@ -57,7 +57,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
   assert.deepEqual(ordered('java'), ['appearance', 'menus-toolbars', 'system-settings-java', 'updates', 'quick-lists', 'keymap',
-    'editor-general', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-tabs', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'file-types', 'plugins', 'version-control', 'git',
+    'editor-general', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'file-types', 'plugins', 'version-control', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
     'actions-on-save-java', 'advanced-settings', 'database-query-execute', 'data-editor-viewer']);
   // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
