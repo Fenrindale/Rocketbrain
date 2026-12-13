@@ -39,3 +39,14 @@
 
 - File header, Documentation comments, Method bodies, Custom folding regions와 언어별 상자, YAML 값 칸은 동작하지 않는다.
 - Show bottom arrows는 동작하지 않는다.
+
+## 설치본 결과
+
+CI 실행 49044919103(커밋 a7088768)의 산출물을 받아 격리 폴더에 설치했다. 설치 파일 SHA-256은 b0a4d4a145d9c31188dd882bf07912036376de9a8d894bca2448e10693942db9다. 설치본을 숨은 데스크톱에서 CDP로 조작했다(s104).
+
+- Java 모드 트리에 Code Folding이 Code Completion 다음에 있다. 첫 상자 59.5, Show bottom arrows 93.5, Fold by default: 142.5, General 171.1, Java 365.1, JavaScript 762.1, JSON 927.1, Markdown 1072.1, XML 1266.1, YAML 1431.1, YAML 상자 1465.7이다. 원본 IntelliJ IDEA와 모두 0.6px 안이다. 상자는 48px, Show bottom arrows는 24px 들어가 있다.
+- Database 모드에서 SQL 묶음이 704.1, YAML 상자가 981.7이고 Java와 JavaScript 묶음은 없다. 원본 DataGrip과 0.4px 안이다.
+- 목록은 On mouse hover를 보인다. 첫 상자를 끄면 Show bottom arrows가 흐려지고 목록은 그대로 쓸 수 있으며 Apply가 켜진다. 다시 켜면 Apply가 꺼진다.
+- 새 프로필에서는 Java 엔진이 설치되지 않아 import 접기 범위가 없었다. 이전 시험 프로필(s18-java)에 설치된 JDK와 엔진 경로를 사용자 설정에 넣자 엔진이 떴고, 열려 있던 `Imports.java`의 import 세 줄이 첫 줄만 남기고 접혔다.
+- Imports를 끄고 목록을 Always로 바꿔 Apply하자 `editor.foldingImportsByDefault: false`와 `editor.showFoldingControls: always`가 저장됐다. 처음 여는 `ImportsTwo.java`는 import가 펼쳐진 채 열렸고, 접기 화살표가 마우스 없이도 보였다.
+- 이미 연 파일을 닫았다 다시 열면 Code OSS가 저장한 접힘 상태를 되살린다. 그래서 `Imports.java`는 Imports를 끈 뒤에도 접힌 채 열렸다.
