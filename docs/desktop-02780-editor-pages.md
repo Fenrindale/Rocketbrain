@@ -81,6 +81,27 @@ TextMate Bundles는 Rocketbrain에 실제로 들어 있는 문법 묶음을 보�
 - `test/data-editor-grid-look.test.js`: 열 정보만 있는 쿼리 결과에서 형식 1·길이 1 열은 상자로, 형식 8 비교식은 숫자로 남는 것
 - `test/desktop-workbench-data-editor-look.test.js`: 미리보기 글꼴이 편집기 글꼴 이름을 쓰는 것
 
+## 설치본 결과
+
+CI 실행 49139821932의 설치 파일(SHA-256 14d579e7d87d3c0f25734e7fd78d8b50095f89d3c565a5524a3c50281c6ec0d8)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.278.0, 확장 0.305.137이다.
+
+- 위치
+  - 두 모드에서 네 페이지의 줄 위치를 레이아웃 시험과 같은 방법으로 재어 원본 기록과 비교했다.
+  - IntelliJ IDEA 모드: Reader Mode 24/24, TextMate Bundles 11/11, Natural Languages 20/20, Spelling 23/23이 1.5px 안이다.
+  - DataGrip 모드: Reader Mode 23/23, TextMate Bundles 11/11, Natural Languages 20/20, Spelling 23/23이 1.5px 안이다.
+  - 잘린 글자는 없다. Code vision hints 상자는 IntelliJ IDEA 모드에만 있다.
+- 트리
+  - IntelliJ IDEA 모드는 File Types 다음에 Natural Languages, Reader Mode, TextMate Bundles 순서다. DataGrip 모드는 Inlay Hints 다음에 같은 순서다. Spelling은 Natural Languages 아래에 있다.
+  - Reader Mode와 Spelling에 현재 프로젝트 표시가 있다.
+- 칸
+  - 네 페이지의 칸과 도구는 모두 비활성이다(Reader Mode 10개, DataGrip 모드 9개, TextMate Bundles 54개, Natural Languages 6개, Spelling 7개). 링크도 비활성이다.
+  - TextMate Bundles 목록에는 설치본에 든 문법 묶음 52개가 이름순으로 나온다(bat, clojure, coffeescript, cpp, …). 모두 Built-in이다.
+- 0.277.0 설치본에서 찾은 차이
+  - Data Editor and Viewer 미리보기는 Use custom font가 꺼져 있으면 편집기 글꼴(Consolas)로 그려진다. 켜면 고른 글꼴(Cascadia Code) 다음에 Consolas가 온다. 다시 끄면 Apply는 비활성으로 돌아간다.
+  - 설정 창에서 Show boolean values as:를 Checkboxes로 고르고 Apply했다.
+  - Database 모드에서 MySQL 8.4 QA 콘솔에 `SELECT * FROM qa_flags`를 실행하자 `active`(`tinyint(1)`) 열이 상자로 나왔다(켜짐, 꺼짐, 켜짐, 꺼짐, 켜짐).
+  - `SELECT id, active, id > 2 AS later FROM qa_flags`에서는 `active`만 상자로 나오고 `later`는 숫자로 남았다.
+
 ## 남은 차이
 
 - TextMate Bundles에서 묶음을 더하거나 빼거나 끌 수 없다. 원본은 상자로 묶음을 끄고 Add로 폴더를 더한다.
