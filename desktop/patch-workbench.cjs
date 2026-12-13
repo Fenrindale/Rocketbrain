@@ -514,7 +514,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
     fs.readFileSync(fileTypesSource, 'utf8'))?.[1];
   if (!fileTypesBody) throw new Error('The File Types Settings module body was not found.');
   const fileTypesRegistration = transformSync(fileTypesBody.replaceAll('\r\n', '\n')
-    .replace(/^export function /m, 'function '), { loader: 'ts', target: 'es2022' }).code;
+    .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
   const settingsCatalogBody = /^\/\/ BEGIN ROCKETBRAIN SETTINGS CATALOG\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN SETTINGS CATALOG\r?$/m.exec(
     fs.readFileSync(settingsCatalogSource, 'utf8'))?.[1];
   if (!settingsCatalogBody) throw new Error('The Workbench settings catalog body was not found.');

@@ -1140,7 +1140,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'stable', label: 'Stable Releases' },
 				{ value: 'development', label: 'Development Releases' }] },
 	] },
-	{ id: 'file-types', path: ['Editor', 'File Types'], mode: 'java', fields: [], note: 'File name patterns' },
+	// Editor > File Types, drawn by rocketbrainFileTypes.ts in both modes.
+	{ id: 'file-types', path: ['Editor', 'File Types'], fields: [], note: 'File name patterns' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: editorGeneralFields },
 	// Editor > Code Editing as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-code-editing-0247.png with the
 	// scrolled shot -200-0247.png, the same in orig-idea, and the Next Error list in settings-code-editing-next-error-0247.json).

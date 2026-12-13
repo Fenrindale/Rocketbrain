@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const yauzl = require('yauzl');
 const { normalizeScopes, scopeVisible } = require('./project-scopes');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
+const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -578,8 +579,10 @@ class ProjectTree {
     const { workspace, FileType } = this.vscode;
     const generated = this.viewMode === 'project' && !this.options.excludedFiles &&
       localUri(uri) ? new Set(this.generatedMetadataForDirectory(uri.fsPath)) : new Set();
+    // Editor | File Types | Ignored Files and Folders.
+    const ignored = ignoredNameMatcher(ignoredPatterns(this.vscode));
     const entries = (await workspace.fs.readDirectory(uri)).filter(([name]) =>
-      !generated.has(name) && (!HIDDEN.has(name) ||
+      !generated.has(name) && !ignored(name) && (!HIDDEN.has(name) ||
         this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name)));
     const needStat = this.options.fileDetails || this.options.sortBy.startsWith('modified');
     const decorated = await Promise.all(entries.map(async ([name, kind]) => {

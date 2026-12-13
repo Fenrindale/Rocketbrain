@@ -50,11 +50,15 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
     ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
-    ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.java.liveTemplatesDisabled', []]]);
+    ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.java.liveTemplatesDisabled', []],
+    ['files.exclude', { '**/.git': true, '**/.svn': true, '**/.hg': true, '**/.DS_Store': true, '**/Thumbs.db': true }]]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }),
     async updateValue() {} };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  // Editor > File Types asks the extension which ways of opening files it has.
+  const externalCommands = { 'rocketbrain.project.fileTypesState': () => ({ entries: [], languages: ['java', 'plaintext', 'sql'] }) };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
+  for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
   await prepare?.(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
   return html(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
 };
@@ -155,6 +159,26 @@ const measure = page => page.evaluate(() => {
         Applicable: text(live.querySelector('.rb-live-templates-applies')), Change: text(live.querySelector('.rb-live-templates-change')) });
       for (const option of live.querySelectorAll('.rb-live-templates-option')) rows[option.textContent] = middle(option.querySelector('input'));
     }
+  }
+  // File Types: the tabs by their text, each list by its edges and first row, the captions, the button and the comment.
+  const types = content.querySelector('.rb-file-types-page');
+  if (types) {
+    const edge = (element, side) => Math.round((element.getBoundingClientRect()[side] - top) * 10) / 10;
+    const { left, right } = types.getBoundingClientRect();
+    const x = (element, side = 'left') => Math.round((element.getBoundingClientRect()[side] - left) * 10) / 10;
+    for (const tab of types.querySelectorAll('.rb-file-types-tab')) { rows[tab.textContent] = text(tab); rows[`x ${tab.textContent}`] = x(tab) + 9; }
+    for (const list of types.querySelectorAll('.rb-file-types-list')) {
+      const name = list.getAttribute('aria-label'), tools = list.previousElementSibling;
+      Object.assign(rows, { [`${name} tools`]: edge(tools, 'top'), [`${name} top`]: edge(list, 'top'), [`${name} bottom`]: edge(list, 'bottom'),
+        [`${name} x`]: x(list), [`${name} right`]: x(list, 'right'), [`${name} inset`]: Math.round((right - list.getBoundingClientRect().right) * 10) / 10 });
+      const first = list.querySelector('.rb-file-types-row');
+      if (first) rows[`${name} first`] = middle(first);
+    }
+    for (const caption of types.querySelectorAll('.rb-file-types-caption')) rows[caption.textContent] = text(caption);
+    const associate = types.querySelector('.rb-file-types-associate > button');
+    if (associate) Object.assign(rows, { Associate: middle(associate), 'x Associate': x(associate) });
+    const comment = types.querySelector('.rb-file-types-comment');
+    if (comment) Object.assign(rows, { comment: text(comment), 'x comment': x(comment) });
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
@@ -392,6 +416,29 @@ test('Live Templates places the list, the divider and the selected template wher
     'x field Description:': 300, 'Template text:': 435.5, 'text top': 448, 'text bottom': 535, 'Edit Variables…': 444,
     'right Edit Variables…': 227, Options: 485.5, 'Expand with': 519, 'Reformat according to style': 548.5, Change: 572.5,
   }, liveTemplate('SQL', 'col'));
+});
+
+test('File Types places its tabs, the file types, both pattern lists, the button and the ignored list where the originals do', { skip: runtime.skip }, async t => {
+  // orig-idea/settings-file-types-0262.json and -ignored.json, orig-dg/settings-file-types-0262.json; centers from the title band
+  // at 40, x from the left edge of the tab pane and the inset of the lists from its right edge.
+  await check(t, 'intellij', 'file-types', {
+    'Recognized File Types': 63.5, 'x Recognized File Types': 12, 'Recognized file types tools': 90, 'Recognized file types top': 116,
+    'Recognized file types bottom': 532, 'Recognized file types x': 8, 'Recognized file types right': 184, 'Recognized file types first': 129,
+    'File name patterns:': 107, 'File name patterns tools': 118, 'File name patterns top': 144, 'File name patterns bottom': 273,
+    'File name patterns x': 191, 'File name patterns inset': 8, 'HashBang patterns:': 290, 'HashBang patterns tools': 301,
+    'HashBang patterns top': 327, 'HashBang patterns bottom': 532, Associate: 560, 'x Associate': 5,
+  });
+  await check(t, 'intellij', 'file-types', {
+    'Ignored files and folders tools': 90, 'Ignored files and folders top': 116, 'Ignored files and folders bottom': 552,
+    'Ignored files and folders x': 8, 'Ignored files and folders inset': 8, 'Ignored files and folders first': 133, comment: 566.5, 'x comment': 8,
+  }, root => {
+    const all = element => element.children.flatMap(child => [child, ...all(child)]);
+    all(root).find(element => element.attributes.get('role') === 'tab' && element.textContent === 'Ignored Files and Folders').listeners.get('click')();
+  });
+  await check(t, 'datagrip', 'file-types', {
+    'Recognized File Types': 63.5, 'x Recognized File Types': 12, 'Recognized file types top': 116, 'Recognized file types bottom': 532,
+    'Recognized file types right': 186, 'File name patterns x': 193, 'File name patterns:': 107, 'HashBang patterns:': 290, Associate: 560,
+  });
 });
 
 test('Query Files and Consoles places its groups, fields, Reset links, variables and preview where DataGrip does', { skip: runtime.skip }, async t => {

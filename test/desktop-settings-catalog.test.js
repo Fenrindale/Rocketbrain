@@ -66,7 +66,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     'data-editor-viewer', 'database-query-files', 'appearance', 'menus-toolbars',
     'system-settings-datagrip', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'quick-lists', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing',
-    'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',
+    'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'todo', 'plugins', 'version-control', 'git',
     'actions-on-save-datagrip', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.
   assert.deepEqual(Array.from(catalog.orderSettingsPages([{ path: ['Editor', 'Extra'] }, { path: ['Keymap'] },

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems } = require('./navigation-index');
 const { createDeclarationOrUsages } = require('./declaration-or-usages');
 const { createTextMatcher, textSearchOptions } = require('./navigation-text-search');
+const { ignoredPatterns, excludeGlob } = require('./ignored-files');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
@@ -14,7 +15,8 @@ const MAX_POPUP_SESSIONS = 4;
 const MAX_TEXT_FILES = 600;
 const MAX_TEXT_FILE_BYTES = 256 * 1024;
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
-const EXCLUDED_FILES = '**/{node_modules,.git}/**';
+// The folders a search for files always skips, then Editor | File Types | Ignored Files and Folders (ignored-files.js).
+const EXCLUDED_BASE = ['**/node_modules/**', '**/.git/**'];
 const DATABASE_KINDS = new Set(['schema', 'table', 'view', 'procedure', 'function', 'trigger',
   'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
 const DATABASE_KIND_COMMANDS = Object.freeze({ databases: 'schema', schemas: 'schema', tables: 'table',
@@ -89,7 +91,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   async function textResults(term, token, options, acceptedFileTypes) {
     if (term.length < 2 || token.isCancellationRequested) return [];
     if (acceptedFileTypes?.size === 0) return [];
-    const uris = await vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_TEXT_FILES, token);
+    const uris = await vscode.workspace.findFiles('**/*', excludeGlob(EXCLUDED_BASE, ignoredPatterns(vscode)), MAX_TEXT_FILES, token);
     const results = [];
     let next = 0, inspectedBytes = 0;
     const matcher = createTextMatcher(term, options, token);
@@ -264,7 +266,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (mode === '$') return databaseItems();
 
       const sources = [];
-      if (!mode || mode === 'files') sources.push(files ??= vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
+      if (!mode || mode === 'files') sources.push(files ??= vscode.workspace.findFiles('**/*', excludeGlob(EXCLUDED_BASE, ignoredPatterns(vscode)), MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
       if (mode === '>' || !mode && term.length >= 2) sources.push(actions ??= vscode.commands.getCommands(true)
         .then(commands => actionsIndex(vscode.extensions.all, commands).filter(item => item.command !== 'rocketbrain.searchEverywhere')));
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));

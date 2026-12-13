@@ -2436,6 +2436,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   const outputLocationListener = vscode.workspace.onDidChangeConfiguration?.(event => {
     if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) updateStatus();
+    // Editor | File Types | Ignored Files and Folders hides names in the Project view.
+    if (event.affectsConfiguration('files.exclude')) project.refresh();
   });
   if (outputLocationListener) context.subscriptions.push(outputLocationListener);
   context.subscriptions.push(project, schemaTree, output, status, tableEditor, connectionEvents,

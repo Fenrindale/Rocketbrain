@@ -15405,7 +15405,11 @@ class RocketbrainWorkbench {
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
 		const fileTypesController = createFileTypesSettingsController(this, content, this.commands,
-			() => updateFooter(), () => renderPage());
+			() => updateFooter(), () => renderPage(), () => this.currentMode() === 'java' ? 'java' : 'database', {
+				user: () => configuration.inspect<Record<string, unknown>>('files.exclude')?.userValue,
+				defaults: () => configuration.inspect<Record<string, unknown>>('files.exclude')?.defaultValue ?? {},
+				write: next => configuration.updateValue('files.exclude', next, ConfigurationTarget.USER),
+			});
 		// Quick Actions Popup Toolbar rows are the data editor's quick action settings.
 		const quickActionFields = (settingsPages.find(page => page.id === 'menus-toolbars')?.fields ?? []).filter(fieldAvailable);
 		const quickActionValue = (key: string) => {
