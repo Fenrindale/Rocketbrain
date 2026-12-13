@@ -58,7 +58,7 @@ import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePref
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
-import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
@@ -660,6 +660,8 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 ]);
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
+// The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
+const todoTabKeys = new Set(['rocketbrain.todo.tab']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
@@ -2623,6 +2625,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) this.updateToolButtons();
+			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
@@ -15850,7 +15853,11 @@ class RocketbrainWorkbench {
 			const actions = this.element('div', 'rb-clone-actions');
 			const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
 			const save = this.element('button', 'rb-clone-button rb-clone-primary'); save.type = 'button'; save.textContent = 'OK';
-			const close = () => { childBackdrop.remove(); closeTodoChildDialog = undefined; };
+			// Closing hands the focus back to the table the dialog came from; the page's redraw keeps it there.
+			const close = () => {
+				childBackdrop.remove(); closeTodoChildDialog = undefined;
+				(content.querySelector(`.rb-dbmisc-table[aria-label="${kind === 'pattern' ? 'Patterns' : 'Filters'}"]`) as HTMLElement | null)?.focus();
+			};
 			closeTodoChildDialog = close;
 			cancelChild.addEventListener('click', close);
 			save.addEventListener('click', () => {
@@ -18949,6 +18956,8 @@ class RocketbrainWorkbench {
 			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
 				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
 				{ run: id => this.commands.executeCommand(id), mode: this.currentMode() });
+			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
+				(id, ...args) => this.commands.executeCommand(id, ...args));
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);

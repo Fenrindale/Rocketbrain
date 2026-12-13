@@ -153,6 +153,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 	const page = { controls: new Map<string, HTMLElement>(), render: () => render() };
 	const render = () => {
 		const content = ctx.content;
+		// A live table that had the focus keeps it across the redraw (Remove, a closed pattern dialog), as the originals' tables do.
+		const focused = (content.ownerDocument.activeElement as HTMLElement | null)?.closest?.('.rb-dbmisc-table[aria-disabled="false"]')?.getAttribute('aria-label');
 		content.replaceChildren(); page.controls.clear();
 		const heading = element('h3', 'rb-settings-heading'); heading.textContent = ctx.title;
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
@@ -402,7 +404,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
 					const action = live?.tools[name];
-					if (action) { tool.disabled = false; tool.addEventListener('click', () => action()); }
+					if (action) {
+						tool.disabled = false; tool.addEventListener('click', () => action());
+						tool.addEventListener('mousedown', event => event.preventDefault());
+					}
 					tools.append(tool);
 				}
 				// A list without column names (Accepted certificates) has no header row.
@@ -420,7 +425,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						box.type = 'checkbox'; box.checked = Boolean(check); box.indeterminate = row.mixed?.[index] === true; box.disabled = true;
 						box.setAttribute('aria-label', row.boxColumn !== undefined ? `${row.columns[row.boxColumn]}: ${cells.at(-1)}` : cells[0]);
 						const onCheck = live?.check;
-						if (onCheck) { box.disabled = false; box.addEventListener('change', () => { onCheck(index, box.checked); render(); }); }
+						if (onCheck) {
+							box.disabled = false;
+							box.addEventListener('change', () => { if (index !== row.selected) live?.select(index); onCheck(index, box.checked); render(); focusTable(); });
+						}
 					}
 					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : undefined;
 					twisty?.setAttribute('aria-hidden', 'true');
@@ -436,7 +444,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						line.append(...parts); table.append(line);
 						if (live) {
 							line.setAttribute('aria-selected', String(index === row.selected));
-							line.addEventListener('click', () => { if (index !== row.selected) { live.select(index); render(); focusTable(); } });
+							line.addEventListener('click', event => { if (event?.target !== box && index !== row.selected) { live.select(index); render(); focusTable(); } });
 							line.addEventListener('dblclick', () => live.open(index));
 						}
 						continue;
@@ -477,6 +485,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		}
 		updateGroups(); changed();
 		content.append(heading, root);
+		if (focused) (root.querySelector(`.rb-dbmisc-table[aria-label="${focused}"]`) as HTMLElement | null)?.focus();
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.
 		for (const name of root.querySelectorAll<HTMLElement>('.rb-dbmisc-name')) {

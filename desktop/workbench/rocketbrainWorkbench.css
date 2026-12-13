@@ -5441,6 +5441,9 @@
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 }
 
+/* TODO's tabs: each box 8 px from the next with its name 9 px inside (orig-idea/todo-toolwindow-0281.png: 115-168, then 176). */
+.monaco-workbench.rb-workbench .rb-todo-tabs { gap: 8px; }
+.monaco-workbench.rb-workbench .rb-todo-tabs > .rb-problems-tab { padding: 0 8px; }
 .monaco-workbench.rb-workbench .rb-problems-tab {
 	padding-right: 8px;
 }
@@ -6784,10 +6787,12 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-todo > .rb-dbmisc-text { opacity: 1; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table[aria-disabled="false"] > .rb-dbmisc-row { cursor: default; }
 /* A box in a wide column of its own (TODO's Case Sensitive) is 16 px and centered, as the originals draw it. */
-.monaco-workbench.rb-workbench .rb-dbmisc-box-column > .rb-dbmisc-check { width: 16px; height: 16px; vertical-align: -4px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset { padding-top: 5px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset:has(+ .rb-dbmisc-tools-below) { padding-top: 7px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-cell > .rb-dbmisc-check { margin: 0 8px 0 4px; vertical-align: -2px; }
+/* Centered across the whole column, with no padding or margin: the cell rules above put the first box 2 px right of the original in the installed 0.282.0. */
+.monaco-workbench.rb-workbench .rb-dbmisc-cell.rb-dbmisc-box-column { padding: 0; text-align: center; }
+.monaco-workbench.rb-workbench .rb-dbmisc-cell.rb-dbmisc-box-column > .rb-dbmisc-check { width: 16px; height: 16px; margin: 0; vertical-align: -4px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-trailing { padding-right: 12px; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-dbmisc-tools.rb-dbmisc-tools-below { border-bottom: 0; border-top: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
 .monaco-workbench.rb-workbench .rb-dbmisc-grid { overflow: hidden; box-sizing: border-box; border: 1px solid var(--vscode-panel-border);

@@ -8,7 +8,7 @@ const path = require('node:path');
 const { registerDataGripTodo } = require('../src/db/todo-vscode');
 
 function mockVscode(root, values = {}) {
-  const commands = new Map(), calls = [], messages = [];
+  const commands = new Map(), calls = [], messages = [], warnings = [];
   let provider, onMessage, onVisibility, activeDocument, shown = [];
   class Uri {
     constructor(fsPath) { this.scheme = 'file'; this.fsPath = fsPath; }
@@ -45,6 +45,7 @@ function mockVscode(root, values = {}) {
       set activeTextEditor(value) { activeDocument = value?.document; },
       registerWebviewViewProvider(id, value) { assert.equal(id, 'rocketbrain.todo.view'); provider = value; return on(); },
       onDidChangeActiveTextEditor: on,
+      showWarningMessage(text) { warnings.push(text); return Promise.resolve(); },
       async showTextDocument(document) {
         const editor = { document, selection: undefined, revealRange() {} };
         shown.push(editor); return editor;
@@ -65,7 +66,7 @@ function mockVscode(root, values = {}) {
       async postMessage(message) { messages.push(message); return true; },
     },
   };
-  return { vscode, view, commands, calls, messages, shown,
+  return { vscode, view, commands, calls, messages, shown, warnings,
     resolve() { provider.resolveWebviewView(view); },
     send(message) { onMessage(message); },
     setVisible(value) { view.visible = value; onVisibility?.(); },
@@ -73,6 +74,12 @@ function mockVscode(root, values = {}) {
     last() { return messages.filter(message => message.type === 'results').at(-1); },
   };
 }
+
+// The tree's rows: the first row's label, the items' TODO text and the items' row ids.
+const status = message => message?.rows?.find(row => row.kind === 'summary')?.label;
+const itemRows = message => (message?.rows || []).filter(row => row.kind === 'item');
+const texts = message => itemRows(message).map(row => row.label.slice(row.start, row.start + row.length));
+const itemIds = message => itemRows(message).map(row => row.id);
 
 async function waitUntil(predicate) {
   for (let attempt = 0; attempt < 80; attempt++) {
@@ -95,27 +102,30 @@ test('DataGrip TODO scans project and attached SQL, applies a named filter, and 
     const result = registerDataGripTodo(context, setup.vscode,
       { defaultProject: { read: async () => ({ attachedDirectories: [attached] }) }, getMode: () => 'datagrip' });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
-    assert.ok(setup.view.webview.html.includes('Current File'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 2 TODO'));
+    assert.ok(setup.view.webview.html.includes('Previous TODO'));
+    assert.ok(setup.view.webview.html.includes('Preview Source'));
     assert.ok(setup.view.webview.html.includes('F4'));
     assert.ok(setup.view.webview.html.includes('Content-Security-Policy'));
-    assert.deepEqual(setup.last().items.map(item => item.text).sort(), ['FIXME index', 'TODO review join']);
-    setup.send({ type: 'previous' });
+    assert.deepEqual(texts(setup.last()).sort(), ['FIXME index', 'TODO review join']);
+    assert.equal(setup.last().selected, 'summary');
+    assert.deepEqual([setup.last().canPrevious, setup.last().canNext], [false, true]);
+    setup.send({ type: 'next' });
     await waitUntil(() => setup.shown.length === 1);
     assert.equal(setup.shown[0].document.fileName, path.join(project, 'main.sql'));
     setup.send({ type: 'next' });
     await waitUntil(() => setup.shown.length === 2);
     assert.equal(setup.shown[1].document.fileName, path.join(attached, 'other.sql'));
     setup.send({ type: 'filter', value: 'Fixes' });
-    await waitUntil(() => setup.last().filter === 'Fixes' && setup.last().status.startsWith('1 TODO'));
-    assert.deepEqual(setup.last().items.map(item => item.text), ['FIXME index']);
-    setup.send({ type: 'navigate', value: 0 });
+    await waitUntil(() => setup.last().filter === 'Fixes' && status(setup.last())?.startsWith('Found 1 TODO'));
+    assert.deepEqual(texts(setup.last()), ['FIXME index']);
+    setup.send({ type: 'navigate', value: { id: itemIds(setup.last())[0] } });
     await waitUntil(() => setup.shown.length === 3);
     assert.equal(setup.shown[2].selection.start.line, 0);
     assert.equal(setup.shown[2].document.fileName, path.join(attached, 'other.sql'));
     await fs.writeFile(path.join(attached, 'other.sql'), '-- changed\n');
-    setup.send({ type: 'navigate', value: 0 });
-    await waitUntil(() => setup.last().status.startsWith('This TODO changed'));
+    setup.send({ type: 'navigate', value: { id: itemIds(setup.last())[0] } });
+    await waitUntil(() => setup.warnings.some(text => text.startsWith('This TODO changed')));
     assert.equal(setup.shown.length, 3, 'stale row must not navigate');
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
@@ -132,20 +142,20 @@ test('DataGrip TODO Current File and Scope Based tabs preserve selection and do 
     const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
       { defaultProject: { read: async () => ({ attachedDirectories: [attached] }) }, getMode: () => 'datagrip' });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 2 TODO'));
     setup.setActive(setup.vscode.Uri.file(path.join(project, 'a.sql')), '-- TODO unsaved edit\n');
     setup.send({ type: 'tab', value: 'current' });
-    await waitUntil(() => setup.last().tab === 'current' && setup.last().items[0]?.text === 'TODO unsaved edit');
-    setup.send({ type: 'navigate', value: 0 });
+    await waitUntil(() => setup.last().tab === 'current' && texts(setup.last())[0] === 'TODO unsaved edit');
+    setup.send({ type: 'navigate', value: { id: itemIds(setup.last())[0] } });
     await waitUntil(() => setup.shown.length === 1);
     assert.equal(setup.shown[0].document.getText(), '-- TODO unsaved edit\n',
       'F4 uses the still-active unsaved editor document for the selected TODO');
     setup.send({ type: 'tab', value: 'scope' });
-    await waitUntil(() => setup.last().tab === 'scope' && setup.last().items[0]?.text === 'TODO project');
-    assert.equal(setup.last().items[0].text, 'TODO project');
-    const attachedRoot = setup.last().roots.find(row => row.label === 'attached');
+    await waitUntil(() => setup.last().tab === 'scope' && texts(setup.last())[0] === 'TODO project');
+    assert.equal(texts(setup.last())[0], 'TODO project');
+    const attachedRoot = setup.last().scopes.find(row => row.label === 'attached');
     setup.send({ type: 'scope', value: attachedRoot.id });
-    await waitUntil(() => setup.last().scopeId === attachedRoot.id && setup.last().items[0]?.text === 'FIXME attachment');
+    await waitUntil(() => setup.last().scopeId === attachedRoot.id && texts(setup.last())[0] === 'FIXME attachment');
     setup.send({ type: 'settings' });
     await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.settingsDialog'));
     assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args,
@@ -176,20 +186,20 @@ test('DataGrip TODO Scope Based uses a saved named file scope across project roo
       fileScopes, getMode: () => 'datagrip' };
     const first = registerDataGripTodo(context, setup.vscode, options);
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('4 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 4 TODO'));
     setup.send({ type: 'tab', value: 'scope' });
     await waitUntil(() => setup.last()?.tab === 'scope');
-    assert.ok(setup.last().roots.some(row => row.id === 'scope:sql' && row.label === 'SQL Review'));
+    assert.ok(setup.last().scopes.some(row => row.id === 'scope:sql' && row.label === 'SQL Review'));
     setup.send({ type: 'scope', value: 'scope:sql' });
-    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && setup.last()?.status.startsWith('2 TODO'));
-    assert.deepEqual(setup.last().items.map(item => item.text).sort(), ['FIXME selected too', 'TODO selected']);
+    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && status(setup.last())?.startsWith('Found 2 TODO'));
+    assert.deepEqual(texts(setup.last()).sort(), ['FIXME selected too', 'TODO selected']);
     assert.equal(values.get('rocketbrain.todo.selectedScope.v1'), 'scope:sql');
     first.dispose();
     const second = registerDataGripTodo(context, setup.vscode, options);
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('4 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 4 TODO'));
     setup.send({ type: 'tab', value: 'scope' });
-    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && setup.last()?.status.startsWith('2 TODO'));
+    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && status(setup.last())?.startsWith('Found 2 TODO'));
     second.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
@@ -209,12 +219,12 @@ test('named Scope Based scan counts only matching files before the result limit'
     const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
       { fileScopes, getMode: () => 'datagrip' });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('0 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 0 TODO'));
     setup.send({ type: 'tab', value: 'scope' });
     await waitUntil(() => setup.last()?.tab === 'scope');
     setup.send({ type: 'scope', value: 'scope:z' });
-    await waitUntil(() => setup.last()?.scopeId === 'scope:z' && setup.last()?.status.startsWith('1 TODO'));
-    assert.deepEqual(setup.last().items.map(item => item.text), ['TODO in selected scope']);
+    await waitUntil(() => setup.last()?.scopeId === 'scope:z' && status(setup.last())?.startsWith('Found 1 TODO'));
+    assert.deepEqual(texts(setup.last()), ['TODO in selected scope']);
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
@@ -233,17 +243,17 @@ test('a hidden TODO view reloads a changed named scope when reopened from its to
     const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
       { fileScopes, getMode: () => 'datagrip' });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('1 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 1 TODO'));
     setup.send({ type: 'tab', value: 'scope' });
     await waitUntil(() => setup.last()?.tab === 'scope');
     setup.send({ type: 'scope', value: scope.id });
-    await waitUntil(() => setup.last()?.scopeId === scope.id && setup.last()?.status.startsWith('1 TODO'));
+    await waitUntil(() => setup.last()?.scopeId === scope.id && status(setup.last())?.startsWith('Found 1 TODO'));
     setup.setVisible(false);
     scope.pattern = 'file:missing//*'; onScopeChange();
-    assert.equal(setup.last().items.length, 1, 'hidden retained view has not yet reloaded');
+    assert.equal(texts(setup.last()).length, 1, 'hidden retained view has not yet reloaded');
     setup.setVisible(true);
-    await waitUntil(() => setup.last()?.status.startsWith('0 TODO'));
-    assert.deepEqual(setup.last().items, []);
+    await waitUntil(() => status(setup.last())?.startsWith('Found 0 TODO'));
+    assert.deepEqual(texts(setup.last()), []);
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
@@ -263,13 +273,84 @@ test('TODO tool window works in IntelliJ IDEA mode over the open project only', 
     const result = registerDataGripTodo(context, setup.vscode,
       { defaultProject: { read: async () => { reads++; return { attachedDirectories: [attached] }; } }, getMode: () => mode });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => setup.last()?.status.startsWith('1 TODO'));
-    assert.deepEqual(setup.last().items.map(item => item.text), ['TODO split this class']);
+    await waitUntil(() => status(setup.last())?.startsWith('Found 1 TODO'));
+    assert.deepEqual(texts(setup.last()), ['TODO split this class']);
     assert.equal(reads, 0, 'IntelliJ IDEA mode does not read DataGrip attached directories');
     mode = 'datagrip';
     await setup.commands.get('rocketbrain.todo.refresh')();
-    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
+    await waitUntil(() => status(setup.last())?.startsWith('Found 2 TODO'));
     assert.ok(reads > 0);
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+// The tree as the originals lay it out (orig-idea/todo-current-file-0282.png, todo-view-options-0282.png, todo-item-preview-0282.png):
+// the first row counts items and files and is selected; Packages puts files under their folders; a file row counts its items; an item
+// row is its line number and trimmed source line with the TODO marked. Selecting an item shows its source in the preview.
+test('TODO tree groups by folders, folds, previews the selected item and switches tabs from the header command', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-tree-'));
+  try {
+    const project = path.join(root, 'project');
+    await fs.mkdir(path.join(project, 'reports'), { recursive: true });
+    await fs.writeFile(path.join(project, 'reports', 'daily.sql'), 'SELECT 1;\n  -- TODO count the rows per day\n-- FIXME drop the old column\n');
+    await fs.writeFile(path.join(project, 'notes.sql'), '-- TODO add an index\n');
+    await fs.writeFile(path.join(project, 'empty.sql'), 'SELECT 2;\n');
+    const setup = mockVscode(project);
+    const values = new Map();
+    const context = { subscriptions: [], workspaceState: { get: key => values.get(key), async update(key, value) { values.set(key, value); } } };
+    const result = registerDataGripTodo(context, setup.vscode, { getMode: () => 'intellij' });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => status(setup.last())?.startsWith('Found 3 TODO'));
+    const shape = () => setup.last().rows.map(row => `${'  '.repeat(row.depth - 1)}${row.kind === 'item' ? row.line + ' ' : ''}${row.label}${row.detail ? ` (${row.detail})` : ''}`);
+    assert.deepEqual(shape(), ['Found 3 TODO items in 2 files', '  reports', '    daily.sql (2 items)', '      2 -- TODO count the rows per day',
+      '      3 -- FIXME drop the old column', '  notes.sql (1 item)', '    1 -- TODO add an index']);
+    const daily = itemRows(setup.last())[0];
+    assert.deepEqual([daily.start, daily.length], [3, 'TODO count the rows per day'.length]);
+    assert.equal(setup.last().selected, 'summary');
+    assert.deepEqual([setup.last().preview, setup.last().packages, setup.last().modules, setup.last().flatten], [true, true, false, false]);
+    // Folding and Expand All / Collapse All.
+    setup.send({ type: 'toggle', value: 'folder::reports' });
+    await waitUntil(() => setup.last().rows.length === 4);
+    setup.send({ type: 'collapseAll' });
+    await waitUntil(() => setup.last().rows.length === 1);
+    setup.send({ type: 'expandAll' });
+    await waitUntil(() => setup.last().rows.length === 7);
+    // Flatten View and Modules.
+    setup.send({ type: 'group', value: { modules: true } });
+    await waitUntil(() => setup.last().modules === true);
+    assert.deepEqual(shape().slice(0, 3), ['Found 3 TODO items in 2 files', '  Project', '    reports']);
+    setup.send({ type: 'group', value: { modules: false, packages: false } });
+    await waitUntil(() => setup.last().packages === false);
+    assert.deepEqual(shape().filter(line => line.endsWith(')')), ['  notes.sql (1 item)', '  daily.sql (2 items)']);
+    assert.deepEqual(values.get('rocketbrain.todo.view.v1'), { singleClick: false, preview: true, modules: false, packages: false, flatten: false });
+    setup.send({ type: 'group', value: { packages: true } });
+    await waitUntil(() => setup.last().packages === true);
+    // Selecting an item previews its file with the item's line marked.
+    setup.send({ type: 'select', value: daily.id });
+    await waitUntil(() => setup.messages.some(message => message.type === 'preview' && message.id === daily.id && message.lines));
+    const preview = setup.messages.filter(message => message.type === 'preview' && message.id === daily.id).at(-1);
+    assert.deepEqual([preview.first, preview.line, preview.column, preview.lines[1]], [1, 2, 6, '  -- TODO count the rows per day']);
+    assert.deepEqual([setup.last().canPrevious, setup.last().canNext], [false, true]);
+    // Next TODO selects the next item and shows it in the editor without taking the focus; nothing follows the last item.
+    setup.send({ type: 'next' }); setup.send({ type: 'next' });
+    await waitUntil(() => setup.shown.length === 2);
+    assert.equal(setup.last().selected, itemIds(setup.last())[2]);
+    assert.deepEqual([setup.last().canPrevious, setup.last().canNext], [true, false]);
+    // A folder row has no preview.
+    setup.send({ type: 'select', value: 'folder::reports' });
+    await waitUntil(() => setup.messages.at(-1).type === 'preview' && setup.messages.at(-1).id === 'folder::reports');
+    assert.equal(setup.messages.at(-1).lines, undefined);
+    // The header's tabs: Current File lists the open file even without TODO items and selects nothing.
+    setup.setActive(setup.vscode.Uri.file(path.join(project, 'empty.sql')), 'SELECT 2;\n');
+    await setup.commands.get('rocketbrain.todo.tab')('current');
+    await waitUntil(() => setup.last().tab === 'current');
+    assert.deepEqual(shape(), ['empty.sql (0 items)']);
+    assert.equal(setup.last().selected, '');
+    assert.ok(setup.calls.some(call => call.id === 'setContext' && call.args[0] === 'rocketbrain.todo.tab' && call.args[1] === 'current'));
+    // Scope Based's ... button opens the scopes page.
+    setup.send({ type: 'scopes' });
+    await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.settingsDialog'));
+    assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args, [{ page: 'file-scopes' }]);
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

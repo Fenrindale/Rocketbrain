@@ -1,9 +1,10 @@
 'use strict';
 
 const path = require('node:path');
-const { randomBytes } = require('node:crypto');
 const { DEFAULT_PATTERNS, languageForFile, normalizePatterns, normalizeFilters, scanTodoText } = require('./todo-model');
 const { matchesScope } = require('./scopes-model');
+const { todoTreeRows } = require('./todo-tree');
+const { webviewHtml } = require('./todo-webview');
 
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
@@ -83,101 +84,82 @@ async function collectFiles(vscode, roots, { maxFiles = MAX_FILES,
   return { files, truncated };
 }
 
-function webviewHtml(webview) {
-  const nonce = randomBytes(16).toString('base64');
-  return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-<style nonce="${nonce}">
-body{margin:0;color:var(--vscode-foreground);font:var(--vscode-font-size) var(--vscode-font-family);background:var(--vscode-sideBar-background)}
-button,select{font:inherit;color:inherit;background:var(--vscode-input-background);border:1px solid var(--vscode-widget-border);border-radius:3px;padding:4px 7px}
-button:hover{background:var(--vscode-list-hoverBackground)}button:focus-visible,select:focus-visible{outline:1px solid var(--vscode-focusBorder)}
-.tabs,.toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid var(--vscode-panel-border);flex-wrap:wrap}
-.tabs button[aria-selected="true"]{border-bottom:2px solid var(--vscode-focusBorder)}.toolbar select{max-width:190px}
-#scope{display:none}#scope.visible{display:inline-block}#status{padding:5px 8px;color:var(--vscode-descriptionForeground)}
-#rows{max-height:calc(100vh - 120px);overflow:auto}.row{display:flex;width:100%;align-items:flex-start;text-align:left;border:0;border-radius:0;background:none;gap:8px;padding:4px 8px}
-.row[aria-selected="true"]{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}
-.row small{color:var(--vscode-descriptionForeground)}.row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#preview{display:none;white-space:pre-wrap;border-top:1px solid var(--vscode-panel-border);padding:8px;max-height:30vh;overflow:auto}#preview.visible{display:block}
-</style></head><body><div class="tabs" role="tablist" aria-label="TODO source">
-<button data-tab="project" role="tab" aria-selected="true">Project</button><button data-tab="current" role="tab" aria-selected="false">Current File</button>
-<button data-tab="scope" role="tab" aria-selected="false">Scope Based</button><select id="scope" aria-label="TODO scope"></select></div>
-<div class="toolbar"><button id="previous" aria-label="Previous TODO">↑</button><button id="next" aria-label="Next TODO">↓</button>
-<select id="filter" aria-label="Filter TODO Items"></select><button id="single" aria-pressed="false">Navigate with Single Click</button>
-<button id="preview-toggle" aria-pressed="false">Preview Source</button><button id="refresh">Refresh</button><button id="settings">TODO Settings…</button></div>
-<div id="status" role="status"></div><div id="rows" role="listbox" aria-label="TODO items"></div><div id="preview"></div>
-<script nonce="${nonce}">
-const vscode=acquireVsCodeApi(), rows=document.getElementById('rows'), status=document.getElementById('status');
-const scope=document.getElementById('scope'), filter=document.getElementById('filter'), preview=document.getElementById('preview');
-let items=[], selected=-1, single=false, showingPreview=false, tab='project';
-function send(type,value){vscode.postMessage({type,value});}
-function choose(index,navigate=false){if(index<0||index>=items.length)return;selected=index;
-  for(const [i,row]of [...rows.children].entries())row.setAttribute('aria-selected',String(i===index));
-  if(showingPreview){preview.textContent=items[index].preview;preview.classList.add('visible');}
-  rows.children[index]?.scrollIntoView({block:'nearest'});
-  if(navigate)send('navigate',index);
-}
-function render(message){items=message.items||[];selected=items.length?Math.min(Math.max(Number.isInteger(message.selected)?message.selected:selected,0),items.length-1):-1;
-  tab=message.tab||'project';single=message.singleClick===true;showingPreview=message.preview===true;
-  for(const button of document.querySelectorAll('[data-tab]'))button.setAttribute('aria-selected',String(button.dataset.tab===tab));
-  scope.replaceChildren();for(const root of message.roots||[]){const option=document.createElement('option');option.value=root.id;option.textContent=root.label;scope.append(option)}
-  scope.value=message.scopeId||'';scope.classList.toggle('visible',tab==='scope');
-  filter.replaceChildren();for(const choice of [{name:'',label:'All TODO Items'},...(message.filters||[]).map(name=>({name,label:name}))]){
-    const option=document.createElement('option');option.value=choice.name;option.textContent=choice.label;filter.append(option)}
-  filter.value=message.filter||'';document.getElementById('single').setAttribute('aria-pressed',String(single));
-  document.getElementById('preview-toggle').setAttribute('aria-pressed',String(showingPreview));
-  status.textContent=message.status||'';rows.replaceChildren();
-  for(const [index,item]of items.entries()){const row=document.createElement('button');row.type='button';row.className='row';row.setAttribute('role','option');
-    row.setAttribute('aria-selected',String(index===selected));const icon=document.createElement('span');icon.textContent=item.icon==='warning'?'⚠':'•';
-    const main=document.createElement('span');main.textContent=item.text;const detail=document.createElement('small');detail.textContent=item.location;
-    row.append(icon,main,detail);row.addEventListener('click',()=>{choose(index,single);send('select',index)});row.addEventListener('dblclick',()=>choose(index,true));rows.append(row)}
-  if(selected>=0)rows.children[selected]?.scrollIntoView({block:'nearest'});
-  if(showingPreview&&selected>=0){preview.textContent=items[selected].preview;preview.classList.add('visible')}
-  else{preview.textContent='';preview.classList.remove('visible')}
-}
-window.addEventListener('message',event=>{if(event.data?.type==='results')render(event.data)});
-for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>send('tab',button.dataset.tab));
-scope.addEventListener('change',()=>send('scope',scope.value));filter.addEventListener('change',()=>send('filter',filter.value));
-document.getElementById('previous').addEventListener('click',()=>send('previous'));
-document.getElementById('next').addEventListener('click',()=>send('next'));
-document.getElementById('single').addEventListener('click',()=>send('singleClick',!single));
-document.getElementById('preview-toggle').addEventListener('click',()=>send('preview',!showingPreview));
-document.getElementById('refresh').addEventListener('click',()=>send('refresh'));
-document.getElementById('settings').addEventListener('click',()=>send('settings'));
-document.addEventListener('keydown',event=>{if(event.key==='F4'){event.preventDefault();send('navigate',selected)}
-  else if(event.ctrlKey&&event.altKey&&event.key==='ArrowDown'){event.preventDefault();send('next')}
-  else if(event.ctrlKey&&event.altKey&&event.key==='ArrowUp'){event.preventDefault();send('previous')}});
-send('ready');
-</script></body></html>`;
-}
+const VIEW_STATE_KEY = 'rocketbrain.todo.view.v1';
 
 function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
   getMode = () => 'datagrip', desktop = true } = {}) {
-  let view, disposed = false, generation = 0, rows = [], roots = [];
+  let view, disposed = false, generation = 0, rows = [], roots = [], files = [], tree = [];
   const savedScopeId = context.workspaceState?.get('rocketbrain.todo.selectedScope.v1');
-  const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : undefined, filter: '', selected: -1,
-    singleClick: false, preview: false, status: '' };
+  const saved = context.workspaceState?.get(VIEW_STATE_KEY);
+  const flag = (name, fallback) => typeof saved?.[name] === 'boolean' ? saved[name] : fallback;
+  // Preview Source and Packages are on at first, as in the originals (orig-idea/todo-toolwindow-0281.png, todo-view-options-0282.png).
+  const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : undefined, filter: '', selected: '',
+    singleClick: flag('singleClick', false), preview: flag('preview', true), modules: flag('modules', false),
+    packages: flag('packages', true), flatten: flag('flatten', false), collapsed: new Set(), summary: undefined, problem: '' };
   const subscriptions = [];
   // IntelliJ IDEA and DataGrip both have the TODO tool window (orig-idea/todo-toolwindow-0281.png).
   const active = () => !disposed && ['datagrip', 'intellij'].includes(getMode());
   const openSettings = () => vscode.commands.executeCommand(desktop
     ? 'rocketbrain.desktop.settingsDialog' : 'workbench.action.openSettings',
   desktop ? { page: 'todo' } : 'rocketbrain.database.todoPatterns');
+  const saveView = () => void context.workspaceState?.update(VIEW_STATE_KEY, { singleClick: state.singleClick, preview: state.preview,
+    modules: state.modules, packages: state.packages, flatten: state.flatten })?.then(undefined, () => {});
+  const tell = text => void Promise.resolve(vscode.window.showWarningMessage?.(text)).then(undefined, () => {});
+  const post = message => { if (view && !disposed) void view.webview.postMessage(message).then(undefined, () => {}); };
+  // The tree's first row is selected at first on Project and Scope Based; Current File starts with nothing selected.
+  const defaultSelection = () => state.tab === 'current' ? '' : 'summary';
+  const itemRows = () => tree.filter(row => row.kind === 'item');
+  const neighbours = () => {
+    const at = tree.findIndex(row => row.id === state.selected);
+    const before = tree.slice(0, Math.max(at, 0)).filter(row => row.kind === 'item');
+    const after = tree.slice(at + 1).filter(row => row.kind === 'item');
+    return { previous: at < 0 ? undefined : before.at(-1), next: at < 0 ? itemRows()[0] : after[0] };
+  };
   const send = () => {
     if (!view || disposed) return;
-    const shown = rows.map(row => ({ text: row.text, icon: row.icon,
-      location: `${path.basename(row.uri.fsPath)}:${row.line}`, preview: row.preview }));
-    void view.webview.postMessage({ type: 'results', items: shown, tab: state.tab,
-      roots: [...roots.map(root => ({ id: root.id, label: root.label })),
+    tree = todoTreeRows(files, { tab: state.tab, modules: state.modules, packages: state.packages, flatten: state.flatten,
+      collapsed: state.collapsed, summary: state.summary });
+    if (!tree.some(row => row.id === state.selected)) state.selected = defaultSelection();
+    const { previous, next } = neighbours();
+    // A scan that stopped early or bad saved patterns are told beside the first row; the originals have no status line.
+    const shown = tree.filter(row => row.shown).map(({ shown, ...row }) => row.kind === 'summary' && state.problem ? { ...row, detail: state.problem } : row);
+    post({ type: 'results', tab: state.tab, rows: shown,
+      selected: state.selected, canPrevious: Boolean(previous), canNext: Boolean(next),
+      scopes: [...roots.map(root => ({ id: root.id, label: root.label })),
         ...(fileScopes?.snapshot().scopes || []).map(scope => ({ id: scope.id, label: scope.name }))],
-      scopeId: state.scopeId,
-      filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
-      selected: state.selected, singleClick: state.singleClick, preview: state.preview, status: state.status })
-      .then(undefined, () => {});
+      scopeId: state.scopeId, filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
+      singleClick: state.singleClick, preview: state.preview, modules: state.modules, packages: state.packages, flatten: state.flatten });
+    void sendPreview();
+  };
+  // The preview shows the selected item's file around its line with the item marked, read again from the open document or disk.
+  const sendPreview = async () => {
+    const id = state.selected, selected = tree.find(row => row.id === id);
+    const row = selected?.kind === 'item' ? rows[selected.item] : undefined;
+    if (!state.preview || !row) { post({ type: 'preview', id }); return; }
+    let text;
+    try {
+      const open = (vscode.workspace.textDocuments || []).find(document => document.uri.toString() === row.uri.toString()) ||
+        (vscode.window.activeTextEditor?.document?.uri.toString() === row.uri.toString() ? vscode.window.activeTextEditor.document : undefined);
+      if (open) text = open.getText();
+      else {
+        const bytes = await vscode.workspace.fs.readFile(row.uri);
+        if (bytes.length <= MAX_FILE_BYTES && !bytes.includes(0)) text = new TextDecoder().decode(bytes);
+      }
+    } catch { text = undefined; }
+    if (id !== state.selected || disposed) return;
+    if (text === undefined) { post({ type: 'preview', id }); return; }
+    const lines = text.split(/\r?\n/), first = Math.max(1, row.line - 200), last = Math.min(lines.length, row.line + 200);
+    post({ type: 'preview', id, first, lines: lines.slice(first - 1, last).map(line => line.slice(0, 500)),
+      line: row.line, column: row.column, length: row.text.length });
+  };
+  const setTab = tab => {
+    state.tab = tab; state.selected = ''; state.collapsed = new Set();
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.tab', tab)?.then?.(undefined, () => {});
   };
   const load = async () => {
     const revision = ++generation;
-    if (!active()) { rows = []; state.status = ''; send(); return; }
-    rows = []; state.selected = -1; state.status = 'Scanning TODO comments…'; send();
+    if (!active()) { rows = []; files = []; state.summary = undefined; send(); return; }
+    state.summary = 'Looking for TODO items…'; state.problem = ''; send();
     try {
       const settings = normalizedSettings(vscode);
       // DataGrip's attached directories belong to its default project; IntelliJ IDEA scans the open project only.
@@ -211,7 +193,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
         truncated = result.truncated;
         candidates = result.files;
       }
-      const next = [];
+      const next = [], scanned = [];
       for (const candidate of candidates) {
         if (revision !== generation || disposed) return;
         let text = candidate.text;
@@ -224,10 +206,11 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
             text = new TextDecoder().decode(bytes);
           } catch { continue; }
         }
+        scanned.push(candidate);
         const sourceLines = text.split(/\r?\n/);
         for (const item of scanTodoText(text, candidate.uri.fsPath, settings.patterns,
           { multiline: settings.multiline, filterPatternIds })) {
-          next.push({ ...item, uri: candidate.uri,
+          next.push({ ...item, uri: candidate.uri, rootId: candidate.rootId,
             preview: String(sourceLines[item.line - 1] || '').slice(0, 500) });
           if (next.length >= MAX_RESULTS) { truncated = true; break; }
         }
@@ -236,19 +219,44 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
       if (revision !== generation || disposed) return;
       rows = next.sort((a, b) => a.uri.toString().localeCompare(b.uri.toString()) ||
         a.line - b.line || a.column - b.column);
-      state.selected = rows.length ? Math.min(Math.max(state.selected, 0), rows.length - 1) : -1;
-      state.status = `${rows.length} TODO item${rows.length === 1 ? '' : 's'}` +
-        (truncated ? ' · Scanning limited by file, directory or result budget' : '') +
-        (settings.problem ? ` · ${settings.problem}` : '');
+      // Project and Scope Based list the files with items; Current File lists the open file even without any (todo-toolwindow-0281).
+      const byFile = new Map();
+      const rootById = new Map(roots.map(root => [root.id, root]));
+      const fileOf = candidate => {
+        const key = candidate.uri.toString();
+        if (!byFile.has(key)) {
+          const root = rootById.get(candidate.rootId);
+          const relative = root ? path.relative(root.uri.fsPath, candidate.uri.fsPath) : path.basename(candidate.uri.fsPath);
+          byFile.set(key, { id: key, name: path.basename(candidate.uri.fsPath), root: { id: root?.id ?? '', label: root?.label ?? '' },
+            folders: path.dirname(relative) === '.' ? [] : path.dirname(relative).split(/[\\/]+/), items: [] });
+        }
+        return byFile.get(key);
+      };
+      if (state.tab === 'current') for (const candidate of scanned) fileOf(candidate);
+      for (const [index, row] of rows.entries()) {
+        fileOf(row).items.push({ index, line: row.line, source: row.preview, column: row.column, length: row.text.length });
+      }
+      files = [...byFile.values()];
+      state.summary = undefined;
+      state.problem = [truncated ? 'Scanning stopped at the file, folder or result limit.' : '', settings.problem].filter(Boolean).join(' ');
       send();
     } catch {
       if (revision !== generation || disposed) return;
-      rows = []; state.selected = -1; state.status = 'TODO scan could not read project files.'; send();
+      rows = []; files = []; state.summary = 'TODO scan could not read project files.'; send();
     }
   };
-  const navigate = async index => {
-    if (!active() || !Number.isSafeInteger(index) || index < 0 || index >= rows.length) return;
-    const row = rows[index];
+  const navigate = async (id, focus = true) => {
+    const target = tree.find(row => row.id === id);
+    if (!active() || !target || (target.kind !== 'item' && target.kind !== 'file')) return;
+    if (target.kind === 'file') {
+      try {
+        const uri = rows.find(row => row.uri.toString() === target.file)?.uri ?? vscode.Uri.parse?.(target.file);
+        if (!uri) return;
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false, preserveFocus: !focus });
+      } catch { tell('This TODO file could not be opened.'); }
+      return;
+    }
+    const row = rows[target.item];
     try {
       const activeDocument = vscode.window.activeTextEditor?.document;
       const document = activeDocument?.uri.toString() === row.uri.toString()
@@ -258,42 +266,61 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
       const found = scanTodoText(document.getText(), row.uri.fsPath, settings.patterns,
         { multiline: settings.multiline }).some(item => item.line === row.line &&
           item.column === row.column && item.patternId === row.patternId && item.text === row.text);
-      if (!found) { state.status = 'This TODO changed. Refresh to locate it again.'; send(); return; }
-      const editor = await vscode.window.showTextDocument(document, { preview: false });
+      if (!found) { tell('This TODO changed. Refresh to locate it again.'); return; }
+      const editor = await vscode.window.showTextDocument(document, { preview: false, preserveFocus: !focus });
       const position = new vscode.Position(row.line - 1, row.column - 1);
       editor.selection = new vscode.Selection(position, position);
       editor.revealRange?.(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-      state.selected = index; send();
-    } catch { state.status = 'This TODO file could not be opened.'; send(); }
+      state.selected = id; send();
+    } catch { tell('This TODO file could not be opened.'); }
   };
-  const step = offset => {
-    if (!rows.length) return;
-    state.selected = (state.selected + offset + rows.length) % rows.length;
-    send();
-    void navigate(state.selected);
+  // Previous TODO and Next TODO select the item before or after the selected row, unfolding its rows, and show it in the editor.
+  const step = async offset => {
+    const { previous, next } = neighbours();
+    const target = offset < 0 ? previous : next;
+    if (!target) return;
+    const at = tree.indexOf(target);
+    for (let index = at - 1, depth = target.depth; index >= 0 && depth > 1; index--) {
+      if (tree[index].depth < depth) { state.collapsed.delete(tree[index].id); depth = tree[index].depth; }
+    }
+    state.selected = target.id; send();
+    await navigate(target.id, false);
   };
   const handleMessage = async message => {
     if (!active() || !message || typeof message !== 'object') return;
     switch (message.type) {
       case 'ready': case 'refresh': await load(); break;
-      case 'tab': if (TABS.has(message.value)) { state.tab = message.value; state.selected = -1; await load(); } break;
+      case 'tab': if (TABS.has(message.value)) { setTab(message.value); await load(); } break;
       case 'scope': if (roots.some(root => root.id === message.value) ||
         fileScopes?.snapshot().scopes.some(scope => scope.id === message.value)) {
-        state.scopeId = message.value; state.selected = -1; await load();
+        state.scopeId = message.value; state.selected = ''; await load();
         void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)
           ?.then(undefined, () => {});
       } break;
+      case 'scopes': if (desktop) await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }); break;
       case 'filter': if (message.value === '' || normalizedSettings(vscode).filters.some(row => row.name === message.value)) {
-        state.filter = message.value; state.selected = -1; await load();
+        state.filter = message.value; state.selected = ''; await load();
       } break;
-      case 'singleClick': state.singleClick = message.value === true; send(); break;
-      case 'preview': state.preview = message.value === true; send(); break;
-      case 'next': step(1); break;
-      case 'previous': step(-1); break;
-      case 'select': if (Number.isSafeInteger(message.value) && message.value >= 0 && message.value < rows.length) {
+      case 'singleClick': state.singleClick = message.value === true; saveView(); send(); break;
+      case 'preview': state.preview = message.value === true; saveView(); send(); break;
+      case 'group': {
+        const value = message.value && typeof message.value === 'object' ? message.value : {};
+        for (const name of ['modules', 'packages', 'flatten']) if (typeof value[name] === 'boolean') state[name] = value[name];
+        if (!state.packages) state.flatten = false;
+        saveView(); send();
+      } break;
+      case 'toggle': if (tree.some(row => row.id === message.value && !row.leaf)) {
+        if (state.collapsed.has(message.value)) state.collapsed.delete(message.value); else state.collapsed.add(message.value);
+        send();
+      } break;
+      case 'expandAll': state.collapsed = new Set(); send(); break;
+      case 'collapseAll': state.collapsed = new Set(tree.filter(row => !row.leaf).map(row => row.id)); send(); break;
+      case 'next': await step(1); break;
+      case 'previous': await step(-1); break;
+      case 'select': if (typeof message.value === 'string' && tree.some(row => row.id === message.value)) {
         state.selected = message.value; send();
       } break;
-      case 'navigate': await navigate(message.value); break;
+      case 'navigate': if (message.value && typeof message.value.id === 'string') await navigate(message.value.id, message.value.focus !== false); break;
       case 'settings': await openSettings(); break;
     }
   };
@@ -316,10 +343,13 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
     view?.show?.(false);
     await load();
   });
+  // The header's Project, Current File and Scope Based tabs (desktop/workbench/rocketbrainFilesHeader.ts updateTodoHeader).
+  register('tab', async tab => { if (active() && TABS.has(tab) && tab !== state.tab) { setTab(tab); await load(); } });
   register('refresh', () => load());
   register('next', () => step(1));
   register('previous', () => step(-1));
   register('settings', () => active() ? openSettings() : undefined);
+  void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.tab', state.tab)?.then?.(undefined, () => {});
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('rocketbrain.database.todoPatterns') ||
         event.affectsConfiguration('rocketbrain.database.todoFilters') ||
