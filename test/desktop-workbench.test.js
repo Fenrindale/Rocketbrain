@@ -12103,6 +12103,38 @@ test('DataGrip Scopes Settings stages local names and patterns until Apply', asy
   button(dialog(), 'Cancel').click();
 });
 
+// IntelliJ IDEA has the same Scopes page (orig-idea/settings-scopes-0283.png); its Add Scope popup has Local and Shared
+// (orig-idea/settings-scopes-add-popup-only-0284.png). Shared is disabled: Rocketbrain keeps no shared scopes.
+test('IntelliJ IDEA Scopes Settings adds a local scope and shows Shared disabled', async () => {
+  let revision = 0, scopes = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.db.fileScopesState': () => ({ revision, scopes }),
+    'rocketbrain.db.saveFileScopes': (next, expectedRevision) => {
+      assert.equal(expectedRevision, revision);
+      scopes = next.map(row => ({ ...row })); revision++;
+      return { revision, scopes };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
+  await flush(); await flush();
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+  button(dialog(), 'Add Scope').click();
+  const popup = descendants(dialog()).find(element => element.className === 'rb-file-scopes-add-popup');
+  assert.deepEqual(popup.children.slice(1).map(item => `${item.textContent}${item.disabled ? ' (disabled)' : ''}`),
+    ['Local', 'Shared (disabled)']);
+  button(dialog(), 'Local').click();
+  descendants(child()).find(element => element.attributes.get('aria-label') === 'Scope name').value = 'Sources';
+  button(child(), 'OK').click();
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.deepEqual(scopes.map(scope => scope.name), ['Sources']);
+  button(dialog(), 'Cancel').click();
+});
+
 test('DataGrip Scopes Settings keeps an unsaved draft when project storage rejects Apply', async () => {
   let failOnce = true, stored = [];
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
@@ -12188,6 +12220,41 @@ test('DataGrip TODO Settings keeps pattern and filter child edits staged until A
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
   assert.ok(descendants(dialog()).some(element => element.textContent?.includes('Optimization')));
   button(dialog(), 'Cancel').click();
+});
+
+// Apply follows what would change: a pattern added and removed again leaves the saved settings as they were, so Apply goes off
+// (the installed 0.283.0 kept it on).
+test('TODO Settings turns Apply off again when an added pattern is removed', async () => {
+  const values = new Map([
+    ['rocketbrain.database.todoPatterns', [{ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false }]],
+    ['rocketbrain.database.todoFilters', []],
+    ['rocketbrain.database.todoMultiline', true],
+  ]);
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...values.keys()] }),
+    getValue: key => values.get(key),
+    inspect: key => ({ defaultValue: values.get(key), userValue: values.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); values.set(key, value); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element => element.tag === 'button' && element.textContent === label);
+  const field = (container, label) => descendants(container).find(element => element.attributes.get('aria-label') === label);
+  const tool = label => descendants(dialog()).filter(element => element.className === 'rb-dbmisc-frame')[0]
+    .children[0].children.find(element => element.title === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
+  assert.equal(button(dialog(), 'Apply').disabled, true);
+  tool('Add').click();
+  field(child(), 'Pattern').value = '\\bNOTE\\b.*';
+  button(child(), 'OK').click();
+  assert.equal(button(dialog(), 'Apply').disabled, false, 'a new pattern is something to apply');
+  tool('Remove').click();
+  assert.equal(button(dialog(), 'Apply').disabled, true, 'with it removed again there is nothing to apply');
+  button(dialog(), 'OK').click(); await flush();
+  assert.deepEqual(writes, [], 'OK writes nothing');
 });
 
 test('DataGrip TODO Settings restores both user settings after a partial filter write', async () => {

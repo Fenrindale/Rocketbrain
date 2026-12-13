@@ -2488,6 +2488,9 @@
 	border-right: 1px solid var(--vscode-panel-border, var(--rb-border));
 }
 .monaco-workbench.rb-workbench .rb-file-scopes-list { position: relative; flex: 1; border-right: 0; padding: 4px; }
+/* IntelliJ IDEA's list is narrower: 128 px and its divider (orig-idea/settings-scopes-0283.json: list 249-377, details from 378),
+   against DataGrip's 134 (orig-dg/settings-scopes-0236.json). */
+.monaco-workbench.rb-workbench:not([data-rocketbrain-mode="database"]) .rb-file-scopes-side { flex-basis: 129px; }
 .monaco-workbench.rb-workbench .rb-file-scopes-placeholder {
 	margin: auto;
 	color: var(--vscode-foreground);
@@ -5442,7 +5445,9 @@
 }
 
 /* TODO's tabs: each box 8 px from the next with its name 9 px inside (orig-idea/todo-toolwindow-0281.png: 115-168, then 176). */
-.monaco-workbench.rb-workbench .rb-todo-tabs { gap: 8px; }
+/* The first box starts 21 px after the title's text, as in the originals (TODO ends at 94, Project's box starts at 115); the installed
+   0.283.0 had the shared 6 px and started 13 px early. */
+.monaco-workbench.rb-workbench .rb-todo-tabs { gap: 8px; margin-left: 21px; }
 .monaco-workbench.rb-workbench .rb-todo-tabs > .rb-problems-tab { padding: 0 8px; }
 .monaco-workbench.rb-workbench .rb-problems-tab {
 	padding-right: 8px;

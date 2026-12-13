@@ -1399,7 +1399,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:notifications.dontAskAgain', label: "Don't ask again notifications", kind: 'list', fixed: true,
 			tools: [{ label: 'Remove', icon: 'remove' }] },
 	] },
-	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], mode: 'database', fields: [] },
+	// Scopes in both modes (orig-idea/settings-scopes-0283.png, orig-dg/settings-scopes-0236.png): the same page.
+	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], fields: [] },
 	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], mode: 'database', fields: [] },
 	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database',
 		fields: systemSettingsFields('database') },

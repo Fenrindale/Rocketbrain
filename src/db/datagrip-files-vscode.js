@@ -808,7 +808,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
   if (dbConnections?.onDidChangeSources) subscriptions.push(dbConnections.onDidChangeSources(refresh));
   if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(refresh));
   publishSelection(); publishActiveEditor();
-  return { provider, projectProvider, managed, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
+  // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.
+  const specialRoots = () => [{ uri: scratchDirectory, label: 'Scratch Files' }, { uri: vscode.Uri.file(managed.root), label: 'Database Consoles' }];
+  return { provider, projectProvider, managed, specialRoots, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };

@@ -139,6 +139,13 @@ export function databaseScopeRows(rules: unknown): MiscRow[] {
 	];
 }
 
+// A live table that had the focus keeps it across a redraw of its page, as the originals' tables do: Remove, Alt+Delete and a closed
+// pattern dialog redraw the page, and the Settings dialog empties it first (the installed 0.283.0 lost the focus there).
+export function keepTableFocus(content: HTMLElement, redraw: () => void): void {
+	const label = (content.ownerDocument?.activeElement as HTMLElement | null | undefined)?.closest?.('.rb-dbmisc-table[aria-disabled="false"]')?.getAttribute('aria-label');
+	redraw();
+	if (label) (content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
+}
 export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; title: string; rows: MiscRow[] | (() => MiscRow[]); className: string; height: number;
 	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void; saved?: (key: string) => unknown }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
@@ -150,11 +157,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		return item;
 	};
 	const text = (className: string, value: string) => { const item = element('span', className); item.textContent = value; return item; };
-	const page = { controls: new Map<string, HTMLElement>(), render: () => render() };
-	const render = () => {
+	const page = { controls: new Map<string, HTMLElement>(), render: () => keepTableFocus(ctx.content, draw) };
+	const render = page.render;
+	const draw = () => {
 		const content = ctx.content;
-		// A live table that had the focus keeps it across the redraw (Remove, a closed pattern dialog), as the originals' tables do.
-		const focused = (content.ownerDocument.activeElement as HTMLElement | null)?.closest?.('.rb-dbmisc-table[aria-disabled="false"]')?.getAttribute('aria-label');
 		content.replaceChildren(); page.controls.clear();
 		const heading = element('h3', 'rb-settings-heading'); heading.textContent = ctx.title;
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
@@ -485,7 +491,6 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		}
 		updateGroups(); changed();
 		content.append(heading, root);
-		if (focused) (root.querySelector(`.rb-dbmisc-table[aria-label="${focused}"]`) as HTMLElement | null)?.focus();
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.
 		for (const name of root.querySelectorAll<HTMLElement>('.rb-dbmisc-name')) {

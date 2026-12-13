@@ -40,7 +40,7 @@ import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbr
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
 	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars, todoRows,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
-import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -15354,6 +15354,9 @@ class RocketbrainWorkbench {
 		let closeGithubAccountDialog: (() => void) | undefined;
 		let mainMenuDraft: MainMenuState | undefined;
 		let todoDraft: TodoSettingsDraft | undefined;
+		// The TODO page counts as changed only while its draft differs from the saved settings: adding and removing the same pattern
+		// leaves nothing to apply (the installed 0.283.0 kept Apply on). The saved state is read only once there is a draft.
+		const todoChanged = () => Boolean(todoDraft) && JSON.stringify(todoDraft) !== JSON.stringify(readTodoState());
 		let fileColorsDraft: FileColorsState | undefined;
 		let fileColorsSelected = -1;
 		let fileColorsAdding = false;
@@ -15466,7 +15469,7 @@ class RocketbrainWorkbench {
 		const httpProxyDrafted = () => Array.from(drafts.values()).some(draft => draft.field.key.startsWith('http.'));
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
-			Boolean(quickListsPage.draft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
+			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
 			fileTypesController.dirty || httpProxyChoice() || trustedChanged();
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
@@ -15478,7 +15481,7 @@ class RocketbrainWorkbench {
 			syncPageChanges();
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
-				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoDraft ? 1 : 0) +
+				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoChanged() ? 1 : 0) +
 				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0) +
 				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0) + (trustedChanged() ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
@@ -16019,7 +16022,16 @@ class RocketbrainWorkbench {
 				popup.addEventListener('keydown', event => {
 					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popup.remove(); add.focus(); }
 				});
-				popup.append(caption, local); side.append(popup); local.focus();
+				popup.append(caption, local);
+				// IntelliJ IDEA offers Shared under Local (orig-idea/settings-scopes-add-popup-only-0284.png); Rocketbrain keeps no shared
+				// scopes, so the entry keeps its place and is disabled. DataGrip has Local only.
+				if (this.currentMode() !== 'database') {
+					const shared = this.element('button', 'rb-file-scopes-add-item'); shared.type = 'button'; shared.textContent = 'Shared';
+					shared.setAttribute('role', 'menuitem'); shared.disabled = true; shared.setAttribute('aria-disabled', 'true');
+					const sharedGlyph = this.element('span', 'codicon codicon-add'); sharedGlyph.setAttribute('aria-hidden', 'true');
+					shared.prepend(sharedGlyph); popup.append(shared);
+				}
+				side.append(popup); local.focus();
 			});
 			const remove = tool('Delete', 'remove', Boolean(selected));
 			remove.addEventListener('click', () => {
@@ -17250,7 +17262,7 @@ class RocketbrainWorkbench {
 				case 'menus-toolbars': return Boolean(toolbarDraft || mainMenuDraft);
 				case 'version-control': return Boolean(ideaMappingDraft || databaseMappingDraft);
 				case 'quick-lists': return Boolean(quickListsPage.draft);
-				case 'todo': return Boolean(todoDraft);
+				case 'todo': return todoChanged();
 				case 'file-colors': return Boolean(fileColorsDraft);
 				case 'file-scopes': return fileScopeDraft?.dirty === true;
 				case 'file-types': return fileTypesController.dirty;
@@ -17355,7 +17367,7 @@ class RocketbrainWorkbench {
 		let renderedPage: string | undefined;
 		const renderPage = () => {
 			const scroll = renderedPage === selectedPage ? content.scrollTop : 0;
-			renderPageContent(); if (!closed) settingsTree.markHeading(content); syncPageChanges();
+			keepTableFocus(content, () => { renderPageContent(); if (!closed) settingsTree.markHeading(content); syncPageChanges(); });
 			renderedPage = selectedPage;
 			if (scroll) content.scrollTop = scroll;
 			if (!forNewProjects) try { this.layoutStorage?.setItem(settingsLastPageKey, selectedPage); } catch { /* storage is optional */ }
@@ -18289,6 +18301,7 @@ class RocketbrainWorkbench {
 					quickListsPage.draft = undefined; applied++;
 				} catch (error) { failed++; message = `Quick Lists: ${String(error)}`; }
 			}
+			if (todoDraft && !todoChanged()) todoDraft = undefined;
 			if (todoDraft) {
 				const patternsKey = 'rocketbrain.database.todoPatterns';
 				const filtersKey = 'rocketbrain.database.todoFilters';

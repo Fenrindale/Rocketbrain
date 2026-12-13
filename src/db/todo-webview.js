@@ -33,7 +33,8 @@ function webviewHtml(webview) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <style nonce="${nonce}">
 html,body{height:100%}
-body{margin:0;overflow:hidden;color:var(--vscode-foreground);font:var(--vscode-font-size) var(--vscode-font-family);background:var(--vscode-panel-background);
+/* No padding: Code OSS gives webview bodies 20 px on each side, which put the whole window 20 px right in the installed 0.283.0. */
+body{margin:0;padding:0;overflow:hidden;color:var(--vscode-foreground);font:var(--vscode-font-size) var(--vscode-font-family);background:var(--vscode-panel-background);
   display:grid;grid-template-columns:39px minmax(0,1fr);user-select:none}
 .tools{display:flex;flex-direction:column;padding:5px 0 0 7px;gap:0}
 .tool{width:24px;height:26px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:none;color:inherit}
@@ -44,10 +45,11 @@ body{margin:0;overflow:hidden;color:var(--vscode-foreground);font:var(--vscode-f
 .main{display:flex;min-width:0;height:100vh}
 .left{flex:1 1 50%;min-width:0;display:flex;flex-direction:column}
 .main.no-preview .left{flex-basis:100%}
-.scope{display:flex;align-items:center;height:38px;flex:none;padding-left:8px}.scope[hidden]{display:none}.scope label{margin-right:6px}
+.scope{display:flex;align-items:center;height:38px;flex:none;padding-left:8px}.scope[hidden]{display:none}/* The label box is 36 px with 6 px after it (orig-idea/todo-scope-based-0282.json: label 96-132, combo from 138), whatever the font. */
+.scope label{flex:none;width:36px;margin-right:6px;white-space:nowrap}
 .scope select{width:300px;height:34px;box-sizing:border-box;font:inherit;color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);
-  border:1px solid var(--vscode-dropdown-border,var(--vscode-widget-border));border-radius:4px;padding:0 8px;margin-right:3px}
-.scope button{width:28px;height:28px;font:inherit;color:inherit;background:var(--vscode-button-secondaryBackground);border:1px solid var(--vscode-widget-border);border-radius:4px}
+  border:1px solid var(--vscode-dropdown-border,var(--vscode-widget-border));border-radius:4px;padding:0 8px;margin:0}
+.scope button{width:34px;height:34px;flex:none;font:inherit;color:inherit;background:var(--vscode-button-secondaryBackground);border:1px solid var(--vscode-widget-border);border-radius:4px}
 #tree{flex:1;overflow:auto;outline:none;padding-top:4px}
 .row{position:relative;display:flex;align-items:center;height:24px;margin:0 12px;border-radius:3px;white-space:nowrap;box-sizing:border-box}
 .row.item{height:17px}
@@ -137,7 +139,7 @@ function render(message){
   $('options').hidden=state.tab==='current';
   $('scope-row').hidden=state.tab!=='scope';
   const scope=$('scope');scope.replaceChildren();
-  for(const s of message.scopes||[]){const o=el('option','',s.label);o.value=s.id;scope.append(o);}
+  for(const s of message.scopes||[]){const o=el('option','',s.label);o.value=s.id;o.disabled=Boolean(s.disabled);scope.append(o);}
   scope.value=message.scopeId||'';
   $('main').classList.toggle('no-preview',!state.preview);$('preview').hidden=!state.preview;
   renderRows();

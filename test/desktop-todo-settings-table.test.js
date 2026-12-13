@@ -2,7 +2,8 @@
 
 // Editor > TODO's Patterns table in a real page (desktop/workbench/rocketbrainDatabaseMiscPages.ts with todoRows), for what the installed
 // 0.282.0 got wrong: a Case Sensitive box on another row changes on the first click and selects that row, as the originals do, and the
-// table keeps the focus after Remove and when a pattern dialog closes, so the next key still reaches it.
+// table keeps the focus after Remove and when a pattern dialog closes, so the next key still reaches it. The installed 0.283.0 still lost
+// it there: the Settings dialog empties the page before the page draws, which this test now does too.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,9 +18,9 @@ test('TODO Patterns: a box on another row changes in one click and the table kee
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
   const workbench = path.resolve(__dirname, '../desktop/workbench');
-  const entry = `import { createDatabaseMiscPage } from './rocketbrainDatabaseMiscPages';
+  const entry = `import { createDatabaseMiscPage, keepTableFocus } from './rocketbrainDatabaseMiscPages';
     import { todoRows } from './rocketbrainSystemSettingsPages';
-    export { createDatabaseMiscPage, todoRows };`;
+    export { createDatabaseMiscPage, keepTableFocus, todoRows };`;
   const bundle = esbuild.buildSync({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, bundle: true, format: 'iife',
     globalName: 'rb', write: false }).outputFiles[0].text;
   await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif">
@@ -37,15 +38,17 @@ test('TODO Patterns: a box on another row changes in one click and the table kee
     const content = document.querySelector('.rb-settings-content');
     // A pattern dialog stand-in: it takes the focus, and closing it hands the focus back as the settings dialog's does.
     window.openDialog = () => { const dialog = document.createElement('input'); dialog.id = 'dialog'; document.body.append(dialog); dialog.focus(); };
+    // The Settings dialog's redraw (rocketbrainTitlebar.ts renderPage): it empties the page before the page draws, inside keepTableFocus.
+    window.redraw = () => window.rb.keepTableFocus(content, () => { content.replaceChildren(); window.page.render(); });
     window.closeDialog = () => { document.getElementById('dialog').remove();
-      content.querySelector('.rb-dbmisc-table[aria-label="Patterns"]').focus(); window.page.render(); };
+      content.querySelector('.rb-dbmisc-table[aria-label="Patterns"]').focus(); window.redraw(); };
     window.page = window.rb.createDatabaseMiscPage(host, { content, title: 'Editor › TODO', className: 'rb-dbmisc-todo', height: 545,
       value: () => true, stage() {},
       rows: () => window.rb.todoRows(window.state, window.selected, {
         select: (kind, index) => { if (kind === 'pattern') window.selected.pattern = index; else window.selected.filter = index; },
         open: () => window.openDialog(), add: () => window.openDialog(),
         remove: () => { window.state.patterns.splice(window.selected.pattern, 1);
-          window.selected.pattern = Math.min(window.selected.pattern, window.state.patterns.length - 1); window.page.render(); },
+          window.selected.pattern = Math.min(window.selected.pattern, window.state.patterns.length - 1); window.redraw(); },
         caseSensitive: (index, checked) => { window.state.patterns[index].caseSensitive = checked; } }, 611) });
     window.page.render();
   });

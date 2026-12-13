@@ -21,7 +21,10 @@ test('TODO tool window places its tools, tree, Scope row and preview where Intel
   const page = await browser.newPage({ viewport: { width: 1303, height: 277 } });
   // The page's own script runs after a stand-in for the webview API, under the same nonce.
   const html = webviewHtml({ cspSource: "'self'" }), nonce = html.match(/'nonce-([^']+)'/)[1], open = `<script nonce="${nonce}">`;
-  await page.setContent(html.replace(open, `${open}window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message)});</script>${open}`));
+  // Code OSS puts its default webview styles first in the head, with 20 px of side padding on the body (the installed 0.283.0 showed it).
+  const defaults = '<style id="_defaultStyles">body { padding: 0 20px; }</style>';
+  await page.setContent(html.replace('<head>', `<head>${defaults}`)
+    .replace(open, `${open}window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message)});</script>${open}`));
   await page.waitForFunction(() => window.sent.some(message => message.type === 'ready'));
   const files = [{ id: 'notes', name: 'Notes.java', root: { id: 'r', label: 'menu-observe' }, folders: [],
     items: [{ index: 0, line: 4, source: '    // TODO check the greeting text', column: 8, length: 25 },
@@ -54,6 +57,7 @@ test('TODO tool window places its tools, tree, Scope row and preview where Intel
       out['Scope:'] = textLeft(scope.querySelector('label')); out['Scope: middle'] = box(scope.querySelector('label')).top + box(scope.querySelector('label')).height / 2;
       out['combo left'] = box(scope.querySelector('select')).left; out['combo top'] = box(scope.querySelector('select')).top;
       out['combo height'] = box(scope.querySelector('select')).height; out['combo width'] = box(scope.querySelector('select')).width;
+      out['dots left'] = box(scope.querySelector('button')).left; out['dots width'] = box(scope.querySelector('button')).width;
     }
     const code = document.querySelector('.code-line');
     if (code) { out['code top'] = box(code).top; out['gutter right'] = box(code.querySelector('.gutter')).left + 30; out['code left'] = box(code.children[1]).left; }
@@ -78,8 +82,10 @@ test('TODO tool window places its tools, tree, Scope row and preview where Intel
     lines: ['package demo;', '', 'class Notes {', '    // TODO check the greeting text', '}'] }, '*'));
   const preview = { 'code top': 0, 'gutter right': 701, 'code left': 713 };
   assert.deepEqual(near(await measure(), preview), ok(preview));
-  // Scope Based: the Scope: row above the tree, the combo 300 by 34, and the tree's first row at 42.
+  // Scope Based: the Scope: row above the tree, the combo 300 by 34 from 89 with the 34 px ... button right against it, and the tree's
+  // first row at 42.
   await show('scope', 'summary');
-  const scope = { 'Scope:': 47, 'Scope: middle': 18.5, 'combo top': 2, 'combo height': 34, 'combo width': 300, 'row 0 top': 42 };
+  const scope = { 'Scope:': 47, 'Scope: middle': 18.5, 'combo left': 89, 'combo top': 2, 'combo height': 34, 'combo width': 300,
+    'dots left': 389, 'dots width': 34, 'row 0 top': 42 };
   assert.deepEqual(near(await measure(), scope), ok(scope));
 });

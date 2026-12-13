@@ -35,16 +35,16 @@ function safeRootId(uri) { return uri.toString(); }
 
 async function projectRoots(vscode, defaultProject) {
   const roots = [], seen = new Set();
-  const add = (uri, label) => {
+  const add = (uri, label, attached = false) => {
     if (uri?.scheme !== 'file' || !uri.fsPath || seen.has(uri.fsPath.toLocaleLowerCase())) return;
     seen.add(uri.fsPath.toLocaleLowerCase());
-    roots.push({ id: safeRootId(uri), uri, label });
+    roots.push({ id: safeRootId(uri), uri, label, attached });
   };
   for (const folder of vscode.workspace.workspaceFolders || []) add(folder.uri, folder.name);
   if (defaultProject) {
     const project = await defaultProject.read();
     for (const directory of project.attachedDirectories || []) {
-      if (typeof directory === 'string') add(vscode.Uri.file(directory), path.basename(directory));
+      if (typeof directory === 'string') add(vscode.Uri.file(directory), path.basename(directory), true);
     }
   }
   return roots;
@@ -86,17 +86,54 @@ async function collectFiles(vscode, roots, { maxFiles = MAX_FILES,
 
 const VIEW_STATE_KEY = 'rocketbrain.todo.view.v1';
 
-function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
+// Scope Based lists the originals' scopes in their order (orig-idea/todo-scope-combo-0283.json, orig-dg/todo-scope-combo-0283.json), with
+// All Places first and chosen at first. The ones Rocketbrain can scan work; the others keep their place and are disabled. Saved named
+// scopes follow them. With a file open both add its uncommitted changes, and DataGrip ends with its data sources by name.
+const offScope = (key, label) => ({ id: `off:${key}`, label, disabled: true });
+function scopeChoices(mode, roots, named, { file, sources = [] } = {}) {
+  const viewed = offScope('viewed', 'Recently Viewed Files'), changed = offScope('changed', 'Recently Changed Files');
+  const uncommitted = offScope('uncommitted', 'Only changes uncommitted to VCS in all files');
+  const fileChanges = file ? [offScope('uncommitted-file', `Only changes uncommitted to VCS in file ${file}`)] : [];
+  const scopes = mode === 'intellij' ? [
+    { id: 'all', label: 'All Places' }, { id: 'project', label: 'Project Files' }, offScope('libraries', 'Project and Libraries'),
+    offScope('production', 'Project Production Files'), offScope('test', 'Project Test Files'),
+    { id: 'scratches', label: 'Scratches and Consoles' }, viewed, changed,
+    ...roots.map(root => ({ id: `module:${root.id}`, label: `Module '${root.label}'` })),
+    { id: 'current', label: 'Current File' }, offScope('hierarchy', 'Class Hierarchy'), uncommitted, ...fileChanges,
+  ] : [
+    { id: 'all', label: 'All Places' }, { id: 'project', label: 'Project Files' }, { id: 'attached', label: 'Attached Directories' },
+    { id: 'scratches', label: 'Scratches and Consoles' }, viewed, changed, { id: 'current', label: 'Current File' }, uncommitted,
+    ...fileChanges, offScope('context', 'Context Data Sources'), offScope('connected', 'Connected Data Sources'),
+    offScope('cached', 'Cached Database Sources'), offScope('sources', 'All Data Sources'),
+    ...sources.map((name, index) => offScope(`source:${index}`, name)),
+  ];
+  return [...scopes, ...named.map(scope => ({ id: scope.id, label: scope.name }))];
+}
+
+function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, specialRoots, dataSourceNames = () => [],
   getMode = () => 'datagrip', desktop = true } = {}) {
-  let view, disposed = false, generation = 0, rows = [], roots = [], files = [], tree = [];
+  let view, disposed = false, generation = 0, rows = [], roots = [], specials = [], files = [], tree = [];
   const savedScopeId = context.workspaceState?.get('rocketbrain.todo.selectedScope.v1');
   const saved = context.workspaceState?.get(VIEW_STATE_KEY);
   const flag = (name, fallback) => typeof saved?.[name] === 'boolean' ? saved[name] : fallback;
   // Preview Source and Packages are on at first, as in the originals (orig-idea/todo-toolwindow-0281.png, todo-view-options-0282.png).
-  const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : undefined, filter: '', selected: '',
+  const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : 'all', filter: '', selected: '',
     singleClick: flag('singleClick', false), preview: flag('preview', true), modules: flag('modules', false),
     packages: flag('packages', true), flatten: flag('flatten', false), collapsed: new Set(), summary: undefined, problem: '' };
   const subscriptions = [];
+  // The open file as the originals name it: "…" and its path in the project (orig-idea/todo-scope-combo-0283.json), or its full path.
+  const openFile = () => {
+    const uri = vscode.window.activeTextEditor?.document?.uri;
+    if (uri?.scheme !== 'file' || !uri.fsPath) return undefined;
+    for (const root of roots) {
+      const relative = path.relative(root.uri.fsPath, uri.fsPath);
+      if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return `…${path.sep}${relative}`;
+    }
+    return uri.fsPath;
+  };
+  const choices = () => scopeChoices(getMode(), roots, fileScopes?.snapshot().scopes || [], { file: openFile(),
+    sources: getMode() === 'datagrip' ? (dataSourceNames() || []).filter(name => typeof name === 'string' && name) : [] });
+  const usable = id => choices().some(row => row.id === id && !row.disabled);
   // IntelliJ IDEA and DataGrip both have the TODO tool window (orig-idea/todo-toolwindow-0281.png).
   const active = () => !disposed && ['datagrip', 'intellij'].includes(getMode());
   const openSettings = () => vscode.commands.executeCommand(desktop
@@ -125,8 +162,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
     const shown = tree.filter(row => row.shown).map(({ shown, ...row }) => row.kind === 'summary' && state.problem ? { ...row, detail: state.problem } : row);
     post({ type: 'results', tab: state.tab, rows: shown,
       selected: state.selected, canPrevious: Boolean(previous), canNext: Boolean(next),
-      scopes: [...roots.map(root => ({ id: root.id, label: root.label })),
-        ...(fileScopes?.snapshot().scopes || []).map(scope => ({ id: scope.id, label: scope.name }))],
+      scopes: choices(),
       scopeId: state.scopeId, filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
       singleClick: state.singleClick, preview: state.preview, modules: state.modules, packages: state.packages, flatten: state.flatten });
     void sendPreview();
@@ -164,25 +200,29 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
       const settings = normalizedSettings(vscode);
       // DataGrip's attached directories belong to its default project; IntelliJ IDEA scans the open project only.
       roots = await projectRoots(vscode, getMode() === 'datagrip' ? defaultProject : undefined);
+      // Scratch files and database consoles, for All Places and Scratches and Consoles.
+      specials = (specialRoots?.() || []).filter(row => row?.uri?.scheme === 'file')
+        .map(row => ({ id: `special:${row.uri.toString()}`, uri: row.uri, label: row.label, special: true }));
       if (revision !== generation || disposed) return;
       const filter = settings.filters.find(row => row.name === state.filter);
       if (state.filter && !filter) state.filter = '';
       const filterPatternIds = filter && new Set(filter.patterns);
       let candidates = [], truncated = false;
-      if (state.tab === 'current') {
+      if (state.tab === 'scope' && !usable(state.scopeId)) state.scopeId = 'all';
+      const scope = state.tab === 'scope' ? state.scopeId : 'project';
+      if (state.tab === 'current' || scope === 'current') {
         const document = vscode.window.activeTextEditor?.document;
         if (document && languageForFile(document.uri.fsPath || document.fileName)) {
-          candidates = [{ uri: document.uri, text: document.getText(), rootId: undefined }];
+          const root = [...roots, ...specials].find(row => !path.relative(row.uri.fsPath, document.uri.fsPath).startsWith('..') &&
+            !path.isAbsolute(path.relative(row.uri.fsPath, document.uri.fsPath)));
+          candidates = [{ uri: document.uri, text: document.getText(), rootId: state.tab === 'current' ? undefined : root?.id }];
         }
       } else {
-        const selectedFileScope = state.tab === 'scope'
-          ? fileScopes?.snapshot().scopes.find(scope => scope.id === state.scopeId) : undefined;
-        if (state.tab === 'scope' && !selectedFileScope && !roots.some(root => root.id === state.scopeId)) {
-          state.scopeId = roots[0]?.id;
-        }
-        const chosenRoots = state.tab === 'scope' && !selectedFileScope
-          ? roots.filter(root => root.id === state.scopeId) : roots;
-        const rootById = new Map(roots.map(root => [root.id, root]));
+        const selectedFileScope = fileScopes?.snapshot().scopes.find(row => row.id === scope);
+        const chosenRoots = scope === 'all' ? [...roots, ...specials] : scope === 'scratches' ? specials
+          : scope === 'attached' ? roots.filter(root => root.attached)
+            : scope.startsWith('module:') ? roots.filter(root => `module:${root.id}` === scope) : roots;
+        const rootById = new Map([...roots, ...specials].map(root => [root.id, root]));
         const result = await collectFiles(vscode, chosenRoots, {
           includeFile: selectedFileScope ? (uri, rootId) => {
             const root = rootById.get(rootId);
@@ -221,7 +261,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
         a.line - b.line || a.column - b.column);
       // Project and Scope Based list the files with items; Current File lists the open file even without any (todo-toolwindow-0281).
       const byFile = new Map();
-      const rootById = new Map(roots.map(root => [root.id, root]));
+      const rootById = new Map([...roots, ...specials].map(root => [root.id, root]));
       const fileOf = candidate => {
         const key = candidate.uri.toString();
         if (!byFile.has(key)) {
@@ -291,8 +331,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
     switch (message.type) {
       case 'ready': case 'refresh': await load(); break;
       case 'tab': if (TABS.has(message.value)) { setTab(message.value); await load(); } break;
-      case 'scope': if (roots.some(root => root.id === message.value) ||
-        fileScopes?.snapshot().scopes.some(scope => scope.id === message.value)) {
+      case 'scope': if (usable(message.value)) {
         state.scopeId = message.value; state.selected = ''; await load();
         void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)
           ?.then(undefined, () => {});
@@ -356,7 +395,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
         event.affectsConfiguration('rocketbrain.database.todoMultiline')) void load();
   }));
   subscriptions.push(vscode.window.onDidChangeActiveTextEditor?.(() => {
-    if (state.tab === 'current') void load();
+    // Current File follows the active editor, on its tab and as a Scope Based scope.
+    if (state.tab === 'current' || (state.tab === 'scope' && state.scopeId === 'current')) void load();
+    else if (state.tab === 'scope') send();
   }) || { dispose() {} });
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => {
     if (view?.visible) void load();

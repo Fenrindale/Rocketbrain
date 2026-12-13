@@ -22,7 +22,10 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
   catch { problem = 'Saved file scopes are invalid. Review Appearance & Behavior > Scopes.'; }
   const snapshot = () => ({ revision, scopes: scopes.map(row => ({ ...row })), problem });
   const saveNow = async (next, expectedRevision) => {
-    if (disposed || getMode() !== 'datagrip' || !vscode.workspace.isTrusted) throw Error('Open a trusted DataGrip project to edit file scopes.');
+    // IntelliJ IDEA and DataGrip both have Settings › Appearance & Behavior › Scopes (orig-idea/settings-scopes-0283.png).
+    if (disposed || !['datagrip', 'intellij'].includes(getMode()) || !vscode.workspace.isTrusted) {
+      throw Error('Open a trusted project to edit file scopes.');
+    }
     if (!context.workspaceState?.update) throw Error('Project-local storage is unavailable.');
     if (expectedRevision !== revision) throw Error('File scopes changed. Reopen Settings and review the current scopes.');
     const normalized = normalizeScopes(next);

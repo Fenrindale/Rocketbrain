@@ -184,8 +184,8 @@ async function activate(context) {
   const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
     { getMode: () => workspaceMode });
   require('./db/todo-vscode').registerDataGripTodo(context, vscode,
-    { defaultProject: defaultDataGripProject, fileScopes: dataGripFileScopes,
-      getMode: () => workspaceMode, desktop });
+    { defaultProject: defaultDataGripProject, fileScopes: dataGripFileScopes, specialRoots: dataGripFiles.specialRoots,
+      dataSourceNames: () => (dbConnections?.list() || []).map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);

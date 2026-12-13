@@ -41,6 +41,11 @@ test('TODO puts its three tabs after its title and switches them through the ext
     return { left: box.left, right: box.right, height: box.height, text: range.getBoundingClientRect().left };
   }));
   assert.deepEqual(boxes.map(box => Math.round(box.text - box.left)), [9, 9, 9]);
+  // The first box starts 21 px after the title's text, as in the originals (TODO ends at 94, Project's box starts at 115); the installed
+  // 0.283.0 started it 13 px early.
+  const titleEnd = await page.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.title-label h2'));
+    return range.getBoundingClientRect().right; });
+  assert.equal(Math.round(boxes[0].left - titleEnd), 21);
   assert.deepEqual(boxes.slice(1).map((box, index) => Math.round(box.left - boxes[index].right)), [8, 8]);
   await page.getByRole('tab', { name: 'Current File' }).click();
   assert.deepEqual(await page.evaluate(() => window.ran), [['rocketbrain.todo.tab', 'current']]);

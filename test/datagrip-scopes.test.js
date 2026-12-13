@@ -69,14 +69,15 @@ test('workspace file scopes save atomically and keep a revision across reopen', 
   assert.equal(first.snapshot().scopes.length, 1, 'failed storage write cannot change visible scopes');
   fail = false;
   await assert.rejects(first.save([], 0), /changed/);
-  mode = 'intellij'; await assert.rejects(first.save([], 1), /DataGrip/);
+  mode = 'code'; await assert.rejects(first.save([], 1), /trusted project/);
   mode = 'datagrip'; trusted = false; await assert.rejects(first.save([], 1), /trusted/);
   trusted = true;
   first.dispose();
   const second = registerDataGripFileScopes(context, vscode, { getMode: () => mode });
   assert.equal(second.snapshot().revision, 1);
   assert.deepEqual(second.snapshot().scopes, [row('SQL', 'file:*.sql')]);
-  await second.save([], 1);
+  // IntelliJ IDEA mode saves too: it has the same Scopes page.
+  mode = 'intellij'; await second.save([], 1); mode = 'datagrip';
   assert.equal(second.snapshot().scopes.length, 0);
   second.dispose();
   const unavailable = registerDataGripFileScopes({ subscriptions: [] }, vscode, { getMode: () => mode });
