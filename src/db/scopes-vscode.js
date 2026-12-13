@@ -21,9 +21,9 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
   try { scopes = normalizeScopes(value?.scopes || []); }
   catch { problem = 'Saved file scopes are invalid. Review Appearance & Behavior > Scopes.'; }
   const snapshot = () => ({ revision, scopes: scopes.map(row => ({ ...row })), problem });
-  const saveNow = async (next, expectedRevision) => {
+  const saveNow = async (next, expectedRevision, anyMode = false) => {
     // IntelliJ IDEA and DataGrip both have Settings › Appearance & Behavior › Scopes (orig-idea/settings-scopes-0283.png).
-    if (disposed || !['datagrip', 'intellij'].includes(getMode()) || !vscode.workspace.isTrusted) {
+    if (disposed || (!anyMode && !['datagrip', 'intellij'].includes(getMode())) || !vscode.workspace.isTrusted) {
       throw Error('Open a trusted project to edit file scopes.');
     }
     if (!context.workspaceState?.update) throw Error('Project-local storage is unavailable.');
@@ -41,6 +41,22 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
     writeTail = pending.then(() => undefined, () => undefined);
     return pending;
   };
+  // Scopes moved over once from the IntelliJ IDEA Project view's former list, at start-up before a mode is chosen. A name or
+  // identifier already in use keeps the saved scope; the rows that were not taken are returned.
+  const adopt = async rows => {
+    const pending = writeTail.then(async () => {
+      const names = new Set(scopes.map(row => row.name.toLowerCase())), ids = new Set(scopes.map(row => row.id));
+      const taken = [], left = [];
+      for (const row of normalizeScopes(rows)) {
+        if (names.has(row.name.toLowerCase()) || ids.has(row.id) || scopes.length + taken.length >= 32) left.push(row);
+        else { taken.push(row); names.add(row.name.toLowerCase()); ids.add(row.id); }
+      }
+      if (taken.length) await saveNow([...scopes, ...taken], revision, true);
+      return left;
+    });
+    writeTail = pending.then(() => undefined, () => undefined);
+    return pending;
+  };
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.state, snapshot));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.save, save));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.matches, request => {
@@ -49,7 +65,7 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
     const scope = scopes.find(row => row.id === request.scopeId);
     return scope ? matchesScope(scope, request.relativePath) : undefined;
   }));
-  const result = { snapshot, save, onDidChange: changes.event,
+  const result = { snapshot, save, adopt, onDidChange: changes.event,
     dispose() { disposed = true; for (const item of subscriptions) item.dispose(); } };
   context.subscriptions.push(result);
   return result;

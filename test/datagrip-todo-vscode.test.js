@@ -378,7 +378,8 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     await fs.writeFile(path.join(project, 'Other.java'), '// FIXME in another file\n');
     await fs.writeFile(path.join(scratches, 'scratch.sql'), '-- TODO in a scratch\n');
     const setup = mockVscode(project);
-    const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode, { getMode: () => 'intellij',
+    let mode = 'intellij';
+    const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode, { getMode: () => mode,
       specialRoots: () => [{ uri: setup.vscode.Uri.file(scratches), label: 'Scratch Files' }] });
     setup.resolve(); setup.send({ type: 'ready' });
     await waitUntil(() => status(setup.last())?.startsWith('Found 2 TODO'));
@@ -407,6 +408,16 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     setup.send({ type: 'scope', value: 'off:production' });
     setup.send({ type: 'refresh' });
     await waitUntil(() => setup.last().scopeId === 'current' && status(setup.last())?.startsWith('Found 1 TODO'));
+    // A scratch file opens under the user data address; the list still names it, by its full path outside the project.
+    const scratch = Object.assign(setup.vscode.Uri.file(path.join(scratches, 'scratch.sql')), { scheme: 'vscode-userdata' });
+    setup.switchEditor(scratch, '-- TODO in a scratch\n');
+    await waitUntil(() => setup.last().scopes.at(-1).label === `Only changes uncommitted to VCS in file ${scratch.fsPath}`);
+    // A mode switch redraws the window with that mode's list (the installed 0.284.0 kept the other mode's until a tab changed).
+    setup.send({ type: 'scope', value: 'all' });
+    await waitUntil(() => setup.last().scopeId === 'all' && status(setup.last())?.startsWith('Found 3 TODO'));
+    mode = 'datagrip'; result.refreshMode();
+    await waitUntil(() => setup.last().scopes.some(row => row.label === 'Attached Directories'));
+    assert.equal(setup.last().scopes.some(row => row.label.startsWith('Module ')), false);
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

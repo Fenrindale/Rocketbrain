@@ -7343,12 +7343,13 @@ test('Project Group Tabs switches the header selector to real view tabs and rest
   // Show List of Views opens the list under the view selector while Group Tabs is on, and a second call closes it.
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
   assert.deepEqual(list().children.map(child => [child.textContent, child.attributes.get('aria-checked')]),
-    [['Project', 'false'], ['Packages', 'true'], ['Project Files', 'false'], ['Open Files', 'false']]);
+    [['Project', 'false'], ['Packages', 'true'], ['Project Files', 'false'], ['Production', 'false'], ['Tests', 'false'],
+      ['Markdown', 'false'], ['Open Files', 'false'], ['Scratches and Consoles', 'false']]);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
   assert.equal(list(), undefined);
   switcher.children[0].click();
   assert.deepEqual(list().children.map(child => child.textContent),
-    ['Project', 'Packages', 'Project Files', 'Open Files']);
+    ['Project', 'Packages', 'Project Files', 'Production', 'Tests', 'Markdown', 'Open Files', 'Scratches and Consoles']);
   list().children[2].click();
   await flush();
   assert.deepEqual(selections, ['projectFiles']);
@@ -7366,13 +7367,13 @@ test('Project Group Tabs switches the header selector to real view tabs and rest
   assert.equal(switcher.children[0].hidden, true);
   assert.equal(switcher.children[1].hidden, false);
   assert.deepEqual(switcher.children[1].children.map(child => child.attributes.get('aria-selected')),
-    ['false', 'false', 'true', 'false']);
-  switcher.children[1].children[3].click();
+    ['false', 'false', 'true', 'false', 'false', 'false', 'false', 'false']);
+  switcher.children[1].children[6].click();
   await flush();
   assert.deepEqual(selections, ['projectFiles', 'openFiles']);
-  assert.equal(switcher.children[1].children[3].attributes.get('aria-selected'), 'true');
+  assert.equal(switcher.children[1].children[6].attributes.get('aria-selected'), 'true');
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
-  assert.equal(list().children[3].attributes.get('aria-checked'), 'true');
+  assert.equal(list().children[6].attributes.get('aria-checked'), 'true');
   list().children[0].click();
   await flush();
   assert.equal(switcher.children[1].children[0].attributes.get('aria-selected'), 'true');
@@ -7739,59 +7740,38 @@ test('Project Options does not show editable values when the Project extension i
   assert.ok(popup(), 'the user can still leave the Project menu');
 });
 
-test('Project Edit Scopes entry opens an editor with cancel, save, and a selectable scope view', async () => {
-  const saved = [], selected = [];
-  let scopes = [];
+// Edit Scopes… opens Settings at Appearance & Behavior › Scopes, as in the original (orig-idea/project-edit-scopes-0284.png); the
+// named scopes saved there are views in the Project view list after the built-in ones.
+test('Project Edit Scopes opens Settings Scopes and named scopes become Project views', async () => {
+  const selected = [];
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.project.getView': () => selected.at(-1) || 'projectFiles',
-    'rocketbrain.project.scopeState': () => ({ scopes, viewMode: 'projectFiles' }),
-    'rocketbrain.project.saveScopes': next => {
-      scopes = next.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] }));
-      saved.push(scopes); return { scopes, viewMode: 'projectFiles' };
-    },
+    'rocketbrain.project.scopeState': () => ({ scopes: [], viewMode: 'projectFiles' }),
     'rocketbrain.project.selectView': id => { selected.push(id); return id; },
+    'rocketbrain.db.fileScopesState': () => ({ revision: 0, scopes: [] }),
   } });
   await flush();
   const options = workbench.toolHeader('sidebar').children.find(child =>
     child.className.includes('rb-tool-header-options'));
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-scopes-backdrop'))?.children[0];
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const control = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const open = () => { options.click(); popup().children.find(row => row.children[0]?.textContent === 'Edit Scopes…').children[0].click(); };
-  open(); await flush();
-  assert.equal(dialog().attributes.get('aria-modal'), 'true');
-  button('Add Scope').click();
-  control('Name').value = 'Cancelled'; control('Name').listeners.get('input')();
-  button('Cancel').click();
-  assert.equal(dialog(), undefined);
-  assert.equal(saved.length, 0);
-  open(); await flush();
-  button('Add Scope').click();
-  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal(dialog(), undefined);
-  assert.equal(saved.length, 0);
-  open(); await flush();
-  button('Add Scope').click();
-  control('Name').value = 'Tests'; control('Name').listeners.get('input')();
-  control('Include patterns').value = 'file:src/test//*'; control('Include patterns').listeners.get('input')();
-  button('Apply').click(); await flush();
-  assert.equal(dialog(), undefined);
-  assert.equal(saved.length, 1);
-  assert.equal(saved[0][0].name, 'Tests');
-  assert.deepEqual(saved[0][0].include, ['file:src/test//*']);
+  const settings = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  options.click();
+  popup().children.find(row => row.children[0]?.textContent === 'Edit Scopes…').children[0].click();
+  await flush(); await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(descendants(settings()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+  assert.equal(workbench.root.children.some(child => child.className.includes('rb-scopes-backdrop')), false, 'no separate editor');
+  descendants(settings()).find(element => element.tag === 'button' && element.textContent === 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectScopesChanged', [{ id: 'scope:tests', label: 'Tests Only' }]);
   const switcher = workbench.toolHeader('sidebar').children.find(child => child.className === 'rb-project-view-switcher');
-  assert.equal(switcher.children[0].textContent, 'Project Files');
   switcher.children[0].click();
   const viewList = workbench.root.children.find(child => child.className === 'rb-project-view-list');
-  assert.deepEqual(viewList.children.map(child => child.textContent).slice(-1), ['Tests']);
+  assert.equal(viewList.children.at(-1).textContent, 'Tests Only');
   viewList.children.at(-1).click(); await flush();
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0], saved[0][0].id);
-  assert.equal(switcher.children[0].textContent, 'Tests');
-  await workbench.commands.executeCommand('rocketbrain.desktop.projectScopesChanged',
-    [{ id: saved[0][0].id, label: 'Renamed Tests' }]);
+  assert.deepEqual(selected, ['scope:tests']);
+  assert.equal(switcher.children[0].textContent, 'Tests Only');
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectScopesChanged', [{ id: 'scope:tests', label: 'Renamed Tests' }]);
   assert.equal(switcher.children[0].textContent, 'Renamed Tests');
   options.click();
   popup().children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0].click();

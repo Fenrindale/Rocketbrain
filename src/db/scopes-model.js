@@ -72,4 +72,28 @@ function matchesScope(scope, relativePath) {
   return groups.some(terms => terms.every(term => matchAtom(term, relative) !== term.excluded));
 }
 
-module.exports = { parseScopePattern, normalizeScopes, matchesScope };
+// Whether a folder can hold files of the scope, so a tree can keep the folders on the way to them and leave the rest out.
+// A branch fits when each included pattern can match under the folder and no excluded pattern leaves out the whole folder.
+function couldAtomMatchUnder(atom, directory) {
+  if (atom.kind === 'extension') return true;
+  if (atom.kind === 'recursive') return !atom.target || atom.target === directory ||
+    atom.target.startsWith(directory + '/') || directory.startsWith(atom.target + '/');
+  if (atom.kind === 'direct') return atom.target === directory || atom.target.startsWith(directory + '/');
+  return atom.target.startsWith(directory + '/');
+}
+function excludesFolder(atom, directory) {
+  return atom.kind === 'recursive' && (!atom.target || directory === atom.target || directory.startsWith(atom.target + '/'));
+}
+function scopeMayContain(scope, directoryPath) {
+  if (!scope || typeof directoryPath !== 'string') return false;
+  const directory = directoryPath.replaceAll('\\', '/').toLowerCase();
+  if (directory.startsWith('/') || /^[a-z]:/u.test(directory) ||
+      (directory && directory.split('/').some(part => !part || part === '.' || part === '..'))) return false;
+  let groups;
+  try { groups = parseScopePattern(scope.pattern); }
+  catch { return false; }
+  if (!directory) return true;
+  return groups.some(terms => terms.every(term => term.excluded ? !excludesFolder(term, directory) : couldAtomMatchUnder(term, directory)));
+}
+
+module.exports = { parseScopePattern, normalizeScopes, matchesScope, scopeMayContain };

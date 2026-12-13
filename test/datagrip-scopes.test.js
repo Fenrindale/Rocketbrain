@@ -112,3 +112,19 @@ test('concurrent file scope saves cannot both accept the same revision', async (
   assert.deepEqual(scopes.snapshot().scopes.map(item => item.name), ['First']);
   scopes.dispose();
 });
+
+// A tree keeps the folders on the way to a scope's files and leaves out folders the scope cannot reach or excludes whole.
+test('a named scope tells which folders can hold its files', () => {
+  const { scopeMayContain } = require('../src/db/scopes-model');
+  const scope = pattern => ({ id: 'scope:x', name: 'X', pattern });
+  const sources = scope('file:src//*&&!file:src/private//*');
+  assert.deepEqual(['', 'src', 'SRC/a', 'src/private', 'src/private/deep', 'test'].map(folder => scopeMayContain(sources, folder)),
+    [true, true, true, false, false, false]);
+  assert.equal(scopeMayContain(scope('file:*.sql'), 'any/deep'), true, 'an extension can match under any folder');
+  assert.deepEqual(['src', 'src/main', 'src/other'].map(folder => scopeMayContain(scope('file:src/main/App.java'), folder)),
+    [true, true, false]);
+  assert.deepEqual(['docs', 'docs/sub'].map(folder => scopeMayContain(scope('file:docs/*'), folder)), [true, false]);
+  assert.equal(scopeMayContain(scope('file:a//*||file:b//*'), 'b/c'), true, 'any branch is enough');
+  assert.equal(scopeMayContain(sources, '../outside'), false);
+  assert.equal(scopeMayContain(scope('not a pattern'), 'src'), false);
+});

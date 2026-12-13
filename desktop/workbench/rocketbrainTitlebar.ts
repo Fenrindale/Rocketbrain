@@ -208,11 +208,16 @@ function homeRecentKey(recent: HomeRecentProject): string {
 	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
 }
 const projectRemovedFromSidebarStorageKey = 'rocketbrain.workbench.projectRemovedFromSidebar.v1';
+// The Project view list in the original's order (orig-idea/project-view-list-0284.png); named scopes follow.
 const projectViews = [
 	{ id: 'project', label: 'Project' },
 	{ id: 'packages', label: 'Packages' },
 	{ id: 'projectFiles', label: 'Project Files' },
+	{ id: 'production', label: 'Production' },
+	{ id: 'tests', label: 'Tests' },
+	{ id: 'markdown', label: 'Markdown' },
 	{ id: 'openFiles', label: 'Open Files' },
+	{ id: 'scratches', label: 'Scratches and Consoles' },
 ] as const;
 type ProjectViewId = string;
 const projectDetachedOpenStorageKey = 'rocketbrain.workbench.projectDetachedOpen.v1';
@@ -18629,119 +18634,9 @@ class RocketbrainWorkbench {
 		render(); enabled.focus();
 	}
 
-	private async openProjectScopesDialog(): Promise<void> {
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
-		let initial: { scopes?: { id: string; name: string; include: string[]; exclude: string[] }[] };
-		try { initial = await this.commands.executeCommand('rocketbrain.project.scopeState') ?? {}; }
-		catch (error) { this.notifications.error(error); return; }
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
-		const scopes = (initial.scopes ?? []).map(scope => ({
-			id: scope.id, name: scope.name, include: [...scope.include], exclude: [...scope.exclude]
-		}));
-		let selected = scopes[0]?.id, busy = false;
-		const document = this.root.ownerDocument;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-scopes-backdrop');
-		const dialog = this.element('div', 'rb-clone-dialog rb-scopes-dialog');
-		dialog.setAttribute('role', 'dialog');
-		dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', 'Scopes');
-		const header = this.element('div', 'rb-clone-header');
-		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Scopes';
-		const closeButton = this.element('button', 'rb-clone-close');
-		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
-		header.append(title, closeButton);
-		const body = this.element('div', 'rb-clone-body');
-		const sidebar = this.element('nav', 'rb-scopes-list');
-		sidebar.setAttribute('aria-label', 'Scopes');
-		const editor = this.element('div', 'rb-scopes-editor');
-		body.append(sidebar, editor);
-		const footer = this.element('div', 'rb-clone-footer');
-		const status = this.element('div', 'rb-clone-status');
-		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-		const actions = this.element('div', 'rb-clone-actions');
-		footer.append(status, actions);
-		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
-		let closed = false;
-		const finish = () => {
-			if (closed) return;
-			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
-		};
-		this.closeDialog = finish;
-		closeButton.addEventListener('click', finish);
-		dialog.addEventListener('keydown', event => {
-			if (event.key !== 'Escape') return;
-			event.preventDefault(); event.stopPropagation(); finish();
-		});
-		const button = (label: string, click: () => void, primary = false) => {
-			const control = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
-			control.type = 'button'; control.textContent = label; control.addEventListener('click', click);
-			return control;
-		};
-		const field = (label: string, value: string, change: (value: string) => void, multiline = false) => {
-			const row = this.element('label', 'rb-scopes-field');
-			const caption = this.element('span', 'rb-scopes-caption'); caption.textContent = label;
-			const control = multiline ? this.element('textarea', 'rb-scopes-input rb-scopes-patterns')
-				: this.element('input', 'rb-scopes-input');
-			control.setAttribute('aria-label', label); control.value = value;
-			control.addEventListener('input', () => change(control.value));
-			row.append(caption, control); return row;
-		};
-		const split = (value: string) => value.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
-		const render = () => {
-			sidebar.replaceChildren(); editor.replaceChildren(); actions.replaceChildren();
-			const current = scopes.find(scope => scope.id === selected);
-			for (const scope of scopes) {
-				const row = button(scope.name || 'Untitled Scope', () => { selected = scope.id; render(); });
-				row.className = 'rb-scopes-list-item' + (selected === scope.id ? ' rb-scopes-selected' : '');
-				row.setAttribute('aria-current', String(selected === scope.id)); sidebar.append(row);
-			}
-			const add = button('Add Scope', () => {
-				if (scopes.length >= 20) { status.textContent = 'A maximum of twenty scopes is supported.'; return; }
-				let number = 1;
-				while (scopes.some(scope => scope.name === `New Scope ${number}`)) number++;
-				let id: string;
-				do { id = `scope:${Math.random().toString(36).slice(2, 14)}`; }
-				while (scopes.some(scope => scope.id === id));
-				scopes.push({ id, name: `New Scope ${number}`, include: ['file://*'], exclude: [] });
-				selected = id; status.textContent = ''; render();
-			});
-			add.className = 'rb-scopes-add'; sidebar.append(add);
-			if (current) {
-				editor.append(field('Name', current.name, value => { current.name = value; }),
-					field('Include patterns', current.include.join('\n'), value => { current.include = split(value); }, true),
-					field('Exclude patterns', current.exclude.join('\n'), value => { current.exclude = split(value); }, true));
-				const help = this.element('p', 'rb-scopes-help');
-				help.textContent = 'Use project-relative file: paths. file:src/* includes direct files; file:src//* includes nested files. One pattern per line.';
-				editor.append(help, button('Remove Scope', () => {
-					const index = scopes.findIndex(scope => scope.id === selected);
-					if (index >= 0) scopes.splice(index, 1);
-					selected = scopes[Math.min(index, scopes.length - 1)]?.id;
-					status.textContent = ''; render();
-				}));
-			} else {
-				const empty = this.element('p', 'rb-scopes-help');
-				empty.textContent = 'Add a scope to filter the Project tree by its files.'; editor.append(empty);
-			}
-			actions.append(button('Cancel', finish), button('Apply', () => {
-				if (busy) return;
-				busy = true; status.textContent = 'Saving scopes…';
-				void this.commands.executeCommand<{ scopes: unknown[] } | null>('rocketbrain.project.saveScopes', scopes)
-					.then(result => {
-						if (closed) return;
-						if (!result?.scopes) { status.textContent = 'The scopes were not saved. Check the Project error and try again.'; return; }
-						this.projectScopesChanged((result.scopes as typeof scopes).map(scope =>
-							({ id: scope.id, label: scope.name })));
-						finish();
-					}).catch(error => { if (!closed) status.textContent = error instanceof Error ? error.message : String(error); })
-					.finally(() => { busy = false; });
-			}, true));
-		};
-		render();
-	}
-
 	private projectScopesChanged(value: unknown): boolean {
-		if (!Array.isArray(value) || value.length > 20) return false;
+		// The named scopes of Settings › Scopes, up to 32.
+		if (!Array.isArray(value) || value.length > 32) return false;
 		const scopes: { id: string; label: string }[] = [];
 		const ids = new Set<string>(), names = new Set<string>();
 		for (const row of value) {
@@ -19575,7 +19470,8 @@ class RocketbrainWorkbench {
 				menu.append(row);
 			}
 			const editScopes = this.contextItem('Edit Scopes');
-			editScopes.addEventListener('click', () => { close(); void this.openProjectScopesDialog(); });
+			// Edit Scopes… opens Settings at Appearance & Behavior › Scopes, as the original does (orig-idea/project-edit-scopes-0284.png).
+			editScopes.addEventListener('click', () => { close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }); });
 			menu.append(editScopes);
 			const search = this.contextItem('Speed Search');
 			search.addEventListener('click', () => {

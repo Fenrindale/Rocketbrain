@@ -4,7 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
-const { normalizeScopes } = require('./project-scopes');
+const { normalizeScopes: normalizeLegacyScopes } = require('./project-scopes');
+const { normalizeScopes: normalizeNamedScopes } = require('./db/scopes-model');
 const {normalizeFileNesting} = require('./project-file-nesting');
 const { createProjectCompare } = require('./project-compare-vscode');
 const { createProjectFileTypes } = require('./project-file-types-vscode');
@@ -23,7 +24,6 @@ const COMMANDS = Object.freeze({
   fileNestingState: 'rocketbrain.project.fileNestingState',
   saveFileNesting: 'rocketbrain.project.saveFileNesting',
   scopeState: 'rocketbrain.project.scopeState',
-  saveScopes: 'rocketbrain.project.saveScopes',
   newItem: 'rocketbrain.project.newItem',
   preview: 'rocketbrain.project.preview',
   previewOpen: 'rocketbrain.project.previewOpen',
@@ -57,8 +57,17 @@ const VIEWS = Object.freeze([
   { id: 'project', label: 'Project' },
   { id: 'packages', label: 'Packages' },
   { id: 'projectFiles', label: 'Project Files' },
-  { id: 'openFiles', label: 'Open Files' }
+  { id: 'production', label: 'Production' },
+  { id: 'tests', label: 'Tests' },
+  { id: 'markdown', label: 'Markdown' },
+  { id: 'openFiles', label: 'Open Files' },
+  { id: 'scratches', label: 'Scratches and Consoles' }
 ]);
+// A scope of the former Project scope list as a named scope: each included path is a branch that leaves out the excluded paths.
+function legacyScopeAsNamed(scope) {
+  return { id: scope.id, name: scope.name,
+    pattern: scope.include.map(rule => [rule, ...scope.exclude.map(excluded => '!' + excluded)].join('&&')).join('||') };
+}
 const OPTION_CHOICES = Object.freeze([
   ['previewTab', 'Enable Preview Tab'],
   ['openSingleClick', 'Open Files with Single Click'],
@@ -146,7 +155,7 @@ async function createPackage(vscode, directory, name, assertCurrent, refresh) {
   return vscode.Uri.file(current);
 }
 
-function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench,
+function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes,
   newModuleFlow = runNewModuleFlow }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
@@ -154,9 +163,29 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   const compare = createProjectCompare(vscode, { project, projectView, isDisposed: () => disposed });
   const fileTypes = createProjectFileTypes(context, vscode, { isDisposed: () => disposed });
   let previewUri, previewItem, previewToken, previewGeneration = 0;
-  project.restoreState(context.workspaceState?.get(STORAGE_KEY));
+  const savedState = context.workspaceState?.get(STORAGE_KEY);
+  project.restoreState(savedState);
+  // Scopes saved by the former Project scope list stay with the Project state until they have moved to Settings › Scopes.
+  let legacyScopes = [];
+  try { legacyScopes = normalizeLegacyScopes(savedState?.scopes || []); }
+  catch { /* An unreadable former list is left out. */ }
+  const movingScopes = [], keptScopes = [];
+  if (fileScopes?.adopt) for (const scope of legacyScopes) {
+    try { movingScopes.push(normalizeNamedScopes([legacyScopeAsNamed(scope)])[0]); }
+    catch { keptScopes.push(scope); }
+  }
+  // The Project view's scope views are the named scopes of Settings › Scopes (orig-idea/project-edit-scopes-0284.png). Scopes
+  // still moving over are listed meanwhile so that a saved scope view stays chosen.
+  const startScopes = () => {
+    const named = fileScopes?.snapshot().scopes || [];
+    const names = new Set(named.map(row => row.name.toLowerCase())), ids = new Set(named.map(row => row.id));
+    return [...named, ...movingScopes.filter(row => !names.has(row.name.toLowerCase()) && !ids.has(row.id))].slice(0, 32);
+  };
+  try { project.setScopes(startScopes()); }
+  catch { project.setScopes([]); }
   project.setActivateCommand(COMMANDS.activate);
-  const persist = () => context.workspaceState?.update(STORAGE_KEY, project.getState());
+  const persist = () => context.workspaceState?.update(STORAGE_KEY,
+    legacyScopes.length ? { ...project.getState(), scopes: legacyScopes } : project.getState());
   // TreeView.selection is the public API. A row click may update selection
   // without updating the host-specific activeItem at the same time.
   const selectedItem = () => Array.isArray(projectView.selection)
@@ -190,8 +219,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   const publishSelection = () => {
     const item = selectedItem();
     const current = projectView.visible && item?.viewMode === project.viewMode;
-    const special = current && project.viewMode === 'project' &&
-      project.options.scratchesAndConsoles && item?.nodeKind === 'specialFiles';
+    const special = current && project.specialFilesShown() && item?.nodeKind === 'specialFiles';
     const specialFile = special && ['file', 'console'].includes(item.kind) && localUri(item.resourceUri);
     const specialFolder = special && ['scratches', 'consoles', 'consoleSource', 'consoleDirectory'].includes(item.kind);
     const comparable = projectView.visible && projectView.selection?.length === 2 &&
@@ -228,17 +256,6 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const index = views.findIndex(value => value.id === project.viewMode);
     const next = views[(index + step + views.length) % views.length];
     return selectView(next.id);
-  }
-  async function saveScopes(value) {
-    if (disposed) return null;
-    const next = normalizeScopes(value);
-    const before = project.getState();
-    project.setScopes(next);
-    try { await persist(); }
-    catch (error) { project.restoreState(before); throw error; }
-    await publishScopes();
-    await publishView();
-    return { scopes: project.getState().scopes, viewMode: project.viewMode };
   }
   async function options(group) {
     if (group && group !== 'sortBy' && !Object.hasOwn(OPTION_GROUPS, group)) return;
@@ -406,8 +423,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   async function selectedSpecial(item, kinds = ['file', 'console']) {
     const candidate = item?.nodeKind === 'specialFiles' ? item : projectView.activeItem;
     if (disposed || !projectView.visible || candidate?.nodeKind !== 'specialFiles' ||
-        candidate.viewMode !== 'project' || project.viewMode !== 'project' ||
-        !project.options.scratchesAndConsoles || !kinds.includes(candidate.kind) ||
+        candidate.viewMode !== project.viewMode || !project.specialFilesShown() || !kinds.includes(candidate.kind) ||
         (['file', 'console'].includes(candidate.kind) && !localUri(candidate.resourceUri)) ||
         (candidate.resourceUri && !localUri(candidate.resourceUri)) || !candidate.parent) {
       throw Error('Select a current scratch file or database console in Project.');
@@ -415,8 +431,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const siblings = await project.specialFilesChildren(candidate.parent);
     const selected = siblings.find(row => row.id === candidate.id && row.kind === candidate.kind &&
       row.resourceUri?.toString() === candidate.resourceUri?.toString());
-    if (!selected || disposed || project.viewMode !== 'project' ||
-        !project.options.scratchesAndConsoles) throw Error('The Project item changed before opening.');
+    if (!selected || disposed || !project.specialFilesShown()) throw Error('The Project item changed before opening.');
     return selected;
   }
   async function openSpecial(item, options = {}) {
@@ -427,8 +442,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const stat = await fs.lstat(selected.resourceUri.fsPath);
     if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Choose a plain scratch file.');
     const document = await vscode.workspace.openTextDocument(selected.resourceUri);
-    if (disposed || project.viewMode !== 'project' || !project.options.scratchesAndConsoles ||
-        document.isClosed) throw Error('The scratch file changed before opening.');
+    if (disposed || !project.specialFilesShown() || document.isClosed) throw Error('The scratch file changed before opening.');
     return vscode.window.showTextDocument(document, {
       preview: options.preview === true,
       ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
@@ -453,7 +467,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
         [{ label: 'Directory', command: 'rocketbrain.db.files.newDirectory' }] : [])
     ];
     const picked = await vscode.window.showQuickPick(choices, { title: 'New', placeHolder: selected.label });
-    if (!picked || disposed || project.viewMode !== 'project' || !project.options.scratchesAndConsoles) return;
+    if (!picked || disposed || !project.specialFilesShown()) return;
     await selectedSpecial(selected, ['scratches', 'consoles', 'consoleSource', 'consoleDirectory']);
     return vscode.commands.executeCommand(picked.command, selected);
   }
@@ -592,8 +606,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       if (generation === previewGeneration) closePreview();
       throw error;
     }
-    if (disposed || generation !== previewGeneration || project.viewMode !== 'project' ||
-        !project.options.scratchesAndConsoles || !projectView.visible ||
+    if (disposed || generation !== previewGeneration || !project.specialFilesShown() || !projectView.visible ||
         (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) {
       if (generation === previewGeneration) closePreview();
       return null;
@@ -651,8 +664,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.applyOption, applyOption);
   command(COMMANDS.fileNestingState, fileNestingState);
   command(COMMANDS.saveFileNesting, saveFileNesting);
-  command(COMMANDS.scopeState, () => ({ scopes: project.getState().scopes, viewMode: project.viewMode }));
-  command(COMMANDS.saveScopes, saveScopes);
+  command(COMMANDS.scopeState, () => ({ scopes: project.scopes.map(scope => ({ id: scope.id, name: scope.name })), viewMode: project.viewMode }));
   command(COMMANDS.newItem, newItem);
   command('rocketbrain.project.newFileOrDirectory', newFileOrDirectory);
   command('rocketbrain.project.expandSelected', expandSelected);
@@ -733,7 +745,27 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => {
     if (project.viewMode === 'openFiles') project.refresh();
   }));
-  const api = { chooseView, selectView, cycleView, options, saveScopes, newItem, open, preview, contextMenu,
+  // A scope added, renamed or removed in Settings › Scopes changes the views; a removed current scope falls back to Project Files.
+  if (fileScopes?.onDidChange) subscriptions.push(fileScopes.onDidChange(state => {
+    if (disposed) return;
+    try { project.setScopes(state?.scopes || []); }
+    catch { return; }
+    void Promise.resolve(persist()).catch(() => {});
+    void publishScopes(); void publishView();
+  }));
+  // The former Project scope list moves to Settings › Scopes once; rows that cannot be named scopes, or whose names are taken,
+  // stay with the Project state.
+  if (movingScopes.length) {
+    void Promise.resolve(fileScopes.adopt(movingScopes)).then(left => {
+      if (disposed) return;
+      const ids = new Set((left || []).map(row => row.id));
+      legacyScopes = [...keptScopes, ...legacyScopes.filter(scope => ids.has(scope.id))];
+      if (left?.length) { try { project.setScopes(fileScopes.snapshot().scopes); } catch { /* Keep the current list. */ } }
+      void publishScopes(); void publishView();
+      return persist();
+    }).catch(() => { /* An untrusted or read-only workspace keeps the former list for a later start. */ });
+  }
+  const api = { chooseView, selectView, cycleView, options, newItem, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
       compare.dispose();

@@ -2522,7 +2522,9 @@
 	font: inherit;
 	cursor: pointer;
 }
-.monaco-workbench.rb-workbench .rb-file-scopes-add-item:is(:hover, :focus) {
+/* A disabled entry (Shared in IntelliJ IDEA mode) is drawn grey and does not light up; the installed 0.284.0 drew it like Local. */
+.monaco-workbench.rb-workbench .rb-file-scopes-add-item:disabled { color: var(--vscode-disabledForeground, #808080); cursor: default; }
+.monaco-workbench.rb-workbench .rb-file-scopes-add-item:not(:disabled):is(:hover, :focus) {
 	background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
 	color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground));
 }

@@ -48,17 +48,21 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
   let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, sqlInlayHints;
-  let dataGripProjectAnalysis;
+  let dataGripProjectAnalysis, dataGripTodo;
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });
   if (backgroundTasks) context.subscriptions.push(backgroundTasks);
   let sqlAnalysis;
+  // Settings › Scopes: the named scopes of both modes, made on first use by the Project view or TODO.
+  let dataGripFileScopes;
+  const fileScopes = () => dataGripFileScopes ||= require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
+    { getMode: () => workspaceMode });
   const { java, database, databaseError } = await registerCoreWorkbenches(
     () => registerJavaFeatures(context, vscode, { backgroundTasks }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
       { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
-        getJavaWorkbench: () => activeJava?.workbench,
+        getJavaWorkbench: () => activeJava?.workbench, getFileScopes: fileScopes,
         generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [] }),
     async java => {
       context.subscriptions.push(java);
@@ -70,6 +74,7 @@ async function activate(context) {
         void gitToolWindows?.refreshBoth?.();
         void oracleDebugger?.refresh?.();
         dataGripProjectAnalysis?.refreshMode?.();
+        dataGripTodo?.refreshMode?.();
         sqlInlayHints?.refresh?.();
       }, { showAllTools: allows('allTools') });
     });
@@ -181,10 +186,8 @@ async function activate(context) {
     } });
   database.onEditorFilesChange?.(editorTabNames.refresh);
   context.subscriptions.push(editorTabNames);
-  const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
-    { getMode: () => workspaceMode });
-  require('./db/todo-vscode').registerDataGripTodo(context, vscode,
-    { defaultProject: defaultDataGripProject, fileScopes: dataGripFileScopes, specialRoots: dataGripFiles.specialRoots,
+  dataGripTodo = require('./db/todo-vscode').registerDataGripTodo(context, vscode,
+    { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
       dataSourceNames: () => (dbConnections?.list() || []).map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);

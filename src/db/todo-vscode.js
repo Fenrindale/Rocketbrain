@@ -123,8 +123,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const subscriptions = [];
   // The open file as the originals name it: "…" and its path in the project (orig-idea/todo-scope-combo-0283.json), or its full path.
   const openFile = () => {
+    // Scratch files open under the user data address (the installed 0.284.0 left them out); both name a file on disk.
     const uri = vscode.window.activeTextEditor?.document?.uri;
-    if (uri?.scheme !== 'file' || !uri.fsPath) return undefined;
+    if (!['file', 'vscode-userdata'].includes(uri?.scheme) || !uri.fsPath) return undefined;
     for (const root of roots) {
       const relative = path.relative(root.uri.fsPath, uri.fsPath);
       if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return `…${path.sep}${relative}`;
@@ -409,7 +410,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     if (view?.visible) void load();
   }) || { dispose() {} });
   subscriptions.push(vscode.workspace.onDidSaveTextDocument?.(() => { if (view?.visible) void load(); }) || { dispose() {} });
-  const result = { refresh: load, dispose() { disposed = true; generation++; for (const item of subscriptions) item?.dispose?.(); } };
+  // A mode switch changes the scope list and what is scanned (the installed 0.284.0 kept the other mode's list until a tab changed).
+  const refreshMode = () => { if (view?.visible) void load(); };
+  const result = { refresh: load, refreshMode,
+    dispose() { disposed = true; generation++; for (const item of subscriptions) item?.dispose?.(); } };
   context.subscriptions.push(result);
   return result;
 }

@@ -3,13 +3,19 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const yauzl = require('yauzl');
-const { normalizeScopes, scopeVisible } = require('./project-scopes');
+const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-model');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
-const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFiles']);
+// The views of the original's list in its order (orig-idea/project-view-list-0284.png); named scopes from Settings › Scopes follow.
+const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'production', 'tests', 'markdown', 'openFiles', 'scratches']);
+const VIEW_LABELS = Object.freeze({ project: 'Project', packages: 'Packages', projectFiles: 'Project Files', production: 'Production',
+  tests: 'Tests', markdown: 'Markdown', openFiles: 'Open Files', scratches: 'Scratches and Consoles' });
+const SCOPE_ID = /^scope:[a-z0-9-]{1,64}$/u;
+// A folder whose files are unknown is read this far to see whether it holds a file of the view; past it, the folder stays shown.
+const FOLDER_PROBE_LIMIT = 2000;
 const DEFAULT_OPTIONS = Object.freeze({
   modules: false, excludedFiles: false, compactMiddlePackages: true,
   members: false, flattenPackages: false, abbreviateQualifiedNames: false, libraryContents: false,
@@ -119,7 +125,16 @@ class ProjectTree {
   }
 
   getTreeItem(item) { return item; }
-  getParent(item) { return item.parent; }
+  // In the Scratches and Consoles view the Scratches and Consoles row itself is not shown, so its children are at the top.
+  getParent(item) {
+    return this.viewMode === 'scratches' && item?.parent?.id === 'rocketbrain.project.specialFiles' ? undefined : item.parent;
+  }
+  // An empty filtered view says so in the view (package.json viewsWelcome on rocketbrain.project.emptyView).
+  setEmptyView(empty) {
+    if (this.emptyView === empty) return;
+    this.emptyView = empty;
+    void Promise.resolve(this.vscode.commands?.executeCommand?.('setContext', 'rocketbrain.project.emptyView', empty)).catch(() => {});
+  }
 
   setSpecialFilesProvider(provider) {
     this.specialFilesChanges?.dispose();
@@ -146,7 +161,7 @@ class ProjectTree {
     row.id = 'rocketbrain.project.specialFiles';
     row.kind = 'special';
     row.nodeKind = 'specialFiles';
-    row.viewMode = 'project';
+    row.viewMode = this.viewMode;
     row.specialFilesProvider = this.specialFilesProvider;
     row.contextValue = 'rocketbrain.dbFiles.special';
     row.parent = parent;
@@ -156,7 +171,7 @@ class ProjectTree {
   specialFilesChild(row, parent) {
     const item = Object.assign(new this.vscode.TreeItem(row.label, row.collapsibleState), row);
     item.nodeKind = 'specialFiles';
-    item.viewMode = 'project';
+    item.viewMode = this.viewMode;
     item.specialFilesProvider = parent.specialFilesProvider;
     item.parent = parent;
     if (['file', 'console'].includes(item.kind) && item.resourceUri) item.command = {
@@ -166,9 +181,7 @@ class ProjectTree {
   }
 
   async specialFilesChildren(parent) {
-    const active = () => !this.disposed && this.viewMode === 'project' &&
-      this.options.scratchesAndConsoles && this.specialFilesProvider &&
-      parent?.specialFilesProvider === this.specialFilesProvider;
+    const active = () => this.specialFilesShown() && parent?.specialFilesProvider === this.specialFilesProvider;
     if (!active()) return [];
     const rows = (await this.specialFilesProvider.getChildren(parent) || [])
       .map(row => this.specialFilesChild(row, parent));
@@ -193,7 +206,7 @@ class ProjectTree {
       row.id = uri.toString();
       row.kind = 'file';
       row.nodeKind = 'specialFiles';
-      row.viewMode = 'project';
+      row.viewMode = this.viewMode;
       row.specialFilesProvider = parent.specialFilesProvider;
       row.contextValue = 'rocketbrain.project.javaScratch';
       row.resourceUri = uri;
@@ -204,15 +217,12 @@ class ProjectTree {
     return [...rows, ...javaRows].sort((left, right) => String(left.label).localeCompare(String(right.label)));
   }
 
+  // The named scopes live with Settings › Scopes; the tree keeps only the chosen view. A saved scope view waits for setScopes.
   getState() { return { viewMode: this.viewMode, options: { ...this.options },
-    fileNesting: normalizeFileNesting(this.fileNesting),
-    scopes: this.scopes.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] })) }; }
+    fileNesting: normalizeFileNesting(this.fileNesting) }; }
   restoreState(value) {
     if (!value || typeof value !== 'object') return false;
-    let scopes = [];
-    try { scopes = normalizeScopes(value.scopes || []); }
-    catch { /* Ignore an invalid or outdated saved scope instead of exposing its paths. */ }
-    const viewMode = VIEW_MODES.includes(value.viewMode) || scopes.some(scope => scope.id === value.viewMode)
+    const viewMode = VIEW_MODES.includes(value.viewMode) || (typeof value.viewMode === 'string' && SCOPE_ID.test(value.viewMode))
       ? value.viewMode : 'project';
     const options = { ...DEFAULT_OPTIONS };
     for (const [key, original] of Object.entries(DEFAULT_OPTIONS)) {
@@ -222,7 +232,6 @@ class ProjectTree {
     }
     if (options.previewTab) options.openSingleClick = true;
     this.viewMode = viewMode;
-    this.scopes = scopes;
     this.options = options;
     try { this.fileNesting = normalizeFileNesting(value.fileNesting); }
     catch { this.fileNesting = normalizeFileNesting(); }
@@ -237,9 +246,8 @@ class ProjectTree {
     return true;
   }
   hasView(value) { return VIEW_MODES.includes(value) || this.scopes.some(scope => scope.id === value); }
-  views() { return [...VIEW_MODES.map(id => ({ id, label: {
-    project: 'Project', packages: 'Packages', projectFiles: 'Project Files', openFiles: 'Open Files'
-  }[id] })), ...this.scopes.map(scope => ({ id: scope.id, label: scope.name }))]; }
+  views() { return [...VIEW_MODES.map(id => ({ id, label: VIEW_LABELS[id] })),
+    ...this.scopes.map(scope => ({ id: scope.id, label: scope.name }))]; }
   setScopes(value) {
     const scopes = normalizeScopes(value);
     this.scopes = scopes;
@@ -248,11 +256,83 @@ class ProjectTree {
     return this.getState();
   }
   currentScope() { return this.scopes.find(scope => scope.id === this.viewMode); }
-  inScope(uri, directory) {
-    const scope = this.currentScope(), folder = this.containingFolder(uri);
-    if (!scope || !folder) return false;
-    const relative = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join('/');
-    return scopeVisible(scope, relative, directory);
+  // Scratch files and consoles show under Project (when its option is on) and as the Scratches and Consoles view.
+  specialFilesShown() {
+    return !this.disposed && Boolean(this.specialFilesProvider) &&
+      (this.viewMode === 'scratches' || (this.viewMode === 'project' && this.options.scratchesAndConsoles));
+  }
+  relativeTo(folder, uri) { return path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join('/'); }
+  // Production, Tests, Markdown, Open Files and named scopes show the project roots with only the files of the view and the folders
+  // on the way to them (orig-idea/project-view-production-0284.png, project-view-openfiles-0284.png). Production and Tests follow
+  // the imported main and test source roots, or src/main and src/test when nothing is imported.
+  async viewFilter() {
+    const scope = this.currentScope();
+    const mode = this.viewMode;
+    if (scope) return { mode, file: relative => matchesScope(scope, relative), folder: relative => scopeMayContain(scope, relative), probe: true };
+    if (this.viewMode === 'markdown') return { mode, file: relative => /\.(md|markdown)$/iu.test(relative), folder: () => true, probe: true };
+    if (this.viewMode === 'openFiles') {
+      const open = (await this.openFileUris()).map(uri => uri.fsPath);
+      const under = (parent, child) => { const relative = path.relative(parent, child); return relative && !relative.startsWith('..') && !path.isAbsolute(relative); };
+      return { mode, file: (relative, uri) => open.some(item => samePath(item, uri.fsPath)),
+        folder: (relative, uri) => open.some(item => under(uri.fsPath, item)) };
+    }
+    if (this.viewMode !== 'production' && this.viewMode !== 'tests') return undefined;
+    const roots = await this.scopedSourceRoots(this.viewMode === 'tests' ? 'test' : 'main');
+    const inside = (root, target) => { const relative = path.relative(root, target); return !relative.startsWith('..') && !path.isAbsolute(relative); };
+    return { mode, file: (relative, uri) => roots.some(root => inside(root, uri.fsPath) && !samePath(root, uri.fsPath)),
+      folder: (relative, uri) => roots.some(root => inside(root, uri.fsPath) || inside(uri.fsPath, root)) };
+  }
+  async scopedSourceRoots(kind) {
+    const { Uri, workspace, FileType } = this.vscode;
+    const roots = new Set();
+    let imported = [];
+    try { imported = this.sourceRoots() || []; }
+    catch { /* A Java model may still be importing. Use the usual source folders. */ }
+    for (const source of imported) {
+      const uri = typeof source === 'string' ? Uri.file(source) : source?.uri || (source?.path && Uri.file(source.path));
+      if (!localUri(uri) || !this.containingFolder(uri) || source?.unavailable) continue;
+      const test = source?.scope === 'test' || /test/u.test(String(source?.role || ''));
+      if ((kind === 'test') === test) roots.add(uri.fsPath);
+    }
+    if (!imported.length) for (const folder of this.workspaceFolders()) {
+      for (const candidate of SOURCE_ROOTS.filter(item => item.startsWith(kind === 'test' ? 'src/test/' : 'src/main/'))) {
+        const uri = Uri.joinPath(folder.uri, ...candidate.split('/'));
+        try { if ((await workspace.fs.stat(uri)).type & FileType.Directory) roots.add(uri.fsPath); }
+        catch { /* That source folder is not in this project. */ }
+      }
+    }
+    return [...roots];
+  }
+  // Whether a folder holds a file of the view, read a bounded number of entries deep; a folder too large to read stays shown.
+  async folderHasMatch(filter, folder, uri) {
+    const { FileType, Uri } = this.vscode;
+    const key = `${this.viewMode}|${uri.toString()}`;
+    if (this.folderMatches?.has(key)) return this.folderMatches.get(key);
+    const pending = (async () => {
+      const queue = [uri]; let read = 0;
+      while (queue.length) {
+        const directory = queue.shift();
+        let entries;
+        try { entries = await this.readEntries(directory); } catch { continue; }
+        for (const [name, kind] of entries) {
+          if (++read > FOLDER_PROBE_LIMIT) return true;
+          const child = Uri.joinPath(directory, name), relative = this.relativeTo(folder, child);
+          if (kind & FileType.Directory) { if (filter.folder(relative, child)) queue.push(child); }
+          else if (filter.file(relative, child)) return true;
+        }
+      }
+      return false;
+    })();
+    (this.folderMatches ||= new Map()).set(key, pending);
+    return pending;
+  }
+  async shownInView(filter, uri, directory) {
+    const folder = this.containingFolder(uri);
+    if (!folder) return false;
+    const relative = this.relativeTo(folder, uri);
+    if (!directory) return filter.file(relative, uri);
+    if (!filter.folder(relative, uri)) return false;
+    return filter.probe ? this.folderHasMatch(filter, folder, uri) : true;
   }
   setOption(name, value) {
     if (!Object.hasOwn(DEFAULT_OPTIONS, name)) throw Error('Choose a Project view option.');
@@ -611,6 +691,7 @@ class ProjectTree {
   async getChildren(parent) {
     const { FileType, TreeItemCollapsibleState, Uri } = this.vscode;
     if (!parent) {
+      this.setEmptyView(false);
       if (this.viewMode === 'packages') {
         const sources = await this.availableSourceRoots();
         const rows = this.options.modules ? this.workspaceFolders().map(folder => {
@@ -627,17 +708,15 @@ class ProjectTree {
         }
         return rows;
       }
-      if (this.viewMode === 'openFiles') {
-        const uris = await this.openFileUris();
-        const folderIds = new Set(uris.map(uri => this.containingFolder(uri)?.uri.toString()));
-        return this.workspaceFolders().filter(folder => folderIds.has(folder.uri.toString())).map(folder => {
-          const row = this.item(folder.uri, true, folder.name);
-          row.nodeKind = 'openFilesRoot'; row.collapsibleState = TreeItemCollapsibleState.Expanded;
-          return row;
-        });
+      // Scratches and Consoles lists what is under the Project view's Scratches and Consoles row (orig-idea/project-view-scratches-0284.png).
+      if (this.viewMode === 'scratches') return this.specialFilesProvider ? this.specialFilesChildren(this.specialFilesNode()) : [];
+      const filter = await this.viewFilter();
+      this.viewFilterNow = filter;
+      const folders = [];
+      for (const folder of filter ? this.workspaceFolders() : (this.vscode.workspace.workspaceFolders || [])) {
+        if (!filter || await this.shownInView(filter, folder.uri, true)) folders.push(folder);
       }
-      const folders = this.currentScope() ? this.workspaceFolders().filter(folder => this.inScope(folder.uri, true))
-        : (this.vscode.workspace.workspaceFolders || []);
+      this.setEmptyView(Boolean(filter) && !folders.length);
       const roots = folders.map(folder => {
         const item = this.item(folder.uri, true, folder.name);
         item.collapsibleState = TreeItemCollapsibleState.Expanded;
@@ -673,12 +752,14 @@ class ProjectTree {
           .map(uri => this.sourceItem(uri, parent));
         return this.packageChildren(parent);
       }
-      if (this.viewMode === 'openFiles') return (await this.openFileUris())
-        .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
-        .map(uri => this.item(uri, false, path.relative(parent.resourceUri.fsPath, uri.fsPath), parent));
-      return this.nestRows((await this.readEntries(parent.resourceUri))
-        .filter(([name, kind]) => !this.currentScope() ||
-          this.inScope(Uri.joinPath(parent.resourceUri, name), Boolean(kind & FileType.Directory)))
+      const filter = this.viewFilterNow?.mode === this.viewMode ? this.viewFilterNow : await this.viewFilter();
+      const entries = [];
+      for (const entry of await this.readEntries(parent.resourceUri)) {
+        if (!filter || await this.shownInView(filter, Uri.joinPath(parent.resourceUri, entry[0]), Boolean(entry[1] & FileType.Directory))) {
+          entries.push(entry);
+        }
+      }
+      return this.nestRows(entries
         .map(([name, kind, stat]) => {
           return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
             Boolean(kind & FileType.Directory), name, parent), stat);
@@ -752,6 +833,7 @@ class ProjectTree {
   }
 
   refresh() {
+    this.folderMatches = undefined; this.viewFilterNow = undefined;
     this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);

@@ -8,6 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { ProjectTree } = require('../src/project-tree');
 const { COMMANDS, registerProjectWindow, newActions } = require('../src/project-window-vscode');
+const { registerDataGripFileScopes } = require('../src/db/scopes-vscode');
 
 async function writeStoredJar(file, names) {
   const locals = [], central = [];
@@ -38,7 +39,7 @@ async function writeStoredJar(file, names) {
 const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath.replaceAll('\\', '/'),
   toString: () => pathToFileURL(fsPath).href });
 
-async function host(t, projectWindowOptions = {}) {
+async function host(t, projectWindowOptions = {}, setup = {}) {
   const parent = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(parent, 'rb-project-window-'));
   t.after(async () => {
@@ -134,8 +135,10 @@ async function host(t, projectWindowOptions = {}) {
     async reveal(item, options) { this.reveals.push({ item, options }); } };
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
-  const controller = registerProjectWindow(context, vscode, { project, projectView, ...projectWindowOptions });
-  return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks,
+  for (const [key, value] of Object.entries(setup.stored || {})) stored.set(key, value);
+  const fileScopes = setup.fileScopes ? registerDataGripFileScopes(context, vscode, { getMode: () => 'intellij' }) : undefined;
+  const controller = registerProjectWindow(context, vscode, { project, projectView, fileScopes, ...projectWindowOptions });
+  return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks, fileScopes,
     opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, treeSelection,
     visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
@@ -179,18 +182,19 @@ test('Navigation Bar target reveals the actual Project tree and restores Project
   assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.dirname(h.root))), null);
 });
 
-test('saved Project scopes filter the tree, restore after restart, and fall back when removed', async t => {
-  const h = await host(t);
+test('Settings Scopes become Project views that filter the tree, restore after restart, and fall back when removed', async t => {
+  const h = await host(t, {}, { fileScopes: true });
   await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
   const other = path.join(h.packagePath, 'Other.java');
   await fs.writeFile(other, 'class Other {}');
-  const original = await h.commands.get(COMMANDS.scopeState)();
-  assert.deepEqual(original.scopes, []);
-  const definition = { id: 'scope:service', name: 'Service files',
-    include: ['file:src/main/java/com/example/Service.java'], exclude: [] };
-  const saved = await h.commands.get(COMMANDS.saveScopes)([definition]);
-  assert.deepEqual(saved.scopes, [definition]);
+  assert.deepEqual((await h.commands.get(COMMANDS.scopeState)()).scopes, []);
+  assert.equal(h.commands.get('rocketbrain.project.saveScopes'), undefined);
+  const definition = { id: 'scope:service', name: 'Service files', pattern: 'file:src/main/java/com/example/Service.java' };
+  await h.fileScopes.save([definition], h.fileScopes.snapshot().revision);
+  assert.deepEqual((await h.commands.get(COMMANDS.scopeState)()).scopes, [{ id: definition.id, name: definition.name }]);
   assert.deepEqual(h.scopeUpdates.at(-1), [{ id: definition.id, label: definition.name }]);
+  assert.deepEqual(h.project.views().map(view => view.label), ['Project', 'Packages', 'Project Files', 'Production', 'Tests',
+    'Markdown', 'Open Files', 'Scratches and Consoles', 'Service files']);
   assert.equal(await h.commands.get(COMMANDS.selectView)(definition.id), definition.id);
   assert.equal(h.project.viewMode, definition.id);
   assert.equal(await h.commands.get(COMMANDS.nextView)(), 'project');
@@ -203,17 +207,37 @@ test('saved Project scopes filter the tree, restore after restart, and fall back
   const restarted = new ProjectTree(h.vscode);
   restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
   assert.equal(restarted.viewMode, definition.id);
+  restarted.setScopes(h.fileScopes.snapshot().scopes);
+  assert.equal(restarted.viewMode, definition.id);
   assert.deepEqual(restarted.views().at(-1), { id: definition.id, label: definition.name });
   assert.equal((await restarted.findFile(uri(h.file))).resourceUri.fsPath, h.file);
-  const before = h.stored.get('rocketbrain.project.window.v1');
-  assert.equal(await h.commands.get(COMMANDS.saveScopes)([{ ...definition, include: ['file:../outside//*'] }]), null);
-  assert.equal(h.stored.get('rocketbrain.project.window.v1'), before);
-  assert.equal(h.project.viewMode, definition.id);
-  assert.match(h.errors.at(-1), /path|pattern/i);
-  const removed = await h.commands.get(COMMANDS.saveScopes)([]);
-  assert.equal(removed.viewMode, 'projectFiles');
+  await h.fileScopes.save([], h.fileScopes.snapshot().revision);
   assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'projectFiles');
   assert.deepEqual(h.scopeUpdates.at(-1), []);
+});
+
+test('scopes of the former Project scope list move to Settings Scopes once and keep the chosen view', async t => {
+  const legacy = [
+    { id: 'scope:service', name: 'Service files', include: ['file:src/main/java//*'], exclude: ['file:src/main/java/com/example/Other.java'] },
+    { id: 'scope:docs', name: 'Docs', include: ['file:README.md', 'file:docs//*'], exclude: [] }
+  ];
+  const h = await host(t, {}, { fileScopes: true, stored: { 'rocketbrain.project.window.v1': { viewMode: 'scope:service', scopes: legacy } } });
+  assert.equal(h.project.viewMode, 'scope:service');
+  for (let index = 0; index < 20 && h.fileScopes.snapshot().scopes.length < 2; index++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(h.fileScopes.snapshot().scopes, [
+    { id: 'scope:service', name: 'Service files', pattern: 'file:src/main/java//*&&!file:src/main/java/com/example/Other.java' },
+    { id: 'scope:docs', name: 'Docs', pattern: 'file:README.md||file:docs//*' }
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.project.viewMode, 'scope:service');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').scopes, undefined);
+  assert.deepEqual(h.scopeUpdates.at(-1), [{ id: 'scope:service', label: 'Service files' }, { id: 'scope:docs', label: 'Docs' }]);
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  h.project.refresh();
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(await h.project.findFile(uri(other)), undefined);
 });
 
 test('Project header option groups use existing choices and persist only a completed selection', async t => {
@@ -570,8 +594,12 @@ test('Project Enter opens the selected file through the stable TreeView selectio
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
   const h = await host(t);
   h.project.setViewMode('openFiles');
-  const [workspace] = await h.project.getChildren();
-  const [file] = await h.project.getChildren(workspace);
+  // Open Files keeps the folders on the way to each open file (orig-idea/project-view-openfiles-0284.png).
+  let [row] = await h.project.getChildren();
+  const labels = [row.label];
+  while (row.contextValue !== 'rocketbrain.project.file') { [row] = await h.project.getChildren(row); labels.push(row.label); }
+  assert.deepEqual(labels, ['Fixture', 'src', 'main', 'java', 'com', 'example', 'Service.java']);
+  const file = row;
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.opened.length, 0);
@@ -786,7 +814,7 @@ test('Project view bridge selects and cycles the same persisted view used by the
   assert.equal(h.project.viewMode, 'projectFiles');
   assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'projectFiles');
   assert.equal(h.viewUpdates.at(-1), 'projectFiles');
-  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'openFiles');
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'production');
   assert.equal(await h.commands.get(COMMANDS.previousView)(), 'projectFiles');
   assert.equal(await h.commands.get(COMMANDS.selectView)('invalid'), null);
   assert.equal(h.project.viewMode, 'projectFiles');
@@ -802,7 +830,7 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.saveFileNesting'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
-    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState,
     COMMANDS.optionState, COMMANDS.applyOption, COMMANDS.fileNestingState, COMMANDS.saveFileNesting,
     COMMANDS.fileTypesState, COMMANDS.fileTypesReplace,
     COMMANDS.revealUri].includes(id))) {
@@ -838,6 +866,92 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     item.command === 'rocketbrain.desktop.showProjectViewList');
   assert.equal(viewList.key, 'alt+down');
   assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
+});
+
+test('Production, Tests and Markdown keep the folders on the way to their files and an empty view links back to Project', async t => {
+  const h = await host(t);
+  const testFolder = path.join(h.root, 'src', 'test', 'java', 'com', 'example');
+  await fs.mkdir(testFolder, { recursive: true });
+  await fs.writeFile(path.join(testFolder, 'ServiceTest.java'), 'class ServiceTest {}');
+  await fs.mkdir(path.join(h.root, 'docs', 'empty'), { recursive: true });
+  await fs.writeFile(path.join(h.root, 'docs', 'guide.md'), '# Guide');
+  await fs.writeFile(path.join(h.root, 'README.md'), '# Fixture');
+  await fs.writeFile(path.join(h.root, 'pom.xml'), '<project/>');
+  const tree = async (row, depth = 0) => {
+    const rows = await h.project.getChildren(row);
+    const lines = [];
+    for (const child of rows) {
+      lines.push('  '.repeat(depth) + child.label);
+      if (child.collapsibleState) lines.push(...await tree(child, depth + 1));
+    }
+    return lines;
+  };
+  assert.equal(await h.commands.get(COMMANDS.selectView)('production'), 'production');
+  assert.deepEqual(await tree(), ['Fixture', '  src', '    main', '      java', '        com', '          example',
+    '            Service.java']);
+  assert.equal(h.contextKeys.get('rocketbrain.project.emptyView'), false);
+  assert.equal(await h.commands.get(COMMANDS.selectView)('tests'), 'tests');
+  assert.deepEqual(await tree(), ['Fixture', '  src', '    test', '      java', '        com', '          example',
+    '            ServiceTest.java']);
+  assert.equal(await h.commands.get(COMMANDS.selectView)('markdown'), 'markdown');
+  assert.deepEqual(await tree(), ['Fixture', '  docs', '    guide.md', '  README.md']);
+  await fs.rm(path.join(h.root, 'src', 'test'), { recursive: true });
+  assert.equal(await h.commands.get(COMMANDS.selectView)('tests'), 'tests');
+  assert.deepEqual(await h.project.getChildren(), []);
+  assert.equal(h.contextKeys.get('rocketbrain.project.emptyView'), true);
+  // The view's link switches back to Project, as the original's link does (orig-idea/project-view-show-all-0284.png).
+  const welcome = require('../package.json').contributes.viewsWelcome.find(entry => entry.view === 'rocketbrain.project');
+  assert.equal(welcome.when, 'rocketbrain.project.emptyView');
+  const link = /\[Show all project files\]\(command:([^?]+)\?([^)]+)\)/u.exec(welcome.contents);
+  assert.equal(link[1], COMMANDS.selectView);
+  assert.equal(await h.commands.get(link[1])(...JSON.parse(decodeURIComponent(link[2]))), 'project');
+  assert.equal((await h.project.getChildren())[0].label, 'Fixture');
+  assert.equal(h.contextKeys.get('rocketbrain.project.emptyView'), false);
+});
+
+test('Production and Tests follow the imported source roots', async t => {
+  const h = await host(t);
+  const generated = path.join(h.root, 'gen');
+  await fs.mkdir(generated);
+  await fs.writeFile(path.join(generated, 'Made.java'), 'class Made {}');
+  const project = new ProjectTree(h.vscode, { sourceRoots: () => [
+    { path: generated, scope: 'main' }, { path: h.source, scope: 'test' }] });
+  project.setViewMode('production');
+  const [workspace] = await project.getChildren();
+  assert.deepEqual((await project.getChildren(workspace)).map(row => row.label), ['gen']);
+  project.setViewMode('tests');
+  assert.deepEqual((await project.getChildren(workspace)).map(row => row.label), ['src']);
+  assert.equal((await project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+});
+
+test('Scratches and Consoles lists the scratch and console folders at the top of its own view', async t => {
+  const h = await host(t);
+  const scratchPath = path.join(h.root, 'scratch.sql');
+  await fs.writeFile(scratchPath, 'SELECT 1;');
+  const scratchFolder = { kind: 'scratches', id: 'scratches', label: 'Scratch Files', collapsibleState: 1 };
+  const consoleFolder = { kind: 'consoles', id: 'consoles', label: 'Database Consoles', collapsibleState: 1 };
+  const scratch = { kind: 'file', id: uri(scratchPath).toString(), label: 'scratch.sql',
+    resourceUri: uri(scratchPath), contextValue: 'rocketbrain.dbFiles.file' };
+  h.project.setSpecialFilesProvider({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: async parent => parent.kind === 'special' ? [scratchFolder, consoleFolder] :
+      parent.kind === 'scratches' ? [scratch] : [] });
+  h.project.setOption('scratchesAndConsoles', false);
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Scratches and Consoles'), false);
+  assert.equal(await h.commands.get(COMMANDS.selectView)('scratches'), 'scratches');
+  const rows = await h.project.getChildren();
+  assert.deepEqual(rows.map(row => row.label), ['Scratch Files', 'Database Consoles']);
+  assert.equal(h.project.getParent(rows[0]), undefined);
+  const [scratchItem] = await h.project.getChildren(rows[0]);
+  assert.equal(scratchItem.label, 'scratch.sql');
+  assert.equal(h.project.getParent(scratchItem), rows[0]);
+  h.projectView.activeItem = scratchItem;
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.specialFileSelected'), true);
+  await h.commands.get(COMMANDS.openSpecial)(scratchItem);
+  assert.equal(h.opened.at(-1).document.uri.fsPath, scratchPath);
+  assert.equal(await h.commands.get(COMMANDS.selectView)('projectFiles'), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.openSpecial)(scratchItem), null);
+  assert.match(h.errors.at(-1), /current scratch file or database console/);
 });
 
 test('Project special files receive keyboard selection and open/rename/delete through their own commands', async t => {

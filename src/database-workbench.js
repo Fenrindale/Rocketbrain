@@ -57,7 +57,7 @@ function activeDatabaseTreeSchema(schemaTree, state) {
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
-    getJavaWorkbench, generatedMetadataForDirectory } = {}) {
+    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -2384,7 +2384,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true });
     if (desktop) context.subscriptions.push(require('./project-window-vscode')
-      .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench }));
+      .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes: getFileScopes?.() }));
     command(SELECT_IN, selectInProject(vscode, project, projectView));
     command('rocketbrain.project.selectOpenedFile', selectOpenedFileInProject(vscode, project, projectView));
     // File > Reload All from Disk reads the Project tree again.
