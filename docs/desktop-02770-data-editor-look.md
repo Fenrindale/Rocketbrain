@@ -78,6 +78,29 @@
 - `test/data-editor-viewer-settings.test.js`: 여섯 설정의 범위와 결과 창에 보내는 값
 - 트리 순서 시험에 Data Editor and Viewer를 더했다.
 
+## 설치본 결과
+
+CI 49135681668에서 만든 설치 파일(SHA-256 `ea5c19c9860e71d75d68ba3314bde6df69d697474f0e995cdeefb72e6d3ee9fc`, 제품 0.277.0, 확장 0.305.136)을 격리 폴더에 설치해 확인했다. MySQL 8.4 시험 데이터 소스가 있는 QA 프로필을 복사해 썼고, 시험 DB에 참·거짓 열(`tinyint(1)`)이 있는 `qa_flags` 표를 새로 만들었다.
+
+- 자리
+  - DataGrip 모드: Notifications와 Quick Lists 사이에 페이지가 있고, 22개 값이 모두 원본 기록과 1.5px 안이다. 컨트롤 7개 중 상자 둘과 참·거짓 칸만 켜져 있고 잘린 글자는 없다.
+  - IntelliJ IDEA 모드: 22개 값이 모두 1.5px 안이다.
+  - 미리보기 그리드는 두 모드 모두 위 213, 첫 줄 가운데 254.5(원본 253.5), 줄 높이 27px, 25줄이다.
+  - 글꼴 칸에는 이 컴퓨터의 Consolas, Cascadia Code, Cascadia Mono, Courier New, Lucida Console이 나왔다.
+- 설정 창
+  - Use custom font:를 누르자 글꼴, Size, Line height 칸이 켜졌다.
+  - Size 칸에 16을 치자 미리보기 글자가 16px, 줄이 30px가 되었다.
+  - 글꼴 칸에서 Cascadia Code를 고르자 미리보기가 그 글꼴로 바뀌었다.
+  - Alternate row colors를 누르자 미리보기 12줄에 음영이 생겼고, Checkboxes를 고르자 25줄의 참·거짓이 상자로 바뀌었다.
+  - Apply를 누르자 다섯 값(customFont true, fontSize 16, fontFamily "Cascadia Code", alternateRowColors true, booleanDisplay "checkboxes")이 저장되었다.
+- 결과 그리드
+  - 콘솔에서 `SELECT * FROM qa_flags`를 실행하자 그리드 칸이 Cascadia Code 16px, 줄 높이 19.2px(1.2배), 줄 30px로 그려졌다.
+  - 다섯 줄 중 둘째와 넷째 줄에만 음영이 있었다.
+  - 설정을 되돌려 Apply하자 편집기 글꼴(Consolas)로 돌아오고 음영이 사라졌다.
+- 설치본에서 찾은 차이 (다음 버전에서 고친다)
+  - 콘솔 쿼리 결과의 `active` 열은 Checkboxes를 골라도 1과 0으로 남았다. 콘솔 결과에는 `tinyint(1)` 같은 열 형식이 오지 않고 MySQL 프로토콜의 형식 번호만 온다. 그래서 상자는 표를 열어 열 형식을 아는 결과에서만 그려진다. 이 프로필의 Database Explorer에 스키마 줄이 보이지 않아 표 열기 경로는 확인하지 못했다.
+  - Use custom font:가 꺼져 있거나 편집기 글꼴을 고른 때, 설정 창의 미리보기는 편집기 글꼴 대신 화면 글꼴(Segoe)로 그려졌다. 설정 창에는 편집기 글꼴 변수가 없기 때문이다. 결과 그리드는 편집기 글꼴을 쓴다.
+
 ## 남은 차이
 
 - 원본 미리보기는 열 이름 옆에 정렬 표시가 있고 원본 자체 표본을 쓴다. Rocketbrain은 열 이름만 있고 자체 표본을 쓴다.
