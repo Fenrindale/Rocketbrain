@@ -70,6 +70,34 @@ TODO 도구 창의 안쪽을 원본 배치대로 다시 만들었다. 두 모드
   - 항목 미리 보기, 끝 항목에서 꺼지는 Next TODO, 폴더 줄의 빈 미리 보기, 머리글 명령으로 바꾸는 Current File과 상황 키, ... 단추
   - 이전 시험들은 나무 줄로 바꿨다.
 
+## 설치본 결과
+
+CI 실행 49162403406의 설치 파일(SHA-256 a7929cde446435cde64107291b126ac360b2fc79fed5f2114ff40e44ca19eb11)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.283.0, 확장 0.305.142이다. TODO와 FIXME 주석이 든 파일 두 개짜리 시험 폴더를 열고, 아래 패널을 원본 높이(본문 277px 안팎)로 늘려 보았다.
+
+- 설정 창 Editor › TODO
+  - 레이아웃 시험과 같은 방법으로 재어 IntelliJ IDEA 모드 28/28, DataGrip 모드 28/28이 1.5px 안이다. 0.282.0에서 2px 어긋났던 첫 Case Sensitive 상자도 맞는다.
+  - 고르지 않은 줄의 상자를 한 번 누르자 그 줄이 골라지고 상자가 켜졌다. 초점은 표에 있다.
+- 도구 창(IntelliJ IDEA 모드, DataGrip 모드도 같은 배치)
+  - 머리글에 TODO 다음 Project, Current File, Scope Based 탭이 있고, 누르면 탭과 안쪽이 바뀐다.
+  - 나무: 첫 줄 "Found 3 TODO items in 2 files"가 골라져 있고, src › demo › Notes.java(2 items) 아래 두 항목, notes.sql(1 item) 아래 한 항목이 있다.
+  - 항목을 누르면 미리 보기 칸에 그 파일이 줄 번호와 함께 나오고 그 줄과 TODO 부분이 표시된다. 편집기는 열리지 않는다.
+  - Next TODO가 다음 항목을 고르고, 편집기에 그 파일을 그 줄에서 열며, 초점은 TODO에 남는다. 그 뒤 Previous TODO가 켜진다.
+  - 키: 왼쪽은 파일 줄을 접고, 오른쪽은 펼치고, 아래는 다음 줄로 가고, Enter는 편집기를 열고 초점을 옮긴다.
+  - Filter TODO Items는 단추 바로 아래에 Show All과 Edit Filters를 연다. View Options와 오른쪽 클릭 메뉴는 원본 항목대로다.
+  - Ctrl+Alt+C는 폴더를 src/demo 한 줄로, Ctrl+Alt+M은 프로젝트 루트 줄을 더하고, 다시 누르면 돌아온다.
+  - Current File은 열린 파일이 없으면 비어 있고 View Options 단추가 없다.
+  - DataGrip 모드의 Scope Based ... 단추는 설정 창의 Scopes 페이지를 연다.
+- 차이
+  - 도구 창 안쪽 전체가 원본보다 20px 오른쪽에 있다. Code OSS가 웹 보기 본문에 좌우 20px 여백을 주기 때문이다. 이 여백을 빼면 도구 단추(왼쪽 7, 위 5부터 26px 간격), 첫 줄과 글 시작(74), 줄 높이(24, 항목 17), Scope 줄의 이름, 고르기 상자 크기와 첫 줄 위치(42)가 원본 기록과 맞는다.
+  - Scope 줄의 고르기 상자는 원본보다 2px, ... 단추는 5px 오른쪽이다. 원본은 단추가 상자에 바로 붙어 있다.
+  - 머리글 탭이 원본보다 13px 왼쪽에서 시작한다(첫 상자 102, 원본 115). 원본은 제목 글 끝에서 21px 뒤에 첫 상자가 있다. 고른 탭의 색은 다르다(허용).
+  - Scope Based 목록에는 프로젝트 루트(와 저장된 범위)만 있다. 원본은 All Places를 처음 값으로 Project Files, Scratches and Consoles, Recently Viewed Files, Recently Changed Files, Current File 등을 둔다(`orig-idea/todo-scope-combo-0283.json`, `orig-dg/todo-scope-combo-0283.json`).
+  - IntelliJ IDEA 모드의 ... 단추는 Scopes 페이지가 없어 설정 창을 마지막 페이지로 연다. 원본은 Scopes 창을 연다(`orig-idea/todo-scope-dots-0283.png`).
+  - 설정 창의 TODO 표는 Add/Edit Pattern 창을 닫거나 줄을 지운 뒤에도 초점을 잃는다. 설정 창이 페이지를 다시 그리기 전에 페이지 전체를 비우기 때문이다. 0.283.0의 시험은 페이지만 다시 그려 이 경로를 보지 못했다.
+  - 같은 패턴을 더했다 지워 처음과 같아져도 Apply가 켜져 있다.
+  - 아래 패널 머리글 높이가 32px이다(원본 41px). TODO만이 아니라 아래 도구 창 모두의 차이다.
+  - 다음 판에서 고친다.
+
 ## 남은 차이
 
 - 머리글 Options(⋮) 메뉴는 Rocketbrain의 공통 도구 창 메뉴다. 원본의 View Options ▸, Speed Search, Group Tabs, View Mode ▸ 등은 없다.
