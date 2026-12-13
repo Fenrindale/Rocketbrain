@@ -31,6 +31,21 @@ DataGrip 모드 설정 창의 Database 아래에 원본의 CSV Formats 페이지
 - `test/settings-editor-general-layout.test.js`: 두 목록 틀, 띠 이름, 첫 줄, 도구 단추, 스크롤 영역, 칸과 이름, 링크, 상자, 미리보기 편집기와 격자가 원본과 1.5px 안이다.
 - `test/desktop-settings-catalog.test.js`, `test/desktop-workbench-settings-tree.test.js`: DataGrip 모드 트리에 CSV Formats가 원본 자리에 있다.
 
+## 설치본 결과
+
+- CI 실행 49118299787, 산출물 16678482796. 설치 파일 SHA-256은 `59254f36398cbcd3d30611743089b362023e087281e7e1fdd009822a89151942`이다. 제품 0.273.0, 확장 0.305.132로 격리 폴더에 설치했다.
+- DataGrip 모드, 새 프로필 s124.
+- Database 아래가 Query Execution, Data Editor and Viewer, Database Explorer, CSV Formats, AI Tools, Query Files and Consoles, SQL Dialects, SQL Resolution Scopes, Other 순서다.
+- CSV Formats의 61개 자리가 모두 원본과 1.5px 안이다.
+  - 두 목록 틀, 띠 이름, 첫 줄, 도구 단추, 스크롤 영역, 네 칸과 이름, 링크, 세 상자, 미리보기 편집기와 격자를 쟀다.
+  - 스크롤 영역 내용은 412px이고 마지막 상자가 아래에서 잘린다.
+  - 칸, 상자, 단추 17개가 모두 비활성이고 잘린 이름은 없다.
+  - 미리보기는 글 12줄, 격자 머리와 줄 13개다.
+- 설정 검색 "Value separator"가 Database › CSV Formats를 찾았다. Apply는 꺼져 있었다.
+- 원본과 다른 점을 봤다.
+  - 원본은 형식 목록, Quotation 줄, 미리보기 글과 격자를 고정폭 글꼴로 쓴다. 다음 판에서 고친다.
+  - 원본 미리보기 편집기와 격자에는 스크롤 막대와 열 머리의 정렬 표시가 있다.
+
 ## 남은 차이
 
 - 이름 붙은 CSV 형식이 Rocketbrain에 없다. 형식을 더하거나 고르거나 바꿀 수 없다.
