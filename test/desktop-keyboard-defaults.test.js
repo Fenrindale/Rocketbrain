@@ -33,6 +33,7 @@ const incoming = [
   rule('enter', 'rocketbrain.project.openSelected', extension,
     'focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected'),
   rule('tab', 'rocketbrain.java.acceptSuggestionByTab'),
+  rule('tab', 'editor.emmet.action.expandAbbreviation', null, 'editorTextFocus && !editorTabMovesFocus && config.emmet.triggerExpansionOnTab', 100),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
   rule('ctrl+shift+x', 'workbench.view.extensions'),
@@ -440,6 +441,15 @@ test('native completion Tab binding survives the desktop keymap filter', () => {
     const matches=evaluateProfile(compiled).filter(([key,command]) =>
       key === 'tab' && command === 'rocketbrain.java.acceptSuggestionByTab');
     assert.equal(matches.length,1);
+  }
+});
+
+// The installed 0.279.0 left Tab out of Emmet: Code OSS binds Tab to its Emmet editor action, which the filter dropped.
+test('Emmet\'s Tab binding survives the desktop keymap filter with its setting condition', () => {
+  for (const compiled of [false, true]) {
+    const matches = evaluateProfile(compiled, true).filter(item => item.keybinding.label === 'tab' && item.command === 'editor.emmet.action.expandAbbreviation');
+    assert.equal(matches.length, 1);
+    assert.match(matches[0].when.serialize(), /config\.emmet\.triggerExpansionOnTab/);
   }
 });
 

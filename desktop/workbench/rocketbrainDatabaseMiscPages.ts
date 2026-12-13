@@ -22,21 +22,28 @@ export type MiscRow =
 	// Fixed-width text in a frame, such as the copyright preview.
 	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[] }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
-		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string) => unknown }; enabledBy?: string }
+		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string) => unknown }; enabledBy?: string;
+		// A search field with its magnifier at the left.
+		search?: boolean }
 	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
 	| { kind: 'grid'; top: number; left: number; width: number; height: number; columns: { name: string; width: number; numeric?: boolean }[];
 		rows: (string | number | boolean)[][]; look?: (value: (key: string) => unknown) => MiscGridLook }
 	| { kind: 'text'; text: string; top: number; left: number; link?: boolean }
-	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string }
+	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string; end?: boolean }
+	// A row of tabs over the page (Grammar and Style); choosing one calls select and draws the page again.
+	| { kind: 'tabs'; top: number; left: number; width: number; tabs: { name: string; left: number }[]; selected: string; select?: (name: string) => void }
 	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
-	// A row is a name with an optional second cell; a list of names only (Duplicates) is one column wide.
-	| { kind: 'table'; top: number; columns: string[]; rows: ([string] | [string, string])[]; tools: string[]; left?: number; width?: number;
+	// A row is a name with the cells after it; a list of names only (Duplicates) is one column wide.
+	| { kind: 'table'; top: number; columns: string[]; rows: string[][]; tools: string[]; left?: number; width?: number;
 		height?: number; split?: number; empty?: string; emptyTop?: number;
 		// A box before each row (TextMate Bundles), the second cell at the right end, the tool row under the list (Languages),
 		// a row height other than 24 px and a list that scrolls.
 		checks?: boolean[]; trailing?: boolean; toolsBelow?: boolean; rowHeight?: number; scroll?: boolean;
 		// Space above the first row (Duplicates' language list) and the row shown selected.
-		inset?: number; selected?: number };
+		inset?: number; selected?: number;
+		// Column widths before a last column that takes the rest, the boxes in a column of their own (Language Injections), boxes
+		// shown partly checked, an unfolding arrow and bold names (Grammar and Style rules), and a line down the frame at a left.
+		widths?: number[]; checkColumn?: boolean; mixed?: boolean[]; twisty?: boolean; bold?: boolean; divider?: number };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
 // originals place each control's box.
@@ -194,6 +201,31 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				label.append(box, text('rb-dbmisc-label', row.text));
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
+			} else if (row.kind === 'tabs') {
+				const tabs = row.tabs, select = row.select, selected = row.selected;
+				const strip = place(element('div', 'rb-dbmisc-tabs'), row.top, row.left, row.width); strip.setAttribute('role', 'tablist');
+				const choose = (name: string) => {
+					if (name === selected || !select) return;
+					select(name); render();
+					(ctx.content.querySelector('.rb-dbmisc-tab-selected') as HTMLElement | null)?.focus();
+				};
+				for (const tab of tabs) {
+					const on = tab.name === selected;
+					const button = element('button', on ? 'rb-dbmisc-tab rb-dbmisc-tab-selected' : 'rb-dbmisc-tab');
+					button.type = 'button'; button.textContent = tab.name; button.style.left = `${tab.left}px`; button.tabIndex = on ? 0 : -1;
+					button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(on));
+					button.addEventListener('click', () => choose(tab.name));
+					strip.append(button);
+				}
+				// Left and Right move between the tabs, as in the originals.
+				strip.addEventListener('keydown', (event: KeyboardEvent) => {
+					const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+					if (!step) return;
+					event.preventDefault();
+					const at = tabs.findIndex(tab => tab.name === selected);
+					choose(tabs[(at + step + tabs.length) % tabs.length].name);
+				});
+				root.append(strip);
 			} else if (row.kind === 'code') {
 				const frame = place(element('div', 'rb-dbmisc-code'), row.top, row.left, row.width);
 				frame.style.height = `${row.height}px`; frame.setAttribute('aria-disabled', 'true');
@@ -262,7 +294,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				root.append(item);
 			} else if (row.kind === 'note') {
 				// A paragraph in the dialog font; one that wraps keeps the recorded height, so the rows under it stay where they are.
-				const note = place(element('div', row.center ? 'rb-dbmisc-note rb-dbmisc-center' : 'rb-dbmisc-note'), row.top, row.left, row.width);
+				const note = place(element('div', ['rb-dbmisc-note', row.center ? 'rb-dbmisc-center' : '', row.end ? 'rb-dbmisc-end' : ''].filter(Boolean).join(' ')), row.top, row.left, row.width);
 				if (row.icon) note.append(element('span', `rb-dbmisc-note-icon codicon codicon-${row.icon}`));
 				note.append(text('rb-dbmisc-note-text', row.text));
 				const lineHeight = row.lineHeight ?? 17;
@@ -285,7 +317,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const nameTop = row.top + (row.kind === 'field' && row.nameDy !== undefined ? row.nameDy : Math.ceil((height - 17) / 2));
 				// A choice whose name is the box before it (Additional: on Presentation Assistant) has no name of its own.
 				let nameElement: HTMLElement | undefined;
-				if (!(row.kind === 'combo' && row.bare)) {
+				if (!(row.kind === 'combo' && row.bare) && row.text) {
 					// A name may run up to 1 px before its control, so a name a little wider in Rocketbrain's font is not cut.
 					const name = nameElement = place(text('rb-dbmisc-name', row.text), nameTop, nameLeft, row.at - nameLeft - 1);
 					name.title = row.text;
@@ -319,7 +351,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					if (height < 34) select.classList.add('rb-dbmisc-combo-small');
 					root.append(select);
 				} else {
-					const input = place(element('input', 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
+					const input = place(element('input', row.search ? 'rb-settings-input rb-dbmisc-field rb-dbmisc-search' : 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
 					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
 					if (row.placeholder) input.placeholder = row.placeholder;
 					const live = row.setting;
@@ -330,6 +362,10 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						if (row.enabledBy) dependents.push({ control: input, name: nameElement, key: row.enabledBy });
 					}
 					root.append(input);
+					if (row.search) {
+						const glass = place(element('span', 'rb-dbmisc-field-icon rb-dbmisc-search-icon codicon codicon-search'), row.top + 7, row.at + 8, 20);
+						glass.setAttribute('aria-hidden', 'true'); root.append(glass);
+					}
 					// The icons inside the field's right end (Browse…, Edit), 23 px apart with the last 29 px from the end, as the originals draw them.
 					const icons = row.icons ?? [];
 					icons.forEach((icon, index) => {
@@ -341,10 +377,12 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const frame = place(element('div', 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
 				if (row.height) frame.style.height = `${row.height}px`;
 				// A list of single names (Duplicates) is one column wide.
-				const columns = row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
+				const columns = row.widths ? [...row.widths.map(width => `${width}px`), '1fr'].join(' ') : row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
 				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
 				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
-					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down' };
+					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down',
+					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
+					Import: 'cloud-download', Export: 'export' };
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
@@ -360,19 +398,31 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const line = element('div', index === row.selected ? 'rb-dbmisc-row rb-dbmisc-selected' : 'rb-dbmisc-row'); line.setAttribute('role', 'row'); line.style.gridTemplateColumns = columns;
 					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
 					const check = row.checks?.[index];
-					let first: HTMLElement = text('rb-dbmisc-cell', cells[0]);
-					if (check !== undefined) {
-						const box = element('input', 'rb-dbmisc-check'); box.type = 'checkbox'; box.checked = check; box.disabled = true; box.setAttribute('aria-label', cells[0]);
-						first = element('span', 'rb-dbmisc-cell'); first.append(box, text('rb-dbmisc-cell-name', cells[0]));
-					}
-					line.append(first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
+					const box = check === undefined ? undefined : element('input', 'rb-dbmisc-check');
+					if (box) { box.type = 'checkbox'; box.checked = Boolean(check); box.indeterminate = row.mixed?.[index] === true; box.disabled = true; box.setAttribute('aria-label', cells[0]); }
+					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : undefined;
+					twisty?.setAttribute('aria-hidden', 'true');
+					const first: HTMLElement[] = [];
+					if (box && row.checkColumn) {
+						const cell = element('span', 'rb-dbmisc-cell rb-dbmisc-check-cell'); cell.append(box);
+						first.push(cell, text('rb-dbmisc-cell', cells[0]));
+					} else if (box || twisty) {
+						const cell = element('span', 'rb-dbmisc-cell');
+						if (twisty) cell.append(twisty);
+						if (box) cell.append(box);
+						cell.append(text(row.bold ? 'rb-dbmisc-cell-name rb-dbmisc-bold' : 'rb-dbmisc-cell-name', cells[0]));
+						first.push(cell);
+					} else first.push(text('rb-dbmisc-cell', cells[0]));
+					line.append(...first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line);
 				}
 				// A list without tools (Duplicates) has no tool row.
 				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : row.tools.length ? [tools, table] : [table]));
+				if (row.divider !== undefined) { const divider = element('span', 'rb-dbmisc-divider'); divider.style.left = `${row.divider}px`; frame.append(divider); }
 				root.append(frame);
 				// DataGrip's line for an empty table, centered across the frame; inert, as the tool buttons are.
-				if (!row.rows.length && row.empty) root.append(place(text('rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));
+				// An empty text of two lines (Grammar and Style exceptions) keeps both lines.
+				if (!row.rows.length && row.empty) root.append(place(text(row.empty.includes('\n') ? 'rb-dbmisc-empty rb-dbmisc-empty-lines' : 'rb-dbmisc-empty', row.empty), row.emptyTop ?? 0, row.left ?? 24, row.width));
 			}
 		}
 		updateGroups(); changed();

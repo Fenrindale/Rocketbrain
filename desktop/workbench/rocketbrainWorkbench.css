@@ -6779,6 +6779,20 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-code { box-sizing: border-box; overflow: hidden; padding: 3px; white-space: pre; opacity: .8;
   border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: 13px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-code-line { display: block; line-height: 18px; }
+/* Tabs over a page (Grammar and Style), with the line under them. */
+.monaco-workbench.rb-workbench .rb-dbmisc-tabs { height: 40px; border-bottom: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-tab { position: absolute; top: 5px; height: 28px; margin: 0; padding: 0 8px; border: 1px solid transparent;
+  border-radius: 4px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-dbmisc-tab-selected { border-color: var(--vscode-focusBorder); background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-dbmisc-twisty { display: inline-block; width: 16px; margin: 0 0 0 16px; vertical-align: -3px; opacity: .7; }
+.monaco-workbench.rb-workbench .rb-dbmisc-bold { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-dbmisc-divider { position: absolute; top: 0; bottom: 0; width: 1px;
+  background: var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-empty.rb-dbmisc-empty-lines { height: auto; line-height: 23px; white-space: pre-line; }
+.monaco-workbench.rb-workbench .rb-dbmisc-note.rb-dbmisc-end { text-align: right; }
+.monaco-workbench.rb-workbench .rb-dbmisc-field.rb-dbmisc-search { padding-left: 30px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-check-cell { text-align: center; }
+.monaco-workbench.rb-workbench .rb-dbmisc-check-cell > .rb-dbmisc-check { margin: 0; vertical-align: -2px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset { padding-top: 5px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset:has(+ .rb-dbmisc-tools-below) { padding-top: 7px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-cell > .rb-dbmisc-check { margin: 0 8px 0 4px; vertical-align: -2px; }

@@ -314,4 +314,70 @@ export function duplicatesRows(): MiscRow[] {
 		{ kind: 'box', text: 'Texts', top: 87, left: 157, checked: false },
 	];
 }
+
+// Editor > Natural Languages > Grammar and Style and Editor > Language Injections in both originals (orig-{idea,dg}/settings-grammar-style-0278
+// for Scope, settings-grammar-style-{rules,exceptions}-0279, settings-grammar-style-scrolled-0280 and settings-language-injections-0278; the
+// page is at 265 in IntelliJ IDEA and 259 in DataGrip, with the same rows inside). Rocketbrain has no grammar checker, so the three tabs show
+// the originals' first values, disabled.
+const grammarFileTypes = (java: boolean) => java
+	? ['.ignore (IgnoreLang)', 'HTML', 'JSON', 'Java', 'JavaScript', 'Kotlin', 'Markdown', 'Plain text', 'Properties', 'TOML', 'XML', 'YAML']
+	: ['.ignore (IgnoreLang)', 'HTML', 'JSON', 'Markdown', 'Plain text', 'SQL', 'XML', 'YAML'];
+// The rule groups for English, each on, off or partly on, as the originals open them.
+const grammarRuleGroups: [string, 'on' | 'off' | 'mixed'][] = [['British English phrases', 'on'], ['Capitalization', 'off'], ['Collocations', 'mixed'],
+	['Commonly Confused Words', 'on'], ['Compounding', 'on'], ['Grammar', 'mixed'], ['Miscellaneous', 'mixed'], ['Nonstandard Phrases', 'mixed'],
+	['Orthographic errors', 'on'], ['Possible Typo', 'mixed'], ['Proper Nouns', 'mixed'], ['Punctuation', 'mixed'], ['Semantics', 'mixed'], ['Style', 'mixed'],
+	['Upper/Lowercase', 'mixed']];
+export function grammarStyleRows(java: boolean, tab: string, select: (name: string) => void, width: number): MiscRow[] {
+	const tabs: MiscRow = { kind: 'tabs', top: 0, left: 0, width, selected: tab, select,
+		tabs: [{ name: 'Scope', left: 4 }, { name: 'Rules', left: 63 }, { name: 'Exceptions', left: 117 }] };
+	if (tab === 'Rules') return [tabs,
+		{ kind: 'comment', text: 'Pick the kind of text and its language; each kind of text keeps rules of its own.', top: 54, left: 3, width: width - 6 },
+		{ kind: 'combo', text: 'Domain:', top: 78, value: 'Other', at: 62, width: 179, nameLeft: 3 },
+		{ kind: 'combo', text: 'Language:', top: 78, value: 'English (USA)', at: 322, width: 125, nameLeft: 254 },
+		{ kind: 'field', text: '', aria: 'Search rules', placeholder: 'Search rules', top: 123, at: 5, width: width - 10, search: true },
+		{ kind: 'table', top: 171, left: 3, width: width - 6, height: 363, columns: [], tools: [], rows: grammarRuleGroups.map(([name]) => [name]),
+			checks: grammarRuleGroups.map(([, state]) => state === 'on'), mixed: grammarRuleGroups.map(([, state]) => state === 'mixed'),
+			twisty: true, bold: true, inset: 5, divider: java ? 263 : 266 },
+		{ kind: 'note', text: 'A group\'s box turns all of its rules on or off. Select a rule to read what it checks.', top: 202, left: java ? 293 : 296, width: 300, lines: 2 },
+	];
+	if (tab === 'Exceptions') return [tabs,
+		{ kind: 'table', top: 48, left: 0, width, height: 250, columns: [], tools: ['Remove'], rows: [],
+			empty: 'No exceptions yet.\nAn exception comes from the quick fixes of a grammar warning.', emptyTop: 133 },
+	];
+	const types = grammarFileTypes(java);
+	return [tabs,
+		{ kind: 'text', text: 'File types:', top: 50, left: 0 },
+		{ kind: 'table', top: 68, left: 0, width: 180, height: 230, columns: [], tools: [], rows: types.map(name => [name]), checks: types.map(() => true),
+			rowHeight: 26, inset: 5, scroll: true },
+		{ kind: 'text', text: 'Check in:', top: 50, left: 230 },
+		{ kind: 'box', text: 'String literals', top: 69, left: 250, checked: false },
+		{ kind: 'box', text: 'Comments', top: 101, left: 250, checked: true },
+		{ kind: 'box', text: 'Documentation', top: 133, left: 250, checked: true },
+		{ kind: 'box', text: 'Commit messages', top: 165, left: 250, checked: true },
+	];
+}
+// Language Injections lists the TextMate grammars built into Rocketbrain that put one language inside another (math in Markdown,
+// documentation comments in JavaScript and TypeScript): the host language and the grammar, the language it brings, read-only.
+type InjectionGrammarSource = { scopeName?: string; language?: string; injectTo?: string[]; embeddedLanguages?: Record<string, string> };
+export type InjectionGrammar = { name: string; language: string };
+export const injectionGrammars = (extensions: readonly { isBuiltin?: boolean; identifier: { value: string }; contributes?: { grammars?: unknown[] } }[]):
+	InjectionGrammar[] => {
+	const grammars = extensions.filter(extension => extension.isBuiltin && !/^rocketbrain-local\./i.test(extension.identifier.value))
+		.flatMap(extension => (extension.contributes?.grammars ?? []) as InjectionGrammarSource[]);
+	const languageOf = new Map(grammars.flatMap(grammar => grammar.scopeName && grammar.language ? [[grammar.scopeName, grammar.language] as const] : []));
+	return grammars.flatMap(grammar => {
+		if (!grammar.scopeName || !grammar.injectTo?.length) return [];
+		const hosts = [...new Set(grammar.injectTo.map(scope => languageOf.get(scope) ?? scope))].join(', ');
+		const brought = [...new Set(Object.values(grammar.embeddedLanguages ?? {}))].join(', ');
+		return [{ name: `${hosts}: ${grammar.scopeName}`, language: brought || grammar.language || '—' }];
+	}).sort((a, b) => a.name.localeCompare(b.name));
+};
+export function languageInjectionRows(injections: InjectionGrammar[], width: number): MiscRow[] {
+	return [
+		{ kind: 'table', top: 2, left: 0, width, height: 521, columns: ['', 'Name', 'Language', 'Scope'], widths: [29, 75, 214, 73], checkColumn: true,
+			rows: injections.map(item => [item.name, item.language, 'Built-in']), checks: injections.map(() => true), rowHeight: 28, inset: 0, scroll: true,
+			tools: ['Add', 'Remove', 'Edit', 'Duplicate', 'Enable Selected Injections', 'Disable Selected Injections', 'Move to Project Scope', 'Import', 'Export'] },
+		{ kind: 'note', text: `${injections.length} ${injections.length === 1 ? 'injection' : 'injections'}, all built in`, top: 523, left: 0, width, end: true },
+	];
+}
 // END ROCKETBRAIN SYSTEM SETTINGS PAGES

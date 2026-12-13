@@ -15,6 +15,8 @@ const sharedNativeCommands = [
   'selectNextSuggestion', 'selectPrevSuggestion', 'selectFirstSuggestion', 'selectLastSuggestion',
   'selectNextPageSuggestion', 'selectPrevPageSuggestion', 'hideSuggestWidget', 'toggleSuggestionDetails',
   'leaveSnippet', 'jumpToNextSnippetPlaceholder', 'jumpToPrevSnippetPlaceholder',
+  // Settings > Editor > Emmet: Tab expands an abbreviation while emmet.triggerExpansionOnTab is on, as in the originals.
+  'editor.emmet.action.expandAbbreviation',
   'acceptRenameInput', 'acceptRenameInputWithPreview', 'cancelRenameInput',
   'breakpointWidget.action.acceptInput', 'closeBreakpointWidget',
   'acceptSelectedCodeAction', 'previewSelectedCodeAction', 'hideCodeActionWidget', 'selectNextCodeAction', 'selectPrevCodeAction',

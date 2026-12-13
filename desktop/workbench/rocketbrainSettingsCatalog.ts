@@ -1300,6 +1300,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:duplicates.values', label: "Attribute values", kind: 'checkbox', fixed: false, description: '' },
 		{ key: 'fixed:duplicates.texts', label: "Texts", kind: 'checkbox', fixed: false, description: '' },
 	] },
+	{ id: 'grammar-style', path: ['Editor', 'Natural Languages', 'Grammar and Style'], fields: [
+		{ key: 'fixed:grammar.stringLiterals', label: "String literals", kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'fixed:grammar.comments', label: "Comments", kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:grammar.documentation', label: "Documentation", kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'fixed:grammar.commitMessages', label: "Commit messages", kind: 'checkbox', fixed: true, description: '' },
+	] },
+	{ id: 'language-injections', path: ['Editor', 'Language Injections'], fields: [
+		{ key: 'fixed:languageInjections.list', label: 'Language injections', kind: 'caption', fixed: true, description: '' },
+	] },
 	{ id: 'textmate-bundles', path: ['Editor', 'TextMate Bundles'], fields: [
 		{ key: 'fixed:textmate.bundles', label: 'TextMate bundles', kind: 'caption', fixed: true, description: '' },
 	] },

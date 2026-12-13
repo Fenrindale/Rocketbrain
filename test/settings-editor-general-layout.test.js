@@ -75,6 +75,11 @@ const render = async (mode, page, prepare) => {
   // Editor > TextMate Bundles lists the built-in extensions that bring grammars; a few, enough to fill the first rows.
   const extensions = ['bat', 'cpp', 'css', 'go', 'java', 'python', 'sql', 'yaml'].map(folder => ({ identifier: { value: `vscode.${folder}` }, isBuiltin: true,
     extensionLocation: { path: `/app/extensions/${folder}` }, contributes: { grammars: [{}] } }));
+  // Editor > Language Injections lists the grammars that inject one language into another.
+  extensions.push({ identifier: { value: 'vscode.markdown-math' }, isBuiltin: true, extensionLocation: { path: '/app/extensions/markdown-math' },
+    contributes: { grammars: [{ scopeName: 'markdown.math.block', injectTo: ['text.html.markdown'], embeddedLanguages: { 'meta.embedded.math.markdown': 'latex' } }] } },
+  { identifier: { value: 'vscode.markdown-basics' }, isBuiltin: true, extensionLocation: { path: '/app/extensions/markdown-basics' },
+    contributes: { grammars: [{ scopeName: 'text.html.markdown', language: 'markdown' }] } });
   const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands, trustService, extensions });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
   for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
@@ -268,6 +273,9 @@ const measure = page => page.evaluate(() => {
       else if (element.matches('select, input')) {
         const label = element.getAttribute('aria-label'), kind = element.tagName === 'SELECT' ? 'combo' : 'field';
         rows[`${kind} ${label}`] = middle(element); rows[`x ${kind} ${label}`] = left(element); rows[`width ${kind} ${label}`] = element.getBoundingClientRect().width;
+      } else if (element.classList.contains('rb-dbmisc-tabs')) {
+        rows['tabs bottom'] = edge(element, 'bottom');
+        for (const tab of element.children) { rows[`tab ${tab.textContent}`] = middle(tab); rows[`x tab ${tab.textContent}`] = left(tab); }
       } else if (element.classList.contains('rb-dbmisc-code')) {
         Object.assign(rows, { 'code top': edge(element, 'top'), 'code bottom': edge(element, 'bottom'), 'x code': left(element), 'width code': element.getBoundingClientRect().width });
       } else if (element.classList.contains('rb-dbmisc-grid')) {
@@ -970,6 +978,37 @@ test('Appearance & Behavior > System Settings pages place their rows where the o
     'Keep UAC authorization for': 207.5, 'x Keep UAC authorization for': 18, 'combo UAC authorization time': 207, 'x combo UAC authorization time': 197,
     'width combo UAC authorization time': 92, 'Extend the time limit when starting a new process': 241.5,
     'x Extend the time limit when starting a new process': 42, 'Each elevated process started in that time starts the time limit over.': 271 });
+});
+
+test('Editor > Natural Languages > Grammar and Style and Editor > Language Injections place their rows where the originals do', { skip: runtime.skip }, async t => {
+  // orig-{idea,dg}/settings-grammar-style-0278 (Scope), settings-grammar-style-{rules,exceptions}-0279 and settings-language-injections-0278;
+  // the page is at 265 in IntelliJ IDEA and at 259 in DataGrip, with the same rows inside.
+  for (const mode of ['intellij', 'datagrip']) {
+    const java = mode === 'intellij', width = java ? 611 : 617;
+    // The other tabs are chosen with a click, as in the originals.
+    const choose = name => async dialog => {
+      const all = element => element.children.flatMap(child => [child, ...all(child)]);
+      all(dialog).find(element => element.attributes.get('role') === 'tab' && element.textContent === name).click();
+    };
+    const tabs = { 'tabs bottom': 85, 'tab Scope': 64, 'x tab Scope': 26, 'tab Rules': 64, 'x tab Rules': 85, 'tab Exceptions': 64, 'x tab Exceptions': 139 };
+    await check(t, mode, 'grammar-style', { ...tabs, 'File types:': 103, 'x File types:': 22, 'frame top': 113, 'frame bottom': 343, 'x frame': 22,
+      'width frame': 180, 'first row': 132, 'x first check': 28, 'Check in:': 103, 'x Check in:': 252,
+      'String literals': 126.5, 'x String literals': 272, Comments: 158.5, Documentation: 190.5, 'Commit messages': 222.5 });
+    await check(t, mode, 'grammar-style', { ...tabs, 'Pick the kind of text and its language; each kind of text keeps rules of its own.': 106.5,
+      'x Pick the kind of text and its language; each kind of text keeps rules of its own.': 25,
+      'Domain:': 140.5, 'x Domain:': 25, 'combo Domain:': 140, 'x combo Domain:': 84, 'width combo Domain:': 179,
+      'Language:': 140.5, 'x Language:': 276, 'combo Language:': 140, 'x combo Language:': 344, 'width combo Language:': 125,
+      'field Search rules': 185, 'x field Search rules': 27, 'width field Search rules': width - 10,
+      'frame top': 216, 'frame bottom': 579, 'x frame': 25, 'width frame': width - 6, 'first row': 234, 'x first check': 62,
+      "A group's box turns all of its rules on or off. Select a rule to read what it checks.": 264,
+      "x A group's box turns all of its rules on or off. Select a rule to read what it checks.": java ? 315 : 318 }, choose('Rules'));
+    await check(t, mode, 'grammar-style', { ...tabs, 'frame top': 93, 'frame bottom': 343, 'x frame': 22, 'width frame': width, tools: 106, 'x Remove': 23,
+      'No exceptions yet.\nAn exception comes from the quick fixes of a grammar warning.': 200.5 }, choose('Exceptions'));
+    await check(t, mode, 'language-injections', { 'frame top': 47, 'frame bottom': 568, 'x frame': 22, 'width frame': width, tools: 60,
+      'x Add': 23, 'x Remove': 49, 'x Edit': 75, 'x Duplicate': 101, 'x Enable Selected Injections': 127, 'x Disable Selected Injections': 153,
+      'x Move to Project Scope': 179, 'x Import': 205, 'x Export': 231, header: 85.5, 'x Name': 52, 'x Language': 127, 'x Scope': 341, 'first row': 112,
+      '1 injection, all built in': 576.5 });
+  }
 });
 
 test('Editor > Emmet, Copyright, Copyright > Formatting and Duplicates place their rows where the originals do', { skip: runtime.skip }, async t => {

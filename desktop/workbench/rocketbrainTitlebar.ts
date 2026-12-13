@@ -38,7 +38,8 @@ import { createCommitPage } from './rocketbrainCommitPage.js';
 import { createIssueNavigationPage } from './rocketbrainIssueNavigationPage.js';
 import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbrainAppearancePages.js';
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
-	readerModeRows, spellingRows, textMateRows, emmetRows, copyrightRows, copyrightFormattingRows, duplicatesRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
+	readerModeRows, spellingRows, textMateRows, emmetRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars,
+	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
 import { createCsvFormatsPage, createDatabaseMiscPage, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
@@ -16184,6 +16185,13 @@ class RocketbrainWorkbench {
 			'copyright': editorPage('Copyright', 'rb-dbmisc-copyright', () => copyrightRows(systemWidth), 545),
 			'copyright-formatting': editorPage('Copyright › Formatting', 'rb-dbmisc-copyright-formatting', copyrightFormattingRows, 545),
 			'duplicates': editorPage('Duplicates', 'rb-dbmisc-duplicates', duplicatesRows, 545),
+			// Grammar and Style opens on Scope each time the dialog opens; its tabs draw the page again.
+			'grammar-style': (() => {
+				let tab = 'Scope';
+				return editorPage('Natural Languages › Grammar and Style', 'rb-dbmisc-grammar', () => grammarStyleRows(this.currentMode() === 'java', tab, name => { tab = name; }, systemWidth), 545);
+			})(),
+			'language-injections': editorPage('Language Injections', 'rb-dbmisc-injections',
+				() => languageInjectionRows(injectionGrammars(this.extensions.extensions ?? []), systemWidth), 545),
 			'data-sharing': systemPage('Data Sharing', 'rb-dbmisc-data-sharing', () => dataSharingRows(systemWidth), 360),
 			'date-formats': systemPage('Date Formats', 'rb-dbmisc-date-formats', () => dateFormatRows(dateFormatSample()), 180),
 			'language-region': systemPage('Language and Region', 'rb-dbmisc-language-region', languageRegionRows, 130),

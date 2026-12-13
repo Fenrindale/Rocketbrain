@@ -27,9 +27,9 @@ test('the Settings tree marks the rows the originals apply to the current projec
   const datagrip = await open('datagrip', 'editor-general');
   assert.deepEqual(datagrip.rows().map(row => row.attributes.get('aria-label')).filter(label => /^(Editor|Version Control)/.test(label)),
     ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Live Templates', 'Editor > File Types', 'Editor > Inlay Hints',
-      'Editor > Duplicates', 'Editor > Natural Languages', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Version Control']);
+      'Editor > Duplicates', 'Editor > Language Injections', 'Editor > Natural Languages', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Version Control']);
   // Reader Mode keeps its mark in both originals, also once opened (orig-dg/settings-reader-mode-0278.png).
-  assert.deepEqual(datagrip.marked(), ['Editor > Inlay Hints', 'Editor > Reader Mode', 'Version Control']);
+  assert.deepEqual(datagrip.marked(), ['Editor > Inlay Hints', 'Editor > Language Injections', 'Editor > Reader Mode', 'Version Control']);
   // The mark sits after the row name and is not read out; the row name says the page.
   const inlay = datagrip.mark(datagrip.row('Editor > Inlay Hints'));
   assert.equal(datagrip.row('Editor > Inlay Hints').children.at(-1), inlay);
@@ -38,7 +38,7 @@ test('the Settings tree marks the rows the originals apply to the current projec
   assert.equal(datagrip.mark(datagrip.heading()), undefined);
   const idea = await open('intellij', 'editor-general');
   // Copyright keeps its mark too (orig-idea/settings-copyright-0278.png).
-  assert.deepEqual(idea.marked(), ['Editor > Copyright', 'Editor > Reader Mode', 'Version Control']);
+  assert.deepEqual(idea.marked(), ['Editor > Copyright', 'Editor > Language Injections', 'Editor > Reader Mode', 'Version Control']);
   const system = await open('intellij', 'system-settings');
   assert.ok(system.marked().includes('Appearance & Behavior > System Settings'), system.marked().join(', '));
 });
@@ -57,12 +57,12 @@ test('Inlay Hints loses its mark once its page has been opened, as in the origin
   assert.ok(marked().includes('Editor > Inlay Hints'));
   row('Editor > Inlay Hints').click();
   assert.equal(mark(heading()), undefined);
-  assert.deepEqual(marked(), ['Editor > Reader Mode', 'Version Control']);
+  assert.deepEqual(marked(), ['Editor > Language Injections', 'Editor > Reader Mode', 'Version Control']);
   row('Editor > General').click();
-  assert.deepEqual(marked(), ['Editor > Reader Mode', 'Version Control']);
+  assert.deepEqual(marked(), ['Editor > Language Injections', 'Editor > Reader Mode', 'Version Control']);
   // A dialog opened again starts with the mark.
   assert.ok((await open('datagrip', 'editor-general')).marked().includes('Editor > Inlay Hints'));
   // Opening Settings on Inlay Hints shows it without the mark from the start.
   const direct = await open('datagrip', 'editor-inlay-hints');
-  assert.deepEqual([direct.marked(), direct.mark(direct.heading())], [['Editor > Reader Mode', 'Version Control'], undefined]);
+  assert.deepEqual([direct.marked(), direct.mark(direct.heading())], [['Editor > Language Injections', 'Editor > Reader Mode', 'Version Control'], undefined]);
 });

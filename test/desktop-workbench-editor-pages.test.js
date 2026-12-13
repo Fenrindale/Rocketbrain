@@ -68,11 +68,11 @@ test('Natural Languages and Spelling draw their lists and links as the originals
 
 // Editor > Emmet, Copyright and Copyright > Formatting in IntelliJ IDEA and Editor > Duplicates in DataGrip (orig-idea/settings-emmet-0278,
 // settings-copyright-0278, settings-copyright-formatting-0278; orig-dg/settings-duplicates-0278).
-const openWith = async (page, mode, values) => {
+const openWith = async (page, mode, values, extensions = []) => {
   const writes = [];
   const configurationService = { keys: () => ({ default: Object.keys(values) }), getValue: key => values[key],
     inspect: key => ({ value: values[key], userValue: values[key], defaultValue: values[key] }), async updateValue(...args) { writes.push(args.slice(0, 2)); } };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, extensions });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
   await flush();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -115,4 +115,60 @@ test('Copyright, Copyright > Formatting and Duplicates draw the originals\' firs
   assert.equal(duplicates.of('rb-dbmisc-tools').length, 0, 'the language list has no tool row');
   assert.deepEqual(duplicates.of('rb-dbmisc-row').map(row => [row.children[0].children[1].textContent, row.className.includes('rb-dbmisc-selected')]),
     [['XML', true], ['HTML', false], ['XHTML', false]]);
+});
+
+// Editor > Natural Languages > Grammar and Style and Editor > Language Injections in both originals (orig-{idea,dg}/settings-grammar-style-0278,
+// settings-grammar-style-{rules,exceptions}-0279, settings-grammar-style-scrolled-0280, settings-language-injections-0278).
+test('Grammar and Style opens on Scope and its tabs show Rules and Exceptions, by click and by Left and Right', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const page = await openWith('grammar-style', mode, {});
+    assert.equal(page.of('rb-settings-heading')[0].textContent, 'Editor › Natural Languages › Grammar and Style');
+    const tabs = () => page.all().filter(element => element.attributes.get('role') === 'tab');
+    assert.deepEqual(tabs().map(tab => [tab.textContent, tab.attributes.get('aria-selected')]), [['Scope', 'true'], ['Rules', 'false'], ['Exceptions', 'false']]);
+    const names = () => page.of('rb-dbmisc-row').map(row => row.children[0].children.at(-1).textContent);
+    assert.deepEqual(names(), mode === 'intellij'
+      ? ['.ignore (IgnoreLang)', 'HTML', 'JSON', 'Java', 'JavaScript', 'Kotlin', 'Markdown', 'Plain text', 'Properties', 'TOML', 'XML', 'YAML']
+      : ['.ignore (IgnoreLang)', 'HTML', 'JSON', 'Markdown', 'Plain text', 'SQL', 'XML', 'YAML']);
+    assert.deepEqual(page.of('rb-dbmisc-box').map(label => [label.children[1].textContent, label.children[0].checked]),
+      [['String literals', false], ['Comments', true], ['Documentation', true], ['Commit messages', true]]);
+    const controls = () => page.all().filter(element => ['input', 'select'].includes(element.tag) && element.attributes.get('aria-label') !== 'Search settings');
+    assert.ok(controls().every(control => control.disabled));
+    tabs()[1].click(); await flush();
+    assert.equal(tabs()[1].attributes.get('aria-selected'), 'true');
+    assert.equal(names().length, 15);
+    assert.deepEqual(page.of('rb-dbmisc-check').filter(box => box.indeterminate).length, 10);
+    assert.deepEqual(page.all().filter(element => element.tag === 'select').map(select => [select.attributes.get('aria-label'), select.children[0].textContent, select.disabled]),
+      [['Domain:', 'Other', true], ['Language:', 'English (USA)', true]]);
+    assert.ok(controls().every(control => control.disabled));
+    page.of('rb-dbmisc-tabs')[0].listeners.get('keydown')({ key: 'ArrowRight', preventDefault() {} }); await flush();
+    assert.equal(tabs()[2].attributes.get('aria-selected'), 'true');
+    assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => [tool.title, tool.disabled]), [['Remove', true]]);
+    assert.equal(page.of('rb-dbmisc-empty')[0].textContent, 'No exceptions yet.\nAn exception comes from the quick fixes of a grammar warning.');
+    page.of('rb-dbmisc-tabs')[0].listeners.get('keydown')({ key: 'ArrowRight', preventDefault() {} }); await flush();
+    assert.equal(tabs()[0].attributes.get('aria-selected'), 'true', 'Right from the last tab goes back to the first');
+  }
+});
+
+test('Language Injections lists the built-in grammars that put one language inside another, read-only', async () => {
+  const extensions = [
+    { identifier: { value: 'vscode.markdown-basics' }, isBuiltin: true, contributes: { grammars: [{ scopeName: 'text.html.markdown', language: 'markdown' }] } },
+    { identifier: { value: 'vscode.markdown-math' }, isBuiltin: true, contributes: { grammars: [
+      { scopeName: 'markdown.math.block', injectTo: ['text.html.markdown'], embeddedLanguages: { 'meta.embedded.math.markdown': 'latex' } }] } },
+    { identifier: { value: 'vscode.typescript-basics' }, isBuiltin: true, contributes: { grammars: [{ scopeName: 'source.ts', language: 'typescript' },
+      { scopeName: 'documentation.injection.ts', injectTo: ['source.ts', 'source.tsx'] }] } },
+    { identifier: { value: 'rocketbrain-local.rocketbrain' }, isBuiltin: true, contributes: { grammars: [{ scopeName: 'x.injected', injectTo: ['source.sql'] }] } },
+    { identifier: { value: 'someone.extra' }, isBuiltin: false, contributes: { grammars: [{ scopeName: 'y.injected', injectTo: ['source.sql'] }] } },
+  ];
+  for (const mode of ['intellij', 'datagrip']) {
+    const page = await openWith('language-injections', mode, {}, extensions);
+    assert.equal(page.of('rb-settings-heading')[0].textContent, 'Editor › Language Injections');
+    assert.deepEqual(page.of('rb-dbmisc-column').map(column => column.textContent ?? ''), ['', 'Name', 'Language', 'Scope']);
+    assert.deepEqual(page.of('rb-dbmisc-row').map(row => row.children.map(cell => cell.textContent ?? '')),
+      [['', 'markdown: markdown.math.block', 'latex', 'Built-in'], ['', 'typescript, source.tsx: documentation.injection.ts', '—', 'Built-in']]);
+    assert.ok(page.of('rb-dbmisc-check').every(box => box.checked && box.disabled));
+    assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => tool.title), ['Add', 'Remove', 'Edit', 'Duplicate', 'Enable Selected Injections',
+      'Disable Selected Injections', 'Move to Project Scope', 'Import', 'Export']);
+    assert.ok(page.of('rb-dbmisc-tool').every(tool => tool.disabled));
+    assert.equal(page.of('rb-dbmisc-note-text')[0].textContent, '2 injections, all built in');
+  }
 });
