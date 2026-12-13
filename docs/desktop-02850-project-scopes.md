@@ -48,12 +48,35 @@ Project 도구 창의 Edit Scopes…가 원본처럼 설정 창의 Scopes 페이
 
 ## 설치본 결과
 
-(설치본 검사 뒤 적는다.)
+CI 실행 49177304113의 설치 파일(SHA-256 3c4c39b88a99763ef167895a772f58414df77528d90c1783d6d430287c022e69)을 따로 떨어진 폴더에 설치해 검사했다. 제품 0.285.0, 확장 0.305.144이다. 빌드 파일 없이 src/main/java, src/main/resources, src/test/java에 파일을 두고 Markdown 파일 두 개, 빈 폴더 하나, SQL 파일 하나를 둔 시험 폴더를 IntelliJ IDEA 모드로 열었다.
+
+- 보기 목록: 머리글을 누르자 Project, Packages, Project Files, Production, Tests, Markdown, Open Files, Scratches and Consoles 순서로 열렸다.
+- Production: src › main › java › demo › App.java, Helper.java와 src › main › resources › app.properties만 보인다. docs, notes.sql, README.md, Scratches and Consoles 줄은 없다. 머리글 이름이 Production이다.
+- Tests: src › test › java › demo › AppTest.java만 보인다.
+- Markdown: docs › guide.md와 README.md만 보인다. 빈 docs/empty 폴더는 숨는다.
+- Open Files: 열린 파일이 없을 때 빈 보기 안내와 Show all project files가 보이고, 누르자 Project 보기로 돌아갔다. App.java를 연 뒤에는 src › main › java › demo › App.java로 폴더가 남는다.
+- Scratches and Consoles: Scratch Files와 Database Consoles가 맨 위에 있다. Scratch Files를 펼쳐 스크래치를 고르고 Enter로 열었다.
+- Options(⋮) 메뉴가 원본 순서이고, Edit Scopes…가 설정 창을 Appearance & Behavior › Scopes에 열었다(묶음 펼쳐짐). 따로 된 범위 편집기는 없다.
+- 설정 창 Scopes
+  - Add Scope의 Shared가 흐린 색이다(글자 rgb(85, 85, 85), Local은 rgb(191, 191, 191)).
+  - Local로 Java Sources를 더하고 패턴을 file:src/main//*로 바꿔 Apply하자, Project 보기 목록 끝에 Java Sources가 생겼다. 고르면 src › main 아래 파일만 보이고 src/test는 없다.
+  - Java Sources를 보고 있을 때 설정 창에서 지우고 Apply하자 보기가 Project Files로 돌아가고 목록에서 빠졌다.
+- TODO
+  - IntelliJ IDEA 모드에서 Scope Based를 열어 둔 채 Database 모드로 바꾸자, 탭을 옮기지 않아도 DataGrip 목록(Attached Directories 있음, Module 없음)으로 바뀌었다.
+  - 스크래치를 열자 Scope Based 목록 끝에 스크래치의 전체 경로가 든 uncommitted 파일 줄이 있다.
+- Group Tabs를 끄자 머리글에 여덟 보기가 탭으로 나왔다. 다시 켜서 되돌렸다.
+- 이 프로필에는 옛 Project 범위가 없어 한 번 옮기기는 설치본에서 보지 못했다. 원본 시험으로만 확인했다.
+- 차이
+  - 빈 보기 안내가 보기 왼쪽 위에 있고 Show all project files가 보기 폭의 단추로 그려진다. 원본은 안내와 글자 링크를 보기 가운데에 둔다.
+  - Group Tabs를 끄면 여덟 탭이 머리글 폭을 넘어 머리글 단추 뒤로 들어가고, 골라진 Scratches and Consoles 탭이 가려진다. 원본이 넘치는 탭을 어떻게 보이는지는 아직 기록하지 않았다.
+  - 스크래치의 uncommitted 줄 경로가 소문자 드라이브(d:\)로 시작한다.
+  - 다음 판에서 고친다.
 
 ## 남은 차이
 
 - Production과 Tests는 Java 모듈의 소스 루트만 본다. 원본은 리소스 루트와 생성된 소스 루트도 모듈 설정대로 나눈다.
 - 빈 보기의 안내 글은 Rocketbrain의 글이다.
+- Scratches and Consoles 보기는 비어 있는 스크래치 종류도 보인다. 원본 기록에서는 내용이 있는 폴더 하나만 보였다.
 - IntelliJ IDEA의 TODO Scope Based ... 단추는 원본처럼 따로 된 Scopes 창이 아니라 설정 창의 Scopes 페이지를 연다.
 - IntelliJ IDEA 모드에는 File Colors와 Notifications 페이지가 아직 없다.
 - TODO 머리글 Options(⋮) 메뉴, 오른쪽 클릭 메뉴의 Local History ▸, 아래 패널 머리글 높이(32px, 원본 41px)는 0.284.0과 같다.
