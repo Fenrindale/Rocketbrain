@@ -64,6 +64,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
+    ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: 'C:\\test', workspacePath: 'C:\\test-workspace' }) }],
     ['./runtime', { resolveLaunch: () => ({ command: 'java', args: [], options: {}, bundles: [],
       serverPath: 'C:\\jdtls', javaHome: 'C:\\jdk', identity: 'fixture', data: 'fixture',

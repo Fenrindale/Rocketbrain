@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.152",
+  "version": "0.305.153",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1340,7 +1340,6 @@
       { "command": "rocketbrain.sql.quickDefinition", "title": "Quick Definition", "category": "View", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql" },
       { "command": "rocketbrain.sql.typeInfo", "title": "Type Info", "category": "View", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql" },
       { "command": "rocketbrain.editor.callSignatures", "title": "Show Call Signatures", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
-      { "command": "rocketbrain.editor.configureCodeHints", "title": "Configure Code Hints", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.java.configureNullChecks", "title": "Configure Java Null Checks", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
       { "command": "rocketbrain.editor.inspectSemanticToken", "title": "Inspect Semantic Token", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       {
@@ -2442,7 +2441,6 @@
         { "command": "rocketbrain.java.addTypeImport", "when": "!editorReadonly", "group": "generate@2" },
         { "command": "rocketbrain.java.addStaticMemberImport", "when": "!editorReadonly", "group": "generate@3" },
         { "command": "rocketbrain.java.previewFormatting", "group": "editing@1" },
-        { "command": "rocketbrain.editor.configureCodeHints", "group": "editing@2" },
         { "command": "rocketbrain.editor.callSignatures", "group": "editing@3" },
         { "command": "rocketbrain.editor.quickDocumentation", "group": "analysis@1" },
         { "command": "rocketbrain.editor.documentationToolWindow", "group": "analysis@1.5" },
@@ -4287,23 +4285,14 @@
             }
           }
         },
-        "rocketbrain.editor.javaHints": {
-          "type": "object", "scope": "resource", "default": { "parameters": "literals", "types": true },
-          "additionalProperties": false,
-          "description": "Java parameter names and JDT-inferred variable and lambda parameter types.",
-          "properties": {
-            "parameters": { "type": "string", "enum": ["none", "literals", "all"] },
-            "types": { "type": "boolean" }
-          }
-        },
-        "rocketbrain.editor.kotlinHints": {
-          "type": "object", "scope": "resource", "default": { "parameters": "literals", "types": true },
-          "additionalProperties": false,
-          "description": "Kotlin parameter names and inferred types from the configured language server.",
-          "properties": {
-            "parameters": { "type": "string", "enum": ["none", "literals", "all"] },
-            "types": { "type": "boolean" }
-          }
+        "rocketbrain.editor.inlayHints": {
+          "type": "object", "scope": "application", "default": {},
+          "description": "What was changed under Settings | Editor | Inlay Hints: Code vision (vision), parameter names (params) and types. A name left out keeps its default.",
+          "propertyNames": { "pattern": "^(?:vision|params|types)\\.[A-Za-z.]+$" },
+          "patternProperties": {
+            "\\.exclude$": { "type": "array", "maxItems": 1000, "items": { "type": "string", "maxLength": 500 } }
+          },
+          "additionalProperties": { "type": ["boolean", "integer", "string"] }
         },
         "rocketbrain.fileTemplates": {
           "type": "array", "scope": "window", "default": [], "maxItems": 200,

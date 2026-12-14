@@ -1,37 +1,53 @@
 'use strict';
 
-const {PARAMETER_MODES,filterInlayHints,semanticTokenAt}=require('./code-hints');
+const {javaInlayHints,hintedMethod,kotlinInlayHints,lineStarts,positionAt,semanticTokenAt}=require('./code-hints');
+const {SETTING,readHintOptions,exclusion}=require('../inlay-hint-settings');
 const {protocolRange}=require('./format-edits');
 
-const COMMANDS={configure:'rocketbrain.editor.configureCodeHints',inspect:'rocketbrain.editor.inspectSemanticToken'};
-const LABELS={none:'Hide parameter names',literals:'Literal arguments',all:'All available parameter names'};
+const COMMANDS={inspect:'rocketbrain.editor.inspectSemanticToken',method:'rocketbrain.java.hintedMethod'};
+const hoverText=hover=>[hover?.contents??[]].flat().map(item=>typeof item==='string'?item:item?.value??'').join('\n');
 
-function registerCodeHints(vscode,{readJava,readKotlin,output}) {
+// readHover(document,position,token): the hover of the Java language server, which names the parameters of library methods.
+function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
   const changes=new vscode.EventEmitter(),subscriptions=[changes];
   let disposed=false;
   const available=document=>!disposed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
     ['java','kotlin'].includes(document.languageId)&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
-  const config=document=>vscode.workspace.getConfiguration('rocketbrain.editor',document.uri);
-  function preferences(document) {
-    const configured=config(document).get(document.languageId+'Hints',{});
-    return {parameters:PARAMETER_MODES.has(configured?.parameters)?configured.parameters:'literals',types:configured?.types!==false};
+  // The hovers already read, for the text they were read from.
+  const signatures=new WeakMap();
+  function signaturesOf(document,text,token) {
+    let own=signatures.get(document);
+    if(own?.version!==document.version)signatures.set(document,own={version:document.version,starts:lineStarts(text),read:new Map()});
+    return offset=>{
+      if(!own.read.has(offset)) {
+        const reading=Promise.resolve(readHover(document,positionAt(own.starts,offset),token)).then(hoverText);
+        own.read.set(offset,reading);
+        reading.then(value=>{if(!value)own.read.delete(offset);},()=>own.read.delete(offset));
+      }
+      return own.read.get(offset);
+    };
   }
 
   async function provide(document,range,token) {
     if(!available(document)||token.isCancellationRequested)return [];
-    const initial=preferences(document);
-    if(initial.parameters==='none'&&!initial.types)return [];
+    const java=document.languageId==='java',options=readHintOptions(vscode,document.uri);
+    if(!Object.entries(options).some(([name,value])=>value===true&&/^(?:params|types)\./.test(name)&&name.includes('.'+document.languageId)))return [];
     const version=document.version,text=document.getText();
     if(Buffer.byteLength(text)>2*1024*1024)return [];
     try{
-      const reader=document.languageId==='java'?readJava:readKotlin,bounds=protocolRange(range);
-      const raw=await reader(document,bounds,token);
-      if(!available(document)||token.isCancellationRequested||document.version!==version)return [];
-      return filterInlayHints(raw,{text,range:bounds,language:document.languageId,...preferences(document)}).map(item=>{
+      const bounds=protocolRange(range);
+      const raw=await (java?readJava:readKotlin)(document,bounds,token);
+      const current=()=>available(document)&&!token.isCancellationRequested&&document.version===version;
+      if(!current())return [];
+      const shown=java?await javaInlayHints(raw,{text,range:bounds,options,excluded:exclusion(options['params.java.exclude']),
+        signature:signaturesOf(document,text,token)}):kotlinInlayHints(raw,{text,range:bounds,options});
+      if(!current())return [];
+      return shown.map(item=>{
         const hint=new vscode.InlayHint(new vscode.Position(item.position.line,item.position.character),item.label,
           item.kind===1?vscode.InlayHintKind.Type:vscode.InlayHintKind.Parameter);
-        hint.paddingLeft=item.paddingLeft;hint.paddingRight=item.paddingRight;
+        if(item.paddingLeft)hint.paddingLeft=true;
+        if(item.paddingRight)hint.paddingRight=true;
         return hint;
       });
     }catch(error){
@@ -53,22 +69,6 @@ function registerCodeHints(vscode,{readJava,readKotlin,output}) {
     return found?{language:document.languageId,...found}:null;
   }
 
-  async function configure(document) {
-    if(!available(document))throw Error('Open a Java or Kotlin workspace source before configuring code hints.');
-    const current=preferences(document),lang=document.languageId==='java'?'Java':'Kotlin';
-    const selected=await vscode.window.showQuickPick(Object.entries(LABELS).map(([mode,label])=>({mode,label,
-      description:mode===current.parameters?'Current setting':undefined})),{title:lang+' Parameter Hints'});
-    if(!selected)return;
-    const inferred=await vscode.window.showQuickPick([true,false].map(value=>({value,label:value?'Show inferred types':'Hide type hints',
-      description:value===current.types?'Current setting':undefined})),{title:lang+' Type Hints'});
-    if(!inferred)return;
-    if(!available(document))throw Error('The workspace changed. Configure code hints again.');
-    const settings=config(document),key=document.languageId+'Hints',target=vscode.workspace.workspaceFolders?.length>1?
-      vscode.ConfigurationTarget.WorkspaceFolder:vscode.ConfigurationTarget.Workspace;
-    await settings.update(key,{parameters:selected.mode,types:inferred.value},target);
-    return preferences(document);
-  }
-
   function command(id,action) {
     return vscode.commands.registerCommand(id,async ()=>{
       try{return await action(vscode.window.activeTextEditor);}
@@ -79,8 +79,16 @@ function registerCodeHints(vscode,{readJava,readKotlin,output}) {
   subscriptions.push(vscode.languages.registerInlayHintsProvider(['java','kotlin'].map(language=>({scheme:'file',language})),{
     provideInlayHints:provide,onDidChangeInlayHints:changes.event
   }),vscode.workspace.onDidChangeConfiguration(event=>{
-    if(event.affectsConfiguration('rocketbrain.editor'))changes.fire();
-  }),command(COMMANDS.configure,editor=>configure(editor?.document)),command(COMMANDS.inspect,async editor=>{
+    if(event.affectsConfiguration(SETTING))changes.fire();
+  }),vscode.commands.registerCommand(COMMANDS.method,async ({uri,line,character}={})=>{
+    // For the menu of a parameter name: the method that the exclude list would name.
+    const document=vscode.workspace.textDocuments.find(item=>item.uri.toString()===uri);
+    if(!available(document)||document.languageId!=='java')return null;
+    const source=new vscode.CancellationTokenSource(),limit=setTimeout(()=>source.cancel(),5000),text=document.getText();
+    try{return await hintedMethod(text,document.offsetAt(new vscode.Position(line,character)),signaturesOf(document,text,source.token))??null;}
+    catch{return null;}
+    finally{clearTimeout(limit);source.dispose();}
+  }),command(COMMANDS.inspect,async editor=>{
     const at=editor?.selection.active;
     const info=await inspect({document:editor?.document,position:at});
     if(vscode.window.activeTextEditor===editor&&at?.isEqual(editor.selection.active)) {

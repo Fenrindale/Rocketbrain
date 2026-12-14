@@ -226,6 +226,12 @@ test('Git tool window registers separate Log/Commit panes and rejects stale webv
     assert.equal(api.getState().details.id, current.id);
     assert.match(logView.webview.html, /Changed Files/);
     api.dispose();
+    // A commit that is asked for while the window is being opened is selected once it has read the Log.
+    const opened = registerGitToolWindows(context, vscode), next = makeView();
+    vscode.commands.executeCommand = async id => { setTimeout(() => registrations.get('rocketbrain.gitLog').resolveWebviewView(next), 5); return id; };
+    await commands.get('rocketbrain.vcs.log.show')({ root: item.root, commit: current.id });
+    assert.deepEqual([opened.getState().error, opened.getState().details?.id], [null, current.id]);
+    opened.dispose();
   } finally { await item.close(); }
 });
 

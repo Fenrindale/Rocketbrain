@@ -106,7 +106,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     getQuickAccessProviders: () => providers,
   };
+  const addedCommands = new Map();
   const menuRegistry = {
+    addCommand(command) { addedCommands.set(command.id, command); return { dispose() { addedCommands.delete(command.id); } }; },
     onDidChangeMenu(listener) {
       menuListeners.add(listener);
       return { dispose() { menuListeners.delete(listener); } };
@@ -149,7 +151,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         { submenu: { id: 'MenubarTerminalMenu' }, title: 'Terminal' }, ...registered];
       return [...nativeMenus, ...registered];
     },
-    getCommand(id) { return menus.find(row => row.item.command?.id === id)?.item.command; },
+    getCommand(id) { return addedCommands.get(id) ?? menus.find(row => row.item.command?.id === id)?.item.command; },
   };
   const registeredCommands = new Map();
   const commandRegistry = {

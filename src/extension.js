@@ -262,6 +262,11 @@ async function activate(context) {
   gitToolWindows = desktop && require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode,
     { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null });
   if (gitToolWindows) context.subscriptions.push(gitToolWindows);
+  if (desktop) {
+    const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java });
+    // The project model is read again when the Java engine has finished indexing: from then on it counts.
+    context.subscriptions.push(codeVision, java.workbench.onDidChange(codeVision.changed));
+  }
   const codeReview = require('./vcs/code-review-vscode').registerCodeReview(context,vscode);
   context.subscriptions.push(codeReview);
   const codeModel = allows('codeModel') ? require('./ai/editor-model-vscode').registerEditorModel(vscode) : undefined;

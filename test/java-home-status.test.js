@@ -54,6 +54,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
     ['./desktop-runtime', { desktopJavaHome: () => undefined,
       discoverDesktopJdk: () => undefined, inspectDesktopRuntime: () => ({}) }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
+    ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./project-sdk-banner', { registerProjectSdkBanner: () => banner }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: disposable }],

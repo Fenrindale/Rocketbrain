@@ -142,6 +142,13 @@ function describeSourceLayout(project, entries, defaultLocation) {
       entry.output || defaultLocation, eclipseName), root, !entry.output);
   }
   project.outputRoots = [...outputs.values()];
+  // Without a build file the engine compiles into a folder of its own. It is no library and no part of the project.
+  const own = localPath(defaultLocation);
+  if (project.tool === 'java' && own && path.isAbsolute(String(defaultLocation)) && !outputs.size &&
+      !isInside(project.root, own) && !eclipseName) {
+    project.engineOutput = own;
+    project.libraries = (project.libraries || []).filter(library => pathKey(library.path) !== pathKey(own));
+  }
   project.eclipseName = eclipseName;
   project.eclipseReferences = [...required];
 }

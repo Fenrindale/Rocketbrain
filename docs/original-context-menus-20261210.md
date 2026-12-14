@@ -93,6 +93,7 @@ IDEA는 Analyze 하위 메뉴가 빠진다. DataGrip은 Reformat Code 뒤에 Edi
 | 머리글의 Options 단추 | 왼쪽 클릭 | 11 / 47 | 8 / 24 |
 
 - 거터 메뉴는 두 제품이 같다. Add Bookmark(F11), Add Mnemonic Bookmark…(Ctrl+F11) / Soft-Wrap, Configure Soft Wraps… / Appearance / Configure Gutter Icons… 순서다. Appearance에는 Show Line Numbers, Breakpoints Over Line Numbers, Show Indent Guides, Show Sticky Lines, Breadcrumbs가 있다.
+  - 2026-12-14에 고쳐 적음: 위 기록은 포인터가 그 줄에 올라가기 전에 누른 것이다. 포인터가 줄 위에 있으면 IDEA는 중단점을 둘 수 있는 줄에서 Add Breakpoint, Add Conditional Breakpoint…, Add Logging Breakpoint…를 맨 앞에 보이고, Git 프로젝트에서는 Annotate with Git Blame이 그다음 묶음이다(`docs/desktop-02940-inlay-hints.md`).
 - 탭 바의 빈 곳을 오른쪽 클릭하면 두 제품 모두 아무 메뉴도 뜨지 않는다.
 - IDEA의 도구 창 단추 메뉴는 Hide / Move to / Show Tool Window Names다. DataGrip 2026.3은 도구 창 단추를 창 위쪽 도구 막대에 두고, 메뉴는 Unpin / Move to다.
 - IDEA Project 창 머리글 메뉴는 Close All Tabs, Close Other Tabs / Select Next Tab(Alt+Right), Select Previous Tab(Alt+Left), Show List of Views(Alt+Down) 뒤에 Options 단추 메뉴가 이어지고, Hide(Shift+Escape)가 더해진다. Options 단추 메뉴는 Behavior, Appearance, Sort By, Edit Scopes… / Speed Search(Ctrl+F) / Group Tabs, View Mode, Move to, Resize / Remove from Sidebar / Help다.

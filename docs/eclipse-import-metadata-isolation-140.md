@@ -19,3 +19,5 @@
 5. 원본 IntelliJ와 Rocketbrain 설치본에서 같은 Eclipse 작업공간·선택·취소·다시 열기를 입력하고 결과를 대조한 뒤 원장 관문을 수락한다.
 
 기존 `src/java/gradle-source-fallback.js`는 앱 데이터에 연결 소스 루트가 있는 보조 JDT 프로젝트를 만들지만, 현재 제공 범위는 Gradle 실패 시 소스 탐색이며 Eclipse의 전체 프로젝트 모델·라이브러리·진단·재열기 계약을 충족하지 않는다. 별도 위치를 연결하려면 기본 JDT 자동 탐색과 보조 세션 사이의 역할을 명확히 바꿔야 한다.
+
+2026-12-14 추가: 위에서 본 것은 초기화 설정으로 넘긴 값이다. 같은 이름을 JVM 인자 `-Djava.import.generatesMetadataFilesAtProjectRoot=false`로 넘기면 Maven·Gradle·빌드 파일 없는 폴더에서 새 `.project`, `.classpath`, `.settings`가 엔진의 데이터 폴더에만 생긴다. 0.294.0부터 이 인자로 엔진을 띄운다. 이미 있는 Eclipse 파일에 대해서는 다시 재지 않았다.

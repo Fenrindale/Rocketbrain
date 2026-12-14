@@ -10,6 +10,7 @@ const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdk
 const { bundledEngine, setProjectSdk } = require('./bundled-engine');
 const { createSdkTable } = require('./project-sdks');
 const { registerProjectSdkBanner } = require('./project-sdk-banner');
+const { triggerFiles, addTestFolders } = require('./source-root-start');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerSpringFeatures } = require('./spring');
 const { registerJavaDebugger } = require('./debug');
@@ -309,6 +310,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     sdkBanner?.refresh();
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
+  // The engine finds src/main/java by itself; the tests beside it are added once, before the first model is read.
+  const refreshWithTests = async target => {
+    if (vscode.workspace.isTrusted && !sourceFallbackRecord) {
+      await addTestFolders(workspacePaths(), context.workspaceState, (command, args) => target.sendRequest('workspace/executeCommand', { command, arguments: args }))
+        .catch(error => output.appendLine('Test sources: ' + error.message));
+    }
+    if (client === target) refreshProjectModel(target);
+  };
   const refreshProjectModel = createProjectModelRefresh({
     eligible: server => !disposed && !workspaceResetting && client === server && state.state === 'running' &&
       definitionReadiness?.isReady && javaModeActive() && vscode.workspace.isTrusted &&
@@ -613,12 +622,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         if (created) subscriptions.push(created);
         subscriptions.push(fileWatcher);
       }
-      const readiness = createDefinitionReadiness();
+      const readiness = createDefinitionReadiness(), startFiles = await triggerFiles(vscode);
       const next = new LanguageClient('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         outputChannel: output,
         ...(definitionTrace ? { traceOutputChannel: definitionTrace.traceOutputChannel } : {}),
-        initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
+        initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), ...(startFiles.length && { triggerFiles: startFiles }), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
         middleware: {
           async provideCompletionItem(document, position, context, token, provide) {
@@ -747,7 +756,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           }
           if (client === next && state.state === 'running') {
             showStatus();
-            refreshProjectModel(next);
+            refreshWithTests(next);
           }
         }
         if (event.type === 'Error') output.appendLine(`JDT LS: ${event.message}`);
@@ -786,7 +795,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         (processing.gradle ? 'enabled' : 'disabled')+', Lombok editor agent '+(processing.lombok?.version || 'disabled')+'.');
       update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.' +
         (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
-      if (readiness.isReady) refreshProjectModel(next);
+      if (readiness.isReady) refreshWithTests(next);
       api.codeHints?.refresh();
     } catch (error) {
       refreshProjectModel.cancelAll();
@@ -1328,6 +1337,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if(!server?.isRunning()||!vscode.workspace.isTrusted||token.isCancellationRequested)return [];
       const response=await server.sendRequest('textDocument/inlayHint',{textDocument:{uri:document.uri.toString()},range},token);
       return client===server?response:[];
+    },
+    readHover:async (document,position,token)=>{
+      const server=client;
+      if(!server?.isRunning()||token.isCancellationRequested)return;
+      return server.sendRequest('textDocument/hover',{textDocument:{uri:document.uri.toString()},position},token);
     },
     readKotlin:(document,range,token)=>api.kotlinEditor.inlayHints(document,range,token)
   });

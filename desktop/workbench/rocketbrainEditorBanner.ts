@@ -28,6 +28,41 @@ export function javaSdkBannerApplies(path: unknown, mode: string): boolean {
 	return mode === 'java' && typeof path === 'string' && /\.java$/i.test(path);
 }
 
+// What stands beside the text of an editor, the banner above it or the annotations at its left, takes the room from the editor: it is
+// laid out that much smaller, so no line and no column hides under it. Both can be there at once.
+interface EditorInsetTarget { getContainerDomNode(): HTMLElement; getLayoutInfo(): { readonly width: number; readonly height: number }; layout(dimension?: EditorInsetSize, postponeRendering?: boolean): void }
+type EditorInsetSize = { width: number; height: number };
+const editorInsets = new WeakMap<object, { top: number; left: number; outer?: EditorInsetSize; restore(): void }>();
+export function setEditorInset(editor: object, side: 'top' | 'left', size: number): void {
+	const target = editor as EditorInsetTarget, container = target.getContainerDomNode();
+	let inset = editorInsets.get(editor);
+	if (!inset) {
+		if (!size) return;
+		const ownLayout = Object.prototype.hasOwnProperty.call(target, 'layout'), original = target.layout, created = { top: 0, left: 0, outer: undefined as EditorInsetSize | undefined, restore: () => { } };
+		const layout: EditorInsetTarget['layout'] = (dimension, postponeRendering) => {
+			// Without a size the editor measures its container, which includes what stands beside it.
+			const measured = dimension ?? (container.clientHeight > 0 ? { width: container.clientWidth, height: container.clientHeight } : undefined);
+			if (measured) created.outer = { width: measured.width, height: measured.height };
+			original.call(editor, measured && { width: Math.max(0, measured.width - created.left), height: Math.max(0, measured.height - created.top) }, postponeRendering);
+		};
+		target.layout = layout;
+		created.restore = () => {
+			if (target.layout !== layout) return;
+			if (ownLayout) target.layout = original;
+			else delete (target as { layout?: unknown }).layout;
+		};
+		const current = target.getLayoutInfo();
+		if (current.height > 0) created.outer = { width: current.width, height: current.height };
+		editorInsets.set(editor, inset = created);
+	}
+	if (inset[side] === size) return;
+	inset[side] = size;
+	container.style.setProperty(`--rb-editor-${side}`, `${size}px`);
+	container.classList.toggle(`rb-editor-inset-${side}`, size > 0);
+	if (!inset.top && !inset.left) { inset.restore(); editorInsets.delete(editor); }
+	if (inset.outer) target.layout(inset.outer);
+}
+
 export function createEditorBanner(host: EditorBannerHost, spec: EditorBannerSpec, onLink: (link: HTMLButtonElement) => void): HTMLElement {
 	const banner = host.element('div', 'rb-editor-banner');
 	banner.setAttribute('role', 'status');

@@ -9,27 +9,28 @@ const {until}=require('./helpers/stdio-lsp');
 const {javaHintsFixture,kotlinHintsFixture}=require('./helpers/code-hints-fixture');
 
 async function verifyHostHints(api,vscode,document) {
-  const config=vscode.workspace.getConfiguration('rocketbrain.editor',document.uri),key=document.languageId+'Hints';
+  const config=vscode.workspace.getConfiguration('rocketbrain.editor',document.uri),key='inlayHints',java=document.languageId==='java';
   const target=vscode.ConfigurationTarget.Global,old=config.inspect(key)?.globalValue,source=document.getText();
   const range=new vscode.Range(document.positionAt(0),document.positionAt(source.length));
-  const settings=async(parameters,types)=>{
-    await config.update(key,{parameters,types},target);
+  const settings=async(names,types,complex=false)=>{
+    await config.update(key,java?{'params.java':names,'params.java.complex':complex,'types.java.var':types,'types.java.lambda':types}:
+      {'params.kotlin':names,'types.kotlin.local':types},target);
     return async()=>await vscode.commands.executeCommand('vscode.executeInlayHintProvider',document.uri,range)||[];
   };
   const labels=hints=>hints.map(hint=>typeof hint.label==='string'?hint.label:hint.label.map(part=>part.value).join(''));
-  const relevant=hints=>labels(hints).filter(label=>/^(?:caption|count):\s*$/.test(label));
+  const relevant=hints=>hints.filter(hint=>hint.position.line>=document.positionAt(source.indexOf('hintValues')).line&&/^(?:caption|count):\s*$/.test(labels([hint])[0]));
   try {
-    const get=await settings('all',true);
-    const all=await until(async()=>{const hints=await get();return relevant(hints).length===4?hints:undefined;},50000);
+    const get=await settings(true,true,true),parameters=java?4:2;
+    const all=await until(async()=>{const hints=await get();return relevant(hints).length===parameters?hints:undefined;},50000);
     assert.ok(all.some(hint=>hint.kind===vscode.InlayHintKind.Type&&labels([hint])[0].includes('String')));
     assert.ok(all.every(hint=>!hint.textEdits?.length));
-    const literals=await settings('literals',false);
+    const literals=await settings(true,false);
     const filtered=await until(async()=>{const hints=await literals();return relevant(hints).length===2?hints:undefined;},25000);
     assert.equal(filtered.length,2);
-    const types=await settings('none',true);
+    const types=await settings(false,true);
     const typeOnly=await until(async()=>{const hints=await types();return hints.length&&!relevant(hints).length?hints:undefined;},25000);
     assert.ok(typeOnly.every(hint=>hint.kind===vscode.InlayHintKind.Type));
-    const off=await settings('none',false);
+    const off=await settings(false,false);
     assert.deepEqual(await off(),[]);
     const position=document.positionAt(source.indexOf('renderHint("literal"')+2);
     const token=await until(()=>api.java.codeHints.inspect({document,position}),50000);
@@ -37,7 +38,7 @@ async function verifyHostHints(api,vscode,document) {
     assert.match(token.type,/method|function/);
     assert.equal(document.isDirty,false);
     assert.equal(document.getText(),source);
-    return {allParameters:4,literalParameters:2,inferredTypes:typeOnly.length,hidden:true,semanticToken:token.type,unchangedBuffer:true};
+    return {allParameters:parameters,literalParameters:2,inferredTypes:typeOnly.length,hidden:true,semanticToken:token.type,unchangedBuffer:true};
   }finally{await config.update(key,old,target);}
 }
 
@@ -52,7 +53,7 @@ async function runJavaCodeHintsChecks(api,vscode,checks) {
     await vscode.window.showTextDocument(document,{preview:false});
     await api.java.buildWorkspace();
     const commands=await vscode.commands.getCommands(true);
-    assert.ok(commands.includes('rocketbrain.editor.configureCodeHints')&&commands.includes('rocketbrain.editor.inspectSemanticToken'));
+    assert.ok(commands.includes('rocketbrain.editor.inspectSemanticToken'));
     const observed=await verifyHostHints(api,vscode,document),jdbc=await jdbcReadback();
     assert.ok(jdbc,'Run with the owned Spring JDBC fixture.');
     assert.equal(await fs.readFile(file,'utf8'),content);

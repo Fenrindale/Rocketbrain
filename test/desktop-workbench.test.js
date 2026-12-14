@@ -3859,6 +3859,7 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   registry.appendMenuItem('editor-tabs-bar-context', { group: '1_new', command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } });
   const gutter = shown('editor-line-number-context');
   assert.deepEqual(gutter.map(title), ['Add Bookmark', 'Add Mnemonic Bookmark…', 'Soft-Wrap', 'Configure Soft Wraps…', 'Appearance', 'Configure Gutter Icons…']);
+  assert.equal(shown('editor-line-number-context', { gitOpenRepositoryCount: 1 }).map(title)[0], 'Annotate with Git Blame');
   assert.equal(row(gutter, 'Add Bookmark').command.id, 'rocketbrain.bookmarks.toggle');
   assert.equal(row(gutter, 'Soft-Wrap').command.id, 'editor.action.toggleWordWrap');
   assert.deepEqual(shown('editor-tabs-bar-context'), []);
@@ -3867,10 +3868,10 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(keys.get(row(editor, 'Show Context Actions').command.id), 'alt+enter');
   assert.equal(keys.get(row(editor, 'Rename…').command.id), 'shift+f6');
   assert.equal(keys.get(row(gutter, 'Add Bookmark').command.id), 'f11');
-  // Code OSS's rows that add a breakpoint stay out of the gutter menu; other gutter actions stay.
+  // Code OSS's rows that add a breakpoint have the names of IntelliJ IDEA; the fourth one is none of its rows.
   const pushed = [];
-  for (const generator of workbench.gutterActions.getGutterActionsGenerators()) generator({}, { push: action => pushed.push(action.id) });
-  assert.deepEqual(pushed, ['testing.runAtCursor']);
+  for (const generator of workbench.gutterActions.getGutterActionsGenerators()) generator({}, { push: action => pushed.push(action.label ?? action.id) });
+  assert.deepEqual(pushed, ['Add Breakpoint', 'Add Conditional Breakpoint…', 'Add Logging Breakpoint…', 'testing.runAtCursor']);
   // Collapse and Fold Code Block run one action; each row keeps its own recorded shortcut.
   const folding = shown(row(editor, 'Folding').submenu);
   const collapse = row(folding, 'Collapse').command, block = row(folding, 'Fold Code Block').command;

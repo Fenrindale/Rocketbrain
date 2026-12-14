@@ -129,6 +129,7 @@ function page(type, repos, selected, data, details, options, draft, error, nonce
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.getElementById('tagForm'))send('tagCancel')});
     document.addEventListener('dblclick',event=>{const item=event.target.closest('[data-file][data-kind]');if(item)send('openChanged',{file:item.dataset.file,kind:item.dataset.kind})});
     document.getElementById('repository')?.addEventListener('change',event=>send('repository',{key:event.target.value}));
+    document.querySelector('.commits button.selected')?.scrollIntoView({block:'nearest'});
     const limitNote=document.getElementById('messageLimit');const overLimits=${overLimits.toString()};const limitText=${limitText.toString()};
     const limits=limitNote&&{on:limitNote.dataset.on==='1',body:Number(limitNote.dataset.body),subject:limitNote.dataset.subject?Number(limitNote.dataset.subject):null};
     document.getElementById('message')?.addEventListener('input',event=>{send('draft',{message:event.target.value});if(limitNote)limitNote.textContent=limitText(overLimits(event.target.value,limits))});
@@ -165,7 +166,13 @@ function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', g
     view.webview.html = page(type, repositories, selected(), type === 'log' ? log : changes,
       details, options, draft, error, nonce, tagDialog, tagDraft, commitLimits(vscode), issueSetting(vscode));
   }
-  async function refresh(type) {
+  const reading = {};
+  function refresh(type) { return reading[type] = read(type); }
+  // A newer reading takes the place of one that is under way: wait for the last one.
+  async function settled(type) {
+    for (let last; last !== reading[type];) { last = reading[type]; await last; }
+  }
+  async function read(type) {
     const ticket = ++generation[type];
     try {
       const repo = await refreshRepositories();
@@ -359,7 +366,17 @@ function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', g
     if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength'].some(key => event.affectsConfiguration(key))) render('commit');
     if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) render('log');
   }) || { dispose() {} });
-  subscriptions.push(vscode.commands.registerCommand(COMMANDS.showLog, () => vscode.commands.executeCommand(VIEWS.log + '.focus')));
+  // With a commit, its row is selected and its details show: an annotation at the left of an editor opens it.
+  subscriptions.push(vscode.commands.registerCommand(COMMANDS.showLog, async ({ root, commit } = {}) => {
+    await vscode.commands.executeCommand(VIEWS.log + '.focus');
+    if (!commit) return;
+    void refresh('log');
+    await settled('log');
+    const same = value => path.resolve(String(value)).toLowerCase(), repo = root && repositories.find(item => same(item.root) === same(root));
+    if (repo && repo.key !== selectedKey) await handle('log', { action: 'repository', key: repo.key });
+    if (branchRef && !log?.commits.some(item => item.id === commit)) await handle('log', { action: 'branch', ref: '' });
+    await handle('log', { action: 'commit', id: commit });
+  }));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showCommit, () => vscode.commands.executeCommand(VIEWS.commit + '.focus')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.refreshLog, () => refresh('log')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.refreshCommit, () => refresh('commit')));

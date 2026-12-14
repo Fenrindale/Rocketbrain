@@ -16,7 +16,7 @@ const modules = [
   'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainProjectStructure.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
-  'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainMenusToolbars.ts',
+  'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainCodeVision.ts', 'rocketbrainInlayHintsPage.ts', 'rocketbrainMenusToolbars.ts',
   'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainCodeStyleLanguagePages.ts', 'rocketbrainNewElement.ts', 'rocketbrainFileTemplatesPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts', 'rocketbrainCommitPage.ts', 'rocketbrainIssueNavigationPage.ts', 'rocketbrainDatabaseMiscPages.ts', 'rocketbrainAppearancePages.ts', 'rocketbrainFileColors.ts', 'rocketbrainRecordedPages.ts', 'rocketbrainColorSchemeData.ts', 'rocketbrainColorSchemeSamples.ts', 'rocketbrainColorSchemePages.ts', 'rocketbrainSystemSettingsPages.ts',
 ];
 

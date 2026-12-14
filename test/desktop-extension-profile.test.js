@@ -113,6 +113,12 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['html.format.maxPreserveNewLines'], 2);
   // desktop/workbench/rocketbrainRecordedPages.ts: Smart Keys > HTML/CSS, Markdown and TypeScript as both originals start.
   assert.equal(contributions.configurationDefaults['editor.linkedEditing'], true);
+  // Editor > Inlay Hints: rounded boxes, literal arguments with names, and types where the code has none.
+  assert.equal(contributions.configurationDefaults['editor.inlayHints.padding'], true);
+  for (const section of ['javascript', 'typescript']) {
+    assert.equal(contributions.configurationDefaults[`${section}.inlayHints.parameterNames.enabled`], 'literals');
+    assert.equal(contributions.configurationDefaults[`${section}.inlayHints.variableTypes.enabled`], true);
+  }
   assert.equal(contributions.configurationDefaults['markdown.preview.fontSize'], 13);
   assert.equal(contributions.configurationDefaults['js/ts.tsserver.experimental.enableProjectDiagnostics'], true);
   assert.equal(contributions.configurationDefaults['editor.cursorSurroundingLines'], 1);

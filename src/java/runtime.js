@@ -19,6 +19,8 @@ function jdtLaunchArguments({ launcher, configuration, data, javaAgent, vmOption
   if (!Array.isArray(vmOptions)) throw Error('JDT VM options must be a validated list.');
   return ['-Declipse.application=org.eclipse.jdt.ls.core.id1', '-Dosgi.bundles.defaultStartLevel=4',
     '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING',
+    // The engine's own project files stay in its data folder instead of the user's project.
+    '-Djava.import.generatesMetadataFilesAtProjectRoot=false',
     ...(!vmOptions.some(option => /^-Xmx/u.test(option)) ? ['-Xmx1G'] : []), ...vmOptions,
     '--add-modules=ALL-SYSTEM', '--add-opens', 'java.base/java.util=ALL-UNNAMED',
     '--add-opens', 'java.base/java.lang=ALL-UNNAMED', ...(javaAgent ? ['-javaagent:' + javaAgent] : []),

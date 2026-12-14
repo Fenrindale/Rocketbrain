@@ -61,7 +61,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, withoutAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -79,7 +79,9 @@ import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFile
 import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
-import { createEditorBanner, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
+import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
+import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
@@ -652,6 +654,8 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 // IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
 // Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
 // below Files in DataGrip (Right Bottom).
+// Annotate with Git Blame in the gutter menu is checked while the column is shown.
+MenuRegistry.addCommand({ id: 'rocketbrain.desktop.annotate', title: 'Annotate with Git Blame', toggled: ContextKeyExpr.equals(annotatedKey, true) });
 const structureSortStorageKey = 'rocketbrain.workbench.structureSort';
 const structureSingleClickStorageKey = 'rocketbrain.workbench.structureSingleClick';
 // Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure.
@@ -2296,7 +2300,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowNames', () => this.toggleToolWindowNames()));
-		withoutAddBreakpointRows(Registry.as('gutterActionsRegistry'));
+		arrangeAddBreakpointRows(Registry.as('gutterActionsRegistry'), () => this.currentMode() === 'java');
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideMainMenuUnderHamburger', () =>
 			this.saveMainMenuPlacement('hamburger')));
@@ -2674,7 +2678,9 @@ class RocketbrainWorkbench {
 		});
 		if (zenChange) this.disposables.add(zenChange);
 		this.updateEditorBanners();
+		this.connectCodeVision();
 		this.disposables.add(this.context.onDidChangeContext(event => {
+			if (event.affectsSome(modeStateKeys)) this.codeVision.refresh();
 			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
@@ -2702,6 +2708,7 @@ class RocketbrainWorkbench {
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
 			if (event.affectsConfiguration('rocketbrain.terminal.defaultTabName')) this.updateToolWindowHeaders();
+			if (event.affectsConfiguration(inlayHintsKey)) this.codeVision.refresh();
 			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||
 				event.affectsConfiguration('rocketbrain.editor.gutterRunLineMarker')) this.applyJavaGutterDecorations();
 			if (event.affectsConfiguration(quickListsSetting)) {
@@ -7133,12 +7140,7 @@ class RocketbrainWorkbench {
 		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey));
 		const mode = this.currentMode();
 		const wanted = new Set<ICodeEditor>();
-		for (const control of (this.editors as { visibleTextEditorControls?: readonly unknown[] }).visibleTextEditorControls ?? []) {
-			const editor = control as ICodeEditor;
-			// Only plain code editors: a diff editor holds two, and the original shows the banner on the file editor.
-			if (typeof editor?.getContainerDomNode !== 'function' || typeof editor.getLayoutInfo !== 'function' || typeof editor.getModel !== 'function') continue;
-			if (spec && javaSdkBannerApplies(editor.getModel()?.uri?.path, mode)) wanted.add(editor);
-		}
+		for (const editor of this.plainEditors()) if (spec && javaSdkBannerApplies(editor.getModel()?.uri?.path, mode)) wanted.add(editor);
 		for (const [editor, banner] of [...this.editorBanners]) {
 			if (wanted.has(editor) && banner.state === spec?.state) continue;
 			banner.dispose();
@@ -7147,45 +7149,59 @@ class RocketbrainWorkbench {
 		for (const editor of wanted) if (!this.editorBanners.has(editor)) this.editorBanners.set(editor, this.addEditorBanner(editor, spec!));
 	}
 
+	// Only plain code editors: a diff editor holds two, and the original shows the banner on the file editor.
+	private plainEditors(): ICodeEditor[] {
+		return ((this.editors as { visibleTextEditorControls?: readonly unknown[] }).visibleTextEditorControls ?? []).filter((control): control is ICodeEditor => {
+			const editor = control as ICodeEditor;
+			return typeof editor?.getContainerDomNode === 'function' && typeof editor.getLayoutInfo === 'function' && typeof editor.getModel === 'function';
+		});
+	}
+
 	private addEditorBanner(editor: ICodeEditor, spec: EditorBannerSpec): { readonly state: string; dispose(): void } {
 		const node: HTMLElement = createEditorBanner(this.fileActionsHost(), spec, link =>
 			void this.runEditorBannerLink(spec, link, node, editor).catch(error => this.notifications.error(error)));
-		// As in the original, the banner sits above the text rather than over it: it goes before the editor in the
-		// editor's container and the editor is laid out that much shorter, so no line ever hides under it.
-		const container = editor.getContainerDomNode();
-		container.prepend(node);
-		type Dimension = { width: number; height: number };
-		type Layout = (dimension?: Dimension, postponeRendering?: boolean) => void;
-		const target = editor as unknown as { layout: Layout };
-		const ownLayout = Object.prototype.hasOwnProperty.call(target, 'layout');
-		const original = target.layout;
-		let outer: Dimension | undefined;
-		const inner = (dimension: Dimension): Dimension => ({ width: dimension.width, height: Math.max(0, dimension.height - editorBannerHeight) });
-		const layout: Layout = (dimension, postponeRendering) => {
-			// Without a size the editor measures its container, which includes the banner.
-			const measured = dimension ?? (container.clientHeight > 0 ? { width: container.clientWidth, height: container.clientHeight } : undefined);
-			if (measured) outer = { width: measured.width, height: measured.height };
-			original.call(editor, measured && inner(measured), postponeRendering);
-		};
-		target.layout = layout;
-		const current = editor.getLayoutInfo();
-		if (current.height > 0) layout({ width: current.width, height: current.height });
+		// As in the original, the banner sits above the text rather than over it.
+		editor.getContainerDomNode().prepend(node);
+		setEditorInset(editor, 'top', editorBannerHeight);
+		let disposed = false, gone = false;
 		const listeners = [
 			editor.onDidChangeModel(() => this.updateEditorBanners()),
 			editor.onDidDispose(() => { gone = true; this.editorBanners.get(editor)?.dispose(); this.editorBanners.delete(editor); }),
 		];
-		let disposed = false, gone = false;
 		return { state: spec.state, dispose: () => {
 			if (disposed) return;
 			disposed = true;
 			for (const listener of listeners) listener.dispose();
 			node.remove();
-			if (target.layout === layout) {
-				if (ownLayout) target.layout = original;
-				else delete (target as { layout?: Layout }).layout;
-			}
-			if (outer && !gone) target.layout(outer);
+			if (!gone) setEditorInset(editor, 'top', 0);
 		} };
+	}
+
+	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
+	private codeVision!: ReturnType<typeof createCodeVision>;
+	private connectCodeVision(): void {
+		const annotatedContext = this.context.createKey<boolean>(annotatedKey, false);
+		this.codeVision = createCodeVision({ root: this.root, editors: () => this.plainEditors() as unknown as VisionEditor[],
+		enabled: () => this.currentMode() === 'java', options: () => inlayHintOptions(this.configuration.getValue?.(inlayHintsKey)),
+		setOptions: values => void this.configuration.updateValue(inlayHintsKey, storedInlayHints(this.configuration.getValue(inlayHintsKey), values), ConfigurationTarget.USER),
+		openSettings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { settingKey: inlayHintsKey }),
+		run: (command, argument) => this.commands.executeCommand(command, ...argument === undefined ? [] : [argument]).then(value => value as never, () => undefined),
+		open: (uri, { start, end }, label) => this.editors.openEditor({ resource: URI.parse(uri), label, options: { selection: { startLineNumber: start.line + 1,
+			startColumn: start.character + 1, endLineNumber: end.line + 1, endColumn: end.character + 1 } } }),
+		copy: text => void this.nativeHost.writeClipboardText(text), annotated: shown => annotatedContext.set(shown),
+		opened: uri => this.editors.findEditors(URI.parse(uri)).length > 0,
+		active: () => this.editors.activeTextEditorControl as unknown as VisionEditor | undefined,
+		menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+		readState: () => this.layoutStorage?.getItem(annotateStorageKey) ?? null,
+		writeState: value => { try { this.layoutStorage?.setItem(annotateStorageKey, value); } catch { /* Keep the current window choice. */ } } });
+		this.codeVision.update();
+		this.disposables.add(this.codeVision);
+		for (const changed of [this.editors.onDidVisibleEditorsChange, this.editors.onDidActiveEditorChange]) {
+			const listener = changed?.call(this.editors, () => this.codeVision.update());
+			if (listener) this.disposables.add(listener);
+		}
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.codeVisionChanged', () => this.codeVision.refresh()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.annotate', (_, target?: { uri?: URI }) => this.codeVision.annotate(target?.uri?.toString())));
 	}
 
 	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor): Promise<void> {
@@ -15497,7 +15513,7 @@ class RocketbrainWorkbench {
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
-			issueNavigationPage.reset(); fileTemplatesPage.reset();
+			issueNavigationPage.reset(); fileTemplatesPage.reset(); inlayHintsPage.reset();
 			closeFileScopeChildDialog?.();
 			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
@@ -16195,6 +16211,7 @@ class RocketbrainWorkbench {
 		const issueNavigationPage = createIssueNavigationPage(this, {
 			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,
 		});
+		const inlayHintsPage = createInlayHintsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue });
 		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
 		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280 });
 		const csvFormatsPage = createCsvFormatsPage(this, { content });
@@ -17243,6 +17260,7 @@ class RocketbrainWorkbench {
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
+				case 'editor-inlay-hints-java': case 'editor-inlay-hints-database': inlayHintsPage.revert(); break;
 			}
 			recordedPage.state.customBrowser = false;
 			message = ''; renderNavigation(); renderPage(); updateFooter();
@@ -17351,6 +17369,11 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'file-templates') { fileTemplatesPage.render(); return; }
+			if (page.id.startsWith('editor-inlay-hints-')) {
+				inlayHintsPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = inlayHintsPage.controls.get(options.settingKey);
+				return;
+			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
 			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }

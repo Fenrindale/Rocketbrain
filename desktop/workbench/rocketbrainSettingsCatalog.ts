@@ -1,5 +1,6 @@
 import { colorSchemePageOrder } from './rocketbrainColorSchemeData.js';
 import { languageStyleCatalog } from './rocketbrainCodeStyleLanguagePages.js';
+import { inlayHintSettingKeys, inlayHintsText } from './rocketbrainInlayHintsPage.js';
 import { recordedPageId, recordedPageSettings, recordedPageText, recordedSettingsPages } from './rocketbrainRecordedPages.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
@@ -1635,12 +1636,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:smartKeys.kotlinNoConversionDialog', label: "Don't show Java to Kotlin conversion dialog on paste", kind: 'checkbox', description: '', fixed: false, section: 'Kotlin', mode: 'java' },
 		{ key: 'fixed:smartKeys.kotlinAutoVal', label: "Auto add 'val' keyword to data/value class constructor parameters", kind: 'checkbox', description: '', fixed: true, section: 'Kotlin', mode: 'java' },
 	] },
-	{ id: 'editor-inlay-hints', path: ['Editor', 'Inlay Hints'], mode: 'database', fields: [
-		{ key: 'rocketbrain.sql.inlayHints.enabled', label: 'Show SQL inlay hints', kind: 'checkbox',
-			source: 'application', description: 'Show supported SQL hints in DataGrip query consoles.' },
-		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
-			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
-	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
+	// Editor > Inlay Hints (rocketbrainInlayHintsPage.ts draws it): the settings behind its rows.
+	...(['java', 'database'] as const).map((mode): SettingPage => ({ id: `editor-inlay-hints-${mode}`, path: ['Editor', 'Inlay Hints'], mode, searchText: () => inlayHintsText(mode === 'java'),
+		fields: inlayHintSettingKeys[mode].map(key => ({ key, label: 'Inlay Hints', kind: 'text' as const, description: '' })) })),
 	{ id: 'editor-auto-import', path: ['Editor', 'General', 'Auto Import'], fields: autoImportFields() },
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-console', path: ['Editor', 'General', 'Console'], mode: 'java', fields: consoleFields('java') },

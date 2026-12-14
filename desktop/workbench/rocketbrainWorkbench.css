@@ -8303,3 +8303,85 @@
 .monaco-workbench.rb-workbench .rb-ps-popup-detail { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-ps-popup-line { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }
 .monaco-workbench.rb-workbench .rb-ps-popup-heading { display: block; padding: 0 8px; line-height: 22px; color: var(--vscode-descriptionForeground); font-weight: 600; }
+
+/* Code vision (docs/desktop-02940-inlay-hints.md): 14 px after the code, 12 px between two texts, a 10 px person before the author.
+   What stands beside the text of an editor takes the room from it (setEditorInset). */
+.monaco-workbench.rb-workbench .rb-editor-inset-left > .monaco-editor { margin-left: var(--rb-editor-left); }
+.monaco-workbench.rb-workbench .rb-vision { cursor: pointer; font-family: system-ui, "Segoe UI", sans-serif; font-size: .92em; font-style: normal; font-weight: normal; letter-spacing: normal; color: var(--vscode-editorCodeLens-foreground); }
+.monaco-workbench.rb-workbench .rb-vision.rb-vision-hover:not(.rb-vision-person) { color: var(--vscode-textLink-foreground); text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-vision-gap { display: inline-block; width: 14px; }
+.monaco-workbench.rb-workbench .rb-vision-gap.rb-vision-next { width: 12px; }
+.monaco-workbench.rb-workbench .rb-vision-person { display: inline-block; width: 14px; color: var(--vscode-editorCodeLens-foreground); }
+.monaco-workbench.rb-workbench .rb-vision-person::before { content: "\ea67"; font: normal 11px/1 codicon; vertical-align: -1px; }
+.monaco-workbench.rb-workbench .rb-vision-above { display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 100%; white-space: pre; font-size: inherit; }
+.monaco-workbench.rb-workbench .rb-vision-above > .rb-vision-person { margin-right: -12px; }
+.monaco-workbench.rb-workbench .rb-vision-tip { position: fixed; z-index: 10000; padding: 4px 8px; border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 4px; background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground); font-size: 12px; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu:is([aria-label="Code Vision"], [aria-label="Annotations"], [aria-label="Parameter Name Hints"]) { width: max-content; min-width: 200px; }
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu[aria-label="Annotations"] .rb-tool-window-context-submenu { width: max-content; min-width: 150px; }
+
+/* The classes behind "3 inheritors" (orig-idea/pages-0293): 420 px wide, a 34 px title with the tool window button, 24 px rows. */
+.monaco-workbench.rb-workbench .rb-vision-choose { position: fixed; z-index: 10000; display: flex; flex-direction: column; box-sizing: border-box; min-width: 420px; max-width: 760px; max-height: 420px; padding-bottom: 6px; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-foreground); box-shadow: 0 8px 24px rgba(0, 0, 0, .36); font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-vision-choose-header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 34px; padding: 0 8px 0 12px; }
+.monaco-workbench.rb-workbench .rb-vision-choose-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-vision-choose-all { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-vision-choose-all:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-vision-choose-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px; outline: none; }
+.monaco-workbench.rb-workbench .rb-vision-choose-row { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-vision-choose-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-vision-choose-name { font-family: var(--vscode-editor-font-family, monospace); }
+.monaco-workbench.rb-workbench .rb-vision-choose-package, .monaco-workbench.rb-workbench .rb-vision-choose-module { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-vision-choose-module { margin-left: auto; padding-left: 24px; }
+
+/* Annotate with Git Blame: the column at the left of the line numbers, one row for a line, its columns six pixels apart. */
+.monaco-workbench.rb-workbench .rb-annotate { position: absolute; left: 0; top: var(--rb-editor-top, 0); bottom: 0; z-index: 1; overflow: hidden; box-sizing: border-box; background: var(--vscode-editorGutter-background, var(--vscode-editor-background)); color: var(--vscode-descriptionForeground); font: 12px system-ui, "Segoe UI", sans-serif; cursor: pointer; user-select: none; }
+.monaco-workbench.rb-workbench .rb-annotate-row { position: absolute; left: 0; right: 0; display: flex; align-items: flex-start; gap: 6px; min-height: var(--rb-annotate-line, 19px); line-height: var(--rb-annotate-line, 19px); padding-left: 6px; white-space: pre; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-annotate-cell { flex: none; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-annotate-newest { color: var(--vscode-foreground); }
+.monaco-workbench.rb-workbench .rb-annotate-same { box-shadow: inset 0 0 0 100px var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-annotate-line { background: var(--vscode-editor-lineHighlightBackground, var(--vscode-list-hoverBackground)); background: color-mix(in srgb, var(--vscode-button-background, #3574f0) 14%, transparent); }
+.monaco-workbench.rb-workbench .rb-annotate-balloon { position: fixed; z-index: 9999; max-width: 560px; padding: 8px 12px; border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 6px; background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground); box-shadow: 0 4px 16px rgba(0, 0, 0, .36); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-annotate-link { padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-annotate-link:hover { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-annotate-message { margin-top: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+
+/* Editor > Inlay Hints (orig-idea/pages-0292/hints): a 253 px tree in 24 px rows, the description 19 px beside it, and the options and
+   the example below. */
+.monaco-workbench.rb-workbench .rb-settings-content:has(> .rb-hints) { display: flex; flex-direction: column; padding-bottom: 14px; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-hints { flex: 1 1 auto; min-height: 0; display: flex; gap: 19px; }
+.monaco-workbench.rb-workbench .rb-hints-tree { flex: 0 0 253px; box-sizing: border-box; overflow: auto; padding: 5px 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); outline: none; }
+.monaco-workbench.rb-workbench .rb-hints-row { display: flex; align-items: center; width: max-content; min-width: 100%; height: 24px; box-sizing: border-box; padding-right: 12px; border-radius: 4px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-hints-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-hints-tree:focus .rb-hints-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-hints-twisty { flex: none; width: 16px; margin-right: 4px; }
+.monaco-workbench.rb-workbench .rb-hints-side { flex: 1 1 auto; min-width: 0; overflow: auto; padding-top: 4px; }
+.monaco-workbench.rb-workbench .rb-hints-help { max-width: 300px; line-height: 17px; white-space: pre-line; }
+.monaco-workbench.rb-workbench .rb-hints-line { display: flex; align-items: center; min-height: 34px; margin-top: 6px; }
+.monaco-workbench.rb-workbench .rb-hints-help + :is(.rb-hints-line, .rb-hints-box-line, .rb-hints-exclude-link, .rb-hints-sample) { margin-top: 22px; }
+.monaco-workbench.rb-workbench .rb-hints-metric > .rb-hints-label { flex: 0 0 189px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-hints-position > .rb-hints-label { flex: 0 0 59px; }
+.monaco-workbench.rb-workbench .rb-hints-unique > .rb-hints-label { flex: none; margin-right: 4px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-hints-select.rb-clone-select { width: 92px; min-width: 92px; height: 28px; margin: 0; padding: 0 4px 0 8px; }
+.monaco-workbench.rb-workbench .rb-hints-number.rb-settings-input { width: 82px; height: 28px; min-height: 0; text-align: right; }
+.monaco-workbench.rb-workbench .rb-hints-box-line { display: flex; align-items: center; min-height: 25px; margin-top: 4px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-hints-link { display: block; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; line-height: 17px; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-hints-link:hover:not(:disabled) { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-hints-link:disabled { color: var(--vscode-disabledForeground); cursor: default; }
+.monaco-workbench.rb-workbench .rb-hints-link[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-link { margin-top: 4px; }
+.monaco-workbench.rb-workbench .rb-hints-sample { box-sizing: border-box; width: max-content; min-width: 298px; max-width: 100%; margin: 22px 0 8px; padding: 11px 11px 22px; overflow-x: auto; border: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editor-background); font: 13px/22px var(--vscode-editor-font-family, Consolas, monospace); outline: none; }
+.monaco-workbench.rb-workbench .rb-hints-sample-line { min-height: 22px; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-hints-sample-hint { padding: 1px 5px; border-radius: 4px; background: var(--vscode-editorInlayHint-background); color: var(--vscode-editorInlayHint-foreground); font: 12px system-ui, "Segoe UI", sans-serif; }
+.monaco-workbench.rb-workbench .rb-hints-sample-vision { margin-left: 14px; color: var(--vscode-editorCodeLens-foreground); font: 12px system-ui, "Segoe UI", sans-serif; }
+.monaco-workbench.rb-workbench .rb-hints-sample-vision > .codicon { margin-right: 3px; font-size: 11px; vertical-align: -1px; }
+.monaco-workbench.rb-workbench .rb-hints-sample-off { text-decoration: line-through; opacity: .7; }
+/* Parameter Name Hints Exclude List: 460 x 627 with the text 420 x 350 under Reset. */
+.monaco-workbench.rb-workbench .rb-hints-exclude { position: relative; display: flex; flex-direction: column; box-sizing: border-box; width: 460px; height: 627px; min-height: 0; max-height: calc(100vh - 32px); padding: 0 20px 14px; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-title { flex: none; margin: 0; height: 40px; line-height: 40px; font-size: 13px; font-weight: normal; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-reset { flex: none; align-self: flex-end; height: 20px; margin-bottom: 8px; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-reset[hidden] { display: block; visibility: hidden; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-text { flex: 1 1 350px; min-height: 80px; max-height: 350px; box-sizing: border-box; resize: none; padding: 8px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font: 13px/22px var(--vscode-editor-font-family, Consolas, monospace); white-space: pre; outline: none; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-text:focus { border-color: var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-hints-exclude-help { flex: none; margin-top: 12px; line-height: 18px; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-help > div + div { margin-top: 6px; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-status { flex: none; min-height: 18px; margin-top: 6px; }
+.monaco-workbench.rb-workbench .rb-hints-exclude-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: auto; }

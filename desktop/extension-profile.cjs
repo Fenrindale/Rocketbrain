@@ -136,6 +136,17 @@ function applyDesktopExtensionProfile(manifest) {
     'editor.linkedEditing': true,
     'markdown.preview.fontSize': 13,
     'js/ts.tsserver.experimental.enableProjectDiagnostics': true,
+    // A hint stands in a rounded box of its own.
+    'editor.inlayHints.padding': true,
+    // Settings > Editor > Inlay Hints: literal arguments get the names of their parameters, types show where the code leaves them
+    // out, and TypeScript also shows a name or type that the code repeats, and the values of enum members.
+    ...Object.fromEntries(['javascript', 'typescript'].flatMap(section => [
+      [`${section}.inlayHints.parameterNames.enabled`, 'literals'],
+      ...['parameterTypes', 'variableTypes', 'propertyDeclarationTypes', 'functionLikeReturnTypes'].map(name => [`${section}.inlayHints.${name}.enabled`, true]),
+    ])),
+    'typescript.inlayHints.parameterNames.suppressWhenArgumentMatchesName': false,
+    'typescript.inlayHints.variableTypes.suppressWhenTypeMatchesName': false,
+    'typescript.inlayHints.enumMemberValues.enabled': true,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,

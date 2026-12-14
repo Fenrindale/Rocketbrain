@@ -388,7 +388,8 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	const menu = create('div', 'rb-tool-window-context-menu', 'menu');
 	menu.setAttribute('aria-label', label);
 	const submenus: HTMLElement[] = [];
-	const showSubmenu = (submenu?: HTMLElement) => { for (const other of submenus) other.hidden = other !== submenu; };
+	// A submenu stays while one of its own is open.
+	const showSubmenu = (submenu?: HTMLElement) => { for (const other of submenus) other.hidden = !submenu || !other.contains(submenu); };
 	const close = () => {
 		menu.remove();
 		document.removeEventListener('pointerdown', outside, true);
@@ -406,7 +407,8 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		else if (event.key === 'ArrowUp') move(-1);
 		else if (event.key === 'ArrowRight' && active.getAttribute('aria-haspopup')) active.click();
 		else if (event.key === 'ArrowLeft' && container !== menu) {
-			showSubmenu(); (container.previousElementSibling as HTMLElement | null)?.focus();
+			const parent = container.parentElement?.closest<HTMLElement>('[role=menu]');
+			showSubmenu(parent === menu ? undefined : parent ?? undefined); (container.previousElementSibling as HTMLElement | null)?.focus();
 		} else return;
 		event.preventDefault(); event.stopPropagation();
 	};
@@ -441,7 +443,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 				continue;
 			}
 			item.disabled = !entry.run;
-			if (container === menu) item.addEventListener('mouseenter', () => showSubmenu());
+			item.addEventListener('mouseenter', () => showSubmenu(container === menu ? undefined : container));
 			item.addEventListener('click', () => { close(); entry.run?.(); });
 			container.append(item);
 		}

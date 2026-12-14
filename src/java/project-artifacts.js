@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { inside, physicalWorkspacePath } = require('./workbench-model');
+const { testOutput } = require('./engine-output');
 
 const execFileAsync = promisify(execFile);
 const MAX_DEFINITIONS = 32;
@@ -112,6 +113,14 @@ function checkedDirectory(directory, root, roots) {
   const actual = physicalWorkspacePath(directory, roots);
   if (!inside(root, actual) || same(root, actual)) fail('The compiled output is outside the selected module.');
   return actual;
+}
+
+// Without a build file the Java engine compiles the module into a folder of its own, outside the project.
+function engineDirectory(directory) {
+  const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (!stat) fail('The compiled output directory is missing. Build the module first.');
+  if (!stat.isDirectory() || stat.isSymbolicLink()) fail('The compiled output is not a regular folder.');
+  return directory;
 }
 
 function scanOutput(directory) {
@@ -251,9 +260,15 @@ async function buildArtifact(project, roots, artifact, { runJar, projects = [pro
   validateArtifact(artifact, project, roots, true);
   const modules = sourceModules(project, artifact, projects);
   const wanted = item => !item.scopes?.length || item.scopes.includes('main') || artifact.includeTests && item.scopes.includes('test');
+  const tests = new Map();
   const directories = modules.flatMap(module => {
     const moduleRoot = module === project ? root : physicalWorkspacePath(module.root, roots);
     const outputRoots = (module.outputRoots || []).filter(wanted);
+    if (!outputRoots.length && module.engineOutput) {
+      const directory = engineDirectory(module.engineOutput);
+      if (!artifact.includeTests) tests.set(directory, testOutput(directory, module.sourceRoots));
+      return [directory];
+    }
     // A module without Java sources has nothing compiled, such as the parent of the others.
     if (!outputRoots.length && module !== project) return [];
     if (!outputRoots.length) fail('The imported module does not report a compiled main output directory. Build it first.');
@@ -287,15 +302,24 @@ async function buildArtifact(project, roots, artifact, { runJar, projects = [pro
   try {
     const run = (args, cwd) => runJar ? runJar(jar, args, cwd) : execFileAsync(jar, args, { cwd, timeout: 120000, maxBuffer: 1024 * 1024, windowsHide: true });
     let contents = directories;
+    const copy = (directory, target) => fs.cpSync(directory, target, { recursive: true,
+      filter: file => !tests.get(directory)?.has(path.relative(directory, file).split(path.sep).join('/')) });
     if (extract && libraries.length) {
       const merged = path.join(stage, '.rocketbrain-contents');
       fs.mkdirSync(merged);
       for (const library of libraries) { await run(['--extract', '--file', library.path], merged); dropSignatures(merged); }
       // The modules' own files win over a library's.
-      for (const directory of directories) fs.cpSync(directory, merged, { recursive: true });
+      for (const directory of directories) copy(directory, merged);
       scanOutput(merged);
       contents = [merged];
-    } else if (libraries.length) fs.mkdirSync(path.join(stage, 'lib'));
+    } else {
+      if (libraries.length) fs.mkdirSync(path.join(stage, 'lib'));
+      if ([...tests.values()].some(files => files.size)) {
+        const merged = path.join(stage, '.rocketbrain-contents');
+        for (const directory of directories) copy(directory, merged);
+        contents = [merged];
+      }
+    }
     if (!extract) for (const library of libraries) fs.copyFileSync(library.path, path.join(stage, 'lib', library.name), fs.constants.COPYFILE_EXCL);
     const manifest = path.join(stage, '.rocketbrain-manifest.mf');
     const lines = ['Manifest-Version: 1.0'];
