@@ -1224,11 +1224,52 @@
 }
 
 .rb-project-view-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Show Hidden Tabs sits right after the tabs, before the header buttons (orig-idea/project-group-tabs-off-0285.png). */
+.rb-project-view-more {
+	box-sizing: border-box;
+	flex: 0 0 26px;
+	width: 26px;
+	height: 24px;
+	margin: 0 0 0 auto;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	font: inherit;
+	line-height: 20px;
+	cursor: default;
+	-webkit-app-region: no-drag;
+}
+.rb-project-view-more::before { content: '⌄'; }
+.rb-project-view-more:hover,
+.rb-project-view-more:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+	outline: 0;
+}
 .rb-project-view-tabs::-webkit-scrollbar { display: none; }
 .rb-project-view-tab[aria-selected='true'] {
 	border-bottom: 2px solid var(--vscode-focusBorder);
 	border-radius: 0;
 	font-weight: 600;
+}
+
+/* The Project view's empty note sits in the middle of the view with its text link on the next line
+   (orig-idea/project-view-tests-0284.png: note at 163, link at 186). Code OSS makes the link an a.monaco-link with its command. */
+.monaco-workbench .pane > .pane-body .welcome-view-content:has(> p > a[href^="command:rocketbrain.project.selectView"]) {
+	justify-content: center;
+	min-height: 100%;
+	padding-bottom: 0;
+	text-align: center;
+}
+.monaco-workbench .pane > .pane-body .welcome-view-content > p:has(> a[href^="command:rocketbrain.project.selectView"]) {
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+	line-height: 23px;
+}
+.monaco-workbench .pane > .pane-body .welcome-view-content > p > a[href^="command:rocketbrain.project.selectView"] {
+	display: block;
+	text-decoration: none;
 }
 
 .rb-project-view-list {

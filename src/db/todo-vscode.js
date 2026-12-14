@@ -130,7 +130,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       const relative = path.relative(root.uri.fsPath, uri.fsPath);
       if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return `…${path.sep}${relative}`;
     }
-    return uri.fsPath;
+    // Code OSS writes the drive letter in lower case; the originals keep it as Windows shows it (D:\).
+    return uri.fsPath.replace(/^([a-z]):/u, (whole, drive) => drive.toUpperCase() + ':');
   };
   const choices = () => scopeChoices(getMode(), roots, fileScopes?.snapshot().scopes || [], { file: openFile(),
     sources: getMode() === 'datagrip' ? (dataSourceNames() || []).filter(name => typeof name === 'string' && name) : [] });

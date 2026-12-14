@@ -412,6 +412,11 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     const scratch = Object.assign(setup.vscode.Uri.file(path.join(scratches, 'scratch.sql')), { scheme: 'vscode-userdata' });
     setup.switchEditor(scratch, '-- TODO in a scratch\n');
     await waitUntil(() => setup.last().scopes.at(-1).label === `Only changes uncommitted to VCS in file ${scratch.fsPath}`);
+    // Code OSS gives a lower-case drive letter; the list keeps it as Windows shows it (the installed 0.285.0 showed d:\).
+    const lower = Object.assign(setup.vscode.Uri.file('d:\\Rocketbrain-scratch\\lower.sql'), { scheme: 'vscode-userdata' });
+    setup.switchEditor(lower, '-- lower\n');
+    await waitUntil(() => setup.last().scopes.at(-1).label === 'Only changes uncommitted to VCS in file D:\\Rocketbrain-scratch\\lower.sql');
+    setup.switchEditor(scratch, '-- TODO in a scratch\n');
     // A mode switch redraws the window with that mode's list (the installed 0.284.0 kept the other mode's until a tab changed).
     setup.send({ type: 'scope', value: 'all' });
     await waitUntil(() => setup.last().scopeId === 'all' && status(setup.last())?.startsWith('Found 3 TODO'));

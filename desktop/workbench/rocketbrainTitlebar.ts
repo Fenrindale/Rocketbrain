@@ -1374,6 +1374,9 @@ class RocketbrainWorkbench {
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
 	private readonly panelWebviewFocusContext: IContextKey<boolean>;
 	private projectGroupTabs = true;
+	// The first view tab shown when Group Tabs is off and the tabs do not all fit.
+	private projectTabStart = 0;
+	private readonly fittedProjectHeaders = new WeakSet<HTMLElement>();
 	private projectRemovedFromSidebar = false;
 	private usedToolWindows = new Set<string>();
 	private projectViewId: ProjectViewId = 'project';
@@ -18695,8 +18698,28 @@ class RocketbrainWorkbench {
 			const tabs = this.element('div', 'rb-project-view-tabs');
 			tabs.setAttribute('role', 'tablist');
 			tabs.setAttribute('aria-label', 'Project views');
-			switcher.append(selector, tabs);
+			// With Group Tabs off, the tabs that do not fit are listed by Show Hidden Tabs at the start of the header buttons
+			// (orig-idea/project-group-tabs-off-0285.png).
+			const more = this.element('button', 'rb-project-view-more');
+			more.type = 'button';
+			more.title = 'Show Hidden Tabs';
+			more.setAttribute('aria-label', 'Show Hidden Tabs');
+			more.setAttribute('aria-haspopup', 'menu');
+			more.hidden = true;
+			more.addEventListener('click', event => {
+				event?.stopPropagation?.();
+				this.showProjectViewList(more, true);
+			});
+			switcher.append(selector, tabs, more);
 			header.append(switcher);
+		}
+		const Observer = (header.ownerDocument.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver;
+		if (Observer && !this.fittedProjectHeaders.has(header)) {
+			this.fittedProjectHeaders.add(header);
+			new Observer(() => {
+				const current = header.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
+				if (current && !current.hidden) this.fitProjectViewTabs(current);
+			}).observe(header);
 		}
 		header.classList.toggle('rb-project-view-header', visible);
 		switcher.hidden = !visible;
@@ -18730,6 +18753,33 @@ class RocketbrainWorkbench {
 			tab.setAttribute('aria-selected', String(views[index].id === this.projectViewId));
 			(tab as HTMLButtonElement).tabIndex = views[index].id === this.projectViewId ? 0 : -1;
 		}
+		if (visible) this.fitProjectViewTabs(switcher);
+	}
+
+	// Shows the run of view tabs that fits, keeping the chosen one in it: a chosen tab past the run ends it, one before it starts
+	// it (orig-idea/project-hidden-tab-chosen-0285.png). Without a measured width every tab stays shown.
+	private fitProjectViewTabs(switcher: HTMLElement): void {
+		const tabs = Array.from((switcher.children[1] as HTMLElement).children) as HTMLElement[];
+		const more = switcher.children[2] as HTMLButtonElement | undefined;
+		if (!more) return;
+		for (const tab of tabs) tab.hidden = false;
+		more.hidden = true;
+		if (this.projectGroupTabs || switcher.hidden || !tabs.length) return;
+		const available = switcher.getBoundingClientRect().width;
+		const widths = tabs.map(tab => tab.getBoundingClientRect().width);
+		const total = widths.reduce((sum, width) => sum + width, 0);
+		if (!available || total <= available + 0.5) { this.projectTabStart = 0; return; }
+		more.hidden = false;
+		const room = available - (more.getBoundingClientRect().width || 26) - 12;
+		const views = this.availableProjectViews();
+		const selected = Math.max(0, views.findIndex(view => view.id === this.projectViewId));
+		const fits = (from: number, to: number) => widths.slice(from, to + 1).reduce((sum, width) => sum + width, 0) <= room;
+		let start = Math.min(this.projectTabStart, selected);
+		while (start < selected && !fits(start, selected)) start++;
+		let end = start;
+		while (end + 1 < tabs.length && fits(start, end + 1)) end++;
+		this.projectTabStart = start;
+		for (const [index, tab] of tabs.entries()) tab.hidden = index < start || index > end;
 	}
 
 	private async selectProjectView(id: ProjectViewId): Promise<void> {
@@ -18739,7 +18789,7 @@ class RocketbrainWorkbench {
 		} catch (error) { this.notifications.error(error); }
 	}
 
-	private showProjectViewList(anchor?: HTMLElement): boolean {
+	private showProjectViewList(anchor?: HTMLElement, hiddenOnly = false): boolean {
 		if (this.currentMode() !== 'java') return false;
 		if (this.closeProjectViewList) { this.closeProjectViewList(); return true; }
 		this.closeToolWindowMenu?.();
@@ -18758,9 +18808,9 @@ class RocketbrainWorkbench {
 		const document = anchor.ownerDocument;
 		const window = document.defaultView!;
 		const host = this.projectDetachedHost?.auxiliary?.container ?? this.root;
-		const menu = this.element('div', 'rb-project-view-list');
+		const menu = this.element('div', hiddenOnly ? 'rb-project-view-list rb-project-view-hidden-list' : 'rb-project-view-list');
 		menu.setAttribute('role', 'menu');
-		menu.setAttribute('aria-label', 'Project views');
+		menu.setAttribute('aria-label', hiddenOnly ? 'Hidden tabs' : 'Project views');
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
@@ -18772,12 +18822,17 @@ class RocketbrainWorkbench {
 			if (event.key !== 'Escape') return;
 			event.preventDefault(); event.stopPropagation(); close(); anchor?.focus();
 		};
-		for (const view of this.availableProjectViews()) {
+		// Show Hidden Tabs lists only the tabs out of the run, without a check (orig-idea/project-hidden-tabs-popup-0285.png).
+		const tabRow = hiddenOnly ? anchor.parentElement?.children[1] as HTMLElement | undefined : undefined;
+		const listed = this.availableProjectViews().filter((view, index) => !hiddenOnly ||
+			(tabRow?.children[index] as HTMLElement | undefined)?.hidden === true);
+		if (!listed.length) return false;
+		for (const view of listed) {
 			const item = this.element('button', 'rb-project-view-list-item');
 			item.type = 'button';
 			item.textContent = view.label;
-			item.setAttribute('role', 'menuitemradio');
-			item.setAttribute('aria-checked', String(view.id === this.projectViewId));
+			item.setAttribute('role', hiddenOnly ? 'menuitem' : 'menuitemradio');
+			if (!hiddenOnly) item.setAttribute('aria-checked', String(view.id === this.projectViewId));
 			item.addEventListener('click', () => { close(); void this.selectProjectView(view.id); });
 			menu.append(item);
 		}
