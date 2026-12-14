@@ -174,7 +174,7 @@ async function selectPage(settings, name) {
 }
 async function apply(settings) {
   await settings.getByRole('button', { name: 'Apply', exact: true }).click();
-  await waitFor(async () => /changes applied\./.test(await settings.getByRole('status').innerText()),
+  await waitFor(async () => await settings.getByRole('button', { name: 'Apply', exact: true }).isDisabled(),
     15000, 'Settings Apply did not complete.');
   assert.equal(await settings.isVisible(), true, 'Apply must keep Settings open.');
 }

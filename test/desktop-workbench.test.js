@@ -6982,7 +6982,7 @@ test('a tool button context menu moves only its own container or view and Escape
   assert.ok(events.some(event => event[0] === 'panel-position' && event[1] === 2));
   assert.equal(kinds.get('workbench.view.debug'), 1);
 
-  button('Structure').listeners.get('keydown')({ key: 'F10', shiftKey: true,
+  button('Structure').listeners.get('keydown')({ key: 'ContextMenu',
     preventDefault() {}, stopPropagation() {} });
   assert.ok(popup());
   documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
@@ -7944,18 +7944,14 @@ test('Database Explorer keeps one live tree through five view modes and restores
     profileStorage: new Map(workbench.profileStorage),
   });
   await flush();
-  // Code OSS asks before it closes a window while a key such as Shift is down. A person closing this one is still asked; Rocketbrain is not.
-  const asked = []; const closing = () => workbench.auxiliaryWindows[1].window.send('beforeunload', { stopImmediatePropagation: () => asked.push('kept quiet') });
-  closing();
-  assert.deepEqual(asked, []);
   assert.equal(restarted.auxiliaryWindows.length, 1);
   assert.equal(restarted.databaseTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'window');
   workbench.auxiliaryWindows[1].container.children[0].children[0].children[2].click();
   choices()[0].click();
   await flush();
-  closing();
-  assert.deepEqual(asked, ['kept quiet']);
+  // Code OSS asks before it closes a window while a key such as Shift is down, but not when Rocketbrain closes its own.
+  assert.deepEqual(workbench.events.filter(([name]) => name === 'aux-close' || name === 'aux-asks').map(([name]) => name), ['aux-close', 'aux-close']);
   assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-pinned');
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);

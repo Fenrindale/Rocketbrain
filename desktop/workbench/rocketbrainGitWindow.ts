@@ -232,7 +232,7 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 		else if (event.key === 'ArrowLeft' && one) void walk('child'); else if (event.key === 'ArrowRight' && one) void walk('parent');
 		else if (event.key === 'F2' && one && (one.open || one.head)) void shared.actions.reword(one);
 		else if (event.key === 'Enter' && one && options.open) options.open(one);
-		else if (event.key === 'F10' && event.shiftKey || event.key === 'ContextMenu') { const box = node.getBoundingClientRect(); menu({ x: box.left + 60, y: box.top + (lead + 1) * gitRowHeight - node.scrollTop }); }
+		else if (event.key === 'ContextMenu') { const box = node.getBoundingClientRect(); menu({ x: box.left + 60, y: box.top + (lead + 1) * gitRowHeight - node.scrollTop }); }
 		else return;
 		event.preventDefault(); event.stopPropagation();
 	});

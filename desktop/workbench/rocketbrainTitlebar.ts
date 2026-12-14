@@ -7822,7 +7822,7 @@ class RocketbrainWorkbench {
 				action.contextMenu?.(button, { x: event.clientX, y: event.clientY });
 			};
 			const contextKey = (event: KeyboardEvent) => {
-				if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+				if (event.key !== 'ContextMenu') return;
 				event.preventDefault();
 				event.stopPropagation();
 				action.contextMenu?.(button);
@@ -13595,10 +13595,11 @@ class RocketbrainWorkbench {
 		host.auxiliary?.window.focus();
 	}
 
-	// Rocketbrain closes its windows at once; Code OSS asks first when a key such as Shift or Alt is down.
+	// Rocketbrain closes its windows at once; Code OSS asks first when a key such as Shift or Alt is down. Its window has this mark for
+	// a close that was confirmed already. It hears of the close before any listener that is added later could stop it.
 	private async openSeparateWindow(options: Parameters<IAuxiliaryWindowService['open']>[0]): Promise<IAuxiliaryWindow> {
 		const auxiliary = await this.auxiliaryWindows.open(options), close = auxiliary.dispose.bind(auxiliary);
-		auxiliary.dispose = () => { auxiliary.window.addEventListener('beforeunload', (event: Event) => event.stopImmediatePropagation(), true); close(); };
+		auxiliary.dispose = () => { (auxiliary as unknown as { skipUnloadConfirmation: boolean }).skipUnloadConfirmation = true; close(); };
 		return auxiliary;
 	}
 
@@ -18318,7 +18319,7 @@ class RocketbrainWorkbench {
 				catch (error) { message = `Extensions changed, but the list could not refresh: ${String(error)}`; failed++; }
 			}
 			busy = false;
-			if (!failed) message = applied ? `${applied} changes applied.` : '';
+			if (!failed) message = '';
 			else if (applied) message = `${applied} changes applied; ${failed} failed. ${message}`;
 			if (!closed) { renderPage(); updateFooter(); }
 			return failed === 0;

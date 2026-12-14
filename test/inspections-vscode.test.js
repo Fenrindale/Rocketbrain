@@ -41,6 +41,7 @@ test('the profile of the project is used, and a change of its file is noticed', 
   assert.equal(api.isOn('UNUSED_IMPORT'), false);
   assert.equal(table().rows.UNUSED_IMPORT.on, false);
   const before = await api.engineSettingsUrl();
+  assert.match(before, /^file:/, 'an address that the engine can open');
   assert.equal((await engine())[`${PREFIX}unusedImport`], 'ignore');
   let changes = 0; api.onDidChange(() => changes++);
   disk.set(`${IDEA}Project_Default.xml`, projectFile('Project Default', tool('UNUSED_IMPORT', true)));
@@ -176,4 +177,18 @@ test('a broken profile file is reported and left alone', async t => {
   await run('save', { revision: state.revision, current: state.current, profiles: [{ ...state.profiles[0], tools }, state.profiles[1]] });
   assert.equal(disk.get(`${IDEA}Project_Default.xml`), '<component><profile>');
   assert.match(disk.get(`${IDEA}Project_Default_1.xml`), /class="UNUSED_IMPORT" enabled="false"/);
+});
+
+test('the mode, the scopes and the first questions may come before the profiles have been read', async t => {
+  // The extension sets the mode while it starts, long before the files of the profiles are there.
+  let scopes = 0;
+  const { table } = await setup(t, { files: { [`${IDEA}Project_Default.xml`]: projectFile('Project Default', tool('UNUSED_IMPORT', false)) },
+    early(api, told) {
+      api.refreshMode();
+      api.useScopes({ names: async () => [], onDidChange: () => { scopes++; return { dispose() {} }; } });
+      assert.equal(api.reportsCode('java', '268435844'), true, 'as the original delivers it');
+      assert.deepEqual(told.filter(([id]) => id === 'rocketbrain.desktop.inspections.use'), [], 'the workbench waits for the profiles');
+    } });
+  assert.equal(scopes, 1);
+  assert.equal(table().rows.UNUSED_IMPORT.on, false);
 });

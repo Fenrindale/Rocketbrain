@@ -8701,7 +8701,7 @@
 
 /* A menu that a dialog or the Branches popup opens stands over it. */
 .monaco-workbench.rb-workbench .rb-gitb ~ .rb-tool-window-context-menu { z-index: 2601; }
-.monaco-workbench.rb-workbench .rb-dialog-backdrop ~ .rb-tool-window-context-menu { z-index: 10003; }
+.monaco-workbench.rb-workbench :is(.rb-dialog-backdrop, .rb-clone-backdrop) ~ .rb-tool-window-context-menu { z-index: 10003; }
 
 /* Run and Debug tool windows (docs/desktop-02960-debug-window.md): the buttons and tabs of a program in a row of 36, below it the console
    with its strip of 38, or the frames (260), variables and watches. */

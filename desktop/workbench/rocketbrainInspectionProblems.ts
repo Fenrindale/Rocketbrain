@@ -32,8 +32,11 @@ interface ProblemContext {
 
 const problemSeverity: Readonly<Record<ProblemLevel, number>> = { error: 8, warning: 4, info: 2, none: 1 };
 const problemFamilies: readonly (readonly [RegExp, string])[] = [[/^Java$/u, 'java'], [/^(?:ts|js)$/u, 'script'], [/^(?:css|scss|less)$/u, 'css'], [/^jsonc?$/u, 'json'],
-	[/^markdown$/u, 'markdown'], [/^Rocketbrain SQL/u, 'sql'], [/^Rocketbrain$/u, 'own']];
-export const problemFamily = (source: string | undefined): string | undefined => source === undefined ? undefined : problemFamilies.find(([test]) => test.test(source))?.[1];
+	[/^Rocketbrain SQL/u, 'sql'], [/^Rocketbrain$/u, 'own']];
+const problemCode = (marker: Pick<ProblemMarker, 'code'>): string => typeof marker.code === 'object' && marker.code ? marker.code.value : marker.code ?? '';
+// The Markdown tools do not say their name; their codes begin with "link.".
+export const problemFamily = (marker: Pick<ProblemMarker, 'code' | 'source'>): string | undefined => marker.source === undefined ? /^link\./u.test(problemCode(marker)) ? 'markdown' : undefined
+	: problemFamilies.find(([test]) => test.test(marker.source!))?.[1];
 
 // Whether a line is part of an import: it starts one, or stands in the braces of one that began further up.
 export function inImport(line: (number: number) => string | undefined, at: number): boolean {
@@ -52,12 +55,11 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 	const changeOne = markers.changeOne.bind(markers), changeAll = markers.changeAll.bind(markers);
 	let table: ProblemTable | undefined, asking = false;
 	const keyOf = (owner: string, resource: URI) => `${owner}\n${resource.toString()}`;
-	const known = (data: readonly ProblemMarker[]) => data.some(marker => problemFamily(marker.source) !== undefined);
+	const known = (data: readonly ProblemMarker[]) => data.some(marker => problemFamily(marker) !== undefined);
 
 	const rowOf = (marker: ProblemMarker, resource: URI): ProblemRow | undefined => {
-		const family = problemFamily(marker.source);
+		const family = problemFamily(marker), code = problemCode(marker);
 		if (!table || !family) return undefined;
-		const code = typeof marker.code === 'object' && marker.code ? marker.code.value : marker.code ?? '';
 		const imported = family === 'script' ? table.problems[`import:${code}`] : undefined;
 		const id = imported && inImport(number => ctx.line(resource, number), marker.startLineNumber) ? imported : table.problems[`${family}:${code}`];
 		return id === undefined ? undefined : table.rows[id];
@@ -98,13 +100,16 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 		});
 	}
 
-	markers.changeOne = (owner, resource, data, options) => {
+	// Code OSS gives out a stand-in for the service, which keeps the functions that somebody used before. So each function goes to the
+	// service, where its own calls find it, and to the stand-in, where everybody else does.
+	const replace = <K extends 'changeOne' | 'changeAll'>(name: K, value: ProblemMarkers[K]) => { markers[name] = value; Object.defineProperty(markers, name, { value, configurable: true, writable: true }); };
+	replace('changeOne', (owner, resource, data, options) => {
 		const key = keyOf(owner, resource);
 		if (!known(data)) { raw.delete(key); changeOne(owner, resource, data, options); return; }
 		const item = { owner, resource, data, options };
 		raw.set(key, item); show(item);
-	};
-	markers.changeAll = (owner, data) => {
+	});
+	replace('changeAll', (owner, data) => {
 		for (const [key, item] of raw) if (item.owner === owner) raw.delete(key);
 		const own = new Map<string, Raw>();
 		for (const { resource, marker } of data) {
@@ -113,7 +118,7 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 		}
 		for (const [key, item] of own) if (known(item.data)) raw.set(key, item);
 		changeAll(owner, [...own.values()].flatMap(item => shown(item.resource, item.data).map(marker => ({ resource: item.resource, marker }))));
-	};
+	});
 	// What was there before the first profile arrived.
 	for (const marker of markers.read()) {
 		const key = keyOf(marker.owner, marker.resource), item = raw.get(key) ?? { owner: marker.owner, resource: marker.resource, data: [] };

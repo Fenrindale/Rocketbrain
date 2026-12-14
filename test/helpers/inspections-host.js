@@ -7,14 +7,15 @@ const { COMMANDS, USE_COMMAND, registerInspections } = require('../../src/inspec
 
 class EventEmitter { listeners = new Set(); event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; }; fire(value) { for (const listener of [...this.listeners]) listener(value); } dispose() { this.listeners.clear(); } }
 class Uri {
-  constructor(value) { this.scheme = 'memory'; this.path = value; }
-  toString() { return `memory:${this.path}`; }
-  static joinPath(base, ...parts) { return new Uri(path.posix.join(base.path, ...parts)); }
+  constructor(value, scheme = 'memory') { this.scheme = scheme; this.path = this.fsPath = value; }
+  toString() { return `${this.scheme}:${this.path}`; }
+  static file(value) { return new Uri(value, 'file'); }
+  static joinPath(base, ...parts) { return new Uri(path.posix.join(base.path, ...parts), base.scheme); }
 }
 const IDEA = '/project/.idea/inspectionProfiles/';
 const PREFIX = 'org.eclipse.jdt.core.compiler.problem.';
 
-async function inspectionsHost(t, { files = {}, mode = 'intellij', trusted = true, stored = {}, folder = true } = {}) {
+async function inspectionsHost(t, { files = {}, mode = 'intellij', trusted = true, stored = {}, folder = true, early } = {}) {
   const disk = new Map(Object.entries(files)), commands = new Map(), told = [], watchers = [], opened = new EventEmitter(), edited = new EventEmitter(), closed = new EventEmitter(), grants = new EventEmitter();
   const shown = new Map(), reports = [], dialogs = [];
   const missing = uri => Object.assign(Error(`No file ${uri.path}`), { code: 'FileNotFound' });
@@ -34,14 +35,15 @@ async function inspectionsHost(t, { files = {}, mode = 'intellij', trusted = tru
         async stat(uri) { if (!disk.has(uri.path)) throw missing(uri); return {}; },
         async readDirectory(uri) { const names = [...disk.keys()].filter(file => path.posix.dirname(file) === uri.path); if (!names.length) throw missing(uri); return names.map(file => [path.posix.basename(file), 1]); },
       } } };
-  const context = { subscriptions: [], globalStorageUri: new Uri('/ide'), globalState: { get: key => stored[key], update: async (key, value) => { stored[key] = value; } } };
+  const context = { subscriptions: [], globalStorageUri: new Uri('/ide', 'vscode-userdata'), globalState: { get: key => stored[key], update: async (key, value) => { stored[key] = value; } } };
   const at = { mode };
   const api = registerInspections(context, vscode, { getMode: () => at.mode, report: message => reports.push(message) });
   t.after(() => api.dispose());
+  early?.(api, told);
   await api.ready;
   const run = (name, value) => commands.get(COMMANDS[name])(value);
   const table = () => told.filter(([id]) => id === USE_COMMAND).at(-1)[1];
-  const engine = async () => Object.fromEntries(disk.get((await api.engineSettingsUrl()).slice('memory:'.length)).trim().split('\n').map(line => line.split('=')));
+  const engine = async () => Object.fromEntries(disk.get((await api.engineSettingsUrl()).slice('file:'.length)).trim().split('\n').map(line => line.split('=')));
   return { api, at, commands, disk, dialogs, engine, reports, run, shown, stored, table, told, vscode, watchers, opened, edited, grants };
 }
 

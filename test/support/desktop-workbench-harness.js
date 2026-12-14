@@ -360,7 +360,6 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
             if (auxiliaryWindowListeners.get(name) === listener) auxiliaryWindowListeners.delete(name);
           },
           sendKey(event) { auxiliaryWindowListeners.get('keydown')?.(event); },
-          send(name, event) { auxiliaryWindowListeners.get(name)?.(event); },
         },
         whenStylesHaveLoaded: Promise.resolve(),
         createState: () => ({ bounds: { x: 100, y: 100, width: 420, height: 600, ...options.bounds } }),
@@ -368,7 +367,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         onDidLayout(fn) { layout = fn; return { dispose() { layout = undefined; } }; },
         onUnload(fn) { unload = fn; return { dispose() { unload = undefined; } }; },
         resize() { layout?.(); },
-        dispose() { events.push(['aux-close']); beforeUnload?.({ veto() {} }); unload?.(); },
+        // With a key such as Shift down, Code OSS asks before any of its windows closes that was not confirmed already.
+        dispose() { events.push(['aux-close']); if (!this.skipUnloadConfirmation) events.push(['aux-asks']); beforeUnload?.({ veto() {} }); unload?.(); },
         closeByUser() {
           events.push(['aux-user-close']);
           let veto;

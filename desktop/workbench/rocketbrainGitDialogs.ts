@@ -139,7 +139,7 @@ export function createGitTree(document: Document, options: {
 		else if (event.key === 'ArrowLeft' && current) { if (current.row.rows && !closed.has(current.row.key)) void toggle(current.row, false); else if (current.parent) pick(current.parent.key); }
 		else if (event.key === 'Enter' && current) { if (current.row.rows) void toggle(current.row); else options.open?.(current.row); }
 		else if (event.key === ' ' && options.checks && current) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(); }
-		else if (event.key === 'F10' && event.shiftKey && current && options.menu) { const box = node.querySelector(`[data-key="${CSS.escape(lead)}"]`)!.getBoundingClientRect(); options.menu(picked(), { x: box.left + 40, y: box.bottom }); }
+		else if (event.key === 'ContextMenu' && current && options.menu) { const box = node.querySelector(`[data-key="${CSS.escape(lead)}"]`)!.getBoundingClientRect(); options.menu(picked(), { x: box.left + 40, y: box.bottom }); }
 		else return;
 		event.preventDefault(); event.stopPropagation();
 	});

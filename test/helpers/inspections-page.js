@@ -16,7 +16,7 @@ async function openInspectionsPage(page, host, { css = '', width = 595, height =
   page.on('pageerror', error => failures.push(String(error)));
   const styles = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
   await page.setContent(`<style>:root{${colors}}body{margin:0;background:#2b2d30;color:#dfe1e5;font:13px "Segoe UI";color-scheme:dark}.codicon{display:inline-block;width:16px;height:16px}${css}${styles}</style>
-    <div class="monaco-workbench rb-workbench" style="height:${height + 40}px"><div class="rb-settings-dialog" style="display:flex;width:${width}px;height:${height}px"><div class="rb-settings-content" style="flex:1;min-width:0"></div></div></div>`);
+    <div class="monaco-workbench rb-workbench" style="height:${height + 40}px"><div class="rb-clone-backdrop rb-settings-backdrop" style="display:block;padding:0"><div class="rb-settings-dialog" style="display:flex;width:${width}px;height:${height}px"><div class="rb-settings-content" style="flex:1;min-width:0"></div></div></div></div>`);
   await page.exposeFunction('runCommand', async (command, args) => {
     const name = Object.entries(COMMANDS).find(([, id]) => id === command)[0];
     try { return { value: await host.run(name, ...args) }; } catch (error) { return { error: error.message }; }

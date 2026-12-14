@@ -84,7 +84,8 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   const problems = problemTable();
   const trusted = () => vscode.workspace.isTrusted !== false;
   const folder = () => { const root = trusted() ? projectFolder() : undefined; return root && join(root, '.idea', 'inspectionProfiles'); };
-  let disposed = false, loaded = emptyState(), scopeSource, timer, writing = Promise.resolve();
+  // Until the files have been read every inspection is as the original delivers it, and the workbench is told nothing yet.
+  let disposed = false, started = false, loaded = { ...emptyState(), ide: [{ profile: profiles.newProfile(profiles.IDE_DEFAULT) }] }, scopeSource, timer, writing = Promise.resolve();
 
   function emptyState() { return { project: [], ide: [], settings: { name: profiles.PROJECT_DEFAULT, project: true, kept: [] }, ideName: profiles.IDE_DEFAULT, revision: '', hasProject: false, names: { project: [], ide: [] } }; }
   const read = async uri => new TextDecoder().decode(await files.readFile(uri));
@@ -146,7 +147,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     return { problems, rows, scoped: Object.values(rows).some(row => row.scopes) };
   }
   function announce() {
-    if (disposed) return;
+    if (disposed || !started) return;
     void Promise.resolve(vscode.commands.executeCommand(USE_COMMAND, table())).catch(() => {});
     changed.fire();
     for (const document of vscode.workspace.textDocuments || []) checkJava(document);
@@ -282,12 +283,13 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   }
 
   // The preferences file of the Java engine. Its name holds what is in it: the engine reads a file again when the address changes.
+  // The folder of Code OSS for this has a scheme of its own, which the engine cannot open.
   async function engineSettingsUrl() {
     await ready;
     const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`)].join('\n') + '\n';
     const where = join(ideFolder, 'engine'), uri = join(where, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 20)}.prefs`);
     try { await files.stat(uri); } catch { await files.createDirectory(where); await write(uri, text); }
-    return uri.toString();
+    return vscode.Uri.file(uri.fsPath).toString();
   }
 
   for (const [id, run] of [[COMMANDS.state, state], [COMMANDS.save, save], [COMMANDS.scopes, scopesOf], [COMMANDS.exportProfile, exportProfile], [COMMANDS.importProfile, importProfile]]) {
@@ -303,7 +305,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     vscode.workspace.onDidCloseTextDocument?.(document => collection.delete(document.uri)), vscode.workspace.onDidGrantWorkspaceTrust?.(later)]) {
     if (subscription) subscriptions.push(subscription);
   }
-  const ready = load().then(next => { loaded = next; announce(); }, error => { report(`Inspection profiles: ${error.message}`); announce(); });
+  const ready = load().then(next => { loaded = next; }, error => { report(`Inspection profiles: ${error.message}`); }).then(() => { started = true; announce(); });
   const api = {
     ready, isOn: id => isOn(id), reportsCode: (family, code) => { const id = problems[`${family}:${code}`]; return id !== undefined && isOn(id); }, onDidChange: changed.event, engineSettingsUrl, refresh, scopeNames,
     // The mode decides which inspections there are.

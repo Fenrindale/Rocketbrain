@@ -29,14 +29,15 @@ test('pinned breakpoint click patch reserves the Java main glyph and preserves s
     'empty breakpoint space on that line must still add a breakpoint');
 });
 
-test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
+test('lists open their menu with the Menu key and leave every F10 to the IDE', () => {
   for (const compiled of [false, true]) {
     const sample = compiled
       ? '.filter(r=>o=r.keyCode===58||r.shiftKey&&r.keyCode===68).filter(r=>r.keyCode===58||r.shiftKey&&r.keyCode===68)'
       : '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
         '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
     const result = patchListContextMenu(sample, compiled);
-    assert.equal([...result.matchAll(/!\w+\.ctrlKey\s*&&\s*!\w+\.altKey\s*&&\s*!\w+\.metaKey/g)].length, 2);
+    assert.doesNotMatch(result, /F10|68/);
+    assert.equal([...result.matchAll(compiled ? /keyCode===58\)/g : /keyCode === KeyCode\.ContextMenu\)/g)].length, 2);
     assert.throws(() => patchListContextMenu(result, compiled), /insertion point/);
   }
 });
@@ -56,7 +57,7 @@ test('source patch keeps list context keys and ActionList initial hover in their
     '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
   const actionListSource = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
   const { listPatched, actionListPatched } = patchSourceLists(listSource, actionListSource);
-  assert.match(listPatched, /!e\.ctrlKey && !e\.altKey && !e\.metaKey/);
+  assert.doesNotMatch(listPatched, /F10/);
   assert.doesNotMatch(listPatched, /rb-intention-actions/);
   assert.match(actionListPatched, /rb-intention-actions/);
   assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);

@@ -51,6 +51,17 @@ Intentions
 공통
 
 - 화면보다 긴 하위 메뉴가 창 안으로 올라오고, 창보다 길면 스크롤된다.
+- Settings에서 Apply를 누른 뒤 아래쪽에 나오던 "N changes applied." 문구를 없앴다. 원본에는 없다. 실패했을 때의 안내는 남아 있다.
+
+첫 빌드(Actions 실행 49368310653)를 설치해 찾은 문제. 모두 고쳐서 다시 빌드했다.
+
+- 확장이 시작되지 않았다. 작업 공간의 모드가 프로필을 읽기 전에 정해지는데, 그때 빈 프로필을 썼다.
+- 프로필을 바꿔도 Java 엔진의 경고가 그대로였다. Code OSS의 저장 폴더 주소가 `vscode-userdata:`로 시작해서 엔진이 파일을 열지 못했다. 이제 `file:` 주소를 준다.
+- 심각도를 바꿔도 편집기의 표시가 그대로였다. Code OSS가 서비스를 대리 객체로 주고 그 객체가 처음 쓴 함수를 계속 갖고 있어서, 바꿔 넣은 함수가 불리지 않았다.
+- 심각도, 범위, 톱니, 필터 메뉴가 Settings 창 뒤에 열렸다.
+- Markdown의 끊어진 링크는 출처 이름이 없어 프로필을 따르지 않았다.
+- 프로젝트 트리처럼 목록에 초점이 있으면 Shift+F10이 실행 대신 메뉴를 열었다. 이제 목록의 메뉴는 메뉴 키로 열린다.
+- Window로 떼어 낸 창을 Shift+Escape로 닫을 때 확인 창이 여전히 나왔다.
 
 ## 원본과 다른 점
 
@@ -63,8 +74,8 @@ Intentions
 ## 시험
 
 - `test/inspections.test.js`, `test/inspections-vscode.test.js`: 프로필 파일, 이름이 겹칠 때, 읽을 수 없는 파일, 밖에서 바뀐 파일, 범위의 순서.
-- `test/desktop-inspections-page.test.js`, `test/desktop-intentions-page.test.js`: 실제 브라우저에서 두 화면의 크기, 검색, 필터, 메뉴, 범위 표, 대화 상자, 키, 적용과 되돌리기.
-- `test/desktop-inspection-problems.test.js`: 문제를 빼고 바꾸는 규칙.
+- `test/desktop-inspections-page.test.js`, `test/desktop-intentions-page.test.js`: 실제 브라우저에서 두 화면의 크기, 검색, 필터, 메뉴, 범위 표, 대화 상자, 키, 적용과 되돌리기. Inspections는 Settings 창과 같은 층에서 시험한다.
+- `test/desktop-inspection-problems.test.js`: 문제를 빼고 바꾸는 규칙. Code OSS처럼 대리 객체로 시험한다.
 - `test/java-inspections-engine.test.js`: 실제 Java 엔진이 프로필을 읽고, 바뀌면 다시 검사하는지.
 - `test/desktop-workbench.test.js`, `test/java-context-launch.test.js`, `test/desktop-keyboard-defaults.test.js`: 0.296.0에서 찾은 네 가지.
 

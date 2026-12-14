@@ -206,16 +206,15 @@ function withStyles(source) {
 }
 
 function patchListContextMenu(source, compiled = false) {
-  // Shift+F10 still opens the list menu. Let the keybinding resolver receive
-  // F10 chords with additional modifiers, including DataGrip's console picker.
-  const plain = compiled ? 'r.shiftKey&&r.keyCode===68' : 'e.shiftKey && e.keyCode === KeyCode.F10';
-  const exact = compiled ? 'r.shiftKey&&!r.ctrlKey&&!r.altKey&&!r.metaKey&&r.keyCode===68'
-    : 'e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.keyCode === KeyCode.F10';
+  // The Menu key opens the menu of a list. F10 with Shift runs the program, also while a tree has the focus, and with more
+  // modifiers it belongs to other commands: the keybinding resolver gets all of them.
   for (const [before, after] of compiled
-    ? [['.filter(r=>o=r.keyCode===58||', ')'], ['.filter(r=>r.keyCode===58||', ')']]
-    : [['.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (', '))'],
-      ['.filter(e => e.keyCode === KeyCode.ContextMenu || (', '))']]) {
-    source = replaceOriginal(source, before + plain + after, before + exact + after);
+    ? [['.filter(r=>o=r.keyCode===58||r.shiftKey&&r.keyCode===68)', '.filter(r=>o=r.keyCode===58)'],
+      ['.filter(r=>r.keyCode===58||r.shiftKey&&r.keyCode===68)', '.filter(r=>r.keyCode===58)']]
+    : [['.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))',
+      '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu)'],
+      ['.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))', '.filter(e => e.keyCode === KeyCode.ContextMenu)']]) {
+    source = replaceOriginal(source, before, after);
   }
   return source;
 }

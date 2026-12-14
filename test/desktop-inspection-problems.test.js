@@ -19,6 +19,16 @@ const { createInspectionProblems, inImport, problemFamily } = module_.exports;
 const uri = name => ({ toString: () => `file:///${name}` });
 const state = (on, shown = 'warning', look = '') => ({ on, shown, look });
 const java = (code, extra = {}) => ({ source: 'Java', code, severity: 4, message: code, startLineNumber: 1, ...extra });
+// Code OSS hands out a stand-in for a service that it makes later. The stand-in keeps every function it was asked for once, so a function
+// that is set afterwards only reaches the service behind it. The extension host has reported problems before the first profile arrives.
+function delayed(real) {
+  const seen = new Proxy(Object.create(null), {
+    get(target, key) { if (key in target) return target[key]; const value = real[key]; return typeof value === 'function' ? target[key] = value.bind(real) : value; },
+    set(_target, key, value) { real[key] = value; return true; },
+  });
+  void seen.changeOne; void seen.changeAll; void seen.remove;
+  return seen;
+}
 // The service as the rest of the workbench sees it.
 function service(before = []) {
   const shown = new Map(), calls = [];
@@ -26,7 +36,7 @@ function service(before = []) {
   const api = { read: () => before,
     changeOne(owner, resource, data, options) { calls.push(options); if (data.length) shown.set(key(owner, resource), data); else shown.delete(key(owner, resource)); },
     changeAll(owner, data) { for (const name of [...shown.keys()]) if (name.startsWith(`${owner} `)) shown.delete(name); for (const { resource, marker } of data) shown.set(key(owner, resource), [...shown.get(key(owner, resource)) ?? [], marker]); } };
-  return { api, calls, list: (owner, name) => (shown.get(key(owner, uri(name))) ?? []).map(({ code, severity, tags }) => [code, severity, ...tags ? [tags] : []]) };
+  return { api: delayed(api), calls, list: (owner, name) => (shown.get(key(owner, uri(name))) ?? []).map(({ code, severity, tags }) => [code, severity, ...tags ? [tags] : []]) };
 }
 
 test('a problem of an inspection is dropped or gets its severity and look; every other one passes through', () => {
@@ -98,8 +108,9 @@ test('an unused name in an import belongs to the inspection of the imports', () 
 });
 
 test('the sources of the tools are known, and the command keeps one filter', () => {
-  assert.deepEqual(['Java', 'ts', 'scss', 'jsonc', 'markdown', 'Rocketbrain SQL · cached metadata', 'Rocketbrain', 'ESLint', undefined].map(problemFamily),
-    ['java', 'script', 'css', 'json', 'markdown', 'sql', 'own', undefined, undefined]);
+  assert.deepEqual(['Java', 'ts', 'scss', 'jsonc', 'Rocketbrain SQL · cached metadata', 'Rocketbrain', 'ESLint', undefined].map(source => problemFamily({ source })),
+    ['java', 'script', 'css', 'json', 'sql', 'own', undefined, undefined]);
+  assert.deepEqual([{ code: 'link.no-such-file' }, { code: { value: 'link.no-such-file' } }, { code: '1' }, {}].map(problemFamily), ['markdown', 'markdown', undefined, undefined], 'the Markdown tools do not say their name');
   const markers = service(), services = { markers: markers.api, models: { getModel: () => null }, commands: { executeCommand: async () => ({}) } };
   const use = table => commands.get('rocketbrain.desktop.inspections.use')({ get: id => services[id] }, table);
   use(undefined); use({});
