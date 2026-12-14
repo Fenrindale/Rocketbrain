@@ -386,7 +386,7 @@ export function copyrightRows(width: number): MiscRow[] {
 		{ kind: 'combo', text: 'Default project copyright:', top: 2, value: 'No copyright', at: 148, width: 463, nameLeft: 0 },
 		{ kind: 'table', top: 46, left: 0, width, height: 467, split: 306, columns: ['Scope', 'Copyright'], rows: [], tools: ['Add', 'Remove', 'Up', 'Down'],
 			empty: 'Nothing to show', emptyTop: 231 },
-		{ kind: 'text', text: 'Select Scopes to add new scopes or modify existing ones', top: 523, left: 0, link: true },
+		{ kind: 'text', text: 'Select Scopes to add new scopes or modify existing ones', top: 523, left: 0, link: true, open: 'Appearance & Behavior > Scopes' },
 	];
 }
 // The preview is Rocketbrain's own notice, drawn as a block comment with each line prefixed, as the first values set it.

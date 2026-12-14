@@ -9,8 +9,9 @@
 // A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
 // object setting when prop is given (the sound of a signal). A list or object setting gives its own test and change instead
 // (Emmet's languages and filters): test says whether the box is ticked, change returns the setting with the box ticked or cleared.
-// A box that changes what other rows show draws the page again (redraws).
-export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown; redraws?: boolean;
+// A box that changes what other rows show draws the page again (redraws). also: settings that go with the box's own (Markdown's
+// scrolling in both directions).
+export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown; redraws?: boolean; also?: readonly string[];
 	test?: (value: unknown) => boolean; change?: (value: unknown, checked: boolean) => unknown };
 export type MiscGridLook = { family?: string; size?: number; lineHeight?: number; alternate: boolean; checkboxes: boolean };
 export type MiscRow =
@@ -20,7 +21,7 @@ export type MiscRow =
 	// A box over the boxes of its members (by setting key): checked when all of them are, mixed when some are; a click sets them all.
 	| { kind: 'group'; text: string; top: number; left: number; members: string[] }
 	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string; room?: number }
-	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
+	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number; open?: string }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
 		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown; unavailable?: string[] }; enabledBy?: string }
 	| { kind: 'button'; text: string; top: number; left: number; width: number; run?: () => void }
@@ -28,18 +29,20 @@ export type MiscRow =
 	| { kind: 'slider'; text: string; top: number; at: number; width: number; ticks: string[]; value: number; aria?: string;
 		setting?: { key: string; last: number; read: (value: unknown) => number; write: (step: number) => unknown } }
 	// Fixed-width text in a frame, such as the copyright preview.
-	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[] }
+	// area: a text field of several lines in the dialog's own font.
+	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[]; area?: boolean }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
 		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string, current: unknown) => unknown }; enabledBy?: string | (() => boolean);
 		// The value as a color the field is filled with, and the arrows of a number field.
 		color?: boolean; spinner?: boolean;
 		// A search field with its magnifier at the left.
-		search?: boolean }
+		search?: boolean; height?: number }
 	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
 	| { kind: 'grid'; top: number; left: number; width: number; height: number; columns: { name: string; width: number; numeric?: boolean }[];
 		rows: (string | number | boolean)[][]; look?: (value: (key: string) => unknown) => MiscGridLook }
 	// open: the path of another Settings page the line leads to. room: the space up to the next control on the line.
-	| { kind: 'text'; text: string; top: number; left: number; link?: boolean; open?: string; room?: number }
+	// run: what a link on the page itself does (TypeScript's Add 1024 MB).
+	| { kind: 'text'; text: string; top: number; left: number; link?: boolean; open?: string; room?: number; run?: () => void }
 	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string; end?: boolean; open?: string }
 	// A row of tabs over the page (Grammar and Style); choosing one calls select and draws the page again.
 	| { kind: 'tabs'; top: number; left: number; width: number; tabs: { name: string; left: number }[]; selected: string; select?: (name: string) => void }
@@ -60,6 +63,10 @@ export type MiscRow =
 		// Column tracks as CSS writes them, the space before a plain list's names, a list that fills the page's left side with a line
 		// at its right only (Docker), and the depth of each row of an unfolded tree (Diagrams).
 		grid?: string; gap?: number; side?: boolean; levels?: number[];
+		// The cell after the name in small letters right behind it (the options of JSHint).
+		aside?: boolean;
+		// The same, on a line of its own under the name (Kotlin Scripting).
+		under?: boolean;
 		// A table Rocketbrain edits (TODO patterns and filters): clicking a row selects it, a double click or Enter opens it, the boxes
 		// change their rows, and the tools with an action are enabled. Up and Down move the selection, Alt+Insert adds and Alt+Delete
 		// removes. Each change draws the page again.
@@ -212,7 +219,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		for (const row of typeof ctx.rows === 'function' ? ctx.rows() : ctx.rows) {
 			if (row.kind === 'heading') {
 				const line = place(element('div', 'rb-dbmisc-heading'), row.top, row.left, row.width);
-				if (row.folded) { const arrow = element('span', 'rb-dbmisc-fold codicon codicon-chevron-right'); arrow.setAttribute('aria-hidden', 'true'); line.append(arrow); }
+				if (row.folded !== undefined) { const arrow = element('span', `rb-dbmisc-fold codicon codicon-chevron-${row.folded ? 'right' : 'down'}`); arrow.setAttribute('aria-hidden', 'true'); line.append(arrow); }
 				if (row.text) line.append(text('rb-dbmisc-heading-text', row.text));
 				line.append(element('span', 'rb-dbmisc-rule'));
 				root.append(line);
@@ -238,6 +245,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 							next = { ...(whole && typeof whole === 'object' ? whole : {}), [setting.prop]: next };
 						}
 						stage(setting.key, next);
+						for (const key of setting.also ?? []) stage(key, next);
 					};
 					box.addEventListener('change', () => {
 						commit(); updateGroups();
@@ -280,7 +288,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				});
 				root.append(strip);
 			} else if (row.kind === 'button') {
-				const button = element('button', 'rb-clone-button rb-dbmisc-button'); place(button, row.top, row.left, row.width);
+				const button = element('button', row.text === '...' ? 'rb-clone-button rb-dbmisc-button rb-dbmisc-dots' : 'rb-clone-button rb-dbmisc-button'); place(button, row.top, row.left, row.width);
 				button.type = 'button'; button.textContent = row.text; button.disabled = !row.run;
 				if (row.run) button.addEventListener('click', row.run);
 				root.append(button);
@@ -303,7 +311,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				}));
 				root.append(holder);
 			} else if (row.kind === 'code') {
-				const frame = place(element('div', 'rb-dbmisc-code'), row.top, row.left, row.width);
+				const frame = place(element('div', row.area ? 'rb-dbmisc-code rb-dbmisc-area' : 'rb-dbmisc-code'), row.top, row.left, row.width);
 				frame.style.height = `${row.height}px`; frame.setAttribute('aria-disabled', 'true');
 				for (const line of row.lines) frame.append(text('rb-dbmisc-code-line', line));
 				root.append(frame);
@@ -369,7 +377,12 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A link with nothing behind it in Rocketbrain is drawn as the original draws it and does nothing.
 				const item = place(text(row.link ? 'rb-dbmisc-text rb-dbmisc-link' : 'rb-dbmisc-text', row.text), row.top, row.left);
 				if (row.room) tight.push({ item, room: row.room });
-				if (row.link && !row.open) item.setAttribute('aria-disabled', 'true');
+				const run = row.run;
+				if (run) {
+					item.classList.add('rb-dbmisc-live', 'rb-dbmisc-open'); item.tabIndex = 0; item.setAttribute('role', 'button');
+					item.addEventListener('click', run);
+					item.addEventListener('keydown', (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); run(); } });
+				} else if (row.link && !row.open) item.setAttribute('aria-disabled', 'true');
 				root.append(leads(item, row.open));
 			} else if (row.kind === 'note') {
 				// A paragraph in the dialog font; one that wraps keeps the recorded height, so the rows under it stay where they are.
@@ -389,7 +402,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const comment = place(text('rb-dbmisc-comment', row.text), row.top, row.left, row.width);
 				// A comment that may wrap keeps the height of DataGrip's lines, so the rows under it stay where they are.
 				if (row.lines) { comment.classList.add('rb-dbmisc-wrap'); comment.style.height = `${row.lines * 15}px`; }
-				root.append(comment);
+				root.append(leads(comment, row.open));
 			} else if (row.kind === 'combo' || row.kind === 'field') {
 				// A name wider than the space before its control ends in an ellipsis, with the whole name as its tooltip.
 				const height = row.kind === 'combo' ? row.height ?? 34 : 34, nameLeft = row.nameLeft ?? 24;
@@ -432,6 +445,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				} else {
 					const input = place(element('input', row.search ? 'rb-settings-input rb-dbmisc-field rb-dbmisc-search' : 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
 					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
+					if (row.height) input.style.height = `${row.height}px`;
 					if (row.placeholder) input.placeholder = row.placeholder;
 					if (row.color) { input.classList.add('rb-dbmisc-color'); input.style.backgroundColor = `#${row.value}`; }
 					const live = row.setting;
@@ -463,12 +477,12 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const frame = place(element('div', row.side ? 'rb-dbmisc-frame rb-dbmisc-side' : 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
 				if (row.height) frame.style.height = `${row.height}px`;
 				// A list of single names (Duplicates) is one column wide.
-				const columns = row.grid ? row.grid : row.widths ? [...row.widths.map(width => `${width}px`), '1fr'].join(' ') : row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
+				const columns = row.grid ? row.grid : row.aside || row.under ? '1fr' : row.widths ? [...row.widths.map(width => `${width}px`), '1fr'].join(' ') : row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
 				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
 				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
 					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down',
 					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
-					Import: 'cloud-download', Export: 'export', 'Set as Default': 'check' };
+					Import: 'cloud-download', Export: 'export', 'Set as Default': 'check', Folder: 'folder', Refresh: 'refresh' };
 				const live = row.live, label = live?.label;
 				const focusTable = () => (ctx.content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
 				let added: HTMLElement | undefined;
@@ -487,7 +501,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const header = element('div', 'rb-dbmisc-header');
 				header.append(...row.columns.map(name => text('rb-dbmisc-column', name))); header.style.gridTemplateColumns = columns;
 				// A plain list starts a little below its edge, as the originals draw theirs: 5 px for TextMate bundles, 7 for Languages.
-				const table = element('div', ['rb-dbmisc-table', row.scroll ? 'rb-dbmisc-scroll' : '', row.checks || row.toolsBelow ? 'rb-dbmisc-inset' : ''].filter(Boolean).join(' ')); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
+				const table = element('div', ['rb-dbmisc-table', row.scroll ? 'rb-dbmisc-scroll' : '', row.checks || row.toolsBelow ? 'rb-dbmisc-inset' : '', row.aside ? 'rb-dbmisc-options' : ''].filter(Boolean).join(' ')); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
 				if (row.inset !== undefined) table.style.paddingTop = `${row.inset}px`;
 				const choose = (line: HTMLElement, index: number, box: HTMLElement | undefined) => {
 					if (!live) return;
@@ -500,7 +514,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					if (row.grid) line.classList.add('rb-dbmisc-tight');
 					if (row.gap) line.style.paddingLeft = `${row.gap}px`;
 					const level = row.levels?.[index];
-					if (level !== undefined) { line.classList.add(level ? 'rb-dbmisc-leaf' : 'rb-dbmisc-branch'); line.setAttribute('aria-level', String(level + 1)); }
+					if (level !== undefined) { line.classList.add(level || !row.levels?.[index + 1] ? 'rb-dbmisc-leaf' : 'rb-dbmisc-branch'); line.setAttribute('aria-level', String(level + 1)); }
 					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
 					const check = row.checks?.[index];
 					const box = check === undefined ? undefined : element('input', 'rb-dbmisc-check');
@@ -513,7 +527,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 							box.addEventListener('change', () => { if (index !== row.selected) live?.select(index); onCheck(index, box.checked); render(); focusTable(); });
 						}
 					}
-					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : level === 0 ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-down') : undefined;
+					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : level === 0 && row.levels?.[index + 1] && !row.aside ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-down') : undefined;
 					twisty?.setAttribute('aria-hidden', 'true');
 					const first: HTMLElement[] = [];
 					if (row.iconColumn || row.boxColumn !== undefined) {
@@ -535,9 +549,14 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						if (twisty) cell.append(twisty);
 						if (box) cell.append(box);
 						cell.append(text(row.bold ? 'rb-dbmisc-cell-name rb-dbmisc-bold' : 'rb-dbmisc-cell-name', cells[0]));
+						if (row.aside && cells[1]) cell.append(text('rb-dbmisc-aside', cells[1]));
 						first.push(cell);
+					} else if (row.under) {
+						const cell = element('span', 'rb-dbmisc-cell');
+						cell.append(text('rb-dbmisc-cell-name', cells[0]), text('rb-dbmisc-under', cells[1] ?? ''));
+						line.classList.add('rb-dbmisc-two-lines'); first.push(cell);
 					} else first.push(text('rb-dbmisc-cell', cells[0]));
-					line.append(...first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
+					line.append(...first, ...cells.slice(row.aside || row.under ? 2 : 1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line); choose(line, index, box);
 				}
 				if (live && label) {

@@ -214,9 +214,9 @@ test('the Settings tree lists its groups in the order of the original IDE for ea
       .map(element => element.textContent);
   };
   assert.deepEqual(await tree('intellij'), ['Appearance & Behavior', 'Keymap', 'Editor', 'Plugins', 'Version Control',
-    'Build, Execution, Deployment', 'Tools', 'Backup and Sync', 'Advanced Settings', 'Database']);
+    'Build, Execution, Deployment', 'Languages & Frameworks', 'AI', 'Tools', 'Backup and Sync', 'Advanced Settings', 'Database']);
   assert.deepEqual(await tree('datagrip'), ['Database', 'Appearance & Behavior', 'Keymap', 'Editor', 'Plugins',
-    'Version Control', 'Tools', 'Backup and Sync', 'Advanced Settings']);
+    'Version Control', 'Languages', 'AI', 'Tools', 'Backup and Sync', 'Advanced Settings']);
 });
 
 test('System Settings names keep their own colon and the Sync external changes rows are indented inside the group', () => {

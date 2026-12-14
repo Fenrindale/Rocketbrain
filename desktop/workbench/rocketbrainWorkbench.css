@@ -7522,7 +7522,7 @@
 }
 /* A disabled radio button still shows which choice is selected, as the original's grey dot does; Chromium draws both disabled
    buttons as the same grey circle in a dark theme. */
-.monaco-workbench.rb-workbench .rb-settings-radio-input:disabled {
+.monaco-workbench.rb-workbench :is(.rb-settings-radio-input, .rb-dbmisc-radio > .rb-dbmisc-check):disabled {
 	appearance: none;
 	box-sizing: border-box;
 	border: 1px solid var(--vscode-checkbox-border, var(--vscode-disabledForeground));
@@ -7530,11 +7530,11 @@
 	background: transparent;
 	opacity: .6;
 }
-.monaco-workbench.rb-workbench .rb-settings-radio-input:disabled:checked {
+.monaco-workbench.rb-workbench :is(.rb-settings-radio-input, .rb-dbmisc-radio > .rb-dbmisc-check):disabled:checked {
 	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
 }
-/* An empty check box of Settings is dark in a dark theme. */
-.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) .rb-settings-dialog input[type="checkbox"] { color-scheme: dark; }
+/* An empty check box or radio button of Settings is dark in a dark theme. */
+.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) .rb-settings-dialog input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
 /* The scroll bars of the Font form and preview, of the SQL Code Style preview, of the empty Database Explorer, and of the Settings tree, pages and lists are thin
    and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
    bars are drawn with the scroll bar pseudo-elements. */
@@ -7953,6 +7953,16 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-branch > .rb-dbmisc-cell > .rb-dbmisc-twisty { margin: 0 7px 0 11px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-branch > .rb-dbmisc-cell > .rb-dbmisc-check { margin-left: 0; }
 .monaco-workbench.rb-workbench .rb-dbmisc-leaf { padding-left: 48px; }
+/* JSHint's options have no arrows; the single options after the groups are in line with them. */
+.monaco-workbench.rb-workbench .rb-dbmisc-options > .rb-dbmisc-row { padding-left: 3px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-options > .rb-dbmisc-leaf[aria-level="2"] { padding-left: 23px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-options > .rb-dbmisc-row > .rb-dbmisc-cell > .rb-dbmisc-check { margin: 0 7px 0 0; }
+.monaco-workbench.rb-workbench .rb-dbmisc-aside { margin-left: 12px; font-size: 11px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-row.rb-dbmisc-two-lines { box-sizing: border-box; padding: 6px 0 0 10px; border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-dbmisc-two-lines > .rb-dbmisc-cell { display: flex; flex-direction: column; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-under { font-size: 10px; line-height: 13px; }
+.monaco-workbench.rb-workbench .rb-dbmisc-code.rb-dbmisc-area { padding: 4px 5px; border-radius: 4px; border-color: var(--vscode-input-border, var(--rb-border)); font: inherit; white-space: pre-wrap; }
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-dbmisc-button.rb-dbmisc-dots { padding: 0; text-overflow: clip; }
 .monaco-workbench.rb-workbench .rb-recorded-menu-shade { position: absolute; inset: 0; z-index: 10002; }
 .monaco-workbench.rb-workbench .rb-recorded-menu { position: absolute; min-width: 125px; padding: 5px; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 6px;
 	background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }

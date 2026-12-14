@@ -1,7 +1,8 @@
 'use strict';
 
 // The Settings pages drawn from the recordings of IntelliJ IDEA and DataGrip 2026.3 (desktop/workbench/rocketbrainRecordedPages.ts;
-// orig-idea and orig-dg/sweep-0287, pages-0289): Build, Execution, Deployment, Tools, Version Control > GitLab and Backup and Sync.
+// orig-idea and orig-dg/sweep-0287, pages-0289, pages-0290): Build, Execution, Deployment, Tools, Version Control > GitLab, Backup and Sync,
+// Languages & Frameworks (Languages), AI, the pages under Smart Keys and Copyright, Language Injections > Advanced.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -23,7 +24,10 @@ const stepFilters = require('../package.json').contributes.configuration.propert
 async function open(mode, pagePath, stored = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
     'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', 'workbench.externalBrowser': undefined,
-    'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [] }));
+    'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [],
+    'markdown.preview.fontSize': 14, 'markdown.preview.scrollPreviewWithEditor': true, 'markdown.preview.scrollEditorWithPreview': true, 'markdown.editor.drop.enabled': 'smart',
+    'html.autoCreateQuotes': true, 'html.autoClosingTags': true, 'editor.linkedEditing': false, 'json.schemaDownload.enable': true, 'json.schemas': [],
+    'js/ts.tsserver.experimental.enableProjectDiagnostics': false, 'js/ts.suggestionActions.enabled': true, 'js/ts.tsserver.maxMemory': 3072 }));
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
     inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key), value: values.get(key) ?? known.get(key) }),
@@ -191,6 +195,64 @@ test('SSH Configurations lists the workspace\'s SSH profiles and a line of Groov
   assert.equal(groovy.heading(), 'Build, Execution, Deployment › Compiler › Java Compiler');
 });
 
+test('Markdown: the font size and both directions of the scrolling are Code OSS settings, in both modes', async () => {
+  for (const [mode, name] of [['intellij', 'Languages & Frameworks > Markdown'], ['datagrip', 'Languages > Markdown']]) {
+    const view = await open(mode, name), size = view.control('Preview font size:');
+    assert.deepEqual([size.value, size.disabled, view.box('Sync scroll in the editor and preview').checked, view.box('Align table cells visually').disabled], ['14', false, true, true]);
+    size.value = '18'; size.listeners.get('change')({});
+    view.tick('Sync scroll in the editor and preview', false);
+    await view.apply();
+    assert.deepEqual(view.writes, [['markdown.preview.fontSize', 18], ['markdown.preview.scrollPreviewWithEditor', false], ['markdown.preview.scrollEditorWithPreview', false]]);
+    const line = view.all().filter(view.has('rb-dbmisc-open')).at(-1);
+    line.listeners.get('click')({});
+    assert.equal(view.heading(), 'Editor › General › Smart Keys › Markdown');
+    view.tick('Insert links to images or files on drag-and-drop', false);
+    await view.apply();
+    assert.deepEqual(view.writes.at(-1), ['markdown.editor.drop.enabled', 'never']);
+  }
+});
+
+test('TypeScript: errors, suggestions and the memory limit, with 1024 MB more on its link', async () => {
+  const view = await open('intellij', 'Languages & Frameworks > TypeScript'), memory = () => view.control('Memory limit in MB');
+  assert.deepEqual([view.box('Show project errors').checked, view.box('Show suggestions').checked, memory().value], [false, true, '3072']);
+  const link = () => view.all().find(element => view.has('rb-dbmisc-open')(element) && element.textContent === 'Add 1024 MB');
+  assert.deepEqual([link().attributes.get('role'), link().tabIndex], ['button', 0]);
+  link().listeners.get('click')({});
+  assert.equal(memory().value, '4096');
+  link().listeners.get('keydown')({ key: 'Enter', preventDefault() {} });
+  assert.equal(memory().value, '5120');
+  memory().value = 'much'; memory().listeners.get('input')({});
+  view.tick('Show project errors', true); view.tick('Show suggestions', false);
+  await view.apply();
+  assert.deepEqual(view.writes, [['js/ts.tsserver.maxMemory', 5120], ['js/ts.tsserver.experimental.enableProjectDiagnostics', true], ['js/ts.suggestionActions.enabled', false]]);
+});
+
+test('HTML/CSS Smart Keys and Remote JSON Schemas change Code OSS settings', async () => {
+  const html = await open('intellij', 'Editor > General > Smart Keys > HTML/CSS');
+  html.tick("Add quotes for attribute value on typing '=' and attribute completion", false); html.tick("Auto-close tag on typing '</'", false); html.tick("Simultaneous '<tag></tag>' editing", true);
+  await html.apply();
+  assert.deepEqual(html.writes, [['html.autoCreateQuotes', false], ['html.autoClosingTags', false], ['editor.linkedEditing', true]]);
+  const schemas = await open('datagrip', 'Languages > Schemas and DTDs > Remote JSON Schemas');
+  schemas.tick('Allow downloading JSON Schemas from remote sources', false);
+  await schemas.apply();
+  assert.deepEqual(schemas.writes, [['json.schemaDownload.enable', false]]);
+});
+
+test('JSON Schema Mappings lists the schemas of the json.schemas setting', async () => {
+  const names = view => view.all().filter(view.has('rb-dbmisc-cell')).map(cell => cell.textContent);
+  assert.deepEqual(names(await open('intellij', 'Languages & Frameworks > Schemas and DTDs > JSON Schema Mappings')), []);
+  const view = await open('datagrip', 'Languages > Schemas and DTDs > JSON Schema Mappings', { 'json.schemas': [{ fileMatch: ['*.build.json', 'build.json'], url: './build.schema.json' }, { url: 'https://example.com/plain.json' }, 4] });
+  assert.deepEqual(names(view), ['*.build.json, build.json', 'plain.json']);
+});
+
+test('the AI pages show no server, tool or skill, because Rocketbrain has none', async () => {
+  for (const [name, text] of [['AI > Air > MCP Servers', 'No servers yet'], ['AI > MCP Server > Exposed Tools', '0 enabled, 0 router-only'], ['AI > Skills', 'No skills installed']]) for (const mode of ['intellij', 'datagrip']) {
+    const view = await open(mode, name);
+    assert.equal(view.heading(), name.replaceAll(' > ', ' › '));
+    assert.ok(view.all().some(element => element.textContent === text), name);
+  }
+});
+
 test('CSV Formats is under Tools in IntelliJ IDEA mode', async () => {
   const view = await open('intellij', 'csv-formats-java');
   assert.equal(view.heading(), 'Tools › CSV Formats');
@@ -219,6 +281,9 @@ test('the recorded pages keep their names whole and their controls apart in a re
       const name = `${recordedPage.mode ?? ''} ${recordedPage.path}`;
       for (const item of root.querySelectorAll('.rb-dbmisc-name, .rb-dbmisc-button, .rb-dbmisc-note-text'))
         if (item.scrollWidth > item.clientWidth + 1 && item.clientWidth > 0) found.push(`${name}: "${item.textContent}" is cut`);
+      // The chosen radio button has its dot although it is disabled (0.289.0 drew all of them as the same light circle).
+      const dot = [...root.querySelectorAll('.rb-dbmisc-radio > input')].filter(item => (getComputedStyle(item).backgroundImage !== 'none') !== item.checked);
+      if (dot.length) found.push(`${name}: ${dot.length} radio buttons do not show whether they are chosen`);
       const boxes = [...root.querySelectorAll(':scope > .rb-dbmisc-box, :scope > .rb-dbmisc-button, :scope > .rb-dbmisc-combo, :scope > .rb-dbmisc-field, :scope > .rb-dbmisc-text, :scope > .rb-dbmisc-comment, :scope > .rb-dbmisc-frame')]
         .map(item => ({ text: item.getAttribute('aria-label') ?? item.textContent.slice(0, 40), rect: item.getBoundingClientRect() }));
       for (const [index, one] of boxes.entries()) for (const two of boxes.slice(index + 1)) {
