@@ -176,6 +176,6 @@ class SampleTest { @Test void adds() { System.out.println("ran on " + System.get
       assert.equal(result.state, 'completed', output);
       assert.match(output, new RegExp(`ran on ${major < LAUNCHER_RELEASE ? 25 : major}`));
       assert.equal(/needs Java 17 or later/.test(output), major < LAUNCHER_RELEASE);
-      assert.deepEqual([result.summary.succeeded ?? result.summary.passed, result.summary.failed], [1, 1], JSON.stringify(result.summary));
+      assert.deepEqual([result.summary.testsSucceeded, result.summary.testsFailed], [1, 1], JSON.stringify(result.summary));
     });
 }
