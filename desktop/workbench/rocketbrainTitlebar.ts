@@ -43,6 +43,7 @@ import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFon
 import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
+import { createFileColorPainter, createFileColorsPage, fileColorHook } from './rocketbrainFileColors.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
@@ -77,7 +78,7 @@ import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbr
 import type { ProjectStructureHost } from './rocketbrainArtifacts.js';
 import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
 import type { RunConfigurationsHost } from './rocketbrainRunConfigurations.js';
-import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, copyFileColors, quickListsSetting,
+import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
@@ -668,6 +669,8 @@ const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
 // The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
 const todoTabKeys = new Set(['rocketbrain.todo.tab']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
+// src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
+const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
 // Filter at registry lookup so startup calls and listings agree. The built-in
@@ -1478,8 +1481,9 @@ class RocketbrainWorkbench {
 	private readonly lastTools = new Map<WorkspaceMode, string>();
 	private readonly layoutStorage: Storage | undefined;
 	private activeToolWindowElement: HTMLElement | undefined;
-	private fileColorGeneration = 0;
-	private fileColoredTab: { element: HTMLElement; before: string; applied: string } | undefined;
+	private readonly fileColors = createFileColorPainter({ state: () => this.savedFileColors(),
+		match: request => this.commands.executeCommand<{ matches?: unknown }>('rocketbrain.fileColors.match', request),
+		later: run => this.root.ownerDocument.defaultView!.setTimeout(run, 0) });
 	private readonly layoutPreferences = new Map<WorkspaceMode, LayoutPreference>();
 	private readonly modeLayouts = new Map<WorkspaceMode, ModeLayoutSnapshot>();
 	private initialDatabasePanelHeightPending = false;
@@ -2099,7 +2103,7 @@ class RocketbrainWorkbench {
 			this.requestProjectWindowMenuRefresh(true);
 		});
 		if (projectWindowWorkspace) this.disposables.add(projectWindowWorkspace);
-		const fileColorWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => void this.refreshFileColoredTab());
+		const fileColorWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.fileColors.refresh());
 		if (fileColorWorkspace) this.disposables.add(fileColorWorkspace);
 		activityBar?.append(rail);
 		this.installTemporaryToolWindowBarReveal(window);
@@ -2109,10 +2113,11 @@ class RocketbrainWorkbench {
 		javaGutterOnTargetsChanged = () => this.applyJavaGutterDecorations();
 		const activeEditorChange = this.editors.onDidActiveEditorChange?.(() => this.bindJavaGutterEditor());
 		if (activeEditorChange) this.disposables.add(activeEditorChange);
-		const fileColorEditorChange = this.editors.onDidActiveEditorChange?.(() => {
-			window.setTimeout(() => void this.refreshFileColoredTab(), 0);
-		});
-		if (fileColorEditorChange) this.disposables.add(fileColorEditorChange);
+		// The patched tree and tab renderers hand over each Project row and editor tab they draw.
+		const fileColorHooks = globalThis as unknown as Record<string, unknown>;
+		fileColorHooks[fileColorHook] = (element: HTMLElement) => this.fileColors.show(element);
+		for (const drawn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-rocketbrain-item], [data-rocketbrain-resource]'))) this.fileColors.show(drawn);
+		this.disposables.add({ dispose: () => { delete fileColorHooks[fileColorHook]; this.fileColors.dispose(); } });
 		this.disposables.add({ dispose: () => {
 			this.javaGutterEditorListener?.dispose();
 			this.javaGutterModelListener?.dispose();
@@ -2130,7 +2135,6 @@ class RocketbrainWorkbench {
 		this.ensureMainMenuVisibility();
 		this.root.classList.toggle('rb-toolbar-hidden', this.toolbarHidden);
 		this.root.classList.toggle('rb-compact-mode', this.compactMode);
-		window.setTimeout(() => void this.refreshFileColoredTab(), 0);
 		if (this.statusBarHidden !== undefined && this.layout.isVisible(Parts.STATUSBAR_PART) === this.statusBarHidden) {
 			this.layout.setPartHidden(this.statusBarHidden, Parts.STATUSBAR_PART);
 		}
@@ -2630,6 +2634,7 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.updateEditorBanners();
 		this.disposables.add(this.context.onDidChangeContext(event => {
+			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) this.updateToolButtons();
@@ -2645,7 +2650,6 @@ class RocketbrainWorkbench {
 					this.updateToolWindowMenu(this.currentMode());
 					this.updateModeMenus(this.currentMode());
 					this.updateNamedLayoutMenu(this.currentMode());
-					void this.refreshFileColoredTab();
 				}
 				if (event.affectsSome(projectWindowStateKeys)) {
 					this.announceProjectWindowChanged();
@@ -2673,12 +2677,6 @@ class RocketbrainWorkbench {
 		this.scheduleLayout();
 		void this.refreshHeaderWidgets();
 		this.disposables.add({ dispose: () => {
-			this.fileColorGeneration++;
-			const colored = this.fileColoredTab;
-			if (colored && colored.element.style.backgroundColor === colored.applied) {
-				colored.element.style.backgroundColor = colored.before;
-			}
-			this.fileColoredTab = undefined;
 			this.hideInlineResults();
 			for (const key of [...this.inlineResultSlots.keys()]) this.disposeInlineResult(key);
 			this.closeDialog?.();
@@ -9407,8 +9405,7 @@ class RocketbrainWorkbench {
 		this.syncNavigationBarVisibility();
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
-		this.root.dataset.rocketbrainDatabaseBalloons = database &&
-			this.configuration.getValue?.<boolean>('rocketbrain.database.displayBalloonNotifications') === false
+		this.root.dataset.rocketbrainDatabaseBalloons = this.configuration.getValue?.<boolean>('rocketbrain.database.displayBalloonNotifications') === false
 			? 'hidden' : 'shown';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
 		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
@@ -9596,79 +9593,15 @@ class RocketbrainWorkbench {
 		}).sort();
 		if (!parts.length) return undefined;
 		const identity = typeof workspace.id === 'string' && workspace.id ? workspace.id : parts.join('|');
-		return `rocketbrain.workbench.fileColors.v1:${identity}`;
+		// Each mode keeps its own rows, as the two originals do.
+		return `rocketbrain.workbench.fileColors.${this.currentMode() === 'java' ? 'java.' : ''}v1:${identity}`;
 	}
 
 	private savedFileColors(): FileColorsState {
-		const key = this.fileColorsStorageKey();
-		if (!key) return defaultFileColors();
-		try { return readFileColors(this.layoutStorage?.getItem(key)); }
-		catch { return defaultFileColors(); }
-	}
-
-	private attachedRelativeFile(resource: URI): string | undefined {
-		if (resource.scheme !== 'file') return undefined;
-		const target = isWindows ? resource.path.toLowerCase() : resource.path;
-		for (const folder of this.workspace.getWorkspace().folders) {
-			if (folder.uri.scheme !== resource.scheme || folder.uri.authority !== resource.authority) continue;
-			const base = folder.uri.path.replace(/\/$/u, '');
-			const compare = isWindows ? base.toLowerCase() : base;
-			if (target.startsWith(compare + '/')) return resource.path.slice(base.length + 1).replace(/\\/gu, '/');
-		}
-		return undefined;
-	}
-
-	private async refreshFileColoredTab(): Promise<void> {
-		const generation = ++this.fileColorGeneration;
-		const previous = this.fileColoredTab;
-		this.fileColoredTab = undefined;
-		if (previous && previous.element.style.backgroundColor === previous.applied) {
-			previous.element.style.backgroundColor = previous.before;
-		}
-		if (this.disposed || this.currentMode() !== 'database') return;
-		const state = this.savedFileColors();
-		if (!state.enabled || !state.editorTabs || !state.associations.length) return;
-		const resource = this.editors.activeEditor?.resource;
-		if (!resource) return;
-		const relativePath = this.attachedRelativeFile(resource);
-		if (!relativePath) return;
-		let revision: number | undefined;
-		let existingScopeIds: Set<string> | undefined;
-		if (state.associations.some(item => item.scopeId !== 'files')) {
-			try {
-				const snapshot = await this.commands.executeCommand<{ revision?: number; scopes?: { id?: string }[] }>('rocketbrain.db.fileScopesState');
-				if (typeof snapshot?.revision !== 'number' || !Number.isSafeInteger(snapshot.revision) ||
-					snapshot.revision < 0 || !Array.isArray(snapshot.scopes)) return;
-				revision = snapshot.revision;
-				existingScopeIds = new Set(snapshot.scopes.map(scope => scope.id).filter((id): id is string => typeof id === 'string'));
-			} catch { return; }
-		}
-		// The first matching scope in the list gives the color, as the original File Colors page says.
-		let color: string | undefined;
-		for (const item of state.associations) {
-			if (item.scopeId === 'files') { color = item.color; break; }
-			if (!existingScopeIds?.has(item.scopeId)) continue;
-			let matches: boolean | undefined;
-			try { matches = await this.commands.executeCommand<boolean | undefined>('rocketbrain.db.fileScopeMatches',
-				{ scopeId: item.scopeId, relativePath, expectedRevision: revision }); }
-			catch { return; }
-			if (matches === undefined) return;
-			if (matches) { color = item.color; break; }
-		}
-		if (!color || this.disposed || generation !== this.fileColorGeneration ||
-			this.currentMode() !== 'database' || this.editors.activeEditor?.resource !== resource) return;
-		const tabs = Array.from(this.root.querySelectorAll<HTMLElement>(
-			'.part.editor .editor-group-container .tabs-container .tab.active'));
-		const activeGroup = tabs.filter(tab => tab.closest('.editor-group-container')?.classList.contains('active'));
-		const tab = activeGroup.length === 1 ? activeGroup[0] : tabs.length === 1 ? tabs[0] : undefined;
-		if (!tab) return;
-		// Code OSS modern tabs paint the tab through its fill and clear the tab background with an important rule, so the
-		// scope color goes on the fill when there is one, with an important priority.
-		const painted = tab.querySelector<HTMLElement>(':scope > .tab-fill') ?? tab;
-		const before = painted.style.backgroundColor;
-		painted.style.backgroundColor = color; painted.style.setProperty('background-color', color, 'important');
-		// The browser reports the color it stored (rgb()), which is what a later refresh compares.
-		this.fileColoredTab = { element: painted, before, applied: painted.style.backgroundColor };
+		const key = this.fileColorsStorageKey(), mode = this.currentMode();
+		if (!key) return defaultFileColors(mode);
+		try { return readFileColors(this.layoutStorage?.getItem(key), mode); }
+		catch { return defaultFileColors(mode); }
 	}
 
 	private configuredQueryResultsLocation(): string {
@@ -15365,11 +15298,8 @@ class RocketbrainWorkbench {
 		// The TODO page counts as changed only while its draft differs from the saved settings: adding and removing the same pattern
 		// leaves nothing to apply (the installed 0.283.0 kept Apply on). The saved state is read only once there is a draft.
 		const todoChanged = () => Boolean(todoDraft) && JSON.stringify(todoDraft) !== JSON.stringify(readTodoState());
-		let fileColorsDraft: FileColorsState | undefined;
-		let fileColorsSelected = -1;
-		let fileColorsAdding = false;
 		const fileColorsProjectKey = this.fileColorsStorageKey();
-		let fileColorScopes: { id: string; name: string }[] = [{ id: 'files', name: 'Files' }];
+		let fileColorScopes: { id: string; name: string }[] = [];
 		let fileColorScopeRequest = 0;
 		let todoSelectedPattern = -1, todoSelectedFilter = -1;
 		let closeTodoChildDialog: (() => void) | undefined;
@@ -15477,7 +15407,7 @@ class RocketbrainWorkbench {
 		const httpProxyDrafted = () => Array.from(drafts.values()).some(draft => draft.field.key.startsWith('http.'));
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
-			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsDraft) ||
+			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsPage.draft) ||
 			fileTypesController.dirty || httpProxyChoice() || trustedChanged();
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
@@ -15490,7 +15420,7 @@ class RocketbrainWorkbench {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
 				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoChanged() ? 1 : 0) +
-				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsDraft ? 1 : 0) +
+				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsPage.draft ? 1 : 0) +
 				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0) + (trustedChanged() ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
@@ -15519,7 +15449,7 @@ class RocketbrainWorkbench {
 			quickListsPage.draft = undefined;
 			todoDraft = undefined;
 			fileScopeDraft = undefined;
-			fileColorsDraft = undefined; fileColorScopeRequest++;
+			fileColorsPage.reset(); fileColorScopeRequest++;
 			trustedLocationsPage.reset();
 			backdrop.remove(); previous?.focus?.();
 		};
@@ -15592,13 +15522,12 @@ class RocketbrainWorkbench {
 				const state = await this.commands.executeCommand<{ scopes?: { id: string; name: string }[] }>(
 					'rocketbrain.db.fileScopesState');
 				if (closed || request !== fileColorScopeRequest) return;
-				fileColorScopes = [{ id: 'files', name: 'Files' },
-					...(Array.isArray(state?.scopes) ? state.scopes.filter(scope =>
-						typeof scope?.id === 'string' && /^scope:[A-Za-z0-9_-]{1,80}$/.test(scope.id) &&
-						typeof scope.name === 'string' && scope.name.length <= 80).slice(0, 32) : [])];
+				fileColorScopes = Array.isArray(state?.scopes) ? state.scopes.filter(scope =>
+					typeof scope?.id === 'string' && /^scope:[A-Za-z0-9_-]{1,80}$/.test(scope.id) &&
+					typeof scope.name === 'string' && scope.name.length <= 80).slice(0, 32) : [];
 			} catch {
 				if (closed || request !== fileColorScopeRequest) return;
-				fileColorScopes = [{ id: 'files', name: 'Files' }];
+				fileColorScopes = [];
 			}
 			if (selectedPage === 'file-colors') renderPage();
 		};
@@ -16082,6 +16011,13 @@ class RocketbrainWorkbench {
 			edited: () => { message = ''; updateFooter(); },
 			commands: () => [...CommandsRegistry.getCommands().keys()], actionLabel: keymapActionLabel, category: keymapCategory,
 			categories: keymapCategories, number: quickListActionNumber, prefix: quickListCommandPrefix,
+		});
+		const fileColorsAvailable = () => Boolean(fileColorsProjectKey && fileColorsProjectKey === this.fileColorsStorageKey() && this.layoutStorage);
+		const fileColorsPage = createFileColorsPage(this, {
+			content, mode: () => this.currentMode(), saved: () => this.savedFileColors(), available: fileColorsAvailable, scopes: () => fileColorScopes,
+			rerender: () => renderPage(), changed: () => { message = ''; updateFooter(); renderPage(); },
+			canManageScopes: pages.some(page => page.id === 'file-scopes'),
+			manageScopes: () => { selectedPage = 'file-scopes'; renderNavigation(); renderPage(); },
 		});
 		// The Code Style pages read and stage editor settings directly; a value equal to the saved one drops its draft.
 		const stagedValue = (key: string): unknown => {
@@ -17128,133 +17064,6 @@ class RocketbrainWorkbench {
 			updateActions();
 			await refreshAccounts();
 		};
-		const renderFileColorsPage = (): void => {
-			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Appearance & Behavior › File Colors';
-			content.append(heading);
-			const available = Boolean(fileColorsProjectKey && fileColorsProjectKey === this.fileColorsStorageKey() && this.layoutStorage);
-			const state = fileColorsDraft ?? this.savedFileColors();
-			const stage = (change: (next: FileColorsState) => void): void => {
-				const next = copyFileColors(fileColorsDraft ?? this.savedFileColors());
-				change(next); fileColorsDraft = next; message = ''; updateFooter(); renderPage();
-			};
-			// The original page (orig-idea/settings-file-colors-0227.png, orig-dg/settings-file-colors-0227.png): three check boxes on
-			// one line, a table with its own Add, Remove, Up and Down buttons, the order rule under it and a Manage scopes… link.
-			const line = this.element('div', 'rb-settings-line');
-			const checkbox = (label: string, checked: boolean, enabled: boolean): HTMLInputElement => {
-				const row = this.element('label', 'rb-settings-field'); row.dataset.kind = 'checkbox';
-				const name = this.element('span', 'rb-settings-field-name'); name.textContent = label;
-				const input = this.element('input', 'rb-settings-input'); input.type = 'checkbox';
-				input.setAttribute('aria-label', label); input.checked = checked; input.disabled = !enabled;
-				row.append(name, input); line.append(row);
-				return input;
-			};
-			for (const [key, label] of [['enabled', 'Enable file colors'], ['editorTabs', 'Use in editor tabs']] as const) {
-				const input = checkbox(label, state[key], available);
-				input.addEventListener('change', () => stage(next => { next[key] = input.checked; }));
-			}
-			// Rocketbrain does not color the Files tree; the row keeps the mark the original shows.
-			checkbox('Use in project view', true, false);
-			content.append(line);
-			const selected = fileColorsSelected < state.associations.length ? fileColorsSelected : -1;
-			const unused = fileColorScopes.filter(scope => !state.associations.some(item => item.scopeId === scope.id));
-			const table = this.element('div', 'rb-file-colors-table');
-			const toolbar = this.element('div', 'rb-file-colors-toolbar'); toolbar.setAttribute('role', 'toolbar');
-			const tool = (label: string, icon: string, enabled: boolean, run: () => void): HTMLButtonElement => {
-				const button = this.element('button', `rb-file-colors-tool codicon codicon-${icon}`); button.type = 'button';
-				button.title = label; button.setAttribute('aria-label', label); button.disabled = !enabled;
-				button.addEventListener('click', run); toolbar.append(button);
-				return button;
-			};
-			const add = tool('Add', 'add', available && unused.length > 0 && state.associations.length < 24, () => {
-				fileColorsAdding = !fileColorsAdding; renderPage();
-			});
-			add.setAttribute('aria-haspopup', 'menu');
-			tool('Remove', 'remove', available && selected >= 0, () => stage(next => {
-				next.associations.splice(selected, 1); fileColorsSelected = Math.min(selected, next.associations.length - 1);
-			}));
-			tool('Up', 'arrow-up', available && selected > 0, () => stage(next => {
-				[next.associations[selected - 1], next.associations[selected]] = [next.associations[selected], next.associations[selected - 1]];
-				fileColorsSelected = selected - 1;
-			}));
-			tool('Down', 'arrow-down', available && selected >= 0 && selected < state.associations.length - 1, () => stage(next => {
-				[next.associations[selected], next.associations[selected + 1]] = [next.associations[selected + 1], next.associations[selected]];
-				fileColorsSelected = selected + 1;
-			}));
-			table.append(toolbar);
-			let firstItem: HTMLButtonElement | undefined;
-			if (fileColorsAdding && !add.disabled) {
-				// Add opens the list of scopes that have no color yet; the added row is selected.
-				add.setAttribute('aria-expanded', 'true');
-				const menu = this.element('div', 'rb-file-colors-add-menu'); menu.setAttribute('role', 'menu');
-				menu.setAttribute('aria-label', 'Scopes');
-				for (const scope of unused) {
-					const item = this.element('button', 'rb-file-colors-add-item'); item.type = 'button';
-					item.setAttribute('role', 'menuitem'); item.textContent = scope.name; firstItem ??= item;
-					item.addEventListener('click', () => {
-						fileColorsAdding = false;
-						stage(next => {
-							next.associations.push({ scopeId: scope.id, color: '#b8cbe8' }); fileColorsSelected = next.associations.length - 1;
-						});
-					});
-					menu.append(item);
-				}
-				menu.addEventListener('keydown', event => {
-					if (event.key !== 'Escape') return;
-					event.stopPropagation(); fileColorsAdding = false; renderPage();
-				});
-				table.append(menu);
-			} else fileColorsAdding = false;
-			const grid = this.element('div', 'rb-file-colors-grid'); grid.setAttribute('role', 'grid');
-			grid.setAttribute('aria-label', 'File colors');
-			const header = this.element('div', 'rb-file-colors-header'); header.setAttribute('role', 'row');
-			for (const label of ['Scope', 'Color', 'Share through VCS']) {
-				const cell = this.element('span', ''); cell.setAttribute('role', 'columnheader'); cell.textContent = label;
-				if (label === 'Share through VCS') {
-					const help = this.element('span', 'rb-settings-help codicon codicon-question'); help.setAttribute('aria-hidden', 'true');
-					cell.append(help);
-				}
-				header.append(cell);
-			}
-			const list = this.element('div', 'rb-file-colors-list');
-			for (const [index, association] of state.associations.entries()) {
-				const row = this.element('div', 'rb-file-color-row'); row.setAttribute('role', 'row');
-				row.setAttribute('aria-selected', String(index === selected));
-				row.classList.toggle('rb-file-color-row-selected', index === selected);
-				const name = this.element('span', 'rb-settings-field-name'); name.setAttribute('role', 'gridcell');
-				name.textContent = fileColorScopes.find(scope => scope.id === association.scopeId)?.name || association.scopeId;
-				row.setAttribute('aria-label', name.textContent);
-				const color = this.element('input', 'rb-file-color-picker'); color.type = 'color';
-				color.setAttribute('aria-label', `Color for ${name.textContent}`);
-				color.value = association.color; color.disabled = !available;
-				color.addEventListener('change', () => stage(next => {
-					if (/^#[0-9a-fA-F]{6}$/.test(color.value)) next.associations[index].color = color.value.toLowerCase();
-				}));
-				const share = this.element('input', 'rb-settings-input'); share.type = 'checkbox'; share.disabled = true;
-				share.setAttribute('aria-label', `Share ${name.textContent} through VCS`);
-				const shareCell = this.element('span', ''); shareCell.append(share);
-				row.append(name, color, shareCell);
-				// A row is selected by its scope cell; the color picker keeps its own click.
-				name.addEventListener('click', () => {
-					if (fileColorsSelected === index) return;
-					fileColorsSelected = index; renderPage();
-				});
-				list.append(row);
-			}
-			grid.append(header, list); table.append(grid); content.append(table);
-			// An open scope list takes the keyboard so Esc closes it.
-			firstItem?.focus();
-			const order = this.element('p', 'rb-file-colors-hint');
-			order.textContent = 'A file can be in more than one scope. When two scopes give it a color, the scope higher in the list ' +
-				'decides.';
-			content.append(order);
-			const manage = this.element('button', 'rb-clone-link rb-file-colors-manage'); manage.type = 'button';
-			manage.textContent = 'Manage scopes…';
-			manage.disabled = !pages.some(page => page.id === 'file-scopes');
-			manage.addEventListener('click', () => {
-				selectedPage = 'file-scopes'; renderNavigation(); renderPage();
-			});
-			content.append(manage);
-		};
 		// Advanced Settings: the search above the rows and Show modified only stay while the dialog is open.
 		let advancedQuery = '', advancedModifiedOnly = false, advancedRefocus = false;
 		let advancedSearchEscape: ((focused: HTMLElement) => boolean) | undefined;
@@ -17271,7 +17080,7 @@ class RocketbrainWorkbench {
 				case 'version-control': return Boolean(ideaMappingDraft || databaseMappingDraft);
 				case 'quick-lists': return Boolean(quickListsPage.draft);
 				case 'todo': return todoChanged();
-				case 'file-colors': return Boolean(fileColorsDraft);
+				case 'file-colors': return Boolean(fileColorsPage.draft);
 				case 'file-scopes': return fileScopeDraft?.dirty === true;
 				case 'file-types': return fileTypesController.dirty;
 				case 'http-proxy': return httpProxyPage.changed();
@@ -17292,7 +17101,7 @@ class RocketbrainWorkbench {
 					break;
 				case 'quick-lists': quickListsPage.draft = undefined; quickListsPage.selectedItem = -1; break;
 				case 'todo': todoDraft = undefined; todoSelectedPattern = -1; todoSelectedFilter = -1; break;
-				case 'file-colors': fileColorsDraft = undefined; fileColorsSelected = -1; fileColorsAdding = false; break;
+				case 'file-colors': fileColorsPage.reset(); break;
 				case 'file-scopes': fileScopeDraft = undefined; break;
 				case 'file-types': fileTypesController.revert(); break;
 				case 'http-proxy': httpProxyPage.reset(); break;
@@ -17449,7 +17258,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'file-encodings') { fileEncodingsPage.render(); return; }
 			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
 			if (page.id === 'file-types') { fileTypesController.render(); return; }
-			if (page.id === 'file-colors') { renderFileColorsPage(); return; }
+			if (page.id === 'file-colors') { fileColorsPage.render(); return; }
 			if (page.id === 'menus-toolbars') { menusToolbarsController.render(content); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
@@ -18340,24 +18149,20 @@ class RocketbrainWorkbench {
 					}
 					fileScopeDraft = { revision: state.revision, scopes: state.scopes.map(scope => ({ ...scope })), dirty: false };
 					applied++;
-					await this.refreshFileColoredTab();
+					this.fileColors.refresh();
 				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
 			}
 			if (trustedLocationsPage.changed()) {
 				try { await trustedLocationsPage.apply(); applied++; } catch (error) { failed++; message = `Trusted Locations: ${String(error)}`; }
 			}
-			if (fileColorsDraft) {
+			if (fileColorsPage.draft) {
 				try {
-					if (!fileColorsProjectKey || fileColorsProjectKey !== this.fileColorsStorageKey() || !this.layoutStorage) {
-						throw new Error('The project changed. Reopen File Colors for the current project.');
-					}
-					const serialized = JSON.stringify(fileColorsDraft);
-					const checked = readFileColors(serialized);
-					if (checked.enabled !== fileColorsDraft.enabled || checked.editorTabs !== fileColorsDraft.editorTabs ||
-						checked.associations.length !== fileColorsDraft.associations.length) throw new Error('Review the scope and color associations.');
-					this.layoutStorage.setItem(fileColorsProjectKey, serialized);
-					fileColorsDraft = undefined; applied++;
-					void this.refreshFileColoredTab();
+					if (!fileColorsAvailable() || !this.layoutStorage) throw new Error('The project changed. Reopen File Colors for the current project.');
+					const serialized = JSON.stringify(fileColorsPage.draft);
+					if (JSON.stringify(readFileColors(serialized, this.currentMode())) !== serialized) throw new Error('Review the scope and color associations.');
+					this.layoutStorage.setItem(fileColorsProjectKey!, serialized);
+					fileColorsPage.draft = undefined; applied++;
+					this.fileColors.refresh();
 				} catch (error) { failed++; message = `File Colors: ${String(error)}`; }
 			}
 			if (ideaMappingDraft) {

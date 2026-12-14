@@ -45,8 +45,16 @@ test('Quick Lists and File Colors keep normalization and reject ambiguous stored
     associations: [{ scopeId: 'scope:api', color: '#AABBCC' }] };
   const colors = catalog.readFileColors(JSON.stringify(stored));
   assert.equal(colors.associations[0].color, '#aabbcc');
-  stored.associations.push({ scopeId: 'scope:api', color: '#112233' });
-  assert.equal(catalog.readFileColors(JSON.stringify(stored)).associations.length, 0);
+  assert.equal(colors.projectView, true, 'a state saved before 0.287.0 colors the Project view');
+  // The originals list every scope under Add again, so a scope can have more than one row.
+  stored.associations.push({ scopeId: 'scope:api', color: 'rose' }, { scopeId: 'files', color: 'blue' });
+  assert.deepEqual(Array.from(catalog.readFileColors(JSON.stringify(stored)).associations, item => item.scopeId + ' ' + item.color),
+    ['scope:api #aabbcc', 'scope:api rose', 'project-files blue'], 'the former Files scope is Project Files');
+  // A state that cannot be read starts over with the rows of the original.
+  stored.associations.push({ scopeId: 'elsewhere', color: 'blue' });
+  const rows = mode => Array.from(catalog.readFileColors(JSON.stringify(stored), mode).associations, item => item.scopeId + ' ' + item.color);
+  assert.deepEqual(rows('java'), ['non-project yellow', 'tests green']);
+  assert.deepEqual(rows('database'), ['non-project yellow']);
 });
 
 test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order', () => {
@@ -57,7 +65,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
   assert.deepEqual(ordered('java'), ['appearance', 'accessibility', 'menus-toolbars', 'system-settings-java', 'data-sharing', 'date-formats', 'http-proxy',
-    'language-region', 'passwords', 'process-elevation', 'server-certificates', 'updates', 'file-scopes', 'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations',
+    'language-region', 'passwords', 'process-elevation', 'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications', 'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations',
     'path-variables', 'presentation-assistant', 'keymap',
     'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'copyright', 'copyright-formatting', 'emmet', 'emmet-css', 'emmet-html', 'emmet-jsx', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-java', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',

@@ -2579,6 +2579,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
       pending:state.db.getPendingSessionControl() }:null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
+    // Settings › File Colors: the main or test source roots and the changes of the Project tree.
+    projectSourceRootPaths: kind => project.scopedSourceRoots(kind), onProjectTreeChange: project.onDidChangeTreeData,
     // A query console in application storage, or a SQL file attached to a saved data source: its data source and, while its
     // session is connected, the current database; otherwise the database the data source opens.
     describeEditorFile(uri) {

@@ -189,6 +189,12 @@ async function activate(context) {
   dataGripTodo = require('./db/todo-vscode').registerDataGripTodo(context, vscode,
     { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
       dataSourceNames: () => (dbConnections?.list() || []).map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });
+  // Settings › File Colors: the scope of each editor tab and Project row, in both modes.
+  if (desktop) require('./file-colors').registerFileColors(context, vscode, { fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
+    projectRoots: async () => (await require('./db/todo-vscode').projectRoots(vscode,
+      workspaceMode === 'datagrip' ? defaultDataGripProject : undefined)).map(root => root.uri.fsPath),
+    sourceRootPaths: kind => database.projectSourceRootPaths(kind), onDidChangeProject: database.onProjectTreeChange,
+    onDidChangeRoots: defaultDataGripProject.onDidChange });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);

@@ -70,3 +70,22 @@ test('Show Hidden Tabs sits at the end of the view tabs, before the header butto
   assert.deepEqual(box.more.slice(2), [26, 24], 'a 26 by 24 button, as in the original');
   assert.ok(Math.abs(box.more[1] - box.actions) < 1, `right against the header buttons: ${box.more[1]} and ${box.actions}`);
 });
+
+test('the chosen Project tab is a rounded box with 8 px beside its name and 8 px to the next one', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 300 } });
+  await page.setContent(`<style>body { margin: 0; font: 13px sans-serif; }</style><main class="monaco-workbench rb-workbench" style="--vscode-focusBorder: rgb(0, 0, 255)">
+    <div class="rb-project-view-tabs"><button class="rb-project-view-tab" aria-selected="true">Project</button><button class="rb-project-view-tab" aria-selected="false">Packages</button></div></main>`);
+  await page.addStyleTag({ content: stylesheet });
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.rb-project-view-tab')].map(tab => {
+    const range = document.createRange(); range.selectNodeContents(tab);
+    const box = tab.getBoundingClientRect(), text = range.getBoundingClientRect(), style = getComputedStyle(tab);
+    return { left: box.left, right: box.right, height: box.height, before: text.left - box.left, after: box.right - text.right, clip: style.backgroundClip,
+      painted: style.backgroundColor !== 'rgba(0, 0, 0, 0)', weight: style.fontWeight, line: style.boxShadow !== 'none' };
+  }));
+  // orig-idea/project-group-tabs-off-0285.png: the tab is 61 px wide for a 37 px name: 8 px inside the box and 4 px around it.
+  for (const tab of tabs) { assert.ok(Math.abs(tab.before - 12) < 0.6 && Math.abs(tab.after - 12) < 0.6, JSON.stringify(tab)); assert.equal(tab.height, 28); assert.equal(tab.clip, 'padding-box'); }
+  assert.deepEqual(tabs.map(tab => [tab.painted, tab.line, tab.weight]), [[true, true, '400'], [false, false, '400']]);
+  assert.equal(tabs[1].left, tabs[0].right);
+});

@@ -1,293 +1,227 @@
 'use strict';
 
-// Settings > File Colors in DataGrip mode: the page follows the original layout (orig-idea/settings-file-colors-0227.png,
-// orig-dg/settings-file-colors-0227.png) and the first matching scope colors the active editor tab.
+// Settings › Appearance & Behavior › File Colors in both modes and the colors it gives to editor tabs and Project rows. Originals:
+// orig-idea/settings-file-colors-0286.png, -add-0286.png, -add-colors-0286.png, -color-popup-0286.png, -off-0287.png and
+// -custom-0287.png, project-view-colors-tests-0286.png, editor-tab-colors-0287.png; orig-dg/settings-file-colors-0227.png, -add-0287.png.
 
 const assert = require('node:assert/strict');
-const { setImmediate: flush } = require('node:timers/promises');
+const fs = require('node:fs');
+const path = require('node:path');
+const { setTimeout: wait } = require('node:timers/promises');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
-const { registerDataGripFileScopes, COMMANDS: fileScopeCommands } = require('../src/db/scopes-vscode');
+const { browserRuntime } = require('./helpers/browser-runtime');
 
-test('DataGrip File Colors stages a local scope color and applies it to the active project tab', async () => {
-  const profileStorage = new Map();
-  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
-  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    profileStorage, workspaceFolders: [folder], activeEditor: { resource }
-  });
-  const document = workbench.root.ownerDocument;
-  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = 'initial';
-  // Code OSS modern tabs set the tab background with an important rule; the scope color must win over it.
-  const priorities = [];
-  activeTab.style.setProperty = (name, value, priority) => { priorities.push([name, value, priority]); };
-  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
-  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
+const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+const runtime = browserRuntime();
+// The painter asks for the rows and tabs of one drawing together, on the next timer.
+const settle = async () => { for (let i = 0; i < 3; i++) await wait(5); };
+
+// files: the scopes of each file, as src/file-colors.js would find them.
+function setup(mode, { files = {}, scopes = [], profileStorage = new Map(), workspaceFolders = [folder] } = {}) {
+  const calls = [], commands = { answer: true };
+  const externalCommands = {
+    'rocketbrain.fileColors.match': async request => {
+      calls.push(JSON.parse(JSON.stringify(request)));
+      if (!commands.answer) throw Error('command not found');
+      return { matches: request.items.map(item => Array.from(request.scopeIds).find(id => (files[item] || []).includes(id)) ?? null) };
+    },
+    'rocketbrain.db.fileScopesState': () => ({ revision: 0, scopes })
+  };
+  const workbench = createWorkbench(mode, false, 1, [], { profileStorage, workspaceFolders, externalCommands });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
-    (element.textContent === label || element.attributes.get('aria-label') === label));
-  const addScope = name => { button('Add').click();
-    descendants(dialog()).find(element => element.attributes.get('role') === 'menuitem' && element.textContent === name).click(); };
-  const stored = () => [...profileStorage].filter(([key]) => key.startsWith('rocketbrain.workbench.fileColors.v1:'));
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  await flush();
-  assert.equal(field('Enable file colors').checked, true);
-  assert.equal(field('Use in editor tabs').checked, true);
-  assert.deepEqual([field('Use in project view').checked, field('Use in project view').disabled], [true, true]);
-  assert.ok(button('Manage scopes…'), 'the scope-management link stays in the File Colors page');
-  addScope('Files');
-  assert.equal(field('Color for Files').value, '#b8cbe8');
-  field('Color for Files').value = '#3377aa';
-  field('Color for Files').listeners.get('change')();
-  assert.deepEqual(stored(), []);
-  assert.equal(activeTab.style.backgroundColor, 'initial', 'staged color is not painted');
-  button('Cancel').click();
-  assert.deepEqual(stored(), []);
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  addScope('Files');
-  field('Color for Files').value = '#3377aa';
-  field('Color for Files').listeners.get('change')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(stored().length, 1);
-  assert.deepEqual(JSON.parse(stored()[0][1]).associations, [{ scopeId: 'files', color: '#3377aa' }]);
-  assert.equal(activeTab.style.backgroundColor, '#3377aa');
-  assert.deepEqual(priorities.at(-1), ['background-color', '#3377aa', 'important']);
-  field('Enable file colors').checked = false;
-  field('Enable file colors').listeners.get('change')();
-  button('Cancel').click();
-  assert.equal(activeTab.style.backgroundColor, '#3377aa', 'Cancel keeps the last applied color');
-  assert.equal(JSON.parse(stored()[0][1]).enabled, true);
-
-  const reopened = createWorkbench('datagrip', false, 1, [], {
-    profileStorage, workspaceFolders: [folder], activeEditor: { resource }
+  const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const labelled = label => all().find(element => element.attributes.get('aria-label') === label);
+  const button = label => all().find(element => element.tag === 'button' && (element.textContent === label || element.attributes.get('aria-label') === label));
+  const menu = name => all().find(element => element.attributes.get('role') === 'menu' && element.attributes.get('aria-label') === name);
+  const items = name => (menu(name)?.children || []).filter(element => element.attributes.get('role') === 'menuitem');
+  const label = element => element.attributes.get('aria-label') || element.textContent;
+  const rows = () => all().filter(element => element.className?.startsWith('rb-file-color-row')).map(row => {
+    const color = descendants(row).find(element => element.tag === 'select');
+    return [row.attributes.get('aria-label'), color.value, row.attributes.get('aria-selected') === 'true'];
   });
-  await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  const savedFields = descendants(reopened.root.querySelector('.rb-settings-backdrop').children[0]);
-  assert.equal(savedFields.find(element => element.attributes.get('aria-label') === 'Color for Files').value, '#3377aa');
-  // A modern Code OSS tab paints its fill over the tab background, so the color goes on the fill.
-  const fill = document.createElement('div'); fill.className = 'tab-fill'; activeTab.append(fill);
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  field('Color for Files').value = '#2266aa'; field('Color for Files').listeners.get('change')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(fill.style.backgroundColor, '#2266aa');
-  assert.equal(activeTab.style.backgroundColor, 'initial', 'the earlier color on the tab itself is taken back');
-  button('Cancel').click();
-});
-
-function realFileScopeService() {
-  const values = new Map(), registered = new Map();
-  class Emitter {
-    constructor() { this.event = () => ({ dispose() {} }); }
-    fire() {}
-    dispose() {}
-  }
-  const context = { subscriptions: [], workspaceState: {
-    get: key => values.get(key),
-    async update(key, value) { values.set(key, value); }
-  } };
-  const vscode = { EventEmitter: Emitter, workspace: { isTrusted: true }, commands: {
-    registerCommand(id, handler) { registered.set(id, handler); return { dispose() { registered.delete(id); } }; }
-  } };
-  const service = registerDataGripFileScopes(context, vscode, { getMode: () => 'datagrip' });
-  const externalCommands = Object.fromEntries(Object.values(fileScopeCommands).map(id =>
-    [id, (...args) => registered.get(id)(...args)]));
-  return { service, externalCommands };
+  const choose = (control, value) => { control.value = value; control.listeners.get('change')(); };
+  const open = async () => { await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' }); await settle(); };
+  const add = (scope, color) => { button('Add').click(); items('Scopes').find(item => label(item) === scope).click(); items('Colors').find(item => label(item) === color).click(); };
+  const element = dataset => { const made = workbench.root.ownerDocument.createElement('div'); Object.assign(made.dataset, dataset); return made; };
+  const draw = async dataset => { const made = element(dataset); workbench.drawn(made); await settle(); return made; };
+  const color = made => made.dataset.rbFileColor === undefined ? undefined : made.style['--rb-file-color'];
+  const stored = () => [...profileStorage].filter(([key]) => key.startsWith('rocketbrain.workbench.fileColors.'));
+  return { workbench, calls, commands, files, all, labelled, button, menu, items, label, rows, choose, open, add, draw, color, stored };
 }
 
-test('DataGrip File Colors respects real numeric scope revisions and withholds a stale match', async () => {
-  const profileStorage = new Map();
-  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
-  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
-  const { service, externalCommands } = realFileScopeService();
-  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
-  let stale = false;
-  const calls = [];
-  const matches = externalCommands[fileScopeCommands.matches];
-  externalCommands[fileScopeCommands.matches] = async request => {
-    calls.push(request);
-    if (stale) {
-      stale = false;
-      await service.save(service.snapshot().scopes, service.snapshot().revision);
-    }
-    return matches(request);
-  };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    profileStorage, workspaceFolders: [folder], activeEditor: { resource },
-    externalCommands
-  });
-  const document = workbench.root.ownerDocument;
-  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
-  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
-  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
-    (element.textContent === label || element.attributes.get('aria-label') === label));
-  const addScope = name => { button('Add').click();
-    descendants(dialog()).find(element => element.attributes.get('role') === 'menuitem' && element.textContent === name).click(); };
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  await flush(); await flush();
-  addScope('Files');
-  field('Color for Files').value = '#cc5544'; field('Color for Files').listeners.get('change')();
-  addScope('SQL files');
-  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#cc5544', 'the first matching scope in the list gives the color');
-  assert.equal(button('Up').disabled, false, 'the added row is selected');
-  button('Up').click();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#2255bb');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),
-    { scopeId: 'scope:sql', relativePath: 'src/query.sql', expectedRevision: 1 });
-  stale = true;
-  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
-  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
-  await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '', 'stale scope matching does not retain a misleading color');
+test('each mode starts with the rows of its original and offers its scopes and colors under Add', async () => {
+  const idea = setup('intellij', { scopes: [{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }] });
+  await idea.open();
+  assert.deepEqual(idea.rows(), [['Non-Project Files', 'yellow', false], ['Tests', 'green', false]]);
+  const line = idea.all().find(element => element.className === 'rb-settings-line');
+  assert.deepEqual(line.children.map(row => [row.children[0].textContent, row.children[1].checked, row.children[1].disabled]),
+    [['Enable file colors', true, false], ['Use in editor tabs', true, false], ['Use in project view', true, false]]);
+  const toolbar = idea.all().find(element => element.className === 'rb-file-colors-toolbar');
+  assert.deepEqual(toolbar.children.map(tool => [idea.label(tool), tool.disabled]), [['Add', false], ['Remove', true], ['Up', true], ['Down', true]]);
+  assert.deepEqual(idea.all().filter(element => element.attributes.get('role') === 'columnheader').map(cell => cell.textContent), ['Scope', 'Color', 'Share through VCS']);
+  assert.equal(idea.labelled('Share Tests through VCS').disabled, true);
+  idea.button('Add').click();
+  assert.deepEqual(idea.items('Scopes').map(idea.label), ['Project Files', 'All', 'Non-Project Files', 'Scratches and Consoles', 'Production', 'Tests', 'Markdown', 'Open Files', 'SQL files']);
+  assert.equal(idea.menu('Colors'), undefined);
+  idea.items('Scopes')[5].click();
+  assert.deepEqual(idea.items('Colors').map(idea.label), ['Blue', 'Gray', 'Green', 'Orange', 'Rose', 'Violet', 'Yellow', 'Custom']);
+  assert.equal(idea.menu('Colors').style.top, '148px', 'the colors open beside the row of the scope');
+  const grid = setup('datagrip');
+  await grid.open();
+  assert.deepEqual(grid.rows(), [['Non-Project Files', 'yellow', false]]);
+  grid.button('Add').click();
+  assert.deepEqual(grid.items('Scopes').map(grid.label), ['All', 'Non-Project Files', 'Scratches and Consoles', 'Markdown', 'Open Files']);
 });
 
-test('DataGrip Scopes Apply repaints an unchanged tab when its named scope changes or is removed', async () => {
-  const { service, externalCommands } = realFileScopeService();
-  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
-  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
-  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    profileStorage: new Map(), workspaceFolders: [folder], activeEditor: { resource }, externalCommands
-  });
-  const document = workbench.root.ownerDocument;
-  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
-  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
-  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
-    (element.textContent === label || element.attributes.get('aria-label') === label));
-  const addScope = name => { button('Add').click();
-    descendants(dialog()).find(element => element.attributes.get('role') === 'menuitem' && element.textContent === name).click(); };
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  await flush(); await flush();
-  addScope('SQL files');
-  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#2255bb');
-  button('Manage scopes…').click(); await flush(); await flush();
-  assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
-  field('Pattern').value = 'file:*.java'; field('Pattern').listeners.get('input')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(service.snapshot().revision, 2);
-  assert.equal(activeTab.style.backgroundColor, '', 'changed scope clears the stale active-tab background');
-  field('Pattern').value = 'file:*.sql'; field('Pattern').listeners.get('input')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#2255bb', 'restored scope repaints the unchanged tab');
-  button('Delete').click(); button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '', 'deleted scope clears the active-tab background');
+test('Add works from the keyboard, a scope can have more than one row, and the list keeps its order', async () => {
+  const page = setup('intellij');
+  await page.open();
+  const press = (menu, at, key) => { let handled = 0; page.menu(menu).listeners.get('keydown')({ key, target: page.items(menu)[at], preventDefault() { handled++; }, stopPropagation() {} }); return handled; };
+  page.button('Add').click();
+  assert.equal(page.workbench.activeElement, page.items('Scopes')[0]);
+  assert.equal(press('Scopes', 0, 'ArrowUp'), 1); assert.equal(page.workbench.activeElement, page.items('Scopes')[7]);
+  assert.equal(press('Scopes', 5, 'x'), 0);
+  press('Scopes', 5, 'ArrowRight'); assert.equal(page.workbench.activeElement, page.items('Colors')[0]);
+  press('Colors', 0, 'ArrowLeft'); assert.equal(page.menu('Colors'), undefined); assert.ok(page.menu('Scopes'));
+  press('Scopes', 0, 'Escape'); assert.equal(page.menu('Scopes'), undefined);
+  page.add('Tests', 'Rose'); page.add('Markdown', 'Blue');
+  assert.deepEqual(page.rows(), [['Non-Project Files', 'yellow', false], ['Tests', 'green', false], ['Tests', 'rose', false], ['Markdown', 'blue', true]]);
+  page.button('Up').click(); page.button('Up').click();
+  assert.deepEqual(page.rows().map(row => row[0] + (row[2] ? '*' : '')), ['Non-Project Files', 'Markdown*', 'Tests', 'Tests']);
+  page.button('Down').click(); page.button('Remove').click();
+  assert.deepEqual(page.rows().map(row => row[0] + (row[2] ? '*' : '')), ['Non-Project Files', 'Tests', 'Tests*']);
+  page.button('Cancel').click();
+  assert.deepEqual(page.stored(), [], 'Cancel saves nothing');
 });
 
-test('DataGrip File Colors can select the last of 32 saved scopes', async () => {
-  const { service, externalCommands } = realFileScopeService();
-  const scopes = Array.from({ length: 32 }, (_, index) => ({
-    id: `scope:s${index + 1}`, name: `Scope ${index + 1}`, pattern: 'file:*.sql'
-  }));
-  await service.save(scopes, 0);
-  // An attached project folder makes the page editable; the list under Add holds every saved scope.
-  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage: new Map(), externalCommands,
-    workspaceFolders: [{ name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } }] });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
-    (element.textContent === label || element.attributes.get('aria-label') === label));
-  const addScope = name => { button('Add').click();
-    descendants(dialog()).find(element => element.attributes.get('role') === 'menuitem' && element.textContent === name).click(); };
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  await flush(); await flush();
-  addScope('Scope 32');
-  assert.ok(field('Color for Scope 32'));
+test('turning file colors off greys the two other boxes; Custom takes a color of the user, and a closed picker changes nothing', async () => {
+  const page = setup('intellij');
+  await page.open();
+  page.labelled('Enable file colors').checked = false; page.labelled('Enable file colors').listeners.get('change')();
+  assert.deepEqual(['Use in editor tabs', 'Use in project view'].map(name => [page.labelled(name).checked, page.labelled(name).disabled]), [[true, true], [true, true]]);
+  page.labelled('Enable file colors').checked = true; page.labelled('Enable file colors').listeners.get('change')();
+  page.choose(page.labelled('Color for Tests'), 'custom');
+  assert.equal(page.labelled('Color for Tests').value, 'green', 'the box keeps its color until one is picked');
+  const picker = page.labelled('Choose scope color');
+  assert.deepEqual([picker.type, picker.value], ['color', '#ffffff']);
+  page.choose(picker, '#AA3377');
+  assert.deepEqual(page.rows()[1], ['Tests', 'custom', true]);
+  assert.equal(page.labelled('Color for Tests').style.backgroundColor, '#aa3377');
+  page.choose(page.labelled('Color for Non-Project Files'), 'violet');
+  page.button('Apply').click(); await settle();
+  assert.deepEqual(page.stored().map(([key, value]) => [key.split(':')[0], JSON.parse(value)]), [['rocketbrain.workbench.fileColors.java.v1',
+    { enabled: true, editorTabs: true, projectView: true, associations: [{ scopeId: 'non-project', color: 'violet' }, { scopeId: 'tests', color: '#aa3377' }] }]]);
 });
 
-test('DataGrip File Colors falls back to Files when a saved named scope is deleted', async () => {
-  const { service, externalCommands } = realFileScopeService();
-  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
-  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
-  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    profileStorage: new Map(), workspaceFolders: [folder], activeEditor: { resource }, externalCommands
-  });
-  const document = workbench.root.ownerDocument;
-  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
-  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
-  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
-    (element.textContent === label || element.attributes.get('aria-label') === label));
-  const addScope = name => { button('Add').click();
-    descendants(dialog()).find(element => element.attributes.get('role') === 'menuitem' && element.textContent === name).click(); };
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-  await flush(); await flush();
-  addScope('SQL files');
-  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
-  addScope('Files');
-  field('Color for Files').value = '#cc5544'; field('Color for Files').listeners.get('change')();
-  button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#2255bb');
-  button('Manage scopes…').click(); await flush(); await flush();
-  button('Delete').click(); button('Apply').click(); await flush(); await flush();
-  assert.equal(activeTab.style.backgroundColor, '#cc5544');
+test('tabs and Project rows take the color of the first scope in the list, and follow the two boxes', async () => {
+  const test1 = 'file:///workspace/demo/src/test/java/AppTest.java', notes = 'file:///workspace/demo/notes.md', outside = 'file:///elsewhere/note.txt';
+  const page = setup('intellij', { files: { [test1]: ['tests', 'project-files'], [notes]: ['markdown', 'project-files'], [outside]: ['non-project'] } });
+  const row = await page.draw({ rocketbrainItem: `1/${test1}` }), plain = await page.draw({ rocketbrainItem: `1/${notes}` });
+  const tab = await page.draw({ rocketbrainResource: outside }), nothing = await page.draw({ rocketbrainResource: '' });
+  assert.deepEqual([row, plain, tab, nothing].map(page.color), ['var(--rb-file-color-green)', undefined, 'var(--rb-file-color-yellow)', undefined]);
+  assert.deepEqual(page.calls[0], { scopeIds: ['non-project', 'tests'], items: [test1] });
+  // A file already asked for is painted as it is drawn, without another question.
+  const count = page.calls.length, again = page.workbench.root.ownerDocument.createElement('div');
+  again.dataset.rocketbrainItem = `1/${test1}`; page.workbench.drawn(again);
+  assert.equal(page.color(again), 'var(--rb-file-color-green)'); assert.equal(page.calls.length, count);
+  // Code OSS draws another item into the same row.
+  row.dataset.rocketbrainItem = `1/${notes}`; page.workbench.drawn(row);
+  assert.equal(page.color(row), undefined);
+  row.dataset.rocketbrainItem = `1/${test1}`; page.workbench.drawn(row);
+  await page.open();
+  page.add('Project Files', 'Blue');
+  assert.equal(page.color(plain), undefined, 'a staged row paints nothing');
+  page.button('Apply').click(); await settle();
+  assert.deepEqual([row, plain, tab].map(page.color), ['var(--rb-file-color-green)', 'var(--rb-file-color-blue)', 'var(--rb-file-color-yellow)']);
+  page.button('Up').click(); page.button('Apply').click(); await settle();
+  assert.equal(page.color(row), 'var(--rb-file-color-blue)', 'the scope higher in the list decides');
+  page.labelled('Use in project view').checked = false; page.labelled('Use in project view').listeners.get('change')();
+  page.button('Apply').click(); await settle();
+  assert.deepEqual([row, plain, tab].map(page.color), [undefined, undefined, 'var(--rb-file-color-yellow)']);
+  page.labelled('Enable file colors').checked = false; page.labelled('Enable file colors').listeners.get('change')();
+  page.button('Apply').click(); await settle();
+  assert.equal(page.color(tab), undefined);
 });
 
-test('File Colors has the original layout: check boxes on one line, a table with its own buttons, the order rule and the link',
-  async () => {
-    const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
-    const { externalCommands, service } = realFileScopeService();
-    await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
-    const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage: new Map(), workspaceFolders: [folder],
-      externalCommands });
+test('rows drawn before the extension runs are asked for again when its revision arrives, and each mode keeps its own rows', async () => {
+  const item = 'file:///workspace/demo/src/test/java/AppTest.java';
+  const page = setup('intellij', { files: { [item]: ['tests'] } });
+  page.commands.answer = false;
+  const row = await page.draw({ rocketbrainItem: `1/${item}` });
+  assert.equal(page.color(row), undefined); assert.equal(page.calls.length, 1);
+  page.commands.answer = true;
+  page.workbench.updateContext('rocketbrain.fileColors.revision', 1); await settle();
+  assert.equal(page.color(row), 'var(--rb-file-color-green)');
+  // The file left the scope: the row keeps its color until the answer, then drops it.
+  page.files[item] = [];
+  page.workbench.updateContext('rocketbrain.fileColors.revision', 2);
+  assert.equal(page.color(row), 'var(--rb-file-color-green)');
+  await settle(); assert.equal(page.color(row), undefined);
+  page.files[item] = ['tests'];
+  page.workbench.updateContext('rocketbrain.workspaceMode', 'datagrip'); await settle();
+  assert.equal(page.color(row), undefined, 'DataGrip has no Tests row');
+  await page.open(); page.add('All', 'Gray'); page.button('OK').click(); await settle();
+  page.workbench.updateContext('rocketbrain.workspaceMode', 'intellij'); await settle();
+  assert.equal(page.color(row), 'var(--rb-file-color-green)');
+  assert.deepEqual(page.stored().map(([key]) => key.split(':')[0]), ['rocketbrain.workbench.fileColors.v1']);
+});
+
+test('Manage scopes… opens the Scopes page, and the last of 32 named scopes can be added', async () => {
+  const scopes = Array.from({ length: 32 }, (_, index) => ({ id: `scope:s${index + 1}`, name: `Scope ${index + 1}`, pattern: 'file:*.sql' }));
+  const page = setup('datagrip', { scopes });
+  await page.open();
+  page.add('Scope 32', 'Orange');
+  assert.deepEqual(page.rows().at(-1), ['Scope 32', 'orange', true]);
+  page.button('Manage scopes…').click(); await settle();
+  assert.ok(page.all().some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+});
+
+test('Notifications is a page of both modes, and hidden balloons are hidden in both', async () => {
+  const key = 'rocketbrain.database.displayBalloonNotifications', values = new Map([[key, true], ['workbench.notifications.position', 'bottom-right']]);
+  let changed;
+  const configurationService = { keys: () => ({ default: [...values.keys()] }), getValue: name => values.get(name),
+    inspect: name => ({ defaultValue: name === key ? true : 'bottom-right', userValue: values.get(name) }),
+    onDidChangeConfiguration(listener) { changed = listener; return { dispose() {} }; },
+    async updateValue(name, value) { values.set(name, value); changed?.({ affectsConfiguration: asked => asked === name }); } };
+  for (const mode of ['intellij', 'datagrip']) {
+    values.set(key, true);
+    const workbench = createWorkbench(mode, false, 1, [], { configurationService, workspaceFolders: [folder] });
     const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-    const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-    const all = () => descendants(dialog());
-    const tool = label => all().find(element => element.tag === 'button' && element.attributes.get('aria-label') === label);
-    const menuItems = () => all().filter(element => element.attributes.get('role') === 'menuitem').map(element => element.textContent);
-    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
-    await flush(); await flush();
-    const line = all().find(element => element.className === 'rb-settings-line');
-    assert.deepEqual(line.children.map(row => [row.dataset.kind, row.children[0].textContent]),
-      [['checkbox', 'Enable file colors'], ['checkbox', 'Use in editor tabs'], ['checkbox', 'Use in project view']]);
-    assert.equal(all().some(element => element.className === 'rb-settings-note'), false, 'no Rocketbrain note');
-    const toolbar = all().find(element => element.className === 'rb-file-colors-toolbar');
-    assert.deepEqual(toolbar.children.map(button => [button.attributes.get('aria-label'), button.disabled]),
-      [['Add', false], ['Remove', true], ['Up', true], ['Down', true]]);
-    assert.deepEqual(all().filter(element => element.attributes.get('role') === 'columnheader').map(cell => cell.textContent),
-      ['Scope', 'Color', 'Share through VCS']);
-    assert.equal(all().find(element => element.className === 'rb-file-colors-hint').textContent,
-      'A file can be in more than one scope. When two scopes give it a color, the scope higher in the list decides.');
-    const link = all().find(element => element.tag === 'button' && element.textContent === 'Manage scopes…');
-    assert.ok(link.className.includes('rb-clone-link'));
-    // Add lists the scopes without a color; Escape closes the list.
-    tool('Add').click();
-    assert.deepEqual(menuItems(), ['Files', 'SQL files']);
-    all().find(element => element.className === 'rb-file-colors-add-menu').listeners.get('keydown')({ key: 'Escape',
-      stopPropagation() {} });
-    assert.deepEqual(menuItems(), []);
-    tool('Add').click(); all().find(element => element.attributes.get('role') === 'menuitem' && element.textContent === 'Files').click();
-    tool('Add').click(); assert.deepEqual(menuItems(), ['SQL files']);
-    all().find(element => element.attributes.get('role') === 'menuitem').click();
-    const rows = () => all().filter(element => element.className?.startsWith('rb-file-color-row'))
-      .map(row => [row.attributes.get('aria-label'), row.attributes.get('aria-selected')]);
-    assert.deepEqual(rows(), [['Files', 'false'], ['SQL files', 'true']]);
-    assert.deepEqual(['Remove', 'Up', 'Down'].map(label => tool(label).disabled), [false, false, true]);
-    // A row is selected by its scope cell; Remove takes the selected row out.
-    all().find(element => element.attributes.get('role') === 'gridcell' && element.textContent === 'Files').click();
-    assert.deepEqual(rows(), [['Files', 'true'], ['SQL files', 'false']]);
-    assert.deepEqual(['Remove', 'Up', 'Down'].map(label => tool(label).disabled), [false, true, false]);
-    tool('Remove').click();
-    assert.deepEqual(rows(), [['SQL files', 'true']]);
-    assert.equal(all().find(element => element.attributes.get('aria-label') === 'Share SQL files through VCS').disabled, true);
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'notifications' }); await settle();
+    const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+    const box = all().find(element => element.attributes.get('aria-label') === 'Display balloon notifications');
+    assert.ok(box, mode); assert.equal(workbench.root.dataset.rocketbrainDatabaseBalloons, 'shown');
+    box.checked = false; box.listeners.get('change')();
+    all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await settle();
+    assert.equal(workbench.root.dataset.rocketbrainDatabaseBalloons, 'hidden', mode);
+  }
+});
+
+test('a colored row is painted across the tree and a colored tab in full only while its editors are in use', { skip: runtime.skip }, async t => {
+  const stylesheet = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  const green = 'data-rb-file-color="x" style="--rb-file-color: var(--rb-file-color-green)"';
+  await page.setContent(`<style>body { margin: 0; background: #191a1c; } .monaco-list-row { height: 22px; width: 300px; } .monaco-list-row.selected { background: rgb(40, 60, 110); }
+    .tab { background: transparent !important; width: 90px; height: 30px; } .tab-fill { width: 90px; height: 30px; background: rgb(0, 0, 0); }</style>
+    <main class="monaco-workbench rb-workbench vs-dark"><button id="tree">tree</button>
+      <div class="monaco-list"><div id="row" class="monaco-list-row" ${green}>AppTest</div><div id="chosen" class="monaco-list-row selected" ${green}>AppTest</div><div id="plain" class="monaco-list-row">App</div></div>
+      <div class="part editor"><div class="editor-group-container active">
+        <div id="active" class="tab active" ${green}><div class="tab-fill"></div></div><div id="other" class="tab" ${green}><div class="tab-fill"></div></div>
+        <div id="old" class="tab active" ${green}></div><div id="bare" class="tab"><div class="tab-fill"></div></div><textarea id="editor"></textarea>
+      </div></div></main>`);
+  await page.addStyleTag({ content: stylesheet });
+  const read = () => page.evaluate(() => {
+    const color = (id, inner) => { const element = document.getElementById(id); return getComputedStyle(inner ? element.querySelector('.tab-fill') : element).backgroundColor; };
+    return { row: color('row'), chosen: color('chosen'), plain: color('plain'), active: color('active', true), other: color('other', true), old: color('old'), bare: color('bare', true) };
   });
+  await page.focus('#tree');
+  const away = await read();
+  assert.equal(away.row, 'rgb(29, 40, 29)'); assert.equal(away.chosen, 'rgb(40, 60, 110)'); assert.equal(away.plain, 'rgba(0, 0, 0, 0)');
+  assert.match(away.active, /0\.4\)$/u); assert.equal(away.active, away.other); assert.equal(away.bare, 'rgb(0, 0, 0)');
+  await page.focus('#editor');
+  const used = await read();
+  assert.equal(used.active, 'rgb(29, 40, 29)'); assert.equal(used.old, 'rgb(29, 40, 29)'); assert.equal(used.other, away.other);
+});

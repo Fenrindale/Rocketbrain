@@ -208,7 +208,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
           remove(name) { classes.delete(name); }, contains(name) { return classes.has(name); },
         },
-        children: [], dataset: {}, style: { setProperty(name, value) { this[name] = String(value); } },
+        children: [], dataset: {}, style: { setProperty(name, value) { this[name] = String(value); }, removeProperty(name) { delete this[name]; } },
         attributes: new Map(), listeners: new Map(), value: '', checked: false,
         get lastElementChild() { return this.children.at(-1); },
         get firstElementChild() { return this.children[0] ?? null; },
@@ -873,7 +873,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const contextMenuItems = menuRegistry.getMenuItems;
   menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
-    customEditorLabels, openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys, gutterActions,
+    customEditorLabels, openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys,
+    // What the patched tree and tab renderers call with each row and tab they draw.
+    drawn: element => registrationGlobal.rocketbrainFileColors?.(element), gutterActions,
     dispose: () => instance.dispose(), instance,
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,

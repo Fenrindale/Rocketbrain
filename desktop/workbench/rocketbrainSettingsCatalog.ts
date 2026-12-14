@@ -4,26 +4,42 @@ export interface RocketbrainQuickList { id: string; name: string; description: s
 export const quickListsSetting = 'rocketbrain.workbench.quickLists';
 export const quickListCommandPrefix = 'rocketbrain.quickList.open.';
 export type FileColorAssociation = { scopeId: string; color: string };
-export type FileColorsState = { enabled: boolean; editorTabs: boolean; associations: FileColorAssociation[] };
-export const defaultFileColors = (): FileColorsState => ({ enabled: true, editorTabs: true, associations: [] });
-export function readFileColors(value: string | null | undefined): FileColorsState {
-	if (!value || value.length > 8192) return defaultFileColors();
+export type FileColorsState = { enabled: boolean; editorTabs: boolean; projectView: boolean; associations: FileColorAssociation[] };
+// The colors and scopes the originals offer (orig-idea/settings-file-colors-color-popup-0286.png and -add-0286.png,
+// orig-dg/settings-file-colors-add-0287.png). A color is one of these names or a color of the user's own as #rrggbb.
+export const fileColorNames: readonly { id: string; label: string }[] = ['Blue', 'Gray', 'Green', 'Orange', 'Rose', 'Violet', 'Yellow']
+	.map(label => ({ id: label.toLowerCase(), label }));
+export const fileColorBuiltInScopes: readonly { id: string; label: string; icon: string; indent?: boolean; mode?: 'java' }[] = [
+	{ id: 'project-files', label: 'Project Files', icon: 'folder', mode: 'java' },
+	{ id: 'all', label: 'All', icon: 'target' },
+	{ id: 'non-project', label: 'Non-Project Files', icon: 'target' },
+	{ id: 'scratches', label: 'Scratches and Consoles', icon: 'list-flat' },
+	{ id: 'production', label: 'Production', icon: 'folder-library', indent: true, mode: 'java' },
+	{ id: 'tests', label: 'Tests', icon: 'beaker', indent: true, mode: 'java' },
+	{ id: 'markdown', label: 'Markdown', icon: 'target' },
+	{ id: 'open-files', label: 'Open Files', icon: 'files' },
+];
+// The rows a new project starts with: IntelliJ IDEA also colors Tests (orig-idea and orig-dg/settings-file-colors-0227.png).
+export const defaultFileColors = (mode: 'java' | 'database' = 'java'): FileColorsState => ({ enabled: true, editorTabs: true, projectView: true,
+	associations: [{ scopeId: 'non-project', color: 'yellow' }, ...(mode === 'java' ? [{ scopeId: 'tests', color: 'green' }] : [])] });
+export function readFileColors(value: string | null | undefined, mode: 'java' | 'database' = 'java'): FileColorsState {
+	if (!value || value.length > 8192) return defaultFileColors(mode);
 	let raw: unknown;
-	try { raw = JSON.parse(value); } catch { return defaultFileColors(); }
-	if (!raw || typeof raw !== 'object') return defaultFileColors();
+	try { raw = JSON.parse(value); } catch { return defaultFileColors(mode); }
+	if (!raw || typeof raw !== 'object') return defaultFileColors(mode);
 	const state = raw as Partial<FileColorsState>;
 	if (typeof state.enabled !== 'boolean' || typeof state.editorTabs !== 'boolean' ||
-		!Array.isArray(state.associations) || state.associations.length > 24) return defaultFileColors();
-	const associations: FileColorAssociation[] = [], seen = new Set<string>();
+		!Array.isArray(state.associations) || state.associations.length > 64) return defaultFileColors(mode);
+	const associations: FileColorAssociation[] = [];
 	for (const item of state.associations) {
-		if (!item || typeof item !== 'object' || typeof item.scopeId !== 'string' ||
-			!(item.scopeId === 'files' || /^scope:[A-Za-z0-9_-]{1,80}$/.test(item.scopeId)) ||
-			seen.has(item.scopeId) || typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color)) {
-			return defaultFileColors();
-		}
-		seen.add(item.scopeId); associations.push({ scopeId: item.scopeId, color: item.color.toLowerCase() });
+		// Before 0.287.0 the one scope of the page was called Files.
+		const scopeId = item?.scopeId === 'files' ? 'project-files' : item?.scopeId;
+		if (typeof scopeId !== 'string' || typeof item.color !== 'string' ||
+			!(fileColorBuiltInScopes.some(scope => scope.id === scopeId) || /^scope:[A-Za-z0-9_-]{1,80}$/.test(scopeId)) ||
+			!(fileColorNames.some(name => name.id === item.color) || /^#[0-9a-fA-F]{6}$/.test(item.color))) return defaultFileColors(mode);
+		associations.push({ scopeId, color: item.color.toLowerCase() });
 	}
-	return { enabled: state.enabled, editorTabs: state.editorTabs, associations };
+	return { enabled: state.enabled, editorTabs: state.editorTabs, projectView: state.projectView !== false, associations };
 }
 export const copyFileColors = (state: FileColorsState): FileColorsState => ({ ...state,
 	associations: state.associations.map(item => ({ ...item })) });
@@ -1380,7 +1396,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	// Notifications as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-dg/settings-notifications-0228.png,
 	// orig-idea/settings-notifications-0228.png); both originals show the same page.
-	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [
+	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], fields: [
 		{ key: 'rocketbrain.database.displayBalloonNotifications', label: 'Display balloon notifications',
 			kind: 'checkbox', source: 'application',
 			description: 'Notifications remain in the Notifications tool window when balloons are hidden.' },
@@ -1399,9 +1415,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:notifications.dontAskAgain', label: "Don't ask again notifications", kind: 'list', fixed: true,
 			tools: [{ label: 'Remove', icon: 'remove' }] },
 	] },
-	// Scopes in both modes (orig-idea/settings-scopes-0283.png, orig-dg/settings-scopes-0236.png): the same page.
+	// Scopes and File Colors in both modes (orig-idea/settings-scopes-0283.png, settings-file-colors-0227.png and the same in orig-dg).
 	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], fields: [] },
-	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], mode: 'database', fields: [] },
+	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], fields: [] },
 	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database',
 		fields: systemSettingsFields('database') },
 	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java',
