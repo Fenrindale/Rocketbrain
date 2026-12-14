@@ -131,6 +131,11 @@ function applyDesktopExtensionProfile(manifest) {
     ])),
     'html.format.wrapAttributes': 'aligned-multiple',
     'html.format.maxPreserveNewLines': 2,
+    // Settings > Editor > General > Smart Keys > HTML/CSS, Languages > Markdown and TypeScript: both tags of a pair change together,
+    // the preview's text is 13 px, and errors of the whole TypeScript project show.
+    'editor.linkedEditing': true,
+    'markdown.preview.fontSize': 13,
+    'js/ts.tsserver.experimental.enableProjectDiagnostics': true,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,

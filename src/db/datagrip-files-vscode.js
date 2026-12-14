@@ -2,10 +2,10 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { randomUUID } = require('node:crypto');
 const { createManagedConsoleFiles, validateName } = require('./managed-console-files');
 const { copyProjectFile, validateCopyName } = require('./project-file-copy');
 const {localGlobalStorageUri} = require('./local-storage-uri');
+const { makeScratch, pickScratchLanguage } = require('../scratch-files');
 const { providerDefaultConsoleType, assertProviderConsoleFile, listProviderConsoleSources,
   listProviderConsoleFiles, renameProviderConsole, deleteProviderConsole } =
   require('./provider-default-console');
@@ -44,11 +44,6 @@ const commands = {
   moveConsole: 'rocketbrain.db.files.moveConsole',
   deleteConsole: 'rocketbrain.db.files.deleteConsole'
 };
-const scratchLanguages = [
-  { label: 'SQL', extension: 'sql' },
-  { label: 'JSON', extension: 'json' },
-  { label: 'Plain Text', extension: 'txt' }
-];
 const profileIdPattern = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
 function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc, defaultProject, projectAnalysis,
@@ -286,13 +281,10 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
 
   async function newScratch() {
     trusted();
-    const choice = await vscode.window.showQuickPick(scratchLanguages, { title: 'New Scratch File',
-      placeHolder: 'Choose a scratch file type' });
+    const choice = await pickScratchLanguage(vscode, isDataGripMode() ? 'database' : 'java');
     if (!choice) return;
     trusted();
-    await vscode.workspace.fs.createDirectory(scratchDirectory);
-    const uri = vscode.Uri.joinPath(scratchDirectory, `scratch-${randomUUID()}.${choice.extension}`);
-    await vscode.workspace.fs.writeFile(uri, new Uint8Array());
+    const uri = await makeScratch(vscode, scratchDirectory, choice.extension);
     const document = await vscode.workspace.openTextDocument(uri);
     trusted();
     await vscode.window.showTextDocument(document, { preview: false });
@@ -810,7 +802,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
   publishSelection(); publishActiveEditor();
   // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.
   const specialRoots = () => [{ uri: scratchDirectory, label: 'Scratch Files' }, { uri: vscode.Uri.file(managed.root), label: 'Database Consoles' }];
-  return { provider, projectProvider, managed, specialRoots, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
+  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };

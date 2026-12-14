@@ -125,6 +125,8 @@ const groupDescriptions: Record<string, string> = {
 export function createSettingsTree(host: any, ctx: {
 	tree: HTMLElement; items: Map<string, HTMLElement>;
 	selected(): string; select(id: string): void; mode(): 'java' | 'database';
+	// A page that shows the project's own values at the moment keeps its project mark after it was opened.
+	project?(id: string): boolean;
 }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
@@ -135,7 +137,7 @@ export function createSettingsTree(host: any, ctx: {
 	const opened = new Set<string>();
 	const projectLevel = (node: SettingsTreeNode) => {
 		const path = node.path.join(' > ');
-		return projectMarks[ctx.mode()].has(path) && !(projectMarksUntilOpened.has(path) && opened.has(node.id));
+		return projectMarks[ctx.mode()].has(path) && !(projectMarksUntilOpened.has(path) && opened.has(node.id) && !ctx.project?.(node.id));
 	};
 	const projectMark = (title: boolean) => {
 		const mark = element('span', 'rb-settings-project-mark codicon codicon-window');

@@ -110,13 +110,18 @@ test('desktop scratch creation refreshes the shared Project scratch tree before 
     Uri: { joinPath: (base, ...parts) => file(path.join(base.fsPath, ...parts)) },
     env: { clipboard: { readText: async () => '', writeText: async () => {} } },
     workspace: { onDidChangeTextDocument: disposable,
-      fs: { async createDirectory() {}, async writeFile() { sequence.push('wrote'); } },
+      fs: { async createDirectory() {}, async readDirectory() { return [['scratch.java', 1]]; }, async writeFile() { sequence.push('wrote'); } },
       async openTextDocument(uri) { return { uri }; } },
     languages: { registerCodeActionsProvider: disposable },
     window: { createTextEditorDecorationType: disposable, onDidChangeActiveTextEditor: disposable,
-      async showQuickPick() { return { label: 'Java', suffix: 'java' }; },
-      async showTextDocument(document) { sequence.push('opened'); assert.ok(document.uri.fsPath.endsWith('.java')); } },
-    commands: { registerCommand(id, handler) { commands.set(id, handler); return disposable(); } }
+      async showTextDocument(document) { sequence.push('opened'); assert.equal(path.basename(document.uri.fsPath), 'scratch_1.java'); } },
+    commands: { registerCommand(id, handler) { commands.set(id, handler); return disposable(); },
+      async executeCommand(id, request) {
+        assert.equal(id, 'rocketbrain.desktop.newListPopup');
+        assert.equal(request.title, 'New Scratch File');
+        assert.equal(request.rows.length, 52);
+        return request.rows.find(row => row.label === 'Java').id;
+      } }
   };
   registerDesktopEditorShortcuts(vscode, { subscriptions: [], globalStorageUri: file('storage') },
     { onScratchCreated: () => sequence.push('refreshed') });

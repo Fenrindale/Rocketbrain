@@ -146,6 +146,13 @@ function registerJavaUtilities(context, vscode, { java }) {
       defaultProfile:profiles.find(profile=>profile.name===settings.get('defaultCopyrightProfile',''))};
   }
 
+  // The header the default copyright profile puts in front of a new Java file, or ''.
+  async function defaultCopyrightHeader({ directory, name, packageName }) {
+    const source = (await sourceRoots(vscode, java)).filter(candidate => contained(candidate.path, directory)).sort((a, b) => b.path.length - a.path.length)[0];
+    const profile = source && choicesFor(source).defaultProfile;
+    return profile ? copyrightHeader(profile, name, packageName, new Date().getUTCFullYear()) : '';
+  }
+
   async function createFile({ sourceRoot, templateName, name, packageName = '', variables, copyrightProfile }, expected) {
     trusted();
     if (typeof sourceRoot !== 'string' || !path.isAbsolute(sourceRoot)) throw Error('Choose a local Java source root.');
@@ -431,7 +438,7 @@ function registerJavaUtilities(context, vscode, { java }) {
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => activeRun?.cancel()));
   }
   return {
-    createFile, openScratch, runScratch, migrateScratches, listScratchFiles,
+    createFile, defaultCopyrightHeader, openScratch, runScratch, migrateScratches, listScratchFiles,
     onDidChangeScratch: scratchChanges.event,
     dispose() {
       if (disposal) return disposal;

@@ -88,7 +88,10 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
       async showErrorMessage(message) { calls.errors.push(message); return onError?.(message); }
     },
     commands: { registerCommand(id, action) { handlers.set(id, action); return { dispose: () => handlers.delete(id) }; },
-      async executeCommand(id, argument) { calls.executed.push({ id, argument });
+      async executeCommand(id, argument) {
+        // New Scratch File: the recorded list, where SQL is one of the rows.
+        if (id === 'rocketbrain.desktop.newListPopup') return argument.rows.find(row => row.label === 'SQL').id;
+        calls.executed.push({ id, argument });
         return onCommand?.(id, argument); } }
   };
   const database = { managedConsoleSession: () => null, async releaseManagedConsoleFile(file) {

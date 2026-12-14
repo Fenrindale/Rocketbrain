@@ -251,7 +251,7 @@ async function activate(context) {
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
-      onScratchCreated: () => dataGripFiles.refresh() });
+      onScratchCreated: () => dataGripFiles.refresh(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
@@ -283,6 +283,9 @@ async function activate(context) {
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);
   if (desktop) database.setProjectJavaScratchSource(javaUtilities);
+  if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-new-elements').registerNewElements(context, vscode,
+    { ...database.projectTree(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
+      copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh }));
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);

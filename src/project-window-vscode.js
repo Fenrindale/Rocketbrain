@@ -2,8 +2,6 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { newInDirectory } = require('./desktop-new-resource');
-const { checkPackage } = require('./java/file-templates');
 const { normalizeScopes: normalizeLegacyScopes } = require('./project-scopes');
 const { normalizeScopes: normalizeNamedScopes } = require('./db/scopes-model');
 const {normalizeFileNesting} = require('./project-file-nesting');
@@ -95,66 +93,14 @@ const SORT_CHOICES = Object.freeze([
   ['modifiedNewest', 'Modification Time (Newest First)'],
   ['modifiedOldest', 'Modification Time (Oldest First)']
 ]);
-const PACKAGE_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const PREVIEW_MAX_BYTES = 256 * 1024;
 const PREVIEW_MAX_LINES = 5000;
-const validPackage = value => {
-  if (!PACKAGE_NAME.test(value || '')) return false;
-  try { checkPackage(value); return true; } catch { return false; }
-};
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 const inside = (root, file) => {
   const relative = path.relative(root, file);
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
-
-async function newActions(project, item) {
-  if (!item || item.contextValue !== 'rocketbrain.project.directory') return [];
-  const actions = [
-    { label: 'File', kind: 'file' },
-    { label: 'Directory', kind: 'directory' }
-  ];
-  const folder = project.containingFolder(item.resourceUri);
-  if (project.viewMode === 'project' && folder?.uri?.fsPath === item.resourceUri.fsPath) {
-    actions.push({ label: 'Module', kind: 'module' });
-  }
-  const roots = await project.availableSourceRoots({ includeFallback: false });
-  if (roots.some(root => inside(root.fsPath, item.resourceUri.fsPath))) {
-    actions.unshift({ label: 'Package', kind: 'package' });
-    actions.unshift({ label: 'Java Class', kind: 'javaClass' });
-    actions.push({ label: 'Java File from Template', kind: 'template' });
-  }
-  return actions;
-}
-
-async function createPackage(vscode, directory, name, assertCurrent, refresh) {
-  if (!validPackage(name) || !assertCurrent()) throw Error('Enter a valid Java package name.');
-  const folder = vscode.workspace.getWorkspaceFolder(directory);
-  if (!localUri(directory) || !localUri(folder?.uri)) throw Error('Choose a local Project directory.');
-  const root = await fs.realpath(folder.uri.fsPath);
-  let current = await fs.realpath(directory.fsPath);
-  if (!inside(root, current)) throw Error('The selected package directory left the workspace.');
-  const parts = name.split('.');
-  for (const [index, part] of parts.entries()) {
-    if (!assertCurrent()) throw Error('The Project selection changed before package creation.');
-    const next = path.join(current, part);
-    if (!inside(root, next)) throw Error('The package path left the workspace.');
-    try {
-      const stat = await fs.lstat(next);
-      if (index === parts.length - 1) throw Error('That package already exists.');
-      if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('A package segment is not a plain directory.');
-      current = await fs.realpath(next);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      await fs.mkdir(next);
-      current = await fs.realpath(next);
-    }
-    if (!inside(root, current)) throw Error('The package directory left the workspace.');
-  }
-  refresh();
-  return vscode.Uri.file(current);
-}
 
 function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes,
   newModuleFlow = runNewModuleFlow }) {
@@ -356,7 +302,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       if (!folder) throw Error('Open a project folder to create an item.');
       target = project.item(folder.uri, true, folder.name);
     }
-    return newItem(target);
+    return vscode.commands.executeCommand(COMMANDS.newItem, target);
   }
 
   // Expand Selected opens the selected rows and the rows under them, three levels deep at most.
@@ -366,38 +312,10 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     for (const row of rows) await projectView.reveal(row, { select: false, focus: false, expand: 3 });
   }
 
-  async function newItem(item) {
-    const selected = requireCurrent(current(item));
-    if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before creating a Project item.');
-    const mode = project.viewMode, selectedUri = selected.resourceUri.toString();
-    const isCurrent = () => !disposed && vscode.workspace.isTrusted && project.viewMode === mode &&
-      projectView.visible && project.containingFolder(selected.resourceUri) &&
-      selected.resourceUri.toString() === selectedUri;
-    const actions = await newActions(project, selected);
-    if (!actions.length) throw Error('Select a directory or package to create an item.');
-    const picked = await vscode.window.showQuickPick(actions, { title: 'New', placeHolder: selected.label });
-    if (!picked || !isCurrent()) return;
-    if (picked.kind === 'module') return newModuleFlow(vscode, {
-      root: selected.resourceUri.fsPath, isCurrent, getJavaWorkbench,
-      refreshProjectTree: () => project.refresh()
-    });
-    if (picked.kind === 'template') return vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
-      { resourceUri: selected.resourceUri, contextValue: 'rocketbrain.project.directory' });
-    if (picked.kind === 'javaClass') {
-      const created = await vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
-        { resourceUri: selected.resourceUri, contextValue: 'rocketbrain.project.directory',
-          directJavaClass: true });
-      if (created && isCurrent()) project.refresh();
-      return created;
-    }
-    if (picked.kind === 'package') {
-      const name = await vscode.window.showInputBox({ title: 'New Package',
-        prompt: 'Enter a package name relative to the selected source directory',
-        validateInput: value => validPackage(value) ? undefined : 'Enter a valid Java package name.' });
-      if (name === undefined || !isCurrent()) return;
-      return createPackage(vscode, selected.resourceUri, name, isCurrent, () => project.refresh());
-    }
-    return newInDirectory(vscode, selected.resourceUri, isCurrent, () => project.refresh(), { kind: picked.kind });
+  // Module… of the New list: a module under the project's folder.
+  function newModule(directory) {
+    return newModuleFlow(vscode, { root: directory, isCurrent: () => !disposed && vscode.workspace.isTrusted, getJavaWorkbench,
+      refreshProjectTree: () => project.refresh() });
   }
   async function open(item, options = {}) {
     const candidate = current(item);
@@ -679,7 +597,6 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.fileNestingState, fileNestingState);
   command(COMMANDS.saveFileNesting, saveFileNesting);
   command(COMMANDS.scopeState, () => ({ scopes: project.scopes.map(scope => ({ id: scope.id, name: scope.name })), viewMode: project.viewMode }));
-  command(COMMANDS.newItem, newItem);
   command('rocketbrain.project.newFileOrDirectory', newFileOrDirectory);
   command('rocketbrain.project.expandSelected', expandSelected);
   command(COMMANDS.preview, preview);
@@ -780,7 +697,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       return persist();
     }).catch(() => { /* An untrusted or read-only workspace keeps the former list for a later start. */ });
   }
-  const api = { chooseView, selectView, cycleView, options, newItem, open, preview, contextMenu,
+  const api = { chooseView, selectView, cycleView, options, newModule, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
       compare.dispose();
@@ -797,5 +714,4 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   return api;
 }
 
-module.exports = { STORAGE_KEY, COMMANDS, VIEWS, OPTION_CHOICES, OPTION_GROUPS, PACKAGE_NAME,
-  newActions, createPackage, registerProjectWindow };
+module.exports = { STORAGE_KEY, COMMANDS, VIEWS, OPTION_CHOICES, OPTION_GROUPS, registerProjectWindow };

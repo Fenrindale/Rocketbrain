@@ -1558,6 +1558,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'file-encodings', path: ['Editor', 'File Encodings'], fields: [
 		{ key: 'files.encoding', label: 'File Encodings', kind: 'select', description: '', unsetWhenEmpty: true },
 	] },
+	// Editor > File and Code Templates (rocketbrainFileTemplatesPage.ts draws it): the changed and added templates, and the scheme in use.
+	{ id: 'file-templates', path: ['Editor', 'File and Code Templates'], fields: [
+		{ key: 'rocketbrain.fileTemplates', label: 'File and Code Templates', kind: 'text', description: '' },
+		{ key: 'rocketbrain.fileTemplateScheme', label: 'Scheme:', kind: 'text', description: '' },
+	] },
 	{ id: 'editor-live-templates', path: ['Editor', 'Live Templates'], fields: liveTemplatesFields() },
 	// Editor > TODO in both modes, after TextMate Bundles as both originals place it (orig-{idea,dg}/settings-todo-0281).
 	{ id: 'todo', path: ['Editor', 'TODO'], fields: [

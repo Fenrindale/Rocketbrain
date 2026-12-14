@@ -44,6 +44,7 @@ import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFon
 import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
+import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { createFileColorPainter, createFileColorsPage, fileColorHook } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
@@ -76,6 +77,8 @@ import type { RecordedMenuEntry, StructureSort, ToolWindowLayouts, ToolWindowMen
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
+import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
+import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { createEditorBanner, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbrainArtifacts.js';
@@ -740,7 +743,8 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	nativeItems: menu => nativeDesktopMenuItems(menu) as MainMenuSpecItem<MenuId, MenuWhen>[],
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : [args])),
+		// A New row of a tree menu also needs the row it was opened on.
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : target === 'rocketbrain.project.newElement' ? [args, ...rest] : [args])),
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
 CommandsRegistry.registerCommand('rocketbrain.desktop.defaultLayout', accessor =>
@@ -1374,6 +1378,7 @@ class RocketbrainWorkbench {
 	private readonly compactMainMenu: ReturnType<typeof installCompactMainMenu>;
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private readonly homeFileMenuContext: IContextKey<boolean>;
+	private readonly lastPlaceContext: IContextKey<string>;
 	private navigationBarPlacement: NavigationBarPlacement = 'status';
 	private readonly navigationBarPlacementContext: IContextKey<NavigationBarPlacement>;
 	private navigationBarShowMembers = true;
@@ -1769,6 +1774,7 @@ class RocketbrainWorkbench {
 		catch { this.homeRecentIcons = new Map(); }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
 		this.homeFileMenuContext = this.context.createKey(homeFileMenuKey, false);
+		this.lastPlaceContext = this.context.createKey('rocketbrain.lastPlace', '');
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
@@ -2403,6 +2409,23 @@ class RocketbrainWorkbench {
 			catch { /* Keep the current window choice. */ }
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.reformatFileDialog', () => this.reformatFileDialog()));
+		// New (Alt+Insert, File | New): the extension names the rows and makes the files; the popups and dialogs are drawn here.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.lastPlace', () => this.lastPlace));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newListPopup', (_, request: NewListRequest) => {
+			if (!validNewList(request)) throw new Error('Choose what to create.');
+			return showNewListPopup(this.fileActionsHost(), request);
+		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newNamePopup', (accessor, request: NewNameRequest) => {
+			if (!validNewName(request)) throw new Error('Choose what to create.');
+			const commands = accessor.get(ICommandService);
+			return showNewNamePopup(this.fileActionsHost(), request, (name, kind, typing) =>
+				commands.executeCommand<NewNameAnswer>('rocketbrain.project.newElement.answer', { token: request.token, name, kind, typing }));
+		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refusalDialog', (_, title: string, detail: string) =>
+			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
+			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (accessor, request: DialogRequest) =>
@@ -2543,7 +2566,7 @@ class RocketbrainWorkbench {
 			this.openFindFilesDialog(true)));
 		const recordToolFocus = (event?: FocusEvent) => {
 			this.recordToolFocus();
-			if (event) this.markActiveToolWindow(event.target);
+			if (event) { this.markActiveToolWindow(event.target); this.recordLastPlace(event.target); }
 			this.scheduleProjectUnpinnedVisibility();
 			this.scheduleAdditionalUnpinnedVisibility();
 			const detached = this.projectDetachedHost;
@@ -11101,6 +11124,16 @@ class RocketbrainWorkbench {
 		this.syncHomeRightToolRail();
 	}
 
+	// New goes to the Project tree or to the editor, whichever had the focus last; a menu that takes it in between changes nothing.
+	private lastPlace: 'project' | 'files' | 'editor' | undefined;
+	private recordLastPlace(target: EventTarget | null): void {
+		const element = target as HTMLElement | null, view = element?.closest?.('.pane-body') ? this.views.getFocusedView()?.id : undefined;
+		const place = element?.closest?.('.part.editor') ? 'editor' : view === 'rocketbrain.project' ? 'project' : view === 'rocketbrain.dbFiles' ? 'files' : undefined;
+		if (!place || place === this.lastPlace) return;
+		this.lastPlace = place;
+		this.lastPlaceContext.set(place);
+	}
+
 	private hideActiveToolWindow(): void {
 		if (this.runDetachedHost?.root.contains(this.runDetachedHost.root.ownerDocument.activeElement)) {
 			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
@@ -15452,7 +15485,7 @@ class RocketbrainWorkbench {
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
-			issueNavigationPage.reset();
+			issueNavigationPage.reset(); fileTemplatesPage.reset();
 			closeFileScopeChildDialog?.();
 			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
@@ -15483,6 +15516,8 @@ class RocketbrainWorkbench {
 			const focused = target?.ownerDocument === document ? target : document.activeElement as HTMLElement | null;
 			if (!focused || focused.ownerDocument !== document ||
 				(focused !== document.body && !this.root.contains(focused))) return false;
+			// Show Hidden Tabs lists tabs over the page and closes by itself.
+			if (focused.closest?.('.rb-sql-hidden-tabs-menu')) return false;
 			event.preventDefault(); event.stopImmediatePropagation();
 			if (advancedSearchEscape?.(focused)) return true;
 			// DataGrip's nested query policy list keeps both surfaces on the first
@@ -15561,6 +15596,7 @@ class RocketbrainWorkbench {
 		};
 		const treeItems = new Map<string, HTMLElement>();
 		const settingsTree = createSettingsTree(this, { tree, items: treeItems, selected: () => selectedPage, mode: () => this.currentMode(),
+			project: id => id === 'file-templates' && fileTemplatesPage.project(),
 			select: id => {
 				selectedPage = id; renderNavigation();
 				if (id === 'file-colors') void loadFileColorScopes();
@@ -16116,6 +16152,23 @@ class RocketbrainWorkbench {
 					target: scope === 'global' ? ConfigurationTarget.USER : ConfigurationTarget.WORKSPACE,
 					override: scope === 'properties' ? 'properties' : undefined });
 				message = ''; renderNavigation(); renderPage(); updateFooter();
+			} });
+		// File and Code Templates stages its templates for the user (Default) or the workspace (Project), and the scheme for the workspace.
+		const templateTarget = (project: boolean): Target => project ? ConfigurationTarget.WORKSPACE : ConfigurationTarget.USER;
+		const savedTemplates = (key: string, project: boolean): unknown => {
+			const inspected = configuration.inspect<unknown>(key);
+			return project ? inspected?.workspaceValue : inspected?.userValue;
+		};
+		const fileTemplatesPage = createFileTemplatesPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
+			project: this.workspace.getWorkspace().folders.length > 0,
+			load: () => this.commands.executeCommand('rocketbrain.project.builtinTemplates'), shown: () => !closed && selectedPage === 'file-templates',
+			value: (key, project) => { const draft = drafts.get(`${templateTarget(project)}:${key}`); return draft ? draft.value : savedTemplates(key, project); },
+			stage: (key, project, value) => {
+				const target = templateTarget(project), saved = savedTemplates(key, project);
+				if (JSON.stringify(value) === JSON.stringify(Array.isArray(saved) && !saved.length ? undefined : saved)) drafts.delete(`${target}:${key}`);
+				else drafts.set(`${target}:${key}`, { field: settingsPages.find(page => page.id === 'file-templates')!.fields.find(field => field.key === key)!,
+					value: value as string, target });
+				message = ''; updateFooter();
 			} });
 		const httpProxyPage = createHttpProxyPage(this, {
 			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
@@ -17177,6 +17230,7 @@ class RocketbrainWorkbench {
 				case 'file-types': fileTypesController.revert(); break;
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
+				case 'file-templates': fileTemplatesPage.reset(); break;
 			}
 			recordedPage.state.customBrowser = false;
 			message = ''; renderNavigation(); renderPage(); updateFooter();
@@ -17284,6 +17338,7 @@ class RocketbrainWorkbench {
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = commitPage.controls.get(options.settingKey);
 				return;
 			}
+			if (page.id === 'file-templates') { fileTemplatesPage.render(); return; }
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
 			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }
@@ -18028,6 +18083,8 @@ class RocketbrainWorkbench {
 					updateFooter(); return false;
 				}
 			}
+			const templatesProblem = fileTemplatesPage.problem();
+			if (templatesProblem) { message = templatesProblem; updateFooter(); return false; }
 			for (const draft of drafts.values()) {
 				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
 					const parent = String(draft.value).trim();

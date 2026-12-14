@@ -1,21 +1,13 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
 const { clipboardHistory } = require('./desktop-clipboard-history');
-const { newInDirectory } = require('./desktop-new-resource');
+const { makeScratch, pickScratchLanguage } = require('./scratch-files');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
 
-const scratchLanguages = [
-  { label: 'Java', suffix: 'java' },
-  { label: 'SQL', suffix: 'sql' },
-  { label: 'JSON', suffix: 'json' },
-  { label: 'Plain Text', suffix: 'txt' }
-];
-
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined,
-  inspectJavaSurround, onScratchCreated = () => {} } = {}) {
+  inspectJavaSurround, onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
   const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions, inspectJavaSurround);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
@@ -128,23 +120,15 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   }
 
   async function scratchFile() {
-    const language = await vscode.window.showQuickPick(scratchLanguages, { title: 'New Scratch File' });
+    const language = await pickScratchLanguage(vscode, getMode());
     if (!language) return;
-    const directory = vscode.Uri.joinPath(context.globalStorageUri, 'scratches');
-    await vscode.workspace.fs.createDirectory(directory);
-    const filename = vscode.Uri.joinPath(directory, 'scratch-' + randomUUID().slice(0, 12) + '.' + language.suffix);
-    await vscode.workspace.fs.writeFile(filename, new Uint8Array());
+    const filename = await makeScratch(vscode, vscode.Uri.joinPath(context.globalStorageUri, 'scratches'), language.extension);
     onScratchCreated();
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filename), { preview: false });
   }
 
-  function newNearbyFile() {
-    const editor = vscode.window.activeTextEditor;
-    const source = editor?.document.uri;
-    if (source?.scheme === 'file') {
-      return newInDirectory(vscode, vscode.Uri.joinPath(source, '..'), () => vscode.window.activeTextEditor === editor);
-    }
-  }
+  // New… for the directory of the open file.
+  const newNearbyFile = () => execute('rocketbrain.project.newItem');
 
   async function pushChanges() {
     if (!vscode.workspace.isTrusted) return;

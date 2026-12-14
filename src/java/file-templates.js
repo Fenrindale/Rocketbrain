@@ -246,5 +246,5 @@ async function writeTemplateFile({workspaceRoot, sourceRoot, template, name, pac
   return { path: file, name, packageName, template: template.name };
 }
 
-module.exports = { listFileTemplates, listCopyrightProfiles, matchesFileScope, templateVariableError, validIdentifier, checkPackage,
+module.exports = { listFileTemplates, listCopyrightProfiles, copyrightHeader, matchesFileScope, templateVariableError, validIdentifier, checkPackage,
   renderJavaFile, writeTemplateFile, contained, physicalDirectory };

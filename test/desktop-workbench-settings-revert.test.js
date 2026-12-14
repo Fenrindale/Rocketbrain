@@ -91,6 +91,23 @@ test('Escape in the Advanced Settings search clears it before closing Settings',
   assert.equal(dialog(), undefined, 'the next Escape closes Settings');
 });
 
+test('Escape in the list of Show Hidden Tabs is left to the list, so Settings stays open', async () => {
+  const { workbench, dialog, named } = await open();
+  const item = named('Search advanced settings'); item.focus();
+  const escape = () => {
+    const event = { key: 'Escape', target: item, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() {}, stopPropagation() {} };
+    workbench.windowListeners.get('keydown')(event);
+    return event;
+  };
+  const closest = item.closest;
+  item.closest = selector => selector === '.rb-sql-hidden-tabs-menu' ? item : closest.call(item, selector);
+  assert.equal(escape().defaultPrevented, false, 'the list closes itself');
+  assert.ok(dialog());
+  item.closest = closest;
+  escape();
+  assert.equal(dialog(), undefined);
+});
+
 test('a section heading keeps the marked part joined to the rest of its name', async () => {
   const { all, named } = await open();
   const search = named('Search advanced settings');

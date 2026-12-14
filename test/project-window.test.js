@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { ProjectTree } = require('../src/project-tree');
-const { COMMANDS, registerProjectWindow, newActions } = require('../src/project-window-vscode');
+const { COMMANDS, registerProjectWindow } = require('../src/project-window-vscode');
 const { registerDataGripFileScopes } = require('../src/db/scopes-vscode');
 
 async function writeStoredJar(file, names) {
@@ -727,87 +727,22 @@ test('Always Select Opened File reveals only the current editor and preview requ
   assert.equal(h.project.options.openSingleClick, true);
 });
 
-test('New offers package only under a source root and creates only the selected package path', async t => {
-  const h = await host(t);
-  h.project.setViewMode('packages');
-  const [sourceRoot] = await h.project.getChildren();
-  h.projectView.activeItem = sourceRoot;
-  h.activeItems.fire();
-  assert.equal(h.contextKeys.get('rocketbrain.project.directorySelected'), true);
-  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
-  assert.deepEqual((await newActions(h.project, sourceRoot)).map(item => item.kind),
-    ['javaClass', 'package', 'file', 'directory', 'template']);
-  h.selection.push(items => items.find(item => item.kind === 'package'));
-  h.selection.push(() => 'org.sample');
-  const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
-  assert.equal(created.fsPath, path.join(h.source, 'org', 'sample'));
-  assert.equal((await fs.stat(created.fsPath)).isDirectory(), true);
-  h.selection.push(items => items.find(item => item.kind === 'package'));
-  h.selection.push(() => 'org.sample');
-  assert.equal(await h.commands.get(COMMANDS.newItem)(sourceRoot), null);
-  assert.match(h.errors.at(-1), /already exists/);
-  h.selection.push(items => items.find(item => item.kind === 'package'));
-  h.selection.push(() => 'class');
-  assert.equal(await h.commands.get(COMMANDS.newItem)(sourceRoot), null);
-  assert.match(h.errors.at(-1), /valid Java package/);
-  const root = (await h.project.getChildren())[0];
-  h.project.setViewMode('project');
-  const [workspace] = await h.project.getChildren();
-  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind),
-    ['file', 'directory', 'module']);
-  assert.equal(root.nodeKind, 'sourceRoot');
-});
-
-test('Project New offers Java Class at the selected source root and forwards its direct action', async t => {
-  const h = await host(t);
-  h.project.setViewMode('packages');
-  const [sourceRoot] = await h.project.getChildren();
-  h.projectView.activeItem = sourceRoot;
+test('Module… of the New list starts the module flow at the project folder', async t => {
   const calls = [];
-  h.commands.set('rocketbrain.java.newFileFromTemplate', async request => {
-    calls.push(request);
-    return { uri: uri(path.join(h.source, 'Example.java')) };
-  });
-  h.selection.push(items => items.find(item => item.kind === 'javaClass'));
-  const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
-  assert.equal(created.uri.fsPath, path.join(h.source, 'Example.java'));
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].resourceUri.fsPath, h.source);
-  assert.equal(calls[0].contextValue, 'rocketbrain.project.directory');
-  assert.equal(calls[0].directJavaClass, true);
-  assert.deepEqual(h.errors, []);
-});
-
-test('Project root New menu routes Module through the existing Alt+Insert/context command', async t => {
-  const calls = [];
-  const h = await host(t, { newModuleFlow: async (_vscode, options) => {
-    calls.push(options);
-    return { status: 'created' };
-  } });
-  const [workspace] = await h.project.getChildren();
-  h.projectView.activeItem = workspace;
-  const [nested] = await h.project.getChildren(workspace);
-  assert.equal((await newActions(h.project, nested)).some(action => action.kind === 'module'), false);
-  h.selection.push(items => items.find(item => item.kind === 'module'));
-  assert.deepEqual(await h.commands.get(COMMANDS.newItem)(workspace), { status: 'created' });
-  assert.equal(calls.length, 1);
+  const h = await host(t, { newModuleFlow: async (_vscode, options) => { calls.push(options); return { status: 'created' }; } });
+  assert.deepEqual(await h.controller.newModule(h.root), { status: 'created' });
   assert.equal(calls[0].root, h.root);
   assert.equal(calls[0].isCurrent(), true);
+  h.vscode.workspace.isTrusted = false;
+  assert.equal(calls[0].isCurrent(), false);
 });
 
-test('New cancellation and a stale active file do not mutate the workspace', async t => {
+test('a stale active file does not open or appear in the workspace', async t => {
   const h = await host(t);
-  const [workspace] = await h.project.getChildren();
-  h.projectView.activeItem = workspace;
-  h.selection.push(() => undefined);
-  assert.equal(await h.commands.get(COMMANDS.newItem)(workspace), undefined);
   const stale = uri(path.join(h.root, 'missing.java'));
   await h.commands.get(COMMANDS.activate)(stale);
   assert.match(h.errors.at(-1), /no longer in this view/);
   assert.equal((await fs.readdir(h.root)).includes('missing.java'), false);
-  h.project.setViewMode('packages');
-  await h.commands.get(COMMANDS.newItem)(workspace);
-  assert.match(h.errors.at(-1), /current local Project item/);
 });
 
 test('Packages view honors imported nonstandard source roots before directory fallback', async t => {
@@ -878,8 +813,8 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   assert.ok(title.every(item => item.when.includes('view == rocketbrain.project') &&
     item.when.includes('rocketbrain.workspaceMode == intellij')));
   const items = menus['view/item/context'].filter(item => item.command?.startsWith('rocketbrain.project.'));
-  assert.ok(items.some(item => item.command === COMMANDS.newItem && item.when.includes('viewItem == rocketbrain.project.directory')));
-  assert.ok(items.some(item => item.command === COMMANDS.preview && item.when.includes('viewItem == rocketbrain.project.file')));
+  assert.ok(items.some(item => item.command === COMMANDS.newItem && item.when.includes('viewItem =~ /^rocketbrain\\.project\\.directory/')));
+  assert.ok(items.some(item => item.command === COMMANDS.preview && item.when.includes('viewItem =~ /^rocketbrain\\.project\\.file/')));
   const keys = new Map(manifest.contributes.keybindings.filter(item => Object.values(COMMANDS).includes(item.command))
     .map(item => [item.command, item]));
   for (const [command, key] of [[COMMANDS.previousView, 'alt+left'], [COMMANDS.nextView, 'alt+right'],
@@ -1093,8 +1028,7 @@ test('Project special menus and keys are scoped to IntelliJ Project items', () =
     assert.ok(keybindings.some(row => row.key === key && row.command === command &&
       row.when.includes('focusedView == rocketbrain.project')));
   }
-  assert.match(project(COMMANDS.context).when, /viewItem == rocketbrain.project.file/);
-  assert.match(project('rocketbrain.java.importProject').when, /viewItem == rocketbrain.project.file/);
+  for (const id of [COMMANDS.context, 'rocketbrain.java.importProject']) assert.ok(project(id).when.includes('viewItem =~ /^rocketbrain\\.project\\.file/'));
   assert.match(project(COMMANDS.newSpecial).when, /rocketbrain.dbFiles.scratches/);
   assert.match(project(COMMANDS.duplicateSpecialConsole).when, /rocketbrain.dbFiles.console/);
   assert.match(project(COMMANDS.moveSpecialConsole).when, /rocketbrain.dbFiles.console/);
@@ -1347,16 +1281,17 @@ test('Project Ctrl+D route with two selected files dispatches the Project compar
 
 test('Project header buttons: New File or Directory…, Select Opened File and Expand Selected act as in IntelliJ IDEA', async t => {
   const h = await host(t);
-  const path = require('node:path');
+  const asked = [];
+  h.commands.set(COMMANDS.newItem, row => { asked.push(row); });
   // A selected file: the New list is for its directory.
   const file = await h.project.findFile(uri(h.file));
   h.projectView.selection = [file];
   await h.commands.get('rocketbrain.project.newFileOrDirectory')();
-  assert.equal(h.quickPicks.at(-1).options.placeHolder, path.basename(path.dirname(h.file)));
+  assert.equal(asked.at(-1).resourceUri.fsPath, path.dirname(h.file));
   // Nothing selected: the project folder.
   h.projectView.selection = [];
   await h.commands.get('rocketbrain.project.newFileOrDirectory')();
-  assert.equal(h.quickPicks.at(-1).options.placeHolder, h.project.workspaceFolders()[0].name);
+  assert.equal(asked.at(-1).resourceUri.fsPath, h.root);
   // Expand Selected opens selected rows that have children, three levels deep.
   const [workspace] = await h.project.getChildren();
   h.projectView.selection = [workspace, file];

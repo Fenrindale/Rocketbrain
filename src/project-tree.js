@@ -124,7 +124,19 @@ class ProjectTree {
     this.disposed = false;
   }
 
-  getTreeItem(item) { return item; }
+  // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
+  async getTreeItem(item) {
+    if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
+    const folder = this.containingFolder(item.resourceUri);
+    const kind = (await this.sourcePaths()).some(root => { const relative = path.relative(root, item.resourceUri.fsPath); return !relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); }) ? 'source'
+      : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
+    return kind ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: `${item.contextValue}.${kind}` }) : item;
+  }
+  // Source roots of Java and Kotlin, read once for the rows of one refresh.
+  sourcePaths() {
+    return this.sourcePathsNow ??= this.availableSourceRoots({ includeFallback: false })
+      .then(roots => roots.map(uri => uri.fsPath).filter(root => path.basename(root).toLowerCase() !== 'resources'), () => []);
+  }
   // In the Scratches and Consoles view the Scratches and Consoles row itself is not shown, so its children are at the top.
   getParent(item) {
     return this.viewMode === 'scratches' && item?.parent?.id === 'rocketbrain.project.specialFiles' ? undefined : item.parent;
@@ -833,7 +845,7 @@ class ProjectTree {
   }
 
   refresh() {
-    this.folderMatches = undefined; this.viewFilterNow = undefined;
+    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined;
     this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);

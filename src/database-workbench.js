@@ -118,7 +118,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents, databaseTreeSelectionEvents);
   let sequence = 0;
-  let tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
+  let projectTree, tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
   const relatedSources = new Map();
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
@@ -2383,23 +2383,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true });
-    if (desktop) context.subscriptions.push(require('./project-window-vscode')
-      .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes: getFileScopes?.() }));
+    if (desktop) {
+      const projectWindow = require('./project-window-vscode')
+        .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes: getFileScopes?.() });
+      context.subscriptions.push(projectWindow);
+      projectTree = { project, projectView, newModule: projectWindow.newModule };
+    }
     command(SELECT_IN, selectInProject(vscode, project, projectView));
     command('rocketbrain.project.selectOpenedFile', selectOpenedFileInProject(vscode, project, projectView));
     // File > Reload All from Disk reads the Project tree again.
     command('rocketbrain.project.refresh', () => project.refresh());
     command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
     if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));
-    command('rocketbrain.project.newInSelectedDirectory', () => {
-      const item = projectView.activeItem;
-      const source = item?.resourceUri;
-      if (!projectView.visible || source?.scheme !== 'file') return;
-      const folder = item.contextValue === 'rocketbrain.project.directory' ? source : vscode.Uri.joinPath(source, '..');
-      return require('./desktop-new-resource').newInDirectory(vscode, folder,
-        () => projectView.visible && projectView.activeItem?.resourceUri?.toString() === source.toString(),
-        () => project.refresh());
-    });
+    command('rocketbrain.project.newInSelectedDirectory', () => projectView.visible && projectView.activeItem?.resourceUri?.scheme === 'file' ?
+      vscode.commands.executeCommand('rocketbrain.project.newItem', projectView.activeItem) : undefined);
     function projectMoveTarget() {
       const item = projectView.activeItem;
       const uri = item?.resourceUri;
@@ -2601,6 +2598,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     onEditorFilesChange(listener) { editorFilesChanged = listener; },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
+    projectTree: () => projectTree,
     setProjectJavaScratchSource(source) { project.setJavaScratchSource(source); },
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },

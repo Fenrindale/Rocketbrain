@@ -111,6 +111,10 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['typescript.preferences.quoteStyle'], 'double');
   assert.equal(contributions.configurationDefaults['html.format.wrapAttributes'], 'aligned-multiple');
   assert.equal(contributions.configurationDefaults['html.format.maxPreserveNewLines'], 2);
+  // desktop/workbench/rocketbrainRecordedPages.ts: Smart Keys > HTML/CSS, Markdown and TypeScript as both originals start.
+  assert.equal(contributions.configurationDefaults['editor.linkedEditing'], true);
+  assert.equal(contributions.configurationDefaults['markdown.preview.fontSize'], 13);
+  assert.equal(contributions.configurationDefaults['js/ts.tsserver.experimental.enableProjectDiagnostics'], true);
   assert.equal(contributions.configurationDefaults['editor.cursorSurroundingLines'], 1);
   assert.equal(contributions.configurationDefaults['editor.smoothScrolling'], true);
   // Settings > Editor > Code Editing (docs/desktop-02470-code-editing.md).

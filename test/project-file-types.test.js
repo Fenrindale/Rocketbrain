@@ -163,6 +163,6 @@ test('Project file context places the association action without adding an edito
   const command = 'rocketbrain.project.associateFileType';
   assert.ok(manifest.contributes.commands.some(item => item.command === command));
   assert.ok(manifest.contributes.menus['view/item/context'].some(item => item.command === command &&
-    item.when.includes('rocketbrain.project.file')));
+    item.when.includes('rocketbrain\\.project\\.file')));
   assert.equal(manifest.contributes.menus['editor/context'].some(item => item.command === command), false);
 });
