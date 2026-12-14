@@ -3,6 +3,7 @@
 // The Run and Debug windows and their dialogs (desktop/workbench/rocketbrainDebug*.ts), alone and on a page with a stand-in for the debugger.
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
@@ -50,6 +51,13 @@ test('the values beside the code: variables at every use, a field at its declara
   const locals = new Set(['value', 'sum', 'item']);
   assert.deepEqual(text.debugInlineLines(source, 8, 12, new Set([...locals, 'values']), locals).map(row => [row.line, ...row.names]), [[8, 'value'], [9, 'value'], [10, 'sum'], [11, 'item', 'values'], [12, 'sum', 'item']]);
   assert.deepEqual(text.debugFieldLines(source, 8, ['label', 'values']).map(row => [row.line, ...row.names]), [[5, 'label'], [6, 'values']]);
+});
+
+test('the values at the line ends are drawn, and values that need toString are asked for', () => {
+  // A decoration on an empty range is left out by the editor unless it says that it is shown collapsed.
+  const connect = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainDebugConnect.ts'), 'utf8');
+  assert.match(connect, /description: 'rocketbrain-debug-value', showIfCollapsed: true, after:/u);
+  assert.match(fs.readFileSync(path.join(__dirname, '../desktop/extension-profile.cjs'), 'utf8'), /'debug\.autoExpandLazyVariables': 'on'/u);
 });
 
 test('links, colors and marks in the text of a program', () => {
@@ -112,6 +120,10 @@ test('a paused program: thread, frames, variables and the values beside the code
   assert.deepEqual(await texts('.rb-dbg-variables .rb-dbg-row'), ['this = {Counter@74} ', 'value = 10', 'sum = 0', 'item = 10', 'total = 7', 'values = {ArrayList@75} size = 1']);
   assert.equal(await page.$$eval('.rb-dbg-changed', items => items.map(item => item.textContent).join()), 'item');
   assert.deepEqual(await page.evaluate(() => inlineLines), [[5, 'label: "one"'], [6, 'values:  size = 1'], [8, 'value: 10'], [9, 'value: 10'], [10, 'sum: 0'], [11, 'item: 10 *', 'values:  size = 1'], [12, 'sum: 0', 'item: 10 *']]);
+  // Elements of a list have the sign of a value, fields have theirs.
+  const opened = async name => { const row = page.locator('.rb-dbg-variables .rb-dbg-row').filter({ hasText: name }).first(); await row.click(); await page.keyboard.press('ArrowRight'); await settle(); };
+  await opened('values = '); assert.equal(await page.locator('.rb-dbg-variables .rb-dbg-row').filter({ hasText: '0 = ' }).locator('[class*=rb-dbg-icon-field]').count(), 0);
+  await opened('values = ');
   await page.click('.rb-dbg-hidden'); assert.equal((await texts('.rb-dbg-frame'))[1], 'map:260, Optional (java.util)');
   await page.click('[data-frame="2"]'); await settle(); assert.equal((await texts('.rb-dbg-variables .rb-dbg-row'))[0], 'args = {String[0]@81} ');
   // The places of the original: header 40, buttons 36, frames 260 wide, thread line 33, rows 24.

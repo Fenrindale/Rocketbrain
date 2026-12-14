@@ -71,7 +71,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			unmark(); const text = models.getModel(uri); if (!text || !lines.length) return;
 			marked = { uri, lines, ids: text.deltaDecorations([], lines.filter(line => line.line <= text.getLineCount()).flatMap(({ line, values }) => {
 				const column = text.getLineMaxColumn(line), range = { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column };
-				const part = (content: string, look = '') => ({ range, options: { description: 'rocketbrain-debug-value', after: { content: content.replace(/\s/gu, '\u00a0'), inlineClassName: `rb-dbg-inline${look}`, inlineClassNameAffectsLetterSpacing: true } } });
+				const part = (content: string, look = '') => ({ range, options: { description: 'rocketbrain-debug-value', showIfCollapsed: true, after: { content: content.replace(/\s/gu, '\u00a0'), inlineClassName: `rb-dbg-inline${look}`, inlineClassNameAffectsLetterSpacing: true } } });
 				return values.flatMap((value, index) => [part(`${index ? '    ' : '   '}${value.name}: `), part(value.text || ' ', value.changed ? ' rb-dbg-inline-changed' : '')]);
 			})) };
 		};
@@ -88,7 +88,10 @@ export function connectDebug(workbench: DebugWorkbench) {
 			terminate: async name => { if (!asks('terminate')) return 'terminate'; const answer = await showDebugTerminate(host, name); if (answer && !answer.again) asks('terminate', false); return answer?.how; },
 			rerun: async (session, kind) => {
 				if (await workbench.run<boolean>('rocketbrain.java.debugWindow.rerun', { session: session.getId(), debug: kind === 'debug' }).catch(error => { if (debugScheme(session)) throw error; return false; })) return;
-				if (session.state) { await debug.restartSession(session); return; }
+				// The running program ends first; the new one gets a console of its own.
+				if (session.state) await debug.stopSession(session);
+				for (let turns = 0; session.state && turns < 200; turns++) await new Promise(resolve => setTimeout(resolve, 50));
+				if (session.state) throw new Error('The earlier run of this program has not ended.');
 				await debug.startDebugging(session.root ? debug.getConfigurationManager().getLaunch(session.root.uri) : undefined, session.unresolvedConfiguration ?? session.configuration, { noDebug: kind === 'run' });
 			},
 			modify: session => fail(workbench.run<{ id: string }>('rocketbrain.java.debugWindow.configuration', session.getId()).then(found => workbench.run('rocketbrain.desktop.runConfigurationsDialog', found && { selectedId: found.id }))),

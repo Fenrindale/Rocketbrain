@@ -105,6 +105,7 @@ test('Workbench view providers have manifest entries', () => {
       if (id?.startsWith('rocketbrain.')) providers.push({ id, file: path.relative(root, file) });
     }
   }
-  assert.ok(providers.length >= 27, 'the test must enumerate actual view providers');
+  // The Debug and Run windows are drawn by the workbench, so they have no provider here.
+  assert.ok(providers.length >= 26, 'the test must enumerate actual view providers');
   assert.deepEqual(providers.filter(item => !viewIds.has(item.id)), []);
 });

@@ -354,6 +354,8 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 				const toggled = item.command?.toggled;
 				if (toggled && typeof toggled === 'object' && 'title' in toggled) item = { ...item, command: { ...item.command!, toggled: undefined } };
 				if (!place && item.command?.precondition) item = { ...item, command: { ...item.command, precondition: windowCondition(item.command.precondition) } };
+				// Stop works only while a program runs.
+				if (!place && row.c === 'rocketbrain.desktop.debug.stop' && item.command) item = { ...item, command: { ...item.command, precondition: host.expr.deserialize('inDebugMode') } };
 				// A recorded context menu row is always there, as in the originals; the condition that hid the
 				// Rocketbrain action now only disables it.
 				if (place && item.when !== undefined) {

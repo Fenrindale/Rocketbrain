@@ -21,6 +21,8 @@ export function debugValue(raw: string): { type?: string; text: string; kind: 't
 	if (/^["']/u.test(value)) return { text: value, kind: 'text' };
 	return { text: value, kind: /^(?:-?[\d.]|true$|false$|null$|NaN$|-?Infinity$)/u.test(value) ? 'number' : 'plain' };
 }
+// The elements of arrays and lists are named by their number; everything else inside a value is a field.
+export const debugInside = (child: { readonly name: string; readonly value: string; readonly hasChildren?: boolean }): 'field' | 'bits' | 'object' => !/^\d+$/u.test(child.name) ? 'field' : !child.hasChildren && debugValue(child.value).type === undefined ? 'bits' : 'object';
 // What stands at the end of a line of the editor.
 export function debugInline(raw: string): string {
 	const value = debugValue(raw), text = value.text.length > 60 ? `${value.text.slice(0, 59)}…` : value.text;

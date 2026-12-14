@@ -35,7 +35,8 @@ IntelliJ IDEA 2026.3을 숨긴 데스크톱에서 시험 프로젝트로 관찰�
 - `runtime/java-debug/DebugWindowRequests.java`: 스레드의 묶음과 상태, 스레드 덤프, 프레임의 클래스와 줄, 값 돌려주기(Force Return), 예외 던지기를 디버그 엔진에 더했다.
 - `src/java/debug-console.js`, `src/java/debug-process.js`: 실행 명령, 입력과 출력, 프로세스의 끝.
 - `src/java/debug-window.js`: 다시 실행, 예외 클래스, 소스 찾기.
-- 같은 구성을 다시 시작하면 앞의 실행을 끝내고 시작한다. 서로 다른 구성은 나란히 돈다.
+- 같은 구성을 다시 시작하면 앞의 실행을 끝내고 시작한다. 서로 다른 구성은 나란히 돈다. 편집기 왼쪽의 실행 메뉴로 시작한 프로그램도 같다.
+- 시작하기 전에 바뀐 파일을 모두 저장한다.
 - 제목줄의 Run, Debug, Stop 단추와 도구 창 단추의 초록 점이 도는 실행을 따라간다.
 - Ctrl+F5는 다시 실행, Ctrl+F2는 중지, Ctrl+Shift+F8은 Breakpoints 창이다. 주 메뉴의 Run과 View 메뉴도 새 창을 연다.
 - 옛 Run과 Debug 웹 화면, 떼어 낸 Run 창의 따로 만든 화면을 없앴다. 떼어 낸 창에도 같은 Run 창이 들어간다. Services 창은 그대로다.

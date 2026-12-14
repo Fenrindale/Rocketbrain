@@ -2111,7 +2111,7 @@ class RocketbrainWorkbench {
 		this.installProjectRecentLocationTracking();
 		this.bindJavaGutterEditor();
 		javaGutterOnTargetsChanged = () => this.applyJavaGutterDecorations();
-		const activeEditorChange = this.editors.onDidActiveEditorChange?.(() => this.bindJavaGutterEditor());
+		const activeEditorChange = this.editors.onDidActiveEditorChange?.(() => { this.bindJavaGutterEditor(); this.updateActions(); });
 		if (activeEditorChange) this.disposables.add(activeEditorChange);
 		// The patched tree and tab renderers hand over each Project row and editor tab they draw.
 		const fileColorHooks = globalThis as unknown as Record<string, unknown>;
@@ -13567,7 +13567,7 @@ class RocketbrainWorkbench {
 
 	private async openRunDetachedHost(): Promise<void> {
 		if (this.runDetachedOpening) return this.runDetachedOpening;
-		const opening = this.createRunDetachedHost();
+		const opening = Promise.resolve().then(() => this.createRunDetachedHost());
 		this.runDetachedOpening = opening;
 		try { await opening; }
 		finally { if (this.runDetachedOpening === opening) this.runDetachedOpening = undefined; }
@@ -13592,6 +13592,10 @@ class RocketbrainWorkbench {
 		shell.setAttribute('aria-label', 'Run tool window'); shell.tabIndex = -1;
 		const header = this.element('header', 'rb-project-detached-header');
 		const title = this.element('span', 'rb-project-detached-title title-label'); title.textContent = 'Run';
+		shell.addEventListener('keydown', event => {
+			if (event.key !== 'Escape' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+			event.preventDefault(); event.stopPropagation(); void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
+		});
 		const options = this.element('button', 'rb-project-detached-options codicon codicon-ellipsis');
 		options.type = 'button'; options.setAttribute('aria-label', 'Options for Run');
 		options.setAttribute('aria-haspopup', 'menu');
@@ -19567,6 +19571,9 @@ class RocketbrainWorkbench {
 		menu.style.top = `${y}px`;
 		menu.classList.toggle('rb-tool-window-context-flip', x + 320 > window.innerWidth);
 		menuHost.append(menu);
+		// A wide row may need more room than the place at the button has.
+		const over = menu.getBoundingClientRect().right - (window.innerWidth - 8);
+		if (over > 0) menu.style.left = `${Math.max(8, x - over)}px`;
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);

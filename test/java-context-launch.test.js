@@ -271,6 +271,44 @@ test('active Java launch chooses the enclosing JDT-confirmed main and its matchi
   assert.deepEqual(f.errors,[]);
 });
 
+test('programs started from a source run beside each other, and the same one ends its earlier run',async t=>{
+  const f=fixture(),sessions=[],stopped=[],asked=[],listeners={};let answer=true;
+  f.handler.dispose();
+  f.vscode.debug={activeDebugSession:{type:'rocketbrain-java'},
+    onDidStartDebugSession(listener){listeners.start=listener;return{dispose(){listeners.start=undefined;}};},
+    onDidTerminateDebugSession(listener){listeners.end=listener;return{dispose(){listeners.end=undefined;}};},
+    async startDebugging(_folder,configuration){const session={type:'rocketbrain-java',configuration};sessions.push(session);listeners.start(session);return true;},
+    async stopDebugging(session){stopped.push(session.configuration.mainClass);listeners.end(session);}};
+  const execute=f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand=(id,...args)=>{if(id!=='rocketbrain.desktop.debug.parallel')return execute(id,...args);asked.push(args[0]);return Promise.resolve(answer);};
+  f.java.workbench.hasActiveRunsOrTasks=()=>true;
+  const handler=registerJavaContextLaunch(f.vscode,{java:f.java,testing:f.testing});t.after(()=>handler.dispose());
+  f.state.main=[{mainClass:'fixture.Main',projectName:'p',range:range(2,2)},{mainClass:'fixture.Other',projectName:'p',range:range(12,12)}];
+  f.state.symbols=[type('Main',1,7,[method('main(String[])',2,6)]),type('Other',10,16,[method('main(String[])',12,15)])];
+  f.editor.selection.active=point(3);await f.commands.get(RUN_CONTEXT)();
+  f.editor.selection.active=point(13);await f.commands.get(DEBUG_CONTEXT)();
+  assert.deepEqual(sessions.map(item=>[item.configuration.mainClass,item.configuration.noDebug]),[['fixture.Main',true],['fixture.Other',false]]);
+  assert.deepEqual([stopped,asked,f.errors],[[],[],[]]);
+  // The same program in the same window starts again without a question.
+  f.editor.selection.active=point(3);await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual([sessions.length,stopped,asked],[3,['fixture.Main'],[]]);
+  // In the other window it ends only after a yes.
+  answer=false;await f.commands.get(DEBUG_CONTEXT)();assert.deepEqual([sessions.length,stopped.length,asked],[3,1,['Main']]);
+  answer=true;await f.commands.get(DEBUG_CONTEXT)();assert.deepEqual([sessions.length,stopped,asked.length,f.errors],[4,['fixture.Main','fixture.Main'],2,[]]);
+});
+
+test('changed files are saved before a program starts from a source',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());let saves=0;
+  f.state.main=[{mainClass:'fixture.Main',projectName:'p',range:range(2,2)}];
+  f.state.symbols=[type('Main',1,7,[method('main(String[])',2,6)])];
+  f.document.isDirty=true;f.vscode.workspace.saveAll=async untitled=>{assert.equal(untitled,false);saves++;f.document.isDirty=false;f.document.version++;return true;};
+  await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual([saves,f.launches.length,f.errors],[1,1,[]]);
+  f.document.isDirty=true;f.vscode.workspace.saveAll=async()=>false;
+  await f.commands.get(RUN_CONTEXT)();
+  assert.equal(f.launches.length,1);assert.match(f.errors.at(-1),/Save the current Java source/u);
+});
+
 test('a Java test method uses its exact compiled selector and the class is used outside a runnable method', async t=>{
   const root = path.resolve('context-launch-fixture');
   const f = fixture(root,path.join(root,'src','test','java','fixture','Cases.java'));

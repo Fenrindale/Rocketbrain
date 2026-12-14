@@ -109,6 +109,21 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   let disposed = false, selecting = false;
   const fallback = debug => vscode.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
   const languageKinds = vscode.SymbolKind;
+  // Programs started from a source, without a saved configuration. Different programs run beside each other.
+  const programs = new Set(), programOf = configuration => [configuration.mainClass,configuration.projectName || '',configuration.name].join('\n');
+  const watching = [vscode.debug.onDidStartDebugSession?.(session=>{
+    if (session.type === 'rocketbrain-java' && session.configuration?.rocketbrainSourceRun) programs.add(session);
+  }),vscode.debug.onDidTerminateDebugSession?.(session=>programs.delete(session))];
+  // Started again, a program ends its earlier run. One in the other tool window is ended only after a yes.
+  async function finishEarlier(configuration,debug) {
+    const earlier = [...programs].filter(session=>programOf(session.configuration) === programOf(configuration));
+    if (earlier.some(session=>!session.configuration.noDebug !== debug) &&
+      await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.debug.parallel',configuration.name)).catch(()=>true) === false) return false;
+    await Promise.all(earlier.map(session=>vscode.debug.stopDebugging(session)));
+    for (let turns = 0;earlier.some(session=>programs.has(session)) && turns < 200;turns++) await new Promise(resolve=>setTimeout(resolve,50));
+    if (earlier.some(session=>programs.has(session))) throw Error('The earlier run of this program has not ended.');
+    return true;
+  }
 
   async function context(debug,target,{testOnly=false}={}) {
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
@@ -119,13 +134,18 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       if (testOnly) throw Error('Open a Java test source and place the caret in a test class or method.');
       return fallback(debug);
     }
-    if (java.workbench.hasActiveRunsOrTasks() || vscode.debug.activeDebugSession) throw Error('Stop the current Java run or build before launching another.');
-    if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
-    const caret = editor.selection.active, version = document.version, uri = document.uri;
-    if (target && (target.uri !== uri.toString() || target.version !== version ||
+    const uri = document.uri;
+    if (target && (target.uri !== uri.toString() || target.version !== document.version ||
       !Number.isInteger(target.line) || !Number.isInteger(target.character) || target.line < 0 || target.character < 0)) return;
+    // Every changed file is written before a program starts. Saving may change the text, so the version is read afterwards.
+    const before = {caret:editor.selection.active,version:document.version};
+    selecting = true;
+    try { await vscode.workspace.saveAll?.(false); }
+    finally { selecting = false; }
+    if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
+    const version = document.version, caret = version === before.version ? before.caret : editor.selection.active;
     const point = target ? {line:target.line,character:target.character} : caret;
-    const isCurrent = () => !disposed && vscode.workspace.isTrusted && !vscode.debug.activeDebugSession &&
+    const isCurrent = () => !disposed && vscode.workspace.isTrusted &&
       getMode() === 'intellij' && vscode.window.activeTextEditor === editor && !document.isDirty && !document.isClosed &&
       editor.selections.length === 1 && samePoint(caret,editor.selection.active) && document.version === version &&
       vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === folder.uri.toString();
@@ -190,9 +210,11 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           }
           return async()=>{
             const name=main.mainClass.split(/[.$/]/u).at(-1);
-            const started=await vscode.debug.startDebugging(folder,{type:'rocketbrain-java',request:'launch',
-              name,mainClass:main.mainClass,...(main.projectName && {projectName:main.projectName}),
-              noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})},{noDebug:!debug});
+            const configuration={type:'rocketbrain-java',request:'launch',
+              name,mainClass:main.mainClass,...(main.projectName && {projectName:main.projectName}),rocketbrainSourceRun:true,
+              noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
+            if (!await finishEarlier(configuration,debug)) return;
+            const started=await vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
             if (started && temporaryConfigurations) {
               const projects=java.workbench.getSnapshot?.().projects || [];
               const project=projects.filter(item=>{
@@ -336,7 +358,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     gutterCancellation?.cancel();gutterCancellation?.dispose();
     void sendGutterTargets(gutterEditor?.document?.uri,[],++gutterRevision);
     lenses?.dispose();
-    for (const item of [...commands,...gutterSubscriptions]) item.dispose();
+    for (const item of [...commands,...gutterSubscriptions,...watching]) item?.dispose();
   }};
 }
 

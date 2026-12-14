@@ -1,6 +1,6 @@
 import { createDebugConsole } from './rocketbrainDebugConsole.js';
 import type { DebugConsole, DebugConsoleElement } from './rocketbrainDebugConsole.js';
-import { debugDumpRows, debugDumpText, debugFieldLines, debugFrameLabel, debugInline, debugInlineLines, debugLinks, debugMergeRows, debugMethodLine, debugThreadLabel, debugUsedFields, debugValue } from './rocketbrainDebugText.js';
+import { debugDumpRows, debugDumpText, debugFieldLines, debugFrameLabel, debugInline, debugInlineLines, debugInside, debugLinks, debugMergeRows, debugMethodLine, debugThreadLabel, debugUsedFields, debugValue } from './rocketbrainDebugText.js';
 import type { DebugDumpFrame, DebugDumpRow, DebugFrameInfo, DebugLink, DebugThreadInfo } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
@@ -290,7 +290,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		// Variables come from the frame, watches from the workbench; a change of the frame reads both again.
 		let ticket = 0;
 		const node = (key: string, name: string, icon: DebugNode['icon'], expression: IExpression, more: Partial<DebugNode> = {}): DebugNode => ({ key, name, icon, expression, value: expression.value, type: expression.type, changed: expression.valueChanged,
-			...expression.hasChildren ? { children: async () => (await expression.getChildren()).map(child => node(`${key}/${child.name}`, child.name, 'field', child, { owner: expression })) } : {}, ...more });
+			...expression.hasChildren ? { children: async () => (await expression.getChildren()).map(child => node(`${key}/${child.name}`, child.name, debugInside(child), child, { owner: expression })) } : {}, ...more });
 		const watchNode = (item: DebugWatch, index: number, run: DebugRun, there: boolean): DebugNode => { const good = there && item.available !== false; return { ...node(`watch:${index}`, item.name, 'watch', item), watch: true, data: item.getId(), ...there ? {} : { value: undefined, children: undefined }, ...there && !good ? { failed: true, children: undefined } : {} }; };
 		const values = async () => {
 			const run = active, item = run && frameOf(run), now = ++ticket; middle.hidden = !options.variables; extra.hidden = !options.threads; right.hidden = !options.watches; sashes[1].hidden = !options.threads && !options.watches; right.style.width = extra.style.width = `${options.right}px`;
@@ -357,7 +357,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			const tree = options.watches ? watches : variables, item: DebugNode = { key: 'watch:new', icon: 'watch', name: '' }; tree.show([item]); const name = await tree.edit(item, '', 'New Watch'); if (name?.trim()) debug.addWatchExpression(name.trim()); else refresh(true);
 		};
 		const path = (item: DebugNode) => (item.expression as { evaluateName?: string } | undefined)?.evaluateName || item.name;
-		const toText = async (item: DebugNode) => { const run = active, at = run && frameOf(run); if (!at || !item.expression) return item.value ?? ''; const answer = await at.thread.session.evaluate(path(item), at.frameId, 'clipboard').catch(() => undefined); return answer?.body?.result ?? debugValue(item.value ?? '').text; };
+		const toText = async (item: DebugNode) => { const run = active, at = run && frameOf(run); if (!at || !item.expression) return item.value ?? ''; const answer = await at.thread.session.evaluate(path(item), at.frameId, 'clipboard').catch(() => undefined); return (answer?.body?.result ?? debugValue(item.value ?? '').text).replace(/^"([\s\S]*)"$/u, '$1'); };
 		function openNode(): boolean { return false; }
 		function nodeMenu(this: unknown, item: DebugNode | undefined, point: { x: number; y: number }) {
 			const run = active, at = run && frameOf(run), tree = item && watches.selected() === item ? watches : variables, value = item?.expression, has = !!value && item.value !== undefined, source = at && host.text(at), can = !!at && debugJava(at.thread.session);

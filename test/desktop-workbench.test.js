@@ -8078,6 +8078,11 @@ test('Run Undock covers the editor while active and restores from its rail butto
   assert.ok(shell);
   assert.equal(shell.classList.contains('rb-project-detached-bottom'), true);
   assert.equal(workbench.visible.has(1), false);
+  shell.listeners.get('keydown')({ key: 'Escape', shiftKey: true, preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(workbench.root.children.includes(shell), false, 'Shift+Escape hides the window');
+  workbench.button('Run').click(); await flush();
+  shell = workbench.root.children.find(child => child.className.includes('rb-run-detached'));
   await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
   await flush();
   assert.equal(workbench.root.children.includes(shell), false);

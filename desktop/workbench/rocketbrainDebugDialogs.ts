@@ -1,3 +1,4 @@
+import { debugInside } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode } from './rocketbrainDebugTree.js';
 import type { DebugWatch, DebugWindowHost } from './rocketbrainDebugWindow.js';
@@ -54,7 +55,7 @@ export function showDebugText(host: GitDialogHost, text: string): void {
 }
 const debugResult = (name: string, value: IExpression, icon: DebugNode['icon'], failed = false): DebugNode => {
 	const walk = (key: string, item: IExpression, label: string, kind: DebugNode['icon']): DebugNode => ({ key, name: label, icon: kind, expression: item, value: item.value, type: item.type,
-		...item.hasChildren && !failed ? { children: async () => (await item.getChildren()).map(child => walk(`${key}/${child.name}`, child, child.name, 'object')) } : {} });
+		...item.hasChildren && !failed ? { children: async () => (await item.getChildren()).map(child => walk(`${key}/${child.name}`, child, child.name, debugInside(child))) } : {} });
 	return { ...walk('value', value, name, icon), failed };
 };
 export function showDebugInspect(host: GitDialogHost, name: string, value: IExpression): void {

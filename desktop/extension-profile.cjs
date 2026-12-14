@@ -155,6 +155,8 @@ function applyDesktopExtensionProfile(manifest) {
     'debug.showInStatusBar': 'never',
     'debug.enableStatusBarColor': false,
     'debug.inlineValues': 'off',
+    // Values that need toString are asked for by themselves.
+    'debug.autoExpandLazyVariables': 'on',
     'debug.console.collapseIdenticalLines': false,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
