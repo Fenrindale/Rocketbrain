@@ -7,7 +7,7 @@ const Spring = require('./spring-launch');
 const fields = new Set(['name', 'projectUri', 'mainClass', 'projectName', 'javaHome', 'args', 'vmArgs']);
 const testFields = new Set(['name','projectUri','testKind','className','methodName','packageName']);
 const buildFields = new Set(['name','projectUri','taskName']);
-const limits = Object.freeze({ temporary: 'in-memory-main-class-only', templateDefaults: 'unavailable',
+const limits = Object.freeze({ temporary: 'main-class-only', templateDefaults: 'unavailable',
   multipleBeforeLaunch: 'unavailable', remoteTargets: 'unavailable',
   workingDirectory: 'project-root-only', customClasspath: 'unavailable',
   configurationFolders: 'unavailable', shareAsProjectFile: 'separate-flow' });
@@ -24,7 +24,7 @@ const fingerprint = value => crypto.createHash('sha256').update(JSON.stringify(v
 const failure = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_CONFIG_DIALOG' });
 
 function createRunConfigurationDialog(workbench, { isTrusted = () => true, selectedId = null,
-  temporaryConfigurations = null, additional = null } = {}) {
+  temporaryConfigurations = null, additional = null, replaced = () => {} } = {}) {
   if (!workbench || !['listRunConfigurations', 'getSnapshot', 'saveRunConfiguration',
     'deleteRunConfiguration', 'start'].every(name => typeof workbench[name] === 'function')) {
     throw Error('A Java workbench with run configuration operations is required.');
@@ -230,6 +230,7 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
         const stored = await workbench.saveRunConfiguration({ projectUri: temporary.projectUri,
           name: temporary.name, mainClass: temporary.mainClass, projectName: temporary.projectName,
           args: [], vmArgs: [] });
+        await replaced(temporary.id, stored.id);
         temporaryConfigurations.remove(temporary.id);
         selected = stored.id;
         problem = null;

@@ -78,8 +78,11 @@ function sourceTests(tests,uri) {
 }
 
 function likelyTestSource(document,known) {
-  if (known.length || /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(document.uri.fsPath)) return true;
-  const source = document.getText();
+  return known.length > 0 || /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(document.uri.fsPath) ||
+    annotatedTests(document.getText());
+}
+
+function annotatedTests(source) {
   if (source.length > MAX_SOURCE) return false;
   const {tokens,issues} = lexJava(source);
   if (issues.length) return false;
@@ -87,6 +90,14 @@ function likelyTestSource(document,known) {
     ['junit','testng'].includes(tokens[index+3]?.text));
   return tokens.some((token,index)=>token.text === '@' && (testImport && TEST_ANNOTATION.has(tokens[index+1]?.text) ||
     tokens[index+1]?.text === 'org' && ['junit','testng'].includes(tokens[index+3]?.text)));
+}
+
+// The class that carries the file's name, as the text has it.
+function fileClass(source,file) {
+  const {tokens} = lexJava(source), start = tokens.findIndex(token=>token.text === 'package'), parts = [];
+  if (start >= 0) for (let i=start+1;i<tokens.length && tokens[i].text !== ';' && parts.length < 100;i++) parts.push(tokens[i].text);
+  const name = path.basename(file,'.java');
+  return {name,mainClass:parts.length ? parts.join('')+'.'+name : name};
 }
 
 function testsAtCursor(tests,symbols,kinds,position) {
@@ -105,9 +116,9 @@ function testsAtCursor(tests,symbols,kinds,position) {
   return inClass.filter(item=>!item.methodName && item.kind === 'container');
 }
 
-function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij',temporaryConfigurations = null}) {
+function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij',temporaryConfigurations = null,
+  selection = null}) {
   let disposed = false, selecting = false;
-  const fallback = debug => vscode.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
   const languageKinds = vscode.SymbolKind;
   // Programs started from a source, without a saved configuration. Different programs run beside each other.
   const programs = new Set(), programOf = configuration => [configuration.mainClass,configuration.projectName || '',configuration.name].join('\n');
@@ -125,14 +136,24 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     return true;
   }
 
-  async function context(debug,target,{testOnly=false}={}) {
+  // Starts a main class without a saved configuration.
+  async function startSource(folder,{name,mainClass,projectName},debug) {
+    const configuration={type:'rocketbrain-java',request:'launch',
+      name,mainClass,...(projectName && {projectName}),rocketbrainSourceRun:true,
+      noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
+    if (!await finishEarlier(configuration,debug)) return;
+    return vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
+  }
+
+  // whole: the file in the editor runs, wherever the caret is, and no configuration is made or chosen.
+  async function context(debug,target,{testOnly=false,whole=false}={}) {
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
     if (document?.languageId !== 'java' || !localUri(document.uri) || !folder || document.isClosed || editor.selections.length !== 1) {
       if (testOnly) throw Error('Open a Java test source and place the caret in a test class or method.');
-      return fallback(debug);
+      return;
     }
     const uri = document.uri;
     if (target && (target.uri !== uri.toString() || target.version !== document.version ||
@@ -144,7 +165,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     finally { selecting = false; }
     if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
     const version = document.version, caret = version === before.version ? before.caret : editor.selection.active;
-    const point = target ? {line:target.line,character:target.character} : caret;
+    let point = target ? {line:target.line,character:target.character} : caret;
     const isCurrent = () => !disposed && vscode.workspace.isTrusted &&
       getMode() === 'intellij' && vscode.window.activeTextEditor === editor && !document.isDirty && !document.isClosed &&
       editor.selections.length === 1 && samePoint(caret,editor.selection.active) && document.version === version &&
@@ -169,6 +190,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           }
           const symbols = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider',uri);
           if (!unchanged()) return;
+          const types = new Set([languageKinds.Class,languageKinds.Enum,languageKinds.Interface,languageKinds.Struct]);
+          if (whole) point = (Array.isArray(symbols) ? symbols : []).find(symbol=>types.has(symbol.kind))?.range?.start || point;
           let known = sourceTests(testing.snapshot().tests,uri);
           if (!target && likelyTestSource(document,known)) {
             const state = testing.snapshot().state;
@@ -186,43 +209,40 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           if (testOnly) throw Error('No discovered Java test matches the current class or method.');
           const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
           if (!unchanged()) return;
-          const candidates = mainAtCursor(mains,symbols,languageKinds,point)
+          const here = mainAtCursor(mains,symbols,languageKinds,point)
             .filter(item=>!target || contains(item.range,point));
+          const candidates = here.length || !whole ? here : mainAtCursor(mains,[],languageKinds,point);
           if (!candidates.length) {
             if (target) throw Error('The Java engine did not confirm a main method at this source line.');
-            return ()=>fallback(debug);
+            return;
           }
           const main = candidates.length === 1 ? candidates[0] : (await vscode.window.showQuickPick(candidates.map(item=>({
             label:item.mainClass,description:item.projectName,item
           })),{title:'Choose Main Class in Current Java Source'},cancellation))?.item;
           if (!main || !unchanged()) return;
-          const saved = java.workbench.listRunConfigurations().filter(configuration=>{
+          const name=main.mainClass.split(/[.$/]/u).at(-1);
+          if (whole) return ()=>startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
+          // Of several configurations for this class the first one runs.
+          const [saved] = java.workbench.listRunConfigurations().filter(configuration=>{
             if (configuration.mainClass !== main.mainClass || configuration.projectName !== main.projectName) return false;
             try { return localPath(fileURLToPath(configuration.projectUri),uri.fsPath); }
             catch { return false; }
-          });
-          if (saved.length) {
-            const selected = saved.length === 1 ? saved[0] : (await vscode.window.showQuickPick(saved.map(item=>({
-              label:item.name,description:item.mainClass,item
-            })),{title:'Choose Run Configuration for Current Java Source'},cancellation))?.item;
-            if (selected && unchanged()) return ()=>java.workbench.start({configurationId:selected.id,debug});
-            return;
-          }
+          }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+          if (saved) return async()=>{
+            await selection?.used(saved.id);
+            return java.workbench.start({configurationId:saved.id,debug});
+          };
           return async()=>{
-            const name=main.mainClass.split(/[.$/]/u).at(-1);
-            const configuration={type:'rocketbrain-java',request:'launch',
-              name,mainClass:main.mainClass,...(main.projectName && {projectName:main.projectName}),rocketbrainSourceRun:true,
-              noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
-            if (!await finishEarlier(configuration,debug)) return;
-            const started=await vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
+            const started=await startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
             if (started && temporaryConfigurations) {
               const projects=java.workbench.getSnapshot?.().projects || [];
               const project=projects.filter(item=>{
                 try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
                 catch { return false; }
               }).sort((a,b)=>b.uri.length-a.uri.length)[0];
-              temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
+              const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
                 name,mainClass:main.mainClass,projectName:main.projectName || ''});
+              await selection?.used(made.id);
             }
             return started;
           };
@@ -356,7 +376,32 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       return [...mainLenses,...testLenses].sort((a,b)=>a.range.start.line-b.range.start.line);
     }
   });
-  return {refreshGutter:()=>{clearTimeout(gutterTimer);return refreshGutter();},dispose() {
+  return {refreshGutter:()=>{clearTimeout(gutterTimer);return refreshGutter();},
+    // The file in the editor has something to run: a main method or tests.
+    runnable(document) {
+      if (document?.languageId !== 'java' || document.uri.scheme !== 'file') return false;
+      const source=document.getText();
+      return source.length <= MAX_SOURCE && (mainCodeLensOffsets(source).length > 0 || annotatedTests(source) ||
+        sourceTests(testing.snapshot().tests || [],document.uri).length > 0);
+    },
+    // The main class of that file, for the configuration that belongs to it.
+    main(document) {
+      if (document?.languageId !== 'java' || document.uri.scheme !== 'file') return undefined;
+      const source=document.getText();
+      return source.length <= MAX_SOURCE && mainCodeLensOffsets(source).length ? fileClass(source,document.uri.fsPath) : undefined;
+    },
+    async current(debug) {
+      try { return await context(debug,undefined,{whole:true}); }
+      catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
+    },
+    // Starts a configuration that was made by running a program from its source.
+    async start(row,debug) {
+      if (disposed || !vscode.workspace.isTrusted) return;
+      await vscode.workspace.saveAll?.(false);
+      await java.start();
+      const root=vscode.Uri.parse(row.projectUri);
+      return startSource(vscode.workspace.getWorkspaceFolder(root),row,debug);
+    },dispose() {
     disposed = true;
     clearTimeout(gutterTimer);
     gutterCancellation?.cancel();gutterCancellation?.dispose();

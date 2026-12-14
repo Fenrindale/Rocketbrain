@@ -45,6 +45,12 @@ const actionTree = dialog => {
   return { rows, locate, open, pick, selected, level, choose };
 };
 
+// Run and Debug are named after what they would start, so a toolbar is compared by their icons.
+const toolName = element => [['play', 'Run Java'], ['debug-alt', 'Debug Java']].find(([icon]) =>
+  element.children[0]?.className.split(' ').includes(`codicon-${icon}`))?.[1] ?? (element.attributes.get('aria-label') || element.textContent);
+const runState = more => ({ configurations: [], selected: null, recent: [], pinned: [], expanded: false,
+  file: { name: 'Main.java', runnable: true }, context: { name: 'Main' }, ...more });
+
 test('IntelliJ Find in Files previews bounded workspace matches and carries masks into Find', async () => {
   const searches = [], opened = [];
   const resource = { scheme: 'file', path: '/project/src/Worker.java', toString: () => 'file:///project/src/Worker.java' };
@@ -364,7 +370,7 @@ test('managed DataGrip table DDL uses a two-action row below tabs', async () => 
   const settings = { activeEditor: { resource }, externalCommands: {
     'rocketbrain.db.refreshObjectSource': uri => calls.push(['refresh', uri]),
     'rocketbrain.db.openDdlTableData': uri => calls.push(['table', uri]),
-  } };
+  }, profileStorage: new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ database: ['Run SQL'] })]]) };
   const workbench = createWorkbench('datagrip', false, 1, [], settings);
   const document = workbench.root.ownerDocument;
   const group = document.createElement('div'); group.className = 'editor-group-container active';
@@ -415,7 +421,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
     'rocketbrain.consoleToolbar.setSchema': ({ schema }) => {
       selectedSchema = schema; workbench.updateContext('rocketbrain.sqlToolbarSchema', schema); return { database: schema };
     },
-  } };
+  }, profileStorage: new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ database: ['Run SQL'] })]]) };
   const workbench = createWorkbench('datagrip', false, 1, [], settings);
   const document = workbench.root.ownerDocument;
   const group = document.createElement('div'); group.className = 'editor-group-container active';
@@ -3406,7 +3412,7 @@ test('Menus and Toolbars edits change the real header only after Apply and survi
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
   const javaToolbar = () => workbench.header.children.find(element => element.className === 'rb-workbench-actions');
-  const labels = () => javaToolbar().children.map(element => element.attributes.get('aria-label') || element.textContent);
+  const labels = () => javaToolbar().children.map(toolName);
   const original = labels();
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
   actionTree(dialog).pick('Main Toolbar', 'Right', 'Run Java'); button('Remove').click();
@@ -3454,7 +3460,7 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
   const toolbar = (index) => workbench.header.children.filter(element => element.className === 'rb-workbench-actions')[index];
-  const labels = index => toolbar(index).children.map(element => element.attributes.get('aria-label') || element.textContent);
+  const labels = index => toolbar(index).children.map(toolName);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
   let tree = actionTree(dialog);
   assert.equal(button('Add…').disabled, true, 'Main Menu itself takes no action');
@@ -3483,9 +3489,9 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   workbench.button('Database Mode').click(); await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
   tree = actionTree(dialog);
-  assert.ok(tree.open('Main Toolbar', 'Right', 'Run SQL'), 'DataGrip mode lists its own toolbar actions');
+  assert.equal(tree.open('Main Toolbar', 'Right', 'Run SQL'), undefined, 'the toolbar of DataGrip has no action of its own');
   assert.equal(tree.locate(['Main Toolbar', 'Right', 'Run Java']), undefined);
-  tree.pick('Main Toolbar', 'Right', 'Run SQL'); button('Add…').click();
+  tree.pick('Main Toolbar', 'Right'); button('Add…').click();
   assert.ok(tree.choose('Query History'));
   tree.choose('Query History').click();
   button('Apply').click(); await flush();
@@ -4017,7 +4023,7 @@ test('DataGrip Copy dialog keeps the documented field order, browse shortcut, ca
 
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
   let fail = false;
-  const profileStorage = new Map();
+  const profileStorage = new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ database: ['Run SQL'] })]]), before = profileStorage.get('rocketbrain.workbench.mainToolbar.v1');
   const set = profileStorage.set.bind(profileStorage);
   profileStorage.set = (key, value) => {
     if (fail && key === 'rocketbrain.workbench.mainToolbar.v1') throw Error('storage failed');
@@ -4034,7 +4040,7 @@ test('failed Main Toolbar persistence keeps the Settings draft and the current h
   assert.ok(dialog(), 'failed OK keeps the dialog open');
   assert.equal(button('Apply').disabled, false);
   assert.ok(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'));
-  assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
+  assert.equal(profileStorage.get('rocketbrain.workbench.mainToolbar.v1'), before);
   fail = false; button('Apply').click(); await flush();
   assert.equal(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'), false);
   button('Cancel').click();
@@ -4101,7 +4107,7 @@ test('Menus and Toolbars is one action tree with the groups, toolbar and keys of
       : ['File Name Widget (when editor tabs are hidden or “Always show full path” is enabled)']);
     assert.ok(tree.rows().filter(row => row.attributes.get('aria-level') === '3')
       .every(row => row.attributes.get('aria-disabled') === 'true'), 'recorded Center widgets are disabled');
-    tree.pick('Main Toolbar', 'Right', mode === 'datagrip' ? 'Run SQL' : 'Run Java');
+    tree.pick('Main Toolbar', 'Right', mode === 'datagrip' ? 'Search Everywhere' : 'Run Java');
     assert.equal(button('Remove').disabled, false);
     assert.equal(button('Move Up').disabled, true, 'the first action cannot move up');
     button('Add…').click();
@@ -8059,7 +8065,7 @@ test('Run View Mode preserves its webview in Dock modes and offers all five mode
 });
 
 test('Run Float moves the window out of its dock with its own Options and Hide buttons', async () => {
-  const workbench = createWorkbench('intellij', false, 1, []);
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.java.runWidget.state': () => runState() } });
   await flush();
   workbench.button('Run').click();
   await flush();
@@ -8074,7 +8080,7 @@ test('Run Float moves the window out of its dock with its own Options and Hide b
   const named = name => descendants(shell).find(element => element.getAttribute?.('aria-label') === name);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runDetachedOpen.v1'), 'true');
   assert.equal(workbench.visible.has(1), false, 'the dock is hidden while the window stands on its own');
-  workbench.button('Run Java').click(); await flush();
+  workbench.button("Run 'Main.java'").click(); await flush();
   assert.equal(workbench.visible.has(1), false, 'a new run keeps the window where it is');
   assert.ok(named('Options for Run'));
   named('Hide Run tool window').click();
@@ -8145,8 +8151,8 @@ test('Run Window comes back after a mode switch and remembers closed bounds', as
   const restarted = createWorkbench('intellij', false, 1, [], { profileStorage });
   await flush();
   assert.equal(restarted.auxiliaryWindows.length, 0, 'a user-closed Run window does not reopen by itself');
-  restarted.button('Run').click(); await flush();
-  assert.equal(restarted.auxiliaryWindows.length, 1);
+  await restarted.commands.executeCommand('rocketbrain.desktop.focusRunToolWindow'); await flush();
+  assert.equal(restarted.auxiliaryWindows.length, 1, 'Alt+4 opens it as a window again');
   assert.equal(restarted.auxiliaryWindows[0].options.nativeTitlebar, true);
   restarted.auxiliaryWindows[0].closeByUser(); await flush();
 });
@@ -9361,8 +9367,7 @@ test('Run menu and header picker open one central configuration dialog with draf
     problem: null, lastApply: null, actions: { add: true, apply: false, ok: true, run: true, cancel: true }
   };
   const externalCommands = {
-    'rocketbrain.java.workbench.listRunConfigurations': () => [{ id: 'cfg-1', name: 'Main' }],
-    'rocketbrain.java.workbench.getSelectedRunConfiguration': () => ({ id: 'cfg-1', name: 'Main' }),
+    'rocketbrain.java.runWidget.state': () => runState({ configurations: [{ id: 'cfg-1', name: 'Main', type: 'application' }], selected: 'cfg-1' }),
     'rocketbrain.java.runConfigDialog.open': options => { calls.push(['open', options]); return structuredClone(snapshot); },
     'rocketbrain.java.runConfigDialog.action': request => {
       calls.push([request.action, request]);
@@ -9387,7 +9392,7 @@ test('Run menu and header picker open one central configuration dialog with draf
       return structuredClone(snapshot);
     }
   };
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands, pick: 'Edit Configurations…' });
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
   await flush();
   const menu = workbench.menus.find(row => row.id === 'run' && row.item.command?.title === 'Edit Configurations…');
   assert.equal(menu?.item.command?.id, 'rocketbrain.desktop.runConfigurationsDialog');
@@ -9421,7 +9426,9 @@ test('Run menu and header picker open one central configuration dialog with draf
   await flush();
   assert.equal(calls.filter(row => row[0] === 'edit').length, 1, 'Cancel does not flush unsaved form values');
   assert.equal(descendants(workbench.root).some(element => element.className.includes('rb-run-config-dialog')), false);
-  workbench.button('Main').click();
+  workbench.button('Main, Run / Debug Configurations').click(); await flush();
+  const popup = descendants(workbench.root).find(element => element.className === 'rb-run-popup');
+  descendants(popup).filter(element => element.className.includes('rb-run-popup-row')).at(-1).listeners.get('click')({});
   await flush(); await flush();
   assert.equal(calls.filter(row => row[0] === 'open').length, 2, 'the header Edit Configurations route uses the same dialog');
   const reopened = descendants(workbench.root).find(element => element.className.includes('rb-run-config-dialog'));
@@ -9474,50 +9481,45 @@ test('JUnit template fields in the central run dialog flush before launching the
   assert.equal(calls[1].debug,false);
 });
 
-test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configurations', async () => {
-  const run = [], selected = [];
-  const snapshot = { sessionId: 'shortcut-session', selectedId: null, restricted: false, busy: false,
-    configurations: [], selected: null, projects: [], problem: null, lastApply: null,
-    actions: { add: true, apply: false, ok: true, run: false, cancel: true } };
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.workbench.listRunConfigurations': () => [{ id: 'saved-1', name: 'Server' }],
-    'rocketbrain.java.workbench.selectRunConfiguration': id => { selected.push(id); },
-    'rocketbrain.java.workbench.run': request => { run.push(request); },
-    'rocketbrain.java.runConfigDialog.open': () => structuredClone(snapshot),
-    'rocketbrain.java.runConfigDialog.action': request => request.action === 'cancel' ? { closed: true } : structuredClone(snapshot),
+test('Run and Debug start what the run widget shows, and Ctrl+Shift+F10 keeps the source in front', async () => {
+  const runs = [], workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.runWidget.state': () => runState({ configurations: [{ id: 'server', name: 'Server', type: 'application' }, { id: 'cases', name: 'Cases', type: 'junit', temporary: true }] }),
+    'rocketbrain.java.runWidget.run': request => { runs.push(JSON.parse(JSON.stringify(request))); },
   } });
-  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
-  assert.equal(workbench.picker.title, 'Run Configuration');
-  assert.equal(workbench.picker.items[0].label, 'Server');
-  workbench.picker.selectedItems = [workbench.picker.items[0]];
-  workbench.picker.accept();
-  await flush(); await flush();
-  assert.deepEqual(selected, ['saved-1']);
-  assert.deepEqual(JSON.parse(JSON.stringify(run)), [{ id: 'saved-1' }]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
-  workbench.picker.changeValue('0');
-  await flush(); await flush();
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  assert.ok(descendants(workbench.root).some(element => element.className.includes('rb-run-config-dialog')));
-  assert.equal(run.length, 1, '0 opens editing without launching a second run');
+  await flush();
+  assert.ok(workbench.button('Current File, Run / Debug Configurations'));
+  workbench.button("Debug 'Main.java'").click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.runSelected');
+  const state = runState({ configurations: [{ id: 'cases', name: 'Cases', type: 'junit', temporary: true }], selected: 'cases', file: null, context: null });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', state);
+  assert.ok(workbench.button('Cases, Run / Debug Configurations'));
+  workbench.button("Run 'Cases'").click(); await flush();
+  assert.deepEqual(runs, [{ id: null, debug: true }, { id: null, debug: false }, { id: 'cases', debug: false }]);
+  assert.equal(workbench.contextValue('rocketbrain.runnableFile'), false);
+  // With nothing to run neither the buttons nor their keys do anything.
+  await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ file: { name: 'Dates.java', runnable: false }, context: null }));
+  assert.equal(workbench.button('The file in the editor is not runnable').disabled, true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.runSelected');
+  await workbench.commands.executeCommand('rocketbrain.desktop.debugSelected');
+  assert.equal(runs.length, 3);
 });
 
-test('run widget routes a saved JUnit choice through the test configuration runner',async()=>{
-  const selected=[],runs=[];
-  const workbench=createWorkbench('intellij',false,1,[],{externalCommands:{
-    'rocketbrain.java.runConfigDialog.list':()=>[{id:'junit-1',name:'One test',type:'junit'}],
-    'rocketbrain.java.runConfigDialog.select':id=>{selected.push(id);return {id,name:'One test',type:'junit'};},
-    'rocketbrain.java.runConfigDialog.selected':()=>selected.length?{id:'junit-1',name:'One test',type:'junit'}:null,
-    'rocketbrain.java.runConfigDialog.run':request=>{runs.push(request);return {state:'completed'};},
-    'rocketbrain.java.workbench.run':()=>assert.fail('JUnit must not launch Application'),
-  }});
-  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
-  assert.equal(workbench.picker.items[0].label,'One test');
-  workbench.picker.selectedItems=[workbench.picker.items[0]];
-  workbench.picker.accept();
-  await flush();await flush();
-  assert.deepEqual(selected,['junit-1']);
-  assert.deepEqual(JSON.parse(JSON.stringify(runs)),[{id:'junit-1',debug:false}]);
+test('The run rows of the Run menu and of the editor menu name what they start', async () => {
+  const settings = { activeEditor: { resource: { scheme: 'file', path: '/project/src/Main.java', toString: () => 'file:///project/src/Main.java' } }, externalCommands: {
+    'rocketbrain.java.runWidget.state': () => runState({ configurations: [{ id: 'server', name: 'Server', type: 'application' }], selected: 'server' }) } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  await flush();
+  const titles = id => [...new Set(workbench.menuRegistry.getMenuItems(id).map(item => item.command?.title).filter(title => typeof title === 'string' && /^(Run|Debug|Stop|The file)\b/u.test(title)))];
+  const off = (id, title) => { const item = workbench.menuRegistry.getMenuItems(id).find(row => row.command?.title === title); return item.command.precondition?.evaluate({ getValue: key => workbench.contextValue(key) }) === false; };
+  const menu = () => titles('run').filter(title => !/…|Background|Profiler/u.test(title));
+  assert.deepEqual(menu(), ["Run 'Server'", "Debug 'Server'", "Run 'Server' with Coverage", 'Stop']);
+  assert.deepEqual(titles('editor-context').slice(0, 2), ["Run 'Main.main()'", "Debug 'Main.main()'"]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ context: { name: 'Server', id: 'server' } }));
+  assert.deepEqual(menu(), ["Run 'Main.java'", "Debug 'Main.java'", "Run 'Main.java' with Coverage", 'Stop']);
+  assert.deepEqual(titles('editor-context').slice(0, 2), ["Run 'Server'", "Debug 'Server'"]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ file: { name: 'Dates.java', runnable: false }, context: null }));
+  assert.deepEqual(menu(), ['The file in the editor is not runnable', 'Stop']);
+  assert.equal(off('run', 'The file in the editor is not runnable'), true);
 });
 
 test('Enterprise account login stays separate from URL cloning and preserves the typed URL and destination', async () => {
@@ -16517,22 +16519,21 @@ test('desktop filters native commands at startup and blocks their menus and quic
 });
 
 test('the native shell uses real actions and observes workspace and SQL context enablement', async () => {
-  const { button, commands, events, menus, updateContext } = createWorkbench('datagrip', false, 1, [], { pick: 'Commit' });
+  const { button, commands, events, header, menus, updateContext } = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ database: ['Run SQL', 'Commit'] })]]) });
   assert.equal(button('Run SQL').disabled, true);
   updateContext('rocketbrain.sqlToolbarRunnable', true);
   assert.equal(button('Run SQL').disabled, false);
-  button('More Database Actions').listeners.get('click')();
-  await flush();
-  assert.equal(events.some(event => event[1] === 'rocketbrain.commit'), false);
+  const commit = header.children.flatMap(group => group.children).find(item => item.attributes.get('aria-label') === 'Commit');
+  assert.equal(commit.disabled, true);
   updateContext('rocketbrain.sqlToolbarPendingTransaction', true);
-  button('More Database Actions').listeners.get('click')();
+  commit.listeners.get('click')();
   await flush();
   assert.ok(events.some(event => event[1] === 'rocketbrain.commit'));
   updateContext('isWorkspaceTrusted', false);
   assert.equal(button('Run SQL').disabled, true);
-  assert.equal(button('Run Java').disabled, true);
   updateContext('isWorkspaceTrusted', true);
-  assert.equal(button('Run Java').disabled, false);
+  assert.equal(button('More Database Actions'), undefined, 'the title bar of DataGrip has no such button');
 
   button('Check for Updates').listeners.get('click')();
   await flush();

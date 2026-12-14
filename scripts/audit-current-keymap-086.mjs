@@ -51,7 +51,7 @@ const commandDrift = Object.freeze({
   I136: ['rocketbrain.desktop.searchEverywhereDialog'],
   D132: ['rocketbrain.desktop.searchEverywhereDialog'],
   I152: ['rocketbrain.desktop.pickRunConfiguration'],
-  I171: ['workbench.view.extension.rocketbrain-java-run'],
+  I171: ['rocketbrain.desktop.focusRunToolWindow'],
   I126: ['workbench.view.extension.rocketbrain-find-panel'],
   I138: ['rocketbrain.desktop.searchEverywhereDialog'],
   I172: ['workbench.view.extension.rocketbrain-java-debug'],

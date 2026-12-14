@@ -356,13 +356,13 @@ test('a Java test method uses its exact compiled selector and the class is used 
   assert.deepEqual(f.errors,[]);
 });
 
-test('no runnable current class falls back to the saved chooser and moving the caret cancels an in-flight launch', async t=>{
+test('no runnable current class starts nothing and moving the caret cancels an in-flight launch', async t=>{
   const f = fixture();
   t.after(()=>f.handler.dispose());
   f.state.main = [{mainClass:'fixture.UnrelatedClassInFile',projectName:'proj',range:range(12,12)}];
   f.state.symbols = [type('Active',1,7,[]),type('UnrelatedClassInFile',10,16,[method('main(String[])',12,15)])];
   await f.commands.get(RUN_CONTEXT)();
-  assert.deepEqual(f.fallbacks,['rocketbrain.java.workbench.run']);
+  assert.deepEqual(f.fallbacks,[]);
   const pending = Promise.withResolvers();
   f.java.requestWorkspaceCommand = ()=>pending.promise;
   const waiting = f.commands.get(DEBUG_CONTEXT)();
@@ -370,7 +370,7 @@ test('no runnable current class falls back to the saved chooser and moving the c
   pending.resolve(f.state.main);
   await waiting;
   assert.equal(f.launches.length,0);
-  assert.equal(f.fallbacks.length,1);
+  assert.equal(f.fallbacks.length,0);
   assert.deepEqual(f.errors,[]);
 });
 

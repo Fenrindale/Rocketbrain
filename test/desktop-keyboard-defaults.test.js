@@ -182,7 +182,7 @@ test('the key of a tool window hides it while it has the focus', () => {
     const rules = evaluateProfile(compiled, true), at = { inQuickOpen: false, inQuickInput: false, terminalFocus: false, inputFocus: false, editorTextFocus: false };
     const java = { ...at, 'rocketbrain.workspaceMode': 'intellij' }, database = { ...at, 'rocketbrain.workspaceMode': 'datagrip' };
     for (const [key, mode, view, show] of [['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'],
-      ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'], ['alt+4', java, 'rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run'],
+      ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'], ['alt+4', java, 'rocketbrain.java.runTool', 'rocketbrain.desktop.focusRunToolWindow'],
       ['alt+5', java, 'rocketbrain.java.debugTool', 'workbench.view.extension.rocketbrain-java-debug'], ['alt+9', java, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show'],
       ['alt+9', database, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show']]) {
       assert.equal(resolveProfileKey(rules, key, mode), show, key);
@@ -578,8 +578,10 @@ test('Find and Replace in Files keys open the owned dialog in both workspace mod
 test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
   const bindings = evaluateProfile(false);
   const find = (key, command) => bindings.find(row => row[0] === key && row[1] === command)?.[2] || '';
-  assert.match(find('ctrl+shift+f10', 'rocketbrain.java.runTestAtContext'),
+  // Runs the test or the main method at the caret, also while another program runs.
+  assert.match(find('ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration'),
     /intellij.*editorTextFocus.*editorLangId == java/);
+  assert.doesNotMatch(find('ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration'), /inDebugMode/);
   assert.match(find('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole'),
     /datagrip.*focusedView == rocketbrain.connections.*sourceSelected/);
   for (const [key, command] of [
@@ -783,12 +785,12 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.closeWindow'), ['alt+f4']);
   assert.deepEqual(keys('editor.action.smartSelect.shrink'), ['ctrl+shift+w']);
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
-  assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['alt+shift+f9']);
+  assert.deepEqual(keys('rocketbrain.desktop.pickDebugConfiguration'), ['alt+shift+f9']);
   assert.deepEqual(keys('rocketbrain.desktop.runSelected'), ['shift+f10']);
   assert.deepEqual(keys('rocketbrain.desktop.debugSelected'), ['shift+f9']);
   assert.deepEqual(keys('rocketbrain.desktop.pickRunConfiguration'), ['alt+shift+f10']);
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.pickRunConfiguration')[2],
-    /intellij.*!inQuickInput && !inDebugMode/);
+    /intellij.*!inQuickInput$/);
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.runSelected')[2], /editorLangId|inDebugMode/);
   assert.deepEqual(keys('rocketbrain.java.attachProcess'), ['ctrl+alt+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.java.attachProcess')[2], /intellij.*isWorkspaceTrusted.*!inDebugMode/);

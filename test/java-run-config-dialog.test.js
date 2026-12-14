@@ -24,7 +24,7 @@ test('Application draft stays private until Apply and Cancel discards later edit
   assert.equal(dialog.snapshot().templates.find(row => row.id === 'application').create, true);
   assert.equal(dialog.snapshot().templates.find(row => row.id === 'spring-boot').create, true);
   assert.equal(dialog.snapshot().templates.find(row => row.id === 'junit').create, false);
-  assert.equal(dialog.snapshot().limitations.temporary, 'in-memory-main-class-only');
+  assert.equal(dialog.snapshot().limitations.temporary, 'main-class-only');
   await dialog.dispatch({ action: 'add', template: 'application' });
   await dialog.dispatch({ action: 'edit', values: { name: 'Daily app', mainClass: 'demo.Main',
     args: ['one argument'], vmArgs: ['-Xmx512m'] } });

@@ -1,0 +1,146 @@
+'use strict';
+
+// The extension's part of the run widget: which configuration is chosen, recent and pinned, and what starts a program.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { createRunSelection, STORAGE_KEY } = require('../src/java/run-selection');
+const { createTemporaryRunConfigurations } = require('../src/java/temporary-run-configurations');
+const { registerRunWidget, COMMANDS, UPDATE } = require('../src/java/run-widget-vscode');
+const { registerJavaContextLaunch, RUN_CONTEXT, DEBUG_CONTEXT } = require('../src/java/context-launch-vscode');
+
+const root = path.resolve('run-widget-fixture'), uriOf = file => ({ scheme: 'file', fsPath: file, toString: () => pathToFileURL(file).href });
+const memory = (values = new Map()) => ({ values, get: (key, usual) => structuredClone(values.get(key) ?? usual),
+  update: async (key, value) => { values.set(key, structuredClone(value)); } });
+const javaFile = (name, text) => ({ languageId: 'java', version: 1, isDirty: false, uri: uriOf(path.join(root, 'src', 'demo', name)), getText: () => text });
+const withMain = name => javaFile(`${name}.java`, `package demo;\nclass ${name} {\n  public static void main(String[] args) {}\n}\n`);
+
+function fixture({ state = memory(), front = withMain('Main') } = {}) {
+  const commands = new Map(), sent = [], executed = [], launches = [], saved = [], removed = [], runs = [], events = {};
+  const on = name => listener => { events[name] = listener; return { dispose() { delete events[name]; } }; };
+  const vscode = {
+    Uri: { parse: text => ({ toString: () => text }) }, SymbolKind: { Class: 4, Method: 5, Enum: 9, Interface: 10, Struct: 22 },
+    ProgressLocation: { Notification: 1 }, CancellationTokenSource: class { token = {}; cancel() {} dispose() {} },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uriOf(root) }), onDidChangeTextDocument: on('text'), saveAll: async () => true },
+    window: { activeTextEditor: front && { document: front, selections: [{}], selection: { active: { line: 0, character: 0 } } },
+      onDidChangeActiveTextEditor: on('editor'), showErrorMessage: message => assert.fail(message), withProgress: async (_o, work) => work(null, {}) },
+    commands: { registerCommand(id, run) { commands.set(id, run); return { dispose: () => commands.delete(id) }; },
+      async executeCommand(id, argument) { if (id === UPDATE) sent.push(argument); else if (id === 'vscode.executeDocumentSymbolProvider') return []; else if (commands.has(id)) return commands.get(id)(argument); else executed.push([id, argument]); } },
+    debug: { async startDebugging(_folder, configuration, options) { launches.push([configuration.name, configuration.mainClass, options.noDebug]); return true; } }
+  };
+  const workbench = { listRunConfigurations: () => saved, getSnapshot: () => ({ projects: [] }), onDidChange: on('workbench'),
+    async saveRunConfiguration(value) { const row = { id: `saved:${value.name}`, ...value }; saved.push(row); return row; },
+    async deleteRunConfiguration(id) { removed.push(id); saved.splice(saved.findIndex(row => row.id === id), 1); },
+    async start(options) { runs.push(options); } };
+  const additional = { rows: [], list: () => additional.rows, get: id => additional.rows.find(row => row.id === id),
+    async remove(id) { removed.push(id); additional.rows = additional.rows.filter(row => row.id !== id); }, async run(id, options) { runs.push([id, options]); } };
+  const selection = createRunSelection(state), temporary = createTemporaryRunConfigurations(state);
+  const java = { async start() {}, workbench, async requestWorkspaceCommand() { const text = vscode.window.activeTextEditor.document; const name = path.basename(text.uri.fsPath, '.java');
+    return [{ mainClass: `demo.${name}`, projectName: 'app', range: { start: { line: 2, character: 0 }, end: { line: 2, character: 60 } } }]; } };
+  const launch = registerJavaContextLaunch(vscode, { java, testing: { snapshot: () => ({ state: 'ready', tests: [] }) }, temporaryConfigurations: temporary, selection });
+  const widget = registerRunWidget(vscode, { workbench, selection, temporary, additional, launch: () => launch, delay: 0 });
+  const call = (name, argument) => commands.get(COMMANDS[name])(argument);
+  return { vscode, commands, sent, executed, launches, saved, removed, runs, events, additional, selection, temporary, state, call,
+    open(document) { vscode.window.activeTextEditor = document && { document, selections: [{}], selection: { active: { line: 2, character: 4 } } }; },
+    dispose() { widget.dispose(); launch.dispose(); } };
+}
+const add = (f, ...names) => { for (const name of names) f.saved.push({ id: name.toLowerCase(), name, mainClass: `demo.${name}`, projectName: 'app', projectUri: pathToFileURL(root).href }); };
+
+test('the state lists saved configurations by name with the temporary ones last, and what the file in front runs', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  add(f, 'Waiting', 'Echo'); f.additional.rows = [{ id: 'cases', name: 'Cases', type: 'junit' }];
+  f.temporary.record({ projectUri: 'file:///p', mainClass: 'demo.App', projectName: 'app', name: 'App' });
+  const state = await f.call('state');
+  assert.deepEqual(state.configurations.map(row => [row.name, row.type, row.temporary === true]),
+    [['Echo', 'application', false], ['Waiting', 'application', false], ['Cases', 'junit', false], ['App', 'application', true]]);
+  assert.deepEqual([state.selected, state.recent, state.pinned, state.expanded], [null, [], [], false]);
+  assert.deepEqual(state.file, { name: 'Main.java', runnable: true });
+  assert.deepEqual(state.context, { name: 'Main' }, 'no configuration belongs to it yet');
+  f.open(withMain('Waiting'));
+  assert.deepEqual((await f.call('state')).context, { id: 'waiting', name: 'Waiting' });
+  f.open(javaFile('Dates.java', 'class Dates {}'));
+  assert.deepEqual(await f.call('state').then(now => [now.file, now.context]), [{ name: 'Dates.java', runnable: false }, null]);
+  f.open(javaFile('CasesTest.java', 'import org.junit.jupiter.api.Test;\nclass CasesTest { @Test void a() {} }'));
+  assert.equal((await f.call('state')).file.runnable, true);
+  f.open(undefined);
+  assert.equal((await f.call('state')).file, null);
+});
+
+test('running a configuration chooses it and puts it first among the recent ones, and all of it stays with the project', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  add(f, 'Echo', 'Waiting'); f.additional.rows = [{ id: 'cases', name: 'Cases', type: 'junit' }];
+  await f.call('select', 'echo');
+  assert.deepEqual([f.selection.get().selected, f.selection.get().recent], ['echo', []], 'choosing alone does not make it recent');
+  await f.call('run', { id: 'waiting', debug: false }); await f.call('run', { id: 'echo', debug: true }); await f.call('run', { id: 'cases', debug: false });
+  assert.deepEqual(f.executed.filter(([id]) => /workbench\.(run|debug)$/u.test(id)), [['rocketbrain.java.workbench.run', { id: 'waiting' }], ['rocketbrain.java.workbench.debug', { id: 'echo' }]]);
+  assert.deepEqual(f.runs, [['cases', { debug: false }]]);
+  await f.call('pin', { id: 'waiting', pinned: true }); await f.call('expand', true);
+  const again = createRunSelection(f.state);
+  assert.deepEqual(again.get(), { selected: 'cases', recent: ['cases', 'echo', 'waiting'], pinned: ['waiting'], expanded: true });
+  assert.deepEqual(f.sent.at(-1).recent, ['cases', 'echo', 'waiting'], 'the workbench is told');
+  await f.call('remove', 'cases'); await f.call('remove', 'waiting');
+  assert.deepEqual(f.removed, ['cases', 'waiting']);
+  assert.deepEqual(f.selection.get(), { selected: null, recent: ['echo'], pinned: [], expanded: true });
+  await assert.rejects(f.call('run', { id: 'waiting' }), /no longer exists/);
+  f.vscode.workspace.isTrusted = false;
+  await assert.rejects(f.call('run', { id: 'echo' }), /Trust this workspace/);
+});
+
+test('the file in the editor runs without a configuration, a run from its source makes a temporary one', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  f.open(withMain('Main'));
+  await f.call('run', { id: null, debug: false });
+  assert.deepEqual(f.launches, [['Main', 'demo.Main', true]]);
+  assert.deepEqual([f.temporary.list(), f.selection.get().selected], [[], null], 'Current File changes neither the list nor the choice');
+  add(f, 'Main');
+  await f.call('run', { id: null, debug: true });
+  assert.deepEqual(f.launches.at(-1), ['Main', 'demo.Main', false], 'it does not borrow a saved configuration');
+  f.saved.pop();
+  await f.call('run', { id: null, debug: false, context: true });
+  const [made] = f.temporary.list();
+  assert.deepEqual([made.name, made.mainClass, f.selection.get().selected], ['Main', 'demo.Main', made.id]);
+  await f.commands.get(DEBUG_CONTEXT)();
+  assert.equal(f.temporary.list().length, 1);
+  await f.call('run', { id: made.id, debug: true });
+  assert.deepEqual(f.launches.at(-1), ['Main', 'demo.Main', false]);
+  // Saved, it keeps its place and is no longer temporary.
+  await f.call('pin', { id: made.id, pinned: true });
+  assert.deepEqual(await f.call('save', made.id), { id: 'saved:Main' });
+  const state = await f.call('state');
+  assert.deepEqual([state.selected, state.recent, state.pinned, state.configurations], ['saved:Main', ['saved:Main'], ['saved:Main'], [{ id: 'saved:Main', name: 'Main', type: 'application' }]]);
+});
+
+test('of several configurations for a class the first one runs and is chosen', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  for (const name of ['Papa', 'Echo', 'Kilo']) f.saved.push({ id: name, name, mainClass: 'demo.Main', projectName: 'app', projectUri: pathToFileURL(root).href });
+  f.open(withMain('Main'));
+  await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual([f.runs, f.selection.get().selected, f.launches], [[{ configurationId: 'Echo', debug: false }], 'Echo', []]);
+});
+
+test('temporary configurations stay after a restart, five at most', () => {
+  const state = memory(), made = createTemporaryRunConfigurations(state);
+  for (let n = 0; n < 7; n++) made.record({ projectUri: 'file:///p', mainClass: `demo.Main${n}`, projectName: 'app', name: `Main${n}` });
+  assert.deepEqual(createTemporaryRunConfigurations(state).list().map(row => row.name), ['Main6', 'Main5', 'Main4', 'Main3', 'Main2']);
+  state.values.set('rocketbrain.java.temporaryRunConfigurations.v1', [{ id: 'x' }, null, 'text']);
+  assert.deepEqual(createTemporaryRunConfigurations(state).list(), [], 'damaged rows are left out');
+  assert.deepEqual(createRunSelection(memory(new Map([[STORAGE_KEY, { selected: 4, recent: 'no', pinned: [1, 'a', 'a'] }]]))).get(),
+    { selected: null, recent: [], pinned: ['a'], expanded: false });
+});
+
+test('the workbench hears of another file and of an edit, but not of the same state twice', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+  await settled();
+  const first = f.sent.length;
+  assert.equal(f.sent.at(-1).file.name, 'Main.java');
+  f.events.editor(); await settled();
+  assert.equal(f.sent.length, first);
+  const dates = javaFile('Dates.java', 'class Dates {}');
+  f.open(dates); f.events.editor(); await settled();
+  assert.deepEqual(f.sent.at(-1).file, { name: 'Dates.java', runnable: false });
+  dates.getText = () => 'class Dates { public static void main(String[] args) {} }';
+  f.events.text({ document: dates }); await settled();
+  assert.deepEqual(f.sent.at(-1).file, { name: 'Dates.java', runnable: true });
+});

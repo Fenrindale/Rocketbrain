@@ -61,7 +61,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -81,6 +81,8 @@ import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusal
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
+import { createRunWidget } from './rocketbrainRunWidget.js';
+import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
@@ -471,7 +473,7 @@ const menuSeparatorPrefix = 'separator:';
 let appliedMainMenuState: MainMenuState = {};
 const toolbarSeparator = '--separator--';
 const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
-	java: ['Run Java', 'Debug Java', 'Stop'], database: ['Run SQL'],
+	java: ['Run Java', 'Debug Java', 'Stop'], database: [],
 	common: ['Search Everywhere', 'Settings', 'Check for Updates'],
 };
 const toolbarPopularLabels: Record<'java' | 'database', string[]> = {
@@ -1557,7 +1559,8 @@ class RocketbrainWorkbench {
 	private intentionContainer: HTMLElement | undefined;
 	private closeToolWindowDrag: (() => void) | undefined;
 	private draggingToolWindow: string | undefined;
-	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
+	private runWidget!: ReturnType<typeof createRunWidget>;
+	private runnableFileContext: IContextKey<boolean> | undefined;
 	private headerRefresh = 0;
 	private readonly inlineResultSlots = new Map<number | 'legacy', {
 		webview: IOverlayWebview; targetWindow: CodeWindow; token: string;
@@ -1772,6 +1775,7 @@ class RocketbrainWorkbench {
 		this.lastPlaceContext = this.context.createKey('rocketbrain.lastPlace', '');
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
+		this.runnableFileContext = this.context.createKey('rocketbrain.runnableFile', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		// Code OSS draws a webview over its part, not in the part's element, so panelFocus is false while the Database
@@ -1789,8 +1793,8 @@ class RocketbrainWorkbench {
 
 		this.javaActions = [
 			{ label: 'Build', icon: 'tools', command: 'rocketbrain.java.workbench.build', enabled: project, compact: true },
-			{ label: 'Run Java', icon: 'play', run: () => this.launchJava(false), enabled: project, primary: true },
-			{ label: 'Debug Java', icon: 'debug-alt', run: () => this.launchJava(true), enabled: project },
+			{ label: 'Run Java', icon: 'play', run: () => this.runWidget.launch(false), enabled: project, compact: true },
+			{ label: 'Debug Java', icon: 'debug-alt', run: () => this.runWidget.launch(true), enabled: project, compact: true },
 			{ label: 'Stop', icon: 'debug-stop', run: () => this.debugging?.stop(), enabled: () => !!this.debugging?.running().length, compact: true },
 			{ label: 'Test', icon: 'beaker', command: 'rocketbrain.java.testing.discover', enabled: project },
 		];
@@ -1891,17 +1895,17 @@ class RocketbrainWorkbench {
 		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: () => this.git.branches() });
 		branchGroup.append(this.branchWidget);
 		this.runConfigurationGroup = this.group('Run configuration', 'rb-header-run-configuration');
-		this.runConfigurationWidget = this.button({ label: 'Current File', icon: 'play-circle', run: () => this.selectRunConfiguration() });
+		this.runConfigurationWidget = this.button({ label: 'Current File', icon: 'play-circle', run: () => this.runWidget.open() });
+		this.runWidget = createRunWidget(this.runWidgetHost());
+		this.disposables.add(this.runWidget);
 		this.runConfigurationGroup.append(this.runConfigurationWidget);
 
 		this.javaNavigation = this.group('Java actions', 'rb-workbench-actions');
 		this.toolbarButtons.set('java', new Map(this.javaActions.map(action => [action.label, this.button(action)])));
-		this.toolbarMoreButtons.set('java', this.button({ label: 'More Java Actions', icon: 'ellipsis', compact: true,
-			run: () => this.openMoreJavaActions() }));
+		const more = this.button({ label: 'More Actions', icon: 'kebab-vertical', compact: true, run: () => this.runWidget.more(more) });
+		this.toolbarMoreButtons.set('java', more);
 		this.databaseNavigation = this.group('Database actions', 'rb-workbench-actions');
 		this.toolbarButtons.set('database', new Map(this.databaseActions.map(action => [action.label, this.button(action)])));
-		this.toolbarMoreButtons.set('database', this.button({ label: 'More Database Actions', icon: 'ellipsis', compact: true,
-			run: () => this.openMoreDatabaseActions() }));
 		this.utilityNavigation = this.group('Workspace utilities', 'rb-workbench-utilities');
 		this.toolbarButtons.set('common', new Map(this.commonActions.map(action => [action.label, this.button(action)])));
 		this.toolbarState = this.loadToolbarState();
@@ -2373,6 +2377,8 @@ class RocketbrainWorkbench {
 		this.disposables.add({ dispose: () => this.javaUsagesPopup?.close(false) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusRunToolWindow', () =>
+			this.toolActions.find(action => action.dragTarget?.id === javaRunContainer)?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusBookmarksToolWindow', () =>
 			this.toolActions.find(action => action.dragTarget?.id === 'rocketbrain.bookmarks.view')?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusStructureToolWindow', () =>
@@ -2494,9 +2500,12 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.buildArtifactsDialog', () => this.openBuildArtifacts()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runSelected', () => this.launchJava(false)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchJava(true)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.runWidget.pick(false)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickDebugConfiguration', () => this.runWidget.pick(true)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showRunningList', () => this.runWidget.list()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runWidget.update', (_accessor, state: RunWidgetState) => { this.runWidget.update(state); this.updateActions(); }));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runSelected', () => this.launchSelected(false)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchSelected(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean }) =>
 			this.openDataSourcesAndDrivers(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
@@ -7615,7 +7624,6 @@ class RocketbrainWorkbench {
 				return button;
 			});
 			const more = this.toolbarMoreButtons.get(section);
-			if (more) more.hidden = this.toolbarActions(section).every(action => this.toolbarState[section].includes(action.label));
 			container.replaceChildren(...items, ...(more ? [more] : []));
 		}
 	}
@@ -9492,9 +9500,31 @@ class RocketbrainWorkbench {
 				if (button) button.disabled = action.enabled?.() === false;
 			}
 		}
-		const buttons = this.toolbarButtons.get('java'), chosen = this.selectedRunConfiguration?.name, file = this.editors.activeEditor?.resource?.path ?? '';
-		this.debugging?.buttons({ run: buttons?.get('Run Java'), debug: buttons?.get('Debug Java'), stop: buttons?.get('Stop') },
-			item => chosen === undefined ? !!item.main && file.endsWith(`/${item.main.replaceAll('.', '/')}.java`) : item.configuration === chosen);
+		this.runWidget.draw();
+		const chosen = this.runWidget.running();
+		this.debugging?.buttons(this.runButtons(), item => item.configuration === chosen?.configuration && item.kind === chosen.kind);
+	}
+
+	private runButtons() {
+		const buttons = this.toolbarButtons.get('java');
+		return { run: buttons?.get('Run Java'), debug: buttons?.get('Debug Java'), stop: buttons?.get('Stop') };
+	}
+
+	private runWidgetHost(): RunWidgetHost {
+		return { root: this.root, dialogs: this.fileActionsHost(), widget: this.runConfigurationWidget, buttons: () => this.runButtons(),
+			run: <T>(command: string, argument?: unknown) => this.commands.executeCommand<T>(command, argument),
+			say: error => this.notifications.error(error as Error), programs: () => this.debugging?.running() ?? [],
+			file: () => this.editors.activeEditor?.resource?.path ?? '',
+			ready: () => !this.disposed && this.currentMode() === 'java' && this.context.getContextKeyValue('isWorkspaceTrusted') === true &&
+				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0,
+			script: () => { const path = this.currentMode() === 'database' ? this.editors.activeEditor?.resource?.path : undefined; return path && /\.sql$/iu.test(path) ? path.slice(path.lastIndexOf('/') + 1) : undefined; },
+			edit: id => { this.openRunConfigurations(id ? { selectedId: id } : undefined); }, show: item => this.debugging?.reveal(item),
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => this.layoutStorage?.setItem(key, value),
+			named: names => { nameMainMenuRunRows(names); this.runnableFileContext?.set(names?.context !== undefined); notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]); } };
+	}
+
+	private launchSelected(debug: boolean): void {
+		if (this.currentMode() === 'java' && !this.runButtons().run?.disabled) this.runWidget.launch(debug);
 	}
 
 	private setHeaderLabel(button: HTMLButtonElement, label: string): void {
@@ -9517,91 +9547,6 @@ class RocketbrainWorkbench {
 			{ label: 'Import Project…', command: 'rocketbrain.java.importProject' },
 		], { placeHolder: database ? 'Database project' : 'Select or open a project' });
 		if (selection) await this.commands.executeCommand(selection.command);
-	}
-
-	private async selectRunConfiguration(): Promise<void> {
-		const configurations = await this.commands.executeCommand<Array<{ id: string; name: string; type?: string }>>(
-			'rocketbrain.java.runConfigDialog.list') ??
-			await this.commands.executeCommand<Array<{ id: string; name: string }>>(
-				'rocketbrain.java.workbench.listRunConfigurations') ?? [];
-		const selection = await this.quickInput.pick([
-			{ label: 'Current File', id: null as string | null },
-			...configurations.map(configuration => ({ label: configuration.name, id: configuration.id })),
-			{ label: 'Edit Configurations…', id: 'edit' },
-		], { placeHolder: 'Run configuration' });
-		if (!selection) return;
-		if (selection.id === 'edit') {
-			await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
-				this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
-		} else {
-			const selectedThroughBridge = await this.commands.executeCommand(
-				'rocketbrain.java.runConfigDialog.select', selection.id);
-			if (!selectedThroughBridge) await this.commands.executeCommand(
-				'rocketbrain.java.workbench.selectRunConfiguration', selection.id);
-		}
-		await this.refreshHeaderWidgets();
-	}
-
-	private async pickRunConfiguration(): Promise<void> {
-		if (this.currentMode() !== 'java' || this.disposed || this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
-			Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
-		type Choice = IQuickPickItem & { id: string | null | 'edit' };
-		let configurations: { id: string; name: string; type?: string }[];
-		try {
-			configurations = await this.commands.executeCommand<Array<{ id: string; name: string; type?: string }>>(
-				'rocketbrain.java.runConfigDialog.list') ??
-				await this.commands.executeCommand<Array<{ id: string; name: string }>>(
-					'rocketbrain.java.workbench.listRunConfigurations') ?? [];
-		} catch (error) { this.notifications.error(error); return; }
-		if (this.disposed || this.currentMode() !== 'java') return;
-		const contextFile = this.context.getContextKeyValue('editorLangId') === 'java' &&
-			this.context.getContextKeyValue('resourceScheme') === 'file';
-		const choices: Choice[] = [
-			...(contextFile ? [{ label: 'Current File', id: null }] : []),
-			...configurations.map(configuration => ({ label: configuration.name, id: configuration.id })),
-			{ label: 'Edit Configurations…', description: '0', id: 'edit' }
-		];
-		const picker = this.quickInput.createQuickPick<Choice>();
-		picker.title = 'Run Configuration';
-		picker.placeholder = 'Select a configuration to run · 0 Edit Configurations';
-		picker.items = choices;
-		picker.matchOnDescription = false;
-		picker.activeItems = [choices.find(choice => choice.id === this.selectedRunConfiguration?.id) ?? choices[0]];
-		const lifetime = new DisposableStore();
-		let settled = false;
-		const accept = (choice: Choice | undefined) => {
-			if (settled) return;
-			settled = true; picker.hide();
-			if (!choice || this.disposed || this.currentMode() !== 'java') return;
-			void (async () => {
-				if (choice.id === 'edit') {
-					await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
-						this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
-				} else if (choice.id === null) {
-					await this.commands.executeCommand('rocketbrain.java.runConfigDialog.select', null);
-					this.selectedRunConfiguration = null;
-					this.setHeaderLabel(this.runConfigurationWidget, 'Current File');
-					await this.commands.executeCommand('rocketbrain.java.runContextConfiguration');
-				} else {
-					const selected = configurations.find(item => item.id === choice.id);
-					const selectedThroughBridge = await this.commands.executeCommand(
-						'rocketbrain.java.runConfigDialog.select', choice.id);
-					if (!selectedThroughBridge) await this.commands.executeCommand(
-						'rocketbrain.java.workbench.selectRunConfiguration', choice.id);
-					this.selectedRunConfiguration = { id: choice.id, name: choice.label, type: selected?.type };
-					this.setHeaderLabel(this.runConfigurationWidget, choice.label);
-					await this.launchJava(false);
-				}
-			})().catch(error => this.notifications.error(error));
-		};
-		lifetime.add(picker.onDidAccept(() => accept(picker.selectedItems[0] ?? picker.activeItems[0])));
-		lifetime.add(picker.onDidChangeValue(value => {
-			if (value === '0') accept(choices.find(choice => choice.id === 'edit'));
-		}));
-		lifetime.add(picker.onDidHide(() => this.disposables.delete(lifetime)));
-		lifetime.add(picker);
-		this.disposables.add(lifetime);
-		picker.show();
 	}
 
 	// What Project Structure and the Build Artifact popup ask of the workbench. Their dialogs may open over Project Structure.
@@ -9639,21 +9584,12 @@ class RocketbrainWorkbench {
 
 	private async refreshHeaderWidgets(): Promise<void> {
 		const ticket = ++this.headerRefresh;
+		void this.runWidget.refresh();
 		try {
-			const canReadRun = this.currentMode() === 'java' && this.context.getContextKeyValue('isWorkspaceTrusted') === true &&
-				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
-			const [branch, selected] = await Promise.all([
-				this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch'),
-				canReadRun ? (async () => await this.commands.executeCommand<{ id: string; name: string; type?: string } | null>(
-					'rocketbrain.java.runConfigDialog.selected') ??
-					await this.commands.executeCommand<{ id: string; name: string } | null>(
-						'rocketbrain.java.workbench.getSelectedRunConfiguration'))() : Promise.resolve(null),
-			]);
+			const branch = await this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch');
 			if (this.disposed || ticket !== this.headerRefresh) return;
 			this.setHeaderLabel(this.branchWidget, branch?.label || 'Version Control');
 			this.branchWidget.disabled = branch?.available === false;
-			this.selectedRunConfiguration = selected ?? null;
-			this.setHeaderLabel(this.runConfigurationWidget, selected?.name || 'Current File');
 		} catch { /* Built-in extensions can still be activating. */ }
 	}
 
@@ -12067,28 +12003,6 @@ class RocketbrainWorkbench {
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
 		step(1);
-	}
-
-	private async openMoreJavaActions(): Promise<void> {
-		if (this.currentMode() !== 'java') return;
-		const selected = await this.quickInput.pick(this.javaActions.filter(action =>
-			!this.toolbarState.java.includes(action.label)).map(action => ({
-			label: action.label, action,
-		})), { placeHolder: 'Java actions' });
-		if (!selected || this.disposed || this.currentMode() !== 'java' || selected.action.enabled?.() === false) return;
-		if (selected.action.command) await this.commands.executeCommand(selected.action.command);
-		else await selected.action.run?.();
-	}
-
-	private async openMoreDatabaseActions(): Promise<void> {
-		if (this.currentMode() !== 'database') return;
-		const selected = await this.quickInput.pick(this.databaseActions.filter(action =>
-			!this.toolbarState.database.includes(action.label)).map(action => ({
-			label: action.label, action,
-		})), { placeHolder: 'Database actions' });
-		if (!selected || this.disposed || this.currentMode() !== 'database' || selected.action.enabled?.() === false) return;
-		if (selected.action.command) await this.commands.executeCommand(selected.action.command);
-		else await selected.action.run?.();
 	}
 
 	// Ctrl+Tab opens the Switcher of IntelliJ IDEA and DataGrip: the tool windows with their mnemonic keys and the recent
@@ -19815,20 +19729,6 @@ class RocketbrainWorkbench {
 		if (kind === 'run' && this.currentMode() === 'java' && this.isRunDetachedMode()) { await this.openRunDetachedHost(); return; }
 		this.dockPanelAtBottom();
 		await this.views.openViewContainer(kind === 'run' ? javaRunContainer : javaDebugContainer);
-	}
-
-	private async launchJava(debug: boolean): Promise<void> {
-		if (this.selectedRunConfiguration) {
-			if (['junit', 'testng', 'maven', 'gradle'].includes(this.selectedRunConfiguration.type || '')) {
-				await this.commands.executeCommand('rocketbrain.java.runConfigDialog.run',
-					{ id: this.selectedRunConfiguration.id, debug });
-			} else {
-				await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run',
-					{ id: this.selectedRunConfiguration.id });
-			}
-		} else {
-			await this.commands.executeCommand(debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration');
-		}
 	}
 
 	dispose(): void {

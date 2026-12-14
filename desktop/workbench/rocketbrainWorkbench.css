@@ -869,6 +869,10 @@
 	justify-self: center;
 	max-width: 100%;
 }
+/* The run widget stands right before the Run button. */
+.monaco-workbench.rb-workbench .rb-header-run-configuration {
+	justify-self: end;
+}
 .monaco-workbench.rb-workbench .rb-database-pinned-tools {
 	display: flex;
 	align-items: center;
@@ -901,7 +905,22 @@
 
 .monaco-workbench.rb-workbench :is(.rb-header-project, .rb-header-branch, .rb-header-run-configuration) .rb-workbench-label {
 	overflow: hidden;
+	line-height: 18px;
 	text-overflow: ellipsis;
+}
+.monaco-workbench.rb-workbench :is(.rb-header-project, .rb-header-branch, .rb-header-run-configuration) .rb-workbench-button::after {
+	flex: 0 0 auto;
+	font: 12px/1 codicon;
+	content: '\eab4';
+}
+.monaco-workbench.rb-workbench .rb-header-run-configuration .codicon[hidden] {
+	display: none;
+}
+.monaco-workbench.rb-workbench .rb-header-run-configuration .rb-workbench-button[aria-expanded='true'] {
+	background: var(--rb-hover);
+}
+.monaco-workbench.rb-workbench .rb-workbench-actions .rb-workbench-button:not(:disabled, .rb-dbg-again) > :is(.codicon-play, .codicon-debug-alt) {
+	color: var(--vscode-debugIcon-startForeground, #57965c);
 }
 
 .monaco-workbench.rb-workbench .rb-workbench-modes {
@@ -932,12 +951,6 @@
 	}
 	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-project .rb-workbench-button {
 		max-width: 110px;
-	}
-}
-
-@media (max-width: 1500px) {
-	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-run-configuration .rb-workbench-label {
-		display: none;
 	}
 }
 
@@ -1463,6 +1476,183 @@
 }
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-view-options-menu {
 	width: 190px;
+}
+/* The popups of the run widget: rows of 24 px in a frame of 8 px, with the buttons of the chosen row at its right end. */
+.monaco-workbench.rb-workbench .rb-run-popup {
+	position: fixed;
+	z-index: 1000;
+	box-sizing: border-box;
+	padding: 7px;
+	border: 1px solid var(--vscode-menu-border, var(--rb-border));
+	border-radius: 8px;
+	outline: none;
+	background: var(--vscode-menu-background);
+	color: var(--vscode-menu-foreground);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+	-webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-list {
+	max-height: calc(100vh - 120px);
+	overflow-y: auto;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-title {
+	margin-bottom: 6px;
+	line-height: 26px;
+	font-weight: 600;
+	text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-footer {
+	margin: 13px 4px -3px;
+	line-height: 20px;
+	font-size: .9em;
+	opacity: .6;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-line {
+	height: 0;
+	margin: 4px 0;
+	border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}
+.monaco-workbench.rb-workbench .rb-run-popup-caption {
+	padding-left: 8px;
+	line-height: 21px;
+	font-size: .9em;
+	font-weight: 600;
+	opacity: .6;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-row {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 24px;
+	padding-left: 8px;
+	border-radius: 4px;
+	cursor: default;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-row.rb-chosen {
+	background: var(--vscode-menu-selectionBackground);
+	color: var(--vscode-menu-selectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-run-popup-row[aria-disabled='true'] > * {
+	opacity: .5;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-row > .codicon {
+	flex: 0 0 14px;
+	margin-right: 6px;
+	font-size: 14px;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-icon {
+	position: relative;
+	width: 14px;
+	margin-right: 6px;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-icon:not(.codicon) {
+	flex: 0 0 14px;
+}
+.monaco-workbench.rb-workbench :is(.rb-run-popup-icon, .rb-header-run-configuration .codicon).rb-faint {
+	opacity: .55;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-icon.rb-live::after {
+	content: '';
+	position: absolute;
+	top: -1px;
+	right: -2px;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--vscode-debugIcon-startForeground, #57965c);
+}
+.monaco-workbench.rb-workbench .rb-run-popup-number {
+	flex: 0 0 12px;
+	margin: 0 5px 0 6px;
+	opacity: .7;
+	text-align: center;
+	text-decoration: underline;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-number + .rb-run-popup-icon {
+	margin-right: 11px;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-count {
+	margin-left: 8px;
+	opacity: .6;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-buttons {
+	display: none;
+	flex: 0 0 auto;
+	height: 16px;
+	margin-left: auto;
+	border-left: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}
+.monaco-workbench.rb-workbench .rb-run-popup-row.rb-chosen .rb-run-popup-buttons {
+	display: flex;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 24px;
+	border-radius: 4px;
+	font-size: 14px;
+}
+.monaco-workbench.rb-workbench .rb-run-popup-button.rb-chosen {
+	background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .3));
+}
+.monaco-workbench.rb-workbench .rb-run-popup-button.rb-run-go {
+	color: var(--vscode-debugIcon-startForeground, #57965c);
+}
+.monaco-workbench.rb-workbench .rb-run-popup-button.rb-run-halt {
+	color: var(--vscode-debugIcon-stopForeground, #db5c5c);
+}
+/* Run | Show Running List. */
+.monaco-workbench.rb-workbench .rb-running-list {
+	position: fixed;
+	z-index: 1000;
+	top: 27px;
+	right: 35px;
+	min-width: 105px;
+	overflow: hidden;
+	border-radius: 6px;
+	background: var(--vscode-menu-background);
+	color: var(--vscode-menu-foreground);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+	-webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-running-list-head {
+	padding: 0 12px;
+	background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, .35));
+	line-height: 24px;
+	text-align: center;
+}
+.monaco-workbench.rb-workbench .rb-running-list-row {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	margin: 6px 0;
+	padding: 2px 20px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground);
+	font: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-running-list-row .codicon {
+	color: var(--vscode-debugIcon-startForeground, #57965c);
+	font-size: 14px;
+}
+.monaco-workbench.rb-workbench .rb-running-list-foot {
+	padding: 0 12px 6px;
+	font-size: .8em;
+	text-align: center;
 }
 /* DataGrip's More Tool Windows list: icon, name, shortcut and a pin column. Rows in the tool window bar keep their pin;
    the selected row shows one too. */

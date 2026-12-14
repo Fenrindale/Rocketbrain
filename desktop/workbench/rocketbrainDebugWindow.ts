@@ -463,7 +463,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 
 	const opened = (run: DebugRun) => { const { session } = run; run.drop.push((() => { const item = session.onDidChangeName(name => { run.name = name; drawTabs(); }); return () => item.dispose(); })()); };
 	return {
-		node, runs, tools: updateTools, refresh,
+		node, runs, tools: updateTools, refresh, choose: (run: DebugRun) => select(run, true),
 		add(session: IDebugSession, quiet = false) {
 			const name = session.getLabel(), old = runs.find(run => run.ended && run.session.configuration.name === session.configuration.name) ?? runs.find(run => run.ended), run: DebugRun = { session, kind, name, order: ++debugRunCount, ended: false, started: false, view: kind === 'run' || old?.view === 'console' ? 'console' : 'frames', message: '', dumps: [], threads: [], frames: new Map(), info: new Map(), ticket: 0, drop: [] };
 			if (runs.some(item => item.session === session)) return;

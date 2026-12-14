@@ -91,7 +91,7 @@ const windowsProductEditor = editor + ' && isWindows && (rocketbrain.workspaceMo
 const windowsProductEditable = windowsProductEditor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
 const javaContextInput = 'editorTextFocus && !listFocus && editorLangId == java && resourceScheme == file && !renameInputVisible';
-const javaContextLaunch = javaWorkspace + ' && !inDebugMode && ' + javaContextInput;
+const javaContextLaunch = javaWorkspace + ' && ' + javaContextInput;
 // Shift+F10 and Shift+F9 start the configuration chosen in the title bar wherever the focus is, as its buttons do.
 const javaLaunch = javaWorkspace + ' && !renameInputVisible && !inQuickInput';
 const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceScheme == file';
@@ -410,7 +410,7 @@ const newBindings = [
   ['f2', 'editor.action.marker.next', editor],
   ['shift+f2', 'editor.action.marker.prev', editor],
   ['alt+1', 'rocketbrain.desktop.focusProjectToolWindow', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
+  ['alt+4', 'rocketbrain.desktop.focusRunToolWindow', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
@@ -463,13 +463,13 @@ const newBindings = [
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.rebuildProject', javaWorkspace + ' && !inDebugMode'],
-  ['ctrl+shift+f10', 'rocketbrain.java.runTestAtContext', javaContextLaunch],
+  ['ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   ['shift+f9', 'rocketbrain.desktop.debugSelected', javaLaunch],
-  ['alt+shift+f10', 'rocketbrain.desktop.pickRunConfiguration', javaWorkspace + ' && !inQuickInput && !inDebugMode'],
+  ['alt+shift+f10', 'rocketbrain.desktop.pickRunConfiguration', javaWorkspace + ' && !inQuickInput'],
   ['alt+shift+f10', 'rocketbrain.sql.pickRunConfiguration', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
-  ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
+  ['alt+shift+f9', 'rocketbrain.desktop.pickDebugConfiguration', javaWorkspace + ' && !inQuickInput'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
   ['ctrl+f2', 'rocketbrain.desktop.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],

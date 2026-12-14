@@ -319,7 +319,8 @@ export function createIntentionsPage(host: any, ctx: IntentionsContext) {
 		ctx.content.append(element('h3', 'rb-settings-heading', 'Editor › Intentions'), root);
 		const top = scroll; build(); tree.scrollTop = top;
 		page.controls.set(disabledIntentionsKey, search);
-		if (selected === visible[0]?.node.id && !top) search.focus({ preventScroll: true });
+		// The page is also drawn while someone types into the search of the Settings window.
+		if (selected === visible[0]?.node.id && !top && !root.ownerDocument.activeElement?.matches('.rb-settings-dialog input')) search.focus({ preventScroll: true });
 	}
 	return page;
 }

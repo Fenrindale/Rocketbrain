@@ -111,6 +111,10 @@ test('the page opens with all groups open, the first one chosen and the search r
   assert.deepEqual((await view.rows()).slice(0, 3), ['Air', 'Add to agent context', 'CSS']);
   assert.equal(await page.locator('[role=treeitem][aria-selected=true]').innerText(), 'Air');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Search intentions');
+  // Typing into the search of the Settings window draws the page again and stays there.
+  await page.evaluate(() => { const search = document.createElement('input'); search.id = 'settings'; document.querySelector('.rb-settings-dialog').prepend(search); search.focus(); draw(); });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'settings');
+  await page.evaluate(() => { document.querySelector('#settings').remove(); draw(); });
   assert.match(await side.innerText(), /^Air is a group of intentions\./);
   assert.equal(await side.locator('.rb-intent-frame').innerText(), 'frame');
   const [tree, about] = [await page.locator('.rb-intent-tree').boundingBox(), await side.boundingBox()];

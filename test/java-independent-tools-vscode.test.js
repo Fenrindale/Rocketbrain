@@ -13,6 +13,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   const specs = [
     ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
+    ['./run-widget-vscode', 'registerRunWidget'],
     ['./run-tools', 'registerJavaRunTools'],
     ['./javafx-vscode', 'registerJavaFx'],
     ['./dependency-advisories-vscode', 'registerDependencyAdvisories'],
@@ -40,6 +41,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   imports.set('./temporary-run-configurations', {
     createTemporaryRunConfigurations: () => { calls.push('createTemporaryRunConfigurations'); return {}; }
   });
+  imports.set('./run-selection', { createRunSelection: () => { calls.push('createRunSelection'); return {}; } });
   const source = fs.readFileSync(path.join(__dirname, '../src/java/independent-tools-vscode.js'), 'utf8');
   const module = { exports: {} };
   vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {})(name => {
@@ -51,7 +53,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   const first = module.exports.registerIndependentJavaTools(context, {},
     { java, desktop: true, backgroundTasks: disposable(), getMode: () => 'intellij' });
   const firstCount = calls.length;
-  assert.equal(firstCount, specs.length + 1);
+  assert.equal(firstCount, specs.length + 2);
   assert.equal(commands.get('rocketbrain.java.runContextConfiguration')(), 'run');
   assert.equal(commands.get('rocketbrain.java.testing.run')(), 'test');
   assert.ok(first.navigation);
@@ -74,6 +76,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
   const javaRegistrars = [
     ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
+    ['./run-widget-vscode', 'registerRunWidget'],
     ['./run-tools', 'registerJavaRunTools'],
     ['./javafx-vscode', 'registerJavaFx'],
     ['./dependency-advisories-vscode', 'registerDependencyAdvisories'],
@@ -107,6 +110,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     return disposable();
   } }]));
   javaImports.set('./temporary-run-configurations', { createTemporaryRunConfigurations: () => ({}) });
+  javaImports.set('./run-selection', { createRunSelection: () => ({}) });
   const javaSource = fs.readFileSync(path.join(__dirname, '../src/java/independent-tools-vscode.js'), 'utf8');
   const javaModule = { exports: {} };
   vm.runInNewContext('(function(require,module,exports){' + javaSource + '\n})', {})(name => {
@@ -121,6 +125,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => java }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
+    ['./inspections/inspections-vscode', { registerInspections: () => undefined }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
     ['./java/independent-tools-vscode', javaModule.exports],

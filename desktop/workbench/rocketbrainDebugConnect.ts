@@ -39,7 +39,7 @@ export interface DebugWorkbench {
 	read(key: string): string | null;
 	write(key: string, value: string): void;
 }
-export interface DebugProgram { name: string; kind: DebugKind; configuration: string; main?: string }
+export interface DebugProgram { name: string; kind: DebugKind; configuration: string; main?: string; stop(): void }
 export const debugPointsStorageKey = 'rocketbrain.workbench.breakpoints.v1', debugAskStorageKey = 'rocketbrain.workbench.runQuestions.v1';
 const debugUsualExceptions: DebugExceptionState = { any: false, caught: true, uncaught: true, types: [], filter: '' };
 export interface DebugPointStore extends DebugExceptionState { once: string[]; stay: string[] }
@@ -161,7 +161,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 		const button = workbench.root.querySelector<HTMLElement>('.rb-titlebar [aria-label^="Stop"]')?.getBoundingClientRect();
 		workbench.menu({ x: button?.left ?? 400, y: (button?.bottom ?? 34) + 4 }, 'Stop', [...runs.map(run => ({ title: `Stop '${run.name}'`, run: () => fail(windows!.side(run.kind).stopRun(run)) })), '-', { title: `Stop All ${runs.length}`, key: 'Ctrl+F2', run: all }]);
 	};
-	const programs = (): DebugProgram[] => (windows?.running ?? []).map(run => ({ name: run.name, kind: run.kind, configuration: run.session.configuration.name, main: (run.session.configuration as { mainClass?: string }).mainClass }));
+	const programs = (): DebugProgram[] => (windows?.running ?? []).map(run => ({ name: run.name, kind: run.kind, configuration: run.session.configuration.name, main: (run.session.configuration as { mainClass?: string }).mainClass,
+		stop: () => fail(windows!.side(run.kind).stopRun(run)) }));
 	const opened = CommandsRegistry.registerCommand('rocketbrain.desktop.debug.connect', start); drops.push(() => opened.dispose());
 	void workbench.run('rocketbrain.desktop.debug.connect').catch(say);
 	return {
@@ -174,7 +175,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			const all = programs();
 			for (const kind of ['run', 'debug'] as const) {
 				const button = buttons[kind], icon = button?.querySelector('.codicon'), item = all.find(each => each.kind === kind && chosen(each)); if (!button || !icon) continue;
-				button.classList.toggle('rb-dbg-again', !!item); icon.className = `codicon codicon-${item ? 'debug-rerun' : kind === 'run' ? 'play' : 'debug-alt'}`; button.title = item ? `Rerun '${item.name}' Ctrl+F5` : button.getAttribute('aria-label') ?? '';
+				button.classList.toggle('rb-dbg-again', !!item); icon.className = `codicon codicon-${item ? 'debug-rerun' : kind === 'run' ? 'play' : 'debug-alt'}`; button.title = item ? `Rerun '${item.name}' Ctrl+F5` : button.title;
 			}
 			const { stop } = buttons; if (!stop) return;
 			stop.hidden = !all.length; stop.classList.add('rb-dbg-halt'); stop.dataset.count = all.length > 1 ? String(all.length) : ''; stop.title = all.length === 1 ? `Stop '${all[0].name}' Ctrl+F2` : `Stop Ctrl+F2`;
@@ -184,6 +185,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 		// The Run window in a window or panel of its own has the same content.
 		attach(kind: DebugKind, body: HTMLElement, button: HTMLButtonElement) { if (!windows) return; const side = windows.side(kind); side.header(button, true); side.attach(body); },
 		focus(kind: DebugKind) { windows?.side(kind).focus(); },
+		// Shows one of them in its window.
+		reveal(item: DebugProgram) { const run = windows?.running.find(each => each.kind === item.kind && each.session.configuration.name === item.configuration); if (run) windows!.side(run.kind).choose(run); },
 		// Runs whenever the tool window headers are drawn.
 		update(kind: DebugKind, button: HTMLButtonElement, shown: boolean) {
 			if (!windows) return; const side = windows.side(kind); side.header(button, shown);

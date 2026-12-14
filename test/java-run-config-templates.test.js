@@ -6,7 +6,6 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {createRunConfigurationDialog}=require('../src/java/run-configuration-dialog');
 const {createRunConfigurationTemplates}=require('../src/java/run-configuration-templates');
-const {registerRunConfigurationDialog,COMMANDS}=require('../src/java/run-configuration-dialog-vscode');
 
 function fixture() {
   const home=path.resolve('run-config-fixture');
@@ -129,27 +128,4 @@ test('Cancel discards a new template and stored edits are rejected after an exte
   assert.match(result.problem.message,/changed/);
   assert.equal(f.additional.get(saved.selected.id).name,'External');
   stale.dispose();
-});
-
-test('run widget bridge lists, selects and launches saved test templates through their own runner',async()=>{
-  const f=fixture();
-  const stored=await f.additional.save({type:'junit',name:'Header test',projectUri:f.projects[0].uri,
-    testKind:'method',className:'demo.Cases',methodName:'selected'});
-  const commands=new Map();
-  const vscode={workspace:{isTrusted:true},commands:{
-    registerCommand:(id,handler)=>{commands.set(id,handler);return{dispose(){commands.delete(id);}};},
-    executeCommand:async()=>undefined}};
-  const bridge=registerRunConfigurationDialog(vscode,f.workbench,null,
-    {workspaceState:f.workspaceState,testing:()=>f.testing});
-  try{
-    assert.ok(commands.get(COMMANDS.list)().some(row=>row.id===stored.id && row.type==='junit'));
-    assert.deepEqual(await commands.get(COMMANDS.select)(stored.id),
-      {id:stored.id,name:'Header test',type:'junit'});
-    assert.equal(commands.get(COMMANDS.selected)().id,stored.id);
-    const result=await commands.get(COMMANDS.run)({id:stored.id,debug:true});
-    assert.equal(result.state,'completed');
-    assert.deepEqual(f.testRuns.at(-1),{includeIds:['junit-native-method'],debug:true});
-    await commands.get(COMMANDS.select)(null);
-    assert.equal(commands.get(COMMANDS.selected)(),null);
-  }finally{bridge.dispose();}
 });
