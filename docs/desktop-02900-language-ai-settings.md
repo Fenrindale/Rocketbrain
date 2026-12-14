@@ -36,4 +36,13 @@ Settings에 없던 페이지 가운데 Languages & Frameworks(Database 모드는
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49217460395의 설치본(커밋 bea541b2)을 새 프로필로 띄워 눌러 보았다.
+
+- IntelliJ IDEA 모드 65개, Database 모드 26개 페이지를 모두 열어 원본 사진과 나란히 놓고 보았다. 항목의 자리는 같다.
+- 흐린 라디오 버튼에서 고른 것에만 점이 보인다.
+- Smart Keys의 HTML/CSS에서 Simultaneous '<tag></tag>' editing을 켜고 여는 태그에 글자를 넣으니 닫는 태그도 바뀌었다. Auto-close tag를 끄면 `<div>` 뒤에 닫는 태그가 생기지 않고, 켜면 생긴다. `href=` 뒤에는 따옴표가 붙는다.
+- TypeScript의 Show project errors, Show suggestions, Add 1024 MB(3072에서 4096), Remote JSON Schemas의 Allow downloading, Markdown의 Preview font size와 Sync scroll, Smart Keys › Markdown의 끌어 놓기 링크를 바꾸고 OK를 누르니 모두 settings.json에 저장되었다.
+- JSON Schema Mappings는 설정에 있는 스키마 두 개를 파일 이름으로 보인다.
+- JavaScript의 Configure code completion settings, Code Quality Tools의 JSHint, Kotlin의 Kotlin Scripting 링크가 그 페이지로 간다.
+
+찾은 문제: 기본값 세 개가 원본과 다르다. Markdown의 Preview font size는 14(원본 13), TypeScript의 Show project errors와 HTML의 Simultaneous '<tag></tag>' editing은 꺼져 있다(원본은 켜짐). 0.292.0에서 맞춘다.
