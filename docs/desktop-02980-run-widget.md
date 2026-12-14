@@ -57,4 +57,21 @@ Current File과 임시 구성
 
 ## 설치본 결과
 
-설치본을 확인한 뒤 적는다.
+CI 실행 49394847148(커밋 c418e601)의 설치본을 새 프로필로 띄우고 Java 시험 프로젝트에서 눌러 보았다.
+
+- 위젯은 Run 단추 바로 왼쪽에 있다. 열린 파일이 없으면 두 단추가 흐리고, Java 파일을 열면 "Run 'Waiting.java'"가 된다. 실행해도 위젯은 Current File로 남는다.
+- Ctrl+Shift+F10은 임시 구성을 만들어 위젯에 고른다. 저장, 핀, 삭제 확인, Edit Configurations…가 동작한다. 구성이 여섯일 때 목록이 Pinned, Recent Configurations, All Configurations로 나뉜다.
+- 줄의 Run, Debug, Rerun, Stop, ⋮를 마우스와 화살표 키로 쓸 수 있다.
+- Alt+Shift+F10과 Alt+Shift+F9의 목록, Run 메뉴의 이름, Show Running List가 나온다.
+- 창을 다시 불러와도 임시 구성, 핀, 펼침, 고른 구성이 남는다. Database 모드에는 위젯이 없고 Run 메뉴에 "Run 'checks.sql'"이 있다.
+- 두 프로그램이 돌면 Stop 단추에 2가 붙고, 하나씩 또는 모두 멈출 수 있다.
+- Window로 떼어 낸 Run 창을 닫고 Alt+4를 누르면 창으로 열린다. Intentions 페이지가 열려 있어도 Settings의 검색칸에 이어서 쓸 수 있다.
+
+찾은 문제는 0.299.0에서 고친다.
+
+- Window로 떼어 낸 Run 창 안에서 ⋮와 탭의 메뉴가 열리지 않는다. 0.296.0부터 있던 문제다. 주 메뉴의 Window에서 View Mode…를 고르면 도킹으로 돌아간다.
+- 두 프로그램의 Stop 목록이 Stop 단추 아래가 아니라 창의 왼쪽에 열린다.
+- 프로그램이 도는 동안 편집기 메뉴의 Run과 Debug 줄이 흐리다. Ctrl+Shift+F10은 된다.
+- 폭 1400에서 프로젝트 이름이 열 글자도 못 되어 잘린다.
+- 제목 표시줄의 Rerun 아이콘이 초록 바탕에 초록이라 잘 보이지 않는다.
+- Run/Debug Configurations 창이 임시 구성을 "이번 세션에만 남는다"고 잘못 알리고, 복사한 구성에 모두 같은 이름을 붙인다.
