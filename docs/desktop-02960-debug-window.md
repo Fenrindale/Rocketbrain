@@ -65,3 +65,23 @@ Git 창
 - `test/java-run-tools.test.js`, `test/desktop-workbench.test.js`: Services 창, 떼어 낸 Run 창.
 
 ## 설치본 결과
+
+CI 실행 49347899293(커밋 f29e7f91)의 설치본을 새 프로필로 띄우고, 프로그램 두 개와 Git 시험 저장소에서 눌러 보았다.
+
+- 줄 번호 옆의 화살표와 그 메뉴, Shift+F10과 Shift+F9, 제목줄 단추로 실행하고 디버그했다. 저장하지 않은 파일은 저장된 뒤 실행된다.
+- 중단점에서 멈추면 프레임과 변수가 나오고, 편집기의 줄 끝에 값이 나온다. 변수 트리의 아이콘과 View Text도 된다.
+- 서로 다른 프로그램 둘이 나란히 돈다. Stop 단추에 2가 나오고, 메뉴에서 하나씩 또는 모두 끝낸다.
+- 도는 프로그램을 디버그하면 "Process 'Waiting' Is Running"을 묻는다. Stop and Rerun을 누르면 앞의 실행이 끝나고 Debug 창에서 다시 시작한다.
+- 다시 실행하면 콘솔이 비워진다. Exit 단추가 프로그램을 끝낸다. 콘솔 메뉴와 Run 메뉴의 줄은 프로그램이 돌 때와 아닐 때가 다르다.
+- Run 창을 Undock, Window, Dock Pinned로 바꿔 보았다.
+- Git 로그에서 커밋 둘을 Interactively Rebase from Here…로 합쳤다.
+- Database 모드로 바꾸면 Run과 Debug 창 단추가 사라지고 화면은 전과 같다.
+
+찾은 문제는 0.297.0에서 고친다.
+
+- 파일을 고치는 동안 줄 번호 옆의 실행 화살표가 사라진다. 저장하면 돌아온다.
+- Undock 창을 다시 열면 높이가 작아진다.
+- 떼어 낸 창에서 Shift+Escape를 누르면 창을 닫을지 묻는다.
+- 편집기에 커서가 없을 때 Shift+F10을 누르면 현재 파일을 실행하지 않고 실행 구성을 고르게 한다.
+
+남은 차이: Services 창은 아직 원본과 다른 단순한 화면이고, 끝낸 프로그램을 Failed로 적는다. 콘솔의 Print… 단추는 Run 창에서 흐리다.
