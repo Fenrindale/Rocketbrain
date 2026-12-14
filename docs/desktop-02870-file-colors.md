@@ -51,7 +51,25 @@ File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colo
 
 ## 설치본 결과
 
-(설치본 검사 뒤 적는다.)
+설치 파일을 두 번 만들었다. 첫 설치본(CI 실행 49190989245, 커밋 4ac5453e)에서 결함 세 가지를 찾아 고치고 다시 만들었다. 릴리즈한 것은 두 번째다.
+
+첫 설치본에서 찾은 결함
+
+- Project 트리에서 파일을 더블클릭해도 열리지 않았다. 0.286.0 설치본도 같았다.
+- Java 모드에서 Database 모드로 갔다 오면 Project 트리 줄의 색이 사라졌다.
+- File Colors 줄이 36px로 커져 색 칸 위아래가 비었고, Add 목록의 글꼴이 달라 Scratches and Consoles가 잘리고 Production과 Tests가 들여쓰이지 않았다.
+
+첫 설치본에서 누른 것: 두 모드의 첫 줄, Add 목록(Java 8개, Database 5개)과 범위 옆에 열리는 색 목록, Markdown Violet 추가, Up과 Down, Apply, 세 체크 상자, Manage scopes..., Notifications의 풍선 알림 끄고 켜기, Database 모드 Files 트리의 줄 색, 두 모드에서 프로젝트 밖 파일의 노란 탭, 초점이 편집기를 떠나면 옅어지는 탭 색.
+
+두 번째 설치본: CI 실행 49195789831이 만든 설치 파일(SHA-256 `27ca3950d5bb744f514f2f4014a5f41607442d9f4642cdc832b29b6223978471`)을 따로 떨어진 폴더에 설치했다. 제품 0.287.0, 확장 0.305.146, Code OSS 1.143.1이다. 새 프로필로 `project-0285` 폴더를 열고 확인했다.
+
+- Project 트리에서 열기
+  - README.md를 한 번 누르면 선택만 되고 탭이 생기지 않았다. 더블클릭하자 열리고 초점이 편집기로 갔다. 스크래치 파일과 Database 모드의 Files 트리도 같았다.
+  - Options > Behavior > Open Files with Single Click을 켜자 notes.sql을 한 번 눌러 열렸고, 아래·위 방향키로 옮긴 파일도 열렸다. 초점은 트리에 남았다. 폴더를 누르면 아무것도 열리지 않았다. 옵션을 끄자 한 번 눌러서는 열리지 않았다.
+- 줄 색: `src/test/java`와 `demo`가 초록이었다. Java와 Database를 세 번 오간 뒤에도 그대로였다.
+- File Colors 페이지: 줄 높이 28px, 색 칸이 줄을 꽉 채웠다. 체크 상자는 16px이고 어두웠다. Add 목록의 이름이 잘리지 않고 Production과 Tests가 20px 들여쓰였다.
+- Enable file colors를 끄고 Apply하자 AppTest.java 탭과 트리의 색이 없어졌고, 다시 켜고 Use in editor tabs만 끄자 트리만 칠해졌다. 모두 켜자 탭도 다시 칠해졌다.
+- Notifications와 Scopes 페이지가 열렸다. 빈 Database Explorer에는 스크롤 막대가 보이지 않았다. 막대 폭 규칙은 8px이다. 창이 낮아 막대가 나오는 모습은 이 설치본에서 보지 않았다.
 
 ## 남은 차이
 
