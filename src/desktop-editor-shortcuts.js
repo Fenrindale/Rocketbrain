@@ -130,13 +130,6 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   // New… for the directory of the open file.
   const newNearbyFile = () => execute('rocketbrain.project.newItem');
 
-  async function pushChanges() {
-    if (!vscode.workspace.isTrusted) return;
-    if (await vscode.window.showWarningMessage('Push commits to the configured remote?', { modal: true }, 'Push') === 'Push') {
-      if (vscode.workspace.isTrusted) await execute('git.push');
-    }
-  }
-
   function clearUsages() {
     highlightRequest++;
     highlightedEditor?.setDecorations(usageDecoration, []);
@@ -186,8 +179,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
       if (editor && vscode.languages.getDiagnostics(editor.document.uri).some(issue => issue.range.contains(editor.selection.active))) {
         return execute('editor.action.showHover');
       }
-    }),
-    command('pushChanges', pushChanges)
+    })
   ];
   context.subscriptions.push(...registrations, usageDecoration,
     vscode.window.onDidChangeActiveTextEditor(clearUsages),

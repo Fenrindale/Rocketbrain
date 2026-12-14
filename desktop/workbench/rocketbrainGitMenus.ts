@@ -1,0 +1,288 @@
+import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
+	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+
+// BEGIN ROCKETBRAIN GIT MENUS
+// The menus of branches, tags, commits and changed files, and what their rows do. The Git tool window and the Branches popup of
+// the title bar share them. The rows and their order are the ones IntelliJ IDEA and DataGrip 2026.3 show.
+
+export interface GitLocal { name: string; commit: string; current: boolean; upstream: string | null; gone: boolean; ahead: number; behind: number }
+export interface GitRefs { head: string | null; branch: string | null; local: GitLocal[]; remote: { name: string; remote: string; commit: string }[]; tags: { name: string; commit: string }[]; remotes: string[] }
+export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; favorites: string[]; user: { name: string; email: string }; during: string | null; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
+export interface GitMark { kind: 'head' | 'local' | 'remote' | 'tag'; name: string; current?: boolean; upstream?: string | null }
+export interface GitCommit { id: string; parents: number; subject: string; author: string; refs: GitMark[]; head: boolean; current: boolean; open: boolean }
+export interface GitLink { title: string; run(): void }
+export interface GitWindowHost extends GitDialogHost {
+	request<T>(op: string, details?: object): Promise<T>;
+	run(command: string, ...args: unknown[]): Promise<unknown>;
+	notify(kind: 'info' | 'warning' | 'error', title: string, text?: string, links?: GitLink[]): void;
+	copy(text: string): void;
+	project(): string;
+	mode(): 'java' | 'database';
+	openFolder(folder: string): void;
+	readState(): string | null;
+	writeState(value: string): void;
+}
+// What the menus need from the place that shows them.
+export interface GitPlace {
+	repo(): GitRepo | undefined;
+	reload(): Promise<void>;
+	compare(left: string, right: string): void;
+	changes(left: string, right: string | null): void;
+	show(id: string): void;
+	history(file: string, id: string): void;
+	option(name: string, value?: unknown): unknown;
+}
+interface GitStopped { ok: boolean; during?: string | null; conflicts?: string[]; message?: string }
+
+export function createGitActions(host: GitWindowHost, place: GitPlace) {
+	const repo = () => { const found = place.repo(); if (!found) throw Error('There is no Git repository in this project.'); return found; };
+	const ask = <T>(op: string, details: object = {}) => host.request<T>(op, { key: repo().key, ...details });
+	const current = () => repo().refs.branch ?? 'HEAD';
+	const names = () => repo().refs.local.map(item => item.name);
+	const module = () => host.mode() === 'java' ? repo().name : undefined;
+	// Runs an action of the extension. A failure is told with Git's own words.
+	const act = async <T = object>(name: string, args: object, failed: string): Promise<T | undefined> => {
+		try { return await ask<T>('action', { name, args }); } catch (error) { host.notify('error', failed, (error as Error).message); return undefined; }
+	};
+	// Merge, rebase, cherry-pick and revert can stop at conflicts. They go on, or back, from the message.
+	const went = (result: GitStopped | undefined, failed: string): boolean => {
+		if (!result) return false;
+		if (result.ok) return true;
+		const files = result.conflicts ?? [];
+		host.notify('warning', failed, files.length ? `Conflicts in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}` : result.message, [
+			...files.length ? [{ title: 'Resolve…', run: () => void host.run('workbench.view.scm') }] : [],
+			{ title: 'Continue', run: () => void proceed() }, { title: 'Abort', run: () => void abort() }]);
+		return false;
+	};
+	const proceed = async () => { const result = await act<GitStopped>('proceed', {}, 'Git could not go on'); if (went(result, 'Conflicts are left')) host.notify('info', 'Finished'); };
+	const abort = async () => { const result = await act<{ during: string | null }>('abort', {}, 'Git could not stop'); if (result?.during) host.notify('info', `Aborted the ${result.during}`); };
+
+	const checkout = async (kind: 'local' | 'remote' | 'tag' | 'commit', name: string) => {
+		const result = await act<{ name: string }>('checkout', { kind, name }, `Couldn't checkout ${kind === 'commit' ? gitShortId(name) : name}`);
+		if (result) host.notify('info', `Checked out ${kind === 'commit' ? gitShortId(name) : result.name}`);
+		return !!result;
+	};
+	const newBranch = async (from?: string, shown = from) => {
+		const choice = await showGitNewBranch(host, { from: shown, name: from ? shown!.replace(/^HEAD$/, '') && repo().refs.remote.some(item => item.name === from) ? from.split('/').slice(1).join('/') : repo().refs.local.some(item => item.name === from) ? from : '' : repo().refs.branch ?? '', existing: names() });
+		if (!choice) return;
+		const result = await act('newBranch', { ...choice, from }, `Couldn't create ${choice.name}`);
+		if (result) host.notify('info', choice.checkout ? `Checked out new branch ${choice.name}` : `Branch ${choice.name} was created`);
+	};
+	const newTag = async (commit: string) => {
+		const name = await showGitAsk(host, { title: `Create New Tag On ${gitShortId(commit)}`, caption: 'Enter the name of new tag', width: 366, mark: true, needed: true, taken: repo().refs.tags.map(item => item.name) });
+		if (name && await act('newTag', { name, commit }, `Couldn't create tag ${name}`)) host.notify('info', `Created tag ${name}`);
+	};
+	const rename = async (name: string) => {
+		const choice = await showGitRenameBranch(host, { name, existing: names(), upstream: !!repo().refs.local.find(item => item.name === name)?.upstream });
+		if (choice && choice.to !== name) { if (await act('renameBranch', { name, ...choice }, `Couldn't rename ${name}`)) host.notify('info', `Branch ${name} was renamed to ${choice.to}`); }
+	};
+	const worktree = async (from: string) => {
+		const { refs, root, name, used } = repo();
+		const choice = await showGitWorktree(host, { from, branches: [...new Set([from, ...refs.local.map(item => item.name), ...refs.remote.map(item => item.name)])], used, project: name, folder: root.replace(/[\\/][^\\/]+$/, '') });
+		if (choice && await act('addWorktree', choice, "Couldn't create the worktree")) host.openFolder(choice.folder);
+	};
+	const remove = async (marks: readonly GitMark[]) => {
+		for (const { kind, name } of marks) {
+			if (kind === 'local') {
+				const gone = await act<{ commit: string; upstream: string | null; discarded: boolean }>('deleteBranch', { name }, `Couldn't delete ${name}`);
+				if (gone) host.notify('info', `Deleted Branch: ${name}`, gone.discarded ? 'Unmerged commits were discarded' : undefined, [
+					{ title: 'Restore', run: () => void act('restoreBranch', { name, commit: gone.commit, upstream: gone.upstream }, `Couldn't restore ${name}`) },
+					...gone.discarded ? [{ title: 'View Commits', run: () => place.compare(current(), gone.commit) }] : []]);
+			} else if (kind === 'tag') {
+				const gone = await act<{ object: string }>('deleteTag', { name }, `Couldn't delete ${name}`);
+				if (gone) host.notify('info', `Deleted Tag: ${name}`, undefined, [{ title: 'Restore', run: () => void act('restoreTag', { name, object: gone.object }, `Couldn't restore ${name}`) }]);
+			} else if (kind === 'remote' && await showGitConfirm(host, { title: 'Delete Remote Branch', text: `Delete remote branch ${name}?`, ok: 'Delete' })) {
+				if (await act('deleteRemoteBranch', { name }, `Couldn't delete ${name}`)) host.notify('info', `Deleted remote branch ${name}`);
+			}
+		}
+	};
+	const merge = async (name: string) => {
+		const result = await act<GitStopped & { nothing: boolean }>('merge', { name }, 'Merge failed');
+		if (!went(result, 'Merge stopped')) return;
+		if ((result as { nothing?: boolean }).nothing) { host.notify('info', 'Already up-to-date'); return; }
+		const local = repo().refs.local.some(item => item.name === name && !item.current);
+		host.notify('info', `Merged ${name} to ${current()}`, undefined, local ? [{ title: `Delete ${name}`, run: () => void remove([{ kind: 'local', name }]) }] : []);
+	};
+	const rebase = async (onto: string) => { const branch = current(); if (went(await act<GitStopped>('rebase', { onto }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Rebased ${branch} on ${onto}`); };
+	const checkoutRebase = async (kind: string, name: string) => { const onto = current(); if (went(await act<GitStopped>('checkoutRebase', { kind, name, onto }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Checked out ${name} and rebased it on ${onto}`); };
+	const pull = async (name: string, byRebase: boolean) => {
+		const result = await act<GitStopped & { nothing: boolean }>('pull', { name, rebase: byRebase }, 'Pull failed');
+		if (went(result, 'Pull stopped')) host.notify('info', result!.nothing ? 'All files are up-to-date' : `Pulled ${name} into ${current()}`);
+	};
+	const update = async (list: string[]) => {
+		const result = await act<GitStopped & { changed: number }>('update', { names: list }, 'Update failed');
+		if (went(result, 'Update stopped')) host.notify('info', result!.changed ? `Updated ${list.join(', ')}` : `Fetched ${list.length} targets`);
+	};
+	const fetch = async () => { if (await act('fetch', {}, 'Fetch failed')) host.notify('info', 'Fetch finished'); };
+	// Update Project asks how, until Don't show again is ticked.
+	const updateProject = async () => {
+		const saved = place.option('update') as { how?: 'merge' | 'rebase'; quiet?: boolean } | undefined;
+		const choice = saved?.quiet ? { how: saved.how ?? 'merge', again: false } : await showGitUpdate(host, saved?.how === 'rebase');
+		if (!choice) return;
+		if (choice.how === 'reset') {
+			if (!await showGitConfirm(host, { title: 'Reset to the Remote Branch', text: `Commits and changes of '${current()}' that are not in its remote branch will be lost.`, ok: 'Reset', mark: 'warning' })) return;
+		} else place.option('update', { how: choice.how, quiet: !choice.again });
+		const result = await act<GitStopped & { commits: number; files: number }>('updateProject', { how: choice.how }, 'Update failed');
+		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} files updated in ${result!.commits} commits` : 'All files are up-to-date');
+	};
+
+	const define = async (remote?: GitRemote) => {
+		const next = await showGitDefineRemote(host, remote, repo().refs.remotes);
+		return !!next && !!await (remote ? act('editRemote', { ...next, name: remote.name, to: next.name }, "Couldn't change the remote") : act('addRemote', next, "Couldn't add the remote"));
+	};
+	const remotes = () => showGitRemotes(host, { read: () => ask<GitRemote[]>('action', { name: 'remotes' }), add: remote => ask('action', { name: 'addRemote', args: remote }),
+		edit: (name, next) => ask('action', { name: 'editRemote', args: { ...next, name, to: next.name } }), remove: name => ask('action', { name: 'removeRemote', args: { name } }) });
+	const remoteNamed = async (name: string) => (await ask<GitRemote[]>('action', { name: 'remotes' })).find(item => item.name === name);
+	const removeRemote = async (name: string) => { const remote = await remoteNamed(name); if (remote && await confirmGitRemove(host, remote)) await act('removeRemote', { name }, "Couldn't remove the remote"); };
+
+	const fileDiff = (file: GitFile, right: string, left?: string) => void ask('diff', { file, left: left ?? `${right}^`, right }).catch(error => host.notify('error', 'The file could not be compared', error.message));
+	const push = async (branch?: string, upTo?: string) => {
+		let info: GitPushInfo;
+		const read = (remote: string | null = null, target: string | null = null) => ask<GitPushInfo>('pushInfo', { branch, upTo, remote, target });
+		try { info = await read(); } catch (error) { host.notify('error', "Can't push", (error as Error).message); return; }
+		const choice = await showGitPush(host, { project: host.project(), module: module(), info }, { read, files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(list => list[0].files),
+			diff: (file, id) => fileDiff(file, id ?? info.source, id ? undefined : info.base ?? undefined), addRemote: () => define() });
+		if (!choice) return;
+		const tracked = !!repo().refs.local.find(item => item.name === info.branch)?.upstream;
+		const done = await act('push', { source: info.source, branch: info.branch, ...choice, setUpstream: !tracked }, 'Push rejected');
+		if (done) host.notify('info', info.commits.length ? `Pushed ${info.commits.length === 1 ? '1 commit' : `${info.commits.length} commits`} to ${choice.remote}/${choice.target}` : 'Everything is up-to-date');
+	};
+	const pushTag = async (name: string, remote: string) => { if (await act('pushTag', { name, remote }, 'Push failed')) host.notify('info', `Pushed tag ${name} to ${remote}`); };
+
+	// The menu of a branch or a tag. short: the menu inside a commit's menu leaves the name out of New Worktree.
+	const refMenu = (mark: GitMark, short = false, inner = false): RecordedMenuEntry[] => {
+		const { refs } = repo(), into = current(), attached = !!refs.branch, name = mark.kind === 'head' ? refs.branch ?? 'HEAD' : mark.name;
+		const info = mark.kind === 'remote' || mark.kind === 'tag' ? undefined : refs.local.find(item => item.name === name);
+		const start = short ? 'New Worktree…' : `New Worktree from '${mark.kind === 'remote' && inner ? name.split('/').slice(1).join('/') : name}'…`;
+		const fresh = { title: start, run: () => void worktree(name) }, tree = { title: 'Show Diff with Working Tree', run: () => place.changes(name, null) };
+		const branchFrom = { title: `New Branch from '${name}'…`, run: () => void newBranch(name) };
+		if (mark.kind === 'tag') return [{ title: 'Checkout', run: () => void checkout('tag', name) }, '-', tree, '-', ...attached ? [{ title: `Merge '${name}' into '${into}'`, run: () => void merge(name) }, '-' as const] : [],
+			fresh, '-', ...refs.remotes.length ? [...refs.remotes.map(remote => ({ title: `Push to ${remote}`, run: () => void pushTag(name, remote) })), '-' as const] : [], { title: 'Delete', key: 'Delete', run: () => void remove([mark]) }];
+		const tail: RecordedMenuEntry[] = info ? [...info.upstream && !info.gone ? [{ title: 'Update', run: () => void update([name]) }] : [], { title: 'Push…', key: 'Ctrl+Shift+K', run: () => void push(name) },
+			...info.upstream && mark.kind !== 'head' && refs.remote.some(item => item.name === info.upstream) ? [{ title: `Tracked Branch '${info.upstream}'`, rows: refMenu({ kind: 'remote', name: info.upstream }, false, true) }] : [], '-', { title: 'Rename…', key: 'F2', run: () => void rename(name) }] : [];
+		if (mark.kind === 'head' || info?.current) return [branchFrom, '-', tree, '-', fresh, ...tail.length ? ['-' as const, ...tail] : []];
+		const kind = mark.kind as 'local' | 'remote';
+		const owner = kind === 'remote' ? refs.local.find(item => item.upstream === name) : undefined;
+		return [{ title: 'Checkout', run: () => void checkout(kind, name) }, branchFrom, ...attached ? [{ title: `Checkout and Rebase onto '${into}'`, run: () => void checkoutRebase(kind, name) }] : [],
+			...info?.upstream && !info.gone || inner && owner ? [{ title: 'Checkout and Update', run: () => void checkout(kind, name).then(done => { if (done) void update([info?.name ?? owner!.name]); }) }] : [],
+			'-', ...attached ? [{ title: `Compare with '${into}'`, run: () => place.compare(name, into) }] : [], tree, '-',
+			...attached ? [{ title: `Rebase '${into}' onto '${name}'`, run: () => void rebase(name) }, { title: `Merge '${name}' into '${into}'`, run: () => void merge(name) }, '-' as const] : [], fresh, '-',
+			...info ? [...tail, { title: 'Delete', key: 'Delete', run: () => void remove([mark]) }]
+				: [...attached ? [{ title: `Pull into '${into}' Using Rebase`, run: () => void pull(name, true) }, { title: `Pull into '${into}' Using Merge`, run: () => void pull(name, false) }, '-' as const] : [],
+					// The main branch of a remote is protected.
+					{ title: 'Delete', key: 'Delete', run: gitProtected(name) ? undefined : () => void remove([mark]) }]];
+	};
+	const updatable = (marks: readonly GitMark[]) => marks.map(mark => repo().refs.local.find(item => item.name === (mark.kind === 'head' ? repo().refs.branch : mark.kind === 'local' ? mark.name : undefined))).filter(item => item?.upstream && !item.gone).map(item => item!.name);
+	const deletable = (marks: readonly GitMark[]) => marks.filter(mark => mark.kind === 'tag' || mark.kind === 'local' && mark.name !== repo().refs.branch || mark.kind === 'remote' && !gitProtected(mark.name));
+	const refsMenu = (marks: readonly GitMark[]): RecordedMenuEntry[] => {
+		if (marks.length === 1) return refMenu(marks[0]);
+		const two = marks.length === 2 && marks.every(mark => mark.kind !== 'tag'), name = (mark: GitMark) => mark.kind === 'head' ? current() : mark.name, moving = [...new Set(updatable(marks))], gone = deletable(marks);
+		return [{ title: 'Compare Branches', run: two ? () => place.compare(name(marks[0]), name(marks[1])) : undefined }, { title: 'Show Files Diff', run: two ? () => place.changes(name(marks[0]), name(marks[1])) : undefined },
+			{ title: 'Update Selected', run: moving.length ? () => void update(moving) : undefined }, { title: 'Delete Branches', key: 'Alt+Delete', run: gone.length === marks.length ? () => void remove(gone) : undefined }];
+	};
+	const remoteMenu = (name: string): RecordedMenuEntry[] => [{ title: 'Edit Remote', run: () => void remoteNamed(name).then(remote => remote && define(remote)) }, { title: 'Remove Remote', run: () => void removeRemote(name) }];
+	const remoteGroupMenu = (): RecordedMenuEntry[] => [{ title: 'Manage Remotes…', run: () => void remotes() }];
+
+	// What the rewriting rows do. The commits come newest first.
+	const picked = (result: GitStopped | undefined, title: string, commits: readonly GitCommit[]) => { if (went(result, `${title} stopped`)) host.notify('info', `${title} successful`, commits.map(item => `${gitShortId(item.id)} ${item.subject}`).join('\n')); };
+	const cherryPick = async (commits: readonly GitCommit[]) => picked(await act<GitStopped>('cherryPick', { ids: commits.map(item => item.id).reverse() }, 'Cherry-pick failed'), 'Cherry-pick', commits);
+	const revert = async (commits: readonly GitCommit[]) => picked(await act<GitStopped>('revert', { ids: commits.map(item => item.id) }, 'Revert failed'), 'Revert', commits);
+	const reset = async (commit: GitCommit) => {
+		const mode = await showGitReset(host, { head: repo().refs.head ?? '', target: commit.id, subject: commit.subject, author: commit.author });
+		if (mode) await act('reset', { id: commit.id, mode }, 'Reset failed');
+	};
+	const message = async (id: string) => (await ask<{ message: string }[]>('details', { ids: [id] }))[0].message;
+	const undo = async (commit: GitCommit) => {
+		const text = await message(commit.id), target = await showGitChangelist(host, { name: 'Changes', comment: text.split('\n')[0], lists: ['Changes'] });
+		if (!target) return;
+		const result = await act<{ message: string }>('undoCommit', { id: commit.id }, 'Undo failed');
+		if (result) await ask('commitMessage', { text: result.message }).catch(() => undefined);
+	};
+	const reword = async (commit: GitCommit) => {
+		const text = await message(commit.id), next = await showGitMessage(host, { title: 'Edit Commit Message', caption: `Edit message for commit ${gitShortId(commit.id)} by ${commit.author}`, message: text });
+		if (next !== undefined && next.trim() !== text.trim()) went(await act<GitStopped>('reword', { id: commit.id, message: next }, 'Reword failed'), 'Reword stopped');
+	};
+	const drop = async (commits: readonly GitCommit[]) => {
+		const count = commits.length === 1 ? '1 commit' : `${commits.length} commits`;
+		if (place.option('dropQuietly') !== true) {
+			const answer = await showGitConfirm(host, { title: commits.length === 1 ? 'Drop Commit' : 'Drop Commits', text: `Drop ${count} from the '${current()}' branch?`, again: true });
+			if (!answer) return;
+			if (!answer.again) place.option('dropQuietly', true);
+		}
+		const result = await act<GitStopped & { before: string; after: string }>('drop', { ids: commits.map(item => item.id) }, 'Drop failed');
+		if (went(result, 'Drop stopped')) host.notify('info', `Dropped ${count}`, commits.map(item => item.subject).join('\n'), [{ title: 'Undo', run: () => void act('moveBack', { from: result!.after, to: result!.before }, 'Undo failed') }]);
+	};
+	const squash = async (commits: readonly GitCommit[]) => {
+		const texts = await ask<{ message: string }[]>('details', { ids: commits.map(item => item.id).reverse() });
+		const next = await showGitMessage(host, { title: 'Squash Commits', caption: `Message of the commit that replaces ${commits.length} commits`, message: texts.map(item => item.message.trim()).join('\n\n') });
+		if (next !== undefined && went(await act<GitStopped>('squash', { ids: commits.map(item => item.id), message: next }, 'Squash failed'), 'Squash stopped')) host.notify('info', `Squashed ${commits.length} commits`);
+	};
+	const interactive = async (commit: GitCommit) => {
+		let list: GitRebaseRow[];
+		try { list = await ask<GitRebaseRow[]>('line', { id: commit.id }); } catch (error) { host.notify('error', 'Rebase failed', (error as Error).message); return; }
+		const steps = await showGitRebase(host, list, { files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (file, id) => fileDiff(file, id), module: module() });
+		if (steps && went(await act<GitStopped>('rebaseFrom', { id: commit.id, steps }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Rebased ${list.length === 1 ? '1 commit' : `${list.length} commits`}`);
+	};
+	const patch = async (commits: readonly GitCommit[]) => {
+		const { root } = repo(), subject = commits[0].subject.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'changes';
+		const choice = await showGitPatch(host, { file: `${root}\\${subject}.patch`.replace(/\//g, '\\'), base: root.replace(/\//g, '\\') });
+		if (!choice) return;
+		const ids = commits.map(item => item.id).reverse();
+		try {
+			if (choice.clipboard) { host.copy(await ask<string>('patchText', { ids, reverse: choice.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask('savePatch', { ids, file: choice.file, reverse: choice.reverse }); host.notify('info', 'Patch created', choice.file);
+		} catch (error) { host.notify('error', 'The patch could not be created', (error as Error).message); }
+	};
+	const copyRevision = (commits: readonly GitCommit[]) => host.copy(commits.map(item => item.id).join(' '));
+	const later = (commit: GitCommit, kind: 'fixup' | 'squash') => void ask('commitMessage', { text: `${kind}! ${commit.subject}` }).catch(error => host.notify('error', 'The Commit window could not be opened', error.message));
+
+	// commits: the selected ones, newest first. open: still only here, with a plain line up to HEAD, so that it can be rewritten.
+	const commitMenu = (commits: readonly GitCommit[], steps: { child?: () => void; parent?: () => void }): RecordedMenuEntry[] => {
+		const { refs } = repo(), one = commits.length === 1 ? commits[0] : undefined, open = commits.every(item => item.open), single = !!one && open;
+		const row = (title: string, run: (() => void) | undefined | false, key?: string) => ({ title, run: run || undefined, ...key ? { key } : {} });
+		const locals = one?.refs.filter(mark => mark.kind === 'local') ?? [], remote = one?.refs.filter(mark => mark.kind === 'remote') ?? [], tags = one?.refs.filter(mark => mark.kind === 'tag') ?? [];
+		if (commits.length > 1) return [row('Copy Revision Number', () => copyRevision(commits), 'Ctrl+Alt+Shift+C'), row('Add to Agent Context', undefined), row('Create Patch…', () => void patch(commits)),
+			row('Cherry-Pick', commits.some(item => !item.current) && !!refs.head && (() => void cherryPick(commits.filter(item => !item.current)))), '-', row('Show Repository at Revision', undefined),
+			row('Compare Versions', commits.length === 2 && (() => place.changes(commits[1].id, commits[0].id))), '-', row('Reset Current Branch to Here…', undefined), row('Revert Commits', commits.every(item => item.parents < 2) && (() => void revert(commits))), '-',
+			row('Drop Commits', () => void drop(commits)), row('Squash Commits…', () => void squash(commits)), row('Push All up to Here…', undefined), '-', row('New Branch…', undefined, 'Ctrl+Alt+N'), row('New Tag…', undefined), '-',
+			row('Go to Child Commit', undefined, 'Left'), row('Go to Parent Commit', undefined, 'Right')];
+		const revision = row('Checkout Revision', one && (() => void checkout('commit', one.id))), others = locals.filter(mark => !mark.current);
+		return [row('Copy Revision Number', () => copyRevision(commits), 'Ctrl+Alt+Shift+C'), row('Add to Agent Context', undefined), row('Create Patch…', () => void patch(commits)),
+			row('Cherry-Pick', one && !one.current && !!refs.head && (() => void cherryPick(commits))), '-',
+			others.length ? { title: 'Checkout', rows: [...others.map(mark => row(mark.name, () => void checkout('local', mark.name))), revision] } : revision,
+			row('Show Repository at Revision', undefined), row('Compare with Local', one && (() => place.changes(one.id, null))), '-',
+			row('Reset Current Branch to Here…', one && (() => void reset(one))), row('Revert Commit', one && one.parents < 2 && (() => void revert(commits))), row('Undo Commit…', single && one.head && one.parents === 1 && (() => void undo(one))), '-',
+			row('Edit Commit Message…', one && (open || one.head && one.parents > 1 && !gitPublished(refs, one.id)) && (() => void reword(one)), 'F2'), row('Fixup…', single && (() => later(one, 'fixup'))), row('Squash Into…', single && (() => later(one, 'squash'))),
+			row(single ? 'Drop Commit' : 'Drop Commits', open && (() => void drop(commits))), ...single ? [] : [row('Squash Commits…', undefined)],
+			row('Interactively Rebase from Here…', single && (() => void interactive(one))), row('Push All up to Here…', one?.current && !!refs.branch && (() => void push(refs.branch!, one.id))), '-',
+			...[...locals, ...remote].map(mark => ({ title: `Branch '${mark.name}'`, rows: refMenu(mark, true) })), ...tags.map(mark => ({ title: `Tag '${mark.name}'`, rows: refMenu(mark, true) })),
+			row('New Branch…', one && (() => void newBranch(one.id, gitShortId(one.id))), 'Ctrl+Alt+N'), row('New Tag…', one && (() => void newTag(one.id))), '-', row('Go to Child Commit', steps.child, 'Left'), row('Go to Parent Commit', steps.parent, 'Right')];
+	};
+
+	// Files of a commit. id is the commit, left its parent or the other side of a comparison.
+	const take = async (kind: 'get' | 'revert' | 'pick', files: readonly GitFile[], id: string, title: string) => {
+		try { const { count } = await ask<{ count: number }>('files', { id, files, take: kind }); host.notify('info', title, count === 1 ? files[0].path : `${count} files`); } catch (error) { host.notify('error', `${title} failed`, (error as Error).message); }
+	};
+	const local = (file: GitFile, id: string) => void ask('diff', { file: { ...file, status: file.status === 'D' ? 'M' : 'C' }, left: id, local: true, title: `${file.path.split('/').at(-1)} (${gitShortId(id)}) and Local` }).catch(error => host.notify('error', 'The file could not be compared', error.message));
+	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean }): RecordedMenuEntry[] => {
+		const one = files.length === 1 ? files[0] : undefined, left = at.left ?? `${at.id}^`, some = files.length > 0;
+		const row = (title: string, run: (() => void) | undefined | false, key?: string) => ({ title, run: run || undefined, ...key ? { key } : {} });
+		const diff = () => { for (const file of files.slice(0, 20)) fileDiff(file, at.id, at.left); };
+		return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))),
+			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
+			row('Revert Selected Changes', some && at.single && (() => void take('revert', files, at.id, 'Revert Selected Changes'))), row('Cherry-Pick Selected Changes', some && at.single && (() => void take('pick', files, at.id, 'Cherry-Pick Selected Changes'))),
+			row('Extract Selected Changes to Separate Commit…', undefined), row('Drop Selected Changes', undefined), row('Create Patch…', undefined), row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
+			row('History Up to Here', one && (() => place.history(one.path, at.id))), { title: 'Show Changes to Parents', checked: place.option('toParents') === true, run: () => place.option('toParents', place.option('toParents') !== true) }, row('Add to Agent Context', undefined)];
+	};
+
+	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
+			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;
+			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);
+		} };
+}
+export const gitProtected = (name: string) => /^[^/]+\/(?:main|master)$/.test(name);
+export const gitPublished = (refs: GitRefs, id: string) => refs.remote.some(item => gitProtected(item.name) && item.commit === id);
+// END ROCKETBRAIN GIT MENUS

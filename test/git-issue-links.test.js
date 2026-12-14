@@ -1,7 +1,7 @@
 'use strict';
 
-// Settings > Version Control > Issue Navigation in the Git Log window: commit message text that matches a pattern becomes a link,
-// and only an http or https link from the selected commit opens.
+// Settings > Version Control > Issue Navigation in the Git window: commit message text that matches a pattern becomes a link,
+// and only web and mail addresses open.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -11,7 +11,8 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { test } = require('node:test');
 const { issueRules, issueSegments, safeIssueUrl } = require('../src/vcs/issue-links');
-const { page, registerGitToolWindows } = require('../src/vcs/git-tool-windows-vscode');
+const { registerGitWindow } = require('../src/vcs/git-window-vscode');
+const { fakeVscode } = require('./helpers/git-window-page');
 
 const run = promisify(execFile);
 const rules = [{ issueRegexp: 'RB-(\\d+)', linkRegexp: 'https://issues.example.com/RB-$1' }];
@@ -42,64 +43,31 @@ test('issue segments link each match with its groups, earlier and longer matches
   assert.deepEqual(issueSegments('PROJ-42: fix', tracker), [{ text: 'PROJ-42', url: 'https://jira.example.com/browse/PROJ-42' }, { text: ': fix' }]);
 });
 
-test('the Log window shows issue IDs of the selected commit as links without letting markup through', () => {
-  const log = { repositoryKey: 'k', refs: [], tags: [], commits: [{ id: 'a'.repeat(40), subject: 'Fix RB-12', author: 'A', date: '2026-12-13T10:00:00',
-    decoration: '' }], current: 'main' };
-  const details = { id: 'a'.repeat(40), message: 'Fix RB-12 <b>now</b>', author: 'A', authored: '2026-12-13', committer: 'A', committed: '2026-12-13',
-    files: [] };
-  const html = page('log', [], null, log, details, {}, '', null, 'nonce', null, null, undefined, issueRules(rules));
-  assert.match(html, /<pre>Fix <button class="issue-link" data-action="issueLink" data-link="0" title="https:\/\/issues\.example\.com\/RB-12">RB-12<\/button> &lt;b&gt;now&lt;\/b&gt;<\/pre>/);
-  assert.match(html, /link:target\.dataset\.link/);
-  assert.match(page('log', [], null, log, details, {}, '', null, 'nonce'), /<pre>Fix RB-12 &lt;b&gt;now&lt;\/b&gt;<\/pre>/);
-});
-
-test('Issue Navigation links of the selected commit open in the browser and nothing else does', async () => {
+test('the Git window gets the links of a commit message and opens web and mail addresses only', async () => {
   const parent = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(parent, 'rocketbrain-git-issues-'));
   const git = (...args) => run('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: root, windowsHide: true, timeout: 10000,
     env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))) });
+  const calls = [], settings = { issueNavigation: rules }, vscode = fakeVscode(root, calls, settings);
+  const window = registerGitWindow({ workspaceState: { get: () => undefined, update: async () => {} } }, vscode, { gitApi: async () => null });
   try {
     await git('init', '--initial-branch=main');
     await git('config', 'user.name', 'Rocketbrain fixture');
     await git('config', 'user.email', 'fixture@example.invalid');
     await fs.writeFile(path.join(root, 'First.java'), 'class First {}\n');
     await git('add', '--', 'First.java');
-    await git('commit', '-m', 'Fix RB-12 and RB-7');
-    const registrations = new Map(), opened = [], listeners = [];
-    let setting = rules;
-    const vscode = {
-      workspace: { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: root } }],
-        onDidChangeWorkspaceFolders: () => ({ dispose() {} }), openTextDocument: async input => input,
-        getConfiguration: section => ({ get: (key, fallback) => section === 'rocketbrain.vcs' && key === 'issueNavigation' ? setting : fallback }),
-        onDidChangeConfiguration: listener => { listeners.push(listener); return { dispose() {} }; } },
-      window: { registerWebviewViewProvider: (id, provider) => { registrations.set(id, provider); return { dispose() {} }; },
-        showInformationMessage: async () => undefined, showWarningMessage: async () => undefined, showTextDocument: async () => undefined },
-      commands: { registerCommand: () => ({ dispose() {} }), executeCommand: async id => id },
-      env: { openExternal: async uri => { opened.push(uri); return true; } },
-      Uri: { file: fsPath => ({ scheme: 'file', fsPath }), parse: text => `parsed:${text}` },
-    };
-    const context = { workspaceState: { get: () => undefined, update: async () => {} } };
-    const api = registerGitToolWindows(context, vscode);
-    const logView = { webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose: () => ({ dispose() {} }) };
-    registrations.get('rocketbrain.gitLog').resolveWebviewView(logView);
-    await api.refresh('log');
-    const commit = api.getState().log.commits[0];
-    await api.handle('log', { action: 'issueLink', link: '0' });
-    assert.match(api.getState().error, /Select a current issue link/);
-    await api.handle('log', { action: 'commit', id: commit.id });
-    assert.match(logView.webview.html, /data-link="1"[^>]*>RB-7<\/button>/);
-    await api.handle('log', { action: 'issueLink', link: '1' });
-    assert.deepEqual(opened, ['parsed:https://issues.example.com/RB-7']);
-    for (const link of ['2', '-1', '0x1', undefined]) await api.handle('log', { action: 'issueLink', link });
-    assert.equal(opened.length, 1);
-    // A pattern removed in Settings takes its links away from the open window.
-    setting = [];
-    for (const listener of listeners) listener({ affectsConfiguration: key => key === 'rocketbrain.vcs.issueNavigation' });
-    assert.doesNotMatch(logView.webview.html, /issue-link"/);
-    await api.handle('log', { action: 'issueLink', link: '0' });
-    assert.equal(opened.length, 1);
-    api.dispose();
+    await git('commit', '-m', 'Fix RB-12 and <b>RB-7</b>');
+    const { value: { key, refs } } = await window.request('open'), details = async () => (await window.request('details', { key, ids: [refs.head] })).value[0].issues;
+    assert.deepEqual(await details(), [{ text: 'Fix ' }, { text: 'RB-12', url: 'https://issues.example.com/RB-12' }, { text: ' and <b>' }, { text: 'RB-7', url: 'https://issues.example.com/RB-7' }, { text: '</b>' }]);
+    for (const url of ['https://issues.example.com/RB-7', 'mailto:kim@example.invalid', 'javascript:alert(1)', 'file:///C:/Windows', 'mailto:kim@example.invalid?body=x']) await window.request('openIssue', { url });
+    assert.deepEqual(calls.filter(call => call[0] === 'openExternal').map(call => call[1]), ['https://issues.example.com/RB-7', 'mailto:kim@example.invalid']);
+    // A pattern removed in Settings takes its links away, and the window reads its commits again.
+    settings.issueNavigation = [];
+    vscode.configurationChanged('rocketbrain.vcs.issueNavigation');
+    assert.equal(await details(), null);
+    assert.deepEqual(calls.filter(call => call[0] === 'rocketbrain.desktop.gitWindowChanged').map(call => call[1].what), ['repository']);
   } finally {
+    window.dispose();
     const resolved = await fs.realpath(root);
     if (path.dirname(resolved) === parent && path.basename(resolved).startsWith('rocketbrain-git-issues-'))
       await fs.rm(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

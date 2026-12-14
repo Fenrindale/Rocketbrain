@@ -201,6 +201,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
       addEventListener(name, listener) { windowListeners.set(name, listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
+    createElementNS(_space, tag) { return document.createElement(tag); },
     createElement(tag) {
       const classes = new Set();
       const element = {

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.153",
+  "version": "0.305.154",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -2070,7 +2070,7 @@
         },
         {
           "id": "rocketbrain-git-log",
-          "title": "Git Log",
+          "title": "Git",
           "icon": "media/rocketbrain.svg"
         },
         {
@@ -2135,8 +2135,7 @@
       "rocketbrain-git-log": [
         {
           "id": "rocketbrain.gitLog",
-          "name": "Git Log",
-          "type": "webview"
+          "name": "Git"
         }
       ],
       "rocketbrain-db-todo": [
@@ -2679,7 +2678,6 @@
         { "command": "rocketbrain.sql.documentationSource", "when": "view == rocketbrain.db.documentation", "group": "navigation@5" },
         { "command": "rocketbrain.sql.documentationCloseAll", "when": "view == rocketbrain.db.documentation", "group": "navigation@6" },
         { "command": "rocketbrain.java.refreshBytecode", "when": "view == rocketbrain.java.bytecode && isWorkspaceTrusted", "group": "navigation@1" },
-        { "command": "rocketbrain.vcs.log.refresh", "when": "view == rocketbrain.gitLog && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.vcs.commit.refresh", "when": "view == rocketbrain.gitCommit && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.verifySelection", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.apply", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@2" },

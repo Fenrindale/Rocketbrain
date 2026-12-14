@@ -23,12 +23,12 @@ test('lines past the commit message limits are found by line, with the first lin
 
 test('the Commit tool window shows the note for its draft and checks again as the message is typed', () => {
   const draft = 'b'.repeat(75);
-  const html = page('commit', [], null, snapshot, null, options, draft, null, 'nonce', null, null, { on: true, body: 72, subject: null });
+  const html = page([], null, snapshot, options, draft, null, 'nonce', { on: true, body: 72, subject: null });
   assert.match(html, /<p class="limit" id="messageLimit" role="status" data-on="1" data-body="72" data-subject="">Line 1 is 3 characters past 72<\/p>/);
   assert.match(html, /const overLimits=function overLimits\(message, limits\)/);
   assert.match(html, /limitNote\.textContent=limitText\(overLimits\(event\.target\.value,limits\)\)/);
-  const off = page('commit', [], null, snapshot, null, options, draft, null, 'nonce');
+  const off = page([], null, snapshot, options, draft, null, 'nonce');
   assert.match(off, /data-on="0" data-body="72" data-subject=""><\/p>/);
-  const subject = page('commit', [], null, snapshot, null, options, 's'.repeat(55), null, 'nonce', null, null, { on: true, body: 72, subject: 50 });
+  const subject = page([], null, snapshot, options, 's'.repeat(55), null, 'nonce', { on: true, body: 72, subject: 50 });
   assert.match(subject, /data-subject="50">Line 1 is 5 characters past 50<\/p>/);
 });

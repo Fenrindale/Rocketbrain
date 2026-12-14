@@ -49,7 +49,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./build-tool-presence-vscode').registerBuildToolPresence(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, sqlInlayHints;
+  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, gitWindow, sqlInlayHints;
   let dataGripProjectAnalysis, dataGripTodo;
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });
@@ -73,7 +73,7 @@ async function activate(context) {
         java.setWorkspaceMode(mode);
         javaRunTools?.refresh?.();
         javaContextLaunch?.refreshGutter?.();
-        void gitToolWindows?.refreshBoth?.();
+        void gitToolWindows?.refresh(); gitWindow?.changed();
         void oracleDebugger?.refresh?.();
         dataGripProjectAnalysis?.refreshMode?.();
         dataGripTodo?.refreshMode?.();
@@ -259,9 +259,12 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);
-  gitToolWindows = desktop && require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode,
-    { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null });
-  if (gitToolWindows) context.subscriptions.push(gitToolWindows);
+  if (desktop) {
+    const places = { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null };
+    gitWindow = require('./vcs/git-window-vscode').registerGitWindow(context, vscode, places);
+    gitToolWindows = require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode, { ...places, onMappingsChanged: gitWindow.changed });
+    context.subscriptions.push(gitWindow, gitToolWindows);
+  }
   if (desktop) {
     const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java });
     // The project model is read again when the Java engine has finished indexing: from then on it counts.

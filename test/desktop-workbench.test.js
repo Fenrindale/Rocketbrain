@@ -6156,9 +6156,9 @@ test('the header keeps project and branch first while the Java rail separates up
   ]);
   assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Bookmarks', 'Commit']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
-  // The IntelliJ IDEA bar order. TODO and Run to Git Log join the bar once opened; Commit needs a Git repository.
+  // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
@@ -6169,7 +6169,7 @@ test('the header keeps project and branch first while the Java rail separates up
   assert.equal(button('More Tools').parentElement.className, 'rb-workbench-tool-rail');
   const tools = menus.filter(({ id }) => id?.id === 'RocketbrainToolWindowsMenu')
     .map(({ item }) => item.command.title);
-  for (const label of ['Commit', 'Git Log', 'Maven', 'Gradle', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Infrastructure']) {
+  for (const label of ['Commit', 'Version Control', 'Maven', 'Gradle', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Infrastructure']) {
     assert.ok(tools.includes(label), `${label} stays available through View > Tool Windows`);
   }
 });
@@ -7193,6 +7193,39 @@ test('DataGrip Explorer Options and header menus follow the recorded DataGrip ro
     preventDefault() {}, stopImmediatePropagation() {} });
   assert.deepEqual(rows(), ['Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
     'Hide', '-', 'Help']);
+});
+
+test('the Git window has a menu for its header, for a tab that can be closed and for the Log tab', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode);
+    await flush();
+    const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+    const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
+    const entry = text => { const row = menu().children.find(row => (row.children[0] ?? row).textContent === text); return row.children[0] ?? row; };
+    if (mode === 'intellij') workbench.button('Version Control').click();
+    else {
+      workbench.button('More Database Tool Windows').listeners.get('click')();
+      await flush();
+      workbench.root.children.find(child => child.className.includes('rb-more-tool-windows-menu')).children.find(item => item.attributes.get('aria-label') === 'Version Control').listeners.get('click')({ target: {} });
+    }
+    await flush();
+    const title = workbench.toolHeader('panel'), strip = title.children.find(child => child.className.includes('rb-gitw-tabs'));
+    const [log, console_] = strip.children, common = ['Speed Search', '-', 'Close All', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'];
+    const open = tab => title.listeners.get('contextmenu')({ target: tab ? { closest: selector => selector === '.rb-terminal-tab' ? { querySelector: () => tab.children.find(child => child.tag === 'button') ?? null } : null } : title,
+      clientX: 120, clientY: 400, preventDefault() {}, stopImmediatePropagation() {} });
+    title.children.find(child => child.className.includes('rb-tool-header-options')).click();
+    assert.deepEqual(rows(), common);
+    open();
+    assert.deepEqual(rows(), [...common, '-', 'Hide']);
+    open(log);
+    assert.deepEqual(rows(), ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...common, '-', 'Hide']);
+    open(console_);
+    assert.deepEqual(rows(), ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...common, '-', 'Hide']);
+    assert.deepEqual(['Close Tab', 'Pin Tab', 'Show List of Tabs', 'Group Tabs', 'Speed Search'].map(text => !!entry(text).disabled), [false, true, false, true, false]);
+    entry('Select Next Tab').click();
+    await flush();
+    assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', 'rocketbrain.desktop.gitTab.next']);
+  }
 });
 
 test('Terminal, Structure and DataGrip Files menus follow their recorded rows', async () => {
@@ -12382,13 +12415,10 @@ test('Alt+Backtick VCS Operations opens before Git exists and reaches version co
   }
 });
 
-test('VCS Operations Push dispatches the Git provider command in both modes', async () => {
+test('VCS Operations Push opens Push Commits in both modes', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const mode of ['intellij', 'datagrip']) {
-    const pushes = [];
-    const workbench = createWorkbench(mode, false, 1, [], {
-      externalCommands: { 'git.push': () => pushes.push(mode) }
-    });
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
     workbench.updateContext('gitOpenRepositoryCount', 1);
     await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
     const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
@@ -12397,9 +12427,7 @@ test('VCS Operations Push dispatches the Git provider command in both modes', as
     assert.equal(push.disabled, false);
     push.click();
     await flush();
-    assert.deepEqual(pushes, [mode]);
-    assert.equal(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'git.push').length, 1);
-    assert.equal(workbench.events.some(([, id]) => id === 'rocketbrain.editor.pushChanges'), false);
+    assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git'), [['command', 'rocketbrain.desktop.git', 'push']]);
   }
 });
 
@@ -16293,9 +16321,9 @@ test('the native tool window toggle restores only the open panes and preserves a
   };
   await flush();
   await flush();
-  await click('Version Control');
+  await click('Commit');
   await click('Terminal');
-  const javaTools = new Map([[0, 'workbench.view.scm'], [1, 'terminal']]);
+  const javaTools = new Map([[0, 'workbench.view.extension.rocketbrain-git-commit'], [1, 'terminal']]);
   assert.deepEqual(visible, javaTools);
   await toggle();
   assert.equal(visible.size, 0);
@@ -16388,10 +16416,9 @@ test('the side rail connects each tool button directly to its native view or com
 
   const panel = 'workbench.parts.panel';
   const targets = [
-    ['Version Control', 'open-container', 'workbench.view.scm', 'workbench.parts.sidebar'],
+    ['Version Control', 'open-container', 'workbench.view.extension.rocketbrain-git-log', panel],
     ['Structure', 'open-view', 'outline', ['close-view', 'outline']],
     ['Run', 'open-container', 'workbench.view.extension.rocketbrain-java-run', panel],
-    ['Git Log', 'open-container', 'workbench.view.extension.rocketbrain-git-log', panel],
     ['Commit', 'open-container', 'workbench.view.extension.rocketbrain-git-commit', 'workbench.parts.sidebar'],
     ['Find', 'open-view', 'rocketbrain.java.findResults', panel],
     ['Documentation', 'open-container', 'workbench.view.extension.rocketbrain-java-documentation', panel],

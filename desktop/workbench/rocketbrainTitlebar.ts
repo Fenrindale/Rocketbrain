@@ -80,6 +80,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
+import { connectGit } from './rocketbrainGitBranches.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
@@ -1881,7 +1882,7 @@ class RocketbrainWorkbench {
 			{ label: 'Replace in Files', icon: 'replace', category: 'Find', command: 'workbench.action.replaceInFiles' },
 			{ label: 'Show Bookmarks', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.show' },
 			{ label: 'Toggle Line Bookmark', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.toggle' },
-			{ label: 'Show Git Log', icon: 'history', category: 'Version Control', command: 'rocketbrain.vcs.log.show', enabled: trusted },
+			{ label: 'Show Git Log', icon: 'git-branch', category: 'Version Control', command: 'rocketbrain.vcs.log.show', enabled: trusted },
 			{ label: 'Show Commit', icon: 'git-commit', category: 'Version Control', command: 'rocketbrain.vcs.commit.show', enabled: trusted },
 		);
 
@@ -1897,10 +1898,7 @@ class RocketbrainWorkbench {
 		this.projectWidget = this.button({ label: 'Open Project', icon: 'folder', run: () => this.openProjectMenu() });
 		projectGroup.append(this.projectWidget);
 		const branchGroup = this.group('Version control branch', 'rb-header-branch');
-		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: async () => {
-			await this.commands.executeCommand('git.checkout');
-			await this.refreshHeaderWidgets();
-		} });
+		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: () => this.git.branches() });
 		branchGroup.append(this.branchWidget);
 		this.runConfigurationGroup = this.group('Run configuration', 'rb-header-run-configuration');
 		this.runConfigurationWidget = this.button({ label: 'Current File', icon: 'play-circle', run: () => this.selectRunConfiguration() });
@@ -1932,8 +1930,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Documentation', 'book', documentationContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
-			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
-			this.toolWindow('Git Log', 'history', gitLogContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Version Control', 'git-branch', gitLogContainer, Parts.PANEL_PART, 'container'),
 		];
 		this.databaseToolActions = [
 			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.SIDEBAR_PART, 'container'),
@@ -2007,7 +2004,7 @@ class RocketbrainWorkbench {
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
-		const structureTool = this.javaToolActions[1];
+		const structureTool = this.javaToolActions[1], gitTool = this.javaToolActions[8];
 		this.javaSupplementaryActions = [
 			notificationsTool,
 			bookmarksTool,
@@ -2030,10 +2027,11 @@ class RocketbrainWorkbench {
 			bookmarksTool,
 			// DataGrip opens the same Structure tool window, below Files.
 			structureTool,
+			gitTool,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
-				action !== structureTool)];
+				action !== structureTool && action !== gitTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
 		this.javaTools.append(...[this.javaToolActions[0], this.javaToolActions[1], bookmarksTool, this.javaToolActions[2]]
 			.map(action => this.button(action)));
@@ -2050,8 +2048,8 @@ class RocketbrainWorkbench {
 			command: 'notifications.showList', compact: true }));
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
-		// The order of the IntelliJ IDEA bar; TODO and Run to Git Log appear once they have been opened in the project.
-		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Services', 'Terminal', 'Problems', 'Version Control']
+		// The order of the IntelliJ IDEA bar; TODO and Run to Documentation appear once they have been opened in the project.
+		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -2679,6 +2677,14 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.updateEditorBanners();
 		this.connectCodeVision();
+		this.git = connectGit({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), copy: text => void this.nativeHost.writeClipboardText(text),
+			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.git);
+		this.updateToolWindowHeaders();
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(modeStateKeys)) this.codeVision.refresh();
 			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
@@ -7179,6 +7185,7 @@ class RocketbrainWorkbench {
 
 	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
 	private codeVision!: ReturnType<typeof createCodeVision>;
+	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
 		const annotatedContext = this.context.createKey<boolean>(annotatedKey, false);
 		this.codeVision = createCodeVision({ root: this.root, editors: () => this.plainEditors() as unknown as VisionEditor[],
@@ -14822,12 +14829,12 @@ class RocketbrainWorkbench {
 				args: [{ page: 'version-control' }], enabled: true },
 			{ label: 'Commit…', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit',
 				enabled: trusted && hasRepository },
-			{ label: 'Update Project…', command: 'git.pull', enabled: trusted && hasRepository },
-			{ label: 'Push…', command: 'git.push', enabled: trusted && hasRepository },
+			{ label: 'Update Project…', command: 'rocketbrain.desktop.git', args: ['update'], enabled: trusted && hasRepository },
+			{ label: 'Push…', command: 'rocketbrain.desktop.git', args: ['push'], enabled: trusted && hasRepository },
 			{ label: 'New Tag…', command: 'rocketbrain.vcs.tag.new', enabled: trusted && hasRepository },
 			{ label: 'Open Source Control', command: 'workbench.view.scm', enabled: trusted && hasRepository },
+			{ label: 'Open Git Tool Window', command: 'rocketbrain.vcs.log.show', enabled: trusted && hasRepository },
 			...(mode === 'java' ? [
-				{ label: 'Open Git Tool Window', command: 'rocketbrain.vcs.log.show', enabled: trusted && hasRepository },
 				{ label: 'Open Commit Tool Window', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository }
 			] : [])
 		];
@@ -18833,9 +18840,9 @@ class RocketbrainWorkbench {
 			button.type = 'button';
 			button.textContent = '';
 			button.setAttribute('aria-haspopup', 'menu');
-			const open = (point?: { x: number; y: number }) => {
+			const open = (point?: { x: number; y: number }, place?: ToolWindowMenuPlace) => {
 				const target = this.activeToolWindowAt(part);
-				if (target) this.showToolWindowContextMenu(button!, target.label, target.id, target.kind, point);
+				if (target) this.showToolWindowContextMenu(button!, target.label, target.id, target.kind, point, undefined, place);
 			};
 			const click = (event: MouseEvent) => { event?.stopPropagation?.(); open(); };
 			const context = (event: MouseEvent) => {
@@ -18846,7 +18853,8 @@ class RocketbrainWorkbench {
 				if (!this.activeToolWindowAt(part)) return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
-				open({ x: event.clientX, y: event.clientY });
+				const tab = target?.closest?.('.rb-terminal-tab');
+				open({ x: event.clientX, y: event.clientY }, !tab ? undefined : tab.querySelector('button') ? 'tab' : 'fixedTab');
 			};
 			button.addEventListener('click', click);
 			title.addEventListener('contextmenu', context, true);
@@ -18896,6 +18904,7 @@ class RocketbrainWorkbench {
 				{ run: id => this.commands.executeCommand(id), mode: this.currentMode() });
 			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 				(id, ...args) => this.commands.executeCommand(id, ...args));
+			this.git?.update(button, target?.id === gitLogContainer);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
 			setTitleInView(this.layout, part, host, target?.id === resultsContainer);

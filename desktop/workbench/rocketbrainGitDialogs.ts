@@ -1,0 +1,607 @@
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+
+// BEGIN ROCKETBRAIN GIT DIALOGS
+// The tree and the dialogs of the Git tool window and of the Branches popup, laid out as IntelliJ IDEA and DataGrip 2026.3 show
+// them (docs/desktop-02950-git-window.md). They only ask; rocketbrainGitWindow.ts runs what was chosen.
+
+export interface GitDialogHost {
+	readonly root: HTMLElement;
+	closeDialog: (() => void) | undefined;
+	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
+	pickFile(file: string): Promise<string | undefined>;
+	pickFolder(folder: string): Promise<string | undefined>;
+}
+export interface GitFile { status: string; path: string; previous?: string; merged?: boolean }
+export interface GitTreeRow {
+	key: string; text: string; icon?: string; color?: string; file?: string; detail?: string; right?: string;
+	parts?: { text: string; color: string }[]; arrow?: boolean; gap?: boolean; rows?: GitTreeRow[]; data?: unknown;
+}
+export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
+	const element = document.createElement(tag);
+	if (className) element.className = className;
+	if (text) element.textContent = text;
+	return element;
+};
+export const gitButton = (document: Document, icon: string, label: string, run: (button: HTMLButtonElement) => void, className = '') => {
+	const button = gitPart(document, 'button', `rb-gitw-tool codicon codicon-${icon}${className ? ' ' + className : ''}`);
+	button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+	button.addEventListener('click', () => run(button));
+	return button;
+};
+// The classes the file icon theme reads, as Code OSS builds them for its own labels.
+export function gitFileIcon(name: string): string {
+	const clean = name.toLowerCase().replace(/[^\w.+#-]/g, ''), parts = clean.split('.');
+	return ['monaco-icon-label', 'file-icon', `${clean.replace(/\./g, '-')}-name-file-icon`, 'name-file-icon',
+		...parts.slice(1).map((_, index) => `${parts.slice(index + 1).join('.').replace(/\./g, '\\.')}-ext-file-icon`), 'ext-file-icon'].join(' ');
+}
+export const gitShortId = (id: string) => /^[0-9a-f]{40,64}$/.test(id) ? id.slice(0, 8) : id;
+export const gitCount = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
+
+// A tree of rows: branches, changed files, paths of the filter.
+export function createGitTree(document: Document, options: {
+	label: string; many?: boolean; checks?: boolean; closed?: Set<string>; empty?: string;
+	select?(rows: GitTreeRow[], user: boolean): void; open?(row: GitTreeRow): void; check?(): void;
+	menu?(rows: GitTreeRow[], point: { x: number; y: number }): void; key?(event: KeyboardEvent, rows: GitTreeRow[]): boolean;
+	load?(row: GitTreeRow): Promise<GitTreeRow[]>;
+}) {
+	const node = gitPart(document, 'div', 'rb-gitw-tree show-file-icons');
+	node.tabIndex = 0; node.setAttribute('role', 'tree'); node.setAttribute('aria-label', options.label);
+	if (options.many) node.setAttribute('aria-multiselectable', 'true');
+	const closed = options.closed ?? new Set<string>(), checked = new Set<string>();
+	let rows: GitTreeRow[] = [], shown: { row: GitTreeRow; level: number; parent?: GitTreeRow }[] = [], chosen = new Set<string>(), lead = '', anchor = '';
+	const picked = () => shown.filter(item => chosen.has(item.row.key)).map(item => item.row);
+	const tell = (user: boolean) => options.select?.(picked(), user);
+	const draw = () => {
+		shown = [];
+		const walk = (list: GitTreeRow[], level: number, parent?: GitTreeRow) => {
+			for (const row of list) { shown.push({ row, level, parent }); if (row.rows && !closed.has(row.key)) walk(row.rows, level + 1, row); }
+		};
+		walk(rows, 0);
+		const visible = new Set(shown.map(item => item.row.key));
+		for (const key of chosen) if (!visible.has(key)) chosen.delete(key);
+		const top = node.scrollTop;
+		node.replaceChildren(...shown.map(({ row, level }) => {
+			const line = gitPart(document, 'div', row.gap ? 'rb-gitw-row rb-gitw-gap' : 'rb-gitw-row');
+			line.dataset.key = row.key; line.setAttribute('role', 'treeitem'); line.setAttribute('aria-level', String(level + 1));
+			line.setAttribute('aria-selected', String(chosen.has(row.key))); line.style.paddingLeft = `${6 + 19 * level}px`;
+			const twisty = gitPart(document, 'span', 'rb-gitw-twisty');
+			if (row.rows) { twisty.classList.add('codicon', closed.has(row.key) ? 'codicon-chevron-right' : 'codicon-chevron-down'); line.setAttribute('aria-expanded', String(!closed.has(row.key))); }
+			line.append(twisty);
+			if (options.checks) {
+				const box = gitPart(document, 'input', 'rb-gitw-check');
+				box.type = 'checkbox'; box.tabIndex = -1; box.checked = checked.has(row.key); box.setAttribute('aria-label', row.text);
+				box.addEventListener('change', () => { if (box.checked) checked.add(row.key); else checked.delete(row.key); options.check?.(); });
+				line.append(box);
+			}
+			if (row.icon) { const icon = gitPart(document, 'span', `rb-gitw-icon codicon codicon-${row.icon}`); if (row.color) icon.style.color = row.color; line.append(icon); }
+			const text = gitPart(document, 'span', row.file === undefined ? 'rb-gitw-text' : `rb-gitw-text ${gitFileIcon(row.file)}`);
+			const name = gitPart(document, 'span', '', row.text);
+			if (row.file !== undefined && row.color) name.style.color = row.color;
+			text.append(name); line.append(text);
+			if (row.detail) line.append(gitPart(document, 'span', 'rb-gitw-detail', row.detail));
+			for (const part of row.parts ?? []) { const item = gitPart(document, 'span', 'rb-gitw-detail', part.text); item.style.color = part.color; line.append(item); }
+			if (row.right || row.arrow) line.append(gitPart(document, 'span', 'rb-gitw-right-text', row.right));
+			if (row.arrow) line.append(gitPart(document, 'span', 'codicon codicon-chevron-right rb-gitw-more'));
+			return line;
+		}));
+		if (!shown.length && options.empty) node.append(gitPart(document, 'div', 'rb-gitw-empty', options.empty));
+		node.scrollTop = top;
+	};
+	const indexOf = (key: string) => shown.findIndex(item => item.row.key === key);
+	const reveal = () => node.querySelector<HTMLElement>(`[data-key="${CSS.escape(lead)}"]`)?.scrollIntoView({ block: 'nearest' });
+	const pick = (key: string, event?: { ctrlKey: boolean; shiftKey: boolean }, user = true) => {
+		const before = [...chosen].join('\0');
+		if (options.many && event?.shiftKey && indexOf(anchor) >= 0) {
+			const [a, b] = [indexOf(anchor), indexOf(key)].sort((x, y) => x - y);
+			chosen = new Set(shown.slice(a, b + 1).map(item => item.row.key));
+		} else if (options.many && event?.ctrlKey) { if (!chosen.delete(key)) chosen.add(key); anchor = key; }
+		else { chosen = new Set([key]); anchor = key; }
+		lead = key;
+		if (before !== [...chosen].join('\0')) for (const line of node.querySelectorAll<HTMLElement>('.rb-gitw-row')) line.setAttribute('aria-selected', String(chosen.has(line.dataset.key!)));
+		reveal(); tell(user);
+	};
+	const toggle = async (row: GitTreeRow, open = closed.has(row.key)) => {
+		if (!row.rows || open !== closed.has(row.key)) return;
+		if (open) { closed.delete(row.key); if (!row.rows.length && options.load) row.rows = await options.load(row); } else closed.add(row.key);
+		draw();
+	};
+	const at = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row');
+	const found = (line: HTMLElement | null) => shown[line ? indexOf(line.dataset.key!) : -1]?.row;
+	node.addEventListener('mousedown', event => {
+		const line = at(event), row = found(line);
+		if (!row || (event.target as HTMLElement).matches('.rb-gitw-check')) return;
+		// Drawing the rows again takes the pressed one away, and the focus with it.
+		event.preventDefault(); node.focus({ preventScroll: true });
+		if ((event.target as HTMLElement).matches('.rb-gitw-twisty') && row.rows) { void toggle(row); return; }
+		if (event.button === 2 && chosen.has(row.key)) return;
+		pick(row.key, event.button === 0 ? event : undefined);
+	});
+	node.addEventListener('dblclick', event => {
+		const row = found(at(event));
+		if (!row || (event.target as HTMLElement).matches('.rb-gitw-twisty, .rb-gitw-check')) return;
+		if (row.rows) void toggle(row); else options.open?.(row);
+	});
+	node.addEventListener('contextmenu', event => {
+		event.preventDefault(); event.stopPropagation();
+		const row = found(at(event));
+		if (row && options.menu) options.menu(picked(), { x: event.clientX, y: event.clientY });
+	});
+	node.addEventListener('keydown', event => {
+		if (options.key?.(event, picked())) { event.preventDefault(); event.stopPropagation(); return; }
+		const index = indexOf(lead), current = shown[index], page = Math.max(1, Math.floor(node.clientHeight / 24) - 1);
+		const go = (to: number) => { const item = shown[Math.max(0, Math.min(shown.length - 1, to))]; if (item) pick(item.row.key, event.shiftKey ? event : undefined); };
+		const step = ({ ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page } as Record<string, number>)[event.key];
+		if (event.altKey || event.metaKey) return;
+		if (step) go(index < 0 ? 0 : index + step);
+		else if (event.key === 'Home') go(0);
+		else if (event.key === 'End') go(shown.length - 1);
+		else if (event.key === 'ArrowRight' && current?.row.rows) { if (closed.has(current.row.key)) void toggle(current.row, true); else go(index + 1); }
+		else if (event.key === 'ArrowLeft' && current) { if (current.row.rows && !closed.has(current.row.key)) void toggle(current.row, false); else if (current.parent) pick(current.parent.key); }
+		else if (event.key === 'Enter' && current) { if (current.row.rows) void toggle(current.row); else options.open?.(current.row); }
+		else if (event.key === ' ' && options.checks && current) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(); }
+		else if (event.key === 'F10' && event.shiftKey && current && options.menu) { const box = node.querySelector(`[data-key="${CSS.escape(lead)}"]`)!.getBoundingClientRect(); options.menu(picked(), { x: box.left + 40, y: box.bottom }); }
+		else return;
+		event.preventDefault(); event.stopPropagation();
+	});
+	return {
+		node, picked, checked, closed, toggle,
+		show(list: GitTreeRow[]) { rows = list; draw(); },
+		select(key: string) { if (indexOf(key) >= 0) pick(key, undefined, false); },
+		clear() { chosen = new Set(); draw(); },
+		setAll(open: boolean) {
+			const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (open) closed.delete(row.key); else closed.add(row.key); walk(row.rows); } };
+			walk(rows); draw();
+		},
+		rows: () => shown.map(item => item.row),
+	};
+}
+const gitStatusColors: Record<string, string> = { A: 'var(--vscode-gitDecoration-addedResourceForeground)', M: 'var(--vscode-gitDecoration-modifiedResourceForeground)',
+	T: 'var(--vscode-gitDecoration-modifiedResourceForeground)', D: 'var(--vscode-disabledForeground)', R: 'var(--vscode-gitDecoration-renamedResourceForeground)', C: 'var(--vscode-gitDecoration-addedResourceForeground)' };
+// Changed files as a tree: a row for the repository, folders joined while they hold one folder only, then the files. Without Directory
+// the files stand in one list with their folder beside them.
+export function gitFileRows(files: readonly GitFile[], options: { module?: string; directory: boolean; id?: string }): GitTreeRow[] {
+	const id = options.id ?? '', name = (file: GitFile) => file.path.split('/').at(-1)!;
+	const row = (file: GitFile, detail?: string): GitTreeRow => ({ key: `${id}file:${file.path}`, text: name(file), file: name(file), color: gitStatusColors[file.status], data: file,
+		detail: file.previous && file.previous.split('/').at(-1) !== name(file) ? `- renamed from ${file.previous.split('/').at(-1)}` : detail });
+	const sorted = [...files].sort((a, b) => name(a).localeCompare(name(b)));
+	const folder = (list: GitFile[], at: string): GitTreeRow[] => {
+		const groups = new Map<string, GitFile[]>(), own: GitFile[] = [];
+		for (const file of list) { const rest = file.path.slice(at.length), cut = rest.indexOf('/'); if (cut < 0) own.push(file); else groups.set(rest.slice(0, cut), [...(groups.get(rest.slice(0, cut)) ?? []), file]); }
+		return [...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([first, inside]) => {
+			let path = `${at}${first}/`, rows = folder(inside, path), text = first;
+			while (rows.length === 1 && rows[0].rows) { text += `\\${rows[0].text}`; path = rows[0].key.slice(id.length + 7); rows = rows[0].rows!; }
+			return { key: `${id}folder:${path}`, text, icon: 'folder', detail: gitCount(inside.length, 'file'), rows };
+		}), ...own.map(file => row(file))];
+	};
+	const rows = options.directory ? folder(sorted, '') : sorted.map(file => row(file, file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')).replace(/\//g, '\\') : undefined));
+	return options.module && files.length ? [{ key: `${id}module`, text: options.module, icon: 'root-folder', detail: `${gitCount(files.length, 'file')}  ${options.module}`, rows }] : rows;
+}
+
+interface GitDialogFrame<T> { readonly dialog: HTMLElement; readonly accept: HTMLButtonElement; readonly footer: HTMLElement; finish(value?: T): void; say(text?: string): void }
+// The frame of every dialog: a title, the body, Help at the left when the original has it, then the buttons. Enter presses the
+// main button and Escape closes; a second dialog can stand on top of the first.
+function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string },
+	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined }): Promise<T | undefined> {
+	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
+	const backdrop = gitPart(document, 'div', 'rb-dialog-backdrop rb-gitd-backdrop'), dialog = gitPart(document, 'div', `rb-dialog rb-gitd${options.mark ? ' rb-gitd-message' : ''}`);
+	dialog.setAttribute('role', options.mark ? 'alertdialog' : 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', options.title);
+	dialog.style.width = `${options.width}px`;
+	if (options.height) dialog.style.height = `${options.height}px`;
+	const heading = gitPart(document, 'h2', 'rb-dialog-title', options.title), body = gitPart(document, 'div', 'rb-gitd-body'), error = gitPart(document, 'div', 'rb-gitd-error');
+	error.setAttribute('role', 'alert'); error.hidden = true;
+	const footer = gitPart(document, 'div', `rb-dialog-actions${options.help ? ' rb-dialog-actions-with-help' : ''}`);
+	const help = gitPart(document, 'button', 'rb-dialog-button rb-dialog-help', '?'), accept = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', options.ok ?? 'OK'), cancel = gitPart(document, 'button', 'rb-dialog-button', options.cancel ?? 'Cancel');
+	help.type = accept.type = cancel.type = 'button'; help.disabled = true; help.setAttribute('aria-label', 'Help');
+	footer.append(...options.help ? [help] : [], accept, ...options.cancel === null ? [] : [cancel]);
+	if (options.mark) {
+		const shut = gitPart(document, 'button', 'rb-gitd-shut codicon codicon-close');
+		shut.type = 'button'; shut.setAttribute('aria-label', 'Close'); shut.addEventListener('click', () => finish());
+		dialog.append(gitPart(document, 'span', `rb-gitd-mark codicon codicon-${options.mark === 'warning' ? 'warning' : 'question'}`), shut);
+	}
+	dialog.append(heading); if (options.text) dialog.append(gitPart(document, 'p', 'rb-gitd-text', options.text));
+	dialog.append(body, error, footer); backdrop.append(dialog);
+	let settle!: (value?: T) => void, finished = false;
+	const finish = (value?: T) => {
+		if (finished) return;
+		finished = true;
+		if (host.closeDialog === close) host.closeDialog = outer;
+		backdrop.remove(); previous?.focus?.(); settle(value);
+	};
+	const close = () => finish();
+	const built = build(body, { dialog, accept, footer, finish, say: text => { error.textContent = text ?? ''; error.hidden = !text; } });
+	const answer = () => { if (accept.disabled) return; const value = built.read(); if (value !== undefined) finish(value); };
+	accept.addEventListener('click', answer); cancel.addEventListener('click', close);
+	dialog.addEventListener('keydown', event => {
+		const target = event.target as HTMLElement;
+		if (event.key === 'Escape') close();
+		else if (event.key === 'Enter' && !(target.matches('button, a, textarea, [role=tree]') && !event.ctrlKey)) answer();
+		else if (event.key === 'Tab') {
+			const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(item => !(item as HTMLButtonElement).disabled && item.tabIndex >= 0 && item.getClientRects().length);
+			const edge = event.shiftKey ? stops[0] : stops.at(-1);
+			if (document.activeElement !== edge) { event.stopPropagation(); return; }
+			(event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+		} else { event.stopPropagation(); return; }
+		event.preventDefault(); event.stopPropagation();
+	});
+	host.root.append(backdrop); host.closeDialog = close;
+	(built.focus ?? accept).focus();
+	if (built.focus instanceof document.defaultView!.HTMLInputElement) built.focus.select();
+	return new Promise(resolve => { settle = resolve; });
+}
+const gitField = (document: Document, label: string, control: HTMLElement) => {
+	const row = gitPart(document, 'label', 'rb-gitd-field');
+	row.append(gitPart(document, 'span', 'rb-gitd-label', label), control);
+	return row;
+};
+const gitInput = (document: Document, value = '', label = '') => {
+	const input = gitPart(document, 'input', 'rb-dialog-input');
+	input.type = 'text'; input.value = value; input.spellcheck = false; if (label) input.setAttribute('aria-label', label);
+	return input;
+};
+const gitChoice = (document: Document, type: 'checkbox' | 'radio', label: string, checked: boolean, name = '', note = '') => {
+	const row = gitPart(document, 'label', 'rb-dialog-choice'), input = gitPart(document, 'input', 'rb-dialog-choice-input'), text = gitPart(document, 'span', 'rb-dialog-choice-label', label);
+	input.type = type; input.checked = checked; if (name) input.name = name;
+	row.append(input, text); if (note) { row.classList.add('rb-gitd-noted'); text.append(gitPart(document, 'span', 'rb-gitd-note', note)); }
+	return { row, input };
+};
+const gitBrowse = (document: Document, input: HTMLInputElement, pick: (value: string) => Promise<string | undefined>, then?: () => void) => {
+	const box = gitPart(document, 'div', 'rb-gitd-browse');
+	box.append(input, gitButton(document, 'folder', 'Browse', () => { void pick(input.value).then(value => { if (value) { input.value = value; then?.(); } }); }));
+	return box;
+};
+
+// Create Branch from X, and Create New Branch when there is no X.
+export function showGitNewBranch(host: GitDialogHost, request: { from?: string; name: string; existing: readonly string[] }): Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: request.from ? `Create Branch from ${request.from}` : 'Create New Branch', width: 418, ok: 'Create' }, (body, frame) => {
+		const name = gitInput(document, request.name), checkout = gitChoice(document, 'checkbox', 'Checkout branch', true), overwrite = gitChoice(document, 'checkbox', 'Overwrite existing branch', false);
+		const line = gitPart(document, 'div', 'rb-gitd-line rb-gitd-indent');
+		line.append(checkout.row, overwrite.row); body.append(gitField(document, 'Branch Name:', name), line);
+		const check = () => {
+			const taken = request.existing.includes(name.value.trim()) && !overwrite.input.checked;
+			frame.accept.disabled = !name.value.trim() || taken;
+			frame.say(taken ? `'${name.value.trim()}' is already a branch. Choose another name or overwrite it.` : undefined);
+		};
+		const first = () => { frame.accept.disabled = !name.value.trim(); };
+		name.addEventListener('input', check); overwrite.input.addEventListener('change', check); first();
+		return { focus: name, read: () => { check(); return frame.accept.disabled ? undefined : { name: name.value.trim(), checkout: checkout.input.checked, overwrite: overwrite.input.checked }; } };
+	});
+}
+export function showGitRenameBranch(host: GitDialogHost, request: { name: string; existing: readonly string[]; upstream: boolean }): Promise<{ to: string; unsetUpstream: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: `Rename Branch ${request.name}`, width: 360, ok: 'Rename' }, (body, frame) => {
+		const name = gitInput(document, request.name), unset = gitChoice(document, 'checkbox', 'Unset upstream branch', false), line = gitPart(document, 'div', 'rb-gitd-line rb-gitd-indent');
+		unset.input.disabled = !request.upstream; line.append(unset.row); body.append(gitField(document, 'Branch Name:', name), line);
+		const check = () => {
+			const value = name.value.trim(), taken = value !== request.name && request.existing.includes(value);
+			frame.accept.disabled = !value || taken; frame.say(taken ? `'${value}' is already a branch.` : undefined);
+		};
+		name.addEventListener('input', check);
+		return { focus: name, read: () => { check(); return frame.accept.disabled ? undefined : { to: name.value.trim(), unsetUpstream: unset.input.checked }; } };
+	});
+}
+// One line of text under a caption: New Tag, Checkout Tag or Revision.
+export function showGitAsk(host: GitDialogHost, request: { title: string; caption: string; width: number; mark?: boolean; needed?: boolean; taken?: readonly string[] }): Promise<string | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: request.title, width: request.width }, (body, frame) => {
+		const input = gitInput(document, '', request.caption), caption = gitPart(document, 'div', 'rb-gitd-caption', request.caption);
+		if (request.mark) body.classList.add('rb-gitd-asking');
+		if (request.mark) body.append(gitPart(document, 'span', 'rb-gitd-mark codicon codicon-question'));
+		body.append(caption, input);
+		const check = () => {
+			const value = input.value.trim(), taken = request.taken?.includes(value);
+			frame.accept.disabled = !!request.needed && !value || !!taken; frame.say(taken ? `There is already a tag '${value}'.` : undefined);
+		};
+		input.addEventListener('input', check); check();
+		return { focus: input, read: () => input.value.trim() || undefined };
+	});
+}
+export type GitResetMode = 'soft' | 'mixed' | 'hard' | 'keep';
+export function showGitReset(host: GitDialogHost, request: { head: string; target: string; subject: string; author: string }): Promise<GitResetMode | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Git Reset', width: 478, ok: 'Reset', help: true }, body => {
+		const line = gitPart(document, 'div', 'rb-gitd-reset');
+		line.append(gitPart(document, 'b', '', 'HEAD'), ' (', gitPart(document, 'b', '', request.head.slice(0, 8)), ') -> ', gitPart(document, 'b', '', request.target.slice(0, 8)), ` "${request.subject}" by ${request.author}`);
+		body.append(line, gitPart(document, 'p', 'rb-gitd-text', 'The branch will point to the selected commit. Choose what happens to the files and to the index:'));
+		const modes = ([['soft', 'Soft', 'The files stay as they are. What differs is staged.'], ['mixed', 'Mixed', 'The files stay as they are. Nothing is staged.'],
+			['hard', 'Hard', 'The files become those of the selected commit. Local changes are lost.'], ['keep', 'Keep', 'The files become those of the selected commit. Local changes stay.']] as const)
+			.map(([mode, label, note]) => ({ mode, ...gitChoice(document, 'radio', label, mode === 'mixed', 'rb-gitd-reset', note) }));
+		body.append(...modes.map(item => item.row));
+		return { focus: modes[1].input, read: () => modes.find(item => item.input.checked)?.mode };
+	});
+}
+// A question with two buttons, and the box that stops it from being asked again.
+export function showGitConfirm(host: GitDialogHost, request: { title: string; text: string; ok?: string; cancel?: string; mark?: 'question' | 'warning'; again?: boolean; help?: boolean }): Promise<{ again: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: request.title, width: request.again ? 370 : 366, ok: request.ok, cancel: request.cancel, mark: request.mark ?? 'question', text: request.text, help: request.help }, body => {
+		const box = request.again ? gitChoice(document, 'checkbox', "Don't ask again", false) : undefined;
+		if (box) body.append(box.row);
+		return { read: () => ({ again: !box?.input.checked }) };
+	});
+}
+export function showGitMessage(host: GitDialogHost, request: { title: string; caption: string; message: string }): Promise<string | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: request.title, width: 560 }, (body, frame) => {
+		const area = gitPart(document, 'textarea', 'rb-dialog-input rb-gitd-message-text');
+		area.value = request.message; area.rows = 7; area.setAttribute('aria-label', 'Commit message');
+		body.append(gitPart(document, 'div', 'rb-gitd-caption', request.caption), area);
+		area.addEventListener('input', () => { frame.accept.disabled = !area.value.trim(); });
+		return { focus: area, read: () => area.value.trim() ? area.value : undefined };
+	});
+}
+export interface GitRemote { name: string; url: string }
+export function showGitDefineRemote(host: GitDialogHost, remote: GitRemote | undefined, existing: readonly string[]): Promise<GitRemote & { fetch: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Define Remote', width: 418 }, (body, frame) => {
+		const name = gitInput(document, remote?.name ?? (existing.includes('origin') ? '' : 'origin')), url = gitInput(document, remote?.url), fetch = gitChoice(document, 'checkbox', 'Fetch remote', true);
+		body.append(gitField(document, 'Name:', name), gitField(document, 'URL:', url), fetch.row);
+		const check = () => { const taken = name.value.trim() !== remote?.name && existing.includes(name.value.trim()); frame.accept.disabled = !name.value.trim() || !url.value.trim() || taken; frame.say(taken ? `There is already a remote '${name.value.trim()}'.` : undefined); };
+		name.addEventListener('input', check); url.addEventListener('input', check); check();
+		return { focus: url, read: () => ({ name: name.value.trim(), url: url.value.trim(), fetch: fetch.input.checked }) };
+	});
+}
+// Git Remotes: the list with Add, Remove and Edit. Every change is made at once, as in the original.
+export function showGitRemotes(host: GitDialogHost, actions: { read(): Promise<GitRemote[]>; add(remote: GitRemote & { fetch: boolean }): Promise<unknown>; edit(name: string, remote: GitRemote & { fetch: boolean }): Promise<unknown>; remove(name: string): Promise<unknown> }): Promise<true | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<true>(host, { title: 'Git Remotes', width: 608, cancel: null }, (body, frame) => {
+		const box = gitPart(document, 'div', 'rb-gitd-remotes'), tools = gitPart(document, 'div', 'rb-gitd-tools'), table = gitPart(document, 'div', 'rb-gitd-table');
+		table.tabIndex = 0; table.setAttribute('role', 'grid'); table.setAttribute('aria-label', 'Remotes');
+		let remotes: GitRemote[] = [], selected = -1;
+		const run = async (work: () => Promise<unknown>) => { try { frame.say(); await work(); } catch (error) { frame.say((error as Error).message); } remotes = await actions.read().catch(() => remotes); selected = Math.min(selected, remotes.length - 1); draw(); };
+		const names = () => remotes.map(item => item.name);
+		const add = gitButton(document, 'add', 'Add', () => void showGitDefineRemote(host, undefined, names()).then(remote => remote && run(() => actions.add(remote))));
+		const remove = gitButton(document, 'remove', 'Remove', () => { const remote = remotes[selected]; void confirmGitRemove(host, remote).then(yes => yes && run(() => actions.remove(remote.name))); });
+		const edit = gitButton(document, 'edit', 'Edit', () => { const remote = remotes[selected]; if (remote) void showGitDefineRemote(host, remote, names()).then(next => next && run(() => actions.edit(remote.name, next))); });
+		const draw = () => {
+			remove.disabled = edit.disabled = selected < 0;
+			const line = (cells: string[], className: string) => { const row = gitPart(document, 'div', className); row.setAttribute('role', 'row'); row.append(...cells.map(text => { const cell = gitPart(document, 'span', '', text); cell.title = text; return cell; })); return row; };
+			table.replaceChildren(line(['Name', 'URL'], 'rb-gitd-head'), ...remotes.map((remote, index) => {
+				const row = line([remote.name, remote.url], 'rb-gitd-row');
+				row.setAttribute('aria-selected', String(index === selected));
+				row.addEventListener('mousedown', event => { event.preventDefault(); table.focus(); selected = index; draw(); }); row.addEventListener('dblclick', () => edit.click());
+				return row;
+			}));
+		};
+		table.addEventListener('keydown', event => { const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]; if (!step || !remotes.length) return; selected = Math.max(0, Math.min(remotes.length - 1, selected + step)); draw(); event.preventDefault(); event.stopPropagation(); });
+		tools.append(add, remove, edit); box.append(tools, table); body.append(box); draw(); void run(async () => undefined);
+		return { focus: table, read: () => true };
+	});
+}
+export const confirmGitRemove = (host: GitDialogHost, remote: GitRemote) => showGitConfirm(host, { title: 'Remove Remote', text: `Remove the remote ${remote.name} '${remote.url}'?`, ok: 'Yes', cancel: 'No' });
+
+export interface GitPatchChoice { clipboard: boolean; file: string; reverse: boolean }
+export function showGitPatch(host: GitDialogHost, request: { file: string; base: string }): Promise<GitPatchChoice | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Patch File Settings', width: 508, help: true }, (body, frame) => {
+		const toFile = gitChoice(document, 'radio', 'To file:', true, 'rb-gitd-patch'), toClipboard = gitChoice(document, 'radio', 'To clipboard', false, 'rb-gitd-patch'), reverse = gitChoice(document, 'checkbox', 'Reverse patch', false);
+		const file = gitInput(document, request.file, 'File of the patch'), base = gitInput(document, request.base), encoding = gitPart(document, 'select', 'rb-dialog-input rb-gitd-short');
+		base.disabled = encoding.disabled = true; encoding.append(gitPart(document, 'option', '', 'UTF-8'));
+		const first = gitPart(document, 'div', 'rb-gitd-field'), browse = gitBrowse(document, file, value => host.pickFile(value));
+		first.append(toFile.row, browse); body.append(first, toClipboard.row, gitField(document, 'Base path:', base), reverse.row, gitField(document, 'Encoding:', encoding));
+		const check = () => { file.disabled = toClipboard.input.checked; frame.accept.disabled = toFile.input.checked && !file.value.trim(); };
+		for (const input of [toFile.input, toClipboard.input, file]) input.addEventListener('input', check);
+		return { focus: file, read: () => ({ clipboard: toClipboard.input.checked, file: file.value.trim(), reverse: reverse.input.checked }) };
+	});
+}
+export function showGitUpdate(host: GitDialogHost, rebase: boolean): Promise<{ how: 'merge' | 'rebase' | 'reset'; again: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Update Project', width: 577, help: true }, (body, frame) => {
+		const merge = gitChoice(document, 'radio', 'Merge incoming changes into the current branch', !rebase, 'rb-gitd-update'), onto = gitChoice(document, 'radio', 'Rebase the current branch on top of incoming changes', rebase, 'rb-gitd-update');
+		const again = gitChoice(document, 'checkbox', "Don't show again", false), reset = gitPart(document, 'button', 'rb-dialog-button', 'Reset to the Remote Branch');
+		reset.type = 'button'; reset.addEventListener('click', () => frame.finish({ how: 'reset', again: true }));
+		again.row.classList.add('rb-gitd-again'); body.append(merge.row, onto.row); frame.accept.before(again.row, reset);
+		return { focus: merge.input, read: () => ({ how: onto.input.checked ? 'rebase' : 'merge', again: !again.input.checked }) };
+	});
+}
+export function showGitWorktree(host: GitDialogHost, request: { from: string; branches: readonly string[]; used: readonly string[]; project: string; folder: string }): Promise<{ from: string; branch?: string; folder: string } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'New Worktree', width: 565, ok: 'Create and Open Worktree', help: true }, (body, frame) => {
+		const from = gitPart(document, 'select', 'rb-dialog-input'), busy = gitPart(document, 'div', 'rb-gitd-note rb-gitd-under'), fresh = gitChoice(document, 'checkbox', 'New branch:', false), branch = gitInput(document, '', 'Name of the new branch');
+		from.append(...request.branches.map(name => { const option = gitPart(document, 'option', '', name); option.value = name; option.selected = name === request.from; return option; }));
+		const proposed = () => `${request.project}-${(fresh.input.checked && branch.value.trim() || from.value).split('/').at(-1)}`;
+		const name = gitInput(document, ''), folder = gitInput(document, request.folder), place = gitPart(document, 'div', 'rb-gitd-note rb-gitd-under');
+		let own = false;
+		const target = () => `${folder.value.trim().replace(/[\\/]+$/, '')}\\${name.value.trim()}`.replace(/\//g, '\\');
+		const check = () => {
+			if (!own) name.value = proposed();
+			branch.disabled = !fresh.input.checked;
+			const taken = !fresh.input.checked && request.used.includes(from.value);
+			busy.textContent = taken ? 'This branch is checked out in another worktree' : ''; place.textContent = `The worktree goes to ${target()}`;
+			frame.accept.disabled = taken || !name.value.trim() || !folder.value.trim() || fresh.input.checked && !branch.value.trim();
+		};
+		const line = gitPart(document, 'div', 'rb-gitd-field'); line.append(fresh.row, branch);
+		const setup = gitPart(document, 'div', 'rb-gitd-setup', 'Copy local project setup');
+		body.append(gitField(document, 'From branch:', from), busy, line, gitField(document, 'Project name:', name), gitField(document, 'Location:', gitBrowse(document, folder, value => host.pickFolder(value), check)), place, setup);
+		name.addEventListener('input', () => { own = true; check(); });
+		for (const input of [from, fresh.input, branch, folder]) input.addEventListener('input', check);
+		check();
+		return { focus: from, read: () => ({ from: from.value, ...(fresh.input.checked ? { branch: branch.value.trim() } : {}), folder: target() }) };
+	});
+}
+// Select Period of the Date filter.
+export function showGitPeriod(host: GitDialogHost, period: { after?: string; before?: string }): Promise<{ after?: string; before?: string } | undefined> {
+	const document = host.root.ownerDocument, today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+	return gitDialog(host, { title: 'Select Period', width: 514, cancel: null }, body => {
+		const part = (label: string, value?: string) => {
+			const box = gitChoice(document, 'checkbox', label, !!value), date = gitPart(document, 'input', 'rb-dialog-input rb-gitd-date');
+			date.type = 'date'; date.value = value ?? iso; date.disabled = !value; date.setAttribute('aria-label', label);
+			box.input.addEventListener('change', () => { date.disabled = !box.input.checked; if (!date.disabled) date.focus(); });
+			return { box, date, value: () => box.input.checked && date.value || undefined };
+		};
+		const after = part('After', period.after), before = part('Before', period.before), line = gitPart(document, 'div', 'rb-gitd-line');
+		line.append(after.box.row, after.date, before.box.row, before.date); body.append(line);
+		return { focus: after.box.input, read: () => ({ after: after.value(), before: before.value() }) };
+	});
+}
+// Select Paths to Filter by: the folders and files of the working tree with boxes.
+export function showGitPaths(host: GitDialogHost, read: (folder: string) => Promise<{ name: string; folder: boolean }[]>): Promise<string[] | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Select Paths to Filter by', width: 440, height: 406 }, (body, frame) => {
+		const closed = new Set<string>();
+		const load = async (folder: string): Promise<GitTreeRow[]> => (await read(folder)).map(entry => {
+			const key = folder ? `${folder}/${entry.name}` : entry.name;
+			if (entry.folder) closed.add(key);
+			return entry.folder ? { key, text: entry.name, icon: 'folder', rows: [] } : { key, text: entry.name, file: entry.name };
+		});
+		const tree = createGitTree(document, { label: 'Paths', checks: true, closed, load: row => load(row.key), check: () => { frame.accept.disabled = !tree.checked.size; } });
+		tree.node.classList.add('rb-gitd-paths'); body.append(tree.node); frame.accept.disabled = true;
+		void load('').then(rows => tree.show(rows), error => frame.say(error.message));
+		// A folder stands for everything inside it.
+		return { focus: tree.node, read: () => { const all = [...tree.checked]; return all.filter(path => !all.some(other => path.startsWith(other + '/'))).sort(); } };
+	});
+}
+// Select Target Changelist of Undo Commit.
+export function showGitChangelist(host: GitDialogHost, request: { name: string; comment: string; lists: readonly string[] }): Promise<{ name: string; comment: string; active: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Select Target Changelist', width: 498, help: true }, (body, frame) => {
+		const name = gitInput(document, request.name), list = gitPart(document, 'datalist'), comment = gitInput(document, request.comment), active = gitChoice(document, 'checkbox', 'Set active', false);
+		list.id = 'rb-gitd-changelists'; name.setAttribute('list', list.id); list.append(...request.lists.map(text => { const option = gitPart(document, 'option'); option.value = text; return option; }));
+		active.input.disabled = true;
+		body.append(gitField(document, 'Name:', name), list, gitField(document, 'Comment:', comment), active.row);
+		name.addEventListener('input', () => { frame.accept.disabled = !name.value.trim(); });
+		return { focus: name, read: () => ({ name: name.value.trim(), comment: comment.value.trim(), active: false }) };
+	});
+}
+
+export interface GitPushInfo { branch: string | null; source: string; base: string | null; remotes: string[]; remote: string | null; target: string | null; isNew: boolean; commits: { id: string; subject: string }[]; files: GitFile[] }
+export interface GitPushChoice { remote: string; target: string; force: boolean; tags: 'all' | 'branch' | null }
+// Push Commits: the branch and its commits at the left, their files at the right.
+export function showGitPush(host: GitDialogHost, request: { project: string; module?: string; info: GitPushInfo }, actions: {
+	read(remote: string | null, target: string | null): Promise<GitPushInfo>; files(id: string): Promise<GitFile[]>; diff(file: GitFile, id: string | undefined): void; addRemote(): Promise<boolean>; }): Promise<GitPushChoice | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<GitPushChoice>(host, { title: `Push Commits to ${request.project}`, width: 816, height: 549, ok: 'Push', help: true }, (body, frame) => {
+		let info = request.info, shown: string | undefined, details = true;
+		const list = gitPart(document, 'div', 'rb-gitd-push-list'), side = gitPart(document, 'div', 'rb-gitd-push-side'), tools = gitPart(document, 'div', 'rb-gitd-tools');
+		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Commits to push');
+		const tree = createGitTree(document, { label: 'Changed files', empty: 'No commits selected', open: row => actions.diff(row.data as GitFile, shown) });
+		const ready = () => { frame.accept.disabled = !info.remote || !info.target || !info.isNew && !info.commits.length && !tags.input.checked; force.disabled = frame.accept.disabled; };
+		const show = async (id?: string) => {
+			shown = id; for (const row of list.children) row.setAttribute('aria-selected', String((row as HTMLElement).dataset.id === (id ?? '')));
+			const files = id ? await actions.files(id).catch(() => []) : info.files;
+			if (shown === id) tree.show(gitFileRows(files, { module: request.module, directory: true }));
+		};
+		const reload = async (remote: string | null, target: string | null) => { try { frame.say(); info = await actions.read(remote, target); draw(); await show(); } catch (error) { frame.say((error as Error).message); } };
+		const draw = () => {
+			const head = gitPart(document, 'div', 'rb-gitd-push-head'), link = (text: string, label: string, run: (button: HTMLElement) => void) => { const button = gitPart(document, 'button', 'rb-gitd-link', text); button.type = 'button'; button.setAttribute('aria-label', label); button.addEventListener('click', event => { event.stopPropagation(); run(button); }); return button; };
+			head.dataset.id = '';
+			head.append(`${info.branch ?? info.source.slice(0, 8)} → `, info.remote ? link(info.remote, 'Remote', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Remotes', info.remotes.map(name => ({ title: name, run: () => void reload(name, info.target) }))); })
+				: link('Define remote', 'Define remote', () => void actions.addRemote().then(done => { if (done) void reload(null, info.target); })));
+			if (info.remote) head.append(' : ', link(info.target ?? '', 'Target branch', button => {
+				const input = gitInput(document, info.target ?? '', 'Target branch'); input.className = 'rb-gitd-target'; button.replaceWith(input); input.focus(); input.select();
+				const leave = (keep: boolean) => { if (!input.isConnected) return; if (keep && input.value.trim() && input.value.trim() !== info.target) void reload(info.remote, input.value.trim()); else draw(); };
+				input.addEventListener('keydown', event => { if (event.key !== 'Enter' && event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); leave(event.key === 'Enter'); }); input.addEventListener('blur', () => leave(true));
+			}));
+			if (info.remote && info.isNew) head.append(gitPart(document, 'span', 'rb-gitd-new', 'New'));
+			list.replaceChildren(head, ...info.commits.map(commit => { const row = gitPart(document, 'div', 'rb-gitd-push-row', commit.subject); row.dataset.id = commit.id; row.title = commit.subject; return row; }));
+			if (!info.commits.length) list.append(gitPart(document, 'div', 'rb-gitd-push-none', 'No commits to push'));
+			for (const row of list.children) row.setAttribute('role', 'option');
+			ready();
+		};
+		list.addEventListener('mousedown', event => { const row = (event.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (row && !(event.target as HTMLElement).closest('button, input')) { event.preventDefault(); list.focus(); void show(row.dataset.id || undefined); } });
+		list.addEventListener('keydown', event => { const rows = [...list.querySelectorAll<HTMLElement>('[data-id]')], step = { ArrowDown: 1, ArrowUp: -1 }[event.key]; if (!step || event.target !== list) return; const next = rows[Math.max(0, Math.min(rows.length - 1, rows.findIndex(row => row.getAttribute('aria-selected') === 'true') + step))]; void show(next.dataset.id || undefined); event.preventDefault(); event.stopPropagation(); });
+		const preview = gitButton(document, 'output', 'Show Details', () => { details = !details; preview.setAttribute('aria-pressed', String(details)); tree.node.hidden = !details; });
+		preview.setAttribute('aria-pressed', 'true');
+		const edit = gitButton(document, 'edit', 'Edit Source', () => undefined); edit.disabled = true;
+		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked()[0] ?? tree.rows().find(item => item.file !== undefined); if (row?.data) actions.diff(row.data as GitFile, shown); }), edit, preview,
+			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
+		side.append(tools, tree.node); body.classList.add('rb-gitd-push'); body.append(list, side);
+		const tags = gitChoice(document, 'checkbox', 'Push tags:', false), which = gitPart(document, 'select', 'rb-dialog-input rb-gitd-short');
+		for (const [value, text] of [['all', 'All'], ['branch', 'Current Branch']]) { const option = gitPart(document, 'option', '', text); option.value = value; which.append(option); }
+		which.disabled = true; which.setAttribute('aria-label', 'Tags to push'); tags.input.addEventListener('change', () => { which.disabled = !tags.input.checked; ready(); });
+		tags.row.classList.add('rb-gitd-again'); frame.accept.before(tags.row, which);
+		const choice = (hard: boolean): GitPushChoice => ({ remote: info.remote!, target: info.target!, force: hard, tags: tags.input.checked ? which.value as 'all' | 'branch' : null });
+		const force = gitButton(document, 'chevron-down', 'More push actions', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.right - 180, y: box.bottom + 2 }, 'Push', [{ title: 'Push', run: () => frame.finish(choice(false)) }, { title: 'Force Push', run: () => frame.finish(choice(true)) }]); }, 'rb-gitd-split');
+		frame.accept.after(force); draw(); void show();
+		return { focus: list, read: () => choice(false) };
+	});
+}
+
+export interface GitRebaseRow { id: string; subject: string; author: string; message: string }
+export interface GitRebaseStep { action: 'pick' | 'edit' | 'drop' | 'fixup'; id: string; message?: string }
+type GitRebaseMark = 'pick' | 'edit' | 'drop' | 'squash' | 'fixup';
+// Turns the rows of Rebasing Commits into the steps Git runs. A commit squashed into the one above it leaves its message there,
+// a fixup does not. A message written by hand wins over both.
+export function gitRebaseSteps(rows: readonly { id: string; message: string; mark: GitRebaseMark; text?: string }[]): GitRebaseStep[] {
+	const steps: GitRebaseStep[] = [];
+	for (let index = 0; index < rows.length; index++) {
+		const row = rows[index];
+		if (row.mark === 'drop') { steps.push({ action: 'drop', id: row.id }); continue; }
+		const group = [row];
+		const dropped: string[] = [];
+		while (rows[index + 1] && ['squash', 'fixup', 'drop'].includes(rows[index + 1].mark)) {
+			if (rows[index + 1].mark === 'drop') { if (!rows.slice(index + 2).some((item, at, rest) => ['squash', 'fixup'].includes(item.mark) && rest.slice(0, at).every(other => other.mark === 'drop'))) break; dropped.push(rows[++index].id); }
+			else group.push(rows[++index]);
+		}
+		const message = row.text ?? (group.some(item => item.mark === 'squash') ? [row, ...group.filter(item => item.mark === 'squash')].map(item => item.message.trim()).join('\n\n') : undefined);
+		group.forEach((item, at) => steps.push({ action: at ? 'fixup' : row.mark === 'edit' ? 'edit' : 'pick', id: item.id, ...(at === group.length - 1 && message !== undefined ? { message } : {}) }));
+		steps.push(...dropped.map(id => ({ action: 'drop' as const, id })));
+	}
+	return steps;
+}
+// Rebasing Commits, oldest commit first.
+export function showGitRebase(host: GitDialogHost, commits: readonly GitRebaseRow[], actions: { files(id: string): Promise<GitFile[]>; diff(file: GitFile, id: string): void; module?: string }): Promise<GitRebaseStep[] | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Rebasing Commits', width: 1016, height: 650, ok: 'Start Rebasing', help: true }, (body, frame) => {
+		const rows = commits.map(commit => ({ ...commit, mark: 'pick' as GitRebaseMark, text: undefined as string | undefined }));
+		let chosen = new Set<string>(), lead = -1;
+		const left = gitPart(document, 'div', 'rb-gitd-rebase-left'), right = gitPart(document, 'div', 'rb-gitd-rebase-right'), tools = gitPart(document, 'div', 'rb-gitd-tools'), list = gitPart(document, 'div', 'rb-gitd-rebase-list'), note = gitPart(document, 'div', 'rb-gitd-rebase-details', 'Commit details');
+		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-multiselectable', 'true'); list.setAttribute('aria-label', 'Commits');
+		const tree = createGitTree(document, { label: 'Changed files', empty: 'No differences', open: row => lead >= 0 && actions.diff(row.data as GitFile, rows[lead].id) });
+		const at = () => rows.flatMap((row, index) => chosen.has(row.id) ? [index] : []);
+		const word = (className: string, text: string, run: () => void) => { const button = gitPart(document, 'button', `rb-dialog-button rb-gitd-word ${className}`, text); button.type = 'button'; button.addEventListener('click', run); return button; };
+		const mark = (kind: GitRebaseMark) => { for (const index of at()) rows[index].mark = kind === 'pick' || index || kind === 'drop' || kind === 'edit' ? kind : 'pick'; draw(); };
+		const move = (step: number) => {
+			const places = at(), order = step < 0 ? places : [...places].reverse();
+			if (step < 0 ? places[0] === 0 : places.at(-1) === rows.length - 1) return;
+			const held = rows[lead]; for (const index of order) rows.splice(index + step, 0, ...rows.splice(index, 1));
+			if (rows[0] && ['squash', 'fixup'].includes(rows[0].mark)) rows[0].mark = 'pick'; lead = rows.indexOf(held); draw();
+		};
+		// Several rows join the first of them; a single one joins the row above.
+		const squash = (kind: 'squash' | 'fixup') => {
+			const places = at(); if (!places.length) return;
+			if (places.length > 1) { const [first, ...rest] = places, moved = rest.map(index => rows[index]); for (const row of moved) { rows.splice(rows.indexOf(row), 1); row.mark = kind; } rows.splice(first + 1, 0, ...moved); if (rows[first].mark === 'drop') rows[first].mark = 'pick'; }
+			else if (places[0] > 0) rows[places[0]].mark = kind;
+			draw();
+		};
+		const reword = async () => { const row = rows[lead]; if (!row) return; const text = await showGitMessage(host, { title: 'Reword', caption: `Message of ${row.id.slice(0, 8)} by ${row.author}`, message: row.text ?? row.message }); if (text !== undefined) { row.text = text; if (row.mark === 'drop') row.mark = 'pick'; draw(); } };
+		const up = gitButton(document, 'arrow-up', 'Move Up', () => move(-1)), down = gitButton(document, 'arrow-down', 'Move Down', () => move(1)), pick = gitButton(document, 'discard', 'Pick', () => { for (const index of at()) rows[index].text = undefined; mark('pick'); }), stop = gitButton(document, 'debug-pause', 'Stop to Edit', () => mark('edit'));
+		const rewordButton = word('', 'Reword', () => void reword()), squashButton = word('rb-gitd-word-split', 'Squash', () => squash('squash')), dropButton = word('', 'Drop', () => mark('drop'));
+		const more = gitButton(document, 'chevron-down', 'Fixup', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left - 60, y: box.bottom + 2 }, 'Squash', [{ title: 'Squash', run: () => squash('squash') }, { title: 'Fixup', run: () => squash('fixup') }]); }, 'rb-gitd-split');
+		tools.append(up, down, pick, stop, gitPart(document, 'span', 'rb-gitw-bar'), rewordButton, squashButton, more, dropButton);
+		const show = async () => {
+			const row = rows[lead];
+			note.replaceChildren(...row ? [gitPart(document, 'div', 'rb-gitw-message', row.text ?? row.message), gitPart(document, 'div', '', `${row.id.slice(0, 8)} ${row.author}`)] : ['Commit details']); note.classList.toggle('rb-gitd-empty', !row);
+			const files = row ? await actions.files(row.id).catch(() => []) : []; if (rows[lead] === row) tree.show(gitFileRows(files, { module: actions.module, directory: true }));
+		};
+		const draw = () => {
+			list.replaceChildren(...rows.map(row => {
+				const line = gitPart(document, 'div', `rb-gitd-rebase-row rb-gitd-${row.mark}`); line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(chosen.has(row.id))); line.dataset.id = row.id;
+				line.append(gitPart(document, 'span', 'rb-gitd-dot'), gitPart(document, 'span', 'rb-gitd-subject', (row.text ?? row.message).split('\n')[0] || row.subject));
+				if (row.mark !== 'pick' || row.text !== undefined) line.append(gitPart(document, 'span', 'rb-gitd-kind', row.mark === 'pick' ? 'reword' : row.mark)); return line;
+			}));
+			const places = at();
+			up.disabled = !places.length || places[0] === 0; down.disabled = !places.length || places.at(-1) === rows.length - 1; pick.disabled = !places.some(index => rows[index].mark !== 'pick' || rows[index].text !== undefined);
+			stop.disabled = dropButton.disabled = !places.length; rewordButton.disabled = places.length !== 1; squashButton.disabled = more.disabled = !places.length || places.length === 1 && places[0] === 0;
+			frame.accept.disabled = rows.every(row => row.mark === 'drop');
+		};
+		const choose = (index: number, event?: { ctrlKey: boolean; shiftKey: boolean }) => {
+			const row = rows[index]; if (!row) return;
+			if (event?.shiftKey && lead >= 0) { const [a, b] = [lead, index].sort((x, y) => x - y); chosen = new Set(rows.slice(a, b + 1).map(item => item.id)); }
+			else if (event?.ctrlKey) { if (!chosen.delete(row.id)) chosen.add(row.id); lead = index; } else { chosen = new Set([row.id]); lead = index; }
+			draw(); void show();
+		};
+		list.addEventListener('mousedown', event => { const line = (event.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (line) { event.preventDefault(); list.focus(); choose(rows.findIndex(row => row.id === line.dataset.id), event); } });
+		list.addEventListener('dblclick', () => void reword());
+		list.addEventListener('keydown', event => {
+			const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+			if (step && event.altKey) move(step); else if (step) choose(Math.max(0, Math.min(rows.length - 1, lead + step)), event.shiftKey ? event : undefined); else if (event.key === 'F2') void reword(); else if (event.key === 'Delete') mark('drop'); else return;
+			event.preventDefault(); event.stopPropagation();
+		});
+		const sideTools = gitPart(document, 'div', 'rb-gitd-tools');
+		sideTools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked().find(item => item.data) ?? tree.rows().find(item => item.data); if (row && lead >= 0) actions.diff(row.data as GitFile, rows[lead].id); }), gitPart(document, 'span', 'rb-gitw-fill'),
+			gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
+		left.append(tools, list); right.append(sideTools, tree.node, note); body.classList.add('rb-gitd-rebase'); body.append(left, right); draw(); void show();
+		return { focus: list, read: () => gitRebaseSteps(rows) };
+	});
+}
+// END ROCKETBRAIN GIT DIALOGS

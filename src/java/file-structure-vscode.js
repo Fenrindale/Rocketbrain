@@ -9,10 +9,14 @@ const MAX_SOURCE_BYTES=2*1024*1024;
 const KINDS=['File','Module','Namespace','Package','Class','Method','Property','Field','Constructor','Enum','Interface','Function',
   'Variable','Constant','String','Number','Boolean','Array','Object','Key','Null','Enum member','Struct','Event','Operator','Type parameter'];
 
-function registerFileStructure(vscode,{java,readJava,output}) {
+// How long to wait before a reading that failed is tried again.
+const RETRIES=[2000,5000,15000,30000,60000];
+
+function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES}) {
   const reviews=new WeakMap();
   const typedReviews=new WeakSet();
-  let disposed=false,typedService;
+  const waiting=new Map();
+  let disposed=false,typedService,renewed;
 
   function registerJavaInspection(service) {
     if (disposed||typedService) throw Error('Java File Structure is already registered or closed.');
@@ -80,9 +84,38 @@ function registerFileStructure(vscode,{java,readJava,output}) {
     if (!available(document)) return next(document,token);
     try {return (await read(document,token)).symbols.roots.map(toOutline);}
     catch (error) {
-      if (!token?.isCancellationRequested && !disposed) output.appendLine('File structure: '+error.message);
+      if (!token?.isCancellationRequested && !disposed) {output.appendLine('File structure: '+error.message);readAgain(document);}
       return [];
     }
+  }
+
+  // Code OSS keeps the outline of a text until the text changes, an empty one as well, so a file that was opened while
+  // the engine was busy would stay without structure and code vision. Read it again later and let go of what was kept.
+  function readAgain(document,attempt=0) {
+    const key=document.uri.toString(),{version}=document;
+    if (waiting.get(key)?.version===version&&!attempt) return;
+    clearTimeout(waiting.get(key)?.timer);
+    waiting.delete(key);
+    if (attempt>=retries.length||Buffer.byteLength(document.getText())>MAX_SOURCE_BYTES) return;
+    const timer=setTimeout(async ()=>{
+      const current=()=>!disposed&&!document.isClosed&&document.version===version&&waiting.get(key)?.timer===timer;
+      try {
+        if (current()) await read(document);
+        if (!current()) return;
+        waiting.delete(key);
+        // Providers that change drop the outlines that were kept. This one has no symbols of its own.
+        const former=renewed;
+        renewed=vscode.languages.registerDocumentSymbolProvider([{language:'java',scheme:'file'},{language:'kotlin',scheme:'file'}],
+          {provideDocumentSymbols:()=>undefined});
+        former?.dispose();
+        void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.codeVisionChanged')).catch(()=>undefined);
+      } catch {
+        if (current()) readAgain(document,attempt+1);
+        else if (waiting.get(key)?.timer===timer) waiting.delete(key);
+      }
+    },retries[attempt]);
+    timer.unref?.();
+    waiting.set(key,{timer,version});
   }
 
   async function inspect({document,position,group='all',cancellation}={}) {
@@ -185,7 +218,9 @@ function registerFileStructure(vscode,{java,readJava,output}) {
   const previousMethod = vscode.commands.registerCommand('rocketbrain.java.previousMethod', () => jumpToMethod(-1));
 
   return {outline,inspect,reveal,registerJavaInspection,dispose(){
-    disposed=true;typedService=undefined;
+    disposed=true;typedService=undefined;renewed?.dispose();
+    for (const {timer} of waiting.values()) clearTimeout(timer);
+    waiting.clear();
     action.dispose();nextMethod.dispose();previousMethod.dispose();
   }};
 }

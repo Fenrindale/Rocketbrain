@@ -65,8 +65,9 @@ export function readToolWindowLayouts(mode: 'java' | 'database', snapshot: {
 // second and third units): the tool window bar button, the header and the header Options button. A row is a title, '-' or
 // [title, rows] for a submenu; 0 keeps the rows Rocketbrain gives that submenu.
 export type ToolWindowMenuRow = string | [string, ToolWindowMenuRow[] | 0];
-export type ToolWindowMenuPlace = 'stripe' | 'header' | 'options';
-type RecordedMenus = { header: ToolWindowMenuRow[]; options: ToolWindowMenuRow[] };
+// A tab in the header has a menu of its own where one was recorded; fixedTab is a tab that cannot be closed.
+export type ToolWindowMenuPlace = 'stripe' | 'header' | 'options' | 'tab' | 'fixedTab';
+type RecordedMenus = { header: ToolWindowMenuRow[]; options: ToolWindowMenuRow[]; tab?: ToolWindowMenuRow[]; fixedTab?: ToolWindowMenuRow[] };
 const moveTo: ToolWindowMenuRow = ['Move to', ['Left Top', 'Left Bottom', 'Bottom Left', 'Bottom Right', 'Right Bottom', 'Right Top']];
 const resize: ToolWindowMenuRow = ['Resize', ['Stretch to Left', 'Stretch to Right', 'Stretch to Top', 'Stretch to Bottom', 'Maximize Tool Window']];
 const shared: ToolWindowMenuRow[] = [['View Mode', 0], moveTo, resize, '-', 'Remove from Sidebar'];
@@ -86,6 +87,13 @@ const bookmarks = recorded(['Ask Before Rewriting Mnemonic', 'Ask Before Deletin
 		'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-'], true);
 // DataGrip's Structure shows the same Options and header menus as IntelliJ IDEA's.
 const structure = recorded(treeRows('Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element'));
+// The Git window has the same menus in IntelliJ IDEA and DataGrip.
+const gitRows: ToolWindowMenuRow[] = ['Speed Search', '-', 'Close All', 'Group Tabs'];
+const versionControl: RecordedMenus = {
+	...recorded(gitRows),
+	tab: recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...gitRows]).header,
+	fixedTab: recorded([...tabRows('Show List of Tabs'), ...gitRows]).header,
+};
 const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
@@ -102,8 +110,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
-		'Version Control': recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab',
-			'Select Previous Tab', '-'], ['Close All']),
+		'Version Control': versionControl,
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
 		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
@@ -118,6 +125,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			'Customize Tree Views…']), undefined, true),
 		Bookmarks: bookmarks,
 		Structure: structure,
+		'Version Control': versionControl,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},
@@ -126,7 +134,8 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 // toolbar. Tool windows that were not recorded keep the Rocketbrain menu.
 export function toolWindowMenuFor(mode: 'java' | 'database', place: ToolWindowMenuPlace, label: string, pinned: boolean):
 	ToolWindowMenuRow[] | undefined {
-	return place === 'stripe' ? mode === 'java' || pinned ? stripeMenus[mode] : undefined : toolWindowMenus[mode][label]?.[place];
+	const menus = toolWindowMenus[mode][label];
+	return place === 'stripe' ? mode === 'java' || pinned ? stripeMenus[mode] : undefined : menus?.[place] ?? menus?.header;
 }
 // Rocketbrain rows whose action a recorded row uses under another title.
 const toolWindowMenuAliases: Record<string, string> = {
@@ -147,6 +156,9 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse', 'Always Select Opened Element': 'outline.followCursor',
 		'Navigate with Single Click': 'rocketbrain.desktop.toggleStructureSingleClick' },
 	Terminal: terminalCommands('workbench.action.terminal.'),
+	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
+		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
+		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -355,7 +367,7 @@ export const statusBarWidgetEntries: Record<string, string> = {
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.
-export interface RecordedMenuRow { title: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[] }
+export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[] }
 // A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
 export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
 export type StructureSort = 'position' | 'name' | 'kind';
@@ -428,6 +440,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 				entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox') as HTMLButtonElement;
 			item.type = 'button'; item.textContent = entry.title;
 			if (entry.checked !== undefined) item.setAttribute('aria-checked', String(entry.checked));
+			if (entry.key) item.setAttribute('aria-keyshortcuts', entry.key);
 			if (entry.rows) {
 				const row = create('div', 'rb-tool-window-context-parent');
 				const submenu = create('div', 'rb-tool-window-context-submenu', 'menu');
@@ -463,7 +476,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Git Log', 'Bookmarks', 'TODO'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Bookmarks', 'TODO'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

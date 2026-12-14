@@ -1632,7 +1632,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     finally {
       // A missing JDK or engine shows as the Project JDK banner on Java files, as in IntelliJ IDEA.
-      setup?.publishBanner();
+      sdkBanner?.publishBanner();
     }
   }, error => output.appendLine(error.message), javaModeActive);
   subscriptions.push(autostart);

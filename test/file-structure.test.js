@@ -78,6 +78,42 @@ test('the owned action filters symbols and reveals their exact active source, na
   } finally {service.dispose();}
 });
 
+test('a file that was read while the engine was busy gets its structure later without an edit',async()=>{
+  const uri={scheme:'file',fsPath:path.resolve('Busy.java'),toString:()=>pathToFileURL(path.resolve('Busy.java')).href};
+  const text='class Busy {\n}\n',document={uri,languageId:'java',version:1,isClosed:false,getText:()=>text};
+  const providers=[],ran=[],lines=[];
+  let answers=0,ready=3;
+  const vscode={Range:class {constructor(a,b,c,d){this.start={line:a,character:b};this.end={line:c,character:d};}},
+    DocumentSymbol:class {constructor(name){this.name=name;}},CancellationTokenSource:class {token={isCancellationRequested:false};cancel(){} dispose(){}},
+    workspace:{isTrusted:true,getWorkspaceFolder:()=>({})},
+    languages:{registerDocumentSymbolProvider(selector,provider){const entry={selector,provider,disposed:false};providers.push(entry);return {dispose(){entry.disposed=true;}};}},
+    commands:{registerCommand:()=>({dispose(){}}),async executeCommand(id){ran.push(id);}}};
+  const service=registerFileStructure(vscode,{java:{},retries:[5,5,5,5],output:{appendLine:line=>lines.push(line)},readJava:async()=>{
+    if(++answers<ready)throw Error('The Java language server is getting ready.');
+    return [{name:'Busy',kind:5,range:span(text,text),selectionRange:span(text,'Busy')}];
+  }});
+  const settled=async()=>{for(let last=-1;last!==answers;){last=answers;await new Promise(resolve=>setTimeout(resolve,60));}};
+  try {
+    assert.deepEqual(await Promise.all([service.outline(document),service.outline(document)]),[[],[]]);
+    await settled();
+    assert.equal(answers,3,'two readings of the same text wait for one more together');
+    assert.deepEqual([providers.length,providers[0].provider.provideDocumentSymbols(),providers[0].selector.map(item=>item.language),ran],[1,undefined,['java','kotlin'],['rocketbrain.desktop.codeVisionChanged']]);
+    assert.deepEqual((await service.outline(document)).map(node=>node.name),['Busy']);
+    assert.deepEqual(lines,Array(2).fill('File structure: The Java language server is getting ready.'));
+    // An engine that stays busy is not asked forever, nor for a text that is gone.
+    ready=Infinity;answers=0;await service.outline(document);await settled();
+    assert.deepEqual([answers,providers.length],[5,1]);
+    answers=0;await service.outline(document);document.isClosed=true;await settled();
+    assert.equal(answers,1);
+    document.isClosed=false;ready=0;
+    const cancelled={isCancellationRequested:true};
+    answers=0;await service.outline(document,cancelled);await settled();
+    assert.deepEqual([answers,providers.length],[0,1],'a request that the editor took back needs nothing later');
+    answers=0;ready=2;await service.outline(document);service.dispose();await settled();
+    assert.deepEqual([answers,providers[0].disposed],[1,true]);
+  } finally {service.dispose();}
+});
+
 test('Java method navigation jumps in source order and ignores replies after the caret, document, or editor changes', async () => {
   const text = [
     'class Example {',

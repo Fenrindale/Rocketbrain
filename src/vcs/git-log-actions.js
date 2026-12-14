@@ -1,0 +1,415 @@
+'use strict';
+
+// The actions of the Git tool window: what its branch, tag, commit and file menus run. Every command is written to the Console
+// tab through `report`. Names and commits come from the window and are checked again before Git sees them.
+
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const ID = /^[0-9a-f]{40,64}$/;
+const LIMIT = 4 * 1024 * 1024;
+
+class GitFailure extends Error {
+  constructor(message, details = {}) { super(message); this.name = 'GitFailure'; Object.assign(this, details); }
+}
+
+function environment({ network = false, extra = {} } = {}) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+  Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' });
+  if (!network) Object.assign(env, { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' });
+  return { ...env, ...extra };
+}
+
+function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
+  function git(root, args, { network = false, allow = [], input, extra, quiet = false } = {}) {
+    const started = new Date();
+    return new Promise((resolve, reject) => {
+      const child = spawn('git', ['-c', 'core.quotepath=false', ...args],
+        { cwd: root, env: environment({ network, extra }), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      let out = '', err = '', killed = false;
+      const timer = setTimeout(() => { killed = true; child.kill(); }, timeout);
+      child.stdout.setEncoding('utf8').on('data', text => { if (out.length < LIMIT) out += text; });
+      child.stderr.setEncoding('utf8').on('data', text => { if (err.length < LIMIT) err += text; });
+      child.stdin.on('error', () => {});
+      child.stdin.end(input ?? '');
+      child.on('error', error => {
+        clearTimeout(timer);
+        reject(new GitFailure(error.code === 'ENOENT' ? 'Git is not on the path of Rocketbrain.' : error.message));
+      });
+      child.on('close', code => {
+        clearTimeout(timer);
+        if (!quiet) report({ time: started, root, args, output: (out + err).trim(), code });
+        if (code === 0 || allow.includes(code)) { resolve({ out, err, code }); return; }
+        reject(new GitFailure(killed ? 'Git did not finish in time.' : (err || out).trim() || `Git ended with code ${code}.`, { code, out, err }));
+      });
+    });
+  }
+  const read = (root, args, options) => git(root, args, { ...options, quiet: true }).then(result => result.out.trim());
+
+  async function branchName(root, name) {
+    if (typeof name !== 'string' || !name || name.startsWith('-') || name.length > 250) throw new GitFailure('Invalid branch name');
+    const { code } = await git(root, ['check-ref-format', '--branch', name], { allow: [1, 128], quiet: true });
+    if (code) throw new GitFailure(`Invalid branch name: ${name}`);
+    return name;
+  }
+  async function tagName(root, name) {
+    if (typeof name !== 'string' || !name || name.startsWith('-') || name.length > 250) throw new GitFailure('Invalid tag name');
+    const { code } = await git(root, ['check-ref-format', 'refs/tags/' + name], { allow: [1, 128], quiet: true });
+    if (code) throw new GitFailure(`Invalid tag name: ${name}`);
+    return name;
+  }
+  // A branch, a tag, HEAD or a commit that exists. Returns its commit.
+  async function commitOf(root, revision) {
+    if (typeof revision !== 'string' || !revision || revision.startsWith('-') || /[\0\r\n]/.test(revision)) throw new GitFailure('Select a commit or a branch.');
+    const { out, code } = await git(root, ['rev-parse', '-q', '--verify', revision + '^{commit}'], { allow: [1, 128], quiet: true });
+    if (code || !ID.test(out.trim())) throw new GitFailure(`Can't find ${revision}`);
+    return out.trim();
+  }
+  async function remoteName(root, name) {
+    const names = (await read(root, ['remote'])).split(/\r?\n/);
+    if (!names.includes(name)) throw new GitFailure(`There is no remote ${name}`);
+    return name;
+  }
+  // refs/remotes/origin/feature/login -> origin and feature/login
+  async function remoteBranch(root, name) {
+    const names = (await read(root, ['remote'])).split(/\r?\n/).filter(item => name.startsWith(item + '/')).sort((a, b) => b.length - a.length);
+    if (!names.length) throw new GitFailure(`There is no remote for ${name}`);
+    await commitOf(root, 'refs/remotes/' + name);
+    return { remote: names[0], branch: name.slice(names[0].length + 1) };
+  }
+  const currentBranch = root => git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], { allow: [1], quiet: true }).then(result => result.out.trim() || null);
+  async function unmerged(root) {
+    const text = await read(root, ['diff', '--name-only', '--diff-filter=U', '-z']);
+    return text.split('\0').filter(Boolean);
+  }
+  // What Git is in the middle of, from the files it keeps for it.
+  async function state(root) {
+    const has = async name => fs.access(path.resolve(root, await read(root, ['rev-parse', '--git-path', name]))).then(() => true, () => false);
+    if (await has('rebase-merge') || await has('rebase-apply')) return 'rebase';
+    if (await has('CHERRY_PICK_HEAD')) return 'cherry-pick';
+    if (await has('REVERT_HEAD')) return 'revert';
+    if (await has('MERGE_HEAD')) return 'merge';
+    return null;
+  }
+  // Runs a command that can stop at conflicts; those are an answer, every other failure is one.
+  async function stopping(root, args, options) {
+    try { return { ok: true, ...await git(root, args, options) }; }
+    catch (error) {
+      const files = await unmerged(root).catch(() => []), during = await state(root).catch(() => null);
+      if (files.length || during) return { ok: false, conflicts: files, during, message: error.message };
+      throw error;
+    }
+  }
+
+  // Interactive rebase with a list that is already written. steps: [{ action: 'pick'|'edit'|'drop'|'fixup', id, message }], oldest
+  // first; a message replaces the one of the commit that the step leaves behind.
+  async function rebaseSteps(root, onto, steps) {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-rebase-'));
+    const shell = file => `'${file.replace(/\\/g, '/').replace(/'/g, `'\\''`)}'`;
+    try {
+      const list = [];
+      for (const [index, step] of steps.entries()) {
+        if (!ID.test(step.id) || !['pick', 'edit', 'drop', 'fixup'].includes(step.action)) throw new GitFailure('The list of commits is out of date.');
+        list.push(`${step.action} ${step.id}`);
+        if (step.message !== undefined && step.action !== 'drop') {
+          const file = path.join(folder, `message-${index}`);
+          await fs.writeFile(file, step.message.trim() + '\n');
+          list.push(`exec git commit --amend --no-verify --allow-empty-message --cleanup=whitespace -F ${shell(file)}`);
+        }
+      }
+      const todo = path.join(folder, 'todo');
+      await fs.writeFile(todo, list.join('\n') + '\n');
+      const result = await stopping(root, ['rebase', '-i', '--no-autosquash', '--no-autostash', '--empty=keep', ...(onto ? [onto] : ['--root'])],
+        { extra: { GIT_SEQUENCE_EDITOR: `cp ${shell(todo)}` } });
+      // Messages of steps behind a conflict are still needed when the rebase goes on.
+      if (result.ok) await fs.rm(folder, { recursive: true, force: true });
+      return result;
+    } catch (error) { await fs.rm(folder, { recursive: true, force: true }); throw error; }
+  }
+
+  // The commits from `id` to HEAD, oldest first. Rewriting needs a plain line: no merges on the way.
+  async function lineFrom(root, id) {
+    const text = await read(root, ['rev-list', '--reverse', '--parents', `${id}..HEAD`]);
+    const commits = text.split(/\r?\n/).filter(Boolean).map(line => line.split(' '));
+    if (commits.some(list => list.length !== 2) || commits[0] && commits[0][1] !== id) throw new GitFailure('The commits between the selected one and HEAD contain a merge.');
+    const parents = (await read(root, ['rev-list', '--parents', '-1', id])).split(' ').slice(1);
+    if (parents.length > 1) throw new GitFailure('The selected commit is a merge.');
+    return { onto: parents[0] ?? null, ids: [id, ...commits.map(list => list[0])] };
+  }
+  async function clean(root) {
+    const text = await read(root, ['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all']);
+    if (text) throw new GitFailure('Commit, shelve or roll back the local changes first.');
+  }
+
+  const api = {
+    git, state, unmerged, currentBranch, commitOf,
+
+    async checkout(root, { kind, name }) {
+      if (kind === 'local') await git(root, ['checkout', await branchName(root, name), '--']);
+      else if (kind === 'remote') {
+        const { branch } = await remoteBranch(root, name);
+        const exists = await git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch], { allow: [1], quiet: true });
+        if (exists.code === 0) await git(root, ['checkout', branch, '--']);
+        else await git(root, ['checkout', '-b', branch, '--track', 'refs/remotes/' + name]);
+        return { name: branch };
+      } else {
+        const commit = await commitOf(root, kind === 'tag' ? 'refs/tags/' + name : name);
+        await git(root, ['checkout', kind === 'tag' ? 'refs/tags/' + name : commit, '--']);
+      }
+      return { name };
+    },
+    async newBranch(root, { name, from, checkout, overwrite }) {
+      await branchName(root, name);
+      const start = from || 'HEAD';
+      await commitOf(root, start);
+      if (checkout) await git(root, ['checkout', overwrite ? '-B' : '-b', name, start]);
+      else await git(root, ['branch', ...(overwrite ? ['-f'] : []), name, start]);
+      return { name };
+    },
+    async renameBranch(root, { name, to, unsetUpstream }) {
+      await branchName(root, to);
+      await git(root, ['branch', '-m', await branchName(root, name), to]);
+      if (unsetUpstream) await git(root, ['branch', '--unset-upstream', to], { allow: [1, 128] });
+      return { name: to };
+    },
+    // A branch with commits of its own goes too; the answer names its commit, so that it can come back.
+    async deleteBranch(root, { name }) {
+      const commit = await commitOf(root, 'refs/heads/' + await branchName(root, name));
+      const upstream = await read(root, ['for-each-ref', '--format=%(upstream:short)', 'refs/heads/' + name]);
+      const { code } = await git(root, ['merge-base', '--is-ancestor', commit, upstream || 'HEAD'], { allow: [1, 128], quiet: true });
+      await git(root, ['branch', '-D', name]);
+      return { name, commit, upstream: upstream || null, discarded: code !== 0 };
+    },
+    async restoreBranch(root, { name, commit, upstream }) {
+      await git(root, ['branch', await branchName(root, name), await commitOf(root, commit)]);
+      if (upstream) await git(root, ['branch', '--set-upstream-to=' + upstream, name], { allow: [1, 128] });
+      return { name };
+    },
+    async deleteRemoteBranch(root, { name }) {
+      const { remote, branch } = await remoteBranch(root, name);
+      await git(root, ['push', '--porcelain', remote, ':refs/heads/' + branch], { network: true });
+      return { name };
+    },
+    async newTag(root, { name, commit, message, force }) {
+      await git(root, ['tag', ...(message?.trim() ? ['-a', '-m', message.trim()] : []), ...(force ? ['-f'] : []), await tagName(root, name),
+        await commitOf(root, commit || 'HEAD')]);
+      return { name };
+    },
+    async deleteTag(root, { name }) {
+      const object = await read(root, ['rev-parse', '-q', '--verify', 'refs/tags/' + await tagName(root, name)]);
+      await git(root, ['tag', '-d', name]);
+      return { name, object };
+    },
+    async restoreTag(root, { name, object }) {
+      if (!ID.test(object)) throw new GitFailure('The tag can\'t be restored.');
+      await git(root, ['update-ref', 'refs/tags/' + await tagName(root, name), object, '']);
+      return { name };
+    },
+    async pushTag(root, { name, remote }) {
+      const ref = 'refs/tags/' + await tagName(root, name);
+      await git(root, ['push', '--porcelain', await remoteName(root, remote), `${ref}:${ref}`], { network: true });
+      return { name, remote };
+    },
+
+    async merge(root, { name }) {
+      await commitOf(root, name);
+      const before = await commitOf(root, 'HEAD');
+      const result = await stopping(root, ['merge', '--no-edit', name]);
+      return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    async rebase(root, { onto, branch }) {
+      await commitOf(root, onto);
+      const result = await stopping(root, ['rebase', onto, ...(branch ? [await branchName(root, branch)] : [])]);
+      return { ...result, onto, branch: branch ?? await currentBranch(root) };
+    },
+    async checkoutRebase(root, { kind, name, onto }) {
+      const target = kind === 'remote' ? (await api.checkout(root, { kind, name })).name : name;
+      return api.rebase(root, { onto, branch: target });
+    },
+    async pull(root, { name, rebase }) {
+      const { remote, branch } = await remoteBranch(root, name);
+      const before = await commitOf(root, 'HEAD');
+      const result = await stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', '--no-edit', remote, branch], { network: true });
+      return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    async fetch(root) {
+      const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
+      for (const remote of remotes) await git(root, ['fetch', remote, '--recurse-submodules=no', '--prune'], { network: true });
+      return { count: remotes.length };
+    },
+    // Update Selected and Update of one branch: the current branch pulls, another one moves forward when it can.
+    async update(root, { names }) {
+      const current = await currentBranch(root);
+      let changed = 0;
+      for (const name of names) {
+        const upstream = await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + await branchName(root, name)]);
+        const [remote, ref] = upstream.split('\0');
+        if (!remote || !ref) throw new GitFailure(`Tracked branch is not configured for '${name}'`);
+        const before = await commitOf(root, 'refs/heads/' + name);
+        if (name === current) {
+          const result = await stopping(root, ['pull', '--no-rebase', '--no-edit', remote, ref], { network: true });
+          if (!result.ok) return result;
+        } else await git(root, ['fetch', remote, '--recurse-submodules=no', `${ref}:refs/heads/${name}`], { network: true });
+        if (before !== await commitOf(root, 'refs/heads/' + name)) changed++;
+      }
+      return { ok: true, count: names.length, changed };
+    },
+
+    // Update Project: the current branch takes what its remote branch has, by a merge, by a rebase, or becomes it.
+    async updateProject(root, { how }) {
+      const branch = await currentBranch(root);
+      if (!branch) throw new GitFailure('There is no current branch to update.');
+      const [remote, ref] = (await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + branch])).split('\0');
+      if (!remote || !ref) throw new GitFailure(`No tracked branch configured for branch ${branch}.`);
+      const before = await commitOf(root, 'HEAD');
+      let result;
+      if (how === 'reset') {
+        await git(root, ['fetch', remote, '--recurse-submodules=no'], { network: true });
+        result = { ok: true, ...await git(root, ['reset', '--hard', '@{upstream}']) };
+      } else result = await stopping(root, ['pull', how === 'rebase' ? '--rebase' : '--no-rebase', '--no-edit', remote, ref], { network: true });
+      if (!result.ok) return result;
+      const count = async args => (await read(root, args)).split(/\r?\n/).filter(Boolean).length;
+      return { ok: true, commits: await count(['rev-list', `${before}..HEAD`]), files: await count(['diff', '--name-only', before, 'HEAD', '--']) };
+    },
+
+    // Oldest first, as the commits came to be.
+    async cherryPick(root, { ids }) {
+      for (const id of ids) await commitOf(root, id);
+      const result = await stopping(root, ['cherry-pick', ...ids]);
+      return { ...result, ids };
+    },
+    async revert(root, { ids }) {
+      for (const id of ids) await commitOf(root, id);
+      const result = await stopping(root, ['revert', '--no-edit', ...ids]);
+      return { ...result, ids };
+    },
+    async reset(root, { id, mode }) {
+      if (!['soft', 'mixed', 'hard', 'keep'].includes(mode)) throw new GitFailure('Select a reset mode.');
+      await git(root, ['reset', '--' + mode, await commitOf(root, id)]);
+      return { id, mode };
+    },
+    // Undo Commit: the commit goes, its changes stay in the working tree.
+    async undoCommit(root, { id }) {
+      if (await commitOf(root, 'HEAD') !== await commitOf(root, id)) throw new GitFailure('Only the last commit can be undone.');
+      const parents = (await read(root, ['rev-list', '--parents', '-1', id])).split(' ').slice(1);
+      if (parents.length !== 1) throw new GitFailure('The selected commit can\'t be undone.');
+      const message = await read(root, ['show', '-s', '--format=%B', id]);
+      await git(root, ['reset', '--soft', parents[0]]);
+      return { id, message };
+    },
+    async reword(root, { id, message }) {
+      if (typeof message !== 'string' || !message.trim()) throw new GitFailure('Enter a commit message.');
+      if (await commitOf(root, 'HEAD') === await commitOf(root, id)) {
+        await git(root, ['commit', '--amend', '--only', '--no-verify', '-F', '-'], { input: message });
+        return { ok: true, id: await commitOf(root, 'HEAD') };
+      }
+      await clean(root);
+      const { onto, ids } = await lineFrom(root, id);
+      return rebaseSteps(root, onto, ids.map((item, index) => ({ action: 'pick', id: item, ...(index ? {} : { message }) })));
+    },
+    async drop(root, { ids }) {
+      await clean(root);
+      const before = await commitOf(root, 'HEAD'), order = (await read(root, ['rev-list', '--topo-order', 'HEAD'])).split(/\r?\n/);
+      const oldest = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
+      if (ids.some(id => !order.includes(id))) throw new GitFailure('The selected commits are not in the current branch.');
+      const line = await lineFrom(root, oldest);
+      if (line.onto === null && ids.length === line.ids.length) throw new GitFailure('A branch can\'t lose all its commits.');
+      const result = await rebaseSteps(root, line.onto, line.ids.map(id => ({ action: ids.includes(id) ? 'drop' : 'pick', id })));
+      return { ...result, before, after: result.ok ? await commitOf(root, 'HEAD') : null };
+    },
+    // Squash Commits: the selected commits become one, at the place of the oldest, with one message.
+    async squash(root, { ids, message }) {
+      await clean(root);
+      const order = (await read(root, ['rev-list', '--topo-order', 'HEAD'])).split(/\r?\n/);
+      if (ids.length < 2 || ids.some(id => !order.includes(id))) throw new GitFailure('The selected commits are not in the current branch.');
+      const chosen = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a)), line = await lineFrom(root, chosen[0]);
+      const rest = line.ids.filter(id => !chosen.includes(id));
+      return rebaseSteps(root, line.onto, [{ action: 'pick', id: chosen[0] },
+        ...chosen.slice(1).map((id, index) => ({ action: 'fixup', id, ...(index === chosen.length - 2 ? { message } : {}) })),
+        ...rest.map(id => ({ action: 'pick', id }))]);
+    },
+    async rebaseFrom(root, { id, steps }) {
+      await clean(root);
+      const line = await lineFrom(root, id);
+      if (steps.length !== line.ids.length || steps.some(step => !line.ids.includes(step.id))) throw new GitFailure('The list of commits is out of date.');
+      const result = await rebaseSteps(root, line.onto, steps);
+      return { ...result, count: line.ids.length };
+    },
+    // Moves the branch back after a rewrite, as long as nothing else has moved it.
+    async moveBack(root, { from, to }) {
+      if (await commitOf(root, 'HEAD') !== from) throw new GitFailure('The branch has changed since then.');
+      await git(root, ['reset', '--keep', await commitOf(root, to)]);
+      return { id: to };
+    },
+    async abort(root) {
+      const during = await state(root);
+      if (during) await git(root, [during, '--abort']);
+      return { during };
+    },
+    async proceed(root) {
+      const during = await state(root);
+      if (!during) return { ok: true, during };
+      return { during, ...await stopping(root, [during, '--continue']) };
+    },
+
+    async pushInfo(root, { name, remote, target, upTo }) {
+      const branch = name ? await branchName(root, name) : await currentBranch(root);
+      const source = await commitOf(root, upTo || (branch ? 'refs/heads/' + branch : 'HEAD'));
+      const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
+      const [tracked, ref] = branch ? (await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + branch])).split('\0') : [];
+      const to = remote || tracked || (remotes.includes('origin') ? 'origin' : remotes[0]) || null;
+      const into = target || (ref && to === tracked ? ref.replace(/^refs\/heads\//, '') : branch) || null;
+      const exists = !!to && !!into && (await git(root, ['show-ref', '--verify', '--quiet', `refs/remotes/${to}/${into}`], { allow: [1], quiet: true })).code === 0;
+      return { branch, source, remotes, remote: to, target: into, isNew: !exists, tracked: tracked || null };
+    },
+    async push(root, { source, branch, remote, target, force, tags, setUpstream }) {
+      const commit = await commitOf(root, source), ref = await branchName(root, target);
+      const spec = branch && commit === await commitOf(root, 'refs/heads/' + branch) ? 'refs/heads/' + await branchName(root, branch) : commit;
+      await git(root, ['push', '--porcelain', ...(force ? ['--force-with-lease'] : []), ...(tags === 'all' ? ['--tags'] : tags === 'branch' ? ['--follow-tags'] : []),
+        ...(setUpstream && branch ? ['--set-upstream'] : []), await remoteName(root, remote), `${spec}:refs/heads/${ref}`], { network: true });
+      return { remote, target };
+    },
+
+    async remotes(root) {
+      const names = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
+      return Promise.all(names.map(async name => ({ name, url: await read(root, ['config', '--get', `remote.${name}.url`], { allow: [1] }) })));
+    },
+    async addRemote(root, { name, url, fetch }) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name ?? '')) throw new GitFailure('Invalid remote name');
+      if (!url?.trim() || url.trim().startsWith('-')) throw new GitFailure('Enter the URL of the remote.');
+      await git(root, ['remote', 'add', name, url.trim()]);
+      if (fetch) await git(root, ['fetch', name, '--recurse-submodules=no'], { network: true });
+      return { name };
+    },
+    async editRemote(root, { name, to, url, fetch }) {
+      await remoteName(root, name);
+      if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(to ?? '')) throw new GitFailure('Invalid remote name');
+      if (!url?.trim() || url.trim().startsWith('-')) throw new GitFailure('Enter the URL of the remote.');
+      if (to !== name) await git(root, ['remote', 'rename', name, to]);
+      if (url.trim() !== await read(root, ['config', '--get', `remote.${to}.url`], { allow: [1] })) await git(root, ['remote', 'set-url', to, url.trim()]);
+      if (fetch) await git(root, ['fetch', to, '--recurse-submodules=no'], { network: true });
+      return { name: to };
+    },
+    async removeRemote(root, { name }) { await git(root, ['remote', 'remove', await remoteName(root, name)]); return { name }; },
+
+    async addWorktree(root, { folder, from, branch }) {
+      if (typeof folder !== 'string' || !path.isAbsolute(folder)) throw new GitFailure('Enter the location of the worktree.');
+      await commitOf(root, from);
+      await git(root, ['worktree', 'add', ...(branch ? ['-b', await branchName(root, branch)] : []), folder, from]);
+      return { folder };
+    },
+    async patch(root, { ids, reverse }) {
+      const parts = [];
+      for (const id of ids) {
+        parts.push(reverse ? await read(root, ['diff-tree', '-p', '--root', '--binary', '-R', '--no-commit-id', await commitOf(root, id)])
+          : (await git(root, ['format-patch', '--stdout', '--root', '-1', await commitOf(root, id)], { quiet: true })).out);
+      }
+      return parts.join('\n');
+    },
+  };
+  return api;
+}
+
+module.exports = { createActions, GitFailure };

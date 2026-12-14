@@ -1,0 +1,279 @@
+'use strict';
+
+// The Git window, its menus, dialogs and the Branches popup in a browser, over a real repository (test/helpers/git-window-page.js).
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { buildSync } = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+const { repository } = require('./helpers/git-repository');
+const { openGitWindow } = require('./helpers/git-window-page');
+
+const runtime = browserRuntime();
+const module_ = { exports: {} };
+new Function('module', 'exports', buildSync({ stdin: { contents: "export * from './rocketbrainGitWindow'; export * from './rocketbrainGitDialogs';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
+  bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text)(module_, module_.exports);
+const { readGitView, gitWhen, gitLogTitle, gitMarkLabels, gitBranchRows, gitFileRows, gitRebaseSteps } = module_.exports;
+
+test('dates, tab names and the labels of references are written like the original', () => {
+  const now = new Date(2026, 11, 14, 13, 30), at = (...parts) => gitWhen(new Date(...parts).toISOString(), now, 'en-GB');
+  assert.deepEqual([at(2026, 11, 14, 13, 29, 40), at(2026, 11, 14, 13, 28, 50), at(2026, 11, 14, 13, 10), at(2026, 11, 14, 9), at(2026, 11, 13, 18), at(2026, 0, 9, 8, 5), gitWhen('x')],
+    ['Moments ago', 'A minute ago', '20 minutes ago', 'Today 09:00', 'Yesterday 18:00', '2026-01-09 08:05', '']);
+  assert.deepEqual([{}, { text: 'page' }, { users: ['Solo'] }, { text: 'zzzz', users: ['Solo'] }, { branches: ['origin/cleanup'] }, { paths: ['web/login.html'] }, { period: 'Last 7 days', after: '2026-12-07' }].map(gitLogTitle),
+    ['Log', 'Log: "page"', 'Log: Solo', 'Log: containing "zzzz" by Solo', 'Log: origin/cleanup', 'Log: login.html', 'Log: Last 7 days']);
+  const local = { kind: 'local', name: 'main', current: true, upstream: 'origin/main' }, remote = name => ({ kind: 'remote', name }), tag = { kind: 'tag', name: 'v1' };
+  assert.deepEqual([gitMarkLabels([local, remote('origin/main'), tag], false), gitMarkLabels([local, tag], true), gitMarkLabels([remote('origin/main')], false), gitMarkLabels([{ kind: 'head', name: 'HEAD' }, tag], false), gitMarkLabels([tag], false)],
+    [['origin & main'], ['main', 'v1'], ['origin/main'], ['HEAD'], []]);
+});
+
+test('a saved view keeps what is valid, and the sizes stay usable', () => {
+  const usual = readGitView(null);
+  assert.deepEqual([usual.branches, usual.details, usual.directory, usual.widths], [true, true, true, { branches: 378, files: 266, details: 250 }]);
+  assert.deepEqual(readGitView('no json'), usual);
+  const view = readGitView(JSON.stringify({ hash: true, author: 'yes', people: 'Kim', searches: ['a'], widths: { branches: 20, files: 300 }, popupTags: false }));
+  assert.deepEqual([view.hash, view.author, view.people, view.searches, view.widths, view.popupTags], [true, true, usual.people, ['a'], { branches: 378, files: 300, details: 250 }, false]);
+});
+
+test('branches and files stand in folders: favorites first, then folders, then the others', () => {
+  const name = row => row.rows ? [row.text, row.rows.map(name)] : row.text, commit = 'a';
+  const repo = { favorites: ['main', 'origin/main'], recent: ['feature/b', 'main'], refs: { head: commit, branch: 'main', remotes: ['origin'], tags: [{ name: 'v1', commit }],
+    local: ['feature/a', 'feature/b', 'cleanup', 'main'].map(item => ({ name: item, commit, current: item === 'main', ahead: item === 'main' ? 3 : 0 })), remote: ['origin/cleanup', 'origin/main'].map(item => ({ name: item, remote: 'origin', commit })) } };
+  assert.deepEqual(gitBranchRows(repo, { folders: true, tags: true }).map(name), ['HEAD (Current Branch)', ['Local', ['main', ['feature', ['a', 'b']], 'cleanup']], ['Remote', [['origin', ['main', 'cleanup']]]], ['Tags', ['v1']]]);
+  assert.deepEqual(gitBranchRows(repo, { folders: false, tags: false, query: 'feat' }).map(name), [['Local', ['feature/a', 'feature/b']]]);
+  assert.deepEqual(gitBranchRows(repo, { folders: true, tags: false, recent: true, right: true }).map(row => row.text), ['Recent', 'Local', 'Remote']);
+  assert.deepEqual(gitBranchRows(repo, { folders: true, tags: true, mine: new Set(['local:cleanup']) }).map(name), [['Local', ['cleanup']]]);
+  const files = [{ status: 'A', path: 'src/demo/login/Login.java' }, { status: 'R', path: 'web/new.html', previous: 'web/old.html' }, { status: 'M', path: 'a.txt' }];
+  const rows = gitFileRows(files, { module: 'shop', directory: true });
+  assert.deepEqual(rows.map(name), [['shop', [['src\\demo\\login', ['Login.java']], ['web', ['new.html']], 'a.txt']]]);
+  assert.deepEqual([rows[0].detail, rows[0].rows[1].detail, rows[0].rows[1].rows[0].detail], ['3 files  shop', '1 file', '- renamed from old.html']);
+  assert.deepEqual(gitFileRows(files, { directory: false }).map(row => [row.text, row.detail]), [['a.txt', undefined], ['Login.java', 'src\\demo\\login'], ['new.html', '- renamed from old.html']]);
+});
+
+test('the marks of Rebasing Commits become the steps that Git runs', () => {
+  const row = (id, mark, text) => ({ id, message: `${id} message`, mark, text });
+  assert.deepEqual(gitRebaseSteps([row('a', 'pick'), row('b', 'squash'), row('c', 'drop'), row('d', 'fixup'), row('e', 'edit')]),
+    [{ action: 'pick', id: 'a' }, { action: 'fixup', id: 'b' }, { action: 'fixup', id: 'd', message: 'a message\n\nb message' }, { action: 'drop', id: 'c' }, { action: 'edit', id: 'e' }]);
+  assert.deepEqual(gitRebaseSteps([row('a', 'pick', 'New words'), row('b', 'drop'), row('c', 'pick')]), [{ action: 'pick', id: 'a', message: 'New words' }, { action: 'drop', id: 'b' }, { action: 'pick', id: 'c' }]);
+  assert.deepEqual(gitRebaseSteps([row('a', 'pick'), row('b', 'fixup')]), [{ action: 'pick', id: 'a' }, { action: 'fixup', id: 'b' }]);
+});
+
+// main with three commits that the remote lacks, and a branch with one of its own.
+async function project(t) {
+  const item = await repository(t), { git, commit, folder } = item;
+  await commit('First files', { 'src/App.java': 'class App {}\n', 'web/index.html': '<p>\n' });
+  git('tag', 'v1.0');
+  git('init', '-q', '--bare', path.join(folder, 'remote.git')); git('remote', 'add', 'origin', path.join(folder, 'remote.git')); git('push', '-q', '-u', 'origin', 'main');
+  git('checkout', '-q', '-b', 'feature/login'); await commit('Login page', { 'web/login.html': '<form>\n' }, 'Alpha Kim <alpha@example.invalid>');
+  git('checkout', '-q', 'main');
+  for (const name of ['One', 'Two', 'Three']) await commit(name, { [`src/${name}.java`]: `class ${name} {}\n` });
+  return item;
+}
+async function open(t, item, options = {}) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+  const opened = await openGitWindow(page, { root: item.root, ...options }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
+  await page.waitForSelector('.rb-gitw-commit');
+  const texts = selector => page.$$eval(selector, list => list.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  const box = selector => page.$eval(selector, node => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  const commits = () => texts('.rb-gitw-table .rb-gitw-title'), until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  // The rows of the open menu. A minus marks the ones that cannot be used.
+  const menu = () => page.$$eval('.rb-tool-window-context-menu [role^=menuitem]', list => list.filter(node => node.getClientRects().length).map(node => { const copy = node.cloneNode(true); for (const key of copy.querySelectorAll('kbd, .rb-tool-window-context-key, .rb-tool-window-context-shortcut')) key.remove(); return `${node.disabled ? '-' : ''}${copy.textContent.trim()}`; }));
+  const entry = name => page.locator('.rb-tool-window-context-menu [role^=menuitem]', { hasText: name }).first();
+  const commitRow = name => page.locator('.rb-gitw-commit', { has: page.locator(`.rb-gitw-title:text-is("${name}")`) }).first();
+  const branch = name => page.locator('.rb-gitw-branches .rb-gitw-text', { hasText: name }).first();
+  const choose = async (name, title) => { await commitRow(name).click({ button: 'right' }); await entry(title).click(); };
+  const noted = title => until(title => window.notes.some(note => note.title === title), title);
+  return { page, texts, box, commits, until, menu, entry, commitRow, branch, choose, noted, notes: () => page.evaluate('window.notes'), ...opened };
+}
+const aside = page => page.mouse.click(900, 10);
+
+test('the Log tab stands as recorded and shows what is selected', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const { page, texts, box, commits, commitRow, until, calls } = await open(t, await project(t));
+  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), ['Log', 'Console']);
+  assert.deepEqual(await texts('.rb-gitw-branches .rb-gitw-text'), ['HEAD (Current Branch)', 'Local', 'main', 'feature', 'login', 'Remote', 'origin', 'main', 'Tags', 'v1.0']);
+  assert.deepEqual(await commits(), ['Three', 'Two', 'One', 'Login page', 'First files']);
+  // Toolbar 38, branches 378, a line, the log, a line, files and details 266 (now.png: 49, 88, 467, 1086, 1352).
+  assert.deepEqual([(await box('.rb-gitw-side')).slice(0, 3), (await box('.rb-gitw-branches')).slice(0, 3), (await box('.rb-gitw-right')).slice(0, 3)], [[0, 41, 38], [38, 41, 378], [1037, 41, 266]]);
+  assert.deepEqual([(await box('.rb-gitw-bar-log'))[3], (await box('.rb-gitw-text-filter')).slice(2), (await box('.rb-gitw-commit'))[3], (await box('.rb-gitw-row'))[3], (await box('.rb-gitw-details'))[3]], [38, [218, 30], 26, 24, 250]);
+  assert.deepEqual(await texts('.rb-gitw-bar-log > .rb-gitw-chips > button'), ['Branch', 'User', 'Date', 'Paths'], 'every filter fits at the recorded width');
+  assert.deepEqual(await texts('.rb-gitw-right .rb-gitw-blank'), ['Select commit to view changes', 'No commits selected']);
+  assert.equal(await page.$$eval('.rb-gitw-here', list => list.length), 4, 'what HEAD reaches has a background');
+  await commitRow('Login page').click();
+  await until(() => document.querySelector('.rb-gitw-inside')?.textContent);
+  assert.deepEqual(await texts('.rb-gitw-files .rb-gitw-text'), ['work', 'web', 'login.html']);
+  const [message, meta, inside] = await Promise.all(['.rb-gitw-message', '.rb-gitw-meta', '.rb-gitw-inside'].map(texts));
+  assert.match(meta[0], /^[0-9a-f]{8} Alpha Kim <alpha@example\.invalid> on \d{4}-\d\d-\d\d at .+, committed by Solo <solo@example\.invalid> on /);
+  assert.deepEqual([message, inside], [['Login page'], ['In 1 branch: feature/login']]);
+  await page.locator('.rb-gitw-files .rb-gitw-text', { hasText: 'login.html' }).dblclick();
+  for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'vscode.diff'); tries++) await page.waitForTimeout(100);
+  const diff = calls.find(call => call[0] === 'vscode.diff');
+  assert.deepEqual([diff[1], diff[3]], ['rocketbrain-no-revision:/web/login.html', 'Repository Diff: login.html']);
+  assert.match(diff[2], /^git:.*login\.html@[0-9a-f]{40}$/);
+  // Left and Right walk along the graph, Up and Down along the rows.
+  await commitRow('One').click();
+  for (const [key, name] of [['ArrowLeft', 'Two'], ['ArrowUp', 'Three'], ['ArrowRight', 'Two'], ['ArrowRight', 'One'], ['ArrowRight', 'First files']]) {
+    await page.keyboard.press(key);
+    await until(name => document.querySelector('.rb-gitw-commit[aria-selected=true] .rb-gitw-title')?.textContent === name, name);
+  }
+  await page.keyboard.press('Shift+ArrowUp');
+  await until(() => [...document.querySelectorAll('.rb-gitw-commit[aria-selected=true] .rb-gitw-title')].map(node => node.textContent).join() === 'Login page,First files');
+  // Hide Git Branches leaves a strip.
+  await page.click('[aria-label="Hide Git Branches"]');
+  assert.deepEqual([await page.isVisible('.rb-gitw-branches'), await texts('.rb-gitw-strip'), JSON.parse(await page.evaluate('window.stored')).branches], [false, ['Branches'], false]);
+  await page.click('.rb-gitw-strip');
+  assert.equal(await page.isVisible('.rb-gitw-branches'), true);
+});
+
+test('filters change the log, the name of its tab, and can be reset together', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const { page, texts, until, menu, entry, branch } = await open(t, await project(t)), all = ['Three', 'Two', 'One', 'Login page', 'First files'];
+  const now = (...names) => until(names => [...document.querySelectorAll('.rb-gitw-table .rb-gitw-title')].map(node => node.textContent).join() === names, names.join()), tabs = () => texts('.rb-gitw-tabs [role=tab]');
+  await page.fill('[aria-label="Text or hash"]', 'page'); await page.press('[aria-label="Text or hash"]', 'Enter');
+  await now('Login page');
+  assert.deepEqual([await texts('.rb-gitw-title mark'), (await tabs())[0]], [['page'], 'Log: "page"']);
+  await page.click('[aria-label="User"]');
+  assert.deepEqual(await menu(), ['Select…', 'me']);
+  await entry('me').click(); await now();
+  assert.deepEqual([(await tabs())[0], (await texts('.rb-gitw-table .rb-gitw-blank'))[0]], ['Log: containing "page" by Solo', 'No commits matching filtersReset filters']);
+  await page.click('text=Reset filters'); await now(...all);
+  await page.click('[aria-label="Branch"]');
+  assert.deepEqual((await menu()).slice(0, 4), ['Select…', 'HEAD', 'main', 'origin/main']);
+  await entry('origin/main').click(); await now('First files');
+  await page.click('[aria-label="Branch: origin/main"] > .codicon-close'); await now(...all);
+  await branch('login').dblclick(); await now('Login page', 'First files');
+  // A second log tab has filters of its own.
+  await page.click('[aria-label="Open New Git Log Tab"]'); await now(...all);
+  assert.deepEqual(await tabs(), ['Log: feature/login', 'Console', 'Log']);
+  await page.click('[aria-label="Go to Hash/Branch/Tag"]'); await page.keyboard.type('feature/login'); await page.keyboard.press('Enter');
+  await until(() => document.querySelector('.rb-gitw-commit[aria-selected=true] .rb-gitw-title')?.textContent === 'Login page');
+  assert.equal(await page.isVisible('.rb-gitw-popup'), false);
+  await page.click('[aria-label="Go to Hash/Branch/Tag"]'); await page.keyboard.type('nothing'); await page.keyboard.press('Enter'); await page.waitForSelector('.rb-gitw-popup .rb-gitw-wrong');
+  await page.keyboard.press('Escape');
+  await page.locator('.rb-gitw-tabs [role=tab]').nth(2).locator('[aria-label="Close Tab"]').click();
+  assert.deepEqual(await tabs(), ['Log: feature/login', 'Console']);
+});
+
+test('menus offer what the selection allows, and their actions change the repository', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, { page, texts, commits, until, menu, entry, branch, commitRow, choose, noted, notes } = await open(t, item);
+  await commitRow('Three').click({ button: 'right' });
+  assert.deepEqual(await menu(), ['Copy Revision Number', '-Add to Agent Context', 'Create Patch…', '-Cherry-Pick', 'Checkout Revision', '-Show Repository at Revision', 'Compare with Local', 'Reset Current Branch to Here…', 'Revert Commit', 'Undo Commit…',
+    'Edit Commit Message…', 'Fixup…', 'Squash Into…', 'Drop Commit', 'Interactively Rebase from Here…', 'Push All up to Here…', "Branch 'main'", 'New Branch…', 'New Tag…', '-Go to Child Commit', 'Go to Parent Commit']);
+  await aside(page);
+  await commitRow('First files').click({ button: 'right' });
+  const pushed = await menu();
+  assert.deepEqual(['Edit Commit Message…', 'Undo Commit…', 'Interactively Rebase from Here…'].map(name => pushed.includes(`-${name}`)), [true, true, true], 'a commit of the remote is not rewritten');
+  await aside(page);
+  await branch(/^login$/).click({ button: 'right' });
+  assert.deepEqual(await menu(), ['Checkout', "New Branch from 'feature/login'…", "Checkout and Rebase onto 'main'", "Compare with 'main'", 'Show Diff with Working Tree', "Rebase 'main' onto 'feature/login'", "Merge 'feature/login' into 'main'", "New Worktree from 'feature/login'…", 'Push…', 'Rename…', 'Delete']);
+  // Delete, and back from the message.
+  await entry(/^Delete/).click(); await noted('Deleted Branch: feature/login');
+  assert.deepEqual((await notes())[0], { kind: 'info', title: 'Deleted Branch: feature/login', text: 'Unmerged commits were discarded', links: ['Restore', 'View Commits'] });
+  assert.equal(git('branch', '--list', 'feature/login'), '');
+  await until(() => document.querySelectorAll('.rb-gitw-commit').length === 4);
+  await page.evaluate('window.noteLinks[0].run()');
+  await until(() => [...document.querySelectorAll('.rb-gitw-branches .rb-gitw-text')].some(node => node.textContent === 'login') && document.querySelectorAll('.rb-gitw-commit').length === 5);
+  assert.match(git('branch', '--list', 'feature/login'), /feature\/login/);
+  // New Branch from a commit: a name that is taken cannot be used.
+  await choose('Two', 'New Branch…');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await page.isDisabled('.rb-gitd .rb-dialog-primary')], [[`Create Branch from ${git('rev-parse', 'main~1').slice(0, 8)}`], true]);
+  await page.keyboard.type('main');
+  assert.deepEqual([await page.isDisabled('.rb-gitd .rb-dialog-primary'), (await texts('.rb-gitd-error'))[0]], [true, "'main' is already a branch. Choose another name or overwrite it."]);
+  await page.fill('.rb-gitd .rb-dialog-input', 'fix'); await page.keyboard.press('Enter'); await noted('Checked out new branch fix');
+  assert.equal(git('branch', '--show-current'), 'fix');
+  await until(() => document.querySelectorAll('.rb-gitw-here').length === 3);
+  await choose('Login page', 'Cherry-Pick'); await noted('Cherry-pick successful');
+  assert.equal(git('log', '-1', '--format=%s'), 'Login page');
+  // A merge that stops at a conflict, and Abort.
+  git('checkout', '-q', '-B', 'other', 'main~3'); await item.commit('Other One', { 'src/One.java': 'class Other {}\n' }); git('checkout', '-q', 'main');
+  await page.evaluate('window.shown.reload()'); await until(() => [...document.querySelectorAll('.rb-gitw-branches .rb-gitw-text')].some(node => node.textContent === 'other'));
+  await branch(/^other$/).click({ button: 'right' }); await entry("Merge 'other' into 'main'").click(); await noted('Merge stopped');
+  const stopped = (await notes()).at(-1);
+  assert.deepEqual([stopped.text, stopped.links], ['Conflicts in src/One.java', ['Resolve…', 'Continue', 'Abort']]);
+  await page.evaluate('window.noteLinks[2].run()'); await noted('Aborted the merge');
+  assert.equal(git('status', '--porcelain'), '');
+  // Two branches can be compared: a tab with what only one of them has.
+  await branch(/^other$/).click(); await page.click('[aria-label="Compare with Current"]');
+  await until(() => document.querySelectorAll('.rb-gitw-compare .rb-gitw-title').length === 4);
+  assert.deepEqual([(await texts('.rb-gitw-tabs [role=tab]')).at(-1), await texts('.rb-gitw-banner'), await commits()], ['Compare: other and main', ['Commits in other that are not in main', 'Commits in main that are not in other'], ['Other One', 'Three', 'Two', 'One']]);
+});
+
+test('commits are dropped, squashed and reworded in their dialogs', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, { page, texts, until, entry, choose, noted, commitRow } = await open(t, item), subjects = () => git('log', '--format=%s').split('\n');
+  const last = selector => page.locator('.rb-gitd').last().locator(selector);
+  await choose('Two', 'Drop Commit');
+  assert.deepEqual([await texts('.rb-gitd-text'), await texts('.rb-gitd .rb-dialog-choice')], [["Drop 1 commit from the 'main' branch?"], ["Don't ask again"]]);
+  await page.click('.rb-gitd .rb-dialog-primary'); await noted('Dropped 1 commit');
+  assert.deepEqual(subjects(), ['Three', 'One', 'First files']);
+  await until(() => document.querySelectorAll('.rb-gitw-here').length === 3);
+  await page.evaluate('window.noteLinks[0].run()'); await until(() => document.querySelectorAll('.rb-gitw-here').length === 4);
+  assert.deepEqual(subjects(), ['Three', 'Two', 'One', 'First files']);
+  // Rebasing Commits lists the oldest first. Squash joins the row above, a message can be written.
+  await choose('One', 'Interactively Rebase from Here…'); await page.waitForSelector('.rb-gitd-rebase-row');
+  assert.deepEqual([await texts('.rb-gitd-rebase-row'), await texts('.rb-gitd-rebase .rb-gitd-tools > .rb-dialog-button'), await page.$eval('.rb-gitd', node => [node.offsetWidth, node.offsetHeight])], [['One', 'Two', 'Three'], ['Reword', 'Squash', 'Drop'], [1016, 650]]);
+  await page.click('.rb-gitd-rebase-row >> nth=1'); await page.click('.rb-gitd-word-split'); await page.click('.rb-gitd-rebase-row >> nth=2'); await page.keyboard.press('F2');
+  await until(() => document.querySelectorAll('.rb-gitd').length === 2); await page.fill('.rb-gitd-message-text', 'Third'); await last('.rb-dialog-primary').click();
+  assert.deepEqual(await texts('.rb-gitd-rebase-row'), ['One', 'Twosquash', 'Thirdreword']);
+  await page.click('.rb-gitd .rb-dialog-primary'); await noted('Rebased 3 commits');
+  assert.deepEqual([subjects(), git('log', '-1', '--format=%B', 'HEAD~1').trim()], [['Third', 'One', 'First files'], 'One\n\nTwo']);
+  // Several commits at once, in one message.
+  await until(() => [...document.querySelectorAll('.rb-gitw-title')].some(node => node.textContent === 'Third'));
+  await commitRow('Third').click(); await commitRow('One').click({ modifiers: ['Control'] }); await commitRow('One').click({ button: 'right' }); await entry('Squash Commits…').click();
+  await page.waitForSelector('.rb-gitd-message-text');
+  assert.equal(await page.inputValue('.rb-gitd-message-text'), 'One\n\nTwo\n\nThird');
+  await page.fill('.rb-gitd-message-text', 'All'); await page.keyboard.press('Control+Enter'); await noted('Squashed 2 commits');
+  assert.deepEqual([subjects(), git('status', '--porcelain')], [['All', 'First files'], '']);
+});
+
+test('Push Commits shows what would be sent and sends it, and Git Remotes keeps the list', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, { page, texts, until, entry, noted } = await open(t, item), last = selector => page.locator('.rb-gitd').last().locator(selector);
+  const files = count => until(count => document.querySelectorAll('.rb-gitd-push-side .rb-gitw-text').length === count, count);
+  await page.evaluate('void window.shown.actions.push()'); await page.waitForSelector('.rb-gitd-push');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-push-head'), await texts('.rb-gitd-push-row'), await page.$eval('.rb-gitd', node => [node.offsetWidth, node.offsetHeight])], [['Push Commits to work'], ['main → origin : main'], ['Three', 'Two', 'One'], [816, 549]]);
+  await files(5);
+  assert.deepEqual(await texts('.rb-gitd-push-side .rb-gitw-text'), ['work', 'src', 'One.java', 'Three.java', 'Two.java']);
+  await page.click('.rb-gitd-push-row >> nth=0'); await files(3);
+  await page.click('.rb-gitd .rb-dialog-primary'); await noted('Pushed 3 commits to origin/main');
+  assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'main'));
+  // Another target is a new branch on the remote; the menu beside Push can force it.
+  await page.evaluate('void window.shown.actions.push("feature/login")'); await page.waitForSelector('.rb-gitd-new'); await page.click('.rb-gitd-push-head [aria-label="Target branch"]'); await page.keyboard.type('login'); await page.keyboard.press('Enter');
+  await until(() => document.querySelector('.rb-gitd-push-head')?.textContent === 'feature/login → origin : loginNew');
+  await page.click('.rb-gitd-split'); await entry('Force Push').click(); await noted('Pushed 1 commit to origin/login');
+  assert.equal(git('rev-parse', 'origin/login'), git('rev-parse', 'feature/login'));
+  await page.evaluate('void window.shown.actions.remotes()'); await page.waitForSelector('.rb-gitd-row'); await page.click('.rb-gitd [aria-label="Add"]');
+  await last('.rb-dialog-input').nth(0).fill('second'); await last('.rb-dialog-input').nth(1).fill(path.join(item.folder, 'remote.git')); await last('.rb-dialog-primary').click();
+  await until(() => document.querySelectorAll('.rb-gitd-row').length === 2);
+  assert.deepEqual(git('remote').split(/\r?\n/), ['origin', 'second']);
+  await page.click('.rb-gitd-row >> nth=1'); await page.click('.rb-gitd [aria-label="Remove"]'); await page.waitForSelector('.rb-gitd-message'); await last('.rb-dialog-primary').click();
+  await until(() => document.querySelectorAll('.rb-gitd-row').length === 1);
+  assert.equal(git('remote'), 'origin');
+});
+
+test('the Branches popup of the title bar lists actions and branches and opens their menus', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const item = await project(t), { git } = item, { page, texts, menu, entry, noted } = await open(t, item), rows = () => texts('.rb-gitb .rb-gitw-text'), show = () => page.evaluate('window.branchesPopup().then(() => 0)');
+  await show();
+  assert.deepEqual(await rows(), ['Update Project…', 'Commit…', 'Push…', 'New Branch…', 'New Worktree…', 'Checkout Tag or Revision…', 'Recent', 'main', 'feature', 'login', 'Local', 'Remote', 'Tags']);
+  assert.deepEqual([await page.$eval('.rb-gitb', node => node.offsetWidth), (await texts('.rb-gitb .rb-gitw-right-text')).slice(0, 5)], [375, ['Ctrl+T', 'Ctrl+K', 'Ctrl+Shift+K', 'Ctrl+Alt+N', 'origin/main']]);
+  await page.keyboard.type('log');
+  assert.deepEqual(await rows(), ['Local', 'feature', 'login']);
+  await page.keyboard.press('Enter');
+  assert.equal((await menu())[0], 'Checkout');
+  await entry('Checkout').click(); await noted('Checked out feature/login');
+  assert.deepEqual([git('branch', '--show-current'), await page.$$eval('.rb-gitb', list => list.length)], ['feature/login', 0]);
+  await show(); await page.click('.rb-gitb [aria-label="Settings"]');
+  assert.deepEqual(await menu(), ['Show Actions in Search Results', 'Group by Directory', 'Show Recent Branches', 'Show Tags', '-Restore Popup Size']);
+  await entry('Show Tags').click();
+  assert.deepEqual([(await rows()).includes('Tags'), JSON.parse(await page.evaluate('window.stored')).popupTags], [false, false]);
+  await page.click('.rb-gitb [aria-label="Search for branches and actions"]'); await page.keyboard.press('Escape');
+  assert.equal(await page.$$eval('.rb-gitb', list => list.length), 0);
+});
+
+test('a project without Git or without trust says so', { skip: runtime.skip, timeout: 60000 }, async t => {
+  const { folder } = await repository(t), plain = path.join(folder, 'plain'); fs.mkdirSync(plain);
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage(), { vscode, extension } = await openGitWindow(page, { root: plain }); t.after(() => extension.dispose());
+  await page.waitForSelector('text=This project has no Git repository.');
+  vscode.workspace.isTrusted = false;
+  await page.evaluate('window.shown.reload()'); await page.waitForSelector('text=Trust the project to use Git.');
+});

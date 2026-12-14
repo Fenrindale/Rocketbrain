@@ -323,7 +323,7 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
     assert.equal(resolves('alt+[', { ...editorState, inlineSuggestionVisible: true }), 'editor.action.inlineSuggest.showPrevious');
     assert.equal(resolves('shift+alt+]'), 'editor.emmet.action.nextEditPoint');
     assert.equal(resolves('shift+alt+['), 'editor.emmet.action.prevEditPoint');
-    assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 1, isWorkspaceTrusted: true }), 'git.checkout');
+    assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 1, isWorkspaceTrusted: true }), 'rocketbrain.desktop.git');
     assert.equal(resolves('ctrl+shift+`', { gitOpenRepositoryCount: 0, isWorkspaceTrusted: true }), undefined);
     assert.equal(resolves('ctrl+alt+e', { editorFocus: true, findInputFocussed: true }), 'toggleFindInSelection');
     assert.equal(resolves('ctrl+shift+f4', { terminalFocus: true }), 'workbench.action.terminal.kill');
@@ -1119,7 +1119,7 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   assert.match(pick('f7', 'workbench.action.compareEditor.nextChange')[2], /editorTextFocus.*isInDiffEditor/);
   assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);
   assert.match(pick('ctrl+shift+7', 'rocketbrain.bookmarks.toggle7')[2], /editorTextFocus/);
-  assert.match(pick('ctrl+shift+k', 'rocketbrain.editor.pushChanges')[2], /isWorkspaceTrusted.*gitOpenRepositoryCount/);
+  assert.match(pick('ctrl+shift+k', 'rocketbrain.desktop.git')[2], /isWorkspaceTrusted.*gitOpenRepositoryCount/);
 });
 
 test('a focused terminal hands the IDE the keys the original terminals hand it, per mode, and keeps the rest for the shell', () => {

@@ -8,6 +8,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const manifest = require('../package.json');
 const titlebar = fs.readFileSync(path.join(root, 'desktop/workbench/rocketbrainTitlebar.ts'), 'utf8');
+// Commands that the other modules of the workbench register.
+const modules = fs.readdirSync(path.join(root, 'desktop/workbench')).filter(name => name.endsWith('.ts')).map(name => fs.readFileSync(path.join(root, 'desktop/workbench', name), 'utf8')).join('\n');
 const commandIds = new Set(manifest.contributes.commands.map(item => item.command));
 const viewIds = new Set(Object.values(manifest.contributes.views).flatMap(items => items.map(item => item.id)));
 const containerIds = new Set(Object.values(manifest.contributes.viewsContainers).flatMap(items =>
@@ -42,7 +44,7 @@ function controlWindows() {
 
 test('Workbench Java and Database action targets resolve to a declared or registered command', () => {
   const sources = sourceFiles(path.join(root, 'src')).map(file => [file, fs.readFileSync(file, 'utf8')]);
-  const native = new Set([...titlebar.matchAll(/CommandsRegistry\.registerCommand\('([^']+)'/gu)].map(match => match[1]));
+  const native = new Set([...modules.matchAll(/CommandsRegistry\.registerCommand\('([^']+)'/gu)].map(match => match[1]));
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&
@@ -71,7 +73,7 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   assert.deepEqual(commands.filter(id => !hasRegistrationSignal(id)).sort(), [],
     'a visible action needs a native or extension registration signal, beyond a manifest declaration');
   assert.ok(commands.length >= 100, 'the test must inspect the actual menu and toolbar catalog');
-  assert.ok(titlebar.includes("{ label: 'Push…', command: 'git.push'"), 'VCS Push uses the Git provider command');
+  assert.ok(titlebar.includes("{ label: 'Push…', command: 'rocketbrain.desktop.git', args: ['push']"), 'VCS Push opens Push Commits');
   assert.ok(!titlebar.includes('rocketbrain.editor.pushChanges'), 'remove the dead Push command target');
 });
 

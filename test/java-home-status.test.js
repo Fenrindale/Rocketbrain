@@ -14,7 +14,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const on = key => callback => { callbacks[key].push(callback); return disposable(); };
-  let logs = 0, report;
+  let logs = 0, report, autostart, published = 0;
   const output = { appendLine() {}, show() { logs++; }, dispose() {} };
   const vscode = {
     StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
@@ -44,7 +44,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
       registerCommand(id, handler) { commands.set(id, handler); return disposable(); }
     }
   };
-  const banner = { ...disposable(), refresh() {}, publishBanner() {} };
+  const banner = { ...disposable(), refresh() {}, publishBanner() { published++; } };
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
@@ -60,7 +60,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
     ['./debug', { registerJavaDebugger: disposable }],
     ['./startup', {
       javaEngineAllowed: (_desktop, mode) => mode === 'intellij',
-      registerJavaAutostart: () => ({ ...disposable(), check() {} }),
+      registerJavaAutostart: (_vscode, start) => { autostart = start; return { ...disposable(), check() {} }; },
       registerJavaDefinitionStartup: (_vscode, options) => { report = options.onAttempt; return disposable(); },
       createProjectModelRefresh: () => ({ cancelAll() {} }),
       definitionUnavailableReason: () => undefined,
@@ -83,6 +83,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
   const engineStatus = bars[0];
   const analysisStatus = bars[1];
   try {
+    assert.deepEqual([await autostart(), published], [false, 1], 'each automatic start ends with the Project JDK banner of that moment');
     java.setWorkspaceMode('intellij');
     assert.equal(engineStatus.visible, false, 'empty Home has no Java engine status');
     assert.equal(analysisStatus.visible, false);

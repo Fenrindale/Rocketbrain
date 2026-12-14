@@ -1,0 +1,268 @@
+'use strict';
+
+// The extension side of the Git tool window (desktop/workbench/rocketbrainGitWindow.ts): it keeps the list of commits of every Log
+// tab, answers the window's questions and runs its actions. One command carries them all, so that the window needs no other.
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { issueRules: rulesOf, issueSegments } = require('./issue-links');
+const data = require('./git-log-data');
+const model = require('./git-tool-window-model');
+const { createActions } = require('./git-log-actions');
+
+const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
+const NONE = 'rocketbrain-no-revision';
+const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200;
+const pad = (value, size = 2) => String(value).padStart(size, '0');
+const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+
+function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMappedGitRoots = () => null, gitApi } = {}) {
+  let disposed = false, repositories = [];
+  const tabs = new Map(), console_ = [], listeners = [];
+  // Settings > Version Control > Issue Navigation: the patterns that turn commit message text into links.
+  const issueRules = () => rulesOf(vscode.workspace.getConfiguration?.('rocketbrain.vcs')?.get?.('issueNavigation', []));
+  const trusted = () => !disposed && vscode.workspace.isTrusted;
+  const notify = (what, details = {}) => { if (!disposed) void Promise.resolve(vscode.commands.executeCommand(CHANGED, { what, ...details })).catch(() => {}); };
+  const actions = createActions({ report: entry => {
+    console_.push({ time: stamp(entry.time), root: entry.root, args: entry.args, output: entry.output, failed: entry.code !== 0 });
+    if (console_.length > CONSOLE_LIMIT) console_.splice(0, console_.length - CONSOLE_LIMIT);
+    notify('console');
+  } });
+  const api = gitApi ?? (async () => {
+    const extension = vscode.extensions?.getExtension?.('vscode.git');
+    if (!extension) return null;
+    return (extension.isActive ? extension.exports : await extension.activate())?.getAPI?.(1) ?? null;
+  });
+
+  async function refreshRepositories() {
+    repositories = trusted() ? await model.workspaceRepositories(vscode.workspace.workspaceFolders || [],
+      getMode() === 'intellij' ? getMappedGitRoots() : null) : [];
+    return repositories;
+  }
+  async function repository(key) {
+    if (!trusted()) throw Error('Trust the project to use Git.');
+    let found = repositories.find(item => item.key === key);
+    if (!found) { await refreshRepositories(); found = repositories.find(item => item.key === key); }
+    if (!found) throw Error('The Git repository is not in this project any more.');
+    return found;
+  }
+  const savedFavorites = () => context.workspaceState?.get(FAVORITES) ?? {};
+  // main and master, and the ones of the remotes, are favorites until their star is taken away.
+  function favorites(root, refs) {
+    const saved = savedFavorites()[root] ?? {}, names = [...refs.local, ...refs.remote].map(item => item.name);
+    return names.filter(name => saved[name] ?? /^(?:[^/]+\/)?(?:main|master)$/.test(name));
+  }
+
+  const relative = (root, file) => path.relative(root, file).split(path.sep).join('/');
+  const absolute = (root, file) => {
+    const target = path.resolve(root, ...String(file).split('/')), inside = path.relative(root, target);
+    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) throw Error('Select a file of this repository.');
+    return target;
+  };
+  async function revisionUri(root, file, id) {
+    if (!id) return vscode.Uri.from({ scheme: NONE, path: '/' + file });
+    const git = await api();
+    if (!git) throw Error('Enable the Git extension to see revisions.');
+    return git.toGitUri(vscode.Uri.file(absolute(root, file)), id);
+  }
+
+  const handlers = {
+    // Repositories, branches, tags and the stars of a repository.
+    async open({ key } = {}) {
+      await refreshRepositories();
+      const repo = repositories.find(item => item.key === key) ?? repositories[0];
+      if (!repo) return { repositories: [], trusted: vscode.workspace.isTrusted };
+      const refs = await data.readRefs(repo.root);
+      const user = await actions.git(repo.root, ['config', '--get-regexp', '^user\\.(name|email)$'], { allow: [1], quiet: true });
+      const value = name => new RegExp(`^user\\.${name} (.*)$`, 'm').exec(user.out)?.[1]?.trim() ?? '';
+      const names = await data.recentBranches(repo.root, refs);
+      return { repositories: repositories.map(item => ({ key: item.key, name: path.basename(item.root), root: item.root })), key: repo.key, name: path.basename(repo.root),
+        root: repo.root, ...names, refs, favorites: favorites(repo.root, refs), user: { name: value('name'), email: value('email') }, during: await actions.state(repo.root) };
+    },
+    // Reads the commits of a Log tab with its filters. The rows follow one by one.
+    async log({ tab, key, filters = {}, options = {} }) {
+      const repo = await repository(key), refs = await data.readRefs(repo.root);
+      const [{ commits, truncated }, inHead, missing, open] = await Promise.all([data.readLog(repo.root, refs, filters, options), data.reachable(repo.root, refs),
+        options.cherry ? data.missing(repo.root, refs, options.cherry) : null, data.rewritable(repo.root, refs)]);
+      const graph = data.createGraph(commits, { headRank: data.headRank(refs) });
+      const marks = new Map(), mark = (id, value) => marks.set(id, [...(marks.get(id) ?? []), value]);
+      if (refs.head && !refs.branch) mark(refs.head, { kind: 'head', name: 'HEAD' });
+      for (const item of refs.local) mark(item.commit, { kind: 'local', name: item.name, current: item.current, upstream: item.upstream });
+      for (const item of refs.remote) mark(item.commit, { kind: 'remote', name: item.name });
+      for (const item of refs.tags) mark(item.commit, { kind: 'tag', name: item.name });
+      tabs.set(tab, { key, refs, commits, graph, inHead, missing, marks, open });
+      return { count: commits.length, truncated, usual: graph.usualWidth(), head: graph.rowOf(refs.head) ?? -1 };
+    },
+    rows({ tab, from, to, longEdges }) {
+      const state = tabs.get(tab);
+      if (!state) return [];
+      return state.graph.rows(from, Math.min(to, from + 400), { longEdges }).map(row => {
+        const commit = state.commits[row.row];
+        return { ...row, id: commit.id, parents: commit.parents.length, subject: commit.subject, author: commit.author, email: commit.email,
+          committer: commit.committer, date: commit.authored, committed: commit.committed, refs: state.marks.get(commit.id) ?? [],
+          head: commit.id === state.refs.head, current: state.inHead.has(commit.id), open: state.open.has(commit.id), faded: !!state.missing && !state.missing.has(commit.id) };
+      });
+    },
+    // The row of a branch, a tag, HEAD or the beginning of a hash.
+    async find({ tab, revision }) {
+      const state = tabs.get(tab), text = String(revision ?? '').trim();
+      if (!state || !text) return { row: -1 };
+      const named = [...state.refs.local, ...state.refs.remote, ...state.refs.tags].find(item => item.name === text)?.commit ?? (text === 'HEAD' ? state.refs.head : null);
+      const row = named ? state.graph.rowOf(named) ?? -1 : /^[0-9a-f]{4,64}$/i.test(text) ? state.commits.findIndex(commit => commit.id.startsWith(text.toLowerCase())) : -1;
+      return { row, id: row >= 0 ? state.commits[row].id : named ?? null };
+    },
+    step({ tab, row, to }) {
+      const state = tabs.get(tab);
+      return { row: (to === 'parent' ? state?.graph.parentRow(row) : state?.graph.childRow(row)) ?? -1 };
+    },
+    close({ tab }) { return tabs.delete(tab); },
+    users({ tab }) { return [...new Set((tabs.get(tab)?.commits ?? []).map(commit => commit.author))].sort((a, b) => a.localeCompare(b)); },
+    async details({ key, ids, toParents = false }) {
+      const repo = await repository(key), refs = await data.readRefs(repo.root), rules = issueRules();
+      return (await data.readDetails(repo.root, ids.slice(0, SELECTION_LIMIT), { toParents })).map(commit => {
+        const { id } = commit;
+        return { ...commit, issues: rules.length ? issueSegments(commit.message, rules) : null, refs: [
+          ...(refs.head === id ? [{ kind: 'head', name: 'HEAD' }] : []), ...refs.local.filter(item => item.commit === id).map(item => ({ kind: 'local', name: item.name, current: item.current })),
+          ...refs.remote.filter(item => item.commit === id).map(item => ({ kind: 'remote', name: item.name })), ...refs.tags.filter(item => item.commit === id).map(item => ({ kind: 'tag', name: item.name }))] };
+      });
+    },
+    async mine({ key }) {
+      const repo = await repository(key), { out } = await actions.git(repo.root, ['config', '--get', 'user.email'], { allow: [1], quiet: true });
+      return data.mine(repo.root, await data.readRefs(repo.root), out.trim());
+    },
+    async containing({ key, id }) { return data.branchesWith((await repository(key)).root, id); },
+    // A folder of the working tree for the Paths filter's chooser.
+    async folder({ key, path: folder = '' }) {
+      const repo = await repository(key), place = folder ? absolute(repo.root, folder) : repo.root;
+      const entries = (await fs.readdir(place, { withFileTypes: true })).filter(entry => entry.name !== '.git');
+      return entries.map(entry => ({ name: entry.name, folder: entry.isDirectory() })).sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name));
+    },
+    async favorite({ key, names, on }) {
+      const repo = await repository(key), saved = { ...savedFavorites() };
+      saved[repo.root] = { ...saved[repo.root], ...Object.fromEntries(names.map(name => [name, on])) };
+      await context.workspaceState?.update(FAVORITES, saved);
+      return favorites(repo.root, await data.readRefs(repo.root));
+    },
+    console() { return console_; },
+    clearConsole() { console_.length = 0; return console_; },
+
+    // A file of a commit beside the one before it, beside the working tree, or two branches.
+    async diff({ key, file, left, right, local = false, title }) {
+      const repo = await repository(key), name = file.path.split('/').at(-1);
+      const before = await revisionUri(repo.root, file.previous ?? file.path, file.status === 'A' ? null : left);
+      const target = vscode.Uri.file(absolute(repo.root, file.path));
+      const exists = !local || await fs.access(target.fsPath).then(() => true, () => false);
+      const after = local ? exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + file.path }) : await revisionUri(repo.root, file.path, file.status === 'D' ? null : right);
+      await vscode.commands.executeCommand('vscode.diff', before, after, title ?? `Repository Diff: ${name}`, { preview: true });
+      return true;
+    },
+    async openRevision({ key, file, id }) {
+      const repo = await repository(key), name = file.path.split('/').at(-1);
+      await vscode.commands.executeCommand('vscode.open', await revisionUri(repo.root, file.path, id), { preview: true }, `${name} (${id.slice(0, 8)})`);
+      return true;
+    },
+    async openLocal({ key, path: file }) {
+      const repo = await repository(key);
+      await vscode.window.showTextDocument(vscode.Uri.file(absolute(repo.root, file)), { preview: true });
+      return true;
+    },
+    // The files that differ between two commits, or between a commit and the working tree.
+    async compare({ key, left, right }) {
+      const repo = await repository(key), from = await actions.commitOf(repo.root, left), to = right && await actions.commitOf(repo.root, right);
+      const text = await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', from, ...(to ? [to] : []), '--']);
+      return { left: from, right: to ?? null, files: data.parseFiles(text) };
+    },
+    async patchText({ key, ids, reverse }) { return actions.patch((await repository(key)).root, { ids, reverse }); },
+    // What Push would send: the commits that the remote does not have and the files they change. upTo stops before the newer ones.
+    async pushInfo({ key, branch, upTo, remote, target }) {
+      const repo = await repository(key), info = await actions.pushInfo(repo.root, { name: branch, remote, target, upTo });
+      if (!info.remote) return { ...info, base: null, commits: [], files: [] };
+      const known = info.isNew ? ['--not', '--remotes=' + info.remote] : ['--not', `refs/remotes/${info.remote}/${info.target}`];
+      const commits = data.parseCommits(await data.git(repo.root, ['log', '--max-count=1000', '--no-show-signature', '--format=%x1e' + data.FIELDS.join('%x00'), info.source, ...known, '--']));
+      const last = commits.at(-1), base = !info.isNew ? await data.git(repo.root, ['merge-base', `refs/remotes/${info.remote}/${info.target}`, info.source], { allow: [1] }).then(text => text.trim() || null) : last?.parents[0] ?? null;
+      const files = commits.length ? data.parseFiles(await data.git(repo.root, base ? ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', base, info.source, '--']
+        : ['diff-tree', '-r', '--root', '--name-status', '-z', '--no-commit-id', info.source])) : [];
+      return { ...info, base, commits: commits.map(commit => ({ id: commit.id, subject: commit.subject })), files };
+    },
+    // The commits of Rebasing Commits, oldest first.
+    async line({ key, id }) {
+      const repo = await repository(key);
+      return data.readLine(repo.root, await actions.commitOf(repo.root, id));
+    },
+    // Opens the Commit window with a message: Undo Commit, Fixup and Squash Into.
+    async commitMessage({ key, text }) {
+      await repository(key);
+      await vscode.commands.executeCommand('rocketbrain.vcs.commit.show', { message: text });
+      return true;
+    },
+    async savePatch({ key, ids, file, reverse }) {
+      const repo = await repository(key), text = await actions.patch(repo.root, { ids, reverse });
+      if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Enter the file of the patch.');
+      await fs.writeFile(file, text);
+      return { file };
+    },
+    // Brings the files of a commit back (Get from Revision), or takes their change back (Revert Selected Changes).
+    async files({ key, id, files, take }) {
+      const repo = await repository(key), commit = await actions.commitOf(repo.root, id);
+      for (const file of files) absolute(repo.root, file.path);
+      if (take === 'get') {
+        const kept = files.filter(file => file.status !== 'D').map(file => file.path), gone = files.filter(file => file.status === 'D').map(file => file.path);
+        if (kept.length) await actions.git(repo.root, ['checkout', commit, '--', ...kept]);
+        if (gone.length) await actions.git(repo.root, ['rm', '-q', '--ignore-unmatch', '--', ...gone]);
+        return { count: files.length };
+      }
+      const names = [...new Set(files.flatMap(file => file.previous ? [file.previous, file.path] : [file.path]))];
+      const patch = await data.git(repo.root, ['diff-tree', '-p', '--root', '--binary', '--no-commit-id', ...(take === 'pick' ? [] : ['-R']), commit, '--', ...names]);
+      await actions.git(repo.root, ['apply', '--3way', '--whitespace=nowarn', '-'], { input: patch });
+      return { count: files.length };
+    },
+    async openIssue({ url }) {
+      if (!/^(?:https?:\/\/|mailto:[^\s?]+$)/i.test(url)) return false;
+      return vscode.env.openExternal(vscode.Uri.parse(url));
+    },
+    async action({ key, name, args = {} }) {
+      const repo = await repository(key);
+      if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
+      try { return await actions[name](repo.root, args) ?? {}; }
+      finally { if (!/^(?:pushInfo|remotes|state|patch)$/.test(name)) notify('repository', { key }); }
+    },
+  };
+
+  listeners.push(vscode.commands.registerCommand(REQUEST, async request => {
+    if (disposed || !request || !Object.hasOwn(handlers, request.op)) return { error: 'The Git window asked for something unknown.' };
+    try { return { value: await handlers[request.op](request) }; }
+    catch (error) { return { error: String(error?.message ?? error) }; }
+  }));
+  // The window draws itself over this view; the view holds nothing.
+  if (vscode.window.registerTreeDataProvider) listeners.push(vscode.window.registerTreeDataProvider(VIEW, { getTreeItem: item => item, getChildren: () => [] }));
+  // With a commit, its row is selected and its details show: an annotation at the left of an editor opens it.
+  listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.log.show', async target => {
+    await vscode.commands.executeCommand(VIEW + '.focus');
+    await vscode.commands.executeCommand('rocketbrain.desktop.git', 'show', target?.commit ? { root: target.root, commit: target.commit } : undefined);
+  }));
+  listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.log.refresh', () => notify('repository')));
+  listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.tag.new', () => vscode.commands.executeCommand('rocketbrain.desktop.git', 'newTag')));
+  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); }));
+
+  // Commits, checkouts and fetches from elsewhere reach the window through the Git extension.
+  void (async () => {
+    const git = await api().catch(() => null);
+    if (!git || disposed) return;
+    const seen = new WeakSet(), states = new WeakMap();
+    const watch = repo => {
+      if (seen.has(repo)) return; seen.add(repo);
+      const key = () => JSON.stringify([repo.state.HEAD?.name, repo.state.HEAD?.commit, repo.state.HEAD?.ahead, repo.state.HEAD?.behind, repo.state.remotes?.length]);
+      states.set(repo, key());
+      listeners.push(repo.state.onDidChange(() => { const now = key(); if (now !== states.get(repo)) { states.set(repo, now); notify('repository'); } }));
+    };
+    for (const repo of git.repositories) watch(repo);
+    listeners.push(git.onDidOpenRepository(repo => { watch(repo); notify('repository'); }), git.onDidCloseRepository(() => notify('repository')));
+  })();
+  if (vscode.workspace.onDidChangeWorkspaceFolders) listeners.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { repositories = []; notify('repository'); }));
+
+  return { REQUEST, CHANGED, request: (op, details = {}) => vscode.commands.executeCommand(REQUEST, { op, ...details }), relative,
+    changed: () => { repositories = []; notify('repository'); },
+    dispose() { disposed = true; tabs.clear(); for (const item of listeners) item.dispose(); } };
+}
+
+module.exports = { REQUEST, CHANGED, registerGitWindow };
