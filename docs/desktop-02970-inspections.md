@@ -81,4 +81,18 @@ Intentions
 
 ## 설치본 결과
 
-설치본을 확인한 뒤 적는다.
+CI 실행 49381047185(커밋 1df47484)의 설치본을 새 프로필로 띄우고, Java 시험 프로젝트와 데모 SQLite에서 눌러 보았다. 첫 설치본은 프로필이 없으면 확장이 켜지지 않아 버렸고, 이 설치본은 프로필이 있을 때와 없을 때 모두 켜진다.
+
+- Inspections 페이지: 검색, 톱니 메뉴, 필터 메뉴, 심각도 목록이 Settings 창 위에 열린다. Escape는 메뉴만 닫는다.
+- Java의 "Unused import"를 끄고 Apply를 누르면 경고가 사라지고 프로필 파일에 적힌다. 심각도를 Weak Warning으로 바꾸면 편집기와 Problems 창의 표시가 바뀐다. 프로필 파일을 밖에서 Error로 고치면 몇 초 안에 빨간 표시가 된다. 창을 다시 불러와도 그대로다.
+- JSON, CSS, Markdown, TypeScript 파일의 경고도 프로필을 따른다. 꺼 둔 TypeScript의 "Unused import"는 나오지 않는다.
+- Database 모드에서 SQL 파일의 WHERE 없는 DELETE가 경고로 나오고, 검사를 끄면 사라진다.
+- Intentions 페이지에서 "Add Javadoc"을 끄면 Alt+Enter 목록에서 빠진다. Database 모드의 페이지는 DataGrip의 목록을 보인다.
+- Project 트리에서 Shift+F10을 누르면 편집기의 파일이 실행되고, 메뉴 키는 트리의 메뉴를 연다.
+- Run 창을 Window로 떼어 내고 Shift+Escape로 닫으면 묻지 않고 닫힌다.
+
+찾은 문제와 남은 차이:
+
+- Intentions 페이지가 열린 채 Settings의 검색칸에 쓰면 둘째 글자부터 페이지의 검색칸으로 들어간다. 0.298.0에서 고친다.
+- Window로 떼어 낸 Run 창을 닫은 뒤 Alt+4로 열면 도킹된 채 열린다. 왼쪽 단추로 열면 창으로 열린다. 0.298.0에서 고친다.
+- 데이터 소스의 콘솔에는 SQL 검사가 붙지 않는다. DataGrip은 콘솔에서도 검사한다.
