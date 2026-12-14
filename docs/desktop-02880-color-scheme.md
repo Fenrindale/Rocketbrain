@@ -40,7 +40,21 @@ Settings › Editor › Color Scheme과 그 아래 페이지가 두 모드에 �
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49204555403의 설치본(커밋 02223562)을 새 프로필로 띄워 눌러 보았다.
+
+- 설정 트리에서 화살표 키로 두 모드의 모든 페이지(41개, 27개)를 열었다. 항목 수, 미리보기가 있는 페이지, Diff & Merge의 첫 선택이 원본 기록과 같다.
+- Caret row의 Background를 바꾸고 Apply하니 편집기의 캐럿 줄이 바로 그 색이 되었다. 색은 고르기 창을 띄우지 않고 값으로 넣었다.
+- Language Defaults의 Keyword에 굵게, 글자색, Underscored를 주니 열려 있던 Java 파일에 나타났다.
+- Java의 Keyword는 물려받은 값을 흐리게 보인다. Inherit values from을 풀면 바꿀 수 있고 다시 체크하면 돌아온다. 링크는 Language Defaults의 Keyword로 간다.
+- 미리보기의 주석을 누르면 묶음이 펴지고 Block comment가 골라진다.
+- Restore Defaults는 바꾼 값을 모두 지운다. Revert changes는 그 페이지의 항목만 되돌린다.
+- VCS의 색을 바꾸어도 File Status Colors는 바뀐 페이지로 표시되지 않는다.
+- Database 모드에서 SQL의 Keyword 색을 따로 주니 SQL 파일에 나타났다.
+- By Scope의 Manage Scopes는 Scopes 페이지를 연다.
+
+누르지 않은 것: 색 고르기 창(Windows의 창이다).
+
+찾은 문제: Keyword를 바꾸면 주석 표기(`@Checked`)와 문서 태그(`@param`)도 함께 바뀌고, 굵게와 밑줄은 패키지 이름과 클래스 이름에도 번진다. 원본에서는 따로 움직인다. 0.289.0에서 고친다.
 
 ## 남은 차이
 
