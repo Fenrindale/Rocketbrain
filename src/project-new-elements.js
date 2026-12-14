@@ -77,6 +77,8 @@ const DATABASE_LIST = [['sql'], ['file', 'scratch', 'directory', 'markdown'], ['
 
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
 const same = (a, b) => !path.relative(a, b);
+// Windows and the originals write the drive in upper case; Code OSS gives paths a lower-case one.
+const shownPath = file => file.replace(/^[a-z]:/u, drive => drive.toUpperCase());
 const unused = name => new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'iu');
 class Refused extends Error {}
 
@@ -284,7 +286,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     const { item, place } = state, packageName = item.types ? [place.packageName, ...parts.slice(0, -1)].filter(Boolean).join('.') : place.packageName;
     const title = item.refusal ?? 'Cannot Create File';
     if (await exists(path.join(directory, ...parts))) {
-      state.refused = () => refuse(title, `'${path.join(directory, ...parts)}' is already there.`);
+      state.refused = () => refuse(title, `'${shownPath(path.join(directory, ...parts))}' is already there.`);
       return { done: true };
     }
     const content = await contentOf(templates(), wanted, { name, fileName: parts.at(-1), packageName, projectName: path.basename(place.folder),

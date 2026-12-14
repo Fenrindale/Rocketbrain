@@ -1,5 +1,5 @@
 {
-  "version": "0.305.151",
+  "version": "0.305.152",
   "asOf": "2026-12-10",
   "total": 216,
   "fullProductParityVerified": false,
@@ -6621,13 +6621,13 @@
       },
       "desktopPreview": {
         "version": "0.2.0-preview.1",
-        "scope": "Java Setup에서 설치된 JDK·엔진을 찾거나 프로필에 관리형 JDK·JDT LS·디버거를 설치한다. 준비된 엔진은 로컬 Java 작업 공간에서 자동 시작한다.",
+        "scope": "설치 프로그램에 들어 있는 JDT LS·디버거·시험 실행기를 쓴다. 프로젝트의 JDK는 Project Structure나 편집기 위 Setup SDK에서 고른다. 엔진은 로컬 Java 작업 공간에서 자동 시작한다.",
         "evidence": "docs/desktop-workspace-verification.json"
       },
       "desktopAssessment": {
         "status": "0.26.0-first-run-installed-partial",
         "basis": "빈 Maven 프로젝트의 설치본에서 JDK 감지, JDT LS·디버거 설치, 준비 완료 뒤 자동 시작, 재시작 후 Java 모드 자동 시작을 확인했다. IntelliJ의 새 프로젝트 마법사와 프로젝트별 JDK 선택 흐름은 별도 대조가 남았다.",
-        "evidence": "test/desktop-java-setup.cjs"
+        "evidence": "docs/desktop-02930-java-engine-project-structure.md"
       },
       "installedObservation0280": {
         "scope": "0.28.0 격리 설치본에서 Maven·Gradle 프로젝트 검토와 네이티브 승인 뒤 Java 소스 루트와 구성요소를 JDT가 보고했다. 프로젝트별 JDK 마법사는 대조하지 않았다.",

@@ -9,19 +9,17 @@ export interface EditorBannerHost {
 	closeDialog: (() => void) | undefined;
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
-export interface EditorBannerSpec { readonly state: 'jdk' | 'engine'; readonly text: string; readonly link: string }
+export interface EditorBannerSpec { readonly state: 'jdk'; readonly text: string; readonly link: string }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
 export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
 
-// The Java extension publishes what is missing: 'jdk' while no JDK is chosen or found, then 'engine' while the
-// language engine that Rocketbrain needs and IntelliJ IDEA has built in is not installed.
+// The Java extension publishes 'jdk' while no JDK is chosen or found.
 export const javaSdkBannerKey = 'rocketbrain.java.sdkBanner';
 export const editorBannerHeight = 32;
 
 export function javaSdkBannerSpec(state: unknown): EditorBannerSpec | undefined {
 	if (state === 'jdk') return { state, text: 'Project JDK is not defined', link: 'Setup SDK' };
-	if (state === 'engine') return { state, text: 'Java language engine is not installed', link: 'Install' };
 	return undefined;
 }
 

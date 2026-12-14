@@ -84,6 +84,7 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
     ['node:path', path],
     ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
+    ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
     ['./runtime', { resolveLaunch: () => ({ command: 'java', args: [], options: {},

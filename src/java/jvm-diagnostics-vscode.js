@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { createJvmDiagnostics } = require('./jvm-diagnostics');
 const { showHeapAnalysis } = require('./hprof-vscode');
@@ -49,7 +50,7 @@ function registerJvmDiagnostics(context,vscode,{java}) {
 
   function engine() {
     trusted();
-    const javaHome = java.getState().javaHome || vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');
+    const javaHome = toolJavaHome(vscode, java.getState().javaHome);
     if (!activeEngine || javaHome !== activeHome) {
       activeHome = javaHome;
       activeEngine = createJvmDiagnostics({ javaHome,storagePath,trusted });

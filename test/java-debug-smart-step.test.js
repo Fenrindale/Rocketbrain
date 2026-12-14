@@ -99,7 +99,7 @@ test('Force Step Into requires the focused paused Java thread and current manage
   const session = { type: 'rocketbrain-java', id: 'mine', async customRequest(...args) { calls.push(args); } };
   const vscode = { debug: { activeDebugSession: session } };
   const service = createSmartStep(vscode, { getState: () => state, ensureTrusted() {} });
-  await assert.rejects(service.force(), /Update the managed Java engine/);
+  await assert.rejects(service.force(), /This debug session runs an older Java debugger/);
   state.debugBuild = FORCE_STEP_BUILD;
   vscode.debug.activeStackItem = { session, threadId: 12 };
   await assert.rejects(service.force(), /Select the paused Java thread/);

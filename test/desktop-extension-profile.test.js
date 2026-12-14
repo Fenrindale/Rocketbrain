@@ -138,7 +138,7 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   const { contributes } = applyDesktopExtensionProfile(manifest);
   const commands = new Set(contributes.commands.map(entry => entry.command));
   for (const command of [
-    'rocketbrain.java.setup', 'rocketbrain.java.workbench.build', 'rocketbrain.java.workbench.debug',
+    'rocketbrain.java.workbench.build', 'rocketbrain.java.workbench.debug',
     'rocketbrain.spring.beans', 'rocketbrain.jpa.console.run', 'rocketbrain.java.findUsages',
     'rocketbrain.connections.add', 'rocketbrain.openConsole', 'rocketbrain.runQuery', 'rocketbrain.commit',
     'rocketbrain.disconnect', 'rocketbrain.showQueryResults', 'rocketbrain.showDatabaseOutput', 'rocketbrain.db.runFederatedSelect',

@@ -540,10 +540,10 @@ async function exerciseJavaIdeKeys(page) {
 
   await page.keyboard.press('Control+Shift+a');
   await expectTitle('Find Action');
-  await page.keyboard.insertText('Java Setup');
-  await picker.getByText(/Java Setup/).first().waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('Project Structure');
+  await picker.getByText(/Project Structure/).first().waitFor({ timeout: 10000 });
   await cancel();
-  step('Java workspace → Ctrl+Shift+A', 'Find Action displayed the Java Setup action');
+  step('Java workspace → Ctrl+Shift+A', 'Find Action displayed the Project Structure action');
 
   await page.keyboard.press('Shift');
   await page.keyboard.press('Shift');

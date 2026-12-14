@@ -15,6 +15,9 @@ const MAX_OUTPUT_FILES = 50000;
 const MAX_OUTPUT_BYTES = 1024 * 1024 * 1024;
 const className = /^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)*[A-Za-z_$][A-Za-z0-9_$]*$/;
 const safeName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
+// 'demo:jar': the name in the list. The file it makes has a name of its own.
+const artifactName = /^[^\\/*?"<>|\x00-\x1f]{1,96}$/;
+const jarFile = artifact => artifact.jarName || artifact.name + '.jar';
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 const definitionFile = project => path.join(project.root, '.rocketbrain', 'artifacts.json');
@@ -42,7 +45,9 @@ function readArtifactStore(project, roots) {
 }
 
 function validateArtifact(item, project, roots, persisted = false) {
-  if (!item || typeof item !== 'object' || !safeName.test(item.name || '') ||
+  if (!item || typeof item !== 'object' || !artifactName.test(item.name || '') || item.name !== item.name.trim() ||
+      !safeName.test(jarFile(item)) || !/\.jar$/i.test(jarFile(item)) ||
+      (item.allModules !== undefined && typeof item.allModules !== 'boolean') ||
       (item.mainClass && !className.test(item.mainClass)) ||
       !['copy', 'extract'].includes(item.libraryMode) || typeof item.includeTests !== 'boolean' ||
       (item.outputDirectory && (!path.isAbsolute(item.outputDirectory) || item.outputDirectory.length > 4096)) ||
@@ -50,7 +55,7 @@ function validateArtifact(item, project, roots, persisted = false) {
       (persisted && !/^[a-f0-9-]{36}$/.test(item.id || ''))) fail('The JAR artifact fields are invalid.');
   const root = physicalWorkspacePath(project.root, roots);
   if (item.moduleUri !== project.uri) fail('The artifact module does not match this imported project.');
-  const outputDirectory = path.resolve(item.outputDirectory || path.join(root, 'out', 'artifacts', item.name));
+  const outputDirectory = path.resolve(item.outputDirectory || path.join(root, 'out', 'artifacts', item.name.replace(/[^\p{L}\p{N}]/gu, '_')));
   if (!inside(root, outputDirectory) || same(root, outputDirectory) ||
       inside(path.join(root, '.rocketbrain'), outputDirectory) ||
       (project.outputRoots || []).some(output => inside(output.path, outputDirectory) || inside(outputDirectory, output.path))) {
@@ -58,7 +63,8 @@ function validateArtifact(item, project, roots, persisted = false) {
   }
   const manifestDirectory = path.resolve(item.manifestDirectory || root);
   if (!inside(root, manifestDirectory)) fail('The manifest directory must be inside the module.');
-  return { id: item.id, name: item.name, moduleUri: item.moduleUri,
+  return { id: item.id, name: item.name, ...(item.jarName && { jarName: item.jarName }), moduleUri: item.moduleUri,
+    ...(item.allModules && { allModules: true }),
     mainClass: item.mainClass || '', libraryMode: item.libraryMode, includeTests: item.includeTests,
     manifestDirectory, outputDirectory };
 }
@@ -95,6 +101,12 @@ function saveArtifact(project, roots, request, modelRevision) {
   return { ...result, artifact: draft };
 }
 
+function removeArtifact(project, roots, id) {
+  const previous = readArtifactStore(project, roots);
+  if (!previous.artifacts.some(item => item.id === id)) return previous;
+  return writeArtifactStore(project, roots, previous.revision, previous.artifacts.filter(item => item.id !== id));
+}
+
 function checkedDirectory(directory, root, roots) {
   if (!fs.existsSync(directory)) fail('The compiled output directory is missing. Build the module first.');
   const actual = physicalWorkspacePath(directory, roots);
@@ -120,11 +132,23 @@ function scanOutput(directory) {
   return { files, bytes };
 }
 
-function checkedLibraries(project) {
-  const seen = new Set(), libraries = [];
+// The module, the modules it depends on and theirs, or every module for <All Modules>.
+function sourceModules(project, artifact, projects) {
+  if (artifact.allModules) return [project, ...projects.filter(item => item.id !== project.id && !item.buildOnly)];
+  const found = [project];
+  for (const module of found) for (const library of module.libraries || []) {
+    const needed = library.projectDependency && projects.find(item => item.id === library.projectDependency.id);
+    if (needed && !found.includes(needed)) found.push(needed);
+  }
+  return found;
+}
+
+function checkedLibraries(modules) {
+  const seen = new Set(), files = new Set(), libraries = [];
   let bytes = 0;
-  for (const item of project.libraries || []) {
-    if (!item.path || !/\.jar$/i.test(item.path)) continue;
+  for (const item of modules.flatMap(module => module.libraries || [])) {
+    if (!item.path || !/\.jar$/i.test(item.path) || files.has(path.normalize(item.path).toLowerCase())) continue;
+    files.add(path.normalize(item.path).toLowerCase());
     const stat = fs.lstatSync(item.path);
     if (!stat.isFile() || stat.isSymbolicLink()) fail('A module library is no longer a regular JAR.');
     const name = path.basename(item.path);
@@ -212,14 +236,31 @@ function makeSafeDirectory(directory, root) {
   }
 }
 
-async function buildArtifact(project, roots, artifact, { runJar } = {}) {
-  if (artifact.libraryMode !== 'copy') fail('Extract-to-target-JAR builds are not supported yet. Select Copy to the output directory in Project Structure.');
-  if (artifact.includeTests) fail('Include tests builds are not supported yet. Clear Include tests in Project Structure.');
+// Signature files of an extracted library no longer match the new JAR, and Java would refuse to open it.
+function dropSignatures(directory) {
+  const meta = path.join(directory, 'META-INF');
+  for (const name of fs.existsSync(meta) ? fs.readdirSync(meta) : []) {
+    if (/^MANIFEST\.MF$|\.(?:SF|RSA|DSA|EC)$/i.test(name)) fs.rmSync(path.join(meta, name), { force: true, recursive: true });
+  }
+  fs.rmSync(path.join(directory, 'module-info.class'), { force: true });
+}
+
+// The jar tool of `jarHome` packs the output; a project's own JDK may be too old for its options.
+async function buildArtifact(project, roots, artifact, { runJar, projects = [project], jarHome } = {}) {
   const root = physicalWorkspacePath(project.root, roots), output = artifact.outputDirectory;
   validateArtifact(artifact, project, roots, true);
-  const outputRoots = (project.outputRoots || []).filter(item => !item.scopes?.length || item.scopes.includes('main'));
-  if (!outputRoots.length) fail('The imported module does not report a compiled main output directory. Build it first.');
-  const directories = outputRoots.map(item => checkedDirectory(item.path, root, roots));
+  const modules = sourceModules(project, artifact, projects);
+  const wanted = item => !item.scopes?.length || item.scopes.includes('main') || artifact.includeTests && item.scopes.includes('test');
+  const directories = modules.flatMap(module => {
+    const moduleRoot = module === project ? root : physicalWorkspacePath(module.root, roots);
+    const outputRoots = (module.outputRoots || []).filter(wanted);
+    // A module without Java sources has nothing compiled, such as the parent of the others.
+    if (!outputRoots.length && module !== project) return [];
+    if (!outputRoots.length) fail('The imported module does not report a compiled main output directory. Build it first.');
+    const required = item => module === project && (!item.scopes?.length || item.scopes.includes('main'));
+    return outputRoots.filter(item => required(item) || fs.existsSync(item.path))
+      .map(item => checkedDirectory(item.path, moduleRoot, roots));
+  });
   for (const directory of directories) {
     scanOutput(directory);
     if (fs.existsSync(path.join(directory, 'META-INF', 'MANIFEST.MF'))) {
@@ -229,8 +270,8 @@ async function buildArtifact(project, roots, artifact, { runJar } = {}) {
   if (artifact.mainClass && !directories.some(dir => fs.existsSync(path.join(dir, ...artifact.mainClass.split('.')) + '.class'))) {
     fail('The selected main class is not present in compiled module output. Build the module first.');
   }
-  const libraries = checkedLibraries(project);
-  const jdk = project.jdk;
+  const libraries = checkedLibraries(modules), extract = artifact.libraryMode === 'extract';
+  const jdk = jarHome || project.jdk;
   const jar = path.join(jdk || '', 'bin', process.platform === 'win32' ? 'jar.exe' : 'jar');
   if (!jdk || !fs.statSync(jar, { throwIfNoEntry: false })?.isFile()) fail('Select a full JDK with the jar tool in Project Structure.');
   const parent = path.dirname(output);
@@ -239,23 +280,34 @@ async function buildArtifact(project, roots, artifact, { runJar } = {}) {
   physicalWorkspacePath(parent, roots);
   const stage = path.join(parent, '.rocketbrain-artifact-' + crypto.randomUUID());
   const backup = stage + '-backup';
-  const outputFiles = [artifact.name + '.jar', ...libraries.map(item => 'lib/' + item.name)];
+  const outputFiles = [jarFile(artifact), ...(extract ? [] : libraries.map(item => 'lib/' + item.name))];
   const marker = { id: artifact.id, moduleUri: project.uri, files: [] };
   fs.mkdirSync(stage);
   let movedOld = false;
   try {
-    if (libraries.length) fs.mkdirSync(path.join(stage, 'lib'));
-    for (const library of libraries) fs.copyFileSync(library.path, path.join(stage, 'lib', library.name), fs.constants.COPYFILE_EXCL);
+    const run = (args, cwd) => runJar ? runJar(jar, args, cwd) : execFileAsync(jar, args, { cwd, timeout: 120000, maxBuffer: 1024 * 1024, windowsHide: true });
+    let contents = directories;
+    if (extract && libraries.length) {
+      const merged = path.join(stage, '.rocketbrain-contents');
+      fs.mkdirSync(merged);
+      for (const library of libraries) { await run(['--extract', '--file', library.path], merged); dropSignatures(merged); }
+      // The modules' own files win over a library's.
+      for (const directory of directories) fs.cpSync(directory, merged, { recursive: true });
+      scanOutput(merged);
+      contents = [merged];
+    } else if (libraries.length) fs.mkdirSync(path.join(stage, 'lib'));
+    if (!extract) for (const library of libraries) fs.copyFileSync(library.path, path.join(stage, 'lib', library.name), fs.constants.COPYFILE_EXCL);
     const manifest = path.join(stage, '.rocketbrain-manifest.mf');
     const lines = ['Manifest-Version: 1.0'];
     if (artifact.mainClass) lines.push('Main-Class: ' + artifact.mainClass);
-    if (libraries.length) lines.push('Class-Path: ' + libraries.map(item => 'lib/' + item.name).join(' '));
+    if (libraries.length && !extract) lines.push('Class-Path: ' + libraries.map(item => 'lib/' + item.name).join(' '));
     fs.writeFileSync(manifest, manifestText(lines), { flag: 'wx' });
-    const outputJar = path.join(stage, artifact.name + '.jar');
+    const outputJar = path.join(stage, jarFile(artifact));
     const args = ['--create', '--file', outputJar, '--manifest', manifest];
-    for (const directory of directories) args.push('-C', directory, '.');
-    if (runJar) await runJar(jar, args); else await execFileAsync(jar, args, { timeout: 120000, maxBuffer: 1024 * 1024, windowsHide: true });
+    for (const directory of contents) args.push('-C', directory, '.');
+    await run(args, stage);
     fs.unlinkSync(manifest);
+    fs.rmSync(path.join(stage, '.rocketbrain-contents'), { recursive: true, force: true });
     if (!fs.statSync(outputJar, { throwIfNoEntry: false })?.isFile()) fail('The JDK jar tool did not produce an artifact.');
     marker.files = outputFiles.map(relative => ({ path: relative,
       ...fileIdentity(path.join(stage, ...relative.split('/'))) }));
@@ -266,7 +318,7 @@ async function buildArtifact(project, roots, artifact, { runJar } = {}) {
     }
     fs.renameSync(stage, output);
     if (movedOld) fs.rmSync(backup, { recursive: true, force: true });
-    return { status: 'built', file: path.join(output, artifact.name + '.jar'), libraries: libraries.length };
+    return { status: 'built', file: path.join(output, jarFile(artifact)), libraries: libraries.length };
   } catch (error) {
     if (movedOld && !fs.existsSync(output) && fs.existsSync(backup)) fs.renameSync(backup, output);
     throw error;
@@ -275,4 +327,14 @@ async function buildArtifact(project, roots, artifact, { runJar } = {}) {
   }
 }
 
-module.exports = { readArtifactStore, saveArtifact, buildArtifact, validateArtifact };
+// Clean removes what a build made, and only that.
+function cleanArtifact(project, roots, artifact) {
+  validateArtifact(artifact, project, roots, true);
+  if (!fs.existsSync(artifact.outputDirectory)) return { status: 'cleaned' };
+  physicalWorkspacePath(artifact.outputDirectory, roots);
+  verifyOwnedOutput(artifact.outputDirectory, { id: artifact.id, moduleUri: project.uri });
+  fs.rmSync(artifact.outputDirectory, { recursive: true, force: true });
+  return { status: 'cleaned' };
+}
+
+module.exports = { cleanArtifact, readArtifactStore, saveArtifact, removeArtifact, buildArtifact, validateArtifact, jarFile };

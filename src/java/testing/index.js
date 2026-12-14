@@ -3,7 +3,7 @@ const fs=require('node:fs'),fsp=fs.promises,path=require('node:path'),os=require
 const {pathToFileURL}=require('node:url');
 const {StringDecoder}=require('node:string_decoder');
 const {parseJavaFile,rangeAt}=require('../../spring/java');
-const {provisionTestingRuntime,validateJavaHome,execute,TestingError,ARTIFACTS,sha}=require('./provision');
+const {provisionTestingRuntime,validateJavaHome,testJavaHome,execute,TestingError,ARTIFACTS,sha}=require('./provision');
 const {parseCoverageXml,snapshotInputs,locateSource}=require('./coverage');
 const {readBranchEvidence,applyBranchEvidence}=require('./coverage-branches');
 const {MAX_MODULE_ENTRIES,validateModuleConfig,validateModuleCoverage,prepareModulePath}=require('./module-path');
@@ -20,7 +20,8 @@ function resolveRuntime(value){
 }
 function normalizeConfig(input){
   if(!input||typeof input!=='object')throw new TestingError('INVALID_CONFIG','A Java testing project is required.');
-  const jdk=validateJavaHome(input.javaHome),workspace=absolute(input.workspace,'Project workspace',true),runtime=resolveRuntime(input.runtimePath||input.runtime);
+  // The JDK behind the tools (jar, the coverage reports) may be a newer one than the JDK that runs the tests.
+  const tools=validateJavaHome(input.toolsJavaHome||input.javaHome),jdk=testJavaHome(input.javaHome||input.toolsJavaHome,tools),workspace=absolute(input.workspace,'Project workspace',true),runtime=resolveRuntime(input.runtimePath||input.runtime);
   const classPath=paths(input.classPath||[],'Test classpath',LIMITS.classPaths),testClassPaths=paths(input.testClassPaths||[],'Test output roots',LIMITS.roots,true),sourceRoots=paths(input.sourceRoots||[],'Source roots',LIMITS.roots,true),classDirectories=paths(input.classDirectories||[],'Main class directories',LIMITS.roots,true);
   const modulePath=paths(input.modulePath||[],'Test module path',MAX_MODULE_ENTRIES);
   if(!testClassPaths.length)throw new TestingError('INVALID_CONFIG','Build the project and provide test output roots.');
@@ -31,7 +32,7 @@ function normalizeConfig(input){
   for(const key of ['CLIENT_PORT','CLIENT_HOST','CLIENT_PIPE'])delete env[key];
   const outputRoot=input.outputRoot||path.join(os.tmpdir(),'rocketbrain-java-testing');if(!path.isAbsolute(outputRoot))throw new TestingError('INVALID_CONFIG','Testing output root must be absolute.');
   const framework=input.framework||'junit';if(!['junit','testng'].includes(framework))throw new TestingError('INVALID_CONFIG','Select junit or testng as the testing framework.');
-  const config={...input,...jdk,workspace,runtime,framework,classPath,modulePath,testClassPaths,sourceRoots,classDirectories,timeoutMs,jvmArgs,env,outputRoot};
+  const config={...input,...jdk,toolsJavaHome:tools.javaHome,workspace,runtime,framework,classPath,modulePath,testClassPaths,sourceRoots,classDirectories,timeoutMs,jvmArgs,env,outputRoot};
   validateModuleConfig(config);
   return config;
 }
@@ -76,7 +77,7 @@ async function classpathJar(config,directory,coverage){
   const fallbacks=[['slf4jJar',/^slf4j-api-/],['jcommanderJar',/^jcommander-/],['jqueryJar',/^jquery-/]].filter(([,pattern])=>!filtered.some(file=>pattern.test(path.basename(file)))).map(([key])=>config.runtime[key]);
   const files=[...new Set([config.runtime.launcherJar,config.runtime.junitJar,config.runtime.testngJar,...(coverage?[config.runtime.jacocoAgentJar,config.runtime.jacocoCoreJar]:[]),...config.testClassPaths,...filtered,...fallbacks])];
   const manifest=path.join(directory,'MANIFEST.MF'),jar=path.join(directory,'classpath.jar');await fsp.writeFile(manifest,manifestText(files));
-  const result=await execute(path.join(config.javaHome,'bin','jar'+(process.platform==='win32'?'.exe':'')),['--create','--file',jar,'--manifest',manifest],{cwd:directory});if(result.code!==0)throw new TestingError('CLASSPATH_BUILD','Could not create the private testing classpath manifest.');return jar;
+  const result=await execute(path.join(config.toolsJavaHome,'bin','jar'+(process.platform==='win32'?'.exe':'')),['--create','--file',jar,'--manifest',manifest],{cwd:directory});if(result.code!==0)throw new TestingError('CLASSPATH_BUILD','Could not create the private testing classpath manifest.');return jar;
 }
 function privateProperties(entries){return Object.entries(entries).map(([key,value])=>key+'='+Buffer.from(String(value),'utf8').toString('base64')).join('\n')+'\n';}
 async function generateCoverage(config,directory,before,onOutput,cancellation,branchEvidence){
@@ -86,14 +87,14 @@ async function generateCoverage(config,directory,before,onOutput,cancellation,br
   const after={classes:await snapshotInputs(config.classDirectories,'.class'),sources:await snapshotInputs(config.sourceRoots,'.java',{maximumFiles:10000,maximumBytes:64*1024*1024})};
   if(JSON.stringify(before)!==JSON.stringify(after))return unavailable('Compiled classes or source files changed during the run. Rebuild and rerun coverage.');
   const args=['-jar',config.runtime.jacocoCliJar,'report',execFile,...config.classDirectories.flatMap(file=>['--classfiles',file]),...config.sourceRoots.flatMap(file=>['--sourcefiles',file]),'--encoding','UTF-8','--xml',xmlFile,'--html',htmlDirectory];
-  const result=await execute(path.join(config.javaHome,'bin','java'+(process.platform==='win32'?'.exe':'')),args,{cwd:config.workspace,env:config.env,timeoutMs:60000,onOutput,cancellation});
+  const result=await execute(path.join(config.toolsJavaHome,'bin','java'+(process.platform==='win32'?'.exe':'')),args,{cwd:config.workspace,env:config.env,timeoutMs:60000,onOutput,cancellation});
   if(result.code!==0||result.cancelled||/does not match|do not match|Some classes do not match/.test(result.output))return unavailable('Coverage report could not be matched to the current compiled classes. '+result.output.slice(-1500));
   const coverage = parseCoverageXml(await fsp.readFile(xmlFile,'utf8'),{sourceRoots:config.sourceRoots,execFile,xmlFile,htmlDirectory});
   return applyBranchEvidence(coverage, branchEvidence);
 }
 async function mergeCoverage(config,directory,cp,inputs,output,cancellation){
   const merge=path.join(directory,'merge-'+crypto.randomUUID()+'.properties'),entries={count:inputs.length,output:pathToFileURL(output).href};inputs.forEach((file,index)=>entries['file.'+index]=pathToFileURL(file).href);await fsp.writeFile(merge,privateProperties(entries),{flag:'wx',mode:0o600});
-  const result=await execute(path.join(config.javaHome,'bin','java'+(process.platform==='win32'?'.exe':'')),['-cp',cp,'rocketbrain.testing.CoverageFiles',pathToFileURL(merge).href],{cwd:config.workspace,env:config.env,timeoutMs:60000,cancellation});
+  const result=await execute(path.join(config.toolsJavaHome,'bin','java'+(process.platform==='win32'?'.exe':'')),['-cp',cp,'rocketbrain.testing.CoverageFiles',pathToFileURL(merge).href],{cwd:config.workspace,env:config.env,timeoutMs:60000,cancellation});
   if(result.code!==0||result.cancelled||result.timedOut)throw new TestingError('COVERAGE_MERGE','JaCoCo interval data could not be merged: '+result.output.slice(-1000));
 }
 async function intervalCoverage(config,directory,cp,events,before,options,branchEvidence){
@@ -147,6 +148,7 @@ async function perform(mode,input,options={}){
   }
   const poll=setInterval(()=>{void readEvents().catch(error=>{protocolError=error;abort.abort();});},40);
   let execution;
+  if(config.jdkNotice)options.onOutput?.(config.jdkNotice+'\n');
   try{
     const args=[...config.jvmArgs,...(debug?['-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:'+debug.port]:[]),...(coverage?['-javaagent:'+config.runtime.jacocoAgentJar+'=output=none,dumponexit=false,sessionid='+nonce]:[]),'-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8',...(moduleSession?.arguments||[]),'-cp',cp,'rocketbrain.testing.Runner',pathToFileURL(configFile).href];
     if(moduleSession&&args.reduce((size,arg)=>size+arg.length+3,0)>24000)throw new TestingError('MODULE_INPUT_LIMIT','The named test JVM command is too large.');

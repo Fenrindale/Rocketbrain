@@ -1,5 +1,6 @@
 'use strict';
 
+const { projectJavaHome } = require('./bundled-engine');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -51,8 +52,7 @@ function registerScalaWorkbench(context,vscode,java) {
     if (options.allowProjectExecution!==true) throw fail('Explicitly choose the sbt task before executing project code.');
     ensureSaved(root);
     const scala=vscode.workspace.getConfiguration('rocketbrain.scala');
-    const javaSettings=vscode.workspace.getConfiguration('rocketbrain.java');
-    return {root,projectId:options.projectId,javaHome:javaSettings.get('javaHome')||java.getState().javaHome,
+    return {root,projectId:options.projectId,javaHome:projectJavaHome(vscode,java.getState().javaHome),
       launcher:scala.get('sbtLauncher'),cache:scala.get('cacheDirectory')||path.join(context.globalStorageUri.fsPath,'scala-sbt'),
       repositoryConfig:scala.get('repositoryConfig'),cancellation:options.cancellation,
       workspaceTrusted:vscode.workspace.isTrusted,allowProjectExecution:options.allowProjectExecution};

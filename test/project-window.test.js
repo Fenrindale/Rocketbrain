@@ -733,6 +733,9 @@ test('Module… of the New list starts the module flow at the project folder', a
   assert.deepEqual(await h.controller.newModule(h.root), { status: 'created' });
   assert.equal(calls[0].root, h.root);
   assert.equal(calls[0].isCurrent(), true);
+  // New Module of Project Structure: the project's own folder.
+  await h.commands.get(COMMANDS.newModule)();
+  assert.equal(calls[1].root, h.root);
   h.vscode.workspace.isTrusted = false;
   assert.equal(calls[0].isCurrent(), false);
 });
@@ -795,7 +798,7 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.saveFileNesting'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
-    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState,
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.newModule,
     COMMANDS.optionState, COMMANDS.applyOption, COMMANDS.fileNestingState, COMMANDS.saveFileNesting,
     COMMANDS.fileTypesState, COMMANDS.fileTypesReplace,
     COMMANDS.revealUri].includes(id))) {

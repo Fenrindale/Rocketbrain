@@ -233,14 +233,6 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   assert.equal(focused.length, 4, 'the editor has the focus again after each choice and after Escape');
   assert.equal(focused.every(path => path.endsWith('App.java')), true);
 
-  // A chosen JDK without the language engine: the same banner offers the engine.
-  workbench.updateContext('rocketbrain.java.sdkBanner', 'engine');
-  assert.equal(banners().length, 1);
-  assert.deepEqual(banners()[0].children.map(child => child.textContent).slice(1), ['Java language engine is not installed', 'Install']);
-  assert.deepEqual({ ...size }, { width: 900, height: 668 }, 'the new banner takes the same room');
-  banners()[0].children[2].click();
-  await flush();
-  assert.deepEqual(calls.at(-1), ['install']);
   workbench.updateContext('rocketbrain.java.sdkBanner', '');
   assert.equal(banners().length, 0);
   assert.deepEqual({ ...size }, { width: 900, height: 700 }, 'the editor gets its room back');

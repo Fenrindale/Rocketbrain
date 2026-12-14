@@ -11,6 +11,7 @@ parentPort.on('message', message => {
 void provision({
   target: workerData.target,
   'java-home': workerData.javaHome,
+  jdkOnly: workerData.jdkOnly === true,
   signal: controller.signal,
   onProgress(message, stage) { parentPort.postMessage({ type: 'progress', message, stage }); }
 }).then(result => {

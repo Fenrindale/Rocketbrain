@@ -127,7 +127,7 @@ fs.writeFileSync(nativeProbe, [
   '}',
   '[void][NativeTrustProbe]::EnumWindows($windowCallback, [IntPtr]::Zero)',
   '$target = $script:dialogs | Where-Object {',
-  '  ($_.buttons.text -contains "Continue") -and ($_.buttons.text -contains "Open Java Setup") -and',
+  '  ($_.buttons.text -contains "Continue") -and',
   '  ($_.buttons.text -contains "Cancel") } | Select-Object -First 1',
   '$clicked = $false',
   'if ($Action -eq "cancel" -and $target) {',

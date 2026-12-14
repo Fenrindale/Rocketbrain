@@ -394,8 +394,8 @@ export function showResourceBundleDialog(host: NewElementHost, projectLocales: r
 		};
 		const project = list('Project Locales'), added = list('Locales to Add'), middle = host.element('div', 'rb-new-locale-buttons');
 		const button = (text: string, icon: string, className: string) => {
-			const item = host.element('button', `${className}${icon ? ` codicon codicon-${icon}` : ''}`);
-			item.type = 'button'; if (icon) { item.setAttribute('aria-label', text); item.title = text; } else item.textContent = text;
+			const item = host.element('button', className);
+			item.type = 'button'; if (icon) { item.setAttribute('aria-label', text); item.title = text; item.append(newElementIcon(host, icon)); } else item.textContent = text;
 			return item;
 		};
 		const move = button('Add the selected locales', 'arrow-right', 'rb-dialog-button'), all = button('Add All', '', 'rb-dialog-button');

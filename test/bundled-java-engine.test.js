@@ -1,0 +1,181 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, execFileSync } = require('node:child_process');
+const { test } = require('node:test');
+const bundledEngine = require('../src/java/bundled-engine');
+const { discoverProjectJdks, inspectDesktopRuntime, projectJdk, projectRuntimes } = require('../src/java/desktop-runtime');
+const { resolveLaunch, serverSettings } = require('../src/java/runtime');
+const { testJavaHome, LAUNCHER_RELEASE } = require('../src/java/testing/provision');
+const { parseArgs } = require('../scripts/java-engine-bundle');
+
+const exe = name => name + (process.platform === 'win32' ? '.exe' : '');
+
+function folder(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-bundled-engine-')));
+  t.after(() => { bundledEngine.useBundledEngine(undefined); fs.rmSync(root, { recursive: true, force: true }); });
+  return root;
+}
+
+function jdk(home, version, { vendor = 'Eclipse Adoptium', tools = ['java', 'javac', 'jar'] } = {}) {
+  fs.mkdirSync(path.join(home, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'release'), `JAVA_VERSION="${version}"\nIMPLEMENTOR="${vendor}"\n`);
+  for (const name of tools) fs.writeFileSync(path.join(home, 'bin', exe(name)), 'fixture');
+  return fs.realpathSync(home);
+}
+
+function engine(root, change = value => value) {
+  const base = path.join(root, 'extension', bundledEngine.FOLDER);
+  jdk(path.join(base, 'jdk'), '25.0.5.1');
+  fs.mkdirSync(path.join(base, 'jdtls'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'java-debug'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'java-debug', 'debug.jar'), 'fixture');
+  fs.writeFileSync(path.join(base, bundledEngine.MANIFEST), JSON.stringify(change({ schemaVersion: 1,
+    jdk: { path: 'jdk', version: '25.0.5.1' }, server: { path: 'jdtls', version: '1.63.0' }, debugger: { path: 'java-debug/debug.jar' },
+    testing: { version: '0.9.0', launcherSha256: 'a', ...Object.fromEntries(bundledEngine.TESTING_FILES.map(name => [name, `java-testing/${name}.jar`])) } })));
+  return path.join(root, 'extension');
+}
+
+const settings = values => ({ get: (key, fallback) => key in values ? values[key] : fallback });
+const vscodeWith = values => ({ workspace: { getConfiguration: () => settings(values) } });
+
+test('the engine inside the app is used without any setup', t => {
+  const root = folder(t), extension = engine(root), managed = path.join(root, 'java-engine');
+  assert.equal(bundledEngine.useBundledEngine(path.join(root, 'plain-extension')), undefined);
+  assert.equal(inspectDesktopRuntime(settings({}), managed, () => undefined).jdk, undefined);
+
+  const found = bundledEngine.useBundledEngine(extension);
+  const runtime = inspectDesktopRuntime(settings({}), managed, () => assert.fail('no JDK is looked for'));
+  assert.deepEqual([runtime.bundled, runtime.jdk, runtime.serverPath, runtime.problems],
+    [true, { path: found.javaHome, version: '25.0.5.1' }, found.serverPath, []]);
+  assert.equal(runtime.debugBundlePath, found.debugBundlePath);
+  assert.equal(path.relative(found.root, found.testing.junitJar), path.join('java-testing', 'junitJar.jar'));
+});
+
+test('the paths an earlier version downloaded give way, a hand-picked language server does not', t => {
+  const root = folder(t), managed = path.join(root, 'java-engine');
+  bundledEngine.useBundledEngine(engine(root));
+  const old = jdk(path.join(managed, 'temurin-25', 'jdk'), '25.0.1');
+  const earlier = { javaHome: old, serverPath: path.join(managed, 'jdtls-1.63.0'), debugBundlePath: path.join(managed, 'debug.jar') };
+  assert.equal(inspectDesktopRuntime(settings(earlier), managed).bundled, true);
+  const own = inspectDesktopRuntime(settings({ ...earlier, serverPath: path.join(root, 'my-jdtls') }), managed);
+  assert.equal(own.bundled, undefined);
+  assert.equal(own.jdk.path, old);
+});
+
+test('a record that points outside the engine folder is refused', t => {
+  const root = folder(t);
+  const extension = engine(root, record => ({ ...record, server: { path: '../elsewhere', version: '1' } }));
+  assert.throws(() => bundledEngine.readBundledEngine(extension), /record is invalid/);
+  fs.rmSync(path.join(extension, bundledEngine.FOLDER, bundledEngine.MANIFEST));
+  assert.equal(bundledEngine.readBundledEngine(extension), undefined);
+});
+
+test('tools run on the bundled JDK, project builds on the project JDK', t => {
+  const root = folder(t), own = path.join(root, 'jdk-17');
+  const { toolJavaHome, projectJavaHome } = bundledEngine;
+  assert.equal(toolJavaHome(vscodeWith({ javaHome: own })), own);
+  assert.equal(projectJavaHome(vscodeWith({}), '/started'), '/started');
+  const { javaHome } = bundledEngine.useBundledEngine(engine(root));
+  assert.equal(toolJavaHome(vscodeWith({ javaHome: own }), '/started'), javaHome);
+  assert.equal(projectJavaHome(vscodeWith({ javaHome: own }), '/started'), own);
+  assert.equal(projectJavaHome(vscodeWith({})), javaHome);
+});
+
+test('project JDKs from Java 8 on are found, IDE runtimes and JREs are not', t => {
+  const root = folder(t), jdks = path.join(root, '.jdks');
+  jdk(path.join(jdks, 'corretto-8'), '1.8.0_402');
+  jdk(path.join(jdks, 'temurin-17'), '17.0.12');
+  jdk(path.join(jdks, 'jbr-21'), '21.0.4', { vendor: 'JetBrains s.r.o.' });
+  jdk(path.join(jdks, 'jre-21'), '21.0.4', { tools: ['java'] });
+  const found = discoverProjectJdks(path.join(root, 'none'), { env: { PATH: '' }, home: root });
+  assert.deepEqual(found.map(item => item.major).sort((a, b) => a - b), [8, 17]);
+  assert.throws(() => projectJdk(root), /JDK 8 or later/);
+  assert.throws(() => projectJdk(path.join(jdks, 'jbr-21')), /installed IDE/);
+});
+
+test('the language server gets the configured, chosen and found JDKs with one default', t => {
+  const root = folder(t);
+  const [eight, seventeen, twenty] = [['8', '1.8.0_402'], ['17', '17.0.12'], ['20', '20.0.2']]
+    .map(([name, version]) => projectJdk(jdk(path.join(root, name), version)));
+  const names = value => value.map(item => [item.name, path.basename(item.path), Boolean(item.default)]);
+  assert.deepEqual(names(projectRuntimes({ detected: [twenty, eight] })), [['JavaSE-20', '20', true], ['JavaSE-1.8', '8', false]]);
+  assert.deepEqual(names(projectRuntimes({ chosen: seventeen, detected: [twenty] })), [['JavaSE-17', '17', true], ['JavaSE-20', '20', false]]);
+  const configured = [{ name: 'JavaSE-17', path: path.join(root, 'own-17'), default: true }];
+  assert.deepEqual(names(projectRuntimes({ configured, detected: [seventeen, twenty] })),
+    [['JavaSE-17', 'own-17', true], ['JavaSE-20', '20', false]]);
+  assert.deepEqual(names(projectRuntimes({ configured, chosen: twenty })), [['JavaSE-17', 'own-17', false], ['JavaSE-20', '20', true]]);
+  assert.deepEqual(configured[0].default, true, 'the stored setting is not changed');
+  assert.deepEqual(projectRuntimes({}), []);
+  assert.deepEqual(serverSettings(projectRuntimes({ detected: [twenty, eight] })).java.configuration.runtimes.map(item => item.default), [true, false]);
+});
+
+test('tests run on the project JDK, or on the bundled one where the project is older than the runner', t => {
+  const root = folder(t);
+  const tools = { javaHome: path.join(root, 'tools'), version: '25.0.5.1' };
+  const seventeen = jdk(path.join(root, '17'), '17.0.12', { tools: ['java'] });
+  assert.deepEqual([testJavaHome(seventeen, tools).javaHome, testJavaHome(seventeen, tools).jdkNotice], [seventeen, undefined]);
+  const older = testJavaHome(jdk(path.join(root, '8'), '1.8.0_402'), tools);
+  assert.equal(older.javaHome, tools.javaHome);
+  assert.match(older.jdkNotice, /uses JDK 1\.8\.0_402.*run on JDK 25\.0\.5\.1/);
+  assert.throws(() => testJavaHome(path.join(root, '8')), new RegExp(`JDK ${LAUNCHER_RELEASE} or newer`));
+});
+
+test('the bundle script takes a new folder named java-engine', () => {
+  const at = name => path.resolve(os.tmpdir(), name);
+  assert.deepEqual(parseArgs(['--output', at('java-engine'), '--cache', at('cache')]), { output: at('java-engine'), cache: at('cache') });
+  assert.throws(() => parseArgs(['--output', at('other'), '--cache', at('cache')]), /named java-engine/);
+  assert.throws(() => parseArgs(['--output', 'java-engine', '--cache', at('cache')]), /Usage/);
+});
+
+// The checks below need the real folder. CI builds it, names its parent here and has older JDKs at hand.
+const host = process.env.ROCKETBRAIN_JAVA_ENGINE_HOST;
+const real = { skip: host ? false : 'set ROCKETBRAIN_JAVA_ENGINE_HOST to the folder that holds java-engine', timeout: 180000 };
+
+test('the language server in the folder starts and answers', real, async t => {
+  const root = folder(t), found = bundledEngine.readBundledEngine(path.resolve(host));
+  const launch = resolveLaunch({ javaHome: found.javaHome, serverPath: found.serverPath, debugBundlePath: found.debugBundlePath, storagePath: root });
+  const child = spawn(launch.command, launch.args, launch.options);
+  const closed = new Promise(resolve => child.once('close', resolve));
+  const answer = new Promise((resolve, reject) => {
+    let text = '', errors = '';
+    child.stderr.on('data', data => { errors += data; });
+    child.stdout.on('data', data => {
+      text += data;
+      if (/"id":1,"result":\{"capabilities":/.test(text)) resolve(text);
+    });
+    child.once('exit', code => reject(Error(`The language server ended (${code}). ${errors}`)));
+  });
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { processId: process.pid, rootUri: null, capabilities: {},
+    initializationOptions: { bundles: launch.bundles, settings: serverSettings() } } });
+  child.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  // The folder can only be removed once the server is gone.
+  try { assert.match(await answer, /definitionProvider/); }
+  finally { child.kill(); await closed; }
+});
+
+for (const [variable, major] of [['JAVA_HOME_17_X64', 17], ['JAVA_HOME_21_X64', 21], ['JAVA_HOME_11_X64', 11]]) {
+  const own = process.env[variable];
+  test(`a JUnit test of a Java ${major} project runs on ${major < LAUNCHER_RELEASE ? 'the bundled JDK' : 'its own JDK'}`,
+    { ...real, skip: real.skip || (own ? false : `${variable} is not set`) }, async t => {
+      const root = folder(t), found = bundledEngine.readBundledEngine(path.resolve(host));
+      const source = path.join(root, 'SampleTest.java'), classes = path.join(root, 'classes');
+      fs.writeFileSync(source, `import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*;
+class SampleTest { @Test void adds() { System.out.println("ran on " + System.getProperty("java.specification.version")); assertEquals(4, 2 + 2); }
+  @Test void fails() { fail("expected"); } }`);
+      fs.mkdirSync(classes);
+      // JUnit 6 itself is Java 17, so the bundled compiler builds the sample for a Java 11 project.
+      execFileSync(path.join(found.javaHome, 'bin', exe('javac')), ['--release', String(Math.max(major, 17)), '-cp', found.testing.junitJar, '-d', classes, source]);
+      const { runTests } = require('../src/java/testing');
+      let output = '';
+      const result = await runTests({ workspace: root, javaHome: own, toolsJavaHome: found.javaHome, runtime: found.testing,
+        classPath: [classes], testClassPaths: [classes], outputRoot: path.join(root, 'runs') }, { onOutput: text => { output += text; }, coverage: false });
+      assert.equal(result.state, 'completed', output);
+      assert.match(output, new RegExp(`ran on ${major < LAUNCHER_RELEASE ? 25 : major}`));
+      assert.equal(/needs Java 17 or later/.test(output), major < LAUNCHER_RELEASE);
+      assert.deepEqual([result.summary.succeeded ?? result.summary.passed, result.summary.failed], [1, 1], JSON.stringify(result.summary));
+    });
+}

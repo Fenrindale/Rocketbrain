@@ -1,11 +1,12 @@
 'use strict';
+const { toolJavaHome } = require('../java/bundled-engine');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {buildObserver,VERSION}=require('../../scripts/jpa-observer-build');
 const sources=require('./observer-sources.json');
 const {pathToFileURL}=require('node:url');
 async function prepareObserver(context,vscode,options={}){
   if(!vscode.workspace.isTrusted)throw new Error('Trust this workspace before preparing a Java agent.');
-  const javaHome=options.javaHome||vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');
+  const javaHome=options.javaHome||toolJavaHome(vscode);
   if(!javaHome)throw new Error('Set Rocketbrain Java Home to an independent full JDK25 or newer.');
   const root=path.join(context.globalStorageUri.fsPath,'jpa-observer'),target=path.join(root,VERSION);
   const built=await buildObserver({target,javaHome,sources});

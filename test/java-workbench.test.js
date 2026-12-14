@@ -72,11 +72,11 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
  const status=api.getTreeChildren()[0];
  assert.equal(status.kind,'importStatus');
  assert.equal(status.state,'setup-needed');
- assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java setup needed');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java engine did not start');
  assert.equal(s.provider.getTreeItem(status).description,'Maven · Engine unavailable');
  const actions=api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item));
  assert.deepEqual(actions.map(item=>[item.label,item.command.command]),[
-  ['Open Java Setup','rocketbrain.java.setup'],
+  ['Show Java Log','rocketbrain.java.engineProblem'],
   ['Review Project Model','rocketbrain.java.reviewPendingImportModel'],
   ['Retry Java Import','rocketbrain.java.importProject'],
   ['Stop Java Import','rocketbrain.java.cancelPendingImport']

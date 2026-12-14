@@ -5,22 +5,49 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath } = require('./workbench-model');
-const { readArtifactStore, saveArtifact, buildArtifact } = require('./project-artifacts');
+const { readArtifactStore, saveArtifact, removeArtifact, buildArtifact, cleanArtifact } = require('./project-artifacts');
+const { bundledEngine } = require('./bundled-engine');
+const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
-const PICK = 'rocketbrain.java.projectStructure.pickSourceRoot';
-const APPLY = 'rocketbrain.java.projectStructure.apply';
-const ARTIFACT_SAVE = 'rocketbrain.java.projectStructure.saveArtifact';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
 const MAIN_CLASSES = 'rocketbrain.java.projectStructure.mainClasses';
-const PICK_MANIFEST = 'rocketbrain.java.projectStructure.pickManifestDirectory';
+const PICK_DIRECTORY = 'rocketbrain.java.projectStructure.pickDirectory';
+const SAVE = 'rocketbrain.java.projectStructure.save';
+const FOLDERS = 'rocketbrain.java.projectStructure.folders';
+const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
+const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
+const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
+// What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
+const LEVELS = 'rocketbrain.java.languageLevels.v1';
+const validLevel = value => typeof value === 'string' && /^(?:1\.8|8|9|[1-9]\d)$/.test(value);
+const compliance = level => level === '8' ? '1.8' : level;
+const shownLevel = value => value === '1.8' ? '8' : value || null;
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
 const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
   name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
 const editable = project => project.tool === 'java' && !project.buildOnly &&
   !hasBuildNature(project.natures) && !buildFiles.some(name => fs.existsSync(path.join(project.root, name)));
+// 'Maven: group:artifact:version' and 'Gradle: …' for what a build tool brought, the file name for a JAR of the project.
+function libraryLabel(file) {
+  const parts = String(file || '').split(/[\\/]/), name = parts.at(-1);
+  const cache = parts.lastIndexOf('files-2.1');
+  if (cache >= 0 && parts.length === cache + 6) return `Gradle: ${parts.slice(cache + 1, cache + 4).join(':')}`;
+  const repository = parts.lastIndexOf('repository'), [artifact, version] = parts.slice(-3, -1);
+  if (repository >= 0 && parts.length >= repository + 5 && name.startsWith(`${artifact}-${version}`)) {
+    return `Maven: ${parts.slice(repository + 1, -3).join('.')}:${artifact}:${version}`;
+  }
+  return name;
+}
+
+// The five kinds of folder on the Sources tab.
+function folderKind(project, root) {
+  const test = root.scope === 'test', resource = project.tool !== 'java' && /(?:^|[\\/])resources$/i.test(root.path);
+  return resource ? test || /[\\/]test[\\/]resources$/i.test(root.path) ? 'testResource' : 'resource' : test ? 'test' : 'source';
+}
+
 const revision = project => createHash('sha256').update(JSON.stringify([
   project.id, project.uri, project.root, project.tool, project.buildOnly, project.natures,
   project.buildFingerprint, project.sourceRoots.map(root => [root.path, root.scope, root.generated, root.unavailable])
@@ -60,7 +87,7 @@ function createdSourceFacets(project, workspaceRoots) {
   return [];
 }
 
-function publicProject(project, workspaceRoots = [], projects = []) {
+function publicProject(project, workspaceRoots = [], projects = [], { ownLevels = {}, testClasspath } = {}) {
   const artifactStore = readArtifactStore(project, workspaceRoots);
   let recordedModules = [], recordedModulesProblem = null;
   try {
@@ -70,13 +97,17 @@ function publicProject(project, workspaceRoots = [], projects = []) {
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
-    languageLevel: project.compliance || null,
+    languageLevel: shownLevel(project.compliance),
     outputRoots: (project.outputRoots || []).map(root => root.path),
     sourceRoots: project.sourceRoots.map(root => ({ path: root.path,
       name: root.name || path.relative(project.root, root.path) || '.', scope: root.scope || 'source',
-      generated: Boolean(root.generated), unavailable: Boolean(root.unavailable) })),
-    libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
-      path: library.path || null, kind: library.kind || null })),
+      generated: Boolean(root.generated), unavailable: Boolean(root.unavailable), kind: folderKind(project, root) })),
+    excluded: [...new Set((project.outputRoots || []).filter(root => inside(project.root, root.path) && !same(project.root, root.path))
+      // Maven and Gradle keep everything they make in one folder.
+      .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])))],
+    testOutputRoots: (project.outputRoots || []).filter(root => root.scopes?.includes('test')).map(root => root.path),
+    ownLevel: Boolean(ownLevels[project.uri] && ownLevels[project.uri] === shownLevel(project.compliance)),
+    libraries: publicLibraries(project, testClasspath),
     facets: createdSourceFacets(project, workspaceRoots),
     recordedModules, recordedModulesProblem,
     editableSources: editable(project), revision: revision(project),
@@ -84,7 +115,40 @@ function publicProject(project, workspaceRoots = [], projects = []) {
   };
 }
 
-function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses }) {
+// The classpath without the module's own output. A library only the test classpath has is there for the tests.
+function publicLibraries(project, testClasspath = []) {
+  const own = (project.outputRoots || []).map(root => root.path), listed = project.libraries || [];
+  const entry = (library, scope) => ({ name: library.projectDependency?.name || (library.path ? libraryLabel(library.path) : library.name || 'Library'),
+    path: library.path || null, kind: library.kind || null, scope, ...(library.projectDependency && { module: library.projectDependency.id }) });
+  const isOwn = file => Boolean(file) && own.some(output => same(output, file));
+  return [...listed.filter(library => !isOwn(library.path)).map(library => entry(library, 'Compile')),
+    ...testClasspath.filter(file => !isOwn(file) && !listed.some(library => library.path && same(library.path, file)))
+      .map(file => entry({ path: file, kind: 'classpath' }, 'Test'))];
+}
+
+function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses, state }) {
+  const levels = () => {
+    const saved = state?.get?.(LEVELS);
+    return { project: validLevel(saved?.project) ? saved.project : '',
+      modules: Object.fromEntries(Object.entries(saved?.modules || {}).filter(([uri, level]) => typeof uri === 'string' && validLevel(level)).slice(0, 64)) };
+  };
+  // What only the tests see comes from a second classpath; without it every library shows as Compile.
+  async function testClasspath(project) {
+    if (!vscode.workspace.isTrusted || project.buildOnly) return [];
+    try {
+      const found = await java.requestWorkspaceCommand('java.project.getClasspaths', [project.uri, { scope: 'test' }]);
+      return [...(found?.classpaths || []), ...(found?.modulepaths || [])].filter(file => typeof file === 'string' && path.isAbsolute(file)).slice(0, 2000);
+    } catch { return []; }
+  }
+  const publicModel = async (snapshot, problem = null) => {
+    const { project, modules } = levels(), sdks = java.projectSdks;
+    const projects = [];
+    for (const item of snapshot.projects) {
+      projects.push(publicProject(item, workspaceRoots(), snapshot.projects, { ownLevels: modules, testClasspath: await testClasspath(item) }));
+    }
+    return { name: vscode.workspace.name || projects[0]?.name || '', projects, restricted: !vscode.workspace.isTrusted, problem,
+      languageLevel: project, sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '', download: sdks?.download || null };
+  };
   const subscriptions = [];
   let applying = false;
   let artifactOperation = false;
@@ -104,57 +168,22 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       snapshot = getSnapshot();
       problem = error instanceof Error ? error.message : String(error);
     }
-    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots(), snapshot.projects)), restricted: !vscode.workspace.isTrusted,
-      problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
-        sourceRoots: 'general-java-only', libraries: 'observed',
-        facets: 'created-source-metadata-only', artifacts: false } };
+    return publicModel(snapshot, problem);
   }
 
-  async function pickSourceRoot(request) {
-    trusted();
-    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
-    if (!project || !editable(project) || request?.revision !== revision(project)) {
-      throw Error('The selected Java module changed or is managed by a build tool. Reopen Project Structure.');
-    }
-    const picked = (await vscode.window.showOpenDialog({ title: 'Select Sources Root',
-      openLabel: 'Select Directory', canSelectFiles: false, canSelectFolders: true,
-      canSelectMany: false, defaultUri: vscode.Uri.file(project.root) }))?.[0];
-    if (!picked) return null;
-    const directory = physicalWorkspacePath(picked.fsPath, workspaceRoots());
-    if (!inside(project.root, directory)) throw Error('Choose a physical directory inside this Java module.');
-    if (snapshot.projects.some(other => !same(other.root, project.root) &&
-      inside(project.root, other.root) && inside(other.root, directory))) {
-      throw Error('The selected directory belongs to another imported Java module.');
-    }
-    if (project.sourceRoots.some(root => !root.unavailable && same(root.path, directory))) {
-      throw Error('The selected directory is already a source root.');
-    }
-    return { directory };
-  }
-
-  async function apply(request) {
-    if (applying) throw Error('Finish the current Project Structure change before applying another.');
-    applying = true;
-    try {
-    trusted();
-    if (!request || !['add', 'remove'].includes(request.action) || typeof request.projectUri !== 'string' ||
-      typeof request.revision !== 'string' || typeof request.directory !== 'string') {
-      throw Error('Choose one reviewed source root change to apply.');
-    }
-    const snapshot = await current(), project = observed(snapshot, request.projectUri);
-    if (!project || !editable(project) || request.revision !== revision(project)) {
-      throw Error('The Java project model changed. Reopen Project Structure before applying.');
-    }
+  // Adds or removes one source root through the Java engine, once the live project still agrees with what was shown.
+  async function changeRoot(snapshot, project, action, value) {
+    if (typeof value !== 'string') throw Error('Choose a folder of this Java module.');
     physicalWorkspacePath(project.root, workspaceRoots());
-    const directory = physicalWorkspacePath(request.directory, workspaceRoots());
+    const directory = physicalWorkspacePath(value, workspaceRoots());
     if (!inside(project.root, directory)) throw Error('The source root must remain inside its Java module.');
     if (snapshot.projects.some(other => !same(other.root, project.root) &&
       inside(project.root, other.root) && inside(other.root, directory))) {
       throw Error('The source root belongs to another imported Java module.');
     }
     const known = project.sourceRoots.find(root => !root.unavailable && same(root.path, directory));
-    if (request.action === 'add' && known) throw Error('This directory is already a source root.');
-    if (request.action === 'remove' && (!known || known.generated || known.scope === 'test')) {
+    if (action === 'add' && known) throw Error('This directory is already a source root.');
+    if (action === 'remove' && (!known || known.generated || known.scope === 'test')) {
       throw Error('Only a currently observed, ordinary Sources Root can be removed here.');
     }
     const sourceKey = 'org.eclipse.jdt.ls.core.sourcePaths', natureKey = 'org.eclipse.jdt.ls.core.natureIds';
@@ -164,40 +193,106 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       throw Error('The Java engine no longer reports an editable general Java source model.');
     }
     const present = live[sourceKey].some(root => same(root, directory));
-    if (present !== (request.action === 'remove')) {
+    if (present !== (action === 'remove')) {
       throw Error('The source root changed in the Java engine. Reopen Project Structure.');
     }
     if (!editable(project)) throw Error('A build model appeared during review. Reopen Project Structure.');
-    const command = request.action === 'add' ? 'java.project.addToSourcePath' : 'java.project.removeFromSourcePath';
+    const command = action === 'add' ? 'java.project.addToSourcePath' : 'java.project.removeFromSourcePath';
     const response = await java.requestWorkspaceCommand(command, [pathToFileURL(directory).href]);
     if (response?.status !== true) throw Error(response?.message || 'The Java engine rejected the source root change.');
-    let refreshed;
-    try { refreshed = await refresh(); }
-    catch (error) {
-      output?.appendLine('Project Structure: JDT accepted a source root change, but refresh failed: ' + error.message);
-      return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model could not confirm it.' };
-    }
-    const after = observed(refreshed, project.uri);
-    const confirmed = after?.sourceRoots.some(root => !root.unavailable && same(root.path, directory));
-    if (!after || confirmed !== (request.action === 'add')) {
-      return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
-    }
-    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots(), refreshed.projects)), restricted: false,
-      problem: null }, projectUri: project.uri };
-    } finally { applying = false; }
+    return directory;
   }
 
-  async function saveArtifactCommand(request) {
-    if (artifactOperation) throw Error('Finish the current artifact operation before changing another.');
-    artifactOperation = true;
-    try {
+  // The folders under a folder of a module, for the tree of the Sources tab.
+  async function folders(request) {
     trusted();
-    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
-    if (!project) throw Error('The selected Java module is no longer imported.');
-    const saved = saveArtifact(project, workspaceRoots(), request, revision(project));
-    return { status: 'applied', artifact: saved.artifact,
-      model: { projects: snapshot.projects.map(item => publicProject(item, workspaceRoots(), snapshot.projects)), restricted: false, problem: null } };
-    } finally { artifactOperation = false; }
+    const project = observed(getSnapshot(), request?.projectUri);
+    if (!project || typeof request.directory !== 'string') throw Error('The selected Java module is no longer imported.');
+    const directory = physicalWorkspacePath(request.directory, workspaceRoots());
+    if (!inside(project.root, directory)) throw Error('Choose a folder inside this Java module.');
+    const read = folder => fs.readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.isSymbolicLink());
+    const hasFolders = folder => { try { return read(folder).length > 0; } catch { return false; } };
+    return read(directory).map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })).slice(0, 1000)
+      .map(name => ({ name, path: path.join(directory, name), folders: hasFolders(path.join(directory, name)) }));
+  }
+
+  const sdkContentsCommand = request => {
+    const sdk = java.projectSdks?.inspect(request?.path);
+    return sdk ? sdkContents(sdk.path, sdk.version) : { classpath: [], sourcepath: [] };
+  };
+  async function pickSdk() {
+    trusted();
+    const picked = (await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      title: 'Select Home Directory for JDK' }))?.[0];
+    return picked?.scheme === 'file' || picked && !picked.scheme ? java.projectSdks.inspect(picked.fsPath) : null;
+  }
+  async function downloadSdk() {
+    trusted();
+    return java.projectSdks.install();
+  }
+
+  // Apply and OK: everything the dialog staged. Each part is checked against the model as it is now, and what the Java engine took is
+  // read back before it counts. Changing the SDK restarts the engine, so it comes last.
+  async function save(request) {
+    if (applying || artifactOperation) throw Error('Finish the current Project Structure change before applying another.');
+    applying = true;
+    try {
+      trusted();
+      if (!request || typeof request !== 'object') throw Error('Nothing to apply.');
+      const modules = Array.isArray(request.modules) ? request.modules.slice(0, 64) : [], artifacts = Array.isArray(request.artifacts) ? request.artifacts.slice(0, 64) : [];
+      const removedArtifacts = Array.isArray(request.removedArtifacts) ? request.removedArtifacts.slice(0, 64) : [];
+      let snapshot = await current();
+      for (const change of modules) {
+        const project = observed(snapshot, change?.uri);
+        if (!project || !editable(project) || change.revision !== revision(project)) throw Error('The Java project model changed. Reopen Project Structure before applying.');
+        if (change.level !== undefined && !validLevel(change.level)) throw Error('Choose a language level from the list.');
+        for (const [action, directories] of [['add', change.add], ['remove', change.remove]]) {
+          for (const directory of Array.isArray(directories) ? directories : []) await changeRoot(snapshot, project, action, directory);
+        }
+        if (change.level !== undefined && shownLevel(project.compliance) !== shownLevel(compliance(change.level))) {
+          const value = compliance(change.level), prefix = 'org.eclipse.jdt.core.compiler.';
+          const response = await java.requestWorkspaceCommand('java.project.updateSettings', [project.uri,
+            { [prefix + 'compliance']: value, [prefix + 'source']: value, [prefix + 'codegen.targetPlatform']: value }]);
+          if (response && response.status === false) throw Error(response.message || 'The Java engine rejected the language level.');
+        }
+      }
+      if (modules.length) {
+        snapshot = await refresh();
+        for (const change of modules) {
+          const after = observed(snapshot, change.uri), has = directory => after?.sourceRoots.some(root => !root.unavailable && same(root.path, directory));
+          if (!after || (change.add || []).some(directory => !has(directory)) || (change.remove || []).some(has) ||
+              change.level !== undefined && shownLevel(after.compliance) !== shownLevel(compliance(change.level))) {
+            return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.', model: await publicModel(snapshot) };
+          }
+        }
+      }
+      if (request.languageLevel !== undefined || request.ownLevels) {
+        const before = levels(), own = { ...before.modules };
+        for (const [uri, level] of Object.entries(request.ownLevels || {})) { if (validLevel(level)) own[uri] = level; else delete own[uri]; }
+        await state?.update?.(LEVELS, { project: validLevel(request.languageLevel ?? before.project) ? request.languageLevel ?? before.project : '', modules: own });
+      }
+      for (const item of removedArtifacts) {
+        const project = observed(snapshot, item?.projectUri);
+        if (project) removeArtifact(project, workspaceRoots(), item.id);
+      }
+      const saved = [];
+      for (const item of artifacts) {
+        const project = observed(snapshot, item?.projectUri);
+        if (!project) throw Error('The selected Java module is no longer imported.');
+        // Saving one definition changes the file's revision for the next one; the first must match what the dialog showed.
+        const first = !saved.some(row => row.projectUri === project.uri) && !removedArtifacts.some(row => row.projectUri === project.uri);
+        const result = saveArtifact(project, workspaceRoots(), { projectUri: project.uri, modelRevision: revision(project), artifact: item.artifact,
+          artifactRevision: first ? item.artifactRevision : readArtifactStore(project, workspaceRoots()).revision }, revision(project));
+        saved.push({ projectUri: project.uri, id: result.artifact.id });
+      }
+      if (request.sdks) await java.projectSdks?.update(request.sdks);
+      if (request.sdk !== undefined) {
+        await java.projectSdks.choose(request.sdk);
+        // The engine starts again with the new SDK; its projects are read once it has.
+        try { snapshot = await refresh(); } catch (error) { output?.appendLine('Project Structure: the projects were not read after the SDK change: ' + error.message); }
+      }
+      return { status: 'applied', artifacts: saved, model: await publicModel(snapshot) };
+    } finally { applying = false; }
   }
 
   async function buildArtifactCommand(request) {
@@ -209,7 +304,9 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!project) throw Error('The selected Java module is no longer imported.');
     const artifact = readArtifactStore(project, workspaceRoots()).artifacts.find(item => item.id === request?.artifactId);
     if (!artifact) throw Error('The JAR artifact is no longer defined. Reopen Project Structure.');
-    const built = await buildArtifact(project, workspaceRoots(), artifact);
+    // A build always starts over, so Build and Rebuild are the same.
+    if (request.action === 'clean') return cleanArtifact(project, workspaceRoots(), artifact);
+    const built = await buildArtifact(project, workspaceRoots(), artifact, { projects: snapshot.projects, jarHome: bundledEngine()?.javaHome });
     output?.appendLine('Built JAR artifact: ' + built.file);
     return built;
     } finally { artifactOperation = false; }
@@ -222,25 +319,26 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     return mainClasses ? (await mainClasses({ projectUri: project.uri })).map(row => row.mainClass) : [];
   }
 
-  async function pickManifestDirectory(request) {
+  // The folder buttons of an artifact: its output directory and the one for its manifest.
+  async function pickDirectory(request) {
     trusted();
     const snapshot = await current(), project = observed(snapshot, request?.projectUri);
     if (!project) throw Error('The selected Java module is no longer imported.');
-    const picked = (await vscode.window.showOpenDialog({ title: 'Directory for META-INF/MANIFEST.MF',
-      openLabel: 'Select Directory', canSelectFiles: false, canSelectFolders: true,
+    const picked = (await vscode.window.showOpenDialog({ title: typeof request.title === 'string' ? request.title.slice(0, 100) : 'Select Path',
+      canSelectFiles: false, canSelectFolders: true,
       canSelectMany: false, defaultUri: vscode.Uri.file(project.root) }))?.[0];
     if (!picked) return null;
     const directory = physicalWorkspacePath(picked.fsPath, workspaceRoots());
-    if (!inside(project.root, directory)) throw Error('Choose a manifest directory inside this module.');
+    if (!inside(project.root, directory)) throw Error('Choose a directory inside this module.');
     return { directory };
   }
 
-  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply],
-    [ARTIFACT_SAVE, saveArtifactCommand], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
-    [PICK_MANIFEST, pickManifestDirectory]]) {
+  for (const [name, handler] of [[OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+    [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
+    [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
   }
   return { dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerProjectStructure, publicProject, revision };
+module.exports = { registerProjectStructure, publicProject, revision, libraryLabel };

@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome, projectJavaHome } = require('./bundled-engine');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -130,7 +131,7 @@ function registerJavaFx(vscode, { java, context }) {
     }
     const config = vscode.workspace.getConfiguration('rocketbrain.java', projectUri);
     const spec = buildSpec({ root: folder, tool: 'maven', uri: projectUri.toString(), name: path.basename(folder) },
-      { javaHome: config.get('javaHome'), mavenHome: config.get('mavenHome') }, goals[operation]);
+      { javaHome: projectJavaHome(vscode, undefined, projectUri), mavenHome: config.get('mavenHome') }, goals[operation]);
     return tasks.execute(spec, { cancellation });
   }
 
@@ -145,8 +146,7 @@ function registerJavaFx(vscode, { java, context }) {
     }
     if (rendering) throw Error('Finish or cancel the current FXML preview.');
     const file=workspacePath(document.fileName,[workspace],{directory:false});
-    const settings=vscode.workspace.getConfiguration('rocketbrain.java',document.uri);
-    const javaHome=settings.get('javaHome')||java.getState().javaHome;
+    const javaHome=toolJavaHome(vscode,java.getState().javaHome);
     const controller=new AbortController();
     const abort = () => controller.abort();
     const cancel = cancellation?.onCancellationRequested?.(abort);

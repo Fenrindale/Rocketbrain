@@ -9,6 +9,8 @@ const { ProjectTree } = require('./project-tree');
 const { SchemaTree } = require('./db/database-explorer-tree');
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
+  // The desktop app carries its own Java engine; everything that runs Java asks for it.
+  require('./java/bundled-engine').useBundledEngine(context.extensionPath);
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   // Keep the editor navigation key available even if a database tool fails
   // before the broader navigation workbench can finish registering.

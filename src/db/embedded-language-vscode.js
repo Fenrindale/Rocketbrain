@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('../java/bundled-engine');
 const { randomUUID } = require('node:crypto');
 const { inspectEmbedded, replacementFor, projectionRange } = require('./embedded-language');
 const { checkJavaRegex } = require('../java/regex-check');
@@ -101,7 +102,7 @@ function registerEmbeddedLanguage(vscode, { catalogSnapshot }) {
     const { document, source } = session;
     if (session.check) throw Error('Java regular expression validation is already running in this editor.');
     const controller = new AbortController(), version = document.version, value = document.getText();
-    const config = () => vscode.workspace.getConfiguration('rocketbrain.java', source.uri).get('javaHome');
+    const config = () => toolJavaHome(vscode);
     const javaHome = config();
     session.check = controller;
     try {

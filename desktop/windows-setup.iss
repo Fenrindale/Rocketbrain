@@ -31,6 +31,8 @@ WizardStyle=modern
 Source: "{#PayloadPath}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+; A newer engine must not mix with the jars of the one before it.
+Type: filesandordirs; Name: "{app}\resources\app\extensions\rocketbrain\java-engine"
 Type: files; Name: "{app}\resources\app\extensions\rocketbrain\dist\ide-mcp-server.js"
 Type: files; Name: "{app}\resources\app\extensions\rocketbrain\themes\rocketbrain-dark.json"
 Type: files; Name: "{app}\resources\app\extensions\extension-editing\package.json"

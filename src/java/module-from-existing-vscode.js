@@ -74,7 +74,7 @@ function registerModuleFromExisting(vscode, { workspaceRoots, chooseProject, ref
           throw Error('Save the current workspace as a .code-workspace file before attaching a module outside it.');
       }
       if (java.getState().state !== 'running')
-        throw Error('Start the Java engine before importing this module. Open Java Setup.');
+        throw Error('The Java engine is not running yet. Import the module again once the project has loaded.');
       const accepted = await vscode.window.showWarningMessage(
         `Import ${descriptor.name}.iml into ${project.name}?`,
         { modal: true, detail: `The .iml and source files stay unchanged. The following new files will be written beside the module:\n\n` +

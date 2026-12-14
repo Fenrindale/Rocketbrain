@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('../../java/bundled-engine');
 const { createHash, randomUUID } = require('node:crypto');
 const { approvedOrigin, identifier, ownedRoutine, scalarBind } = require('./probe-transport');
 const { OracleProbeSession } = require('./probe-session');
@@ -227,7 +228,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       const choice = await chooseRecipe(forcePicker);
       if (!choice) return;
       const { recipe, profile, version } = choice;
-      const javaHome = vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');
+      const javaHome = toolJavaHome(vscode);
       if (typeof javaHome !== 'string' || !javaHome) throw Error('Set the Rocketbrain JDK for Oracle debugging.');
       const origin = approvedOrigin({
         id: profile.id, revision: version.id, service: recipe.service, container: recipe.container,

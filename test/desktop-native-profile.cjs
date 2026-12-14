@@ -63,7 +63,7 @@ const deferredCommands = [
 ];
 const retainedCommands = [
   'rocketbrain.mode.intellij', 'rocketbrain.mode.datagrip', 'rocketbrain.showQueryResults',
-  'rocketbrain.java.setup', 'rocketbrain.connections.add', 'rocketbrain.runQuery',
+  'rocketbrain.connections.add', 'rocketbrain.runQuery',
   'rocketbrain.desktop.checkForUpdates', 'rocketbrain.desktop.toggleToolWindows',
 ];
 fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
@@ -164,9 +164,6 @@ async function exercise(page) {
   await hidden(editor.getByRole('tab', { name: /Welcome|Get Started|Release Notes/i }));
   await shown(button(rail(page), 'Project'));
   record('Fresh Java workspace', 'Project is visible and the extra branded welcome surface is absent');
-  await button(toolbar, 'Java Setup').click({ timeout: 15000 });
-  await shown(editor.getByRole('tab', { name: /Java Setup/ }));
-  record('Java Setup', 'Existing setup route opens its editor');
 
   await button(rail(page), 'More Tools').click({ timeout: 15000 });
   const picker = page.locator('.quick-input-widget');

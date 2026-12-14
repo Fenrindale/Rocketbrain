@@ -81,8 +81,8 @@ import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusal
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { createEditorBanner, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
-import { openBuildArtifactsDialog, openProjectStructureDialog } from './rocketbrainArtifacts.js';
-import type { ProjectStructureHost } from './rocketbrainArtifacts.js';
+import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
+import type { StructureActions } from './rocketbrainProjectStructure.js';
 import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
 import type { RunConfigurationsHost } from './rocketbrainRunConfigurations.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
@@ -1238,7 +1238,6 @@ MenuRegistry.appendMenuItems([
 	{ id: gitMenu, item: { group: 'repository', order: 2,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
 		command: { id: 'rocketbrain.desktop.enableVersionControlIntegration', title: 'Enable Version Control Integration…' } } },
-	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '2_find', order: 0, submenu: findMenu, title: 'Find' } },
 	{ id: MenuId.MenubarGoMenu, item: { group: '0_search', order: 0,
@@ -1799,10 +1798,9 @@ class RocketbrainWorkbench {
 			{ label: 'Debug Java', icon: 'debug-alt', run: () => this.launchJava(true), enabled: project },
 			{ label: 'Stop', icon: 'debug-stop', command: 'rocketbrain.java.workbench.stop', enabled: activeDebug, compact: true },
 			{ label: 'Test', icon: 'beaker', command: 'rocketbrain.java.testing.discover', enabled: project },
-			{ label: 'Java Setup', icon: 'gear', command: 'rocketbrain.java.setup' },
 		];
 		this.javaOverflowActions = this.javaActions.filter(action =>
-			action.label === 'Build' || action.label === 'Test' || action.label === 'Java Setup');
+			action.label === 'Build' || action.label === 'Test');
 
 		this.databaseActions = [
 			{ label: 'New Connection', icon: 'plug', run: () => this.openDataSourcesAndDrivers({ startAdd: true }), enabled: trusted },
@@ -5813,7 +5811,7 @@ class RocketbrainWorkbench {
 		sdks.setAttribute('aria-label', 'SDK'); sdks.hidden = true;
 		const sdkHeading = this.element('p', 'rb-existing-sources-description');
 		sdkHeading.textContent = sdkChoices.length ? 'Select the Java SDK for this project.' :
-			'No configured Java SDK is available. Configure a JDK in Java Setup and return to this wizard.';
+			'This computer has no JDK yet. Add one with Add SDK…';
 		const sdkSelect = this.element('select', ''); sdkSelect.setAttribute('aria-label', 'Project SDK');
 		for (const [index, candidate] of sdkChoices.entries()) {
 			const option = this.element('option', ''); option.value = String(index);
@@ -6713,7 +6711,7 @@ class RocketbrainWorkbench {
 				const nextStep: Record<string, string> = {
 					'cancelled': 'Opening the project was cancelled. You can try again.',
 					'not-discovered': 'The project opened, but the Java engine did not discover its source root. Review Java output.',
-					'setup-needed': 'Finish Java Setup, then choose how to open the project again.',
+					'setup-needed': 'The Java engine did not start. Choose how to open the project again.',
 					'trust-needed': 'The project is waiting for workspace trust. Review the trust choice and try again.',
 					'engine-not-ready': 'The Java engine is not ready. Start it and try opening the project again.',
 					'model-ambiguous': 'Choose a project model in the import review, then try again.',
@@ -6817,7 +6815,9 @@ class RocketbrainWorkbench {
 						const useDetected = makeButton('Use detected JDK', () => { state.jdkHome = state.detectedJdkHome; editedDefaults.add('jdkHome'); jdk.value = state.jdkHome; updateCreateButton(); });
 						useDetected.classList.add('rb-new-project-link'); content.append(useDetected);
 					}
-					const download = makeButton('Download JDK…', () => { finish(); void this.commands.executeCommand('rocketbrain.java.setup'); });
+					const download = makeButton('Download JDK…', () => { void this.downloadJdk().then(home => {
+						if (!closed && home) { state.jdkHome = home; editedDefaults.add('jdkHome'); jdk.value = home; updateCreateButton(); }
+					}).catch(error => { state.error = error instanceof Error ? error.message : String(error); setStatus(); }); });
 					download.classList.add('rb-new-project-link'); content.append(download);
 					content.append(makeCheck('Add sample code', state.addSampleCode, checked => { state.addSampleCode = checked; editedDefaults.add('addSampleCode'); }));
 					if (state.buildSystem !== 'intellij') {
@@ -7195,10 +7195,6 @@ class RocketbrainWorkbench {
 	}
 
 	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
-		if (spec.state === 'engine') {
-			await this.commands.executeCommand('rocketbrain.java.sdkBanner.install');
-			return;
-		}
 		const choices = await this.commands.executeCommand<{ jdks?: SdkPopupJdk[]; download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
 		if (this.disposed || banner.isConnected === false) return;
 		const linkBox = link.getBoundingClientRect(), bannerBox = banner.getBoundingClientRect();
@@ -9590,12 +9586,33 @@ class RocketbrainWorkbench {
 		picker.show();
 	}
 
+	// What Project Structure and the Build Artifact popup ask of the workbench. Their dialogs may open over Project Structure.
+	private structureActions(): StructureActions {
+		const host = this.fileActionsHost();
+		const over = async <T>(run: () => Promise<T>): Promise<T> => {
+			const outer = this.closeDialog;
+			this.closeDialog = undefined;
+			try { return await run(); } finally { if (!this.closeDialog) this.closeDialog = outer; }
+		};
+		return { execute: <T>(command: string, request?: unknown) => this.commands.executeCommand<T>(command, request) as Promise<T>,
+			download: info => over(() => showDownloadJdkDialog(host, info)), refuse: (title, detail) => over(() => showRefusalDialog(host, title.slice(0, 200), detail.slice(0, 2000))),
+			createModule: id => { void this.commands.executeCommand(id === 'new' ? 'rocketbrain.project.newModule' : 'rocketbrain.java.moduleFromExistingSources'); } };
+	}
+
+	// Download JDK… of New Project asks as Setup SDK does, and answers with the folder of the new JDK.
+	private async downloadJdk(): Promise<string | undefined> {
+		const actions = this.structureActions(), choices = await actions.execute<{ download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
+		if (!choices?.download || !await actions.download(choices.download)) return undefined;
+		return (await actions.execute<{ path?: string }>('rocketbrain.java.projectStructure.downloadSdk'))?.path;
+	}
+
 	private openProjectStructure(): void {
-		openProjectStructureDialog(this as unknown as ProjectStructureHost);
+		if (!this.disposed) openStructureDialog(this.fileActionsHost(), this.structureActions());
 	}
 
 	private async openBuildArtifacts(): Promise<void> {
-		await openBuildArtifactsDialog(this as unknown as ProjectStructureHost);
+		try { await showBuildArtifacts(this.fileActionsHost(), this.structureActions(), message => this.notifications.info(message)); }
+		catch (error) { this.notifications.error(error as Error); }
 	}
 
 	private openRunConfigurations(options?: { selectedId?: string }): void {
@@ -15022,7 +15039,7 @@ class RocketbrainWorkbench {
 					(phase === 'paused' ? result?.canResume !== true : result?.canPause !== true);
 				detail.textContent = mode === 'java' ? result?.active === true
 					? 'Java navigation and code assistance may be limited until analysis finishes.'
-					: phase === 'error' ? 'Check Java Setup and the Java output before retrying.' : '' :
+					: phase === 'error' ? 'The Java log has the details.' : '' :
 					phase === 'limited' ? 'Some SQL files were not analyzed within the project source limits.' :
 					phase === 'error' ? 'Trust the project and inspect the local SQL source files before retrying.' :
 					result?.active === true ? 'SQL source analysis is processing project files. Editing remains available.' : '';
@@ -15457,7 +15474,6 @@ class RocketbrainWorkbench {
 		// HTTP Proxy: a choice not yet saved, set once the page exists; its rows are drafts like any other.
 		let httpProxyChoice = (): boolean => false;
 		let trustedChanged = (): boolean => false;
-		const httpProxyDrafted = () => Array.from(drafts.values()).some(draft => draft.field.key.startsWith('http.'));
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsPage.draft) ||
@@ -15470,11 +15486,7 @@ class RocketbrainWorkbench {
 		let syncPageChanges = () => {};
 		const updateFooter = () => {
 			syncPageChanges();
-			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
-				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
-				(databaseMappingDraft ? 1 : 0) + (quickListsPage.draft ? 1 : 0) + (todoChanged() ? 1 : 0) +
-				(fileScopeDraft?.dirty ? 1 : 0) + (fileColorsPage.draft ? 1 : 0) +
-				(fileTypesController.dirty ? 1 : 0) + (httpProxyChoice() && !httpProxyDrafted() ? 1 : 0) + (trustedChanged() ? 1 : 0)} pending changes` : '');
+			status.textContent = message;
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();

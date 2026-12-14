@@ -20,7 +20,7 @@ const names = [
   'rocketbrainTitlebarMenu.ts',
   'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts',
-  'rocketbrainArtifacts.ts',
+  'rocketbrainProjectStructure.ts',
   'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts',
   'rocketbrainHomeRecentGroups.ts',

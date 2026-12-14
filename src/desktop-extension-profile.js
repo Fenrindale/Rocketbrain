@@ -11,6 +11,8 @@ const featureGroups = {
   contextActions: ['rocketbrain.contextActions'],
   allTools: ['rocketbrain.mode.all'],
   sampleData: ['rocketbrain.useDemo'],
+  // The Java engine and the test runner are inside the app, so there is nothing to install or set up.
+  javaInstall: ['rocketbrain.java.installEngine', 'rocketbrain.java.testing.install', 'rocketbrain.javaSupport'],
   sqlNotebook: ['rocketbrain.sqlNotebook', 'rocketbrain-sql-notebook'],
   datasetWorkflows: [
     'rocketbrain.createDatasetWorkflow', 'rocketbrain.replayDatasetWorkflow',

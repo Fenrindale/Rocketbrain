@@ -6,8 +6,10 @@ const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
-const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
-const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
+const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, discoverProjectJdks, projectJdk, projectRuntimes, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
+const { bundledEngine, setProjectSdk } = require('./bundled-engine');
+const { createSdkTable } = require('./project-sdks');
+const { registerProjectSdkBanner } = require('./project-sdk-banner');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerSpringFeatures } = require('./spring');
 const { registerJavaDebugger } = require('./debug');
@@ -68,6 +70,24 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const detectJdk = () => discoverDesktopJdk(managedEngine);
   const desktopRuntime = () => inspectDesktopRuntime(config(), managedEngine, detectJdk);
+  // With the engine inside the app, rocketbrain.java.javaHome is the project JDK; before that it ran the engine too.
+  const separateProjectJdk = () => desktop && Boolean(bundledEngine());
+  // The SDK of Project Structure belongs to the opened project, as in the original: a path, '' for <No SDK>, or nothing chosen yet.
+  const projectSdkKey = 'rocketbrain.java.projectSdk.v1';
+  const openedProjectSdk = () => {
+    const value = separateProjectJdk() && vscode.workspace.workspaceFolders?.length ? context.workspaceState?.get?.(projectSdkKey) : undefined;
+    return typeof value === 'string' ? value : undefined;
+  };
+  setProjectSdk?.(openedProjectSdk);
+  const chosenProjectJdk = () => {
+    const value = openedProjectSdk() ?? config().get('javaHome');
+    if (!value) return undefined;
+    try { return projectJdk(value); }
+    catch (error) { output.appendLine('Project JDK: ' + error.message); return undefined; }
+  };
+  const sdkTable = createSdkTable(context.globalState, { discover: () => discoverProjectJdks(managedEngine), inspect: projectJdk });
+  const projectJdks = () => separateProjectJdk() ? projectRuntimes({ configured: config().get('projectJdks', []),
+    chosen: chosenProjectJdk(), detected: sdkTable.list() }) : config().get('projectJdks', []);
   const enginePaths = () => {
     if (desktop) {
       const { jdk, serverPath, debugBundlePath, problems } = desktopRuntime();
@@ -130,7 +150,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }, error => output.appendLine('JDT metadata provenance could not be saved: ' + error.message));
     return true;
   };
-  let workspaceMode, setup, autostart, workspaceResetting = false;
+  let workspaceMode, sdkBanner, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
@@ -138,7 +158,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
   const hasJavaStatusContext = () => !desktop || Boolean(vscode.workspace.workspaceFolders?.length) ||
     ['java', 'kotlin', 'groovy'].includes(vscode.window.activeTextEditor?.document?.languageId);
-  status.command = desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport';
+  // What a click on a Java problem opens: the log, or the place where the project's JDK is chosen.
+  const problemCommand = 'rocketbrain.java.engineProblem';
+  status.command = problemCommand;
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
   const definitionPhaseCounts = new Map();
@@ -202,7 +224,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const { javaHome, serverPath } = enginePaths();
     return { vscode, record, output, javaHome, serverPath,
       storagePath: path.join(sourceFallbackStorage, 'jdt', path.basename(record.shadowRoot)),
-      projectJdks: config().get('projectJdks', []) };
+      projectJdks: projectJdks() };
   }
   async function startSourceFallback(record) {
     if (!validGradleSourceShadow(record, sourceFallbackStorage, workspacePaths())) {
@@ -260,7 +282,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (visibleInContext) analysisStatus.show();
       else analysisStatus.hide();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', 'indexing');
-      setup?.refresh();
+      sdkBanner?.refresh();
       return;
     }
     analysisStatus.hide();
@@ -268,7 +290,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' :
       next === 'eclipse-isolated' ? 'Ready' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
       next === 'configuration-required' ? 'Setup' : next;
-    status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) Rocketbrain Java · ${label}`;
+    status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) ${desktop ? 'Java' : 'Rocketbrain Java'} · ${label}`;
     status.tooltip = navigationFeedback?.message || (indexing ?
       'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message);
     const eclipseReviewRoots = desktop && next === 'eclipse-review-required' ? workspacePaths() : [];
@@ -278,12 +300,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         arguments: [{ uri: vscode.Uri.file(eclipseReviewRoots[0]) }] }
       : desktop && next === 'eclipse-review-required'
         ? 'rocketbrain.java.projectFromExistingSources'
-        : navigationFeedback?.command || (desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport');
-    if (visibleInContext && (navigationFeedback || javaModeActive() &&
-        !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue))) status.show();
+        : navigationFeedback?.command || problemCommand;
+    // The desktop app keeps the status bar to what is going on and what went wrong; the rest needs nobody's attention.
+    if (visibleInContext && (navigationFeedback || javaModeActive() && !(desktop && (['configuration-required', 'stopped', 'disabled', 'restricted'].includes(next) ||
+        next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)))) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
-    setup?.refresh();
+    sdkBanner?.refresh();
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
   const refreshProjectModel = createProjectModelRefresh({
@@ -481,14 +504,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
       const { javaHome, serverPath, problems } = enginePaths();
       if (!javaHome || !serverPath) {
-        update('configuration-required', desktop ? problems.join(' ') || 'Open Java Setup to configure the engine.' :
+        update('configuration-required', desktop ? problems.join(' ') || 'The Java engine of this installation is incomplete. Install Rocketbrain again.' :
           'Configure the Java engine before opening the isolated Eclipse project.');
         return { ...state };
       }
       if (!eclipseStarting) eclipseStarting = (async () => {
         const service = createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
           storagePath: path.join(eclipseStorage, 'jdt', path.basename(record.shadowRoot)),
-          projectJdks: config.get('projectJdks', []), allowLibraryDefinitions: true });
+          projectJdks: projectJdks(), allowLibraryDefinitions: true });
         try {
           await service.start();
           if (disposed || !hasEclipseMetadata(workspacePaths())) {
@@ -517,7 +540,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     const { javaHome, serverPath, debugBundlePath, problems } = enginePaths();
     if (!serverPath || !javaHome) {
-      update('configuration-required', desktop ? problems.join(' ') || 'Open Java Setup to finish configuring the Java engine.' :
+      update('configuration-required', desktop ? problems.join(' ') || 'The Java engine of this installation is incomplete. Install Rocketbrain again.' :
         'Set rocketbrain.java.serverPath to an extracted official JDT LS distribution and rocketbrain.java.javaHome to an independent JDK 25+.');
       return { ...state };
     }
@@ -548,12 +571,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (gradleImport.issue) output.appendLine(`Gradle import: ${gradleImport.issue}`);
       const useMaven = !usableSourceFallback && mavenImportNeeded(eclipseInspection, reviewedMavenRoot);
       const importer = useMaven ? mavenLaunch(config, javaHome, index.storage) : undefined;
+      const runtimes = projectJdks();
       const launch = resolveLaunch({
         serverPath,javaHome:importer?.javaHome ?? javaHome,vmOptions:importer?.vmOptions,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
         gradleUserHome:config.get('gradleUserHome',''),
-        cacheContext:{projectJdks:config.get('projectJdks',[]),
+        cacheContext:{projectJdks:runtimes,
           gradleHome:config.get('gradleDistribution','wrapper') === 'local'
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
           gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
@@ -564,7 +588,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       });
       if (useMaven) output.appendLine('Maven import uses the JDT language server JVM; importer JDK and VM options also affect that server.');
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
-      const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
+      const settings = serverSettings(runtimes, { gradleHome: config.get('gradleHome'),
         gradleImportHome:config.get('gradleImportHome',''),
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
         gradleUserHome:config.get('gradleUserHome',''),
@@ -1328,22 +1352,31 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       configuring = false;
     }
   }
+  // Without an opened project the choice is the default for new ones.
+  async function saveProjectSdk(value) {
+    if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before changing its SDK.');
+    const home = value ? projectJdk(value).path : '';
+    if (vscode.workspace.workspaceFolders?.length) await context.workspaceState.update(projectSdkKey, home);
+    else await writeEngineSettings({ javaHome: home });
+    await reloadSetup();
+  }
   async function saveSetup(key, value) {
+    if (key === 'javaHome' && separateProjectJdk()) return saveProjectSdk(value);
     if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before changing the Java engine.');
     if (key === 'javaHome' && value) value = desktopJavaHome(value).path;
     if (key === 'serverPath') value = inspectServerPath(value).serverPath;
     await writeEngineSettings({ [key]: value });
     await reloadSetup();
   }
-  async function installEngine(javaHome, onProgress, signal) {
+  async function installEngine(javaHome, onProgress, signal, { choose = true } = {}) {
     if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before installing and starting the Java engine.');
     if (installing) throw new Error('Java engine installation is already running.');
     signal?.throwIfAborted();
     installing = true;
     try {
-      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Rocketbrain · Install and configure Java engine', cancellable: false }, progress => new Promise((resolve, reject) => {
+      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: separateProjectJdk() ? 'Download JDK' : 'Rocketbrain · Install and configure Java engine', cancellable: false }, progress => new Promise((resolve, reject) => {
         const worker = new Worker(path.join(__dirname, 'engine-install-worker.js'), {
-          workerData: { target: managedEngine, javaHome }, resourceLimits: { maxOldGenerationSizeMb: 256 }
+          workerData: { target: managedEngine, javaHome: separateProjectJdk() ? undefined : javaHome, jdkOnly: separateProjectJdk() }, resourceLimits: { maxOldGenerationSizeMb: 256 }
         });
         let settled = false;
         const finish = (error, value) => {
@@ -1371,6 +1404,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         if (signal?.aborted) cancel();
       }));
       signal?.throwIfAborted();
+      if (separateProjectJdk()) {
+        if (!choose) return result;
+        await saveProjectSdk(result.javaHome);
+        return api.getState();
+      }
       await writeEngineSettings({ javaHome: result.javaHome, serverPath: result.serverPath,
         debugBundlePath: result.debugBundlePath, enabled: true });
       const info = await reloadSetup();
@@ -1378,6 +1416,28 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return info;
     } finally { installing = false; }
   }
+  // The SDKs of Project Structure: '20' with 'Oracle OpenJDK 20.0.2' beside it.
+  const publicSdk = jdk => {
+    const label = desktopJdkLabel(jdk), name = /^\d+/.exec(label)?.[0] || label;
+    return { name, detail: label.slice(name.length).trim(), path: jdk.path, version: jdk.version, major: jdk.major };
+  };
+  api.projectSdks = {
+    list() {
+      const names = new Map();
+      return sdkTable.list().map(publicSdk).map(sdk => {
+        const count = (names.get(sdk.name) || 0) + 1;
+        names.set(sdk.name, count);
+        return count > 1 ? { ...sdk, name: `${sdk.name} (${count})` } : sdk;
+      });
+    },
+    current: () => chosenProjectJdk()?.path ?? (openedProjectSdk() === '' ? '' : projectJdks().find(item => item?.default)?.path || ''),
+    inspect: home => publicSdk(projectJdk(home)),
+    update: sdkTable.update,
+    choose: saveProjectSdk,
+    // Download JDK…: the list gets the new one; which project uses it is the dialog's business.
+    install: async () => { const result = await installEngine(undefined, undefined, undefined, { choose: false }); return publicSdk(projectJdk(result.javaHome)); },
+    download: { version: '25', vendor: 'Eclipse Temurin', location: managedEngine }
+  };
   api.librarySources=require('./library-source-vscode').registerLibrarySources(vscode,{
     java:api,output,
     async readContent(uri,token) {
@@ -1391,29 +1451,33 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.librarySources);
 
   if (desktop) {
-    setup = registerDesktopJavaSetup(vscode, { runtime: desktopRuntime, canStart: canStartDesktop, detectJdk,
-      discoverJdks: () => discoverDesktopJdks(managedEngine), describeJdk: desktopJdkLabel, downloadLocation: managedEngine,
-      getState: api.getState, install: installEngine, save: saveSetup, restart: api.restart, output });
-    subscriptions.push(setup, vscode.workspace.onDidGrantWorkspaceTrust(setup.refresh),
-      vscode.workspace.onDidChangeWorkspaceFolders(setup.refresh), vscode.workspace.onDidOpenTextDocument(setup.refresh));
-    setup.refresh();
+    sdkBanner = registerProjectSdkBanner(vscode, { hasProjectJdk: () => openedProjectSdk() !== '' && projectJdks().length > 0, discoverJdks: () => sdkTable.list(), describeJdk: desktopJdkLabel,
+      downloadLocation: managedEngine, install: () => installEngine(), save: home => saveSetup('javaHome', home), output });
+    subscriptions.push(sdkBanner, vscode.workspace.onDidGrantWorkspaceTrust(sdkBanner.refresh),
+      vscode.workspace.onDidChangeWorkspaceFolders(sdkBanner.refresh), vscode.workspace.onDidOpenTextDocument(sdkBanner.refresh));
+    sdkBanner.refresh();
   }
   const reportSetupError = error => vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`);
-  const installOrOpenSetup = () => desktop ? setup.open() : installEngine().catch(reportSetupError);
+  // The desktop app has nothing about the engine to set up: a failure has its log, and JDKs belong to Project Structure.
+  const openEngineProblem = () => {
+    if (!desktop) return vscode.commands.executeCommand('rocketbrain.javaSupport');
+    if (!config().get('enabled', true)) return saveSetup('enabled', true).catch(reportSetupError);
+    return state.state === 'error' || !bundledEngine() || openedProjectSdk() !== '' && projectJdks().length ? output.show() : vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
+  };
   // F5: Copy Class for a Java class, Copy for any other file, as IntelliJ IDEA does.
   if (desktop) subscriptions.push(require('./copy-class').registerJavaCopy(vscode,
     { mode: () => workspaceMode === 'datagrip' ? 'datagrip' : 'intellij' }));
   // The Project JDK banner's Setup SDK list and its rows (desktop/workbench/rocketbrainEditorBanner.ts).
   if (desktop) subscriptions.push(
-    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.choices', () => setup.sdkChoices()),
-    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.useJdk', home => setup.useJdk(home).catch(reportSetupError)),
-    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.addFromDisk', () => setup.addJdkFromDisk().catch(reportSetupError)),
-    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', () => setup.installFromBanner().catch(reportSetupError)));
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.choices', () => sdkBanner.sdkChoices()),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.useJdk', home => sdkBanner.useJdk(home).catch(reportSetupError)),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.addFromDisk', () => sdkBanner.addJdkFromDisk().catch(reportSetupError)),
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', () => sdkBanner.install().catch(reportSetupError)));
   if (desktop) subscriptions.push(vscode.commands.registerCommand(jdtCommand,
     original => runOriginalCompletionCommand(vscode, original)));
   subscriptions.push(
-    vscode.commands.registerCommand('rocketbrain.java.installEngine', installOrOpenSetup),
-    vscode.commands.registerCommand('rocketbrain.java.setup', () => desktop ? setup.open() : vscode.commands.executeCommand('rocketbrain.javaSupport')),
+    vscode.commands.registerCommand('rocketbrain.java.installEngine', () => installEngine().catch(reportSetupError)),
+    vscode.commands.registerCommand(problemCommand, openEngineProblem),
     vscode.commands.registerCommand('rocketbrain.java.start', () => api.start().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.restart', () => api.restart().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.status', api.getState),
@@ -1443,7 +1507,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }),
     vscode.commands.registerCommand('rocketbrain.java.projectAnalysis.snapshot', () => projectAnalysis.snapshot()),
     vscode.commands.registerCommand('rocketbrain.javaSupport', async () => {
-    if (desktop) return setup.open();
     const info = api.getState();
     const selected = await vscode.window.showQuickPick([{ label: 'Install and configure Java engine', description: 'Download Eclipse JDT LS and Temurin JDK; save Java paths', action: 'install' }, { label: 'Start / restart Java server', action: 'restart' }, { label: 'Open Java settings', action: 'settings' }, { label: 'Show Java output', action: 'output' }, { label: 'Browse Spring endpoints', action: 'endpoints' }], { title: `Rocketbrain Java · ${info.state}`, placeHolder: info.message });
     if (selected?.action === 'install') await installEngine().catch(reportSetupError);
@@ -1543,7 +1606,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
     const changed = restartSettings.filter(key => event.affectsConfiguration(`rocketbrain.java.${key}`));
     if (configuring || !changed.length) return;
-    setup?.refresh();
+    sdkBanner?.refresh();
     void Promise.resolve(reloadSetup(changed.every(key => key.startsWith('maven.')))).catch(error => output.appendLine(error.message));
   }));
   update('stopped', 'Java server is stopped.');

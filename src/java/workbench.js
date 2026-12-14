@@ -120,7 +120,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     path.resolve(importContinuation.root).toLowerCase())) return projects;
   const { root, model, state } = importContinuation;
   const label = { pending: 'Java import pending', syncing: 'Importing Java project',
-   'trust-needed': 'Java import needs trust', 'setup-needed': 'Java setup needed',
+   'trust-needed': 'Java import needs trust', 'setup-needed': 'Java engine did not start',
    'retry-required': 'Java import needs retry', 'not-discovered': 'Java sources not discovered',
    'source-indexed': 'Java source index active',
    'review-required': 'Java import outcome uncertain',
@@ -130,7 +130,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const action = (suffix, name, command) => actions.push(node('importAction', {
    id: 'rocketbrain:java-import:' + suffix, name, command, path: root }));
   if (state === 'trust-needed') action('trust', 'Manage Project Trust', 'workbench.trust.manage');
-  if (state === 'setup-needed') action('setup', 'Open Java Setup', 'rocketbrain.java.setup');
+  if (state === 'setup-needed') action('setup', 'Show Java Log', 'rocketbrain.java.engineProblem');
   if (state === 'source-indexed') action('detach-index', 'Detach Source Index', 'rocketbrain.java.workbench.detachSourceIndex');
   if (state !== 'syncing' && state !== 'review-required' && state !== 'source-indexed')
    action('model', 'Review Project Model', REVIEW_PENDING_MODEL_COMMAND);
@@ -692,7 +692,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  subscriptions.push(registerModuleFromExisting(vscode,{workspaceRoots:roots,chooseProject,refresh,
   resyncProject,awaitWorkspaceReset:()=>workspaceReset,configuredJdks:()=>config().get('projectJdks',[])||[],
   java,output}));
- subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses}));
+ subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses,state:context.workspaceState}));
  if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});

@@ -5,7 +5,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath } = require('./runtime');
 const { FORCE_CURSOR_COLD_BUILD, FORCE_CURSOR_COLD_FILE, resolveDebugBundle } = require('./debug-runtime');
+const { bundledEngine } = require('./bundled-engine');
 const COMPLETE_FILE = '.rocketbrain-install-complete';
+// The oldest JDK whose projects JDT LS still compiles.
+const OLDEST_PROJECT_JDK = 8;
 
 function completedManagedRuntime(target, folder, key, value) {
   if (fs.existsSync(path.join(folder, COMPLETE_FILE))) return true;
@@ -25,6 +28,48 @@ function desktopJavaHome(value, platform = process.platform) {
   return { path: jdk.javaHome, version: jdk.version };
 }
 
+// A JDK for projects: any independent JDK from Java 8 on, also one that is too old to run the engine.
+function projectJdk(value, platform = process.platform) {
+  if (typeof value !== 'string' || !path.isAbsolute(value)) throw Error('Choose the home folder of a JDK.');
+  const home = fs.realpathSync(value);
+  let release = '';
+  try { release = fs.readFileSync(path.join(home, 'release'), 'utf8'); } catch { /* Reported below. */ }
+  const version = /(?:^|\n)JAVA_VERSION="([^"]+)"/.exec(release)?.[1];
+  const major = Number(/^(?:1\.)?(\d+)/.exec(version || '')?.[1]);
+  const executable = name => path.join(home, 'bin', name + (platform === 'win32' ? '.exe' : ''));
+  if (!(major >= OLDEST_PROJECT_JDK) || !['java', 'javac'].every(name => fs.statSync(executable(name), { throwIfNoEntry: false })?.isFile())) {
+    throw Error('The selected folder is not the home of a JDK 8 or later.');
+  }
+  if (/JetBrains/i.test(release) || /(?:^|[\\/])JetBrains(?:[\\/]|$)|(?:^|[\\/])jbr(?:[\\/]|$)/i.test(home)) {
+    throw Error('Choose an independent JDK. The runtime of an installed IDE is not used.');
+  }
+  return { path: home, version, major };
+}
+
+const runtimeName = major => major === 8 ? 'JavaSE-1.8' : `JavaSE-${major}`;
+
+// What JDT LS is told about the JDKs on this computer: the configured ones, the project JDK as the default, and the
+// detected ones for the versions nobody configured, so a project that asks for Java 17 gets an installed JDK 17.
+function projectRuntimes({ configured = [], chosen, detected = [] }) {
+  if (!Array.isArray(configured)) return configured;
+  const runtimes = configured.map(item => ({ ...item }));
+  const add = (jdk, isDefault) => {
+    const name = runtimeName(jdk.major), listed = runtimes.find(item => item?.name === name);
+    if (!listed) runtimes.push({ name, path: jdk.path, ...(isDefault && { default: true }) });
+    else if (isDefault) Object.assign(listed, { path: jdk.path, default: true });
+  };
+  if (chosen) {
+    for (const item of runtimes) if (item) delete item.default;
+    add(chosen, true);
+  }
+  for (const jdk of detected) add(jdk, false);
+  if (!runtimes.some(item => item?.default)) {
+    const first = runtimes.find(item => item?.name === runtimeName(detected[0]?.major)) || runtimes[0];
+    if (first) first.default = true;
+  }
+  return runtimes;
+}
+
 function childDirectories(folder) {
   if (!path.isAbsolute(folder || '')) return [];
   try {
@@ -38,8 +83,8 @@ function childDirectories(folder) {
   }
 }
 
-// Every compatible JDK found in the usual install places, in the order Java Setup prefers them.
-function discoverDesktopJdks(target, { env = process.env, platform = process.platform, home = os.homedir(), limit = 20 } = {}) {
+// Every compatible JDK found in the usual install places, in the order the engine prefers them.
+function discoverDesktopJdks(target, { env = process.env, platform = process.platform, home = os.homedir(), limit = 20, inspect = desktopJavaHome } = {}) {
   const macHome = root => platform === 'darwin' ? path.join(root, 'Contents', 'Home') : root;
   const managed = childDirectories(target).filter(folder => path.basename(folder).startsWith('temurin-'));
   const vendors = ['Eclipse Adoptium', 'Microsoft', 'Java', 'Amazon Corretto', 'BellSoft', 'Zulu', 'IBM', 'OpenJDK'];
@@ -64,7 +109,7 @@ function discoverDesktopJdks(target, { env = process.env, platform = process.pla
     if (found.length >= limit) break;
     if (!path.isAbsolute(candidate || '')) continue;
     let jdk;
-    try { jdk = desktopJavaHome(candidate, platform); } catch { continue; /* Try the next installation. */ }
+    try { jdk = inspect(candidate, platform); } catch { continue; /* Try the next installation. */ }
     if (!found.some(item => same(path.resolve(item.path), path.resolve(jdk.path)))) found.push(jdk);
   }
   return found;
@@ -73,6 +118,9 @@ function discoverDesktopJdks(target, { env = process.env, platform = process.pla
 function discoverDesktopJdk(target, options = {}) {
   return discoverDesktopJdks(target, { ...options, limit: 1 })[0];
 }
+
+// Every JDK that a project can use, in the same places and order.
+const discoverProjectJdks = (target, options = {}) => discoverDesktopJdks(target, { ...options, inspect: projectJdk });
 
 // The names IntelliJ IDEA gives common JDK builds in its SDK lists, from the release file's IMPLEMENTOR.
 const JDK_VENDOR_NAMES = new Map([['eclipse adoptium', 'Eclipse Temurin'], ['oracle corporation', 'Oracle OpenJDK'],
@@ -88,10 +136,16 @@ function desktopJdkLabel(jdk) {
   } catch { /* The version alone still names it. */ }
   const name = JDK_VENDOR_NAMES.get(vendor.toLowerCase()) || vendor || 'JDK';
   const version = String(jdk.version || '');
-  return [/^\d+/.exec(version)?.[0], name, version].filter(Boolean).join(' ');
+  return [/^(?:1\.)?(\d+)/.exec(version)?.[1], name, version].filter(Boolean).join(' ');
 }
 
 function inspectDesktopRuntime(config, target, detectJdk = () => discoverDesktopJdk(target)) {
+  // The engine inside the app needs nothing from the user. A language server someone chose by hand still comes first.
+  const bundled = bundledEngine();
+  if (bundled && !handPickedServer(config, target)) {
+    return { jdk: { path: bundled.javaHome, version: bundled.javaVersion }, configuredJdk: undefined, configuredServer: undefined,
+      serverPath: bundled.serverPath, debugBundlePath: bundled.debugBundlePath, problems: [], bundled: true };
+  }
   const configuredJdk = config.get('javaHome');
   const configuredServer = config.get('serverPath');
   const debugBundlePath = config.get('debugBundlePath');
@@ -106,13 +160,22 @@ function inspectDesktopRuntime(config, target, detectJdk = () => discoverDesktop
   }
   if (configuredServer || fs.existsSync(expected)) {
     if (!configuredServer && !completedManagedRuntime(target, expected, 'serverPath', expected)) {
-      problems.push('Java language engine: Managed installation is incomplete. Retry from Java Setup.');
+      problems.push('Java language engine: The installation is incomplete.');
     } else {
       try { serverPath = inspectServerPath(configuredServer || expected).serverPath; }
       catch (error) { problems.push(`Java language engine: ${error.message}`); }
     }
   }
   return { jdk, configuredJdk, configuredServer, serverPath, debugBundlePath, problems };
+}
+
+// Earlier versions wrote the paths of their own downloads into the settings. Those give way to the engine inside the app.
+function handPickedServer(config, target) {
+  const value = config.get('serverPath');
+  if (!value) return false;
+  if (!path.isAbsolute(value)) return true;
+  const relative = path.relative(path.resolve(target), path.resolve(value));
+  return relative.startsWith('..') || path.isAbsolute(relative);
 }
 
 async function updateManagedDebugger(target, { javaHome, serverPath, debugBundlePath }, log) {
@@ -133,4 +196,4 @@ async function updateManagedDebugger(target, { javaHome, serverPath, debugBundle
   }
 }
 
-module.exports = { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime, updateManagedDebugger };
+module.exports = { projectJdk, projectRuntimes, discoverProjectJdks, desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime, updateManagedDebugger };

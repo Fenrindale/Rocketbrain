@@ -99,9 +99,11 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['./desktop-runtime', { inspectDesktopRuntime: () => ({ jdk: { path: engineHome },
       serverPath: 'C:\\fixture-jdt', debugBundlePath: '', problems: [] }),
       discoverDesktopJdk: () => ({ path: 'C:\\fixture-jdk' }), updateManagedDebugger: async () => '' }],
-    ['./desktop-setup-vscode', { registerDesktopJavaSetup: () => ({ ...disposable(), open() {}, refresh() {}, publishBanner() {} }) }],
+    ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
+    ['./project-sdk-banner', { registerProjectSdkBanner: () => ({ ...disposable(), refresh() {}, publishBanner() {} }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
+    ['./bundled-engine', { bundledEngine: () => undefined }],
     ['./project-analysis-core', projectAnalysis],
     ['./workbench-model', require('../src/java/workbench-model')],
     ['./definition-feedback', definitionFeedback],
@@ -149,7 +151,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   try {
     assert.equal((await reopened.start()).state, 'running');
     assert.equal(launches, 2);
-    assert.equal(engineStatus.command, 'rocketbrain.java.setup');
+    assert.equal(engineStatus.command, 'rocketbrain.java.engineProblem');
     assert.deepEqual([...reopened.generatedMetadataForDirectory(root)].sort(), ['.classpath', '.project']);
   } finally { await reopened.dispose(); }
   const foreign = path.join(base, 'external-eclipse');

@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome, projectJavaHome } = require('./bundled-engine');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -117,7 +118,7 @@ function registerDependencyAdvisories(vscode, context) {
     const before = await reviewedBuild(directory).catch(() => undefined);
     const config = vscode.workspace.getConfiguration('rocketbrain.java', projectUri);
     const spec = buildSpec({ root: directory, uri: projectUri.toString(), tool: 'maven', name: path.basename(directory) },
-      { javaHome: config.get('javaHome'), mavenHome: config.get('mavenHome') }, [pluginGoal]);
+      { javaHome: projectJavaHome(vscode, undefined, projectUri), mavenHome: config.get('mavenHome') }, [pluginGoal]);
     const text=await capturedTree('Maven',(_,output)=>{
       spec.args.push('--non-recursive', '-DoutputType=json', '-DoutputFile=' + output);
       spec.label = path.basename(directory) + ' · Maven dependency tree';
@@ -148,7 +149,7 @@ function registerDependencyAdvisories(vscode, context) {
       const initFile=path.join(folder,'advisories.init.gradle');
       await fs.writeFile(initFile,gradle.gradleInit,{encoding:'utf8',flag:'wx',mode:0o600});
       const spec=buildSpec({root:directory,uri:projectUri.toString(),tool:'gradle',name:path.basename(directory)},
-        {javaHome:config.get('javaHome'),gradleHome:config.get('gradleHome')},[gradle.task],{discovery:true,output,initFile});
+        {javaHome:projectJavaHome(vscode,undefined,projectUri),gradleHome:config.get('gradleHome')},[gradle.task],{discovery:true,output,initFile});
       spec.args.unshift('-Drocketbrain.advisories.configuration='+configuration);
       spec.args.push('--no-configuration-cache');
       spec.label=path.basename(directory)+' · Gradle '+configuration;
@@ -163,7 +164,7 @@ function registerDependencyAdvisories(vscode, context) {
   async function resolveCompilerClasspath(binding,cancellation) {
     const {projectUri,directory,tool}=binding;
     const config = vscode.workspace.getConfiguration('rocketbrain.java',projectUri);
-    const settings={javaHome:config.get('javaHome'),mavenHome:config.get('mavenHome'),gradleHome:config.get('gradleHome')};
+    const settings={javaHome:projectJavaHome(vscode,undefined,projectUri),mavenHome:config.get('mavenHome'),gradleHome:config.get('gradleHome')};
     const text=await capturedTree(tool==='maven'?'Maven':'Gradle',async(folder,output)=>{
       const project={root:directory,uri:projectUri.toString(),tool,name:path.basename(directory)};
       let spec;
@@ -211,7 +212,7 @@ function registerDependencyAdvisories(vscode, context) {
     const {binding,approvedReport}=captured;
     const packet=await scopedPacket(binding,cancellation);
     const classpath=await resolveCompilerClasspath(binding,cancellation);
-    const javaHome=vscode.workspace.getConfiguration('rocketbrain.java',binding.projectUri).get('javaHome');
+    const javaHome=toolJavaHome(vscode);
     const compiled=await inspectAdvisoryCalls({report:approvedReport,sources:packet.sources,classpath,javaHome,release:25,cancellation,
       storagePath:context?.globalStorageUri?.fsPath});
     if((await scopedPacket(binding,cancellation)).fingerprint!==packet.fingerprint) {
@@ -228,7 +229,7 @@ function registerDependencyAdvisories(vscode, context) {
     const review=inspections.get(result),verified=review?.sites.get(location(selected));
     if(!verified) throw Error('Choose a listed source location from the current Java advisory inspection.');
     const {binding}=review;
-    const javaHome=vscode.workspace.getConfiguration('rocketbrain.java',binding.projectUri).get('javaHome');
+    const javaHome=toolJavaHome(vscode);
     if(javaHome!==review.javaHome||(await scopedPacket(binding,cancellation)).fingerprint!==review.fingerprint) {
       throw Error('The reviewed Java sources or compiler configuration changed. Inspect the advisory calls again.');
     }

@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
@@ -273,7 +274,7 @@ const importedIn=(java,scope)=>(java.workbench?.getSnapshot().projects||[])
 const importedFingerprint=projects=>digest(JSON.stringify(projects.map(({id,libraries,sourceRoots})=>
   [id,(libraries||[]).map(({kind,path,projectDependency})=>[kind,path,projectDependency]),
     (sourceRoots||[]).map(({path,scope,generated})=>[path,scope,generated])]).sort((a,b)=>a[0].localeCompare(b[0]))));
-const javaHomeOf=(vscode,java)=>java.getState().javaHome||vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');
+const javaHomeOf=(vscode,java)=>toolJavaHome(vscode,java.getState().javaHome);
 
 async function attributionScope(vscode,requested,folders) {
   const scope=typeof requested==='string'?vscode.Uri.parse(requested,true):requested|| (folders.length===1?folders[0].uri:null);
@@ -339,7 +340,7 @@ async function workspaceDependencyGraph(vscode, java, { includeCompiled = false,
   const issues = [...build.issues, ...[...descriptors, ...sourceFiles].filter(file => file.dirty)
     .map(file => ({ uri: file.uri, message: 'Save this edited source or descriptor to include it in the dependency graph.' }))];
   const observed = includeCompiled ? await observeBytecode(projects,
-    java.getState().javaHome || vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), cancellation)
+    toolJavaHome(vscode, java.getState().javaHome), cancellation)
     : { bytecode: [], outputs: [] };
   check(vscode, cancellation);
   const report = analyzeDependencyGraph({ files, projects, buildEdges, bytecode: observed.bytecode, issues: [...issues, ...(observed.issues || [])] });

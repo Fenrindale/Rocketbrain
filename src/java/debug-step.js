@@ -161,7 +161,7 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
     const supported = command === FORCE_STEP_REQUEST ? FORCE_STEP_BUILDS.includes(state.debugBuild) :
       FORCE_EXECUTION_BUILDS.includes(state.debugBuild);
     if (!supported) {
-      throw Error('Update the managed Java engine in Java Setup, then restart the debug session to use ' + label + '.');
+      throw Error('This debug session runs an older Java debugger. Restart it to use ' + label + '.');
     }
     const focus = vscode.debug.activeStackItem;
     if (focus?.session && (focus.session.id !== session.id || focus.threadId !== state.threadId)) {

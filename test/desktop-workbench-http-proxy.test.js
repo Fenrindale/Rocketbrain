@@ -123,7 +123,7 @@ test('choosing Manual proxy configuration alone is a change, and Apply without a
   proxy.pick('Manual proxy configuration');
   assert.ok(proxy.all().some(element => element.className === 'rb-settings-revert-link'));
   assert.equal(proxy.button('Apply').disabled, false);
-  assert.ok(proxy.all().some(element => element.textContent === '1 pending changes'));
+  assert.equal(proxy.all().find(element => element.className === 'rb-settings-status').textContent, '', 'the footer says nothing about changes, as in the original');
   await proxy.apply();
   assert.deepEqual(proxy.writes, []);
   assert.equal(proxy.box('Auto-detect proxy settings').checked, true);

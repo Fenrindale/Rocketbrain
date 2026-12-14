@@ -1,4 +1,5 @@
 'use strict';
+const { toolJavaHome } = require('./bundled-engine');
 const path=require('node:path'),crypto=require('node:crypto'),fs=require('node:fs/promises');
 const {resolveTestingProjects,inside}=require('./testing-projects');
 const {createTestDebugger}=require('./testing-debug');
@@ -258,7 +259,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   subscriptions.push(runProfile,debugProfile,coverageProfile,perTestProfile);
   controller.resolveHandler=async()=>{if(dirty&&!busy)await discover();};controller.refreshHandler=async token=>{await discover({cancellation:token});};
   const command=(name,action)=>subscriptions.push(vscode.commands.registerCommand(name,async(...args)=>{try{return await action(...args);}catch(error){channel.appendLine(error.message);await vscode.window.showErrorMessage('Rocketbrain Java Tests: '+error.message);}}));
-  command('rocketbrain.java.testing.install',async()=>{trusted();const javaHome=vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');return engine().provisionTestingRuntime({target:path.join(context.globalStorageUri.fsPath,'java-testing'),javaHome});});
+  command('rocketbrain.java.testing.install',async()=>{trusted();const javaHome=toolJavaHome(vscode);return engine().provisionTestingRuntime({target:path.join(context.globalStorageUri.fsPath,'java-testing'),javaHome});});
   command('rocketbrain.java.testing.discover',()=>discover());command('rocketbrain.java.testing.run',()=>run());command('rocketbrain.java.testing.coverage',()=>run({coverage:true}));
   command('rocketbrain.java.testing.debug',()=>run({debug:true}));command('rocketbrain.java.testing.coverageByTest',()=>run({coverage:true,perTestCoverage:true}));
   command('rocketbrain.java.testing.rerunFailed',()=>{const includeIds=[...failed].filter(id=>items.has(id));return includeIds.length?run({includeIds}):{state:'no-failures'};});

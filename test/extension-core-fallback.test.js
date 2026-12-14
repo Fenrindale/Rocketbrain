@@ -25,6 +25,7 @@ test('extension keeps Java activation and mode available after database initiali
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: async () => {
@@ -93,6 +94,7 @@ test('invalid global database settings do not stop Java or project database star
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: () => undefined }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: async () => {
@@ -159,6 +161,7 @@ test('desktop startup keeps Java and database active without registering Agent S
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: () => undefined }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: async () => {
@@ -208,6 +211,7 @@ test('a later optional registration failure does not deactivate Java navigation'
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: async () => {
@@ -292,6 +296,7 @@ test('invalid project data source record leaves Java Run and Test registered and
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: disposable }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: () => database }],

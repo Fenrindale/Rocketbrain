@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { createAndroidDebug } = require('./android-debug');
 
@@ -20,7 +21,7 @@ function registerAndroidDebug(vscode, java) {
       const config = vscode.workspace.getConfiguration('rocketbrain.kotlin.android');
       return { sdk: config.get('sdkPath') || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT,
         buildTools: config.get('buildToolsVersion') || '35.0.0', port: config.get('adbPort') || 5037,
-        javaHome: java.getState().javaHome || vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') };
+        javaHome: toolJavaHome(vscode, java.getState().javaHome) };
     }
   });
   async function launch() {

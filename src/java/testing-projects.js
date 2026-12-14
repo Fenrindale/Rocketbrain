@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const {fileURLToPath}=require('node:url');
 const {lexJava}=require('../spring/java');
+const {bundledEngine,toolJavaHome}=require('./bundled-engine');
 const {namedModule,namedFramework,modularTestingJar}=require('./testing/module-path');
 const inside=(root,file)=>{const relative=path.relative(root,file);return !relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);};
 function localPath(value,root){if(typeof value!=='string'||!value||value.includes('\0'))throw new Error('Use local test project paths.');return value.startsWith('file:')?fileURLToPath(value):path.resolve(root,value);}
@@ -25,7 +26,9 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
   if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before discovering or running Java tests.');
   const configuration=vscode.workspace.getConfiguration('rocketbrain.java.testing'),javaConfig=vscode.workspace.getConfiguration('rocketbrain.java');
   const folders=vscode.workspace.workspaceFolders||[],workspaceRoots=folders.filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
-  const runtimePath=configuration.get('runtimePath')||path.join(context.globalStorageUri.fsPath,'java-testing','java-testing-runtime.json');
+  // The test runner inside the app needs no installation. A configured one still comes first.
+  const ownRuntime=configuration.get('runtimePath'),bundled=bundledEngine()?.testing;
+  const runtimePath=ownRuntime||(bundled?undefined:path.join(context.globalStorageUri.fsPath,'java-testing','java-testing-runtime.json'));
   const normalize=(raw,base)=>{
     if(!raw||typeof raw!=='object')throw new Error('A Java test project profile must be an object.');
     if(raw.framework!==undefined&&!['junit','testng'].includes(raw.framework))throw new Error('Choose junit or testng as the test framework.');
@@ -42,7 +45,7 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
     if((modulePath.length||raw.testModule!==undefined)&&(!modulePath.length||!namedModule(raw.testModule)||classPath.length)){
       throw new Error('A named Java test project requires a testModule, a framework module path and one compiled test module output.');
     }
-    const result={...raw,id:raw.id||workspace+(raw.testModule?'::module:'+raw.testModule:''),label:raw.label||path.basename(workspace)+(raw.testModule?' · '+raw.testModule:''),workspace,javaHome:localPath(raw.javaHome||javaConfig.get('javaHome'),workspace),runtimePath:raw.runtimePath||runtimePath,classPath,modulePath,testClassPaths:paths('testClassPaths'),sourceRoots:paths('sourceRoots'),classDirectories:paths('classDirectories'),outputRoot:raw.outputRoot||path.join(context.globalStorageUri.fsPath,'java-test-results')};
+    const result={...raw,id:raw.id||workspace+(raw.testModule?'::module:'+raw.testModule:''),label:raw.label||path.basename(workspace)+(raw.testModule?' · '+raw.testModule:''),workspace,javaHome:localPath(raw.javaHome||javaConfig.get('javaHome')||toolJavaHome(vscode),workspace),...(bundledEngine()&&{toolsJavaHome:bundledEngine().javaHome}),runtimePath:raw.runtimePath||runtimePath,...(!raw.runtimePath&&!runtimePath&&{runtime:bundled}),classPath,modulePath,testClassPaths:paths('testClassPaths'),sourceRoots:paths('sourceRoots'),classDirectories:paths('classDirectories'),outputRoot:raw.outputRoot||path.join(context.globalStorageUri.fsPath,'java-test-results')};
     if(raw.testModule&&(result.testClassPaths.length!==1||!result.sourceRoots.length))throw new Error('Name the compiled test module output and saved source roots in the test profile.');
     if(raw.envFile){const envPath=localPath(raw.envFile,workspace);if(!inside(workspace,envPath)||!inside(fs.realpathSync(workspace),fs.realpathSync(envPath))||(fs.statSync(envPath).size>65536))throw new Error('Test environment files must be bounded local files inside the project.');const env=JSON.parse(fs.readFileSync(envPath,'utf8'));if(!env||typeof env!=='object'||Array.isArray(env))throw new Error('Test environment JSON must be an object.');result.env={...env,...raw.env};}
     if(!result.testClassPaths.length)result.testClassPaths=result.classPath.filter(file=>fs.existsSync(file)&&fs.statSync(file).isDirectory()&&inside(workspace,file));

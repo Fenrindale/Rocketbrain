@@ -37,6 +37,16 @@ test('tabs or a repeated width count as found indentation', () => {
   assert.match(guesser.edits[2][1], /tabSize = possibleTabSize;\s+found = true/);
 });
 
+test('the status bar names the indentation as the original does', () => {
+  const [before, after] = files[3].edits[0];
+  const text = new Function('modelOpts', 'localize', `return (modelOpts.insertSpaces\n${after})`);
+  const localize = (_key, message, ...values) => message.replace(/\{(\d)\}/g, (_whole, index) => values[index]);
+  assert.equal(text({ insertSpaces: true, indentSize: 2, tabSize: 4 }, localize), '2 spaces');
+  assert.equal(text({ insertSpaces: true, indentSize: 1, tabSize: 1 }, localize), '1 space');
+  assert.equal(text({ insertSpaces: false, indentSize: 4, tabSize: 4 }, localize), 'Tab');
+  assert.match(before, /Spaces: \{0\}/);
+});
+
 test('the source build applies the indentation patch and lists its files', () => {
   const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8');
   assert.match(patcher, /patchDetectedIndentSource\(file, fs\.readFileSync/);

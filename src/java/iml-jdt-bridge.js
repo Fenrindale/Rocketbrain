@@ -121,7 +121,7 @@ function planImlJdtBridge(descriptor, projects, configuredJdks = []) {
   if (checked.sdk !== 'inherited') {
     if (typeof checked.sdk !== 'string' || !configuredJdks.some(jdk => jdk.name === checked.sdk &&
         typeof jdk.path === 'string' && fs.existsSync(jdk.path)))
-      throw Error('The named .iml SDK is not configured in Java Setup.');
+      throw Error('The SDK that the .iml names is not among the JDKs of Project Structure.');
   }
   const output = '.rocketbrain-jdt-out';
   if (fs.existsSync(path.join(root, output)))

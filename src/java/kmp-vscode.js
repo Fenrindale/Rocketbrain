@@ -1,5 +1,6 @@
 'use strict';
 
+const { projectJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
@@ -56,7 +57,7 @@ function registerKmpWorkbench(vscode,java) {
   function roots() {return workspaceRoots(vscode.workspace.workspaceFolders||[]);}
   function tools() {
     const settings=vscode.workspace.getConfiguration('rocketbrain.java'), kotlin=vscode.workspace.getConfiguration('rocketbrain.kotlin');
-    return {javaHome:settings.get('gradleJavaHome') || settings.get('javaHome') || java.getState().javaHome,
+    return {javaHome:settings.get('gradleJavaHome') || projectJavaHome(vscode,java.getState().javaHome),
       gradleHome:kotlin.get('gradleHome') || settings.get('gradleHome'),nodeHome:kotlin.get('nodeHome'),
       gradleUserHome:kotlin.get('gradleUserHome')};
   }

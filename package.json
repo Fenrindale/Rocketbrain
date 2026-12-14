@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.151",
+  "version": "0.305.152",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -81,8 +81,7 @@
     "onCommand:rocketbrain.java.runConfigDialog.open",
     "onCommand:rocketbrain.java.runConfigDialog.action",
     "onCommand:rocketbrain.java.projectStructure.open",
-    "onCommand:rocketbrain.java.projectStructure.pickSourceRoot",
-    "onCommand:rocketbrain.java.projectStructure.apply",
+    "onCommand:rocketbrain.java.projectStructure.save",
     "onCommand:rocketbrain.java.validateMavenImporterRuntime",
     "onCommand:rocketbrain.java.applyMavenImporterRuntime",
     "onCommand:rocketbrain.cloneDefaultParent",
@@ -203,7 +202,6 @@
       { "command": "rocketbrain.desktop.enableVersionControlIntegration", "title": "Enable Version Control Integration", "category": "Git", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)" },
       { "command": "rocketbrain.desktop.vcsOperationsPopup", "title": "VCS Operations", "category": "Git", "enablement": "rocketbrain.workspaceMode == datagrip || (workspaceFolderCount > 0 && rocketbrain.workspaceMode == intellij)" },
       { "command": "rocketbrain.desktop.newProjectDialog", "title": "New Project", "category": "File" },
-      { "command": "rocketbrain.java.setup", "title": "Java Setup", "category": "Rocketbrain" },
       { "command": "rocketbrain.java.navigationDiagnostics", "title": "Show Java Navigation Diagnostics", "category": "Help" },
       { "command": "rocketbrain.desktop.checkForUpdates", "title": "Check for Desktop Updates", "category": "Rocketbrain", "enablement": "rocketbrain.desktopUpdaterAvailable" },
       { "command": "rocketbrain.mode.intellij", "title": "Switch to IntelliJ IDEA Mode", "category": "Rocketbrain" },
@@ -2305,7 +2303,7 @@
       },
       {
         "view": "rocketbrain.javaProjects",
-        "contents": "The Java engine could not start.\n[Open Java Support](command:rocketbrain.javaSupport)",
+        "contents": "The Java engine could not start.\n[Show Java Log](command:rocketbrain.java.engineProblem)",
         "when": "rocketbrain.javaEngineState == error"
       },
       {

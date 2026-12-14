@@ -24,7 +24,7 @@ test('forced execution routes only to the focused paused Java session with a sav
   const editor = {document,selections:[{}],selection:{isEmpty:true,active:{line:12}}};
   const vscode = {debug:{activeDebugSession:session},window:{activeTextEditor:editor},workspace:{getWorkspaceFolder:()=>({})}};
   const service = createSmartStep(vscode,{getState:()=>state,ensureTrusted() {}});
-  await assert.rejects(service.forceOver(),/Update the managed Java engine/);
+  await assert.rejects(service.forceOver(),/This debug session runs an older Java debugger/);
   state.debugBuild = FORCE_EXECUTION_BUILD;
   vscode.debug.activeStackItem = {session,threadId:16};
   await assert.rejects(service.forceOver(),/Select the paused Java thread/);

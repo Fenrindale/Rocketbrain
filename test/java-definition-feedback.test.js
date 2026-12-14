@@ -7,7 +7,7 @@ const { definitionFeedback, clearsDefinitionFeedback } = require('../src/java/de
 test('Java definition failures point to existing trust, mode, setup and project controls', () => {
   assert.equal(definitionFeedback('unavailable', 'workspace-untrusted').command, 'workbench.trust.manage');
   assert.equal(definitionFeedback('unavailable', 'java-mode-inactive').command, 'rocketbrain.mode.intellij');
-  assert.equal(definitionFeedback('unavailable', 'engine-unconfigured').command, 'rocketbrain.java.setup');
+  assert.equal(definitionFeedback('unavailable', 'engine-unconfigured').command, 'rocketbrain.java.engineProblem');
   assert.equal(definitionFeedback('startup-incomplete', undefined, 'disabled').label, 'Java disabled');
   assert.equal(definitionFeedback('startup-incomplete', undefined, 'eclipse-review-required').command,
     'rocketbrain.java.projectFromExistingSources');

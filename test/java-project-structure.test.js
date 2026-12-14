@@ -6,7 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { registerProjectStructure } = require('../src/java/project-structure-vscode');
+const { registerProjectStructure, libraryLabel, publicProject } = require('../src/java/project-structure-vscode');
+const { createSdkTable, sdkContents } = require('../src/java/project-sdks');
 const { reviewImlModule, readRecordedModules, recordImlModule } = require('../src/java/existing-iml-module');
 
 function fixture(tool = 'java') {
@@ -20,12 +21,15 @@ function fixture(tool = 'java') {
   const extraProjects = [];
   const paths = [source];
   const project = () => ({ id: 'project-1', uri, root: projectRoot, name: 'project', tool,
-    buildOnly: false, natures: [], buildFingerprint: 'unchanged', jdk: 'C:\\jdk', compliance: '17',
+    buildOnly: false, natures: [], buildFingerprint: 'unchanged', jdk: 'C:\\jdk', compliance: level,
     sourceRoots: paths.map(root => ({ path: root, name: path.relative(projectRoot, root), scope: 'main',
       generated: false, unavailable: false })), outputRoots: [{ path: path.join(projectRoot, 'bin') }], libraries: [] });
   const snapshot = () => ({ projects: [project(), ...extraProjects] });
+  let level = '17';
   const java = { async requestWorkspaceCommand(name, args) {
+    if (name === 'java.project.getClasspaths') return { classpaths: [], modulepaths: [] };
     requests.push([name, args]);
+    if (name === 'java.project.updateSettings') { level = args[1]['org.eclipse.jdt.core.compiler.compliance']; return { status: true }; }
     if (name === 'java.project.getSettings') return {
       'org.eclipse.jdt.ls.core.sourcePaths': [...paths], 'org.eclipse.jdt.ls.core.natureIds': []
     };
@@ -36,8 +40,9 @@ function fixture(tool = 'java') {
   const vscode = { workspace: { isTrusted: true }, Uri: { file: fsPath => ({ fsPath }) },
     window: { async showOpenDialog() { return [{ fsPath: additional }]; } },
     commands: { registerCommand(name, handler) { commands.set(name, handler); return { dispose() { commands.delete(name); } }; } } };
+  const stored = new Map(), state = { get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } };
   const registration = registerProjectStructure(vscode, { getSnapshot: snapshot, refresh: snapshot,
-    workspaceRoots: () => [workspace], java });
+    workspaceRoots: () => [workspace], java, state });
   return { workspace, projectRoot, source, additional, uri, paths, extraProjects, commands, requests, vscode, java,
     registration, run: (name, arg) => commands.get('rocketbrain.java.projectStructure.' + name)(arg) };
 }
@@ -48,14 +53,23 @@ test('Project Structure stages a general Java Sources Root and applies only afte
   assert.equal(opened.projects[0].jdk, 'C:\\jdk');
   assert.equal(opened.projects[0].languageLevel, '17');
   assert.equal(opened.projects[0].editableSources, true);
-  const selected = await f.run('pickSourceRoot', { projectUri: f.uri, revision: opened.projects[0].revision });
-  assert.equal(selected.directory, f.additional);
-  assert.equal(f.requests.length, 0, 'selection and Cancel do not change the Java engine');
-  const applied = await f.run('apply', { projectUri: f.uri, revision: opened.projects[0].revision,
-    action: 'add', directory: selected.directory });
+  assert.deepEqual(await f.run('folders', { projectUri: f.uri, directory: f.projectRoot }),
+    [{ name: 'generated', path: f.additional, folders: false }, { name: 'src', path: f.source, folders: false }]);
+  await assert.rejects(() => f.run('folders', { projectUri: f.uri, directory: f.workspace }), /inside this Java module/);
+  assert.equal(f.requests.length, 0, 'opening and looking around do not change the Java engine');
+  const change = { uri: f.uri, revision: opened.projects[0].revision, add: [f.additional], level: '21' };
+  const applied = await f.run('save', { modules: [change], languageLevel: '8', ownLevels: { [f.uri]: '21' } });
   assert.equal(applied.status, 'applied');
-  assert.equal(applied.model.projects[0].sourceRoots.length, 2);
+  assert.deepEqual(applied.model.projects[0].sourceRoots.map(root => [root.name, root.kind]), [['src', 'source'], ['generated', 'source']]);
+  assert.equal(applied.model.projects[0].languageLevel, '21');
+  assert.equal(applied.model.projects[0].ownLevel, true);
+  assert.equal(applied.model.languageLevel, '8');
   assert.equal(f.requests.filter(([name]) => name === 'java.project.addToSourcePath').length, 1);
+  // Back to the project's level: 1.8 is how the engine writes Java 8.
+  const back = await f.run('save', { modules: [{ uri: f.uri, revision: applied.model.projects[0].revision, remove: [f.additional], level: '8' }], ownLevels: { [f.uri]: null } });
+  assert.deepEqual([back.model.projects[0].languageLevel, back.model.projects[0].ownLevel, back.model.projects[0].sourceRoots.length], ['8', false, 1]);
+  assert.equal(f.requests.filter(([name]) => name === 'java.project.updateSettings').at(-1)[1][1]['org.eclipse.jdt.core.compiler.source'], '1.8');
+  await assert.rejects(() => f.run('save', { modules: [{ uri: f.uri, revision: back.model.projects[0].revision, level: '3' }] }), /from the list/);
   f.registration.dispose();
   assert.equal(f.commands.size, 0);
 });
@@ -89,15 +103,13 @@ test('Project Structure rejects stale and build-managed edits before Java mutati
   const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
   const opened = await f.run('open');
   f.paths.push(f.additional);
-  await assert.rejects(() => f.run('apply', { projectUri: f.uri, revision: opened.projects[0].revision,
-    action: 'remove', directory: f.source }), /model changed/);
+  await assert.rejects(() => f.run('save', { modules: [{ uri: f.uri, revision: opened.projects[0].revision, remove: [f.source] }] }), /model changed/);
   assert.equal(f.requests.length, 0);
   f.registration.dispose();
   const managed = fixture('maven'); t.after(() => fs.rmSync(managed.workspace, { recursive: true, force: true }));
   const review = await managed.run('open');
   assert.equal(review.projects[0].editableSources, false);
-  await assert.rejects(() => managed.run('pickSourceRoot', { projectUri: managed.uri,
-    revision: review.projects[0].revision }), /managed by a build tool/);
+  await assert.rejects(() => managed.run('save', { modules: [{ uri: managed.uri, revision: review.projects[0].revision, level: '21' }] }), /model changed/);
   assert.equal(managed.requests.length, 0);
   managed.registration.dispose();
 });
@@ -113,8 +125,7 @@ test('Project Structure rejects a live JDT source-path mismatch without mutation
     };
     throw Error('No mutation should be sent to JDT.');
   };
-  await assert.rejects(() => f.run('apply', { projectUri: f.uri, revision: review.projects[0].revision,
-    action: 'add', directory: f.additional }), /changed in the Java engine/);
+  await assert.rejects(() => f.run('save', { modules: [{ uri: f.uri, revision: review.projects[0].revision, add: [f.additional] }] }), /changed in the Java engine/);
   assert.deepEqual(f.requests.map(([name]) => name), ['java.project.getSettings']);
   f.registration.dispose();
 });
@@ -147,15 +158,53 @@ test('Project Structure registers artifact save, list, main-class browse and bui
   const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
   const opened = await f.run('open');
   assert.deepEqual(opened.projects[0].artifacts, []);
-  const created = await f.run('saveArtifact', { projectUri: f.uri,
-    modelRevision: opened.projects[0].revision, artifactRevision: opened.projects[0].artifactRevision,
-    artifact: { name: 'module', moduleUri: f.uri, mainClass: '', libraryMode: 'copy', includeTests: false,
-      manifestDirectory: f.projectRoot, outputDirectory: path.join(f.projectRoot, 'out', 'artifacts', 'module') } });
+  const artifact = name => ({ projectUri: f.uri, artifactRevision: opened.projects[0].artifactRevision,
+    artifact: { name, jarName: 'module.jar', moduleUri: f.uri, mainClass: '', libraryMode: 'extract', includeTests: false, manifestDirectory: f.projectRoot, outputDirectory: '' } });
+  const created = await f.run('save', { artifacts: [artifact('module:jar'), artifact('module:jar2')] });
   assert.equal(created.status, 'applied');
-  assert.equal((await f.run('open')).projects[0].artifacts[0].name, 'module');
+  assert.deepEqual((await f.run('open')).projects[0].artifacts.map(item => item.name), ['module:jar', 'module:jar2']);
+  await f.run('save', { removedArtifacts: [{ projectUri: f.uri, id: created.artifacts[1].id }] });
+  assert.deepEqual((await f.run('open')).projects[0].artifacts.map(item => item.name), ['module:jar']);
   assert.ok(f.commands.has('rocketbrain.java.projectStructure.mainClasses'));
-  await assert.rejects(() => f.run('buildArtifact', { projectUri: f.uri, artifactId: created.artifact.id }),
+  await assert.rejects(() => f.run('buildArtifact', { projectUri: f.uri, artifactId: created.artifacts[0].id }),
     /compiled output directory is missing/);
   f.registration.dispose();
   assert.equal(f.commands.size, 0);
+});
+
+test('libraries carry the name of their build tool and the scope the two classpaths give them', t => {
+  const f = fixture('maven'); t.after(() => { f.registration.dispose(); fs.rmSync(f.workspace, { recursive: true, force: true }); });
+  assert.equal(libraryLabel('C:\\home\\.m2\\repository\\org\\slf4j\\slf4j-api\\2.0.16\\slf4j-api-2.0.16.jar'), 'Maven: org.slf4j:slf4j-api:2.0.16');
+  assert.equal(libraryLabel('C:\\g\\caches\\modules-2\\files-2.1\\org.slf4j\\slf4j-api\\2.0.16\\abc\\slf4j-api-2.0.16.jar'), 'Gradle: org.slf4j:slf4j-api:2.0.16');
+  assert.equal(libraryLabel('C:\\work\\lib\\tools.jar'), 'tools.jar');
+  const root = f.projectRoot, target = path.join(root, 'target'), tools = path.join(root, 'lib', 'tools.jar'), checks = path.join(root, 'lib', 'checks.jar');
+  const project = { id: 'one', uri: f.uri, root, name: 'project', tool: 'maven', natures: [], compliance: '1.8',
+    sourceRoots: [['src', 'main', 'java', 'main'], ['src', 'main', 'resources', 'main'], ['src', 'test', 'resources', 'test'], ['src', 'test', 'java', 'test']]
+      .map(parts => ({ path: path.join(root, ...parts.slice(0, 3)), scope: parts[3] })),
+    outputRoots: [{ path: path.join(target, 'classes'), scopes: ['main'] }, { path: path.join(target, 'test-classes'), scopes: ['test'] }],
+    libraries: [{ path: path.join(target, 'classes') }, { path: tools }, { path: path.join(f.workspace, 'web', 'bin'), projectDependency: { id: 'two', name: 'web' } }] };
+  const shown = publicProject(project, [f.workspace], [], { testClasspath: [path.join(target, 'test-classes'), tools, checks] });
+  assert.deepEqual(shown.libraries.map(item => [item.name, item.scope, item.module ?? '']), [['tools.jar', 'Compile', ''], ['web', 'Compile', 'two'], ['checks.jar', 'Test', '']]);
+  assert.deepEqual(shown.sourceRoots.map(item => item.kind), ['source', 'resource', 'testResource', 'test']);
+  assert.deepEqual([shown.excluded, shown.languageLevel], [[target], '8']);
+});
+
+test('the SDK list holds found, added and not removed JDKs, and the tabs list what a JDK contains', async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-sdk-'))); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = name => { const folder = path.join(root, name); fs.mkdirSync(path.join(folder, 'lib'), { recursive: true }); return folder; };
+  const found = home('found'), other = home('other'), stored = new Map();
+  const table = createSdkTable({ get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } },
+    { discover: () => [{ path: found }], inspect: value => { if (!fs.existsSync(value)) throw Error('gone'); return { path: value }; } });
+  const list = () => table.list().map(item => path.basename(item.path));
+  assert.deepEqual(list(), ['found']);
+  await table.update({ added: [other], removed: [] }); assert.deepEqual(list(), ['found', 'other']);
+  await table.update({ removed: [found, other] }); assert.deepEqual(list(), []);
+  await table.update({ added: [found] }); assert.deepEqual(list(), ['found']);
+  await table.update({ added: [other] }); fs.rmSync(other, { recursive: true }); assert.deepEqual(list(), ['found']);
+  fs.writeFileSync(path.join(found, 'release'), 'JAVA_VERSION="20.0.2"\nMODULES="java.sql java.base"\n');
+  assert.deepEqual(sdkContents(found, '20.0.2'), { classpath: [found + '!' + path.sep + 'java.base', found + '!' + path.sep + 'java.sql'], sourcepath: [] });
+  fs.writeFileSync(path.join(found, 'lib', 'src.zip'), '');
+  assert.equal(sdkContents(found, '20.0.2').sourcepath[0], path.join(found, 'lib', 'src.zip') + '!' + path.sep + 'java.base');
+  fs.mkdirSync(path.join(found, 'jre', 'lib'), { recursive: true }); fs.writeFileSync(path.join(found, 'jre', 'lib', 'rt.jar'), '');
+  assert.deepEqual(sdkContents(found, '1.8.0_402'), { classpath: [path.join(found, 'jre', 'lib', 'rt.jar')], sourcepath: [] });
 });

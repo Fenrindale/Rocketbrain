@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome, projectJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { kotlinEditorLaunch,kotlinBuildTool,kotlinProjectRoot,kotlinProtocolUri,isMavenClasspathFile,validateMavenComponent } = require('./kotlin-editor-runtime');
 const { inside,workspacePath,workspaceRoots,fail } = require('./workbench-model');
@@ -94,7 +95,7 @@ function registerKotlinEditor(context,vscode,java) {
     let record, timeout;
     try {
       const launch=await kotlinEditorLaunch({serverHome,root,
-        javaHome:javaSettings.get('javaHome')||java.getState().javaHome,gradleHome:javaSettings.get('gradleHome'),
+        javaHome:toolJavaHome(vscode,java.getState().javaHome),gradleHome:javaSettings.get('gradleHome'),
         mavenHome:javaSettings.get('mavenHome'),
         gradleUserHome:settings.get('gradleUserHome'),storageRoot:(context.storageUri||context.globalStorageUri).fsPath,reactor});
       record={launch,reactor};
@@ -218,7 +219,7 @@ function registerKotlinEditor(context,vscode,java) {
       throw fail('Configure the extracted open ktlsp server before starting a Kotlin Maven reactor.');
     }
     const javaSettings=vscode.workspace.getConfiguration('rocketbrain.java');
-    return reviewKotlinReactor({project,workspace,dirty,tools:{javaHome:javaSettings.get('javaHome')||java.getState().javaHome,
+    return reviewKotlinReactor({project,workspace,dirty,tools:{javaHome:projectJavaHome(vscode,java.getState().javaHome),
       mavenHome:javaSettings.get('mavenHome')}});
   }
 

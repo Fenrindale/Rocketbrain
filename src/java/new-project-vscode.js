@@ -6,7 +6,8 @@ const os = require('node:os');
 const { reviewNewProject, createNewProject } = require('./new-project-core');
 const { listProjectTemplates, saveProjectTemplate, reviewTemplateProject,
   createTemplateProject, deleteProjectTemplate } = require('./project-templates');
-const { desktopJavaHome, discoverDesktopJdk } = require('./desktop-runtime');
+const { desktopJavaHome, discoverDesktopJdk, discoverProjectJdks, projectJdk } = require('./desktop-runtime');
+const { bundledEngine } = require('./bundled-engine');
 const { configuredProjectParent, existingProjectDirectoryUri } = require('./project-directory-default');
 
 const COMMANDS = Object.freeze({
@@ -130,11 +131,12 @@ function registerNewProject(vscode, options = {}) {
     let jdk;
     try {
       const configured = vscode.workspace?.getConfiguration?.('rocketbrain.java')?.get?.('javaHome');
-      if (configured) jdk = desktopJavaHome(configured);
+      if (configured) jdk = (bundledEngine() ? projectJdk : desktopJavaHome)(configured);
     } catch { /* A missing or stale configured JDK can be replaced in the wizard. */ }
     if (!jdk) {
       const storage = options.context?.globalStorageUri?.fsPath || options.context?.globalStoragePath;
-      try { jdk = (options.detectJdk || discoverDesktopJdk)(storage ? path.join(storage, 'java-engine') : ''); }
+      const detect = options.detectJdk || (bundledEngine() ? target => discoverProjectJdks(target)[0] : discoverDesktopJdk);
+      try { jdk = detect(storage ? path.join(storage, 'java-engine') : ''); }
       catch { /* The wizard will require the user to choose a JDK. */ }
     }
     return { parent, jdkHome: jdk?.path, javaVersion: jdk?.version,

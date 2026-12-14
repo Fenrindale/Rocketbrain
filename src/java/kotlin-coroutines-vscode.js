@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -118,7 +119,7 @@ function registerKotlinCoroutines(vscode,java) {
       trusted();
       const settings=vscode.workspace.getConfiguration('rocketbrain.java');
       const result=await prepareCoroutineProbe({debugJar,allowProbeWrites,debugPort,workspaceTrusted:vscode.workspace.isTrusted,
-        javaHome:settings.get('javaHome')||java.getState().javaHome,storageRoot:await fs.realpath(os.tmpdir())});
+        javaHome:toolJavaHome(vscode,java.getState().javaHome),storageRoot:await fs.realpath(os.tmpdir())});
       trusted();
       prepared=result;
       return structuredClone(result);

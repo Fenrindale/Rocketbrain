@@ -33,6 +33,22 @@ jobs:
           pnpm run package
           if ($LASTEXITCODE -ne 0) { throw 'VSIX packaging failed.' }
 
+      # The JDK, language server, debugger and test runner that the desktop app carries. The check runs the server and runs tests of
+      # Java 11, 17 and 21 projects on the runner's own JDKs.
+      - name: Bundle and check the Java engine
+        shell: pwsh
+        run: |
+          $hostFolder = Join-Path $env:RUNNER_TEMP 'rocketbrain-java-engine'
+          New-Item -ItemType Directory -Force -Path $hostFolder | Out-Null
+          $engine = Join-Path $hostFolder 'java-engine'
+          node scripts/java-engine-bundle.js --output $engine --cache (Join-Path $env:RUNNER_TEMP 'rocketbrain-java-cache')
+          if ($LASTEXITCODE -ne 0) { throw 'The Java engine could not be bundled.' }
+          $env:ROCKETBRAIN_JAVA_ENGINE_HOST = $hostFolder
+          node --test test/bundled-java-engine.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'The bundled Java engine failed its check.' }
+          Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'rocketbrain-java-cache') -Recurse -Force
+          "ROCKETBRAIN_JAVA_ENGINE=$engine" >> $env:GITHUB_ENV
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
@@ -108,7 +124,7 @@ jobs:
           if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'Inno Setup compiler was not found.' }
           ./scripts/attest-source-build.ps1 -SourceCheckoutPath $source -SourceBuildPath $build
           $output = Join-Path $env:RUNNER_TEMP 'rocketbrain-source-package'
-          ./scripts/package-desktop.ps1 -SourceCheckoutPath $source -SourceBuildPath $build -ExtensionVsix $vsix[0].FullName -Compiler $compiler -OutputDirectory $output
+          ./scripts/package-desktop.ps1 -SourceCheckoutPath $source -SourceBuildPath $build -ExtensionVsix $vsix[0].FullName -JavaEnginePath $env:ROCKETBRAIN_JAVA_ENGINE -Compiler $compiler -OutputDirectory $output
           Copy-Item -LiteralPath (Join-Path $build 'rocketbrain-source-build.json') -Destination $output
           "ROCKETBRAIN_SOURCE_OUTPUT=$output" >> $env:GITHUB_ENV
 

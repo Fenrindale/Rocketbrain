@@ -111,7 +111,7 @@ final class JupiterAdapter {
             .filter(provider -> ENGINE_MODULE.equals(provider.type().getModule().getName()))
             .toList();
         if (engines.size() != 1) throw new IllegalArgumentException("The pinned named Jupiter engine was not uniquely resolved.");
-        TestEngine engine = engines.getFirst().get();
+        TestEngine engine = engines.get(0).get();
         if (!ENGINE_ID.equals(engine.getId())) throw new IllegalArgumentException("The resolved named test engine differs from Jupiter.");
         return LauncherFactory.create(LauncherConfig.builder()
             .enableTestEngineAutoRegistration(false).enableLauncherDiscoveryListenerAutoRegistration(false)

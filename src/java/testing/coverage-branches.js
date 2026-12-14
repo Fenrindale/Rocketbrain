@@ -81,7 +81,7 @@ async function classEvidence(config, directory, snapshot, cancellation) {
   await fs.writeFile(script, worker, { flag: 'wx', mode: 0o600 });
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     !/^(?:_JAVA_OPTIONS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|CLASSPATH)$/i.test(name)));
-  const java = path.join(config.javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+  const java = path.join(config.toolsJavaHome || config.javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
   const { output, code, cancelled, timedOut } = await execute(java, ['-Xmx128m', '-Dfile.encoding=UTF-8',
     '-Dstdout.encoding=UTF-8', script, list], { cwd: directory, env, timeoutMs: 20000, cancellation });
   if (code !== 0 || cancelled || timedOut) return null;

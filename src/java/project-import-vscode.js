@@ -145,14 +145,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const sdk = Object.freeze({ name: version === 8 ? 'JavaSE-1.8' : 'JavaSE-' + version, path: real });
     const settings = vscode.workspace.getConfiguration?.('rocketbrain.java');
     if (!settings?.get || !settings.update) {
-      throw Error('Java SDK settings are unavailable. Open Java Setup and add the JDK there.');
+      throw Error('Java SDK settings are unavailable. Add the JDK in Project Structure.');
     }
     const configured = settings.get('projectJdks', []);
     if (!Array.isArray(configured) || configured.length > 32) {
       throw Error('Review the configured Java SDK list before adding another SDK.');
     }
     if (configured.some(item => item?.name === sdk.name && !same(item.path || '', real))) {
-      throw Error('A different Java SDK already uses this runtime name. Review Java Setup first.');
+      throw Error('Another JDK of the same version is already in use.');
     }
     if (!configured.some(item => same(item?.path || '', real))) {
       await settings.update('projectJdks', [...configured, sdk], vscode.ConfigurationTarget.Global);
@@ -1015,11 +1015,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     ].join('\n\n');
     if (!pending || pending.reason === 'trust') {
       const approved = await window.showWarningMessage('Review Java project import',
-        { modal: true, detail }, 'Continue', 'Open Java Setup');
-      if (approved === 'Open Java Setup') {
-        await vscode.commands.executeCommand('rocketbrain.java.setup');
-        return { status: 'setup-needed', root: review.root };
-      }
+        { modal: true, detail }, 'Continue');
       if (approved !== 'Continue') return { status: 'cancelled', step: 'review' };
     }
     verifyReviewedProject(review, pending, selectedModel);
@@ -1111,10 +1107,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     if (!vscode.workspace.isTrusted) return { status: 'trust-needed', root: review.root };
     if (state?.state !== 'running' && java.getState().state !== 'running') {
-      void window.showWarningMessage('The Java language engine is not ready. Review Java Setup and run Import Project again.',
-        'Open Java Setup').then(answer => answer === 'Open Java Setup' &&
-          vscode.commands.executeCommand('rocketbrain.java.setup'))
-        .catch(error => output?.appendLine('Java Setup notice: ' + error.message));
+      void window.showWarningMessage('The Java engine did not start. Import the project again once it runs.',
+        'Show Java Log').then(answer => answer === 'Show Java Log' &&
+          vscode.commands.executeCommand('rocketbrain.java.engineProblem'))
+        .catch(error => output?.appendLine('Java engine notice: ' + error.message));
       return { status: 'engine-not-ready', root: review.root };
     }
     verifyReviewedProject(review, pending, selectedModel);

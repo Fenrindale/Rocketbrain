@@ -64,6 +64,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
   const imports = new Map([
     ['node:path', path], ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
+    ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],

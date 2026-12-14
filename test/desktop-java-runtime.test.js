@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, inspectDesktopRuntime } = require('../src/java/desktop-runtime');
-const { registerDesktopJavaSetup } = require('../src/java/desktop-setup-vscode');
+const { registerProjectSdkBanner } = require('../src/java/project-sdk-banner');
 const { JDT_VERSION } = require('../src/java/runtime');
 
 const executable = name => name + (process.platform === 'win32' ? '.exe' : '');
@@ -86,152 +86,36 @@ test('desktop JDK discovery ignores an unfinished managed extraction', t => {
   assert.equal(discoverDesktopJdk(target, options).path, javaHome);
 });
 
-test('Java Setup opens or imports a project before the Java engine is configured', async () => {
-  let receive, state;
-  const calls = [];
-  const workspace = {
-    isTrusted: true,
-    getConfiguration: () => ({ get: (_key, fallback) => fallback }),
-  };
-  const panel = {
-    webview: {
-      postMessage(message) { state = message; },
-      onDidReceiveMessage(listener) {
-        receive = listener;
-        return { dispose() {} };
-      },
-    },
-    onDidDispose() {},
-  };
-  const setup = registerDesktopJavaSetup({
-    workspace,
-    window: { createWebviewPanel: () => panel },
-    commands: { executeCommand(...args) { calls.push(args); } },
-    ViewColumn: { Active: -1 },
-  }, {
-    runtime: () => ({ problems: [] }),
-    getState: () => ({ state: 'idle' }),
-    output: { appendLine: assert.fail },
-  });
-
-  setup.open();
-  assert.match(panel.webview.html, /data-action="open-project" hidden>Open Project…/);
-  assert.match(panel.webview.html, /data-action="import-project" hidden>Import Project…/);
-  await receive({ action: 'requestState' });
-  assert.equal(state.status, 'Open or import a Java project');
-  assert.ok(state.available.includes('open-project'));
-  assert.ok(state.available.includes('import-project'));
-  await receive({ action: 'import-project' });
-  await receive({ action: 'open-project' });
-
-  workspace.workspaceFolders = [{}];
-  setup.refresh();
-  assert.ok(!state.available.includes('open-project'));
-  assert.ok(!state.available.includes('import-project'));
-  await receive({ action: 'open-project' });
-  await receive({ action: 'import-project' });
-  assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['rocketbrain.java.openProject']]);
-});
-
-test('a missing JDK shows the Project JDK banner instead of opening Java Setup, and Setup SDK sets or installs one', async t => {
-  const root = fixture(t);
-  const found = jdk(path.join(root, 'temurin'));
-  let engine = { problems: [] }, trusted = true, panels = 0;
+test('a project without a JDK shows the Project JDK banner, and Setup SDK chooses, adds or downloads one', async t => {
+  const root = fixture(t), found = jdk(path.join(root, 'temurin'));
+  let has = false, trusted = true;
   const contexts = [], saved = [], installs = [], dialogs = [];
   const vscode = {
     workspace: { get isTrusted() { return trusted; }, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
-    window: {
-      createWebviewPanel() { panels++; return { webview: { onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose() {}, dispose() {} }; },
-      async showOpenDialog(options) { dialogs.push(options); return [{ scheme: 'file', fsPath: found }]; }
-    },
-    commands: { async executeCommand(id, key, value) { if (id === 'setContext') contexts.push([key, value]); } },
-    ViewColumn: { Active: -1 }
+    window: { async showOpenDialog(options) { dialogs.push(options); return [{ scheme: 'file', fsPath: found }]; } },
+    commands: { async executeCommand(id, key, value) { if (id === 'setContext') contexts.push([key, value]); } }
   };
-  const setup = registerDesktopJavaSetup(vscode, { runtime: () => engine, getState: () => ({ state: 'configuration-required' }),
-    canStart: () => true, detectJdk: () => undefined, discoverJdks: () => [desktopJavaHome(found)], describeJdk: desktopJdkLabel,
+  const banner = registerProjectSdkBanner(vscode, { hasProjectJdk: () => has, discoverJdks: () => [desktopJavaHome(found)], describeJdk: desktopJdkLabel,
     downloadLocation: path.join(root, 'java-engine'), output: { appendLine: assert.fail },
-    async install(javaHome) { installs.push([javaHome, setup.publishBanner()]); },
-    async save(key, value) { saved.push([key, value]); } });
-  t.after(() => setup.dispose());
-  assert.equal(setup.publishBanner(), 'jdk');
+    async install() { installs.push(contexts.at(-1)[1]); has = true; }, async save(home) { saved.push(home); } });
+  t.after(() => banner.dispose());
+  assert.equal(banner.publishBanner(), 'jdk');
   assert.deepEqual(contexts, [['rocketbrain.java.sdkBanner', 'jdk']]);
-  assert.equal(panels, 0, 'Java Setup no longer opens by itself');
-  assert.deepEqual(setup.sdkChoices(), { jdks: [{ label: '25 Eclipse Temurin 25.0.5', path: found }],
+  assert.deepEqual(banner.sdkChoices(), { jdks: [{ label: '25 Eclipse Temurin 25.0.5', path: found }],
     download: { version: '25', vendor: 'Eclipse Temurin', location: path.join(root, 'java-engine') } });
-  await setup.useJdk(found);
-  await setup.addJdkFromDisk();
-  assert.deepEqual(saved, [['javaHome', found], ['javaHome', found]]);
+  await banner.useJdk(found);
+  await banner.addJdkFromDisk();
+  assert.deepEqual(saved, [found, found]);
   assert.equal(dialogs[0].title, 'Select Home Directory for JDK');
   assert.equal(dialogs[0].canSelectFolders, true);
-  // With a JDK and without the language engine, the banner offers the engine.
-  engine = { problems: [], jdk: { path: found, version: '25.0.5' } };
-  assert.equal(setup.publishBanner(), 'engine');
-  await setup.installFromBanner();
-  assert.deepEqual(installs, [[found, '']], 'the banner hides while the engine installs, and the JDK is reused');
-  assert.equal(setup.publishBanner(), 'engine');
-  engine = { ...engine, serverPath: path.join(root, 'jdtls') };
-  assert.equal(setup.publishBanner(), '');
-  assert.deepEqual(contexts.map(([, value]) => value), ['jdk', 'engine', '', 'engine', '']);
+  await assert.rejects(banner.useJdk(''), /Choose a JDK/);
+  assert.equal(banner.publishBanner(), 'jdk', 'a refused choice leaves the banner');
+  await banner.install();
+  assert.deepEqual(installs, [''], 'the banner hides while the JDK downloads');
+  assert.equal(banner.publishBanner(), '');
   // An untrusted workspace cannot run Java yet, so it shows nothing.
-  engine = { problems: [] }; trusted = false;
-  assert.equal(setup.publishBanner(), '');
-  await setup.useJdk(found);
+  has = false; trusted = false;
+  assert.equal(banner.publishBanner(), '');
+  await banner.useJdk(found);
   assert.equal(saved.length, 2, 'nothing is saved in an untrusted workspace');
-  setup.open();
-  assert.equal(panels, 1, 'Java Setup still opens on request');
-});
-
-test('configured Java project advertises automatic startup and exposes restart only after startup', async () => {
-  let receive, state;
-  let engineState = { state: 'stopped' };
-  const workspace = { isTrusted: true, workspaceFolders: [{}],
-    getConfiguration: () => ({ get: (_key, fallback) => fallback }) };
-  const panel = { webview: { postMessage(message) { state = message; },
-    onDidReceiveMessage(listener) { receive = listener; return { dispose() {} }; } }, onDidDispose() {} };
-  const setup = registerDesktopJavaSetup({ workspace,
-    window: { createWebviewPanel: () => panel }, commands: { executeCommand() {} }, ViewColumn: { Active: -1 }
-  }, { runtime: () => ({ jdk: { version: '25', path: 'C:\\jdk' }, serverPath: 'C:\\jdtls', problems: [] }),
-    getState: () => engineState, canStart: () => true, output: { appendLine: assert.fail } });
-
-  setup.open();
-  await receive({ action: 'requestState' });
-  assert.equal(state.status, 'Java engine is configured');
-  assert.match(state.detail, /starts automatically/);
-  assert.equal(state.available.includes('restart'), false);
-  assert.deepEqual(state.completedSteps, ['project', 'jdk', 'engine']);
-  engineState = { state: 'running', ready: true };
-  setup.refresh();
-  assert.equal(state.status, 'Java is ready');
-  assert.equal(state.available.includes('restart'), true);
-  assert.ok(state.completedSteps.includes('ready'));
-  engineState = { state: 'running', ready: true, definitionProblem: 'Java project indexing has not finished.' };
-  setup.refresh();
-  assert.equal(state.problem, 'Java project indexing has not finished.');
-});
-
-test('Java Setup can cancel a managed download and offers a retry', async () => {
-  let receive, state, installSignal;
-  const panel = { webview: { postMessage(message) { state = message; },
-    onDidReceiveMessage(listener) { receive = listener; return { dispose() {} }; } }, onDidDispose() {} };
-  const setup = registerDesktopJavaSetup({
-    workspace: { isTrusted: true, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
-    window: { createWebviewPanel: () => panel }, commands: { executeCommand() {} }, ViewColumn: { Active: -1 }
-  }, { runtime: () => ({ problems: [] }), detectJdk: () => undefined,
-    getState: () => ({ state: 'configuration-required' }),
-    install: (_jdk, progress, signal) => new Promise((_resolve, reject) => {
-      installSignal = signal;
-      progress('Downloading JDT LS.');
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    }), output: { appendLine: assert.fail } });
-
-  setup.open();
-  const pending = receive({ action: 'download' });
-  assert.equal(state.status, 'Installing Java Engine');
-  assert.ok(state.available.includes('cancel'));
-  await receive({ action: 'cancel' });
-  await pending;
-  assert.equal(installSignal.aborted, true);
-  assert.equal(state.available.includes('download'), true);
-  assert.match(state.detail, /Java setup stopped/);
-  assert.equal(state.problem, '');
 });

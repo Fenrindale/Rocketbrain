@@ -196,7 +196,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, jdbc,
           const item = fileNode(folder.uri, folder.name, true);
           item.contextValue = index === 0 ? 'rocketbrain.dbFiles.projectRoot' : 'rocketbrain.dbFiles.attachedRoot';
           item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
-          if (!item.description && folder.uri.scheme === 'file') item.description = folder.uri.fsPath;
+          if (!item.description && folder.uri.scheme === 'file') item.description = folder.uri.fsPath.replace(/^[a-z]:/u, drive => drive.toUpperCase());
           return item;
         });
         return [...projectRoots, special];

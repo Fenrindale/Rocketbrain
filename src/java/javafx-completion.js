@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { fxmlCompletionContext } = require('./javafx-completion-context');
 const { fxmlComponent, inputsOf, inspectClasses } = require('./javafx-class-index');
@@ -115,7 +116,7 @@ function registerFxmlCompletion(vscode, java, selector) {
       const component = await fxmlComponent({filename:document.fileName,workspace,
         request:java.requestWorkspaceCommand,cancellation});
       if (!component || disposed || cancellation?.isCancellationRequested || document.version!==version) return [];
-      const javaHome = vscode.workspace.getConfiguration('rocketbrain.java',document.uri).get('javaHome')||java.getState().javaHome;
+      const javaHome = toolJavaHome(vscode,java.getState().javaHome);
       if (typeof javaHome!=='string' || !path.isAbsolute(javaHome)) return [];
       const dirty = file => vscode.workspace.textDocuments.some(open=>open.isDirty && open.uri.scheme==='file' &&
         !path.relative(file,open.uri.fsPath));

@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { startGroovyConsole } = require('./groovy-console');
@@ -55,7 +56,7 @@ function registerGroovyWorkbench(vscode,java,{ specificationRunner } = {}) {
   function configuration(workingDirectory) {
     const config = vscode.workspace.getConfiguration('rocketbrain.java');
     return {workspacePath:directory(workingDirectory),
-      javaHome:config.get('javaHome') || java.getState().javaHome,gradleHome:config.get('gradleHome'),
+      javaHome:toolJavaHome(vscode,java.getState().javaHome),gradleHome:config.get('gradleHome'),
       groovyJar:config.get('groovyConsoleJar'),workspaceTrusted:vscode.workspace.isTrusted};
   }
 

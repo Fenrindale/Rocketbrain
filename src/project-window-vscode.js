@@ -23,6 +23,7 @@ const COMMANDS = Object.freeze({
   saveFileNesting: 'rocketbrain.project.saveFileNesting',
   scopeState: 'rocketbrain.project.scopeState',
   newItem: 'rocketbrain.project.newItem',
+  newModule: 'rocketbrain.project.newModule',
   preview: 'rocketbrain.project.preview',
   previewOpen: 'rocketbrain.project.previewOpen',
   previewDismissed: 'rocketbrain.project.previewDismissed',
@@ -587,6 +588,12 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     return vscode.commands.executeCommand(picked.command, selected);
   }
   command(COMMANDS.chooseView, chooseView);
+  // New Module of the Project Structure dialog: a module in the project's own folder.
+  command(COMMANDS.newModule, () => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+    if (root?.scheme !== 'file') throw Error('Open a project on this computer first.');
+    return newModule(root.fsPath);
+  });
   command(COMMANDS.selectView, selectView);
   command(COMMANDS.getView, () => project.viewMode);
   command(COMMANDS.nextView, () => cycleView(1));

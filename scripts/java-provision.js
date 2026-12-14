@@ -136,6 +136,8 @@ async function provision(options) {
     if (!javaHome) throw new Error('Temurin archive does not contain a JDK release file.');
     sources.push({ name: 'Temurin JDK', version: asset.version.semver, metadataUrl, url: pkg.link, sha256: pkg.checksum, license: 'GPL-2.0 with Classpath Exception; see downloaded legal directory.' });
   }
+  // Download JDK… wants a JDK for projects; the engine inside the app has its own.
+  if (options.jdkOnly) return { javaHome, sources };
   const jdtUrl = `https://download.eclipse.org/jdtls/milestones/${JDT_VERSION}/${JDT_FILE}`;
   const archive = path.join(target, JDT_FILE);
   progress(`Downloading and verifying Eclipse JDT LS ${JDT_VERSION}.`);
@@ -158,4 +160,4 @@ async function provision(options) {
 }
 
 if (require.main === module) provision(parseArgs(process.argv.slice(2))).then(result => console.log(JSON.stringify(result, null, 2))).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { parseArgs, provision, sha256, download, extract, COMPLETE_FILE };
+module.exports = { parseArgs, provision, sha256, download, extract, COMPLETE_FILE, JDT_FILE, JDT_SHA256 };

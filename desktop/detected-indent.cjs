@@ -36,6 +36,15 @@ const files = [
         '\t\t\t(model as TextModel).detectIndentation(newOptions.insertSpaces, newOptions.tabSize, newOptions.indentSize);\n'],
     ],
   },
+  {
+    // The status bar names the indentation as IntelliJ IDEA does: "2 spaces", "1 space" or "Tab".
+    sourcePath: 'src/vs/workbench/browser/parts/editor/editorStatus.ts',
+    sourceSha256: 'c49da634b3e6cf94eae8599b17d41a1c759e7dda1d8f326f843da4795f2caca5',
+    edits: [
+      ['\t\t\t\t\t\t? modelOpts.tabSize === modelOpts.indentSize\n\t\t\t\t\t\t\t? localize(\'spacesSize\', "Spaces: {0}", modelOpts.indentSize)\n\t\t\t\t\t\t\t: localize(\'spacesAndTabsSize\', "Spaces: {0} (Tab Size: {1})", modelOpts.indentSize, modelOpts.tabSize)\n\t\t\t\t\t\t: localize({ key: \'tabSize\', comment: [\'Tab corresponds to the tab key\'] }, "Tab Size: {0}", modelOpts.tabSize)\n',
+        '\t\t\t\t\t\t? modelOpts.indentSize === 1 ? localize(\'rocketbrainOneSpace\', "1 space") : localize(\'rocketbrainSpaces\', "{0} spaces", modelOpts.indentSize)\n\t\t\t\t\t\t: localize(\'rocketbrainTab\', "Tab")\n'],
+    ],
+  },
 ];
 
 function patchText(file, source) {

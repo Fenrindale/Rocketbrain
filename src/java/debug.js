@@ -1,4 +1,5 @@
 'use strict';
+const { toolJavaHome } = require('./bundled-engine');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LINE_BUILDS, KOTLIN_FIELD_VALUES_BUILDS,
@@ -89,7 +90,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState) {
     return {dispose() {if (pendingKotlinLines.get(token)===record) pendingKotlinLines.delete(token);}};
   }
   const discovery = createDebugProcessDiscovery({
-    javaHome: () => api.getState().javaHome || vscode.workspace.getConfiguration?.('rocketbrain.java').get('javaHome'),
+    javaHome: () => toolJavaHome(vscode, api.getState().javaHome),
     trusted: ensureTrusted
   });
   const breakpoints = createJavaBreakpointTools(vscode,{

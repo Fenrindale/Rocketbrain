@@ -227,7 +227,7 @@ fs.writeFileSync(probe, [
   '}',
   '[void][NativeCloneProbe]::EnumWindows($windowCallback, [IntPtr]::Zero)',
   '$target = $script:dialogs | Where-Object {',
-  '  ($_.buttons.text -contains "Continue") -and ($_.buttons.text -contains "Open Java Setup") -and',
+  '  ($_.buttons.text -contains "Continue") -and',
   '  ($_.buttons.text -contains "Cancel") } | Select-Object -First 1',
   '$clicked = $false',
   'if ($Action -eq "continue" -and $target) {',
@@ -427,7 +427,7 @@ async function main() {
       fs.writeFileSync(revealJavaViewSignal, '');
       const javaPage = await waitFor(async () => {
         for (const context of browser.contexts()) for (const candidate of context.pages()) {
-          if (await candidate.getByText('Java setup needed', { exact: true }).first().isVisible().catch(() => false))
+          if (await candidate.getByText('Java engine did not start', { exact: true }).first().isVisible().catch(() => false))
             return candidate;
         }
         return null;
@@ -437,13 +437,12 @@ async function main() {
         await newWindowImportSettings.getByRole('button', { name: 'Skip Import' }).click();
         await newWindowImportSettings.waitFor({ state: 'hidden' });
       }
-      await javaPage.getByText('Java setup needed', { exact: true }).first().click();
+      await javaPage.getByText('Java engine did not start', { exact: true }).first().click();
       javaStatusClicked = true;
-      const setupAction = javaPage.getByText('Open Java Setup', { exact: true }).first();
+      const setupAction = javaPage.getByText('Show Java Log', { exact: true }).first();
       await setupAction.waitFor({ state: 'visible', timeout: 10000 });
       await javaPage.screenshot({ path: path.join(evidence, 'java-import-setup.png') });
       await setupAction.click();
-      await javaPage.getByRole('tab', { name: /Java Setup/ }).first().waitFor({ state: 'visible', timeout: 15000 });
       setupOpened = true;
     }
     if (privateImport && continuation.javaImportState === 'review-required') {

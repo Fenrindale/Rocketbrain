@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'SourceBuild')][string]$SourceBuildPath,
     [Parameter(Mandatory, ParameterSetName = 'SourceBuild')][string]$SourceCheckoutPath,
     [Parameter(Mandatory)][string]$ExtensionVsix,
+    [Parameter(Mandatory)][string]$JavaEnginePath,
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][string]$OutputDirectory
 )
@@ -81,6 +82,20 @@ if ($sourceBuild) {
     throw 'The Code OSS distribution archive does not match the pinned Windows x64 SHA-256.'
 }
 $vsixHash = (Get-FileHash -LiteralPath $vsixPath).Hash.ToLowerInvariant()
+# The Java engine that scripts/java-engine-bundle.js wrote: its JDK must be the one this repository pins.
+$javaEngine = (Resolve-Path -LiteralPath $JavaEnginePath).Path
+$javaEngineLock = Get-Content -Raw -LiteralPath (Join-Path $desktop 'java-engine.json') | ConvertFrom-Json
+$javaEngineManifest = Join-Path $javaEngine 'engine.json'
+if (!(Test-Path -LiteralPath $javaEngineManifest -PathType Leaf)) { throw 'The Java engine folder has no engine.json.' }
+$javaEngineRecord = Get-Content -Raw -LiteralPath $javaEngineManifest | ConvertFrom-Json
+if ($javaEngineRecord.schemaVersion -ne 1 -or $javaEngineRecord.platform -cne $lock.platform -or
+    $javaEngineRecord.jdk.sha256 -cne $javaEngineLock.jdk.sha256) {
+    throw 'The Java engine folder does not match the pinned engine of this checkout.'
+}
+foreach ($required in @('NOTICE.txt', 'jdk/bin/java.exe', 'jdk/bin/javac.exe', 'jdk/legal', $javaEngineRecord.server.path,
+        $javaEngineRecord.debugger.path, $javaEngineRecord.testing.launcherJar)) {
+    if (!(Test-Path -LiteralPath (Join-Path $javaEngine $required))) { throw "The Java engine folder is missing $required." }
+}
 $output = (New-Item -ItemType Directory -Path $OutputDirectory -Force).FullName
 $installer = Join-Path $output "RocketbrainDesktop-$($lock.version)-win32-x64-setup.exe"
 $updateMetadata = Join-Path $output "RocketbrainDesktop-$($lock.version)-win32-x64-update.json"
@@ -119,6 +134,7 @@ if (!(Test-Path -LiteralPath (Join-Path $builtIn 'dist/extension.js') -PathType 
 $desktopManifestPath = Join-Path $builtIn 'package.json'
 & node (Join-Path $desktop 'extension-profile.cjs') $desktopManifestPath
 if ($LASTEXITCODE -ne 0) { throw 'The desktop extension profile could not be applied.' }
+Copy-Item -LiteralPath $javaEngine -Destination (Join-Path $builtIn 'java-engine') -Recurse
 Remove-Item -LiteralPath (Join-Path $builtIn 'dist/ide-mcp-server.js'), (Join-Path $builtIn 'themes/rocketbrain-dark.json')
 
 $extensionAuthoring = Get-Item -LiteralPath (Join-Path $app 'extensions/extension-editing')
@@ -215,6 +231,7 @@ $receipt = [ordered]@{
     workbenchSha256 = [Convert]::ToHexString($bundleHash).ToLowerInvariant()
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
+    javaEngineManifestSha256 = (Get-FileHash -LiteralPath $javaEngineManifest).Hash.ToLowerInvariant()
     desktopManifestSha256 = (Get-FileHash -LiteralPath $desktopManifestPath).Hash.ToLowerInvariant()
     installerFile = Split-Path -Leaf $installer
     installerSha256 = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()

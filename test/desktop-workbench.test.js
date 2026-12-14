@@ -9442,155 +9442,6 @@ test('JUnit template fields in the central run dialog flush before launching the
   assert.equal(calls[1].debug,false);
 });
 
-test('File Project Structure and Windows chord open one staged Java module editor', async () => {
-  const calls = [];
-  const project = { id: 'module-1', uri: 'file:///project', root: 'C:\\project', name: 'project',
-    tool: 'java', buildOnly: false, jdk: 'C:\\jdk', languageLevel: '17', outputRoots: ['C:\\project\\bin'],
-    sourceRoots: [{ path: 'C:\\project\\src', name: 'src', scope: 'main', generated: false, unavailable: false }],
-    libraries: [], editableSources: true, revision: 'review-1' };
-  const model = () => ({ projects: [structuredClone(project)], restricted: false, problem: null });
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.projectStructure.open': () => { calls.push('open'); return model(); },
-    'rocketbrain.java.projectStructure.pickSourceRoot': request => {
-      calls.push(['pick', request]); return { directory: 'C:\\project\\more' };
-    },
-    'rocketbrain.java.projectStructure.apply': request => {
-      calls.push(['apply', request]);
-      project.sourceRoots.push({ path: request.directory, name: 'more', scope: 'main', generated: false, unavailable: false });
-      project.revision = 'review-2';
-      return { status: 'applied', model: model() };
-    }
-  } });
-  const menu = workbench.menus.find(row => row.id === 'file' &&
-    row.item.command?.id === 'rocketbrain.desktop.projectStructureDialog');
-  assert.equal(menu?.item.command?.title, 'Project Structure…');
-  const key = require('../package.json').contributes.keybindings.find(binding =>
-    binding.command === 'rocketbrain.desktop.projectStructureDialog');
-  assert.equal(key.key, 'ctrl+alt+shift+s');
-  assert.match(key.when, /workspaceMode == intellij/);
-  await workbench.commands.executeCommand(menu.item.command.id);
-  await flush();
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  let dialog = descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
-  assert.ok(dialog);
-  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
-  assert.ok(action('Project'));
-  assert.ok(action('Modules'));
-  assert.ok(action('Libraries'));
-  assert.ok(action('Facets'));
-  assert.ok(action('Artifacts'));
-  action('Modules').click();
-  assert.ok(action('Sources'));
-  assert.ok(action('Add Sources Root…'));
-  action('Add Sources Root…').click();
-  await flush(); await flush();
-  assert.equal(calls.filter(call => Array.isArray(call) && call[0] === 'apply').length, 0);
-  assert.ok(action('Discard Change'));
-  action('Cancel').click();
-  assert.equal(calls.filter(call => Array.isArray(call) && call[0] === 'apply').length, 0,
-    'Cancel does not apply a staged source root');
-  await workbench.commands.executeCommand(menu.item.command.id);
-  await flush();
-  dialog = descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
-  action('Modules').click(); action('Add Sources Root…').click();
-  await flush(); await flush();
-  action('Apply').click(); await flush(); await flush();
-  assert.equal(calls.filter(call => Array.isArray(call) && call[0] === 'apply').length, 1);
-  assert.ok(action('more'));
-  action('OK').click();
-});
-
-test('Project Structure Dependencies shows imported classpath entries and selected entry details', async () => {
-  const first = { id: 'one', uri: 'file:///one', root: 'C:\\one', name: 'one', tool: 'maven',
-    buildOnly: false, jdk: 'C:\\jdk', languageLevel: '21', outputRoots: [], sourceRoots: [],
-    libraries: [{ name: 'spring-core.jar', path: 'C:\\m2\\spring-core.jar', kind: 'classpath' },
-      { name: 'module.jar', path: 'C:\\m2\\module.jar', kind: 'modulepath' }],
-    editableSources: false, revision: 'one' };
-  const second = { ...first, id: 'two', uri: 'file:///two', root: 'C:\\two', name: 'two',
-    libraries: [{ name: 'only.jar', path: 'C:\\m2\\only.jar', kind: 'classpath' }], revision: 'two' };
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.projectStructure.open': () => ({ projects: [first, second], restricted: false, problem: null })
-  } });
-  await workbench.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
-  await flush();
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
-  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
-  const field = label => descendants(dialog).find(element => element.className === 'rb-project-structure-field' &&
-    element.children[0].textContent === label)?.children[1].textContent;
-  action('Modules').click();
-  action('Dependencies').click();
-  assert.ok(descendants(dialog).some(element => element.attributes.get('aria-label') === 'Observed module dependencies'));
-  assert.ok(action('1. spring-core.jar · Class path'));
-  assert.ok(action('2. module.jar · Module path'));
-  assert.equal(field('Java engine path'), undefined);
-  action('2. module.jar · Module path').click();
-  assert.equal(field('Selected entry'), 'module.jar');
-  assert.equal(field('Java engine path'), 'C:\\m2\\module.jar');
-  assert.equal(field('Entry type'), 'Module path');
-  action('two').click();
-  assert.ok(action('1. only.jar · Class path'));
-  assert.equal(field('Selected entry'), undefined, 'selection does not leak into a different module');
-  action('Cancel').click();
-});
-
-test('Artifacts + JAR wizard stages a module JAR; Cancel leaves it unsaved and Apply makes Build available', async () => {
-  const calls = [];
-  const project = { id: 'one', uri: 'file:///project', root: 'C:\\project', name: 'project', tool: 'java',
-    buildOnly: false, jdk: 'C:\\jdk', languageLevel: '21', outputRoots: ['C:\\project\\bin'],
-    sourceRoots: [], libraries: [{ name: 'api.jar', path: 'C:\\libs\\api.jar', kind: 'classpath' }],
-    editableSources: true, revision: 'model-1', artifactRevision: 'artifacts-1', artifacts: [] };
-  const model = () => ({ projects: [structuredClone(project)], restricted: false, problem: null });
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.projectStructure.open': model,
-    'rocketbrain.java.projectStructure.mainClasses': () => ['demo.Main'],
-    'rocketbrain.java.projectStructure.saveArtifact': request => {
-      calls.push(request);
-      const artifact = { ...request.artifact, id: '11111111-1111-1111-1111-111111111111' };
-      project.artifacts.push(artifact); project.artifactRevision = 'artifacts-2';
-      return { status: 'applied', artifact, model: model() };
-    },
-    'rocketbrain.java.projectStructure.buildArtifact': request => {
-      calls.push(['build', request]); return { file: 'C:\\project\\out\\artifacts\\project\\project.jar' };
-    }
-  } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const findDialog = () => descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
-  const button = (parent, label) => descendants(parent).find(element => element.tag === 'button' && element.textContent === label);
-  const field = (parent, label) => descendants(parent).find(element => element.attributes.get('aria-label') === label);
-  const openWizard = async () => {
-    await workbench.commands.executeCommand('rocketbrain.desktop.projectStructureDialog'); await flush();
-    const dialog = findDialog(); button(dialog, 'Artifacts').click();
-    button(dialog, '+').click(); button(dialog, 'JAR ▸').click();
-    button(dialog, 'From modules with dependencies…').click();
-    const wizard = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Create JAR from Modules');
-    assert.ok(wizard);
-    assert.equal(field(wizard, 'Module').value, project.uri);
-    assert.equal(field(wizard, 'JAR files from libraries').value, 'copy');
-    assert.ok(field(wizard, 'Directory for META-INF/MANIFEST.MF'));
-    assert.ok(descendants(wizard).some(element => element.tag === 'input' && element.type === 'checkbox'));
-    return { dialog, wizard };
-  };
-  let { dialog, wizard } = await openWizard();
-  button(wizard, 'Cancel').click(); button(dialog, 'Cancel').click();
-  assert.equal(calls.length, 0, 'cancelling either dialog never calls the artifact save command');
-  ({ dialog, wizard } = await openWizard());
-  button(wizard, 'Browse…').click(); await flush(); await flush();
-  button(wizard, 'demo.Main').click();
-  assert.equal(field(wizard, 'Main class').children[0].value, 'demo.Main');
-  button(wizard, 'OK').click();
-  assert.equal(calls.length, 0, 'wizard OK is only a staged draft');
-  assert.equal(button(dialog, 'Apply').disabled, false);
-  button(dialog, 'Apply').click(); await flush(); await flush();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].artifact.mainClass, 'demo.Main');
-  assert.ok(button(dialog, 'Build Artifact'));
-  button(dialog, 'Build Artifact').click(); await flush(); await flush();
-  assert.equal(calls[1][0], 'build');
-  button(dialog, 'Cancel').click();
-  assert.ok(workbench.menus.some(row => row.item.command?.id === 'rocketbrain.desktop.buildArtifactsDialog'));
-});
-
 test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configurations', async () => {
   const run = [], selected = [];
   const snapshot = { sessionId: 'shortcut-session', selectedId: null, restricted: false, busy: false,
@@ -11084,7 +10935,6 @@ test('empty Java window shows Home actions and recent projects, then yields to a
     'Search projects');
   assert.equal(homeSidebar.querySelector('.rb-home-search-row').children[0].className, 'codicon codicon-search');
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
-  assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
 
   action('All Recent').click();
   await flush();
@@ -16659,9 +16509,8 @@ test('the native shell uses real actions and observes workspace and SQL context 
   assert.equal(button('Run Java').disabled, false);
 
   button('Check for Updates').listeners.get('click')();
-  await commands.executeCommand('rocketbrain.java.setup');
   await flush();
-  assert.ok(menus.some(({ id, item }) => id === 'file' && item.command?.id === 'rocketbrain.java.setup'));
+  assert.ok(!menus.some(({ item }) => item.command?.id === 'rocketbrain.java.setup'), 'the Java engine is inside the app and has nothing to set up');
   assert.ok(menus.some(({ id, item }) => id === 'help' && item.command?.id === 'rocketbrain.desktop.checkForUpdates'));
   assert.ok(menus.some(({ id, item }) => id === 'view' && item.title === 'Tool Windows'));
   assert.ok(menus.some(({ id, item }) => id === 'view' && item.title === 'Quick Switch Scheme'));
@@ -16670,7 +16519,6 @@ test('the native shell uses real actions and observes workspace and SQL context 
   assert.ok(menus.some(({ id, item }) => id === 'main' && item.title?.original === 'Window' &&
     item.title.mnemonicTitle === '&&Window'));
   assert.ok(events.some(event => event[1] === 'rocketbrain.desktop.checkForUpdates'));
-  assert.ok(events.some(event => event[1] === 'rocketbrain.java.setup'));
 });
 
 test('recent changes delivers a tracked working-tree pick as its own immutable comparison request', async () => {

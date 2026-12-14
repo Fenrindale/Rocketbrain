@@ -28,6 +28,24 @@ const ARTIFACTS=[
 ];
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 class TestingError extends Error {constructor(code,message){super(message);this.name='JavaTestingError';this.code=code;}}
+// The launcher and JUnit 6 run on Java 17 and later, so a project's own JDK from that version on runs its tests.
+const LAUNCHER_RELEASE=17;
+function readJdk(javaHome){
+  if(typeof javaHome!=='string'||!path.isAbsolute(javaHome))throw new TestingError('INVALID_JDK','Choose the absolute path of a JDK.');
+  const resolved=fs.realpathSync(javaHome),release=fs.readFileSync(path.join(resolved,'release'),'utf8');
+  if(/jetbrains|intellij|datagrip|(?:^|[\\/])jbr(?:[\\/]|$)/i.test(resolved+'\n'+release))throw new TestingError('IDE_RUNTIME','Use an independent general JDK; an original IDE runtime is not used.');
+  const version=/^JAVA_VERSION="([^"]+)/m.exec(release)?.[1],major=Number(/^(?:1\.)?(\d+)/.exec(version||'')?.[1]);
+  if(!Number.isInteger(major))throw new TestingError('INVALID_JDK','The selected JDK does not state its version.');
+  return {javaHome:resolved,release,releaseHash:sha(release),version,major};
+}
+// The JDK that runs a project's tests: its own one, or the tool JDK where that is older than the launcher.
+function testJavaHome(javaHome,tools){
+  const jdk=readJdk(javaHome);
+  if(!fs.existsSync(path.join(jdk.javaHome,'bin','java'+(process.platform==='win32'?'.exe':''))))throw new TestingError('INVALID_JDK','The selected JDK is missing java.');
+  if(jdk.major>=LAUNCHER_RELEASE)return {javaHome:jdk.javaHome,release:jdk.release,releaseHash:jdk.releaseHash,version:jdk.version};
+  if(!tools)throw new TestingError('INVALID_JDK','Java testing requires JDK '+LAUNCHER_RELEASE+' or newer.');
+  return {...tools,jdkNotice:'The project uses JDK '+jdk.version+'. The test runner needs Java '+LAUNCHER_RELEASE+' or later, so these tests run on JDK '+tools.version+'.'};
+}
 function validateJavaHome(javaHome){
   if(typeof javaHome!=='string'||!path.isAbsolute(javaHome))throw new TestingError('INVALID_JDK','Set an absolute independent full JDK25 or newer path.');
   const resolved=fs.realpathSync(javaHome),release=fs.readFileSync(path.join(resolved,'release'),'utf8');
@@ -82,7 +100,7 @@ async function provisionTestingRuntime({target,javaHome,sources,cacheDirectory,o
   sources||=require('./launcher-sources.json');const entries=Object.entries(sources).sort(([a],[b])=>a.localeCompare(b));
   if(!entries.length||entries.length>8||!entries.some(([name])=>name==='Runner.java'))throw new TestingError('INVALID_SOURCE','Owned test launcher source is missing.');
   for(const [name,text]of entries)if(!/^[A-Za-z][A-Za-z0-9]*\.java$/.test(name)||typeof text!=='string'||Buffer.byteLength(text)>150000)throw new TestingError('INVALID_SOURCE','Invalid owned Java launcher source.');
-  const sourceHashes=entries.map(([name,text])=>({name,sha256:sha(text)})),identity=sha(JSON.stringify({version:VERSION,sourceHashes,jdkRelease:jdk.releaseHash,artifacts:ARTIFACTS.filter(a=>!a.source).map(a=>[a.name,a.sha256]),recipe:'javac25-source-lines-jar-date-v1'})).slice(0,20);
+  const sourceHashes=entries.map(([name,text])=>({name,sha256:sha(text)})),identity=sha(JSON.stringify({version:VERSION,sourceHashes,jdkRelease:jdk.releaseHash,artifacts:ARTIFACTS.filter(a=>!a.source).map(a=>[a.name,a.sha256]),recipe:'javac17-source-lines-jar-date-v1'})).slice(0,20);
   const launcherJar=path.join(target,'rocketbrain-java-testing-'+VERSION+'-'+identity+'.jar'),provenance=launcherJar+'.json';
   const bin=name=>path.join(jdk.javaHome,'bin',name+(process.platform==='win32'?'.exe':''));
   if(!fs.existsSync(launcherJar)||!fs.existsSync(provenance)){
@@ -90,7 +108,7 @@ async function provisionTestingRuntime({target,javaHome,sources,cacheDirectory,o
     try{
       const sourcePath=path.join(work,'source','rocketbrain','testing'),classes=path.join(work,'classes');await fsp.mkdir(sourcePath,{recursive:true});await fsp.mkdir(classes);
       for(const [name,text]of entries)await fsp.writeFile(path.join(sourcePath,name),text);
-      const compiled=await execute(bin('javac'),['--release','25','-encoding','UTF-8','-g:source,lines','-classpath',[tools.junit,tools.testng,tools.jacocoCore].join(path.delimiter),'-d',classes,...entries.map(([name])=>path.join(sourcePath,name))]);
+      const compiled=await execute(bin('javac'),['--release',String(LAUNCHER_RELEASE),'-encoding','UTF-8','-g:source,lines','-classpath',[tools.junit,tools.testng,tools.jacocoCore].join(path.delimiter),'-d',classes,...entries.map(([name])=>path.join(sourcePath,name))]);
       if(compiled.code!==0)throw new TestingError('LAUNCHER_BUILD','Owned Java launcher compilation failed:\n'+compiled.output);
       const jarFile=path.join(work,'launcher.jar'),packed=await execute(bin('jar'),['--create','--date=2026-11-13T00:00:00Z','--file',jarFile,'-C',classes,'.']);if(packed.code!==0)throw new TestingError('LAUNCHER_BUILD','Owned launcher packaging failed.');
       const jar=await fsp.readFile(jarFile);await publish(launcherJar,jar);await publish(provenance,Buffer.from(JSON.stringify({version:VERSION,identity,sourceHashes,sha256:sha(jar),jdkVersion:jdk.version,jdkReleaseSha256:jdk.releaseHash},null,2)+'\n'));
@@ -109,4 +127,4 @@ async function provisionTestingRuntime({target,javaHome,sources,cacheDirectory,o
     artifacts:ARTIFACTS.map(artifact=>({...artifact,path:tools[artifact.name],verified:true,publisherChecksum:artifact.sha1?{algorithm:'sha1',expected:artifact.sha1,url:artifact.url+'.sha1'}:undefined})),sourceHashes,licenseScope:'Runtime binaries are separately provisioned, not included in the VSIX. Original binary embedded notices and original upstream source archives are retained. No original IDE or external VSIX is used.',installedAt:new Date().toISOString()};
   const runtimePath=path.join(target,'java-testing-runtime.json');await fsp.writeFile(runtimePath,JSON.stringify(result,null,2)+'\n');return {...result,runtimePath};
 }
-module.exports={provisionTestingRuntime,readLauncherSources,validateJavaHome,execute,TestingError,ARTIFACTS,VERSION,JUNIT_VERSION,JACOCO_VERSION,TESTNG_VERSION,sha};
+module.exports={provisionTestingRuntime,readLauncherSources,validateJavaHome,testJavaHome,LAUNCHER_RELEASE,execute,TestingError,ARTIFACTS,VERSION,JUNIT_VERSION,JACOCO_VERSION,TESTNG_VERSION,sha};

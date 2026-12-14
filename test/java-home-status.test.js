@@ -7,14 +7,15 @@ const test = require('node:test');
 const vm = require('node:vm');
 const projectAnalysis = require('../src/java/project-analysis-core');
 
-test('empty desktop Home hides Java status and restores it for a project or active Java editor', async () => {
+test('the desktop status bar shows Java only while something is wrong or going on', async () => {
   const callbacks = { folders: [], opened: [], closed: [], active: [] };
   const commands = new Map();
   const bars = [];
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const on = key => callback => { callbacks[key].push(callback); return disposable(); };
-  const output = { appendLine() {}, dispose() {} };
+  let logs = 0, report;
+  const output = { appendLine() {}, show() { logs++; }, dispose() {} };
   const vscode = {
     StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
     window: {
@@ -43,8 +44,7 @@ test('empty desktop Home hides Java status and restores it for a project or acti
       registerCommand(id, handler) { commands.set(id, handler); return disposable(); }
     }
   };
-  const setup = { ...disposable(), openCalls: 0, open() { this.openCalls++; },
-    refresh() {}, publishBanner() {} };
+  const banner = { ...disposable(), refresh() {}, publishBanner() {} };
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
@@ -53,18 +53,21 @@ test('empty desktop Home hides Java status and restores it for a project or acti
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./desktop-runtime', { desktopJavaHome: () => undefined,
       discoverDesktopJdk: () => undefined, inspectDesktopRuntime: () => ({}) }],
-    ['./desktop-setup-vscode', { registerDesktopJavaSetup: () => setup }],
+    ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
+    ['./project-sdk-banner', { registerProjectSdkBanner: () => banner }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: disposable }],
     ['./startup', {
       javaEngineAllowed: (_desktop, mode) => mode === 'intellij',
       registerJavaAutostart: () => ({ ...disposable(), check() {} }),
-      registerJavaDefinitionStartup: disposable,
+      registerJavaDefinitionStartup: (_vscode, options) => { report = options.onAttempt; return disposable(); },
       createProjectModelRefresh: () => ({ cancelAll() {} }),
       definitionUnavailableReason: () => undefined,
       javaDocumentSelector: []
     }],
+    ['./bundled-engine', { bundledEngine: () => undefined }],
     ['./project-analysis-core', projectAnalysis],
+    ['./definition-feedback', require('../src/java/definition-feedback')],
     ['./local-definition', { registerLocalDefinitionHover: disposable }]
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
@@ -82,14 +85,17 @@ test('empty desktop Home hides Java status and restores it for a project or acti
     java.setWorkspaceMode('intellij');
     assert.equal(engineStatus.visible, false, 'empty Home has no Java engine status');
     assert.equal(analysisStatus.visible, false);
-    assert.equal(typeof commands.get('rocketbrain.java.setup'), 'function');
-    commands.get('rocketbrain.java.setup')();
-    assert.equal(setup.openCalls, 1, 'Java Setup remains available without a status bar entry');
+    assert.equal(commands.has('rocketbrain.java.setup'), false, 'the engine is inside the app: there is no setup');
+    commands.get('rocketbrain.java.engineProblem')();
+    assert.equal(logs, 1, 'a Java problem opens the log');
 
     vscode.workspace.workspaceFolders.push({ uri: { fsPath: 'C:\\fixture-project' } });
     emit('folders');
-    assert.equal(engineStatus.visible, true, 'opening a project restores Java engine status');
-    assert.match(engineStatus.text, /Rocketbrain Java.*stopped/);
+    assert.equal(engineStatus.visible, false, 'an engine that waits for its first Java file is not news');
+    report('startup-error');
+    assert.equal(engineStatus.visible, true, 'a failure shows');
+    assert.equal(engineStatus.text, '$(warning) Java · Definition error');
+    assert.equal(engineStatus.command, 'rocketbrain.java.navigationDiagnostics');
 
     vscode.workspace.workspaceFolders.pop();
     emit('folders');
@@ -98,18 +104,18 @@ test('empty desktop Home hides Java status and restores it for a project or acti
     const javaEditor = { document: { languageId: 'java', uri: { scheme: 'file' } } };
     vscode.window.activeTextEditor = javaEditor;
     emit('active');
-    assert.equal(engineStatus.visible, true, 'a standalone active Java file shows engine status');
+    assert.equal(engineStatus.visible, true, 'a standalone active Java file shows what went wrong');
 
     vscode.workspace.textDocuments.push(javaEditor.document);
     vscode.window.activeTextEditor = { document: { languageId: 'sql', uri: { scheme: 'file' } } };
     emit('active');
     assert.equal(engineStatus.visible, false, 'a background Java document does not pollute Home status');
-
-    vscode.window.activeTextEditor = javaEditor;
-    emit('active');
-    assert.equal(engineStatus.visible, true);
     vscode.window.activeTextEditor = undefined;
     emit('active');
-    assert.equal(engineStatus.visible, false, 'leaving the Java editor hides the status again');
+    assert.equal(engineStatus.visible, false);
+    report('request');
+    vscode.window.activeTextEditor = javaEditor;
+    emit('active');
+    assert.equal(engineStatus.visible, false, 'a new attempt clears the failure');
   } finally { await java.dispose(); }
 });

@@ -722,7 +722,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 			state.stage = 'trust';
 			const nextStep: Record<string, string> = {
 				'cancelled': 'Opening the project was cancelled. You can try again.',
-				'setup-needed': 'Finish Java Setup, then choose how to open the project again.',
+				'setup-needed': 'The Java engine did not start. Choose how to open the project again.',
 				'trust-needed': 'The project is waiting for workspace trust. Review the trust choice and try again.',
 				'engine-not-ready': 'The Java engine is not ready. Start it and try opening the project again.',
 				'not-discovered': 'The Java engine did not recognize this source folder. Review Java Projects or Java output, then retry.',

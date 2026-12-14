@@ -136,6 +136,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./git/clone-vscode', { registerCloneRepository: disposable }],
     ['./java/new-project-vscode', { registerNewProject: disposable }],
     ['./desktop-background-tasks', { registerDesktopBackgroundTasks: disposable }],
+    ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
     ['./database-workbench', { registerDatabaseWorkbench: () => database }],

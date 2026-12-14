@@ -1,5 +1,6 @@
 'use strict';
 
+const { toolJavaHome } = require('./bundled-engine');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
@@ -89,7 +90,7 @@ function registerScalaEditor(vscode,java) {
       if (active?.ready && !path.relative(root,active.launch.root)) return state();
       await release();
       const settings=vscode.workspace.getConfiguration('rocketbrain.scala',folder.uri);
-      const javaHome=vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') || java.getState().javaHome;
+      const javaHome=toolJavaHome(vscode,java.getState().javaHome);
       const launch=await scalaEditorLaunch({root,javaHome,classpathFile:settings.get('languageClasspath'),
         sbtCacheDirectory:settings.get('cacheDirectory')});
       trusted();
