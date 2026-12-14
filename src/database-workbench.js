@@ -1390,6 +1390,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       target.connectionId === current.connectionId && target.profileId === current.profileId &&
       target.key === current.key && target.database === current.database;
   }
+  // A console that ran one of these may see other tables and columns afterwards.
+  const changesSchema = sql => !/^(?:\s+|--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|\()*(?:SELECT|WITH|TABLE|VALUES|INSERT|REPLACE|UPDATE|DELETE|SHOW|DESC|DESCRIBE|EXPLAIN|SET|COMMIT|ROLLBACK)\b/iu.test(sql);
+  let consoleSchemaChanges = 0;
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
     userQuery = false, beforeRun, stopOnExecutionError = false } = {}) {
     if (!sql.trim()) return;
@@ -1565,7 +1568,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
         if (stopOnExecutionError) throw error;
       } else throw error;
-    } finally { state.running.delete(binding.id); updateStatus(); }
+    } finally {
+      if (dedicated && id && !session?.readOnly && changesSchema(sql)) consoleSchemaChanges++;
+      state.running.delete(binding.id); updateStatus();
+    }
     return id;
   }
   function assertNotEventDraft(document) {
@@ -2669,6 +2675,23 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
     managedConsoleSession, releaseManagedConsoleFile,
     captureDatabaseTreeTarget, captureSqlConsoleOrigin,
+    // Runs SQL that a command made for this editor, with the editor's own session.
+    runSqlText: (document, sql) => runSql(sql, document, { userQuery: true }),
+    canRunSql: document => Boolean(sqlActionContext(document)?.run),
+    // The catalog that a console sees now. Its key changes with the session, the schema and its objects, not with running queries,
+    // and the read uses the metadata connection, so it never makes the console busy.
+    profileCatalog: {
+      key(document) {
+        const binding = isProfileConsole(document) ? existingBinding(document) : undefined;
+        if (!binding || !profileSessions.has(binding.id) || !vscode.workspace.isTrusted) return undefined;
+        const { connected, connectionId, database, schemaRevision, needsReconnect } = consoleDatabase(binding.id).getSessionState(binding.id);
+        return connected && database && !needsReconnect ? JSON.stringify([binding.id, connectionId, database, schemaRevision, consoleSchemaChanges]) : undefined;
+      },
+      read(document) {
+        const db = consoleDatabase(existingBinding(document).id);
+        return db.metadata(db.getSessionState(existingBinding(document).id).database);
+      }
+    },
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
     captureManagedSqlResolveCatalog: (document, schema) => isManagedConsole(document)

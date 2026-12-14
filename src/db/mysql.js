@@ -1842,7 +1842,7 @@ class MysqlService {
     }
     return [...tables.values()];
   }
-  async metadata() {
+  async metadata(database = this._options.database) {
     this._assertOpen();
     let connection;
     const read = async (sql, values) => {
@@ -1852,7 +1852,7 @@ class MysqlService {
       connection = active;
       return result;
     };
-    const catalog=await readMetadata(read,this._options.database,++this._revision, undefined, { exactScope: true });
+    const catalog=await readMetadata(read,database,++this._revision, undefined, { exactScope: true });
     try {
       const result=await read('SELECT VERSION(), @@sql_mode, @@lower_case_table_names',[]);
       const [version,mode,folding]=result.rows[0];

@@ -336,9 +336,11 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
         (source.fields.environmentKeys || []).length || privateEnvironment.has(source.id))) {
         throw failure('Use the separate configuration flow to duplicate Spring, build, or private environment values.');
       }
-      const id = 'draft:' + crypto.randomUUID();
+      const id = 'draft:' + crypto.randomUUID(), taken = new Set(snapshot().configurations.map(item => item.name));
+      const base = source.fields.name.replace(/ \(\d+\)$/u, '');
+      let number = 1; while (taken.has(`${base} (${number})`)) number++;
       drafts.set(id, { id, originalId: null, baseRevision: null, created: true, dirty: true,
-        fields: { ...clone(source.fields), id: undefined, name: source.fields.name + ' (copy)' },
+        fields: { ...clone(source.fields), id: undefined, name: `${base} (${number})` },
         beforeLaunchTaskId: undefined });
       selected = id; return snapshot();
     }

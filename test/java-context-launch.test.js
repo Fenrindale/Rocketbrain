@@ -540,3 +540,12 @@ test('context run uses the exact selector from real JUnit bytecode discovery', {
   assert.deepEqual(f.prompts,[]);
   assert.deepEqual(f.fallbacks,[]);
 });
+
+test('Run and Debug of the editor menu stay on while another program runs', () => {
+  const { commands, menus } = packageManifest.contributes;
+  for (const command of ['rocketbrain.java.runContextConfiguration', 'rocketbrain.java.debugContextConfiguration']) {
+    assert.doesNotMatch(commands.find(item => item.command === command).enablement ?? '', /inDebugMode/u);
+    const rows = menus['editor/context'].filter(item => item.command === command);
+    assert.ok(rows.length && rows.every(item => !/inDebugMode/u.test(item.when)), command);
+  }
+});

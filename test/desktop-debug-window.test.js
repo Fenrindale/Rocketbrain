@@ -8,7 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { openDebugWindows } = require('./helpers/debug-window-page');
+const { connectBundle, openDebugWindows } = require('./helpers/debug-window-page');
 
 const runtime = browserRuntime();
 const module_ = { exports: {} };
@@ -188,6 +188,38 @@ test('several programs, closing a tab that runs, and Run beside Debug', browser,
   assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'rocketbrain/console')], [['One'], [['rocketbrain/console', { action: 'stop' }]]]);
   await page.click('.rb-dbg-button[aria-label="Rerun"]'); assert.deepEqual(calls.at(-1), ['rerun', 'One', 'run']);
   await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
+}));
+
+test('with several programs the button opens the list under it, and the same key stops them all', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() });
+  await page.evaluate(() => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug) }, menus = window.menus = [];
+    const bar = document.createElement('div'); bar.style.cssText = 'position:absolute;top:20px;left:640px;z-index:9'; host.root.append(bar);
+    window.buttons = Object.fromEntries(['run', 'debug', 'stop'].map(name => { const button = document.createElement('button'); button.textContent = name; button.append(Object.assign(document.createElement('span'), { className: 'codicon' })); bar.append(button); return [name, button]; }));
+    window.connected = connecting.connectDebug({ root: host.root, dialogs: host, run: async () => undefined, menu(point, label, entries) { menus.push([point, label]); host.menu(point, label, entries); }, closeMenu: () => window.closeMenu?.(), prompt() { }, copy() { }, mode: () => 'java',
+      show() { }, pane: () => undefined, changed() { }, setting: () => undefined, change() { }, read: () => null, write() { } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
+    maker.start('One', { run: true }); maker.start('Two', { run: true });
+  }); await settle();
+  await page.evaluate(() => { connected.buttons(buttons, () => true); connected.stop(); }); await settle();
+  const box = await page.evaluate(() => { const { left, bottom } = buttons.stop.getBoundingClientRect(); return { x: left, y: bottom + 4 }; });
+  assert.deepEqual([await page.evaluate(() => menus), await page.evaluate(() => [buttons.stop.hidden, buttons.stop.dataset.count])], [[[box, 'Stop']], [false, '2']]);
+  assert.ok((await texts('.rb-tool-window-context-menu [role^=menuitem]')).some(text => text.includes('Stop All 2')));
+  await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.stop'](); }); await settle();
+  assert.deepEqual([await page.evaluate(() => menus.length), await page.locator('.rb-tool-window-context-menu').count(), calls.filter(call => call[0] === 'rocketbrain/console')], [1, 0, [['rocketbrain/console', { action: 'stop' }], ['rocketbrain/console', { action: 'stop' }]]]);
+}));
+
+test('a menu opens in a separate window, which makes no elements of its own', browser, () => withWindows({}, async ({ page }) => {
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => {
+    const popup = window.open('', '_blank', 'width=500,height=300'), root = document.createElement('div'); root.className = 'monaco-workbench rb-workbench';
+    popup.document.createElement = () => { throw new Error('Not allowed to create elements in child window'); };
+    popup.document.body.append(root); window.chosen = []; window.closeOther = dbg.showRecordedMenu(root, { x: 20, y: 30 }, 'More', [{ title: 'Soft-Wrap', run: () => chosen.push('wrap') }, '-', { title: 'Layout', children: [{ title: 'Restore', run: () => chosen.push('layout') }] }]);
+  })]);
+  const rows = () => other.locator('[role^=menuitem]').allTextContents();
+  assert.deepEqual((await rows()).map(text => text.trim()).slice(0, 1), ['Soft-Wrap']);
+  await other.locator('[role^=menuitem]').first().click();
+  assert.deepEqual([await page.evaluate(() => chosen), await rows()], [['wrap'], []]);
+  await other.close();
 }));
 
 test('the Breakpoints window changes the debugger as the original does', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle, menu }) => {

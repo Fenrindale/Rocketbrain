@@ -45,4 +45,13 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
   }, { state, kind, answers });
   return { calls };
 }
-module.exports = { openDebugWindows };
+// What ties the windows to the workbench (rocketbrainDebugConnect.ts), with services of Code OSS that do nothing.
+const serviceNames = ['VSBuffer', 'URI', 'CodeEditorWidget', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService'];
+const services = { name: 'code-oss', setup(build) {
+  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));
+} };
+async function connectBundle() {
+  return (await esbuild.build({ entryPoints: [path.join(workbench, 'rocketbrainDebugConnect.ts')], plugins: [services], bundle: true, write: false, format: 'iife', globalName: 'connecting', platform: 'browser', logLevel: 'silent' })).outputFiles[0].text;
+}
+module.exports = { openDebugWindows, connectBundle };

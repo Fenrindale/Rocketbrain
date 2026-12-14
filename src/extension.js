@@ -329,6 +329,7 @@ async function activate(context) {
     isManagedSql:database.isManagedSql,managedResolveMode:database.managedResolveMode,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
+    profileCatalog:database.profileCatalog,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,
     inspectionOn: code => inspections?.reportsCode('sql', code) === true, onInspectionsChanged: inspections?.onDidChange});
@@ -337,6 +338,9 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, schemaCatalog }));
   if (desktop) context.subscriptions.push(require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode));
+  if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database,
+    consoleCatalog: sqlAnalysis.consoleCatalog, readOnly: sqlAnalysis.analysisOnly,
+    providerConsole: uri => require('./db/provider-default-console').providerDefaultConsoleType(context, vscode, uri) }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) {

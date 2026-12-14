@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.157",
+  "version": "0.305.158",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1700,9 +1700,9 @@
         "category": "Rocketbrain",
         "icon": "$(debug-alt)"
       },
-      { "command": "rocketbrain.java.runContextConfiguration", "title": "Run Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.java.runContextConfiguration", "title": "Run Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.runTestAtContext", "title": "Run Test at Caret", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && editorLangId == java && isWorkspaceTrusted && !inDebugMode" },
-      { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       {
         "command": "rocketbrain.java.workbench.stop",
         "title": "Stop Managed Java Work",
@@ -2604,8 +2604,8 @@
       ],
       "editor/context": [
         { "command": "rocketbrain.project.compareWithClipboard", "when": "rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "compare@1" },
-        { "command": "rocketbrain.java.runContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java && !inDebugMode", "group": "run@1" },
-        { "command": "rocketbrain.java.debugContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java && !inDebugMode", "group": "run@2" },
+        { "command": "rocketbrain.java.runContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java", "group": "run@1" },
+        { "command": "rocketbrain.java.debugContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java", "group": "run@2" },
         { "command": "rocketbrain.db.editAsTable", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.bookmarks.toggle", "when": "rocketbrain.bookmarks.available", "group": "navigation@10" },
         { "command": "rocketbrain.bookmarks.assign", "when": "rocketbrain.bookmarks.available", "group": "navigation@11" },

@@ -33,7 +33,7 @@ test('the rows are the recorded ones; what Rocketbrain does has an action, a tex
   assert.equal(new Set(java).size, java.length);
   assert.deepEqual(intentionTree(true).map(node => node.label).slice(0, 6), ['Air', 'CSS', 'Docker', 'EditorConfig', 'Flow JS', 'Groovy']);
   for (const [id, rule] of Object.entries(intentionRules)) {
-    assert.ok(java.includes(id), id);
+    assert.ok(java.includes(id) || database.includes(id), id);
     assert.ok(rule.help && rule.before !== rule.after, id);
     assert.match(rule.before, /^[^›]*‹[^‹]+›[^‹]*$/u, id);
     assert.doesNotMatch(rule.after, /[‹›]/u, id);
@@ -41,6 +41,21 @@ test('the rows are the recorded ones; what Rocketbrain does has an action, a tex
   assert.deepEqual([...disabledIntentions(['Java > Declaration > Create test', 'Nothing', 3])], ['Java > Declaration > Create test']);
   assert.deepEqual([...disabledIntentions('x')], []);
   assert.deepEqual(leaves(intentionTree(true, ['split', 'declaration'])).filter(id => id.startsWith('Java >')), ['Java > Declaration > Split declaration', 'Java > Declaration > Split declaration and initialization']);
+});
+
+test('the samples of the SQL rows are what the actions write', async () => {
+  const { intentionRules } = await load(), { applyIntention, sqlIntentions } = require('../src/db/sql-intentions');
+  const table = (name, ...columns) => ({ name, columns: columns.map(column => ({ name: column })) });
+  const catalog = { database: 'map', views: [], tables: [table('towns', 'id', 'name', 'region'), table('trips', 'id', 'town', 'km'), table('fares', 'town', 'price')] };
+  const wrong = [];
+  const line = text => text.replace(/\s+/gu, ' ').replace(/\( | (?=[),;])/gu, found => found.trim()).toLowerCase();
+  for (const [id, rule] of Object.entries(intentionRules).filter(([id]) => id.startsWith('SQL > '))) {
+    const text = rule.before.replace(/[‹›]/gu, ''), caret = rule.before.indexOf('‹');
+    const offered = sqlIntentions(text, caret, { dialect: 'mysql', catalog }).find(item => rule.title.test(item.title));
+    if (!offered) { wrong.push(id); continue; }
+    if (line(offered.run ? `${offered.run};` : applyIntention(text, offered)) !== line(rule.after)) wrong.push([id, applyIntention(text, offered), offered.run]);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('an intention that is off takes its action away in its languages, whoever offers it', async () => {

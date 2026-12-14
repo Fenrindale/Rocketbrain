@@ -234,7 +234,7 @@ export function openRunConfigurationsDialog(host: RunConfigurationsHost, options
 		const selection = state.selected;
 		if (selection?.temporary) {
 			const heading = host.element('h3', 'rb-run-config-heading'); heading.textContent = `Temporary · ${selection.name}`; content.append(heading);
-			const note = host.element('p', 'rb-run-config-note'); note.textContent = `${selection.mainClass} · This configuration is kept only for the current Rocketbrain session.`; content.append(note);
+			const note = host.element('p', 'rb-run-config-note'); note.textContent = `${selection.mainClass} · A temporary configuration makes way for newer ones. Save it to keep it.`; content.append(note);
 			const save = button('Save configuration', () => { void perform('saveTemporary', {}, false); }, true);
 			save.disabled = !state.actions.saveTemporary; content.append(save);
 		} else if (selection && ['junit', 'testng', 'maven', 'gradle'].includes(selection.type)) {

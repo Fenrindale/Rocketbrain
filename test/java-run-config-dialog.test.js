@@ -226,6 +226,17 @@ test('Temporary removal is staged: Cancel restores it and Apply or OK removes it
   assert.equal(temporaryConfigurations.list().length, 0);
 });
 
+test('a copy takes the name of its source and the next free number', async t => {
+  const { fixture, workbench } = await ready(t);
+  const saved = await workbench.saveRunConfiguration({ projectUri: fixture.uri, name: 'Service', mainClass: 'demo.Main' });
+  const dialog = createRunConfigurationDialog(workbench, { selectedId: saved.id });
+  t.after(() => dialog.dispose());
+  const copy = async () => (await dialog.dispatch({ action: 'duplicate' })).selected.name;
+  assert.deepEqual([await copy(), await copy()], ['Service (1)', 'Service (2)']);
+  await dialog.dispatch({ action: 'select', id: saved.id });
+  assert.equal(await copy(), 'Service (3)');
+});
+
 test('unsupported templates and unsafe duplicate operations fail explicitly', async t => {
   const { fixture, workbench } = await ready(t);
   const dialog = createRunConfigurationDialog(workbench);

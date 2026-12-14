@@ -154,11 +154,12 @@ export function connectDebug(workbench: DebugWorkbench) {
 		windows = createDebugWindows(host, options); filters(); workbench.changed();
 	};
 
+	let halt: HTMLButtonElement | undefined;
 	// One program is stopped at once. Of several the last started stands first, and the same key stops them all.
 	const stop = () => {
 		const runs = [...windows?.running ?? []].sort((a, b) => b.order - a.order), all = () => { for (const run of runs) fail(windows!.side(run.kind).stopRun(run)); };
 		if (runs.length < 2 || workbench.root.querySelector('.rb-tool-window-context-menu[aria-label="Stop"]')) { workbench.closeMenu(); all(); return; }
-		const button = workbench.root.querySelector<HTMLElement>('.rb-titlebar [aria-label^="Stop"]')?.getBoundingClientRect();
+		const button = halt?.isConnected ? halt.getBoundingClientRect() : undefined;
 		workbench.menu({ x: button?.left ?? 400, y: (button?.bottom ?? 34) + 4 }, 'Stop', [...runs.map(run => ({ title: `Stop '${run.name}'`, run: () => fail(windows!.side(run.kind).stopRun(run)) })), '-', { title: `Stop All ${runs.length}`, key: 'Ctrl+F2', run: all }]);
 	};
 	const programs = (): DebugProgram[] => (windows?.running ?? []).map(run => ({ name: run.name, kind: run.kind, configuration: run.session.configuration.name, main: (run.session.configuration as { mainClass?: string }).mainClass,
@@ -177,7 +178,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 				const button = buttons[kind], icon = button?.querySelector('.codicon'), item = all.find(each => each.kind === kind && chosen(each)); if (!button || !icon) continue;
 				button.classList.toggle('rb-dbg-again', !!item); icon.className = `codicon codicon-${item ? 'debug-rerun' : kind === 'run' ? 'play' : 'debug-alt'}`; button.title = item ? `Rerun '${item.name}' Ctrl+F5` : button.title;
 			}
-			const { stop } = buttons; if (!stop) return;
+			const { stop } = buttons; if (!stop) return; halt = stop;
 			stop.hidden = !all.length; stop.classList.add('rb-dbg-halt'); stop.dataset.count = all.length > 1 ? String(all.length) : ''; stop.title = all.length === 1 ? `Stop '${all[0].name}' Ctrl+F2` : `Stop Ctrl+F2`;
 		},
 		// The setting of the console was changed.

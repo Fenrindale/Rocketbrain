@@ -68,6 +68,9 @@ test('mode and utility buttons stay before native captions across compact and fu
       assert.ok(layout.utilitiesRight <= layout.captionLeft,
         `utilities enter caption controls at ${width}px: ${JSON.stringify(layout)}`);
     }
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const nameWidth = () => page.evaluate(() => document.querySelector('.rb-header-project button').getBoundingClientRect().width);
+    assert.equal(await nameWidth(), 110);
     const compact = await page.evaluate(() => {
       const root = document.querySelector('main');
       const left = root.querySelector('.titlebar-left');
@@ -92,6 +95,7 @@ test('mode and utility buttons stay before native captions across compact and fu
       result.fileCoversPointer = file.left <= point.x && file.right >= point.x;
       return result;
     });
+    assert.equal(await nameWidth(), 127, 'behind the menu button a project name has its whole width');
     assert.equal(compact.clickable, true);
     assert.equal(compact.appRegion, 'no-drag');
     assert.ok(compact.measure >= 90, 'native menu layout can measure titles while the header is collapsed');

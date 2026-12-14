@@ -949,12 +949,16 @@
 	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-workbench-actions .rb-workbench-label {
 		display: none;
 	}
-	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-project .rb-workbench-button {
+	/* Beside the whole main menu there is less room for the name of the project. */
+	.monaco-workbench.rb-workbench.rb-main-menu-merge:not(.rb-home-compact-menu) .rb-header-project .rb-workbench-button {
 		max-width: 110px;
 	}
 }
 
 @media (max-width: 1160px) {
+	.monaco-workbench.rb-workbench.rb-main-menu-merge .rb-header-project .rb-workbench-button {
+		max-width: 110px;
+	}
 	.monaco-workbench.rb-workbench .rb-workbench-header {
 		column-gap: 4px;
 		padding-left: 35px;
@@ -9045,6 +9049,7 @@
 
 /* The buttons of a running program in the title bar. */
 .monaco-workbench.rb-workbench .rb-workbench-button:is(.rb-dbg-again, .rb-dbg-halt):not(:disabled) { color: #fff; background: #2f8050; }
+.monaco-workbench.rb-workbench .rb-workbench-button:is(.rb-dbg-again, .rb-dbg-halt):not(:disabled) > .codicon { color: #fff; }
 .monaco-workbench.rb-workbench .rb-workbench-button.rb-dbg-again:not(:disabled):hover { background: #388e5a; }
 .monaco-workbench.rb-workbench .rb-workbench-button.rb-dbg-halt:not(:disabled) { position: relative; background: #c94f4f; }
 .monaco-workbench.rb-workbench .rb-workbench-button.rb-dbg-halt:not(:disabled):hover { background: #d65f5f; }
