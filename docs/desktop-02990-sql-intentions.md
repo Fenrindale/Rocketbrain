@@ -58,4 +58,23 @@ Run/Debug Configurations에서 Copy Configuration을 두 번 누르면 "Echo (1)
 
 ## 설치본 결과
 
-설치본을 확인한 뒤 적는다.
+CI 실행 49411846065(커밋 6fb10204)의 설치본을 새 프로필로 띄웠다. 데이터 소스가 없는 SQL 파일과 MySQL 8.4 콘솔, SQLite 콘솔에서 Alt+Enter를 눌러 보았다.
+
+- 데이터 소스가 없어도 같은 파일의 CREATE TABLE로 Expand column list를 쓸 수 있다.
+- 이름이 두 테이블에 있으면 Qualify With…가 author와 book을 보이고, 고른 테이블을 앞에 붙인다.
+- Convert to subquery와 Extract subquery as CTE는 새 이름을 골라 둔다. CTE의 이름은 두 곳이 함께 바뀐다.
+- MySQL 콘솔은 없는 테이블과 없는 열에 밑줄을 긋는다. 9초짜리 쿼리가 도는 동안에도 고친 글을 바로 검사한다.
+- 콘솔에서 CREATE TABLE을 실행하면 새 테이블의 열을 바로 알고, DROP TABLE을 실행하면 없는 테이블로 본다.
+- Preview update는 id 옆에 new id를, Preview delete는 지워질 줄을 결과 표에 보인다. Run query in console은 그 문장을 실행한다.
+- Intentions 페이지에서 Expand column list를 끄면 목록에서 빠지고, 켜면 돌아온다.
+- SQLite 콘솔에서 Flip '='과 Replace equality checks with IN expression이 나온다.
+
+0.298.0에서 찾은 문제도 확인했다. 떼어 낸 Run 창의 ⋮와 도구 막대의 메뉴가 열리고, Stop 목록은 Stop 단추 아래에 열린다. 프로그램이 도는 동안 편집기 메뉴의 Run과 Debug를 쓸 수 있다. 프로젝트 이름이 다 보이고 Rerun 아이콘은 흰색이다. 복사한 구성은 Steps (1), Steps (2)가 된다.
+
+찾은 문제는 다음 버전에서 고친다.
+
+- 떼어 낸 Run 창에서 탭을 오른쪽 클릭하면 메뉴가 없다.
+- Alt+Enter 목록의 맨 위에 원본에 없는 "Rewrite" 제목이 있다.
+- Qualify With…가 커서 옆이 아니라 창 위쪽에 열린다.
+- SQLite 콘솔은 실행하기 전에 확인 창을 띄운다. DataGrip은 바로 실행한다.
+- Database에서 Java로 돌아오면 Maven 프로젝트가 아닌데 빈 Maven 창이 열린다.
